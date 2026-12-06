@@ -12,12 +12,10 @@ bool rrserver_rtp_ports(const char *text, unsigned *first, unsigned *last) {
    if (!text || !*text || !first || !last) {
       return false;
    }
-   unsigned values[2] = {
-      0, 0
-   }, index = 0;
+   unsigned values[2] = {0, 0}, index = 0;
    bool digit = false;
 
-   for (const char *p = text ; *p ; p++) {
+   for (const char *p = text; *p; p++) {
       if (*p == '-' && !index && digit) {
          index = 1;
          digit = false;

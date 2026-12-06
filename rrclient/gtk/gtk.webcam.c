@@ -38,9 +38,7 @@ static GtkWidget *webcam_image = NULL;
 #define RR_WEBCAM_COMMAND "client.webcam.command"
 #define RR_WEBCAM_STATUS "client.webcam.status"
 #define RR_WEBCAM_IMAGE "client.webcam.image"
-enum {
-   WEBCAM_OPEN = 1, WEBCAM_CLOSE, WEBCAM_PROFILE
-};
+enum { WEBCAM_OPEN = 1, WEBCAM_CLOSE, WEBCAM_PROFILE };
 typedef struct {
    guint64 epoch;
    unsigned action;
@@ -74,19 +72,13 @@ static void webcam_panel_close(gpointer user) {
 }
 
 static void webcam_publish_status(bool subscribed) {
-   webcam_status_t status = {
-      .epoch = webcam_core_epoch,
-      .open = webcam_core_connection != NULL, .subscribed = subscribed
-   };
+   webcam_status_t status = {.epoch = webcam_core_epoch, .open = webcam_core_connection != NULL, .subscribed = subscribed};
 
    if (status.open) {
       rrclient_media_video_info(status.uuid, sizeof(status.uuid), status.profiles, sizeof(status.profiles));
       g_strlcpy(webcam_core_uuid, status.uuid, sizeof(webcam_core_uuid));
    }
-   rr_event_message_t event = {
-      .name = RR_WEBCAM_STATUS,
-      .payload = &status, .length = sizeof(status)
-   };
+   rr_event_message_t event = {.name = RR_WEBCAM_STATUS, .payload = &status, .length = sizeof(status)};
    event_emit_message(&event);
 }
 
@@ -180,10 +172,7 @@ static void webcam_decoded(const char *name, const void *data, size_t len, void 
    webcam_image_t *image = g_malloc(bytes);
    image->epoch = webcam_core_epoch;
    memcpy(image->bytes, data, len);
-   rr_event_message_t event = {
-      .name = RR_WEBCAM_IMAGE,
-      .payload = image, .length = bytes
-   };
+   rr_event_message_t event = {.name = RR_WEBCAM_IMAGE, .payload = image, .length = bytes};
    event_emit_message(&event);
    g_free(image);
 }
@@ -193,14 +182,11 @@ static void webcam_frame_handler(const char *event, const void *data, size_t len
    (void)user;
    struct rr_binframe frame;
 
-   if (!webcam_core_connection || cptr != webcam_core_connection || !data ||
-      rr_binframe_parse(data, len, &frame) || len != RR_BINFRAME_HDR_LEN + frame.len ||
-      frame.hdr.subsystem != RR_BINFRAME_SUBSYS_VIDEO || frame.hdr.direction != RR_BINFRAME_DIR_RX) {
+   if (!webcam_core_connection || cptr != webcam_core_connection || !data || rr_binframe_parse(data, len, &frame) || len != RR_BINFRAME_HDR_LEN + frame.len ||
+       frame.hdr.subsystem != RR_BINFRAME_SUBSYS_VIDEO || frame.hdr.direction != RR_BINFRAME_DIR_RX) {
       return;
    }
-   char codec[5] = {
-      0
-   };
+   char codec[5] = {0};
    memcpy(codec, frame.hdr.codec, 4);
 
    if (strcmp(codec, webcam_decoder)) {
@@ -221,9 +207,7 @@ static void webcam_frame_handler(const char *event, const void *data, size_t len
 }
 
 static void webcam_send_command(unsigned action, const char *profile) {
-   webcam_command_t req = {
-      .epoch = webcam_epoch, .action = action
-   };
+   webcam_command_t req = {.epoch = webcam_epoch, .action = action};
    const char *server = rrclient_selected_server();
 
    if (server) {
@@ -233,10 +217,7 @@ static void webcam_send_command(unsigned action, const char *profile) {
    if (profile) {
       g_strlcpy(req.profile, profile, sizeof(req.profile));
    }
-   rr_event_message_t event = {
-      .name = RR_WEBCAM_COMMAND,
-      .payload = &req, .length = sizeof(req)
-   };
+   rr_event_message_t event = {.name = RR_WEBCAM_COMMAND, .payload = &req, .length = sizeof(req)};
    event_emit_message(&event);
 }
 
@@ -336,7 +317,7 @@ static void webcam_codec_changed(GtkComboBox *combo, gpointer user) {
       char *save = NULL;
       GList *rates = NULL;
 
-      for (char *name = strtok_r(copy, " ", &save) ; name ; name = strtok_r(NULL, " ", &save)) {
+      for (char *name = strtok_r(copy, " ", &save); name; name = strtok_r(NULL, " ", &save)) {
          if (!strncmp(name, codec, 4) && name[4] == '.') {
             rates = g_list_prepend(rates, name);
          }
@@ -344,7 +325,7 @@ static void webcam_codec_changed(GtkComboBox *combo, gpointer user) {
 
       rates = g_list_sort(rates, webcam_rate_compare);
 
-      for (GList *item = rates ; item ; item = item->next) {
+      for (GList *item = rates; item; item = item->next) {
          const char *name = item->data;
          gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(webcam_rates), name, name + 5);
       }
@@ -371,7 +352,7 @@ static void webcam_controls_refresh(void) {
    snprintf(copy, sizeof(copy), "%s", webcam_profiles);
    char *save = NULL;
 
-   for (char *name = strtok_r(copy, " ", &save) ; name ; name = strtok_r(NULL, " ", &save)) {
+   for (char *name = strtok_r(copy, " ", &save); name; name = strtok_r(NULL, " ", &save)) {
       if (strlen(name) < 6 || name[4] != '.') {
          continue;
       }
@@ -398,7 +379,7 @@ static void webcam_destroy_cb(GtkWidget *widget, gpointer user) {
       GtkWidget *body = rr_floating_panel_body(webcam_panel);
       GList *children = gtk_container_get_children(GTK_CONTAINER(body));
 
-      for (GList *it = children ; it ; it = it->next) {
+      for (GList *it = children; it; it = it->next) {
          gtk_widget_destroy(GTK_WIDGET(it->data));
       }
 

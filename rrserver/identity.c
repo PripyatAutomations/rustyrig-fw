@@ -46,7 +46,7 @@ static GByteArray *canonical(dict *d) {
    static const char prefix[] = "rustyrig.catalog.ed25519.v2";
    g_byte_array_append(bytes, (const guint8 *)prefix, sizeof(prefix));
 
-   for (guint i = 0 ; i < keys->len ; ++i) {
+   for (guint i = 0; i < keys->len; ++i) {
       const char *k = g_ptr_array_index(keys, i);
       const char *v = dict_get(d, k, "");
       /* JSON decoding may normalize internal dict value types. Sign the stable textual value, not the in-memory VAL_* representation. */
@@ -250,22 +250,27 @@ bool rr_identity_accept_control_nonce(sqlite3 *db, dict *d) {
    }
    char *end = NULL;
    gint64 issued = g_ascii_strtoll(stamp, &end, 10);
-   gint64 now = (gint64) time(NULL);
+   gint64 now = (gint64)time(NULL);
 
    if (!end || *end || issued < now - 300 || issued > now + 300) {
       return false;
    }
 
-   if (sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS mesh_signed_control_nonces ("
-      "domain TEXT NOT NULL,owner_uuid TEXT NOT NULL,"
-      "public_key TEXT NOT NULL,nonce TEXT NOT NULL,"
-      "issued_at INTEGER NOT NULL," "PRIMARY KEY(domain,owner_uuid,public_key,nonce))", NULL, NULL, NULL) != SQLITE_OK) {
+   if (sqlite3_exec(db,
+                    "CREATE TABLE IF NOT EXISTS mesh_signed_control_nonces ("
+                    "domain TEXT NOT NULL,owner_uuid TEXT NOT NULL,"
+                    "public_key TEXT NOT NULL,nonce TEXT NOT NULL,"
+                    "issued_at INTEGER NOT NULL,"
+                    "PRIMARY KEY(domain,owner_uuid,public_key,nonce))",
+                    NULL, NULL, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_stmt *stmt = NULL;
-   bool ok =
-      sqlite3_prepare_v2(db, "INSERT INTO mesh_signed_control_nonces(" "domain,owner_uuid,public_key,nonce,issued_at)" " VALUES(?1,?2,?3,?4,?5)", -1, &stmt,
-      NULL) == SQLITE_OK;
+   bool ok = sqlite3_prepare_v2(db,
+                                "INSERT INTO mesh_signed_control_nonces("
+                                "domain,owner_uuid,public_key,nonce,issued_at)"
+                                " VALUES(?1,?2,?3,?4,?5)",
+                                -1, &stmt, NULL) == SQLITE_OK;
 
    if (ok) {
       sqlite3_bind_text(stmt, 1, domain, -1, SQLITE_TRANSIENT);
@@ -298,27 +303,33 @@ bool rr_identity_known_signer(sqlite3 *db, const char *domain, const char *owner
 
    /* Schema creation is not identity admission: no unverified key is inserted by this helper. Fresh nodes may receive signed control traffic immediately after
     * enrollment, before their first catalog snapshot. */
-   if (sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS mesh_identity_pins("
-      "domain TEXT NOT NULL, owner_uuid TEXT NOT NULL, public_key TEXT NOT NULL,"
-      "first_seen INTEGER NOT NULL DEFAULT (unixepoch()),"
-      "PRIMARY KEY(domain,owner_uuid));"
-      "CREATE TABLE IF NOT EXISTS mesh_revoked_identity_keys("
-      "domain TEXT NOT NULL, owner_uuid TEXT NOT NULL, public_key TEXT NOT NULL,"
-      "revoked_at INTEGER NOT NULL DEFAULT (unixepoch()),"
-      "PRIMARY KEY(domain,owner_uuid,public_key));"
-      "CREATE TABLE IF NOT EXISTS mesh_explicit_trust("
-      "domain TEXT NOT NULL,owner_uuid TEXT NOT NULL,"
-      "catalog_pubkey TEXT NOT NULL,tls_spki_sha256 TEXT NOT NULL,"
-      "enrolled_at INTEGER NOT NULL DEFAULT (unixepoch())," "PRIMARY KEY(domain,owner_uuid));", NULL, NULL, NULL) != SQLITE_OK) {
+   if (sqlite3_exec(db,
+                    "CREATE TABLE IF NOT EXISTS mesh_identity_pins("
+                    "domain TEXT NOT NULL, owner_uuid TEXT NOT NULL, public_key TEXT NOT NULL,"
+                    "first_seen INTEGER NOT NULL DEFAULT (unixepoch()),"
+                    "PRIMARY KEY(domain,owner_uuid));"
+                    "CREATE TABLE IF NOT EXISTS mesh_revoked_identity_keys("
+                    "domain TEXT NOT NULL, owner_uuid TEXT NOT NULL, public_key TEXT NOT NULL,"
+                    "revoked_at INTEGER NOT NULL DEFAULT (unixepoch()),"
+                    "PRIMARY KEY(domain,owner_uuid,public_key));"
+                    "CREATE TABLE IF NOT EXISTS mesh_explicit_trust("
+                    "domain TEXT NOT NULL,owner_uuid TEXT NOT NULL,"
+                    "catalog_pubkey TEXT NOT NULL,tls_spki_sha256 TEXT NOT NULL,"
+                    "enrolled_at INTEGER NOT NULL DEFAULT (unixepoch()),"
+                    "PRIMARY KEY(domain,owner_uuid));",
+                    NULL, NULL, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_stmt *stmt = NULL;
 
-   if (sqlite3_prepare_v2(db, "SELECT 1 FROM mesh_explicit_trust WHERE domain=?1 COLLATE NOCASE "
-      "AND owner_uuid=?2 AND catalog_pubkey=?3 "
-      "UNION SELECT 1 FROM mesh_identity_pins WHERE domain=?1 COLLATE NOCASE "
-      "AND owner_uuid=?2 AND public_key=?3 "
-      "AND NOT EXISTS(SELECT 1 FROM mesh_explicit_trust " " WHERE domain=?1 COLLATE NOCASE AND owner_uuid=?2)", -1, &stmt, NULL) != SQLITE_OK) {
+   if (sqlite3_prepare_v2(db,
+                          "SELECT 1 FROM mesh_explicit_trust WHERE domain=?1 COLLATE NOCASE "
+                          "AND owner_uuid=?2 AND catalog_pubkey=?3 "
+                          "UNION SELECT 1 FROM mesh_identity_pins WHERE domain=?1 COLLATE NOCASE "
+                          "AND owner_uuid=?2 AND public_key=?3 "
+                          "AND NOT EXISTS(SELECT 1 FROM mesh_explicit_trust "
+                          " WHERE domain=?1 COLLATE NOCASE AND owner_uuid=?2)",
+                          -1, &stmt, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_bind_text(stmt, 1, domain, -1, SQLITE_TRANSIENT);
@@ -332,8 +343,10 @@ bool rr_identity_known_signer(sqlite3 *db, const char *domain, const char *owner
    }
 
    /* Existing denylist is authoritative and must fail closed on SQL errors. */
-   if (sqlite3_prepare_v2(db, "SELECT 1 FROM mesh_revoked_identity_keys WHERE domain=?1 COLLATE NOCASE " "AND owner_uuid=?2 AND public_key=?3", -1, &stmt, NULL)
-      != SQLITE_OK) {
+   if (sqlite3_prepare_v2(db,
+                          "SELECT 1 FROM mesh_revoked_identity_keys WHERE domain=?1 COLLATE NOCASE "
+                          "AND owner_uuid=?2 AND public_key=?3",
+                          -1, &stmt, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_bind_text(stmt, 1, domain, -1, SQLITE_TRANSIENT);
@@ -349,25 +362,30 @@ bool rr_identity_check_pin(sqlite3 *db, const char *domain, const char *owner, c
    if (!db || !domain || !*domain || !owner || !*owner || !pubkey || !*pubkey) {
       return false;
    }
-   const char *schema =
-      "CREATE TABLE IF NOT EXISTS mesh_identity_pins ("
-      "domain TEXT NOT NULL, owner_uuid TEXT NOT NULL, public_key TEXT NOT NULL,"
-      "first_seen INTEGER NOT NULL DEFAULT (unixepoch())," "PRIMARY KEY(domain, owner_uuid))";
+   const char *schema = "CREATE TABLE IF NOT EXISTS mesh_identity_pins ("
+                        "domain TEXT NOT NULL, owner_uuid TEXT NOT NULL, public_key TEXT NOT NULL,"
+                        "first_seen INTEGER NOT NULL DEFAULT (unixepoch()),"
+                        "PRIMARY KEY(domain, owner_uuid))";
 
    if (sqlite3_exec(db, schema, NULL, NULL, NULL) != SQLITE_OK) {
       return false;
    }
 
    /* A revoked owner/key must never be resurrected by catalog TOFU. A new key for the same owner may be explicitly re-enrolled. */
-   if (sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS mesh_revoked_identity_keys ("
-      "domain TEXT NOT NULL, owner_uuid TEXT NOT NULL, public_key TEXT NOT NULL,"
-      "revoked_at INTEGER NOT NULL DEFAULT (unixepoch())," "PRIMARY KEY(domain,owner_uuid,public_key))", NULL, NULL, NULL) != SQLITE_OK) {
+   if (sqlite3_exec(db,
+                    "CREATE TABLE IF NOT EXISTS mesh_revoked_identity_keys ("
+                    "domain TEXT NOT NULL, owner_uuid TEXT NOT NULL, public_key TEXT NOT NULL,"
+                    "revoked_at INTEGER NOT NULL DEFAULT (unixepoch()),"
+                    "PRIMARY KEY(domain,owner_uuid,public_key))",
+                    NULL, NULL, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_stmt *revoked = NULL;
 
-   if (sqlite3_prepare_v2(db, "SELECT 1 FROM mesh_revoked_identity_keys "
-      "WHERE domain=?1 AND owner_uuid=?2 AND public_key=?3", -1, &revoked, NULL) != SQLITE_OK) {
+   if (sqlite3_prepare_v2(db,
+                          "SELECT 1 FROM mesh_revoked_identity_keys "
+                          "WHERE domain=?1 AND owner_uuid=?2 AND public_key=?3",
+                          -1, &revoked, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_bind_text(revoked, 1, domain, -1, SQLITE_TRANSIENT);
@@ -383,15 +401,20 @@ bool rr_identity_check_pin(sqlite3 *db, const char *domain, const char *owner, c
     * before the first catalog snapshot arrives. */
    sqlite3_stmt *enrolled = NULL;
 
-   if (sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS mesh_explicit_trust ("
-      "domain TEXT NOT NULL, owner_uuid TEXT NOT NULL,"
-      "catalog_pubkey TEXT NOT NULL, tls_spki_sha256 TEXT NOT NULL,"
-      "enrolled_at INTEGER NOT NULL DEFAULT (unixepoch())," "PRIMARY KEY(domain,owner_uuid))", NULL, NULL, NULL) != SQLITE_OK) {
+   if (sqlite3_exec(db,
+                    "CREATE TABLE IF NOT EXISTS mesh_explicit_trust ("
+                    "domain TEXT NOT NULL, owner_uuid TEXT NOT NULL,"
+                    "catalog_pubkey TEXT NOT NULL, tls_spki_sha256 TEXT NOT NULL,"
+                    "enrolled_at INTEGER NOT NULL DEFAULT (unixepoch()),"
+                    "PRIMARY KEY(domain,owner_uuid))",
+                    NULL, NULL, NULL) != SQLITE_OK) {
       return false;
    }
 
-   if (sqlite3_prepare_v2(db, "SELECT catalog_pubkey FROM mesh_explicit_trust " "WHERE domain=?1 COLLATE NOCASE AND owner_uuid=?2", -1, &enrolled, NULL) !=
-      SQLITE_OK) {
+   if (sqlite3_prepare_v2(db,
+                          "SELECT catalog_pubkey FROM mesh_explicit_trust "
+                          "WHERE domain=?1 COLLATE NOCASE AND owner_uuid=?2",
+                          -1, &enrolled, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_bind_text(enrolled, 1, domain, -1, SQLITE_TRANSIENT);
@@ -418,7 +441,8 @@ bool rr_identity_check_pin(sqlite3 *db, const char *domain, const char *owner, c
    char *scope = g_ascii_strdown(domain, -1);
    sqlite3_stmt *insert = NULL, *lookup = NULL;
    bool ok = false;
-   const char *insert_sql = "INSERT OR IGNORE INTO mesh_identity_pins(domain,owner_uuid,public_key)" " VALUES(?1,?2,?3)";
+   const char *insert_sql = "INSERT OR IGNORE INTO mesh_identity_pins(domain,owner_uuid,public_key)"
+                            " VALUES(?1,?2,?3)";
    const char *lookup_sql = "SELECT public_key FROM mesh_identity_pins WHERE domain=?1 AND owner_uuid=?2";
 
    if (sqlite3_prepare_v2(db, insert_sql, -1, &insert, NULL) != SQLITE_OK) {
@@ -460,13 +484,10 @@ static char *catalog_content_digest(dict *d) {
    if (!copy) {
       return NULL;
    }
-   const char *meta[] = {
-      "identity.signature", "identity.revision", "identity.owner",
-      "identity.domain", "identity.public-key", "identity.scheme", "identity.operation",
-      "identity.timestamp", "identity.nonce"
-   };
+   const char *meta[] = {"identity.signature", "identity.revision",  "identity.owner",     "identity.domain", "identity.public-key",
+                         "identity.scheme",    "identity.operation", "identity.timestamp", "identity.nonce"};
 
-   for (unsigned i = 0 ; i < sizeof(meta) / sizeof(meta[0]) ; ++i) {
+   for (unsigned i = 0; i < sizeof(meta) / sizeof(meta[0]); ++i) {
       dict_del(copy, meta[i]);
    }
 
@@ -483,17 +504,21 @@ static char *catalog_content_digest(dict *d) {
 }
 
 static bool revision_schema(sqlite3 *db) {
-   return db && sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS mesh_catalog_revisions ("
-      "domain TEXT NOT NULL, owner_uuid TEXT NOT NULL, catalog_key TEXT NOT NULL,"
-      "revision INTEGER NOT NULL CHECK(revision>0), content_sha256 TEXT NOT NULL,"
-      "PRIMARY KEY(domain, owner_uuid, catalog_key))", NULL, NULL, NULL) == SQLITE_OK;
+   return db && sqlite3_exec(db,
+                             "CREATE TABLE IF NOT EXISTS mesh_catalog_revisions ("
+                             "domain TEXT NOT NULL, owner_uuid TEXT NOT NULL, catalog_key TEXT NOT NULL,"
+                             "revision INTEGER NOT NULL CHECK(revision>0), content_sha256 TEXT NOT NULL,"
+                             "PRIMARY KEY(domain, owner_uuid, catalog_key))",
+                             NULL, NULL, NULL) == SQLITE_OK;
 }
 
 static bool revision_query(sqlite3 *db, const char *domain, const char *owner, const char *key, sqlite3_int64 *revision, char **hash) {
    sqlite3_stmt *stmt = NULL;
 
-   if (sqlite3_prepare_v2(db, "SELECT revision,content_sha256 FROM mesh_catalog_revisions" " WHERE domain=?1 AND owner_uuid=?2 AND catalog_key=?3", -1, &stmt,
-      NULL) != SQLITE_OK) {
+   if (sqlite3_prepare_v2(db,
+                          "SELECT revision,content_sha256 FROM mesh_catalog_revisions"
+                          " WHERE domain=?1 AND owner_uuid=?2 AND catalog_key=?3",
+                          -1, &stmt, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_bind_text(stmt, 1, domain, -1, SQLITE_TRANSIENT);
@@ -514,10 +539,12 @@ static bool revision_query(sqlite3 *db, const char *domain, const char *owner, c
 static bool revision_store(sqlite3 *db, const char *domain, const char *owner, const char *key, sqlite3_int64 revision, const char *hash) {
    sqlite3_stmt *stmt = NULL;
 
-   if (sqlite3_prepare_v2(db, "INSERT INTO mesh_catalog_revisions(domain,owner_uuid,catalog_key,revision,content_sha256)"
-      " VALUES(?1,?2,?3,?4,?5)"
-      " ON CONFLICT(domain,owner_uuid,catalog_key) DO UPDATE SET"
-      " revision=excluded.revision,content_sha256=excluded.content_sha256", -1, &stmt, NULL) != SQLITE_OK) {
+   if (sqlite3_prepare_v2(db,
+                          "INSERT INTO mesh_catalog_revisions(domain,owner_uuid,catalog_key,revision,content_sha256)"
+                          " VALUES(?1,?2,?3,?4,?5)"
+                          " ON CONFLICT(domain,owner_uuid,catalog_key) DO UPDATE SET"
+                          " revision=excluded.revision,content_sha256=excluded.content_sha256",
+                          -1, &stmt, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_bind_text(stmt, 1, domain, -1, SQLITE_TRANSIENT);
@@ -583,9 +610,11 @@ bool rr_identity_accept_revision(sqlite3 *db, const char *domain, const char *ow
       if (proposed < current || (proposed == current && (!previous || strcmp(digest, previous)))) {
          /* A verified signature may still be a replay or a signed fork. Keep fail-closed semantics, but distinguish the two for mesh debugging. Hashes are
           * diagnostic only; do not log catalog payload contents. */
-         Log(LOG_WARN, "mesh.identity", "Catalog revision rejected: owner=%s key=%s reason=%s received=%lld stored=%lld "
-            "incoming_sha256=%s stored_sha256=%s", owner, key, proposed < current ? "stale-replay" : "same-revision-content-conflict", (long long)proposed, (
-               long long)current, digest ? digest : "(unavailable)", previous ? previous : "(unavailable)");
+         Log(LOG_WARN, "mesh.identity",
+             "Catalog revision rejected: owner=%s key=%s reason=%s received=%lld stored=%lld "
+             "incoming_sha256=%s stored_sha256=%s",
+             owner, key, proposed < current ? "stale-replay" : "same-revision-content-conflict", (long long)proposed, (long long)current,
+             digest ? digest : "(unavailable)", previous ? previous : "(unavailable)");
          ok = false;
       } else if (proposed > current) {
          ok = revision_store(db, domain, owner, key, proposed, digest);
@@ -613,7 +642,7 @@ static bool trust_key_valid(const char *key, gsize decoded_length) {
       return false;
    }
 
-   for (const char *p = key ; *p ; ++p) {
+   for (const char *p = key; *p; ++p) {
       if (!(g_ascii_isalnum(*p) || *p == '+' || *p == '/' || *p == '=')) {
          return false;
       }
@@ -634,10 +663,13 @@ static bool trust_key_valid(const char *key, gsize decoded_length) {
 }
 
 static bool trust_schema(sqlite3 *db) {
-   return db && sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS mesh_explicit_trust ("
-      "domain TEXT NOT NULL, owner_uuid TEXT NOT NULL,"
-      "catalog_pubkey TEXT NOT NULL, tls_spki_sha256 TEXT NOT NULL,"
-      "enrolled_at INTEGER NOT NULL DEFAULT (unixepoch())," "PRIMARY KEY(domain,owner_uuid))", NULL, NULL, NULL) == SQLITE_OK;
+   return db && sqlite3_exec(db,
+                             "CREATE TABLE IF NOT EXISTS mesh_explicit_trust ("
+                             "domain TEXT NOT NULL, owner_uuid TEXT NOT NULL,"
+                             "catalog_pubkey TEXT NOT NULL, tls_spki_sha256 TEXT NOT NULL,"
+                             "enrolled_at INTEGER NOT NULL DEFAULT (unixepoch()),"
+                             "PRIMARY KEY(domain,owner_uuid))",
+                             NULL, NULL, NULL) == SQLITE_OK;
 }
 
 /* Explicit enrollment and live TLS authentication must both refuse a previously retired Ed25519 signing key, even if an old trust row survives. */
@@ -648,14 +680,20 @@ bool rr_identity_tls_pin_revoked(sqlite3 *db, const char *domain, const char *sp
       return true;
    }
 
-   if (sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS mesh_revoked_tls_spki("
-      "domain TEXT NOT NULL,spki TEXT NOT NULL,owner_uuid TEXT NOT NULL,"
-      "revoked_at INTEGER NOT NULL DEFAULT (unixepoch())," "PRIMARY KEY(domain,spki))", NULL, NULL, NULL) != SQLITE_OK) {
+   if (sqlite3_exec(db,
+                    "CREATE TABLE IF NOT EXISTS mesh_revoked_tls_spki("
+                    "domain TEXT NOT NULL,spki TEXT NOT NULL,owner_uuid TEXT NOT NULL,"
+                    "revoked_at INTEGER NOT NULL DEFAULT (unixepoch()),"
+                    "PRIMARY KEY(domain,spki))",
+                    NULL, NULL, NULL) != SQLITE_OK) {
       return true;
    }
    sqlite3_stmt *stmt = NULL;
 
-   if (sqlite3_prepare_v2(db, "SELECT 1 FROM mesh_revoked_tls_spki" " WHERE domain=?1 COLLATE NOCASE AND spki=?2", -1, &stmt, NULL) != SQLITE_OK) {
+   if (sqlite3_prepare_v2(db,
+                          "SELECT 1 FROM mesh_revoked_tls_spki"
+                          " WHERE domain=?1 COLLATE NOCASE AND spki=?2",
+                          -1, &stmt, NULL) != SQLITE_OK) {
       return true;
    }
    sqlite3_bind_text(stmt, 1, domain, -1, SQLITE_TRANSIENT);
@@ -671,15 +709,20 @@ bool rr_identity_key_revoked(sqlite3 *db, const char *domain, const char *owner,
       return true;
    }
 
-   if (sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS mesh_revoked_identity_keys("
-      "domain TEXT NOT NULL, owner_uuid TEXT NOT NULL, public_key TEXT NOT NULL,"
-      "revoked_at INTEGER NOT NULL DEFAULT (unixepoch())," "PRIMARY KEY(domain,owner_uuid,public_key))", NULL, NULL, NULL) != SQLITE_OK) {
+   if (sqlite3_exec(db,
+                    "CREATE TABLE IF NOT EXISTS mesh_revoked_identity_keys("
+                    "domain TEXT NOT NULL, owner_uuid TEXT NOT NULL, public_key TEXT NOT NULL,"
+                    "revoked_at INTEGER NOT NULL DEFAULT (unixepoch()),"
+                    "PRIMARY KEY(domain,owner_uuid,public_key))",
+                    NULL, NULL, NULL) != SQLITE_OK) {
       return true;
    }
    sqlite3_stmt *stmt = NULL;
 
-   if (sqlite3_prepare_v2(db, "SELECT 1 FROM mesh_revoked_identity_keys" " WHERE domain=?1 AND owner_uuid=?2 AND public_key=?3", -1, &stmt, NULL) != SQLITE_OK)
-   {
+   if (sqlite3_prepare_v2(db,
+                          "SELECT 1 FROM mesh_revoked_identity_keys"
+                          " WHERE domain=?1 AND owner_uuid=?2 AND public_key=?3",
+                          -1, &stmt, NULL) != SQLITE_OK) {
       return true;
    }
    sqlite3_bind_text(stmt, 1, domain, -1, SQLITE_TRANSIENT);
@@ -692,29 +735,33 @@ bool rr_identity_key_revoked(sqlite3 *db, const char *domain, const char *owner,
 }
 
 bool rr_identity_trust_enroll(sqlite3 *db, const char *domain, const char *owner, const char *catalog_key_b64, const char *tls_spki_sha256_b64) {
-   if (!domain || !*domain || !owner || !g_uuid_string_is_valid(owner) ||
-      !trust_key_valid(catalog_key_b64, 32) || !trust_key_valid(tls_spki_sha256_b64, 32) || !trust_schema(db) ||
-      rr_identity_key_revoked(db, domain, owner, catalog_key_b64) || rr_identity_tls_pin_revoked(db, domain, tls_spki_sha256_b64)) {
+   if (!domain || !*domain || !owner || !g_uuid_string_is_valid(owner) || !trust_key_valid(catalog_key_b64, 32) || !trust_key_valid(tls_spki_sha256_b64, 32) ||
+       !trust_schema(db) || rr_identity_key_revoked(db, domain, owner, catalog_key_b64) || rr_identity_tls_pin_revoked(db, domain, tls_spki_sha256_b64)) {
       return false;
    }
 
    /* An explicit enrollment cannot overwrite a live catalog pin for this UUID, including when called outside invitation redemption. */
-   if (sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS mesh_identity_pins("
-      "domain TEXT NOT NULL,owner_uuid TEXT NOT NULL,public_key TEXT NOT NULL,"
-      "first_seen INTEGER NOT NULL DEFAULT (unixepoch())," "PRIMARY KEY(domain,owner_uuid))", NULL, NULL, NULL) != SQLITE_OK) {
+   if (sqlite3_exec(db,
+                    "CREATE TABLE IF NOT EXISTS mesh_identity_pins("
+                    "domain TEXT NOT NULL,owner_uuid TEXT NOT NULL,public_key TEXT NOT NULL,"
+                    "first_seen INTEGER NOT NULL DEFAULT (unixepoch()),"
+                    "PRIMARY KEY(domain,owner_uuid))",
+                    NULL, NULL, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_stmt *pinned = NULL;
 
-   if (sqlite3_prepare_v2(db, "SELECT public_key FROM mesh_identity_pins WHERE domain=?1 COLLATE NOCASE" " AND owner_uuid=?2", -1, &pinned, NULL) != SQLITE_OK)
-   {
+   if (sqlite3_prepare_v2(db,
+                          "SELECT public_key FROM mesh_identity_pins WHERE domain=?1 COLLATE NOCASE"
+                          " AND owner_uuid=?2",
+                          -1, &pinned, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_bind_text(pinned, 1, domain, -1, SQLITE_TRANSIENT);
    sqlite3_bind_text(pinned, 2, owner, -1, SQLITE_TRANSIENT);
    int pin_row = sqlite3_step(pinned);
    bool pin_ok = pin_row == SQLITE_DONE ||
-      (pin_row == SQLITE_ROW && sqlite3_column_text(pinned, 0) && !strcmp((const char *)sqlite3_column_text(pinned, 0), catalog_key_b64));
+                 (pin_row == SQLITE_ROW && sqlite3_column_text(pinned, 0) && !strcmp((const char *)sqlite3_column_text(pinned, 0), catalog_key_b64));
    sqlite3_finalize(pinned);
 
    if (!pin_ok) {
@@ -722,8 +769,10 @@ bool rr_identity_trust_enroll(sqlite3 *db, const char *domain, const char *owner
    }
    sqlite3_stmt *stmt = NULL;
 
-   if (sqlite3_prepare_v2(db, "INSERT OR IGNORE INTO mesh_explicit_trust" "(domain,owner_uuid,catalog_pubkey,tls_spki_sha256) VALUES(?1,?2,?3,?4)", -1, &stmt,
-      NULL) != SQLITE_OK) {
+   if (sqlite3_prepare_v2(db,
+                          "INSERT OR IGNORE INTO mesh_explicit_trust"
+                          "(domain,owner_uuid,catalog_pubkey,tls_spki_sha256) VALUES(?1,?2,?3,?4)",
+                          -1, &stmt, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_bind_text(stmt, 1, domain, -1, SQLITE_TRANSIENT);
@@ -737,14 +786,16 @@ bool rr_identity_trust_enroll(sqlite3 *db, const char *domain, const char *owner
 }
 
 bool rr_identity_trust_verify(sqlite3 *db, const char *domain, const char *owner, const char *catalog_key_b64, const char *tls_spki_sha256_b64) {
-   if (!domain || !owner || !catalog_key_b64 || !tls_spki_sha256_b64 || !trust_schema(db) ||
-      rr_identity_key_revoked(db, domain, owner, catalog_key_b64) || rr_identity_tls_pin_revoked(db, domain, tls_spki_sha256_b64)) {
+   if (!domain || !owner || !catalog_key_b64 || !tls_spki_sha256_b64 || !trust_schema(db) || rr_identity_key_revoked(db, domain, owner, catalog_key_b64) ||
+       rr_identity_tls_pin_revoked(db, domain, tls_spki_sha256_b64)) {
       return false;
    }
    sqlite3_stmt *stmt = NULL;
 
-   if (sqlite3_prepare_v2(db, "SELECT catalog_pubkey,tls_spki_sha256 FROM mesh_explicit_trust" " WHERE domain=?1 AND owner_uuid=?2", -1, &stmt, NULL) !=
-      SQLITE_OK) {
+   if (sqlite3_prepare_v2(db,
+                          "SELECT catalog_pubkey,tls_spki_sha256 FROM mesh_explicit_trust"
+                          " WHERE domain=?1 AND owner_uuid=?2",
+                          -1, &stmt, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_bind_text(stmt, 1, domain, -1, SQLITE_TRANSIENT);
@@ -763,18 +814,23 @@ bool rr_identity_trust_verify(sqlite3 *db, const char *domain, const char *owner
 #ifdef USE_SQLITE
 /* Invitation authority lives only on the issuing server. Do not gossip private credentials or allow a relayed catalog record to redeem an invitation. */
 static bool invite_schema(sqlite3 *db) {
-   return db && sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS mesh_join_invitations ("
-      "ticket_id TEXT PRIMARY KEY, domain TEXT NOT NULL,"
-      "public_key TEXT NOT NULL, expires_at INTEGER NOT NULL,"
-      "status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','used','revoked')),"
-      "created_at INTEGER NOT NULL DEFAULT (unixepoch()),"
-      "joined_uuid TEXT, joined_catalog_key TEXT, joined_tls_spki TEXT," "consumed_at INTEGER)", NULL, NULL, NULL) == SQLITE_OK;
+   return db && sqlite3_exec(db,
+                             "CREATE TABLE IF NOT EXISTS mesh_join_invitations ("
+                             "ticket_id TEXT PRIMARY KEY, domain TEXT NOT NULL,"
+                             "public_key TEXT NOT NULL, expires_at INTEGER NOT NULL,"
+                             "status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','used','revoked')),"
+                             "created_at INTEGER NOT NULL DEFAULT (unixepoch()),"
+                             "joined_uuid TEXT, joined_catalog_key TEXT, joined_tls_spki TEXT,"
+                             "consumed_at INTEGER)",
+                             NULL, NULL, NULL) == SQLITE_OK;
 }
 
 /* Bind new invitations to exactly one predeclared joining UUID.  Store the restriction separately for compatibility with existing invitation tables. */
 static bool invite_target_schema(sqlite3 *db) {
-   return db && sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS mesh_join_invitation_targets (" "ticket_id TEXT PRIMARY KEY, joining_uuid TEXT NOT NULL)", NULL,
-      NULL, NULL) == SQLITE_OK;
+   return db && sqlite3_exec(db,
+                             "CREATE TABLE IF NOT EXISTS mesh_join_invitation_targets ("
+                             "ticket_id TEXT PRIMARY KEY, joining_uuid TEXT NOT NULL)",
+                             NULL, NULL, NULL) == SQLITE_OK;
 }
 
 bool rr_identity_invite_create(sqlite3 *db, const char *id, const char *domain, const char *pub, long long expires) {
@@ -800,13 +856,16 @@ bool rr_identity_invite_create(sqlite3 *db, const char *id, const char *domain, 
    }
    sqlite3_stmt *s = NULL;
 
-   if (sqlite3_prepare_v2(db, "INSERT INTO mesh_join_invitations" "(ticket_id,domain,public_key,expires_at) VALUES(?1,?2,?3,?4)", -1, &s, NULL) != SQLITE_OK) {
+   if (sqlite3_prepare_v2(db,
+                          "INSERT INTO mesh_join_invitations"
+                          "(ticket_id,domain,public_key,expires_at) VALUES(?1,?2,?3,?4)",
+                          -1, &s, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_bind_text(s, 1, id, -1, SQLITE_TRANSIENT);
    sqlite3_bind_text(s, 2, domain, -1, SQLITE_TRANSIENT);
    sqlite3_bind_text(s, 3, pub, -1, SQLITE_TRANSIENT);
-   sqlite3_bind_int64(s, 4, (sqlite3_int64) expires);
+   sqlite3_bind_int64(s, 4, (sqlite3_int64)expires);
    bool ok = sqlite3_step(s) == SQLITE_DONE;
    sqlite3_finalize(s);
 
@@ -815,12 +874,11 @@ bool rr_identity_invite_create(sqlite3 *db, const char *id, const char *domain, 
 
 /* A token is shown exactly once to the operator: the private invitation key is never stored in the cluster database or copied into the catalog. Token format v1
  * is line-oriented, with base64 PEM to avoid delimiter ambiguities. The bootstrap SPKI must come from the issuer's own cert. */
-char *rr_identity_invite_issue(sqlite3 *db, const char *domain, const char *bootstrap_wss_url, const char *issuer_tls_spki_b64, const char *joining_uuid, long
-   long expires_unix) {
-   if (!db || !domain || !*domain || !g_uuid_string_is_valid(joining_uuid) ||
-      !invite_target_schema(db) || !bootstrap_wss_url ||
-      strncmp(bootstrap_wss_url, "wss://", 6) ||
-      strchr(bootstrap_wss_url, '\n') || strchr(bootstrap_wss_url, '\r') || !trust_key_valid(issuer_tls_spki_b64, 32)) {
+char *rr_identity_invite_issue(sqlite3 *db, const char *domain, const char *bootstrap_wss_url, const char *issuer_tls_spki_b64, const char *joining_uuid,
+                               long long expires_unix) {
+   if (!db || !domain || !*domain || !g_uuid_string_is_valid(joining_uuid) || !invite_target_schema(db) || !bootstrap_wss_url ||
+       strncmp(bootstrap_wss_url, "wss://", 6) || strchr(bootstrap_wss_url, '\n') || strchr(bootstrap_wss_url, '\r') ||
+       !trust_key_valid(issuer_tls_spki_b64, 32)) {
       return NULL;
    }
 
@@ -845,13 +903,16 @@ char *rr_identity_invite_issue(sqlite3 *db, const char *domain, const char *boot
       if (id && pub64 && pem64 && issuer_pub && rr_identity_invite_create(db, id, domain, pub64, expires_unix)) {
          sqlite3_stmt *target = NULL;
 
-         if (sqlite3_prepare_v2(db, "INSERT INTO mesh_join_invitation_targets(ticket_id,joining_uuid)" " VALUES(?1,?2)", -1, &target, NULL) == SQLITE_OK) {
+         if (sqlite3_prepare_v2(db,
+                                "INSERT INTO mesh_join_invitation_targets(ticket_id,joining_uuid)"
+                                " VALUES(?1,?2)",
+                                -1, &target, NULL) == SQLITE_OK) {
             sqlite3_bind_text(target, 1, id, -1, SQLITE_TRANSIENT);
             sqlite3_bind_text(target, 2, joining_uuid, -1, SQLITE_TRANSIENT);
 
             if (sqlite3_step(target) == SQLITE_DONE) {
                token = g_strdup_printf("RUSTYRIG-JOIN-2\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n", id, domain, joining_uuid, bootstrap_wss_url, issuer_tls_spki_b64,
-                  issuer_pub, pem64);
+                                       issuer_pub, pem64);
             }
          }
          sqlite3_finalize(target);
@@ -873,7 +934,7 @@ char *rr_identity_invite_issue(sqlite3 *db, const char *domain, const char *boot
       /* Erase the private PEM before freeing the temporary buffer. */
       volatile unsigned char *p = (volatile unsigned char *)pem;
 
-      for (size_t i = 0 ; i < pem_size ; ++i) {
+      for (size_t i = 0; i < pem_size; ++i) {
          p[i] = 0;
       }
 
@@ -884,8 +945,8 @@ char *rr_identity_invite_issue(sqlite3 *db, const char *domain, const char *boot
    return token;
 }
 
-bool rr_identity_invite_verify_proof(sqlite3 *db, const char *id, const char *domain, const void *transcript, size_t transcript_len, const unsigned char
-   signature[64]) {
+bool rr_identity_invite_verify_proof(sqlite3 *db, const char *id, const char *domain, const void *transcript, size_t transcript_len,
+                                     const unsigned char signature[64]) {
    /* The caller must construct a canonical transcript containing a fresh, unpredictable issuer challenge, the TLS channel binding, invitation ID, domain and
     * both permanent identity keys. Never accept a reusable static message as a challenge. */
    if (!id || !domain || !transcript || !transcript_len || transcript_len > 4096 || !signature || !invite_schema(db)) {
@@ -893,8 +954,10 @@ bool rr_identity_invite_verify_proof(sqlite3 *db, const char *id, const char *do
    }
    sqlite3_stmt *stmt = NULL;
 
-   if (sqlite3_prepare_v2(db, "SELECT public_key FROM mesh_join_invitations WHERE ticket_id=?1"
-      " AND domain=?2 AND status='pending' AND expires_at>unixepoch()", -1, &stmt, NULL) != SQLITE_OK) {
+   if (sqlite3_prepare_v2(db,
+                          "SELECT public_key FROM mesh_join_invitations WHERE ticket_id=?1"
+                          " AND domain=?2 AND status='pending' AND expires_at>unixepoch()",
+                          -1, &stmt, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_bind_text(stmt, 1, id, -1, SQLITE_TRANSIENT);
@@ -924,7 +987,10 @@ bool rr_identity_invite_revoke(sqlite3 *db, const char *id) {
    }
    sqlite3_stmt *s = NULL;
 
-   if (sqlite3_prepare_v2(db, "UPDATE mesh_join_invitations SET status='revoked'" " WHERE ticket_id=?1 AND status='pending'", -1, &s, NULL) != SQLITE_OK) {
+   if (sqlite3_prepare_v2(db,
+                          "UPDATE mesh_join_invitations SET status='revoked'"
+                          " WHERE ticket_id=?1 AND status='pending'",
+                          -1, &s, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_bind_text(s, 1, id, -1, SQLITE_TRANSIENT);
@@ -936,13 +1002,16 @@ bool rr_identity_invite_revoke(sqlite3 *db, const char *id) {
 
 /* Issuer-side challenges live in SQLite so concurrent enrollment requests cannot reuse a nonce or evade redemption by reconnecting. */
 static bool invite_challenge_schema(sqlite3 *db) {
-   return db && sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS mesh_join_challenges ("
-      "ticket_id TEXT PRIMARY KEY, challenge TEXT NOT NULL," "expires_at INTEGER NOT NULL)", NULL, NULL, NULL) == SQLITE_OK;
+   return db && sqlite3_exec(db,
+                             "CREATE TABLE IF NOT EXISTS mesh_join_challenges ("
+                             "ticket_id TEXT PRIMARY KEY, challenge TEXT NOT NULL,"
+                             "expires_at INTEGER NOT NULL)",
+                             NULL, NULL, NULL) == SQLITE_OK;
 }
 
 char *rr_identity_invite_challenge(sqlite3 *db, const char *id, const char *domain, const char *node) {
-   if (!db || !id || !g_uuid_string_is_valid(id) || !domain || !*domain ||
-      !node || !g_uuid_string_is_valid(node) || !invite_schema(db) || !invite_target_schema(db) || !invite_challenge_schema(db)) {
+   if (!db || !id || !g_uuid_string_is_valid(id) || !domain || !*domain || !node || !g_uuid_string_is_valid(node) || !invite_schema(db) ||
+       !invite_target_schema(db) || !invite_challenge_schema(db)) {
       return NULL;
    }
    unsigned char nonce[32];
@@ -959,12 +1028,15 @@ char *rr_identity_invite_challenge(sqlite3 *db, const char *id, const char *doma
    sqlite3_stmt *s = NULL;
    bool ok = false;
 
-   if (sqlite3_prepare_v2(db, "INSERT INTO mesh_join_challenges(ticket_id,challenge,expires_at)"
-      " SELECT i.ticket_id,?4,unixepoch()+120 FROM mesh_join_invitations i"
-      " JOIN mesh_join_invitation_targets t ON t.ticket_id=i.ticket_id"
-      " WHERE i.ticket_id=?1 AND i.domain=?2 AND t.joining_uuid=?3"
-      " AND i.status='pending' AND i.expires_at>unixepoch()"
-      " ON CONFLICT(ticket_id) DO UPDATE SET" " challenge=excluded.challenge, expires_at=excluded.expires_at", -1, &s, NULL) == SQLITE_OK) {
+   if (sqlite3_prepare_v2(db,
+                          "INSERT INTO mesh_join_challenges(ticket_id,challenge,expires_at)"
+                          " SELECT i.ticket_id,?4,unixepoch()+120 FROM mesh_join_invitations i"
+                          " JOIN mesh_join_invitation_targets t ON t.ticket_id=i.ticket_id"
+                          " WHERE i.ticket_id=?1 AND i.domain=?2 AND t.joining_uuid=?3"
+                          " AND i.status='pending' AND i.expires_at>unixepoch()"
+                          " ON CONFLICT(ticket_id) DO UPDATE SET"
+                          " challenge=excluded.challenge, expires_at=excluded.expires_at",
+                          -1, &s, NULL) == SQLITE_OK) {
       sqlite3_bind_text(s, 1, id, -1, SQLITE_TRANSIENT);
       sqlite3_bind_text(s, 2, domain, -1, SQLITE_TRANSIENT);
       sqlite3_bind_text(s, 3, node, -1, SQLITE_TRANSIENT);
@@ -983,17 +1055,20 @@ char *rr_identity_invite_challenge(sqlite3 *db, const char *id, const char *doma
 }
 
 bool rr_identity_invite_challenge_claim(sqlite3 *db, const char *id, const char *domain, const char *node, const char *challenge) {
-   if (!db || !id || !domain || !node || !challenge ||
-      !g_uuid_string_is_valid(id) || !g_uuid_string_is_valid(node) || !trust_key_valid(challenge, 32) || !invite_challenge_schema(db)) {
+   if (!db || !id || !domain || !node || !challenge || !g_uuid_string_is_valid(id) || !g_uuid_string_is_valid(node) || !trust_key_valid(challenge, 32) ||
+       !invite_challenge_schema(db)) {
       return false;
    }
    sqlite3_stmt *s = NULL;
 
-   if (sqlite3_prepare_v2(db, "DELETE FROM mesh_join_challenges WHERE ticket_id=?1 AND challenge=?4"
-      " AND expires_at>unixepoch()"
-      " AND EXISTS (SELECT 1 FROM mesh_join_invitations i"
-      " JOIN mesh_join_invitation_targets t ON t.ticket_id=i.ticket_id"
-      " WHERE i.ticket_id=?1 AND i.domain=?2 AND t.joining_uuid=?3" " AND i.status='pending' AND i.expires_at>unixepoch())", -1, &s, NULL) != SQLITE_OK) {
+   if (sqlite3_prepare_v2(db,
+                          "DELETE FROM mesh_join_challenges WHERE ticket_id=?1 AND challenge=?4"
+                          " AND expires_at>unixepoch()"
+                          " AND EXISTS (SELECT 1 FROM mesh_join_invitations i"
+                          " JOIN mesh_join_invitation_targets t ON t.ticket_id=i.ticket_id"
+                          " WHERE i.ticket_id=?1 AND i.domain=?2 AND t.joining_uuid=?3"
+                          " AND i.status='pending' AND i.expires_at>unixepoch())",
+                          -1, &s, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_bind_text(s, 1, id, -1, SQLITE_TRANSIENT);
@@ -1007,14 +1082,17 @@ bool rr_identity_invite_challenge_claim(sqlite3 *db, const char *id, const char 
 }
 
 bool rr_identity_invite_redeemed(sqlite3 *db, const char *id, const char *domain, const char *node, const char *catalog, const char *spki) {
-   if (!db || !id || !domain || !node || !catalog || !spki ||
-      !invite_schema(db) || !g_uuid_string_is_valid(id) || !g_uuid_string_is_valid(node) || !trust_key_valid(catalog, 32) || !trust_key_valid(spki, 32)) {
+   if (!db || !id || !domain || !node || !catalog || !spki || !invite_schema(db) || !g_uuid_string_is_valid(id) || !g_uuid_string_is_valid(node) ||
+       !trust_key_valid(catalog, 32) || !trust_key_valid(spki, 32)) {
       return false;
    }
    sqlite3_stmt *stmt = NULL;
 
-   if (sqlite3_prepare_v2(db, "SELECT 1 FROM mesh_join_invitations WHERE ticket_id=?1"
-      " AND domain=?2 AND status='used' AND joined_uuid=?3" " AND joined_catalog_key=?4 AND joined_tls_spki=?5", -1, &stmt, NULL) != SQLITE_OK) {
+   if (sqlite3_prepare_v2(db,
+                          "SELECT 1 FROM mesh_join_invitations WHERE ticket_id=?1"
+                          " AND domain=?2 AND status='used' AND joined_uuid=?3"
+                          " AND joined_catalog_key=?4 AND joined_tls_spki=?5",
+                          -1, &stmt, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_bind_text(stmt, 1, id, -1, SQLITE_TRANSIENT);
@@ -1029,8 +1107,8 @@ bool rr_identity_invite_redeemed(sqlite3 *db, const char *id, const char *domain
 }
 
 bool rr_identity_invite_redeem(sqlite3 *db, const char *id, const char *domain, const char *node, const char *catalog, const char *spki) {
-   if (!id || !domain || !*domain || !node || !g_uuid_string_is_valid(node) ||
-      !trust_key_valid(catalog, 32) || !trust_key_valid(spki, 32) || !invite_schema(db) || !invite_target_schema(db)) {
+   if (!id || !domain || !*domain || !node || !g_uuid_string_is_valid(node) || !trust_key_valid(catalog, 32) || !trust_key_valid(spki, 32) ||
+       !invite_schema(db) || !invite_target_schema(db)) {
       return false;
    }
 
@@ -1042,11 +1120,14 @@ bool rr_identity_invite_redeem(sqlite3 *db, const char *id, const char *domain, 
    }
    sqlite3_stmt *s = NULL;
 
-   if (sqlite3_prepare_v2(db, "UPDATE mesh_join_invitations SET status='used',"
-      " joined_uuid=?3,joined_catalog_key=?4,joined_tls_spki=?5,"
-      " consumed_at=unixepoch() WHERE ticket_id=?1 AND domain=?2"
-      " AND status='pending' AND expires_at>unixepoch()"
-      " AND EXISTS (SELECT 1 FROM mesh_join_invitation_targets t" " WHERE t.ticket_id=?1 AND t.joining_uuid=?3)", -1, &s, NULL) != SQLITE_OK) {
+   if (sqlite3_prepare_v2(db,
+                          "UPDATE mesh_join_invitations SET status='used',"
+                          " joined_uuid=?3,joined_catalog_key=?4,joined_tls_spki=?5,"
+                          " consumed_at=unixepoch() WHERE ticket_id=?1 AND domain=?2"
+                          " AND status='pending' AND expires_at>unixepoch()"
+                          " AND EXISTS (SELECT 1 FROM mesh_join_invitation_targets t"
+                          " WHERE t.ticket_id=?1 AND t.joining_uuid=?3)",
+                          -1, &s, NULL) != SQLITE_OK) {
       sqlite3_exec(db, "ROLLBACK", NULL, NULL, NULL);
 
       return false;
@@ -1062,14 +1143,20 @@ bool rr_identity_invite_redeem(sqlite3 *db, const char *id, const char *domain, 
    /* A node UUID must not acquire a different signing key while an old independently authenticated catalog pin remains active. This check is inside the
     * invitation's transaction to close issuer-side races. */
    if (ok) {
-      ok = sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS mesh_identity_pins("
-         "domain TEXT NOT NULL,owner_uuid TEXT NOT NULL,public_key TEXT NOT NULL,"
-         "first_seen INTEGER NOT NULL DEFAULT (unixepoch())," "PRIMARY KEY(domain,owner_uuid))", NULL, NULL, NULL) == SQLITE_OK;
+      ok = sqlite3_exec(db,
+                        "CREATE TABLE IF NOT EXISTS mesh_identity_pins("
+                        "domain TEXT NOT NULL,owner_uuid TEXT NOT NULL,public_key TEXT NOT NULL,"
+                        "first_seen INTEGER NOT NULL DEFAULT (unixepoch()),"
+                        "PRIMARY KEY(domain,owner_uuid))",
+                        NULL, NULL, NULL) == SQLITE_OK;
    }
 
    if (ok) {
       sqlite3_stmt *pin = NULL;
-      ok = sqlite3_prepare_v2(db, "SELECT public_key FROM mesh_identity_pins WHERE domain=?1 COLLATE NOCASE" " AND owner_uuid=?2", -1, &pin, NULL) == SQLITE_OK;
+      ok = sqlite3_prepare_v2(db,
+                              "SELECT public_key FROM mesh_identity_pins WHERE domain=?1 COLLATE NOCASE"
+                              " AND owner_uuid=?2",
+                              -1, &pin, NULL) == SQLITE_OK;
 
       if (ok) {
          sqlite3_bind_text(pin, 1, domain, -1, SQLITE_TRANSIENT);

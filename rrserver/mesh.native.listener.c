@@ -32,7 +32,7 @@ static bool native_ready(int fd, GIOCondition events, void *ctx) {
       return false;
    }
 
-   for (unsigned accepted = 0 ; accepted < 32 ; ++accepted) {
+   for (unsigned accepted = 0; accepted < 32; ++accepted) {
       int incoming = accept(fd, NULL, NULL);
 
       if (incoming < 0) {
@@ -80,16 +80,14 @@ bool rr_mesh_native_listener_start(void) {
       bind_ip = "0.0.0.0";
    }
    int port = cfg_get_int("net.http.tls-port", 4420);
-   struct sockaddr_in addr = {
-      .sin_family = AF_INET
-   };
+   struct sockaddr_in addr = {.sin_family = AF_INET};
 
    if (port < 1 || port > 65535 || inet_pton(AF_INET, bind_ip, &addr.sin_addr) != 1) {
       Log(LOG_CRIT, "mesh.native", "Invalid links.native.bind/net.http.tls-port; expected IPv4 and port 1-65535");
 
       return false;
    }
-   addr.sin_port = htons((uint16_t) port);
+   addr.sin_port = htons((uint16_t)port);
    int fd = socket(AF_INET, SOCK_STREAM, 0);
 
    if (fd < 0) {
@@ -98,8 +96,8 @@ bool rr_mesh_native_listener_start(void) {
    int flags = fcntl(fd, F_GETFL, 0);
    int one = 1;
 
-   if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0 ||
-      setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one)) < 0 || bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0 || listen(fd, 32) < 0) {
+   if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0 || setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one)) < 0 ||
+       bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0 || listen(fd, 32) < 0) {
       Log(LOG_CRIT, "mesh.native", "Unable to bind %s:%d: %s", bind_ip, port, g_strerror(errno));
       close(fd);
 

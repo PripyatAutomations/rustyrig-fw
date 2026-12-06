@@ -5,10 +5,10 @@
 //
 // SPDX-License-Identifier: GPL-2.0-only
 //
-#if     !defined(__gtk_chat_h)
+#if !defined(__gtk_chat_h)
 #define __gtk_chat_h
 
-extern bool parse_chat_input(GtkButton *button, gpointer entry);  // chat.cmd.c
+extern bool parse_chat_input(GtkButton *button, gpointer entry); // chat.cmd.c
 extern void gtk_chat_links_attach(GtkWidget *view);
 void gtk_chat_highlight_prefix(GtkWidget *view, int start_offset);
 extern GtkWidget *chat_textview;

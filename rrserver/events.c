@@ -47,7 +47,7 @@
 #include <libfwdspmgr/fwdsp-ctl.h>
 
 extern struct GlobalState rig;
-extern void rrserver_media_register_events(void);  // media.c
+extern void rrserver_media_register_events(void); // media.c
 
 /* Announce stable network ownership immediately after authentication. */
 static void rrserver_send_domain_identity(const char *event, const char *data, rrconn_t *client, void *user) {
@@ -210,7 +210,7 @@ static bool rr_chat_flood_blocked(rrconn_t *client, const char *room) {
 
       return false;
    }
-   state->shunned_until = stamp + (uint64_t) penalty * 1000000;
+   state->shunned_until = stamp + (uint64_t)penalty * 1000000;
 
    if (stamp - state->warned > 1000000) {
       rrserver_send_target_notice(client, room, "Chat flood: messages blocked for %d seconds; slow down.", penalty);
@@ -238,7 +238,7 @@ static bool typing_can_publish(rrconn_t *client, const char *room, const char *s
    gint64 at = g_get_monotonic_time();
    size_t slot = 0;
 
-   for (size_t i = 0 ; i < G_N_ELEMENTS(typing_throttle) ; i++) {
+   for (size_t i = 0; i < G_N_ELEMENTS(typing_throttle); i++) {
       typing_throttle_t *t = &typing_throttle[i];
 
       if (t->client == client && !strcmp(t->room, room)) {
@@ -272,7 +272,7 @@ static void rrserver_typing_session_closed(const char *event, const char *data, 
       return;
    }
 
-   for (size_t i = 0 ; i < G_N_ELEMENTS(typing_throttle) ; i++) {
+   for (size_t i = 0; i < G_N_ELEMENTS(typing_throttle); i++) {
       if (typing_throttle[i].client == client) {
          memset(&typing_throttle[i], 0, sizeof(typing_throttle[i]));
       }
@@ -291,8 +291,8 @@ static void rrserver_handle_typing(const char *event, const char *data, rrconn_t
    const char *room = dict_get(d, "talk.room", "");
    const char *state = dict_get(d, "talk.typing", "");
 
-   if (!*room || !ws_client_in_room(client, room) || (strcmp(state, "started") && strcmp(state, "active") && strcmp(state, "paused") && strcmp(state, "idle")))
-   {
+   if (!*room || !ws_client_in_room(client, room) ||
+       (strcmp(state, "started") && strcmp(state, "active") && strcmp(state, "paused") && strcmp(state, "idle"))) {
       dict_free(d);
 
       return;
@@ -358,8 +358,8 @@ static void rrserver_handle_talkmsg(const char *event, const char *data, rrconn_
    /*
     * File chunks aren't normal chat messages and should not be written to chat_log. They still need to be broadcast.
     */
-   if ((!strcasecmp(msg_type, "pub") || !strcasecmp(msg_type, "action") ||
-      !strcasecmp(msg_type, "priv") || !strcasecmp(msg_type, "privmsg")) && rr_chat_flood_blocked(cptr, channel)) {
+   if ((!strcasecmp(msg_type, "pub") || !strcasecmp(msg_type, "action") || !strcasecmp(msg_type, "priv") || !strcasecmp(msg_type, "privmsg")) &&
+       rr_chat_flood_blocked(cptr, channel)) {
       dict_free(d);
 
       return;
@@ -483,7 +483,7 @@ static bool rrserver_recording_control(const char *data, bool start) {
 
    bool fwdsp_tx = (channel->direction == RR_BINFRAME_DIR_RX);
    rrconn_t *talker = whos_talking();
-   const char *recording_id = (!fwdsp_tx && start) ? rr_ptt_recording_id((rr_vfo_t) channel->vfo) : NULL;
+   const char *recording_id = (!fwdsp_tx && start) ? rr_ptt_recording_id((rr_vfo_t)channel->vfo) : NULL;
    const char *who = fwdsp_tx ? "radio" : (talker && talker->ptt_vfo == 'A' + channel->vfo ? talker->chatname : NULL);
 
    if (start && (!who || !*who)) {
@@ -492,10 +492,9 @@ static bool rrserver_recording_control(const char *data, bool start) {
 
       return true;
    }
-   const char *record_file = (!fwdsp_tx && channel->vfo >= 0) ? rr_ptt_recording_file((rr_vfo_t) channel->vfo) : NULL;
-   bool failed = start ?
-      fwdsp_cmd_start_record_named_file(codec, fwdsp_tx, channel->uuid, who, !fwdsp_tx, recording_id, record_file) :
-      fwdsp_cmd_stop_record_channel(codec, fwdsp_tx, channel->uuid);
+   const char *record_file = (!fwdsp_tx && channel->vfo >= 0) ? rr_ptt_recording_file((rr_vfo_t)channel->vfo) : NULL;
+   bool failed = start ? fwdsp_cmd_start_record_named_file(codec, fwdsp_tx, channel->uuid, who, !fwdsp_tx, recording_id, record_file)
+                       : fwdsp_cmd_stop_record_channel(codec, fwdsp_tx, channel->uuid);
 
    if (failed) {
       Log(LOG_WARN, "record", "Unable to %s recording for %s (%s.%s)", start ? "start" : "stop", channel->uuid, codec, fwdsp_tx ? "tx" : "rx");
@@ -605,7 +604,7 @@ static void rrserver_auth_refresh(const char *event, const void *data, size_t le
 #ifdef USE_SQLITE
 
    if (length == sizeof(rr_server_auth_refresh_t) && cfg_get_bool("net.http.authdb-dynamic", false)) {
-      rr_server_auth_refresh_t *refresh = (rr_server_auth_refresh_t *) data;
+      rr_server_auth_refresh_t *refresh = (rr_server_auth_refresh_t *)data;
 
       if (!db_refresh_users(masterdb)) {
          refresh->allowed = false;
@@ -632,11 +631,10 @@ static void rrserver_auth_poll(const char *event, const char *data, rrconn_t *cl
  * sqlite users table or the http.users file depending on net.http.authdb-dynamic).
  */
 static void rrserver_handle_rehash(const char *event, const char *data, rrconn_t *cptr, void *user) {
-   (void)event;(void)user;
-   const char *reason=data && !strcmp(data,"SIGHUP received") ?
-      "SIGHUP received" : "/rehash issued";
-   Log(LOG_INFO,"core","Rehash: %s (requester: %s)",reason,
-      cptr && cptr->chatname[0]?cptr->chatname:"internal");
+   (void)event;
+   (void)user;
+   const char *reason = data && !strcmp(data, "SIGHUP received") ? "SIGHUP received" : "/rehash issued";
+   Log(LOG_INFO, "core", "Rehash: %s (requester: %s)", reason, cptr && cptr->chatname[0] ? cptr->chatname : "internal");
 
    if (!cfg_reload(NULL)) {
       Log(LOG_CRIT, "core", "Config reload failed; keeping previous configuration");
@@ -650,14 +648,14 @@ static void rrserver_handle_rehash(const char *event, const char *data, rrconn_t
       Log(LOG_INFO, "auth", "User database reloaded: %d users", users);
    }
    /* Notify every local subscriber after the reload attempt. */
-   event_emit("core.rehash",cptr,reason);
+   event_emit("core.rehash", cptr, reason);
    /* A separate trusted, server-origin message reaches every authenticated
     * client, including the command issuer. Never forward it as a new request. */
-   dict *notice=dict_new();
-   if(notice) {
-      dict_add(notice,"msg.type","rehash");
-      dict_add(notice,"rehash.reason",reason);
-      ws_broadcast_dict(NULL,notice,WEBSOCKET_OP_TEXT);
+   dict *notice = dict_new();
+   if (notice) {
+      dict_add(notice, "msg.type", "rehash");
+      dict_add(notice, "rehash.reason", reason);
+      ws_broadcast_dict(NULL, notice, WEBSOCKET_OP_TEXT);
       dict_free(notice);
    }
 }

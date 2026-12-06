@@ -9,15 +9,17 @@ extern bool rr_module_init(void);
 extern void rr_module_shutdown(void);
 static char last_status[192];
 static unsigned metadata_calls;
-static char failure_reason[192],terminal_reason[192];
+static char failure_reason[192], terminal_reason[192];
 static char receiver_name[128], receiver_contact[128];
 static void metadata(void *user, const char *key, const char *value) {
    (void)user;
    metadata_calls++;
-   if (!strcmp(key,"connection.failure"))
-      snprintf(failure_reason,sizeof(failure_reason),"%s",value);
-   if (!strcmp(key,"connection.terminal"))
-      snprintf(terminal_reason,sizeof(terminal_reason),"%s",value);
+   if (!strcmp(key, "connection.failure")) {
+      snprintf(failure_reason, sizeof(failure_reason), "%s", value);
+   }
+   if (!strcmp(key, "connection.terminal")) {
+      snprintf(terminal_reason, sizeof(terminal_reason), "%s", value);
+   }
 
    if (!strcmp(key, "name")) {
       snprintf(receiver_name, sizeof(receiver_name), "%s", value);
@@ -31,33 +33,39 @@ static void metadata(void *user, const char *key, const char *value) {
 /* Verify a well-formed User-Agent is accepted without opening a socket.
  * A malformed value must fail at start, not spam every poll tick. */
 static const char *test_user_agent;
-static const char *bridge_setting(void *user,const char *key) {
+static const char *bridge_setting(void *user, const char *key) {
    (void)user;
-   if(!strcmp(key,"host"))return "kiwi.example.invalid";
-   if(!strcmp(key,"port"))return "8073";
-   if(!strcmp(key,"user-agent"))return test_user_agent;
+   if (!strcmp(key, "host")) {
+      return "kiwi.example.invalid";
+   }
+   if (!strcmp(key, "port")) {
+      return "8073";
+   }
+   if (!strcmp(key, "user-agent")) {
+      return test_user_agent;
+   }
    return NULL;
 }
 static void test_kiwi_user_agent(const rrp_sdr_driver_t *driver) {
-   rrp_sdr_host_t host={.setting=bridge_setting};
-   test_user_agent=NULL;
-   void *rx=driver->create(&host);
+   rrp_sdr_host_t host = {.setting = bridge_setting};
+   test_user_agent = NULL;
+   void *rx = driver->create(&host);
    assert(rx && driver->start(rx)); /* Default RustyRig User-Agent */
    driver->destroy(rx);
-   test_user_agent="RustyRig/1.0 (Linux; SDR)";
-   rx=driver->create(&host);
+   test_user_agent = "RustyRig/1.0 (Linux; SDR)";
+   rx = driver->create(&host);
    assert(rx && driver->start(rx));
    driver->destroy(rx);
-   test_user_agent="RustyRig\r\nInjected: yes";
-   rx=driver->create(&host);
+   test_user_agent = "RustyRig\r\nInjected: yes";
+   rx = driver->create(&host);
    assert(rx && !driver->start(rx));
    driver->poll(rx);
    driver->destroy(rx);
-   test_user_agent="RustyRig\\r\\nLiteral";
-   rx=driver->create(&host);
+   test_user_agent = "RustyRig\\r\\nLiteral";
+   rx = driver->create(&host);
    assert(rx && driver->start(rx)); /* Literal slash+r is not CR/LF. */
    driver->destroy(rx);
-   test_user_agent=NULL;
+   test_user_agent = NULL;
 }
 
 static void status(void *user, const char *msg) {
@@ -73,31 +81,26 @@ int main(void) {
    const rrp_sdr_driver_t *driver = rrp_sdr_find("kiwi");
    assert(driver);
    test_kiwi_user_agent(driver);
-   rrp_sdr_host_t host = {
-      .status = status, .metadata = metadata, .user = &calls
-   };
+   rrp_sdr_host_t host = {.status = status, .metadata = metadata, .user = &calls};
    void *rx = driver->create(&host);
    assert(rx);
-   rrp_sdr_capabilities_t cap = {
-      0
-   };
+   rrp_sdr_capabilities_t cap = {0};
    assert(driver->capabilities(rx, &cap));
    assert(cap.rx && !cap.tx && cap.rx_audio && !cap.tx_audio);
    assert(cap.rx_max_hz == 30000000 && cap.tx_max_hz == 0);
-   assert(strcmp(cap.rx_modes,
-      "USB USN LSB LSN AM AMN AMW SAM SAL SAU SAS QAM CW CWN NBFM NNFM IQ") == 0);
+   assert(strcmp(cap.rx_modes, "USB USN LSB LSN AM AMN AMW SAM SAL SAU SAS QAM CW CWN NBFM NNFM IQ") == 0);
    assert(cap.tx_modes == NULL);
-   assert(!driver->start(rx));  // Host configuration is required for a live session.
+   assert(!driver->start(rx)); // Host configuration is required for a live session.
    driver->poll(rx);
    assert(!driver->set_receiver(rx, 1, 14200000, "USB"));
    assert(driver->tune(rx, 14200000, "usb", cmd, sizeof(cmd)));
    assert(strcmp(cmd, "SET mod=usb low_cut=300 high_cut=2700 freq=14200.000") == 0);
-   assert(driver->tune(rx,14200000,"SAM",cmd,sizeof(cmd)));
-   assert(strstr(cmd,"mod=sam low_cut=-4900 high_cut=4900"));
-   assert(driver->tune(rx,14200000,"CWN",cmd,sizeof(cmd)));
-   assert(strstr(cmd,"mod=cwn low_cut=450 high_cut=550"));
-   assert(driver->tune(rx,14200000,"NNFM",cmd,sizeof(cmd)));
-   assert(strstr(cmd,"mod=nnfm low_cut=-2500 high_cut=2500"));
+   assert(driver->tune(rx, 14200000, "SAM", cmd, sizeof(cmd)));
+   assert(strstr(cmd, "mod=sam low_cut=-4900 high_cut=4900"));
+   assert(driver->tune(rx, 14200000, "CWN", cmd, sizeof(cmd)));
+   assert(strstr(cmd, "mod=cwn low_cut=450 high_cut=550"));
+   assert(driver->tune(rx, 14200000, "NNFM", cmd, sizeof(cmd)));
+   assert(strstr(cmd, "mod=nnfm low_cut=-2500 high_cut=2500"));
    assert(!driver->tune(rx, 14200000, "invalid", cmd, sizeof(cmd)));
    assert(!driver->tune(rx, 14200000, "usb", cmd, 4));
    assert(driver->receive(rx, "MSG bandwidth=28000000", strlen("MSG bandwidth=28000000")));
@@ -109,28 +112,26 @@ int main(void) {
    assert(metadata_calls == 2 && !strcmp(receiver_name, "Live receiver") && !strcmp(receiver_contact, "sysop@example.invalid"));
    assert(driver->receive(rx, "MSG hello", 9));
    assert(!driver->receive(rx, "SND", 3));
-   assert(calls == 0);          // Unknown peer metadata is not copied into logs.
+   assert(calls == 0); // Unknown peer metadata is not copied into logs.
    assert(!driver->receive(rx, "MSG badp=1", 10));
    assert(calls == 1 && strstr(last_status, "authentication rejected"));
-   assert(strstr(failure_reason,"authentication rejected"));
-   assert(strstr(terminal_reason,"authentication rejected"));
+   assert(strstr(failure_reason, "authentication rejected"));
+   assert(strstr(terminal_reason, "authentication rejected"));
    assert(!driver->receive(rx, "MSG x=\0bad", 10));
    assert(!driver->receive(rx, NULL, 0));
    driver->destroy(rx);
-   const char *messages[] = {
-      "MSG too_busy=1", "MSG down=1", "MSG redirect=example.net"
-   };
-   const char *reasons[] = {
-      "channel capacity or external-client limit", "maintenance", "redirect"
-   };
+   const char *messages[] = {"MSG too_busy=1", "MSG down=1", "MSG redirect=example.net"};
+   const char *reasons[] = {"channel capacity or external-client limit", "maintenance", "redirect"};
 
-   for (size_t i = 0 ; i < 3 ; i++) {
+   for (size_t i = 0; i < 3; i++) {
       rx = driver->create(&host);
       assert(rx);
       assert(!driver->receive(rx, messages[i], strlen(messages[i])));
       assert(strstr(last_status, reasons[i]) && calls == (int)i + 2);
-      assert(strstr(failure_reason,reasons[i]));
-      if(i==0)assert(strstr(terminal_reason,"too_busy"));
+      assert(strstr(failure_reason, reasons[i]));
+      if (i == 0) {
+         assert(strstr(terminal_reason, "too_busy"));
+      }
       // The WebSocket wrapper may report the parse failure too; only one
       // specific terminal reason should be emitted for this connection.
       assert(!driver->receive(rx, "MSG badp=1", 10));

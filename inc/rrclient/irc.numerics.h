@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // irc_numeric.h
 
-#if     !defined(__irc_numeric_h)
+#if !defined(__irc_numeric_h)
 #define __irc_numeric_h
 
 #include <rrclient/irc.types.h>

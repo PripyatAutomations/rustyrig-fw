@@ -87,7 +87,7 @@ int main(void) {
    test_gtk_owner = g_thread_self();
    frontend_gtk_owner = test_gtk_owner;
    frontend_gtk_event_context = g_main_context_ref_thread_default();
-   freq_entry = (GtkWidget *) g_object_new(G_TYPE_OBJECT, NULL);
+   freq_entry = (GtkWidget *)g_object_new(G_TYPE_OBJECT, NULL);
    frontend_gtk_vfo_state("A", 7200000, "LSB", 2700, 0, false);
    flush_ui();
    assert(displayed_frequency == 7200000);
@@ -112,7 +112,7 @@ int main(void) {
    editing = false;
    unsigned long before_paint = displayed_frequency;
 
-   for (unsigned i = 0 ; i < 1000 ; i++) {
+   for (unsigned i = 0; i < 1000; i++) {
       frontend_gtk_vfo_state("B", 145000000 + i, "FM", 12000, 0, false);
    }
 
@@ -122,18 +122,18 @@ int main(void) {
    frontend_gtk_vfo_state("B", 7100000, "LSB", 2700, 0, false);
    selected_vfo = 'A';
    flush_ui();
-   assert(displayed_frequency == 7100000);   // The legacy callback paints synchronously before selection changes.
+   assert(displayed_frequency == 7100000); // The legacy callback paints synchronously before selection changes.
    frontend_gtk_vfo_state("A", 7100000, "LSB", 2700, 0, false);
    selected_room = "#another-rig";
    flush_ui();
-   assert(displayed_frequency == 7100000);   // The legacy callback paints synchronously before the room changes.
+   assert(displayed_frequency == 7100000); // The legacy callback paints synchronously before the room changes.
    g_object_unref(freq_entry);
    freq_entry = NULL;
    puts("PASS: GTK selection refreshes frequency across VFOs/rooms while same-VFO polling preserves edits");
    assert(frontend_gtk_update_now(NULL) == G_SOURCE_CONTINUE);
    assert(refresh_calls == 1 && !quit_calls);
 
-   for (unsigned i = 0 ; i < 1000 ; i++) {
+   for (unsigned i = 0; i < 1000; i++) {
       frontend_gtk_userlist_redraw();
    }
 

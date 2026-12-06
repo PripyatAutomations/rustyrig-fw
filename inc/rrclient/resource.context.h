@@ -20,7 +20,7 @@ static inline bool rrclient_resource_matches(const char *context, const char *ro
    size_t length = strlen(context);
    const char *rig = NULL;
 
-   for (const char *p = context ; (p = strchr(p, '-')) ; p++) {
+   for (const char *p = context; (p = strchr(p, '-')); p++) {
       if (!strncasecmp(p, "-rig", 4) && isdigit((unsigned char)p[4])) {
          rig = p;
       }

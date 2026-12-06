@@ -44,7 +44,7 @@ struct relay_client *rr_relay_clients;
 
 /* Find the borrowed remote session wrapping this protocol connection. */
 struct remote_session *rr_relay_remote_for(rrconn_t *client) {
-   for (struct remote_session *r = rr_relay_remotes ; r ; r = r->next) {
+   for (struct remote_session *r = rr_relay_remotes; r; r = r->next) {
       if (&r->client == client) {
          return r;
       }
@@ -61,8 +61,7 @@ bool rr_relay_remote_file_allowed(rrconn_t *client, const char *share, const cha
    struct remote_session *remote = rr_relay_remote_for(client);
    const char *privilege = rr_files_remote_privilege(operation);
 
-   if (!remote || !client->authenticated || !client->user || !client->user->enabled ||
-       !share || !*share || !privilege || !masterdb) {
+   if (!remote || !client->authenticated || !client->user || !client->user->enabled || !share || !*share || !privilege || !masterdb) {
       return false;
    }
    const char *host = rrserver_relay_client_server(client);
@@ -78,7 +77,7 @@ bool rr_relay_remote_file_allowed(rrconn_t *client, const char *share, const cha
     * Explicit denies override any broader grant, including admin/owner.
     * Legacy files.read/write grants remain usable in remote ACLs. */
    const char *legacy = rr_files_operation_writes(operation) ? "files.write" : "files.read";
-   const char *operations[] = { privilege, legacy };
+   const char *operations[] = {privilege, legacy};
 
    for (unsigned i = 0; i < 2; ++i) {
       rr_resource_access_t access = db_resource_access_named(masterdb, username, host, "file", share, operations[i], at, share);
@@ -129,7 +128,7 @@ bool rr_relay_remote_file_allowed(rrconn_t *client, const char *share, const cha
 
 /* Find or allocate local session relay state within the session limit. */
 struct relay_client *rr_relay_client_for(rrconn_t *client, bool create) {
-   for (struct relay_client *c = rr_relay_clients ; c ; c = c->next) {
+   for (struct relay_client *c = rr_relay_clients; c; c = c->next) {
       if (c->client == client) {
          return c;
       }
@@ -198,7 +197,7 @@ void rr_relay_wanted_free(struct relay_client *client) {
 
 /* Schedule previously requested room memberships when an owner returns. */
 void rr_relay_rejoin_owned_room(const char *owner, const char *room) {
-   for (rrconn_t *client = http_client_list ; client ; client = client->next) {
+   for (rrconn_t *client = http_client_list; client; client = client->next) {
       if (!client->authenticated || !client->user || !ws_client_in_room(client, room)) {
          continue;
       }
@@ -215,7 +214,7 @@ void rr_relay_rejoin_owned_room(const char *owner, const char *room) {
       if (local) {
          rr_relay_wanted_set(local, owner, room, true);
 
-         for (wanted = local->wanted ; wanted ; wanted = wanted->next) {
+         for (wanted = local->wanted; wanted; wanted = wanted->next) {
             if (!strcasecmp(wanted->room, room)) {
                wanted->pending = true;
                break;
@@ -225,12 +224,13 @@ void rr_relay_rejoin_owned_room(const char *owner, const char *room) {
          local->retry_at = 0;
       }
       ws_client_part_room(client, room);
-      rrserver_send_target_notice(client, room, wanted ? "Room %s belongs to a linked server; rejoining through its owner" :
-         "Room %s belongs to a linked server; use /join to join its owner", room);
+      rrserver_send_target_notice(
+         client, room,
+         wanted ? "Room %s belongs to a linked server; rejoining through its owner" : "Room %s belongs to a linked server; use /join to join its owner", room);
    }
 
    /* These virtual memberships belonged to our obsolete local room. */
-   for (struct remote_session *r = rr_relay_remotes ; r ; r = r->next) {
+   for (struct remote_session *r = rr_relay_remotes; r; r = r->next) {
       if (ws_client_in_room(&r->client, room)) {
          ws_client_part_room(&r->client, room);
       }
@@ -252,13 +252,13 @@ void rr_relay_rejoin_owned_room(const char *owner, const char *room) {
 
 /* Test local sessions and downstream subscriptions for room demand. */
 bool rr_relay_demand(const char *owner, const char *room) {
-   for (struct relay_client *c = rr_relay_clients ; c ; c = c->next) {
+   for (struct relay_client *c = rr_relay_clients; c; c = c->next) {
       if (ws_client_in_room(c->client, room)) {
          return true;
       }
    }
 
-   for (struct subscription *s = rr_relay_subscriptions ; s ; s = s->next) {
+   for (struct subscription *s = rr_relay_subscriptions; s; s = s->next) {
       if (!strcmp(s->owner, owner) && !strcmp(s->room, room)) {
          return true;
       }
@@ -296,7 +296,7 @@ bool rr_relay_interested(const char *joined, const char *room, dict *d) {
    if (!rig_a || !rig_b || strcmp(a->owner, b->owner) || strcmp(rig_a, rig_b)) {
       return false;
    }
-   uint32_t mask = (uint32_t) dict_get_ulong(a->descriptor, "catalog.mask", 0);
+   uint32_t mask = (uint32_t)dict_get_ulong(a->descriptor, "catalog.mask", 0);
 
    if (!mask) {
       return false;
@@ -325,7 +325,7 @@ bool rr_relay_client_interested(rrconn_t *client, const char *room, dict *d) {
    char rooms[AUTOJOIN_LEN], *save = NULL;
    snprintf(rooms, sizeof(rooms), "%s", client->rooms);
 
-   for (char *joined = strtok_r(rooms, ",", &save) ; joined ; joined = strtok_r(NULL, ",", &save)) {
+   for (char *joined = strtok_r(rooms, ",", &save); joined; joined = strtok_r(NULL, ",", &save)) {
       if (rr_relay_interested(joined, room, d)) {
          return true;
       }
@@ -336,13 +336,13 @@ bool rr_relay_client_interested(rrconn_t *client, const char *room, dict *d) {
 
 /* Test local and downstream interest before forwarding room state. */
 bool rr_relay_state_demand(const char *owner, const char *room, dict *d) {
-   for (struct relay_client *c = rr_relay_clients ; c ; c = c->next) {
+   for (struct relay_client *c = rr_relay_clients; c; c = c->next) {
       if (rr_relay_client_interested(c->client, room, d)) {
          return true;
       }
    }
 
-   for (struct subscription *s = rr_relay_subscriptions ; s ; s = s->next) {
+   for (struct subscription *s = rr_relay_subscriptions; s; s = s->next) {
       if (!strcmp(s->owner, owner) && rr_relay_interested(s->room, room, d)) {
          return true;
       }
@@ -391,8 +391,8 @@ void rr_relay_publish_state(const char *owner, const char *room, dict *d, int re
          return;
       }
    } else {
-      if (strcmp(dict_get(d, "identity.owner", ""), owner) ||
-         strcmp(dict_get(d, "identity.operation", ""), "relay-state") || !dict_get(d, "identity.signature", NULL)) {
+      if (strcmp(dict_get(d, "identity.owner", ""), owner) || strcmp(dict_get(d, "identity.operation", ""), "relay-state") ||
+          !dict_get(d, "identity.signature", NULL)) {
          return;
       }
       signed_state = d;
@@ -401,13 +401,13 @@ void rr_relay_publish_state(const char *owner, const char *room, dict *d, int re
     * subscriptions from creating duplicate mesh packets. */
    guint interested = 0, forwarded = 0, duplicates = 0, failed = 0;
 
-   for (struct subscription *s = rr_relay_subscriptions ; s ; s = s->next) {
+   for (struct subscription *s = rr_relay_subscriptions; s; s = s->next) {
       if (strcmp(s->owner, owner) || !rr_relay_interested(s->room, room, d)) {
          continue;
       }
       bool duplicate = false;
 
-      for (struct subscription *before = rr_relay_subscriptions ; before != s ; before = before->next) {
+      for (struct subscription *before = rr_relay_subscriptions; before != s; before = before->next) {
          if (!strcmp(before->owner, owner) && !strcmp(before->node, s->node) && rr_relay_interested(before->room, room, d)) {
             duplicate = true;
          }
@@ -429,9 +429,11 @@ void rr_relay_publish_state(const char *owner, const char *room, dict *d, int re
    }
 
    if (interested) {
-      Log(failed ? LOG_WARN : LOG_DEBUG, "relay.fanout", "Mesh state fanout: type=%s cmd=%s room=%s interested=%u next_hops=%u "
-         "duplicate_subscriptions=%u failed=%u (one packet per subscribed branch, local delivery on receiver)", dict_get(d, "msg.type", ""), dict_get(d,
-         "talk.cmd", dict_get(d, "cat.cmd", dict_get(d, "property.cmd", ""))), room ? room : "", interested, forwarded, duplicates, failed);
+      Log(failed ? LOG_WARN : LOG_DEBUG, "relay.fanout",
+          "Mesh state fanout: type=%s cmd=%s room=%s interested=%u next_hops=%u "
+          "duplicate_subscriptions=%u failed=%u (one packet per subscribed branch, local delivery on receiver)",
+          dict_get(d, "msg.type", ""), dict_get(d, "talk.cmd", dict_get(d, "cat.cmd", dict_get(d, "property.cmd", ""))), room ? room : "", interested,
+          forwarded, duplicates, failed);
    }
 }
 
@@ -444,7 +446,7 @@ static void augment_userinfo(dict *d) {
    unsigned count = 0;
    bool remote = false;
 
-   for (struct remote_session *r = rr_relay_remotes ; r ; r = r->next) {
+   for (struct remote_session *r = rr_relay_remotes; r; r = r->next) {
       if (!strcasecmp(r->client.chatname, name) && ws_client_in_room(&r->client, room)) {
          count++;
          remote = true;
@@ -455,7 +457,7 @@ static void augment_userinfo(dict *d) {
       return;
    }
 
-   for (rrconn_t *c = http_client_list ; c ; c = c->next) {
+   for (rrconn_t *c = http_client_list; c; c = c->next) {
       if (c->authenticated && !strcasecmp(c->chatname, name) && ws_client_in_room(c, room)) {
          count++;
       }
@@ -466,7 +468,7 @@ static void augment_userinfo(dict *d) {
 
 /* Refresh a remote member's room-visible state. */
 static void refresh_member(const char *name, const char *room) {
-   for (struct remote_session *r = rr_relay_remotes ; r ; r = r->next) {
+   for (struct remote_session *r = rr_relay_remotes; r; r = r->next) {
       if (!strcasecmp(r->client.chatname, name) && ws_client_in_room(&r->client, room)) {
          ws_send_userinfo_room(&r->client, NULL, room);
 
@@ -474,7 +476,7 @@ static void refresh_member(const char *name, const char *room) {
       }
    }
 
-   for (rrconn_t *c = http_client_list ; c ; c = c->next) {
+   for (rrconn_t *c = http_client_list; c; c = c->next) {
       if (c->authenticated && !strcasecmp(c->chatname, name) && ws_client_in_room(c, room)) {
          ws_send_userinfo_room(c, NULL, room);
 
@@ -490,7 +492,7 @@ bool rr_relay_remove_remote(struct remote_session **link) {
    snprintf(rooms, sizeof(rooms), "%s", r->client.rooms);
    snprintf(name, sizeof(name), "%s", r->client.chatname);
 
-   if (!r->client.authenticated && r->release_retry > (uint64_t) mono_us()) {
+   if (!r->client.authenticated && r->release_retry > (uint64_t)mono_us()) {
       return false;
    }
    r->client.authenticated = false;
@@ -508,18 +510,18 @@ bool rr_relay_remove_remote(struct remote_session **link) {
     * pointer retained by the first-listener tuning policy. */
    {
       char joined[AUTOJOIN_LEN];
-      char *save=NULL;
-      g_strlcpy(joined,rooms,sizeof(joined));
-      for(char *room=strtok_r(joined,",",&save);room;
-          room=strtok_r(NULL,",",&save)) {
-         if(!g_ascii_strncasecmp(room,"#sdr-",5))
-            ws_client_part_room(&r->client,room);
+      char *save = NULL;
+      g_strlcpy(joined, rooms, sizeof(joined));
+      for (char *room = strtok_r(joined, ",", &save); room; room = strtok_r(NULL, ",", &save)) {
+         if (!g_ascii_strncasecmp(room, "#sdr-", 5)) {
+            ws_client_part_room(&r->client, room);
+         }
       }
    }
    *link = r->next;
    rr_relay_remote_count--;
 
-   for (char *room = strtok_r(rooms, ",", &save) ; room ; room = strtok_r(NULL, ",", &save)) {
+   for (char *room = strtok_r(rooms, ",", &save); room; room = strtok_r(NULL, ",", &save)) {
       dict *part = dict_new();
 
       if (part) {
@@ -546,7 +548,7 @@ void rr_relay_send_remote(const char *event, const void *data, size_t length, rr
    if (length != sizeof(rr_server_io_t)) {
       return;
    }
-   rr_server_io_t *io = (rr_server_io_t *) data;
+   rr_server_io_t *io = (rr_server_io_t *)data;
 
    if (!rr_relay_applying) {
       augment_userinfo(io->message);
@@ -592,7 +594,7 @@ void rr_relay_send_remote(const char *event, const void *data, size_t length, rr
     * delivered. */
    bool reachable = rrserver_links_route(r->origin) != NULL;
    bool delivered = reachable && rr_relay_packet(r->origin, "reply", r->id, NULL, forward);
-   io->result = true;           /* consumed by the virtual-session transport */
+   io->result = true; /* consumed by the virtual-session transport */
 
    if (!delivered) {
       static guint64 dropped;
@@ -602,10 +604,13 @@ void rr_relay_send_remote(const char *event, const void *data, size_t length, rr
       gint64 at = g_get_monotonic_time();
 
       if (!last_report || at - last_report >= G_USEC_PER_SEC) {
-         Log(LOG_WARN, "relay.reply", "Remote reply not delivered: origin=%s session=%.36s type=%s cmd=%s reason=%s dropped=%llu (+%llu since last report)", r->
-            origin, r->id, family, !strcmp(family, "property") ? dict_get(io->message, "property.cmd", "") : !strcmp(family, "media") ? dict_get(io->message,
-            "media.cmd", "") : !strcmp(family, "talk") ? dict_get(io->message, "talk.cmd", "") : "", reachable ? "relay send failed" :
-            "origin route unavailable", (unsigned long long)dropped, (unsigned long long)(dropped - last_count));
+         Log(LOG_WARN, "relay.reply", "Remote reply not delivered: origin=%s session=%.36s type=%s cmd=%s reason=%s dropped=%llu (+%llu since last report)",
+             r->origin, r->id, family,
+             !strcmp(family, "property") ? dict_get(io->message, "property.cmd", "")
+             : !strcmp(family, "media")  ? dict_get(io->message, "media.cmd", "")
+             : !strcmp(family, "talk")   ? dict_get(io->message, "talk.cmd", "")
+                                         : "",
+             reachable ? "relay send failed" : "origin route unavailable", (unsigned long long)dropped, (unsigned long long)(dropped - last_count));
          last_report = at;
          last_count = dropped;
       }
@@ -650,7 +655,7 @@ void rr_relay_publish(const char *event, const void *data, size_t length, rrconn
 
 /* Answer roster requests with merged relay user information. */
 void rr_relay_roster(const char *event, const char *room, rrconn_t *client, void *user) {
-   for (struct remote_session *r = rr_relay_remotes ; r ; r = r->next) {
+   for (struct remote_session *r = rr_relay_remotes; r; r = r->next) {
       if (ws_client_in_room(&r->client, room)) {
          ws_send_userinfo_room(&r->client, client, room);
       }
@@ -743,12 +748,12 @@ static bool rr_relay_chat_authorized(rrconn_t *client, const char *room, const c
 static struct remote_session *owner_session(const char *origin, const char *id, const char *username) {
    /* The relay envelope is authenticated by the linked server transport. A remote principal is NOT a local login and must not inherit a local user's uid,
     * password, system roles, or permissions. */
-   if (!origin || !rr_object_uuid_valid(origin) || !rrserver_links_route(origin) ||
-      !rr_object_uuid_valid(id) || !username || !*username || strlen(username) > HTTP_USER_LEN) {
+   if (!origin || !rr_object_uuid_valid(origin) || !rrserver_links_route(origin) || !rr_object_uuid_valid(id) || !username || !*username ||
+       strlen(username) > HTTP_USER_LEN) {
       return NULL;
    }
 
-   for (struct remote_session *r = rr_relay_remotes ; r ; r = r->next) {
+   for (struct remote_session *r = rr_relay_remotes; r; r = r->next) {
       if (strcmp(r->origin, origin) || strcmp(r->id, id)) {
          continue;
       }
@@ -770,7 +775,7 @@ static struct remote_session *owner_session(const char *origin, const char *id, 
    }
    strcpy(r->origin, origin);
    strcpy(r->id, id);
-   r->remote_account.uid = -1;  /* has_priv() must never match local roles */
+   r->remote_account.uid = -1; /* has_priv() must never match local roles */
    r->remote_account.enabled = true;
    snprintf(r->remote_account.name, sizeof(r->remote_account.name), "%s", username);
    r->client.authenticated = r->client.active = r->client.is_ws = true;
@@ -791,9 +796,7 @@ void rr_relay_execute(const char *origin, const char *id, const char *username, 
    struct catalog *c = rr_relay_room_catalog(room);
 
    bool files = !strcmp(dict_get(d, "msg.type", ""), "file");
-   bool sdr = !strcmp(dict_get(d, "msg.type", ""), "sdr") &&
-      rr_relay_permitted_message(d) &&
-      !strcmp(dict_get(d,"sdr.owner",""),rrserver_links_node());
+   bool sdr = !strcmp(dict_get(d, "msg.type", ""), "sdr") && rr_relay_permitted_message(d) && !strcmp(dict_get(d, "sdr.owner", ""), rrserver_links_node());
    bool administration = !strcmp(dict_get(d, "msg.type", ""), "talk") && !strcmp(dict_get(d, "talk.cmd", ""), "admin");
    /* Authentication of the originating link is not an authorization grant. Remote subjects need explicit resource grants on the owning server;
     * they must never be mapped to a local login merely to get a UID. */
@@ -809,35 +812,30 @@ void rr_relay_execute(const char *origin, const char *id, const char *username, 
 
       if (allowed_hops && host && *host && local_site && strcmp(host, local_site)) {
          scoped = db_resource_access_named(masterdb, username, host, "site", "*", "remote-admin", time(NULL), NULL) == RR_RESOURCE_ALLOW &&
-            (db_resource_access_named(masterdb, username, host, "site", "*", "admin", time(NULL), NULL) == RR_RESOURCE_ALLOW ||
-               db_resource_access_named(masterdb, username, host, "site", "*", "owner", time(NULL), NULL) == RR_RESOURCE_ALLOW);
+                  (db_resource_access_named(masterdb, username, host, "site", "*", "admin", time(NULL), NULL) == RR_RESOURCE_ALLOW ||
+                   db_resource_access_named(masterdb, username, host, "site", "*", "owner", time(NULL), NULL) == RR_RESOURCE_ALLOW);
       }
    } else if (r && sdr) {
       /* RX slice controls are not remote administration. The owner makes
        * the final grant decision for the authenticated user@home-site. */
-      const char *host=rrserver_relay_client_server(&r->client);
-      const char *local_site=cfg_get("station.name");
-      if(host && *host && local_site && strcmp(host,local_site)) {
-         scoped=db_resource_access_named(masterdb,username,host,
-            "site","*","websdr.connect",time(NULL),NULL)==RR_RESOURCE_ALLOW ||
-            db_resource_access_named(masterdb,username,host,
-            "site","*","websdr.admin",time(NULL),NULL)==RR_RESOURCE_ALLOW;
+      const char *host = rrserver_relay_client_server(&r->client);
+      const char *local_site = cfg_get("station.name");
+      if (host && *host && local_site && strcmp(host, local_site)) {
+         scoped = db_resource_access_named(masterdb, username, host, "site", "*", "websdr.connect", time(NULL), NULL) == RR_RESOURCE_ALLOW ||
+                  db_resource_access_named(masterdb, username, host, "site", "*", "websdr.admin", time(NULL), NULL) == RR_RESOURCE_ALLOW;
       }
    } else if (r && files) {
       /* File paths are roomless. The file handler enforces per-share and
        * per-operation destination grants, including root-list filtering. */
       scoped = true;
-   } else if (r && room && rrserver_media_sdr_room_active(room) &&
-              (!c || rr_relay_local_owner(c->owner))) {
+   } else if (r && room && rrserver_media_sdr_room_active(room) && (!c || rr_relay_local_owner(c->owner))) {
       /* Transient SDR media rooms do not exist in db_room_list().
        * Their site-scoped RX grant is checked by the hardware owner. */
-      const char *host=rrserver_relay_client_server(&r->client);
-      const char *local_site=cfg_get("station.name");
-      if(host && *host && local_site && strcmp(host,local_site)) {
-         scoped=db_resource_access_named(masterdb,username,host,
-            "site","*","websdr.connect",time(NULL),NULL)==RR_RESOURCE_ALLOW ||
-            db_resource_access_named(masterdb,username,host,
-            "site","*","websdr.admin",time(NULL),NULL)==RR_RESOURCE_ALLOW;
+      const char *host = rrserver_relay_client_server(&r->client);
+      const char *local_site = cfg_get("station.name");
+      if (host && *host && local_site && strcmp(host, local_site)) {
+         scoped = db_resource_access_named(masterdb, username, host, "site", "*", "websdr.connect", time(NULL), NULL) == RR_RESOURCE_ALLOW ||
+                  db_resource_access_named(masterdb, username, host, "site", "*", "websdr.admin", time(NULL), NULL) == RR_RESOURCE_ALLOW;
       }
    } else if (r && room && *room) {
       const char *host = rrserver_relay_client_server(&r->client);
@@ -864,18 +862,15 @@ void rr_relay_execute(const char *origin, const char *id, const char *username, 
    /* The first JOIN can overtake signed catalog refresh. A live locally
     * registered slice is authoritative during this narrow window; remote
     * principals still require an explicit owning-site websdr grant. */
-   bool live_sdr_room=room && rrserver_media_sdr_room_active(room) &&
-      (!c || rr_relay_local_owner(c->owner));
-   if (!r || !scoped || (!administration && !files && !sdr &&
-      !live_sdr_room && (!c || !rr_relay_local_owner(c->owner))) ||
-      (!administration && !rr_relay_permitted_message(d))) {
-      if(room && !g_ascii_strncasecmp(room,"#sdr-",5))
-         Log(LOG_WARN,"relay.join",
-            "Cluster SDR request rejected before JOIN: room=%s user=%s origin=%s catalog=%s active_slice=%s scope_granted=%s permitted=%s",
-            room,username?username:"",origin?origin:"",
-            c?(rr_relay_local_owner(c->owner)?"local":"remote"):"missing",
-            live_sdr_room?"yes":"no",scoped?"yes":"no",
-            rr_relay_permitted_message(d)?"yes":"no");
+   bool live_sdr_room = room && rrserver_media_sdr_room_active(room) && (!c || rr_relay_local_owner(c->owner));
+   if (!r || !scoped || (!administration && !files && !sdr && !live_sdr_room && (!c || !rr_relay_local_owner(c->owner))) ||
+       (!administration && !rr_relay_permitted_message(d))) {
+      if (room && !g_ascii_strncasecmp(room, "#sdr-", 5)) {
+         Log(LOG_WARN, "relay.join",
+             "Cluster SDR request rejected before JOIN: room=%s user=%s origin=%s catalog=%s active_slice=%s scope_granted=%s permitted=%s", room,
+             username ? username : "", origin ? origin : "", c ? (rr_relay_local_owner(c->owner) ? "local" : "remote") : "missing",
+             live_sdr_room ? "yes" : "no", scoped ? "yes" : "no", rr_relay_permitted_message(d) ? "yes" : "no");
+      }
       dict *error = dict_new();
 
       if (error && files) {
@@ -889,21 +884,21 @@ void rr_relay_execute(const char *origin, const char *id, const char *username, 
 #ifdef USE_SQLITE
 
          if (r && live_sdr_room && !scoped) {
-            const char *host=rrserver_relay_client_server(&r->client);
+            const char *host = rrserver_relay_client_server(&r->client);
             char reason[512];
-            snprintf(reason,sizeof(reason),
-               "Cluster SDR JOIN %s denied: owning server requires an explicit "
-               "websdr.connect or websdr.admin site grant for %s@%s",
-               room,username?username:"",host?host:"unknown");
-            dict_add(error,"error.msg",reason);
+            snprintf(reason, sizeof(reason),
+                     "Cluster SDR JOIN %s denied: owning server requires an explicit "
+                     "websdr.connect or websdr.admin site grant for %s@%s",
+                     room, username ? username : "", host ? host : "unknown");
+            dict_add(error, "error.msg", reason);
          } else if (r && room && *room && c && rr_relay_local_owner(c->owner) && rr_relay_permitted_message(d) && !scoped) {
             const char *host = rrserver_relay_client_server(&r->client);
             rr_server_rig_t *radio = rrserver_rig_for_room(room);
             char *room_uuid = radio ? NULL : db_room_uuid(masterdb, room);
             const char *uuid = radio ? rr_server_rig_id(radio) : room_uuid;
             char reason[512];
-            snprintf(reason, sizeof(reason), "Remote room %s requires %s grant for %s@%s on owning server (resource %s %s)", room, radio ? "rig.use" :
-               "room.join", username, host ? host : "unknown", radio ? "rig" : "room", uuid ? uuid : "unknown");
+            snprintf(reason, sizeof(reason), "Remote room %s requires %s grant for %s@%s on owning server (resource %s %s)", room,
+                     radio ? "rig.use" : "room.join", username, host ? host : "unknown", radio ? "rig" : "room", uuid ? uuid : "unknown");
             dict_add(error, "error.msg", reason);
             free(room_uuid);
          } else {
@@ -938,7 +933,7 @@ void rr_relay_execute(const char *origin, const char *id, const char *username, 
    dict_del(d, "relay.codecs");
    dict_del(d, "relay.deadline");
    bool ptt_on = (!strcmp(dict_get(d, "cat.cmd", ""), "ptt") && dict_get_bool(d, "cat.ptt", false)) ||
-      (!strcmp(dict_get(d, "property.name", ""), "ptt") && dict_get_bool(d, "property.value", false));
+                 (!strcmp(dict_get(d, "property.name", ""), "ptt") && dict_get_bool(d, "property.value", false));
 
    if (ptt_on && !rrserver_direct_tx_ready(&r->client, room) && !rr_relay_proxy_tx_subscribed(r, room)) {
       ws_send_error(&r->client, "Remote PTT requires a live direct TX attachment or a proxy TX subscription");
@@ -956,25 +951,25 @@ void rr_relay_execute(const char *origin, const char *id, const char *username, 
 
          if (!last_invalid_log || at - last_invalid_log >= 5 * G_USEC_PER_SEC) {
             last_invalid_log = at;
-            Log(LOG_WARN, "relay.media", "Owner rejected TX media channel/room: uuid=%s request_room=%s known_room=%s room_member=%s", dict_get(d,
-               "media.chan-uuid", ""), room ? room : "", channel ? channel->room : "(unknown)", channel
-               && media_client_in_channel_room(&r->client, channel) ? "yes" : "no");
+            Log(LOG_WARN, "relay.media", "Owner rejected TX media channel/room: uuid=%s request_room=%s known_room=%s room_member=%s",
+                dict_get(d, "media.chan-uuid", ""), room ? room : "", channel ? channel->room : "(unknown)",
+                channel && media_client_in_channel_room(&r->client, channel) ? "yes" : "no");
          }
 
          return;
       }
 
-      if (channel->subsystem == RR_BINFRAME_SUBSYS_AUDIO && (channel->direction != RR_BINFRAME_DIR_TX ||
-         (!r->proxy_tx[channel - media_channels] && !rrserver_direct_tx_ready(&r->client, room)) ||
-         !chan_id_in_array(r->client.tx_channels, MAX_TX_CHANNELS, channel - media_channels + 1))) {
+      if (channel->subsystem == RR_BINFRAME_SUBSYS_AUDIO &&
+          (channel->direction != RR_BINFRAME_DIR_TX || (!r->proxy_tx[channel - media_channels] && !rrserver_direct_tx_ready(&r->client, room)) ||
+           !chan_id_in_array(r->client.tx_channels, MAX_TX_CHANNELS, channel - media_channels + 1))) {
          static gint64 last_auth_log;
          gint64 at = g_get_monotonic_time();
 
          if (!last_auth_log || at - last_auth_log >= 5 * G_USEC_PER_SEC) {
             last_auth_log = at;
             Log(LOG_WARN, "relay.media", "Owner rejected TX media authorization: uuid=%s stream=%ld direction=%u proxy_grant=%s direct_ready=%s", channel->uuid,
-               (long)(channel - media_channels + 1), (unsigned)channel->direction, r->proxy_tx[channel - media_channels] ? "yes" : "no",
-               rrserver_direct_tx_ready(&r->client, room) ? "yes" : "no");
+                (long)(channel - media_channels + 1), (unsigned)channel->direction, r->proxy_tx[channel - media_channels] ? "yes" : "no",
+                rrserver_direct_tx_ready(&r->client, room) ? "yes" : "no");
          }
 
          return;
@@ -991,8 +986,8 @@ void rr_relay_execute(const char *origin, const char *id, const char *username, 
             gint64 at = g_get_monotonic_time();
 
             if (!last_rx_log || at - last_rx_log >= 5 * G_USEC_PER_SEC) {
-               Log(LOG_INFO, "relay.media", "Owner received TX relay frame: uuid=%s stream=%u payload=%zu frames_since_last=%u", channel->uuid, (unsigned)frame.
-                  hdr.stream, frame.len, received);
+               Log(LOG_INFO, "relay.media", "Owner received TX relay frame: uuid=%s stream=%u payload=%zu frames_since_last=%u", channel->uuid,
+                   (unsigned)frame.hdr.stream, frame.len, received);
                last_rx_log = at;
                received = 0;
             }
@@ -1003,8 +998,8 @@ void rr_relay_execute(const char *origin, const char *id, const char *username, 
 
             if (!last_stream_log || at - last_stream_log >= 5 * G_USEC_PER_SEC) {
                last_stream_log = at;
-               Log(LOG_WARN, "relay.media", "Owner rejected reassembled TX frame: uuid=%s expected_stream=%ld bytes=%zu", channel->uuid, (long)(channel -
-                  media_channels + 1), m->size);
+               Log(LOG_WARN, "relay.media", "Owner rejected reassembled TX frame: uuid=%s expected_stream=%ld bytes=%zu", channel->uuid,
+                   (long)(channel - media_channels + 1), m->size);
             }
          }
          free(m->frame);
@@ -1065,11 +1060,12 @@ void rr_relay_execute(const char *origin, const char *id, const char *username, 
 #ifdef USE_SQLITE
       db_ok = room && db_room_status(masterdb, room, &exists, &deleted);
 #endif
-      Log(LOG_WARN, "relay.join", "Remote JOIN failed on owner: room=%s user=%s origin=%s session=%s "
-         "process_ok=%s member=%s rig_base=%s configured=%s room_metadata=%s "
-         "db_ok=%s db_exists=%s db_deleted=%s", room ? room : "(none)", username, origin, id, ok ? "yes" : "no", room && ws_client_in_room(&r->client, room) ?
-         "yes" : "no", rig_base ? "yes" : "no", configured ? "yes" : "no", metadata ? "yes" : "no", db_ok ? "yes" : "no", exists ? "yes" : "no", deleted ?
-         "yes" : "no");
+      Log(LOG_WARN, "relay.join",
+          "Remote JOIN failed on owner: room=%s user=%s origin=%s session=%s "
+          "process_ok=%s member=%s rig_base=%s configured=%s room_metadata=%s "
+          "db_ok=%s db_exists=%s db_deleted=%s",
+          room ? room : "(none)", username, origin, id, ok ? "yes" : "no", room && ws_client_in_room(&r->client, room) ? "yes" : "no", rig_base ? "yes" : "no",
+          configured ? "yes" : "no", metadata ? "yes" : "no", db_ok ? "yes" : "no", exists ? "yes" : "no", deleted ? "yes" : "no");
 
       /* The protocol handler already sends its generic failure. Add the reason that distinguishes a stale catalog from an authorization or room-initialization
        * problem on the actual owning server. */
@@ -1125,7 +1121,7 @@ void rr_relay_update_membership(rrconn_t *client, const char *room, bool joined)
       char copy[AUTOJOIN_LEN], out[AUTOJOIN_LEN] = "", *save = NULL;
       snprintf(copy, sizeof(copy), "%s", client->rooms);
 
-      for (char *r = strtok_r(copy, ",", &save) ; r ; r = strtok_r(NULL, ",", &save)) {
+      for (char *r = strtok_r(copy, ",", &save); r; r = strtok_r(NULL, ",", &save)) {
          if (!strcasecmp(r, room)) {
             continue;
          }

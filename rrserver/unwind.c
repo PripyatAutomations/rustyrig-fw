@@ -8,7 +8,7 @@
 #include <librustyaxe/core.h>
 #include <librrprotocol/rrprotocol.h>
 
-#ifdef  USE_LIBUNWIND
+#ifdef USE_LIBUNWIND
 #include <libunwind.h>
 void print_stacktrace(void) {
    unw_cursor_t cursor;

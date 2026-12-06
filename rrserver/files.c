@@ -50,7 +50,7 @@ bool rrserver_files_valid_name(const char *s) {
       return false;
    }
 
-   for ( ; *s ; s++) {
+   for (; *s; s++) {
       if ((unsigned char)*s < 32 || *s == '/' || *s == '\\') {
          return false;
       }
@@ -160,8 +160,8 @@ static dict *response(const dict *request, const char *command) {
    }
    dict_add(d, "msg.type", "file");
    dict_add(d, "file.cmd", command);
-   dict_add(d, "request.id", dict_get((dict *) request, "request.id", ""));
-   dict_add(d, "file.path", dict_get((dict *) request, "file.path", "/"));
+   dict_add(d, "request.id", dict_get((dict *)request, "request.id", ""));
+   dict_add(d, "file.path", dict_get((dict *)request, "file.path", "/"));
 
    return d;
 }
@@ -221,11 +221,8 @@ static void list(rrconn_t *client, dict *request) {
          }
          memcpy(share, key + 6, n);
          share[n] = 0;
-         bool read = permission(client, share, "list"), write = permission(client, share, "begin-create") ||
-            permission(client, share, "begin-overwrite");
-         struct stat st = {
-            .st_mode = S_IFDIR
-         };
+         bool read = permission(client, share, "list"), write = permission(client, share, "begin-create") || permission(client, share, "begin-overwrite");
+         struct stat st = {.st_mode = S_IFDIR};
 
          if (read || write) {
             entry(client, request, share, &st, read, write);
@@ -292,7 +289,7 @@ static void list(rrconn_t *client, dict *request) {
 }
 
 static struct upload *job(rrconn_t *client) {
-   for (unsigned i = 0 ; i < FILE_JOBS ; i++) {
+   for (unsigned i = 0; i < FILE_JOBS; i++) {
       if (uploads[i] && uploads[i]->client == client) {
          return uploads[i];
       }
@@ -315,7 +312,7 @@ static void discard(struct upload *u) {
    unlinkat(u->parent, u->temp, 0);
    close(u->parent);
 
-   for (unsigned i = 0 ; i < FILE_JOBS ; i++) {
+   for (unsigned i = 0; i < FILE_JOBS; i++) {
       if (uploads[i] == u) {
          uploads[i] = NULL;
       }
@@ -427,7 +424,7 @@ static bool queue_flush(struct upload *u, dict *request) {
 
 void rrserver_files_fini(void) {
    /* Shutdown stops publication, waits for descriptor users, then removes all incomplete uploads before releasing the completion queue. */
-   for (unsigned i = 0 ; i < FILE_JOBS ; i++) {
+   for (unsigned i = 0; i < FILE_JOBS; i++) {
       if (uploads[i]) {
          uploads[i]->client = NULL;
       }
@@ -443,7 +440,7 @@ void rrserver_files_fini(void) {
       }
    }
 
-   for (unsigned i = 0 ; i < FILE_JOBS ; i++) {
+   for (unsigned i = 0; i < FILE_JOBS; i++) {
       if (uploads[i]) {
          uploads[i]->syncing = false;
          discard(uploads[i]);
@@ -500,9 +497,7 @@ static void request(const char *event, const char *data, rrconn_t *client, void 
          result(client, d, 0);
          goto done;
       }
-      operation = existing->overwrite ?
-         (!strcmp(cmd, "chunk") ? "chunk-write" : "commit-write") :
-         (!strcmp(cmd, "chunk") ? "chunk-create" : "commit-create");
+      operation = existing->overwrite ? (!strcmp(cmd, "chunk") ? "chunk-write" : "commit-write") : (!strcmp(cmd, "chunk") ? "chunk-create" : "commit-create");
    }
    char name[256];
    int parent = resolve(client, path, operation, name);
@@ -534,7 +529,7 @@ static void request(const char *event, const char *data, rrconn_t *client, void 
       }
       uint64_t offset = dict_get_ullong(d, "file.offset", 0);
 
-      if (fstat(fd, &st) || !S_ISREG(st.st_mode) || offset > (uint64_t) st.st_size) {
+      if (fstat(fd, &st) || !S_ISREG(st.st_mode) || offset > (uint64_t)st.st_size) {
          close(fd);
          error = EINVAL;
          goto finish;
@@ -548,8 +543,7 @@ static void request(const char *event, const char *data, rrconn_t *client, void 
          goto finish;
       }
       if (dict_get_bool(d, "file.binary", false) && client->native_transport &&
-          (rr_transport_capabilities(client->native_transport) & RR_TRANSPORT_BINARY_MESSAGES) &&
-          !rr_relay_remote_for(client)) {
+          (rr_transport_capabilities(client->native_transport) & RR_TRANSPORT_BINARY_MESSAGES) && !rr_relay_remote_for(client)) {
          if (!rr_file_uuid_valid(id)) {
             error = EINVAL;
             goto finish;
@@ -559,14 +553,12 @@ static void request(const char *event, const char *data, rrconn_t *client, void 
          uint8_t wire[RR_FILE_FRAME_PREFIX + FILE_CHUNK];
          size_t wire_len = 0;
 
-         if (!rr_file_chunk_pack(wire, sizeof(wire), id, offset, bytes,
-                 (size_t)n, offset + n >= (uint64_t)st.st_size, &wire_len)) {
+         if (!rr_file_chunk_pack(wire, sizeof(wire), id, offset, bytes, (size_t)n, offset + n >= (uint64_t)st.st_size, &wire_len)) {
             error = EINVAL;
             goto finish;
          }
-         size = rr_binframe_frame(&frame, RR_BINFRAME_SUBSYS_FILE,
-            RR_FILE_FRAME_CODEC, RR_BINFRAME_DIR_RX, RR_BINFRAME_VFO_NA,
-            RR_BINFRAME_RIG_NA, RR_BINFRAME_STREAM_NONE, 0, 0, wire, wire_len);
+         size = rr_binframe_frame(&frame, RR_BINFRAME_SUBSYS_FILE, RR_FILE_FRAME_CODEC, RR_BINFRAME_DIR_RX, RR_BINFRAME_VFO_NA, RR_BINFRAME_RIG_NA,
+                                  RR_BINFRAME_STREAM_NONE, 0, 0, wire, wire_len);
 
          if (size < 0 || rr_transport_queued_bytes(client->native_transport) > 1048576u - (size_t)size ||
              rr_transport_send_binary_message(client->native_transport, frame, (size_t)size) != RR_TRANSPORT_OK) {
@@ -596,7 +588,7 @@ static void request(const char *event, const char *data, rrconn_t *client, void 
       dict_add(out, "file.data", base64);
       dict_add_ullong(out, "file.offset", offset);
       dict_add_ullong(out, "file.size", st.st_size);
-      dict_add_bool(out, "file.eof", offset + n >= (uint64_t) st.st_size);
+      dict_add_bool(out, "file.eof", offset + n >= (uint64_t)st.st_size);
       g_free(base64);
       file_send(client, out);
       close(parent);
@@ -654,8 +646,7 @@ static void request(const char *event, const char *data, rrconn_t *client, void 
       snprintf(u->path, sizeof(u->path), "%s", path);
       u->overwrite = dict_get_bool(d, "file.overwrite", false);
       u->binary = dict_get_bool(d, "file.binary", false) && client->native_transport &&
-         (rr_transport_capabilities(client->native_transport) & RR_TRANSPORT_BINARY_MESSAGES) &&
-         !rr_relay_remote_for(client);
+                  (rr_transport_capabilities(client->native_transport) & RR_TRANSPORT_BINARY_MESSAGES) && !rr_relay_remote_for(client);
       if (u->binary && !rr_file_uuid_valid(id)) {
          error = EINVAL;
          close(u->fd);
@@ -842,12 +833,10 @@ done:
 
 /* Native upload payloads are delivered only by the authenticated binary
  * transport. Text requests retain ownership, authorization and commit. */
-static void binary_upload(const char *event, const void *data, size_t length,
-                          rrconn_t *client, void *context) {
+static void binary_upload(const char *event, const void *data, size_t length, rrconn_t *client, void *context) {
    (void)event;
    (void)context;
-   if (!client || !client->authenticated || !client->native_transport ||
-       rr_relay_remote_for(client)) {
+   if (!client || !client->authenticated || !client->native_transport || rr_relay_remote_for(client)) {
       return;
    }
    rr_file_chunk_t chunk;
@@ -878,9 +867,7 @@ static void binary_upload(const char *event, const void *data, size_t length,
    } else {
       struct stat a, b;
 
-      if (fstat(parent, &a) || fstat(u->parent, &b) ||
-          a.st_dev != b.st_dev || a.st_ino != b.st_ino ||
-          chunk.offset != u->size) {
+      if (fstat(parent, &a) || fstat(u->parent, &b) || a.st_dev != b.st_dev || a.st_ino != b.st_ino || chunk.offset != u->size) {
          error = EACCES;
       }
       close(parent);
@@ -949,8 +936,7 @@ static void inventory_rows(dict *request, rrconn_t *client, const rr_inventory_c
          if (!cfg_get_bool(enabled, true)) {
             continue;
          }
-         bool read = permission(client, name, "list"), write = permission(client, name, "begin-create") ||
-            permission(client, name, "begin-overwrite");
+         bool read = permission(client, name, "list"), write = permission(client, name, "begin-create") || permission(client, name, "begin-overwrite");
 
          if (!catalog && !read && !write) {
             continue;

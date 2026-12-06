@@ -13,288 +13,331 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { P_GROUP,P_SLOT,P_NAME,P_FREQ,P_MODE,P_WIDTH,P_POWER,P_NOTES,P_COUNT };
+enum { P_GROUP, P_SLOT, P_NAME, P_FREQ, P_MODE, P_WIDTH, P_POWER, P_NOTES, P_COUNT };
 typedef struct {
    RRFloatPanel *panel;
-   GtkWidget *window,*tree,*status,*group,*slot,*name,*freq,*mode,*width,*power,
-      *notes,*room,*vfo,*server;
+   GtkWidget *window, *tree, *status, *group, *slot, *name, *freq, *mode, *width, *power, *notes, *room, *vfo, *server;
    GtkListStore *store;
 } PresetUI;
 static PresetUI *active;
 static void refresh_servers(PresetUI *ui) {
-   if(!ui->server)return;
-   gchar *prior=gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(ui->server));
-   const char *selected=prior && *prior?prior:rrclient_selected_server();
+   if (!ui->server) {
+      return;
+   }
+   gchar *prior = gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(ui->server));
+   const char *selected = prior && *prior ? prior : rrclient_selected_server();
    gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(ui->server));
-   int active_index=-1,items=0;
-   for(unsigned i=0;i<128;i++) {
-      const char *profile=rrclient_connection_iter(i);
-      if(!profile)break;
-      if(rrclient_connection_state(profile)!=1)continue;
-      gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(ui->server),profile);
-      if(selected && !strcmp(profile,selected))active_index=items;
+   int active_index = -1, items = 0;
+   for (unsigned i = 0; i < 128; i++) {
+      const char *profile = rrclient_connection_iter(i);
+      if (!profile) {
+         break;
+      }
+      if (rrclient_connection_state(profile) != 1) {
+         continue;
+      }
+      gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(ui->server), profile);
+      if (selected && !strcmp(profile, selected)) {
+         active_index = items;
+      }
       items++;
    }
-   if(active_index<0 && items)active_index=0;
-   gtk_combo_box_set_active(GTK_COMBO_BOX(ui->server),active_index);
+   if (active_index < 0 && items) {
+      active_index = 0;
+   }
+   gtk_combo_box_set_active(GTK_COMBO_BOX(ui->server), active_index);
    g_free(prior);
 }
-static void tell(PresetUI *ui,const char *message) {
-   gtk_label_set_text(GTK_LABEL(ui->status),message);
+static void tell(PresetUI *ui, const char *message) {
+   gtk_label_set_text(GTK_LABEL(ui->status), message);
 }
-static void row_append(const rr_channel_preset_t *p,void *user) {
-   PresetUI *ui=user;GtkTreeIter row;
-   gtk_list_store_append(ui->store,&row);
-   char freq[32],width[32],power[32];
-   g_snprintf(freq,sizeof(freq),"%" G_GUINT64_FORMAT,(guint64)p->frequency_hz);
-   g_snprintf(width,sizeof(width),"%u",p->bandwidth_hz);
-   g_snprintf(power,sizeof(power),"%u",p->tx_power);
-   gtk_list_store_set(ui->store,&row,P_GROUP,p->group,P_SLOT,p->slot,
-      P_NAME,p->name,P_FREQ,freq,P_MODE,p->mode,P_WIDTH,width,
-      P_POWER,power,P_NOTES,p->notes,-1);
+static void row_append(const rr_channel_preset_t *p, void *user) {
+   PresetUI *ui = user;
+   GtkTreeIter row;
+   gtk_list_store_append(ui->store, &row);
+   char freq[32], width[32], power[32];
+   g_snprintf(freq, sizeof(freq), "%" G_GUINT64_FORMAT, (guint64)p->frequency_hz);
+   g_snprintf(width, sizeof(width), "%u", p->bandwidth_hz);
+   g_snprintf(power, sizeof(power), "%u", p->tx_power);
+   gtk_list_store_set(ui->store, &row, P_GROUP, p->group, P_SLOT, p->slot, P_NAME, p->name, P_FREQ, freq, P_MODE, p->mode, P_WIDTH, width, P_POWER, power,
+                      P_NOTES, p->notes, -1);
 }
 static void refresh(PresetUI *ui) {
    gtk_list_store_clear(ui->store);
-   rr_channel_preset_foreach(row_append,ui);
+   rr_channel_preset_foreach(row_append, ui);
 }
-static GtkWidget *field(GtkWidget *grid,int col,int row,const char *label) {
-   GtkWidget *text=gtk_label_new(label);
-   gtk_widget_set_halign(text,GTK_ALIGN_START);
-   gtk_grid_attach(GTK_GRID(grid),text,col,row,1,1);
-   GtkWidget *entry=gtk_entry_new();
-   gtk_widget_set_hexpand(entry,TRUE);
-   gtk_grid_attach(GTK_GRID(grid),entry,col+1,row,1,1);
+static GtkWidget *field(GtkWidget *grid, int col, int row, const char *label) {
+   GtkWidget *text = gtk_label_new(label);
+   gtk_widget_set_halign(text, GTK_ALIGN_START);
+   gtk_grid_attach(GTK_GRID(grid), text, col, row, 1, 1);
+   GtkWidget *entry = gtk_entry_new();
+   gtk_widget_set_hexpand(entry, TRUE);
+   gtk_grid_attach(GTK_GRID(grid), entry, col + 1, row, 1, 1);
    return entry;
 }
-static void select_changed(GtkTreeSelection *selection,gpointer user) {
-   PresetUI *ui=user;GtkTreeModel *model;GtkTreeIter row;
-   if(!gtk_tree_selection_get_selected(selection,&model,&row))return;
-   gchar *values[7]={0};guint slot=0;
-   gtk_tree_model_get(model,&row,P_GROUP,&values[0],P_SLOT,&slot,
-      P_NAME,&values[1],P_FREQ,&values[2],P_MODE,&values[3],
-      P_WIDTH,&values[4],P_POWER,&values[5],P_NOTES,&values[6],-1);
-   GtkWidget *entries[]={ui->group,ui->name,ui->freq,ui->mode,
-      ui->width,ui->power,ui->notes};
-   for(guint i=0;i<G_N_ELEMENTS(entries);i++) {
-      gtk_entry_set_text(GTK_ENTRY(entries[i]),values[i]?values[i]:"");
-      g_free(values[i]);
-   }
-   gtk_spin_button_set_value(GTK_SPIN_BUTTON(ui->slot),(double)slot);
-}
-static gboolean number(const char *text,guint64 max,guint64 *out) {
-   if(!text || !*text || *text=='-' || *text=='+')return FALSE;
-   char *end=NULL;
-   guint64 value=g_ascii_strtoull(text,&end,10);
-   if(end==text || !end || *end || value>max)return FALSE;
-   *out=value;return TRUE;
-}
-static gboolean read_form(PresetUI *ui,rr_channel_preset_t *p) {
-   memset(p,0,sizeof(*p));
-   g_strlcpy(p->group,gtk_entry_get_text(GTK_ENTRY(ui->group)),sizeof(p->group));
-   p->slot=(unsigned)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(ui->slot));
-   g_strlcpy(p->name,gtk_entry_get_text(GTK_ENTRY(ui->name)),sizeof(p->name));
-   g_strlcpy(p->mode,gtk_entry_get_text(GTK_ENTRY(ui->mode)),sizeof(p->mode));
-   g_strlcpy(p->notes,gtk_entry_get_text(GTK_ENTRY(ui->notes)),sizeof(p->notes));
-   guint64 freq,width=0,power=0;
-   if(!number(gtk_entry_get_text(GTK_ENTRY(ui->freq)),99999999999ULL,&freq) ||
-      !number(gtk_entry_get_text(GTK_ENTRY(ui->width)),10000000,&width) ||
-      !number(gtk_entry_get_text(GTK_ENTRY(ui->power)),10000,&power))return FALSE;
-   p->frequency_hz=freq;p->bandwidth_hz=(unsigned)width;p->tx_power=(unsigned)power;
-   return rr_channel_preset_valid(p);
-}
-static void save_clicked(GtkButton *button,gpointer user) {
-   (void)button;PresetUI *ui=user;rr_channel_preset_t p;
-   if(!read_form(ui,&p)) {
-      tell(ui,"Invalid preset: check group/name/mode, frequency Hz and bandwidth.");
+static void select_changed(GtkTreeSelection *selection, gpointer user) {
+   PresetUI *ui = user;
+   GtkTreeModel *model;
+   GtkTreeIter row;
+   if (!gtk_tree_selection_get_selected(selection, &model, &row)) {
       return;
    }
-   if(rr_channel_preset_save(&p)) {refresh(ui);tell(ui,"Preset saved.");}
-   else tell(ui,"Unable to save preset.");
+   gchar *values[7] = {0};
+   guint slot = 0;
+   gtk_tree_model_get(model, &row, P_GROUP, &values[0], P_SLOT, &slot, P_NAME, &values[1], P_FREQ, &values[2], P_MODE, &values[3], P_WIDTH, &values[4], P_POWER,
+                      &values[5], P_NOTES, &values[6], -1);
+   GtkWidget *entries[] = {ui->group, ui->name, ui->freq, ui->mode, ui->width, ui->power, ui->notes};
+   for (guint i = 0; i < G_N_ELEMENTS(entries); i++) {
+      gtk_entry_set_text(GTK_ENTRY(entries[i]), values[i] ? values[i] : "");
+      g_free(values[i]);
+   }
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(ui->slot), (double)slot);
 }
-static void delete_clicked(GtkButton *button,gpointer user) {
-   (void)button;PresetUI *ui=user;
-   const char *group=gtk_entry_get_text(GTK_ENTRY(ui->group));
-   unsigned slot=(unsigned)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(ui->slot));
-   if(rr_channel_preset_delete(group,slot)) {refresh(ui);tell(ui,"Preset deleted.");}
-   else tell(ui,"Unable to delete preset.");
+static gboolean number(const char *text, guint64 max, guint64 *out) {
+   if (!text || !*text || *text == '-' || *text == '+') {
+      return FALSE;
+   }
+   char *end = NULL;
+   guint64 value = g_ascii_strtoull(text, &end, 10);
+   if (end == text || !end || *end || value > max) {
+      return FALSE;
+   }
+   *out = value;
+   return TRUE;
 }
-static void use_current_clicked(GtkButton *button,gpointer user) {
+static gboolean read_form(PresetUI *ui, rr_channel_preset_t *p) {
+   memset(p, 0, sizeof(*p));
+   g_strlcpy(p->group, gtk_entry_get_text(GTK_ENTRY(ui->group)), sizeof(p->group));
+   p->slot = (unsigned)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(ui->slot));
+   g_strlcpy(p->name, gtk_entry_get_text(GTK_ENTRY(ui->name)), sizeof(p->name));
+   g_strlcpy(p->mode, gtk_entry_get_text(GTK_ENTRY(ui->mode)), sizeof(p->mode));
+   g_strlcpy(p->notes, gtk_entry_get_text(GTK_ENTRY(ui->notes)), sizeof(p->notes));
+   guint64 freq, width = 0, power = 0;
+   if (!number(gtk_entry_get_text(GTK_ENTRY(ui->freq)), 99999999999ULL, &freq) || !number(gtk_entry_get_text(GTK_ENTRY(ui->width)), 10000000, &width) ||
+       !number(gtk_entry_get_text(GTK_ENTRY(ui->power)), 10000, &power)) {
+      return FALSE;
+   }
+   p->frequency_hz = freq;
+   p->bandwidth_hz = (unsigned)width;
+   p->tx_power = (unsigned)power;
+   return rr_channel_preset_valid(p);
+}
+static void save_clicked(GtkButton *button, gpointer user) {
    (void)button;
-   PresetUI *ui=user;
-   const char *room=gtk_chat_controls_room();
-   if(room && *room)
-      gtk_entry_set_text(GTK_ENTRY(ui->room),room);
+   PresetUI *ui = user;
+   rr_channel_preset_t p;
+   if (!read_form(ui, &p)) {
+      tell(ui, "Invalid preset: check group/name/mode, frequency Hz and bandwidth.");
+      return;
+   }
+   if (rr_channel_preset_save(&p)) {
+      refresh(ui);
+      tell(ui, "Preset saved.");
+   } else {
+      tell(ui, "Unable to save preset.");
+   }
+}
+static void delete_clicked(GtkButton *button, gpointer user) {
+   (void)button;
+   PresetUI *ui = user;
+   const char *group = gtk_entry_get_text(GTK_ENTRY(ui->group));
+   unsigned slot = (unsigned)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(ui->slot));
+   if (rr_channel_preset_delete(group, slot)) {
+      refresh(ui);
+      tell(ui, "Preset deleted.");
+   } else {
+      tell(ui, "Unable to delete preset.");
+   }
+}
+static void use_current_clicked(GtkButton *button, gpointer user) {
+   (void)button;
+   PresetUI *ui = user;
+   const char *room = gtk_chat_controls_room();
+   if (room && *room) {
+      gtk_entry_set_text(GTK_ENTRY(ui->room), room);
+   }
    refresh_servers(ui);
-   const char *server=rrclient_selected_server();
-   GtkTreeModel *model=gtk_combo_box_get_model(GTK_COMBO_BOX(ui->server));
+   const char *server = rrclient_selected_server();
+   GtkTreeModel *model = gtk_combo_box_get_model(GTK_COMBO_BOX(ui->server));
    GtkTreeIter row;
-   int index=0;
-   for(gboolean valid=gtk_tree_model_get_iter_first(model,&row);
-       valid;valid=gtk_tree_model_iter_next(model,&row),index++) {
-      gchar *name=NULL;
-      gtk_tree_model_get(model,&row,0,&name,-1);
-      if(server && !g_strcmp0(name,server))
-         gtk_combo_box_set_active(GTK_COMBO_BOX(ui->server),index);
+   int index = 0;
+   for (gboolean valid = gtk_tree_model_get_iter_first(model, &row); valid; valid = gtk_tree_model_iter_next(model, &row), index++) {
+      gchar *name = NULL;
+      gtk_tree_model_get(model, &row, 0, &name, -1);
+      if (server && !g_strcmp0(name, server)) {
+         gtk_combo_box_set_active(GTK_COMBO_BOX(ui->server), index);
+      }
       g_free(name);
    }
-   char vfo=vfo_state_get_active();
-   gtk_combo_box_set_active(GTK_COMBO_BOX(ui->vfo),vfo=='B'?1:0);
-   tell(ui,"Using current receiver controls as the target.");
+   char vfo = vfo_state_get_active();
+   gtk_combo_box_set_active(GTK_COMBO_BOX(ui->vfo), vfo == 'B' ? 1 : 0);
+   tell(ui, "Using current receiver controls as the target.");
 }
-static void apply_clicked(GtkButton *button,gpointer user) {
-   (void)button;PresetUI *ui=user;rr_channel_preset_t p;
-   if(!read_form(ui,&p)) {tell(ui,"Correct the preset fields before applying.");return;}
-   const char *room=gtk_entry_get_text(GTK_ENTRY(ui->room));
-   const char *vfo=gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(ui->vfo));
-   const char *profile=gtk_combo_box_text_get_active_text(
-      GTK_COMBO_BOX_TEXT(ui->server));
-   if(rr_channel_preset_request_apply(&p,profile,room,vfo))
-      tell(ui,"Tuning requested for target receiver (TX power unchanged).");
-   else tell(ui,"Unable to tune selected receiver; verify room and connection.");
+static void apply_clicked(GtkButton *button, gpointer user) {
+   (void)button;
+   PresetUI *ui = user;
+   rr_channel_preset_t p;
+   if (!read_form(ui, &p)) {
+      tell(ui, "Correct the preset fields before applying.");
+      return;
+   }
+   const char *room = gtk_entry_get_text(GTK_ENTRY(ui->room));
+   const char *vfo = gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(ui->vfo));
+   const char *profile = gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(ui->server));
+   if (rr_channel_preset_request_apply(&p, profile, room, vfo)) {
+      tell(ui, "Tuning requested for target receiver (TX power unchanged).");
+   } else {
+      tell(ui, "Unable to tune selected receiver; verify room and connection.");
+   }
    g_free((char *)profile);
    g_free((char *)vfo);
 }
-static void import_export(GtkButton *button,gpointer user) {
-   PresetUI *ui=user;
-   gboolean importing=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button),"import"));
-   GtkWidget *chooser=gtk_file_chooser_dialog_new(
-      importing?"Import channel presets":"Export channel presets",
-      GTK_WINDOW(ui->window),
-      importing?GTK_FILE_CHOOSER_ACTION_OPEN:GTK_FILE_CHOOSER_ACTION_SAVE,
-      "_Cancel",GTK_RESPONSE_CANCEL,
-      importing?"_Import":"_Export",GTK_RESPONSE_ACCEPT,NULL);
-   if(!importing) {
-      gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(chooser),TRUE);
-      gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(chooser),"radio.channels.json");
+static void import_export(GtkButton *button, gpointer user) {
+   PresetUI *ui = user;
+   gboolean importing = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button), "import"));
+   GtkWidget *chooser = gtk_file_chooser_dialog_new(importing ? "Import channel presets" : "Export channel presets", GTK_WINDOW(ui->window),
+                                                    importing ? GTK_FILE_CHOOSER_ACTION_OPEN : GTK_FILE_CHOOSER_ACTION_SAVE, "_Cancel", GTK_RESPONSE_CANCEL,
+                                                    importing ? "_Import" : "_Export", GTK_RESPONSE_ACCEPT, NULL);
+   if (!importing) {
+      gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(chooser), TRUE);
+      gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(chooser), "radio.channels.json");
    }
-   if(gtk_dialog_run(GTK_DIALOG(chooser))==GTK_RESPONSE_ACCEPT) {
-      char *filename=gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(chooser));
-      bool replace=false,proceed=true;
-      if(importing) {
-         GtkWidget *choice=gtk_message_dialog_new(GTK_WINDOW(ui->window),
-            GTK_DIALOG_MODAL,GTK_MESSAGE_QUESTION,GTK_BUTTONS_NONE,
-            "Merge imported presets with your current library, or replace it?");
-         gtk_dialog_add_buttons(GTK_DIALOG(choice),"_Cancel",GTK_RESPONSE_CANCEL,
-            "_Merge",GTK_RESPONSE_APPLY,"_Replace",GTK_RESPONSE_ACCEPT,NULL);
-         int response=gtk_dialog_run(GTK_DIALOG(choice));
-         proceed=response==GTK_RESPONSE_APPLY || response==GTK_RESPONSE_ACCEPT;
-         replace=response==GTK_RESPONSE_ACCEPT;
+   if (gtk_dialog_run(GTK_DIALOG(chooser)) == GTK_RESPONSE_ACCEPT) {
+      char *filename = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(chooser));
+      bool replace = false, proceed = true;
+      if (importing) {
+         GtkWidget *choice = gtk_message_dialog_new(GTK_WINDOW(ui->window), GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE,
+                                                    "Merge imported presets with your current library, or replace it?");
+         gtk_dialog_add_buttons(GTK_DIALOG(choice), "_Cancel", GTK_RESPONSE_CANCEL, "_Merge", GTK_RESPONSE_APPLY, "_Replace", GTK_RESPONSE_ACCEPT, NULL);
+         int response = gtk_dialog_run(GTK_DIALOG(choice));
+         proceed = response == GTK_RESPONSE_APPLY || response == GTK_RESPONSE_ACCEPT;
+         replace = response == GTK_RESPONSE_ACCEPT;
          gtk_widget_destroy(choice);
       }
-      if(proceed) {
-         char *error=NULL;
-         bool ok=importing?rr_channel_preset_import(filename,replace,&error):
-            rr_channel_preset_export(filename,&error);
-         if(ok) {refresh(ui);tell(ui,importing?"Channels imported.":"Channels exported.");}
-         else tell(ui,error?error:"File operation failed.");
+      if (proceed) {
+         char *error = NULL;
+         bool ok = importing ? rr_channel_preset_import(filename, replace, &error) : rr_channel_preset_export(filename, &error);
+         if (ok) {
+            refresh(ui);
+            tell(ui, importing ? "Channels imported." : "Channels exported.");
+         } else {
+            tell(ui, error ? error : "File operation failed.");
+         }
          g_free(error);
       }
       g_free(filename);
    }
    gtk_widget_destroy(chooser);
 }
-static void destroyed(GtkWidget *widget,gpointer user) {
-   (void)widget;PresetUI *ui=user;
+static void destroyed(GtkWidget *widget, gpointer user) {
+   (void)widget;
+   PresetUI *ui = user;
    g_object_unref(ui->store);
-   if(active==ui)active=NULL;
+   if (active == ui) {
+      active = NULL;
+   }
    g_free(ui);
 }
-static GtkWidget *action(GtkWidget *row,const char *name,GCallback callback,
-                         PresetUI *ui) {
-   GtkWidget *button=gtk_button_new_with_label(name);
-   g_signal_connect(button,"clicked",callback,ui);
-   gtk_box_pack_start(GTK_BOX(row),button,FALSE,FALSE,0);
+static GtkWidget *action(GtkWidget *row, const char *name, GCallback callback, PresetUI *ui) {
+   GtkWidget *button = gtk_button_new_with_label(name);
+   g_signal_connect(button, "clicked", callback, ui);
+   gtk_box_pack_start(GTK_BOX(row), button, FALSE, FALSE, 0);
    return button;
 }
 void gtk_channel_presets_show(void) {
-   if(active) {refresh_servers(active);rr_floating_panel_present(active->panel);return;}
-   extern GtkWidget *main_window,*main_notebook;
-   GtkWidget *root=main_window && GTK_IS_BIN(main_window)?
-      gtk_bin_get_child(GTK_BIN(main_window)):NULL;
-   if(!GTK_IS_OVERLAY(root) || !GTK_IS_NOTEBOOK(main_notebook))return;
-   PresetUI *ui=g_new0(PresetUI,1);active=ui;
-   ui->window=main_window;
-   ui->panel=rr_floating_panel_new(GTK_OVERLAY(root),
-      GTK_NOTEBOOK(main_notebook),"channel-memories","Channel Memories");
-   if(!ui->panel){g_free(ui);active=NULL;return;}
-   rr_floating_panel_set_default_dimensions(ui->panel,980,650);
-   g_signal_connect(rr_floating_panel_widget(ui->panel),
-      "destroy",G_CALLBACK(destroyed),ui);
-   GtkWidget *main=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);
-   gtk_container_set_border_width(GTK_CONTAINER(main),6);
-   gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(ui->panel)),
-      main,TRUE,TRUE,0);
-   ui->store=gtk_list_store_new(P_COUNT,G_TYPE_STRING,G_TYPE_UINT,
-      G_TYPE_STRING,G_TYPE_STRING,G_TYPE_STRING,G_TYPE_STRING,
-      G_TYPE_STRING,G_TYPE_STRING);
-   ui->tree=gtk_tree_view_new_with_model(GTK_TREE_MODEL(ui->store));
-   const char *labels[]={"Group","#","Name","Frequency (Hz)",
-      "Mode","Width (Hz)","TX power","Notes"};
-   for(int col=0;col<P_COUNT;col++) {
-      GtkCellRenderer *cell=gtk_cell_renderer_text_new();
-      GtkTreeViewColumn *column=gtk_tree_view_column_new_with_attributes(
-         labels[col],cell,"text",col,NULL);
-      gtk_tree_view_column_set_resizable(column,TRUE);
-      if(col==P_NAME)gtk_tree_view_column_set_expand(column,TRUE);
-      gtk_tree_view_append_column(GTK_TREE_VIEW(ui->tree),column);
+   if (active) {
+      refresh_servers(active);
+      rr_floating_panel_present(active->panel);
+      return;
    }
-   GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
-   gtk_widget_set_vexpand(scroll,TRUE);
-   gtk_container_add(GTK_CONTAINER(scroll),ui->tree);
-   gtk_box_pack_start(GTK_BOX(main),scroll,TRUE,TRUE,0);
-   g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(ui->tree)),
-      "changed",G_CALLBACK(select_changed),ui);
-   GtkWidget *fields=gtk_grid_new();
-   gtk_grid_set_row_spacing(GTK_GRID(fields),4);
-   gtk_grid_set_column_spacing(GTK_GRID(fields),8);
-   ui->group=field(fields,0,0,"Group");
-   ui->name=field(fields,2,0,"Name");
-   gtk_grid_attach(GTK_GRID(fields),gtk_label_new("Slot"),0,1,1,1);
-   ui->slot=gtk_spin_button_new_with_range(0,99999,1);
-   gtk_grid_attach(GTK_GRID(fields),ui->slot,1,1,1,1);
-   ui->freq=field(fields,2,1,"Frequency (Hz)");
-   ui->mode=field(fields,0,2,"Mode");
-   ui->width=field(fields,2,2,"Width (Hz)");
-   ui->power=field(fields,0,3,"TX power (metadata)");
-   ui->notes=field(fields,2,3,"Notes");
-   gtk_entry_set_text(GTK_ENTRY(ui->width),"0");
-   gtk_entry_set_text(GTK_ENTRY(ui->power),"0");
-   gtk_box_pack_start(GTK_BOX(main),fields,FALSE,FALSE,0);
-   GtkWidget *target=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
-   gtk_box_pack_start(GTK_BOX(target),gtk_label_new("Server:"),FALSE,FALSE,0);
-   ui->server=gtk_combo_box_text_new();
+   extern GtkWidget *main_window, *main_notebook;
+   GtkWidget *root = main_window && GTK_IS_BIN(main_window) ? gtk_bin_get_child(GTK_BIN(main_window)) : NULL;
+   if (!GTK_IS_OVERLAY(root) || !GTK_IS_NOTEBOOK(main_notebook)) {
+      return;
+   }
+   PresetUI *ui = g_new0(PresetUI, 1);
+   active = ui;
+   ui->window = main_window;
+   ui->panel = rr_floating_panel_new(GTK_OVERLAY(root), GTK_NOTEBOOK(main_notebook), "channel-memories", "Channel Memories");
+   if (!ui->panel) {
+      g_free(ui);
+      active = NULL;
+      return;
+   }
+   rr_floating_panel_set_default_dimensions(ui->panel, 980, 650);
+   g_signal_connect(rr_floating_panel_widget(ui->panel), "destroy", G_CALLBACK(destroyed), ui);
+   GtkWidget *main = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+   gtk_container_set_border_width(GTK_CONTAINER(main), 6);
+   gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(ui->panel)), main, TRUE, TRUE, 0);
+   ui->store =
+      gtk_list_store_new(P_COUNT, G_TYPE_STRING, G_TYPE_UINT, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
+   ui->tree = gtk_tree_view_new_with_model(GTK_TREE_MODEL(ui->store));
+   const char *labels[] = {"Group", "#", "Name", "Frequency (Hz)", "Mode", "Width (Hz)", "TX power", "Notes"};
+   for (int col = 0; col < P_COUNT; col++) {
+      GtkCellRenderer *cell = gtk_cell_renderer_text_new();
+      GtkTreeViewColumn *column = gtk_tree_view_column_new_with_attributes(labels[col], cell, "text", col, NULL);
+      gtk_tree_view_column_set_resizable(column, TRUE);
+      if (col == P_NAME) {
+         gtk_tree_view_column_set_expand(column, TRUE);
+      }
+      gtk_tree_view_append_column(GTK_TREE_VIEW(ui->tree), column);
+   }
+   GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
+   gtk_widget_set_vexpand(scroll, TRUE);
+   gtk_container_add(GTK_CONTAINER(scroll), ui->tree);
+   gtk_box_pack_start(GTK_BOX(main), scroll, TRUE, TRUE, 0);
+   g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(ui->tree)), "changed", G_CALLBACK(select_changed), ui);
+   GtkWidget *fields = gtk_grid_new();
+   gtk_grid_set_row_spacing(GTK_GRID(fields), 4);
+   gtk_grid_set_column_spacing(GTK_GRID(fields), 8);
+   ui->group = field(fields, 0, 0, "Group");
+   ui->name = field(fields, 2, 0, "Name");
+   gtk_grid_attach(GTK_GRID(fields), gtk_label_new("Slot"), 0, 1, 1, 1);
+   ui->slot = gtk_spin_button_new_with_range(0, 99999, 1);
+   gtk_grid_attach(GTK_GRID(fields), ui->slot, 1, 1, 1, 1);
+   ui->freq = field(fields, 2, 1, "Frequency (Hz)");
+   ui->mode = field(fields, 0, 2, "Mode");
+   ui->width = field(fields, 2, 2, "Width (Hz)");
+   ui->power = field(fields, 0, 3, "TX power (metadata)");
+   ui->notes = field(fields, 2, 3, "Notes");
+   gtk_entry_set_text(GTK_ENTRY(ui->width), "0");
+   gtk_entry_set_text(GTK_ENTRY(ui->power), "0");
+   gtk_box_pack_start(GTK_BOX(main), fields, FALSE, FALSE, 0);
+   GtkWidget *target = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+   gtk_box_pack_start(GTK_BOX(target), gtk_label_new("Server:"), FALSE, FALSE, 0);
+   ui->server = gtk_combo_box_text_new();
    refresh_servers(ui);
-   gtk_widget_set_tooltip_text(ui->server,"Choose a connected server; local SDR ignores server selection");
-   gtk_box_pack_start(GTK_BOX(target),ui->server,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(target),gtk_label_new("Apply to room:"),FALSE,FALSE,0);
-   ui->room=gtk_entry_new();
-   const char *room=gtk_chat_controls_room();
-   gtk_entry_set_text(GTK_ENTRY(ui->room),room?room:"");
-   gtk_entry_set_placeholder_text(GTK_ENTRY(ui->room),"#room-rig0 or #sdr-* / &local-sdr");
-   gtk_widget_set_tooltip_text(ui->room,"Target room on current connected server; never stored in memory");
-   gtk_box_pack_start(GTK_BOX(target),ui->room,TRUE,TRUE,0);
-   ui->vfo=gtk_combo_box_text_new();
-   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(ui->vfo),"A");
-   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(ui->vfo),"B");
-   gtk_combo_box_set_active(GTK_COMBO_BOX(ui->vfo),0);
-   gtk_box_pack_start(GTK_BOX(target),ui->vfo,FALSE,FALSE,0);
-   GtkWidget *current=gtk_button_new_with_label("Use Current Receiver");
-   g_signal_connect(current,"clicked",G_CALLBACK(use_current_clicked),ui);
-   gtk_box_pack_start(GTK_BOX(target),current,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(main),target,FALSE,FALSE,0);
-   GtkWidget *buttons=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
-   action(buttons,"Save",G_CALLBACK(save_clicked),ui);
-   action(buttons,"Delete",G_CALLBACK(delete_clicked),ui);
-   GtkWidget *import=action(buttons,"Import JSON",G_CALLBACK(import_export),ui);
-   GtkWidget *export=action(buttons,"Export JSON",G_CALLBACK(import_export),ui);
-   g_object_set_data(G_OBJECT(import),"import",GINT_TO_POINTER(1));
-   g_object_set_data(G_OBJECT(export),"import",GINT_TO_POINTER(0));
-   action(buttons,"Apply to receiver",G_CALLBACK(apply_clicked),ui);
-   gtk_box_pack_start(GTK_BOX(main),buttons,FALSE,FALSE,0);
-   ui->status=gtk_label_new("Select a memory or enter a new group and slot. Applying never changes TX power.");
-   gtk_label_set_xalign(GTK_LABEL(ui->status),0.);
-   gtk_label_set_line_wrap(GTK_LABEL(ui->status),TRUE);
-   gtk_box_pack_start(GTK_BOX(main),ui->status,FALSE,FALSE,0);
+   gtk_widget_set_tooltip_text(ui->server, "Choose a connected server; local SDR ignores server selection");
+   gtk_box_pack_start(GTK_BOX(target), ui->server, FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(target), gtk_label_new("Apply to room:"), FALSE, FALSE, 0);
+   ui->room = gtk_entry_new();
+   const char *room = gtk_chat_controls_room();
+   gtk_entry_set_text(GTK_ENTRY(ui->room), room ? room : "");
+   gtk_entry_set_placeholder_text(GTK_ENTRY(ui->room), "#room-rig0 or #sdr-* / &local-sdr");
+   gtk_widget_set_tooltip_text(ui->room, "Target room on current connected server; never stored in memory");
+   gtk_box_pack_start(GTK_BOX(target), ui->room, TRUE, TRUE, 0);
+   ui->vfo = gtk_combo_box_text_new();
+   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(ui->vfo), "A");
+   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(ui->vfo), "B");
+   gtk_combo_box_set_active(GTK_COMBO_BOX(ui->vfo), 0);
+   gtk_box_pack_start(GTK_BOX(target), ui->vfo, FALSE, FALSE, 0);
+   GtkWidget *current = gtk_button_new_with_label("Use Current Receiver");
+   g_signal_connect(current, "clicked", G_CALLBACK(use_current_clicked), ui);
+   gtk_box_pack_start(GTK_BOX(target), current, FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(main), target, FALSE, FALSE, 0);
+   GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+   action(buttons, "Save", G_CALLBACK(save_clicked), ui);
+   action(buttons, "Delete", G_CALLBACK(delete_clicked), ui);
+   GtkWidget *import = action(buttons, "Import JSON", G_CALLBACK(import_export), ui);
+   GtkWidget *export = action(buttons, "Export JSON", G_CALLBACK(import_export), ui);
+   g_object_set_data(G_OBJECT(import), "import", GINT_TO_POINTER(1));
+   g_object_set_data(G_OBJECT(export), "import", GINT_TO_POINTER(0));
+   action(buttons, "Apply to receiver", G_CALLBACK(apply_clicked), ui);
+   gtk_box_pack_start(GTK_BOX(main), buttons, FALSE, FALSE, 0);
+   ui->status = gtk_label_new("Select a memory or enter a new group and slot. Applying never changes TX power.");
+   gtk_label_set_xalign(GTK_LABEL(ui->status), 0.);
+   gtk_label_set_line_wrap(GTK_LABEL(ui->status), TRUE);
+   gtk_box_pack_start(GTK_BOX(main), ui->status, FALSE, FALSE, 0);
    refresh(ui);
    rr_floating_panel_present(ui->panel);
 }

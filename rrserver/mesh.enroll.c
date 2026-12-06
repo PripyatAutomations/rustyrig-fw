@@ -77,7 +77,7 @@ static char *form(CURL *curl, const char *const *names, const char *const *value
    }
    bool ok = true;
 
-   for (size_t i = 0 ; i < n ; ++i) {
+   for (size_t i = 0; i < n; ++i) {
       char *encoded = curl_easy_escape(curl, values[i], 0);
 
       if (!encoded) {
@@ -125,19 +125,25 @@ static bool bootstrap_store(sqlite3 *db, const char *domain, const char *node, c
       return false;
    }
 
-   if (sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS mesh_bootstrap_peers ("
-      "domain TEXT NOT NULL, node_uuid TEXT NOT NULL, url TEXT NOT NULL,"
-      "catalog_pubkey TEXT NOT NULL, tls_spki_sha256 TEXT NOT NULL,"
-      "state TEXT NOT NULL CHECK(state IN ('pending','enrolled'))," "PRIMARY KEY(domain,node_uuid))", NULL, NULL, NULL) != SQLITE_OK) {
+   if (sqlite3_exec(db,
+                    "CREATE TABLE IF NOT EXISTS mesh_bootstrap_peers ("
+                    "domain TEXT NOT NULL, node_uuid TEXT NOT NULL, url TEXT NOT NULL,"
+                    "catalog_pubkey TEXT NOT NULL, tls_spki_sha256 TEXT NOT NULL,"
+                    "state TEXT NOT NULL CHECK(state IN ('pending','enrolled')),"
+                    "PRIMARY KEY(domain,node_uuid))",
+                    NULL, NULL, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_stmt *stmt = NULL;
 
-   if (sqlite3_prepare_v2(db, "INSERT INTO mesh_bootstrap_peers"
-      "(domain,node_uuid,url,catalog_pubkey,tls_spki_sha256,state)"
-      " VALUES(?1,?2,?3,?4,?5,?6)"
-      " ON CONFLICT(domain,node_uuid) DO UPDATE SET state=excluded.state"
-      " WHERE url=excluded.url AND catalog_pubkey=excluded.catalog_pubkey" " AND tls_spki_sha256=excluded.tls_spki_sha256", -1, &stmt, NULL) != SQLITE_OK) {
+   if (sqlite3_prepare_v2(db,
+                          "INSERT INTO mesh_bootstrap_peers"
+                          "(domain,node_uuid,url,catalog_pubkey,tls_spki_sha256,state)"
+                          " VALUES(?1,?2,?3,?4,?5,?6)"
+                          " ON CONFLICT(domain,node_uuid) DO UPDATE SET state=excluded.state"
+                          " WHERE url=excluded.url AND catalog_pubkey=excluded.catalog_pubkey"
+                          " AND tls_spki_sha256=excluded.tls_spki_sha256",
+                          -1, &stmt, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_bind_text(stmt, 1, domain, -1, SQLITE_TRANSIENT);
@@ -154,12 +160,8 @@ static bool bootstrap_store(sqlite3 *db, const char *domain, const char *node, c
 
 /* A signed status response can complete interrupted enrollment safely. */
 static bool committed_status(CURL *curl, const char *url, sqlite3 *db, char *fields[8], const char *catalog, const char *spki) {
-   const char *names[] = {
-      "ticket", "domain", "node", "catalog", "spki"
-   };
-   const char *values[] = {
-      fields[1], fields[2], fields[3], catalog, spki
-   };
+   const char *names[] = {"ticket", "domain", "node", "catalog", "spki"};
+   const char *values[] = {fields[1], fields[2], fields[3], catalog, spki};
    char *body = form(curl, names, values, 5);
    struct response response;
    bool ok = body && post(curl, url, body, &response, true);
@@ -174,27 +176,21 @@ static bool committed_status(CURL *curl, const char *url, sqlite3 *db, char *fie
    }
    char **parts = g_strsplit(response.buf, "\n", 6);
    unsigned count = g_strv_length(parts);
-   unsigned char pub[32] = {
-      0
-   }, sig[64] = {
-      0
-   };
-   ok = parts && (count == 4 || count == 5) &&
-      !strcmp(parts[0], "ENROLLED") && !parts[count - 1][0] &&
-      g_uuid_string_is_valid(parts[1]) &&
-      decode_fixed(fields[6], pub, sizeof(pub)) &&
-      decode_fixed(parts[2], sig, sizeof(sig)) && rr_crypto_binding_verify(pub, fields[2], parts[1], fields[5], sig);
+   unsigned char pub[32] = {0}, sig[64] = {0};
+   ok = parts && (count == 4 || count == 5) && !strcmp(parts[0], "ENROLLED") && !parts[count - 1][0] && g_uuid_string_is_valid(parts[1]) &&
+        decode_fixed(fields[6], pub, sizeof(pub)) && decode_fixed(parts[2], sig, sizeof(sig)) &&
+        rr_crypto_binding_verify(pub, fields[2], parts[1], fields[5], sig);
 
    if (ok) {
       ok = rr_identity_trust_enroll(db, fields[2], parts[1], fields[6], fields[5]) &&
-         bootstrap_store(db, fields[2], parts[1], fields[4], fields[6], fields[5], "enrolled");
+           bootstrap_store(db, fields[2], parts[1], fields[4], fields[6], fields[5], "enrolled");
    }
 
    if (ok) {
       char *end = NULL;
       long port = count == 5 ? strtol(parts[3], &end, 10) : 4420;
       ok = port > 0 && port <= 65535 && (!end || (end != parts[3] && !*end)) &&
-         rr_mesh_bootstrap_store_endpoint(db, fields[2], parts[1], fields[4], (unsigned)port);
+           rr_mesh_bootstrap_store_endpoint(db, fields[2], parts[1], fields[4], (unsigned)port);
    }
    memset(pub, 0, sizeof(pub));
    memset(sig, 0, sizeof(sig));
@@ -212,8 +208,9 @@ static void explain_tls_identity_failure(const char *cert_path, const char *key_
    int key_errno = errno;
 
    if (!have_cert || !have_key) {
-      fprintf(stderr, "Mesh enrollment: TLS certificate %s; private key %s.\n", have_cert ? "exists" : (cert_errno == ENOENT ? "missing" : strerror(cert_errno))
-         , have_key ? "exists" : (key_errno == ENOENT ? "missing" : strerror(key_errno)));
+      fprintf(stderr, "Mesh enrollment: TLS certificate %s; private key %s.\n",
+              have_cert ? "exists" : (cert_errno == ENOENT ? "missing" : strerror(cert_errno)),
+              have_key ? "exists" : (key_errno == ENOENT ? "missing" : strerror(key_errno)));
       fprintf(stderr, "Mesh enrollment: check configured TLS paths and directory permissions.\n");
 
       return;
@@ -307,7 +304,7 @@ bool rr_mesh_enroll_run(char *fields[8]) {
       goto done;
    }
 
-   for (const unsigned char *p = (const unsigned char *)site ; *p ; ++p) {
+   for (const unsigned char *p = (const unsigned char *)site; *p; ++p) {
       if (!(g_ascii_isalnum(*p) || *p == '-')) {
          fprintf(stderr, "Mesh enrollment: station.name contains invalid DNS label characters.\n");
          goto done;
@@ -393,11 +390,9 @@ bool rr_mesh_enroll_run(char *fields[8]) {
    status_url = g_strdup_printf("https://%s/mesh/enroll/status", base + 6);
    g_free(base);
 
-   if (curl_easy_setopt(curl, CURLOPT_PINNEDPUBLICKEY, pin) != CURLE_OK ||
-      curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L) != CURLE_OK ||
-      curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L) != CURLE_OK ||
-      curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L) != CURLE_OK ||
-      curl_easy_setopt(curl, CURLOPT_TIMEOUT, 15L) != CURLE_OK || curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, collect) != CURLE_OK) {
+   if (curl_easy_setopt(curl, CURLOPT_PINNEDPUBLICKEY, pin) != CURLE_OK || curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L) != CURLE_OK ||
+       curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L) != CURLE_OK || curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L) != CURLE_OK ||
+       curl_easy_setopt(curl, CURLOPT_TIMEOUT, 15L) != CURLE_OK || curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, collect) != CURLE_OK) {
       fprintf(stderr, "Mesh enrollment: TLS SPKI pinning unavailable; refusing connection.\\n");
       goto done;
    }
@@ -407,12 +402,8 @@ bool rr_mesh_enroll_run(char *fields[8]) {
       success = true;
       goto done;
    }
-   const char *names[] = {
-      "ticket", "domain", "node"
-   };
-   const char *values[] = {
-      fields[1], fields[2], fields[3]
-   };
+   const char *names[] = {"ticket", "domain", "node"};
+   const char *values[] = {fields[1], fields[2], fields[3]};
    body = form(curl, names, values, 3);
 
    if (!body || !post(curl, challenge_url, body, &response, false)) {
@@ -426,10 +417,9 @@ bool rr_mesh_enroll_run(char *fields[8]) {
    }
    char **parts = g_strsplit(copy, "\n", 4);
 
-   if (g_strv_length(parts) != 4 || parts[3][0] ||
-      strlen(parts[0]) != 44 || !g_uuid_string_is_valid(parts[1]) ||
-      !decode_fixed(parts[2], issuer_signature, sizeof(issuer_signature)) ||
-      !rr_crypto_binding_verify(issuer_public, domain, parts[1], fields[5], issuer_signature)) {
+   if (g_strv_length(parts) != 4 || parts[3][0] || strlen(parts[0]) != 44 || !g_uuid_string_is_valid(parts[1]) ||
+       !decode_fixed(parts[2], issuer_signature, sizeof(issuer_signature)) ||
+       !rr_crypto_binding_verify(issuer_public, domain, parts[1], fields[5], issuer_signature)) {
       g_strfreev(parts);
       g_free(copy);
       fprintf(stderr, "Mesh enrollment: issuer identity proof failed.\n");
@@ -454,16 +444,12 @@ bool rr_mesh_enroll_run(char *fields[8]) {
 
    /* Pre-persist the issuer identity. Repeated enrollment cannot overwrite a pin. */
    if (!rr_identity_trust_enroll(db, domain, issuer_node, fields[6], fields[5]) ||
-      !bootstrap_store(db, domain, issuer_node, fields[4], fields[6], fields[5], "pending")) {
+       !bootstrap_store(db, domain, issuer_node, fields[4], fields[6], fields[5], "pending")) {
       fprintf(stderr, "Mesh enrollment: issuer identity conflicts with local trust.\n");
       goto done;
    }
-   const char *rnames[] = {
-      "ticket", "domain", "node", "challenge", "catalog", "spki", "binding", "proof"
-   };
-   const char *rvalues[] = {
-      fields[1], domain, node, challenge, rr_identity_public_base64(), spki, binding, proof64
-   };
+   const char *rnames[] = {"ticket", "domain", "node", "challenge", "catalog", "spki", "binding", "proof"};
+   const char *rvalues[] = {fields[1], domain, node, challenge, rr_identity_public_base64(), spki, binding, proof64};
    reply_body = form(curl, rnames, rvalues, 8);
 
    if (reply_body) {

@@ -22,7 +22,7 @@ static atomic_uint destroyed, hardware_stops, hardware_starts;
 static unsigned completions, failures, observations;
 static unsigned pongs;
 static gint64 request_at, worst_rtt;
-static int socket_pair[2] = { -1, -1 };
+static int socket_pair[2] = {-1, -1};
 
 typedef struct fixture {
    pthread_mutex_t mutex;
@@ -113,9 +113,7 @@ static rr_vfo_data_t *poll_state(rr_backend_t *backend, rr_server_vfo_t *vfo) {
       pthread_cond_wait(&io->condition, &io->mutex);
    }
    pthread_mutex_unlock(&io->mutex);
-   dict_value_t value = {
-      .l = io->frequency
-   };
+   dict_value_t value = {.l = io->frequency};
    rr_backend_property_observe(backend, vfo, RR_PROP_VFO_FREQUENCY, VAL_LONG, &value);
    rr_vfo_data_t *state = calloc(1, sizeof(*state));
    assert(state);
@@ -142,13 +140,9 @@ static void property_changed(const char *event, const char *data, rrconn_t *clie
 }
 
 static const rr_backend_funcs_t api = {
-   .create = create, .destroy = destroy,
-   .poll_state = poll_state, .freq_set = freq_set, .ptt_set = ptt_set, .ptt_get = ptt_get
-};
+   .create = create, .destroy = destroy, .poll_state = poll_state, .freq_set = freq_set, .ptt_set = ptt_set, .ptt_get = ptt_get};
 
-static const rr_backend_type_t type = {
-   .name = "worker-fixture", .api = &api
-};
+static const rr_backend_type_t type = {.name = "worker-fixture", .api = &api};
 /* Exercise GLib socket readiness while one hardware worker is stalled. */
 static void ping_peer(void) {
    request_at = g_get_monotonic_time();
@@ -195,32 +189,24 @@ int main(void) {
    assert(slow && fast);
    rr_server_vfo_t *a = rr_server_vfo_add(slow, "slow-a", "A", "A", RR_VFO_PERSISTENT);
    rr_server_vfo_t *b = rr_server_vfo_add(fast, "fast-a", "A", "A", RR_VFO_PERSISTENT);
-   rr_property_descriptor_t frequency = {
-      .name = RR_PROP_VFO_FREQUENCY, .type = VAL_LONG, .readable = true, .writable = true
-   };
+   rr_property_descriptor_t frequency = {.name = RR_PROP_VFO_FREQUENCY, .type = VAL_LONG, .readable = true, .writable = true};
    assert(!rr_vfo_property_define(a, &frequency) && !rr_vfo_property_define(b, &frequency));
    rr_backend_t *s = rr_server_rig_backend(slow), *f = rr_server_rig_backend(fast);
    fixture_t *blocked = rr_backend_instance_data(s);
    blocked->blocked = true;
    assert(!rr_backend_worker_start(s, published) && !rr_backend_worker_start(f, published));
-   assert(!rr_backend_worker_submit(s, a, RR_BACKEND_POLL, (dict_value_t) {
-      0
-   }, NULL, NULL));
+   assert(!rr_backend_worker_submit(s, a, RR_BACKEND_POLL, (dict_value_t){0}, NULL, NULL));
    pthread_mutex_lock(&blocked->mutex);
    while (!blocked->entered) {
       pthread_cond_wait(&blocked->condition, &blocked->mutex);
    }
    pthread_mutex_unlock(&blocked->mutex);
 
-   for (int i = 0 ; i < 100 ; i++) {
-      assert(!rr_backend_worker_submit(s, a, RR_BACKEND_POLL, (dict_value_t) {
-         0
-      }, NULL, NULL));
+   for (int i = 0; i < 100; i++) {
+      assert(!rr_backend_worker_submit(s, a, RR_BACKEND_POLL, (dict_value_t){0}, NULL, NULL));
    }
 
-   assert(!rr_backend_worker_submit(f, b, RR_BACKEND_FREQ, (dict_value_t) {
-      .i = 7100000
-   }, completed, NULL));
+   assert(!rr_backend_worker_submit(f, b, RR_BACKEND_FREQ, (dict_value_t){.i = 7100000}, completed, NULL));
    drain_until_idle(f);
    assert(completions == 1 && !failures);
    rr_property_snapshot_t snapshot;
@@ -245,34 +231,16 @@ int main(void) {
    g_source_remove(client_watch);
    close(socket_pair[0]);
    close(socket_pair[1]);
-   assert(!rr_backend_worker_submit(s, a, RR_BACKEND_PTT, (dict_value_t) {
-      .i = true
-   }
-      , completed, NULL));
-   assert(!rr_backend_worker_submit(s, a, RR_BACKEND_FREQ, (dict_value_t) {
-      .i = 7200000
-   }
-      , completed, NULL));
-   assert(!rr_backend_worker_submit(s, a, RR_BACKEND_PTT, (dict_value_t) {
-      .i = false
-   }
-      , completed, NULL));
+   assert(!rr_backend_worker_submit(s, a, RR_BACKEND_PTT, (dict_value_t){.i = true}, completed, NULL));
+   assert(!rr_backend_worker_submit(s, a, RR_BACKEND_FREQ, (dict_value_t){.i = 7200000}, completed, NULL));
+   assert(!rr_backend_worker_submit(s, a, RR_BACKEND_PTT, (dict_value_t){.i = false}, completed, NULL));
    // A second release shares the hardware operation and cancels a newer ON.
-   assert(!rr_backend_worker_submit(s, a, RR_BACKEND_PTT, (dict_value_t) {
-      .i = true
-   }
-      , completed, NULL));
-   assert(!rr_backend_worker_submit(s, a, RR_BACKEND_PTT, (dict_value_t) {
-      .i = false
-   }
-      , completed, NULL));
-   rr_backend_worker_drain(s);  // Cancelled key-down is completed on this thread.
+   assert(!rr_backend_worker_submit(s, a, RR_BACKEND_PTT, (dict_value_t){.i = true}, completed, NULL));
+   assert(!rr_backend_worker_submit(s, a, RR_BACKEND_PTT, (dict_value_t){.i = false}, completed, NULL));
+   rr_backend_worker_drain(s); // Cancelled key-down is completed on this thread.
    assert(failures == 2 && !atomic_load(&hardware_starts));
    unsigned accepted = 0;
-   while (!rr_backend_worker_submit(s, a, RR_BACKEND_FREQ, (dict_value_t) {
-      .i = 7300000
-   }
-      , completed, NULL)) {
+   while (!rr_backend_worker_submit(s, a, RR_BACKEND_FREQ, (dict_value_t){.i = 7300000}, completed, NULL)) {
       assert(++accepted < 65);
    }
    assert(accepted > 0);
@@ -282,26 +250,18 @@ int main(void) {
    pthread_mutex_unlock(&blocked->mutex);
    drain_until_idle(s);
    assert(blocked->stop_preceded_writes && !atomic_load(&hardware_starts) && atomic_load(&hardware_stops) == 1);
-   assert(blocked->polls == blocked->writes + 1);  // Repeated poll requests coalesced.
+   assert(blocked->polls == blocked->writes + 1); // Repeated poll requests coalesced.
    unsigned errors = failures;
-   assert(!rr_backend_worker_submit(s, a, RR_BACKEND_FREQ, (dict_value_t) {
-      .i = -1
-   }, completed, NULL));
+   assert(!rr_backend_worker_submit(s, a, RR_BACKEND_FREQ, (dict_value_t){.i = -1}, completed, NULL));
    drain_until_idle(s);
    assert(failures == errors + 1);
    // A successful key-down is physically released before worker destruction.
-   assert(!rr_backend_worker_submit(s, a, RR_BACKEND_PTT, (dict_value_t) {
-      .i = true
-   }, completed, NULL));
+   assert(!rr_backend_worker_submit(s, a, RR_BACKEND_PTT, (dict_value_t){.i = true}, completed, NULL));
    drain_until_idle(s);
    assert(rr_backend_api(s)->ptt_get(s, a));
    // Teardown preserves queued releases as well as dekeying an idle worker.
-   assert(!rr_backend_worker_submit(s, a, RR_BACKEND_PTT, (dict_value_t) {
-      .i = false
-   }, completed, NULL));
-   assert(!rr_backend_worker_submit(f, b, RR_BACKEND_PTT, (dict_value_t) {
-      .i = true
-   }, completed, NULL));
+   assert(!rr_backend_worker_submit(s, a, RR_BACKEND_PTT, (dict_value_t){.i = false}, completed, NULL));
+   assert(!rr_backend_worker_submit(f, b, RR_BACKEND_PTT, (dict_value_t){.i = true}, completed, NULL));
    drain_until_idle(f);
    rr_rig_registry_free(registry);
    assert(atomic_load(&destroyed) == 2 && atomic_load(&hardware_stops) == 3);

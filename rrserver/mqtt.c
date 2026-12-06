@@ -22,7 +22,7 @@
 #include <librustyaxe/core.h>
 #include <librrprotocol/rrprotocol.h>
 
-#if     defined(USE_MQTT) && defined(USE_MONGOOSE)
+#if defined(USE_MQTT) && defined(USE_MONGOOSE)
 #include <rrserver/mqtt.h>
 
 // forward declration
@@ -48,7 +48,6 @@ char mqtt_secret[128];
 static char mqtt_user_buf[128];
 int mqtt_port = 0;
 
-
 bool mqtt_server_init(struct mg_mgr *mgr) {
    if (!cfg_get_bool("net.mqtt.enabled", false)) {
       Log(LOG_DEBUG, "mqtt", "MQTT listener disabled");
@@ -67,12 +66,12 @@ bool mqtt_server_init(struct mg_mgr *mgr) {
    const char *mqtt_bind = cfg_get("net.mqtt.bind");
    int mqtt_port = cfg_get_int("net.mqtt.port", 18383);
 
-//   struct in_addr sa_bind;
-//   int bind_port = eeprom_get_int("net/mqtt/port");
-//   eeprom_get_ip4("net/mqtt/bind", &sa_bind);
-//
-//   snprintf(listen_addr, sizeof(listen_addr), "mqtt://%s:%d", inet_ntoa(sa_bind),
-// bind_port);
+   //   struct in_addr sa_bind;
+   //   int bind_port = eeprom_get_int("net/mqtt/port");
+   //   eeprom_get_ip4("net/mqtt/bind", &sa_bind);
+   //
+   //   snprintf(listen_addr, sizeof(listen_addr), "mqtt://%s:%d", inet_ntoa(sa_bind),
+   // bind_port);
 
    snprintf(listen_addr, sizeof(listen_addr), "mqtt://%s:%d", mqtt_bind, mqtt_port);
 
@@ -120,7 +119,7 @@ static size_t mg_mqtt_next_topic(struct mg_mqtt_message *msg, struct mg_str *top
 static size_t mqtt_subscription_count(struct mg_connection *c) {
    size_t count = 0;
 
-   for (struct sub *sub = s_subs ; sub ; sub = sub->next) {
+   for (struct sub *sub = s_subs; sub; sub = sub->next) {
       if (sub->c == c) {
          count++;
       }
@@ -144,7 +143,7 @@ static size_t mqtt_subscription_start(struct mg_mqtt_message *msg) {
    const uint8_t *packet = (const uint8_t *)msg->dgram.buf;
    size_t pos = 1;
 
-   for (int encoded = 0 ; encoded < 4 ; encoded++) {
+   for (int encoded = 0; encoded < 4; encoded++) {
       if (pos >= msg->dgram.len) {
          return SIZE_MAX;
       }
@@ -194,11 +193,8 @@ static void mqtt_server_cb(struct mg_connection *c, int ev, void *ev_data) {
             } else if (mm->dgram.buf[8] != 4) {
                Log(LOG_DEBUG, "mqtt.debug", "Unsupported MQTT version %d", mm->dgram.buf[8]);
             } else {
-               uint8_t response[] = {
-                  0, 0
-               };
+               uint8_t response[] = {0, 0};
                mg_mqtt_send_header(c, MQTT_CMD_CONNACK, 0, sizeof(response));
-
 
                mg_send(c, response, sizeof(response));
             }
@@ -251,7 +247,7 @@ static void mqtt_server_cb(struct mg_connection *c, int ev, void *ev_data) {
                Log(LOG_DEBUG, "mqtt.req", "SUB %p [%.*s]", c->fd, (int)sub->topic.len, sub->topic.buf);
 
                // Change '+' to '*' for topic matching using mg_match
-               for (size_t i = 0 ; i < sub->topic.len ; i++) {
+               for (size_t i = 0; i < sub->topic.len; i++) {
                   if (sub->topic.buf[i] == '+') {
                      ((char *)sub->topic.buf)[i] = '*';
                   }
@@ -268,7 +264,7 @@ static void mqtt_server_cb(struct mg_connection *c, int ev, void *ev_data) {
             // Client published message. Push to all subscribed channels
             Log(LOG_DEBUG, "mqtt.debug", "PUB %p [%.*s] -> [%.*s]", c->fd, (int)mm->data.len, mm->data.buf, (int)mm->topic.len, mm->topic.buf);
 
-            for (struct sub *sub = s_subs ; sub ; sub = sub->next) {
+            for (struct sub *sub = s_subs; sub; sub = sub->next) {
                if (mg_match(mm->topic, sub->topic, NULL)) {
                   struct mg_mqtt_opts pub_opts;
                   memset(&pub_opts, 0, sizeof(pub_opts));
@@ -295,7 +291,7 @@ static void mqtt_server_cb(struct mg_connection *c, int ev, void *ev_data) {
       }
    } else if (ev == MG_EV_CLOSE) {
       // Client disconnects. Remove from the subscription list
-      for (struct sub *next, *sub = s_subs ; sub ; sub = next) {
+      for (struct sub *next, *sub = s_subs; sub; sub = next) {
          next = sub->next;
 
          if (c != sub->c) {

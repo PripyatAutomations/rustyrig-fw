@@ -68,13 +68,13 @@ static void rrserver_handle_rigctlmsg(const char *event, const char *data, rrcon
    const char *rc_width = dict_get(d, "rigctl.width", NULL);
    float rc_power = dict_get_float(d, "rigctl.power", 0);
 
-   Log(LOG_CRAZY, "ws.rigctl", "cmd: %s, vfo: %s, from: %s, freq: %d, mode: %s, width: %s", rc_cmd ? rc_cmd : "(none)", rc_vfo ? rc_vfo : "(none)", rc_from ? rc_from : "(none)", rc_freq, rc_mode ? rc_mode : "(none)",
-      rc_width ? rc_width : "(none)");
+   Log(LOG_CRAZY, "ws.rigctl", "cmd: %s, vfo: %s, from: %s, freq: %d, mode: %s, width: %s", rc_cmd ? rc_cmd : "(none)", rc_vfo ? rc_vfo : "(none)",
+       rc_from ? rc_from : "(none)", rc_freq, rc_mode ? rc_mode : "(none)", rc_width ? rc_width : "(none)");
 
    if (!rc_cmd || !rc_vfo || !rc_from) {
-      Log(LOG_WARN, "ws.rigctl", "Rejecting malformed rig control event: missing %s%s%s (cmd=%s, vfo=%s, from=%s, room=%s)", rc_cmd ? "" : "rigctl.cmd ", rc_vfo
-         ? "" : "rigctl.vfo ", rc_from ? "" : "rigctl.from", rc_cmd ? rc_cmd : "(missing)", rc_vfo ? rc_vfo : "(missing)", rc_from ? rc_from : "(missing)",
-         dict_get(d, "rigctl.room", "(unspecified)"));
+      Log(LOG_WARN, "ws.rigctl", "Rejecting malformed rig control event: missing %s%s%s (cmd=%s, vfo=%s, from=%s, room=%s)", rc_cmd ? "" : "rigctl.cmd ",
+          rc_vfo ? "" : "rigctl.vfo ", rc_from ? "" : "rigctl.from", rc_cmd ? rc_cmd : "(missing)", rc_vfo ? rc_vfo : "(missing)",
+          rc_from ? rc_from : "(missing)", dict_get(d, "rigctl.room", "(unspecified)"));
       dict_free(d);
 
       return;
@@ -96,7 +96,7 @@ static void rrserver_handle_rigctlmsg(const char *event, const char *data, rrcon
    if (!radio && cptr && ws_client_in_room(cptr, room)) {
       char *bindings = db_room_vfo_list(masterdb, room), *save = NULL;
 
-      for (char *id = bindings ? strtok_r(bindings, " \t\r\n", &save) : NULL ; id ; id = strtok_r(NULL, " \t\r\n", &save)) {
+      for (char *id = bindings ? strtok_r(bindings, " \t\r\n", &save) : NULL; id; id = strtok_r(NULL, " \t\r\n", &save)) {
          rr_server_vfo_t *attached = rr_rig_registry_find_vfo_uuid(rig.rigs, id);
 
          if (!attached || strcasecmp(rr_server_vfo_alias(attached), rc_vfo)) {
@@ -123,7 +123,7 @@ static void rrserver_handle_rigctlmsg(const char *event, const char *data, rrcon
 
    if (!radio) {
       Log(LOG_WARN, "ws.rigctl", "Rig control ignored: room has no mapped rig (cmd=%s, vfo=%s, room=%s, source=%s)", rc_cmd, rc_vfo, room ? room : "(null)",
-         rc_from);
+          rc_from);
       dict_free(d);
 
       return;
@@ -135,7 +135,7 @@ static void rrserver_handle_rigctlmsg(const char *event, const char *data, rrcon
       }
       // Key/dekey the rig (from the PTT button in the client)
       Log(LOG_AUDIT, "rigctl", "user=%s room=%s rig=%s vfo=%s PTT request=%s", rc_from, room, radio ? rr_rig_registry_public_alias(rig.rigs, radio) : "unknown",
-         rc_vfo, rc_ptt ? "on" : "off");
+          rc_vfo, rc_ptt ? "on" : "off");
 
       if (rr_ptt_request(vfo, rc_ptt, rc_ptt ? "key-down" : "released") && cptr) {
          // The wire handler announced the request optimistically. Restore
@@ -157,7 +157,7 @@ static void rrserver_handle_rigctlmsg(const char *event, const char *data, rrcon
             dict_free(state);
          }
          ws_send_error(cptr, "PTT request rejected (%s) for VFO %s in room %s by station safety controls or radio backend; check the server log for the cause",
-            rc_ptt ? "start" : "stop", rc_vfo, room);
+                       rc_ptt ? "start" : "stop", rc_vfo, room);
       }
       dict_free(d);
 
@@ -169,15 +169,12 @@ static void rrserver_handle_rigctlmsg(const char *event, const char *data, rrcon
       rr_server_vfo_t *object = rr_server_vfo_find_alias(radio, rc_vfo);
 
       if (!backend || !object || !backend->worker || !rr_backend_api(backend)->vfo_swap ||
-         rr_backend_worker_submit(backend, object, RR_BACKEND_SWAP, (dict_value_t) {
-         0
-      }
-         , NULL, NULL)) {
+          rr_backend_worker_submit(backend, object, RR_BACKEND_SWAP, (dict_value_t){0}, NULL, NULL)) {
          Log(LOG_WARN, "rigctl", "%s: VFO swap request rejected in room %s", rc_from, room);
 
          if (cptr) {
             ws_send_error(cptr, "VFO swap rejected: room %s, VFO %s (unmapped VFO, unsupported backend operation, or queue failure); check server rigctl log",
-               room, rc_vfo);
+                          room, rc_vfo);
          }
       } else {
          Log(LOG_AUDIT, "rigctl", "%s requested VFO A/B settings exchange in room %s", rc_from, room);
@@ -193,15 +190,12 @@ static void rrserver_handle_rigctlmsg(const char *event, const char *data, rrcon
       bool enable = dict_get_bool(d, "rigctl.split", false);
 
       if (!object || !backend || !backend->worker || !rr_backend_api(backend)->split_mode ||
-         rr_backend_worker_submit(backend, object, RR_BACKEND_SPLIT, (dict_value_t) {
-         .i = enable
-      }
-         , NULL, NULL)) {
+          rr_backend_worker_submit(backend, object, RR_BACKEND_SPLIT, (dict_value_t){.i = enable}, NULL, NULL)) {
          Log(LOG_WARN, "rigctl", "%s: split request rejected in room %s", rc_from, room);
 
          if (cptr) {
             ws_send_error(cptr, "Split %s rejected: room %s, VFO %s (unmapped VFO, unsupported backend operation, or queue failure); check server rigctl log",
-               enable ? "enable" : "disable", room, rc_vfo);
+                          enable ? "enable" : "disable", room, rc_vfo);
          }
       } else {
          Log(LOG_AUDIT, "rigctl", "%s requested split %s in room %s", rc_from, enable ? "ON" : "OFF", room);
@@ -217,8 +211,8 @@ static void rrserver_handle_rigctlmsg(const char *event, const char *data, rrcon
       bool percent = !strcmp(dict_get(d, "rigctl.power-unit", ""), "percent");
 
       if (percent) {
-         float maximum = power_backend && object && rr_backend_api(power_backend)->power_max ?
-            rr_backend_api(power_backend)->power_max(power_backend, object) : 0;
+         float maximum =
+            power_backend && object && rr_backend_api(power_backend)->power_max ? rr_backend_api(power_backend)->power_max(power_backend, object) : 0;
 
          if (maximum <= 0 && power_backend) {
             int mw = rr_backend_config_get_int(power_backend, "power.max-mw", 0);
@@ -227,9 +221,9 @@ static void rrserver_handle_rigctlmsg(const char *event, const char *data, rrcon
 
          if (rc_power <= 0 || rc_power > 100 || maximum <= 0) {
             if (cptr) {
-               ws_send_error(cptr,
-                  "Cannot set TX power for VFO %s in room %s: invalid percentage or unknown maximum watts (configure power.max-watts in rig section)", rc_vfo,
-                  room);
+               ws_send_error(
+                  cptr, "Cannot set TX power for VFO %s in room %s: invalid percentage or unknown maximum watts (configure power.max-watts in rig section)",
+                  rc_vfo, room);
             }
             dict_free(d);
 
@@ -240,12 +234,12 @@ static void rrserver_handle_rigctlmsg(const char *event, const char *data, rrcon
 
       if (!object || rr_backend_power_set_rig(radio, object, rc_power)) {
          if (cptr) {
-            ws_send_error(cptr, "Power request rejected: %.1f W for VFO %s in room %s (unmapped VFO or backend rejected value); check server rigctl log", (
-               double)rc_power, rc_vfo, room);
+            ws_send_error(cptr, "Power request rejected: %.1f W for VFO %s in room %s (unmapped VFO or backend rejected value); check server rigctl log",
+                          (double)rc_power, rc_vfo, room);
          }
       } else {
-         Log(LOG_AUDIT, "rigctl", "User %s requested room %s VFO %s RF POWER %.3f W (backend accepted setting; output not measured)", rc_from, room, rc_vfo, (
-            double)rc_power);
+         Log(LOG_AUDIT, "rigctl", "User %s requested room %s VFO %s RF POWER %.3f W (backend accepted setting; output not measured)", rc_from, room, rc_vfo,
+             (double)rc_power);
          rr_backend_poll_rig(radio, object);
          rr_backend_t *backend = rr_server_rig_backend(radio);
 
@@ -286,9 +280,7 @@ static void rrserver_handle_rigctlmsg(const char *event, const char *data, rrcon
 
    if (radio != rr_rig_registry_default(rig.rigs)) {
       rr_server_vfo_t *object = rr_server_vfo_find_alias(radio, rc_vfo);
-      rr_control_request_t request = {
-         .rig = radio, .vfo = object, .source = "rigctl", .context = cptr
-      };
+      rr_control_request_t request = {.rig = radio, .vfo = object, .source = "rigctl", .context = cptr};
 
       if (!strcmp(rc_cmd, "freq")) {
          request.property = RR_PROP_VFO_FREQUENCY;
@@ -308,7 +300,7 @@ static void rrserver_handle_rigctlmsg(const char *event, const char *data, rrcon
 
       if (result != RR_CONTROL_OK && result != RR_CONTROL_PENDING) {
          Log(LOG_WARN, "rigctl", "Unable to apply %s in room %s (VFO %s, owner %s, result %d%s)", rc_cmd, room, rc_vfo, rr_rig_registry_alias(rig.rigs, radio),
-            (int)result, object ? "" : ", VFO alias not found");
+             (int)result, object ? "" : ", VFO alias not found");
       } else if (result == RR_CONTROL_OK) {
          rr_backend_poll_rig(radio, object);
       }
@@ -420,8 +412,8 @@ static void rrserver_handle_vfo_select(const char *event, const char *data, rrco
          Log(LOG_INFO, "rig.vfo", "%s: operating VFO selected %s in %s", rr_backend_instance_alias(backend), name, room);
       }
       /* A regular POLL can be coalesced with an older outstanding poll. SELECT must reach the rig worker even if polling is already busy. */
-      bool failed = backend && backend->worker ? rr_backend_worker_submit(backend, vfo, RR_BACKEND_SELECT, (dict_value_t) { 0 }, NULL, NULL) :
-         rr_backend_poll_rig(radio, vfo);
+      bool failed = backend && backend->worker ? rr_backend_worker_submit(backend, vfo, RR_BACKEND_SELECT, (dict_value_t){0}, NULL, NULL)
+                                               : rr_backend_poll_rig(radio, vfo);
 
       if (failed) {
          Log(LOG_WARN, "rig.vfo", "%s: unable to queue physical VFO selection %s", backend ? rr_backend_instance_alias(backend) : "?", name);

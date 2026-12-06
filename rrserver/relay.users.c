@@ -58,7 +58,7 @@ void rr_relay_users_poll(bool force) {
    }
    bool changed = !entry || dict_get_uint(entry->users, "count", 0) != dict_get_uint(local, "count", 0);
 
-   for (unsigned i = 0 ; !changed && i < dict_get_uint(local, "count", 0) ; i++) {
+   for (unsigned i = 0; !changed && i < dict_get_uint(local, "count", 0); i++) {
       char key[64];
       snprintf(key, sizeof(key), "user.%u.name", i);
       changed = strcmp(dict_get(entry->users, key, ""), dict_get(local, key, "")) != 0;
@@ -83,13 +83,11 @@ void rr_relay_users_poll(bool force) {
       changed = true;
    }
 
-   for (unsigned i = 0 ; !changed && i < dict_get_uint(local, "userkey.count", 0) ; ++i) {
+   for (unsigned i = 0; !changed && i < dict_get_uint(local, "userkey.count", 0); ++i) {
       char key[64];
-      static const char *fields[] = {
-         "principal", "id", "public"
-      };
+      static const char *fields[] = {"principal", "id", "public"};
 
-      for (unsigned n = 0 ; n < G_N_ELEMENTS(fields) ; ++n) {
+      for (unsigned n = 0; n < G_N_ELEMENTS(fields); ++n) {
          snprintf(key, sizeof(key), "userkey.%u.%s", i, fields[n]);
 
          if (g_strcmp0(dict_get(entry->users, key, ""), dict_get(local, key, ""))) {
@@ -103,7 +101,7 @@ void rr_relay_users_poll(bool force) {
       changed = true;
    }
 
-   for (unsigned i = 0 ; !changed && i < dict_get_uint(local, "privilege.count", 0) ; i++) {
+   for (unsigned i = 0; !changed && i < dict_get_uint(local, "privilege.count", 0); i++) {
       char key[64];
       snprintf(key, sizeof(key), "privilege.%u.name", i);
       changed = g_strcmp0(dict_get(entry->users, key, ""), dict_get(local, key, "")) != 0;
@@ -139,8 +137,8 @@ void rr_relay_users_poll(bool force) {
          return;
       }
       rr_relay_directory_put(rrserver_links_node(), local);
-      Log(LOG_INFO, "mesh.identity", "Published signed user directory: node=%s client-keys=%u overflow=%s revision=%s", rrserver_links_node(), dict_get_uint(
-         local, "userkey.count", 0), dict_get(local, "userkey.overflow", "false"), dict_get(local, "identity.revision", "(missing)"));
+      Log(LOG_INFO, "mesh.identity", "Published signed user directory: node=%s client-keys=%u overflow=%s revision=%s", rrserver_links_node(),
+          dict_get_uint(local, "userkey.count", 0), dict_get(local, "userkey.overflow", "false"), dict_get(local, "identity.revision", "(missing)"));
 
       rrserver_links_each_neighbor(publish_user_directory_to_neighbor, local);
    }
@@ -149,12 +147,9 @@ void rr_relay_users_poll(bool force) {
 
 /* Auth joins, disconnects, role hellos and account reloads affect this snapshot. */
 void rr_relay_users_register(void) {
-   static const char *events[] = {
-      "room.join", "hello", "protocol.session.closed", "serial.session.closed",
-      "authdb.load", "user.cmd", "admin.cmd", "rehash"
-   };
+   static const char *events[] = {"room.join", "hello", "protocol.session.closed", "serial.session.closed", "authdb.load", "user.cmd", "admin.cmd", "rehash"};
 
-   for (size_t i = 0 ; i < sizeof(events) / sizeof(events[0]) ; i++) {
+   for (size_t i = 0; i < sizeof(events) / sizeof(events[0]); i++) {
       event_on(events[i], users_changed, NULL);
    }
 }

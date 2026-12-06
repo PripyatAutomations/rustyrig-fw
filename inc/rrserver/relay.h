@@ -13,7 +13,7 @@ const char *rrserver_relay_client_server(const rrconn_t *client);
 /* Owner-only authorization for authenticated remote file principals. */
 bool rr_relay_remote_file_allowed(rrconn_t *client, const char *share, const char *operation);
 void rrserver_relay_register_events(void);
-void rrserver_relay_visit_sessions(void (*visit) (rrconn_t *, void *), void *data);
+void rrserver_relay_visit_sessions(void (*visit)(rrconn_t *, void *), void *data);
 void rrserver_relay_poll(void);
 /* Look up a client Ed25519 public key only in the accepted, origin-signed user directory. The home UUID, principal and key ID must all agree. */
 bool rr_relay_client_key_lookup(const char *home_uuid, const char *principal, const char *key_id, unsigned char public_key[32]);

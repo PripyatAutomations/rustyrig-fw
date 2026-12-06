@@ -34,11 +34,11 @@ static void af_init_tables(void) {
       return;
    }
 
-   for (unsigned i = 0 ; i < RR_AF_FFT_N ; i++) {
+   for (unsigned i = 0; i < RR_AF_FFT_N; i++) {
       af_window[i] = 0.5 - 0.5 * cos(2.0 * G_PI * i / (RR_AF_FFT_N - 1));
    }
 
-   for (unsigned i = 0 ; i < RR_AF_FFT_N / 2 ; i++) {
+   for (unsigned i = 0; i < RR_AF_FFT_N / 2; i++) {
       double phase = -2.0 * G_PI * i / RR_AF_FFT_N;
       af_twiddle_re[i] = cos(phase);
       af_twiddle_im[i] = sin(phase);
@@ -50,15 +50,13 @@ static void af_init_tables(void) {
 static void calculate(const int16_t input[RR_AF_FFT_N], float result[RR_AF_BINS]) {
    af_init_tables();
    /* All temporary FFT memory is owned by the analyzer thread. */
-   double re[RR_AF_FFT_N], im[RR_AF_FFT_N] = {
-      0
-   };
+   double re[RR_AF_FFT_N], im[RR_AF_FFT_N] = {0};
 
-   for (unsigned i = 0 ; i < RR_AF_FFT_N ; i++) {
+   for (unsigned i = 0; i < RR_AF_FFT_N; i++) {
       re[i] = (double)input[i] * af_window[i];
    }
 
-   for (unsigned i = 1, j = 0 ; i < RR_AF_FFT_N ; i++) {
+   for (unsigned i = 1, j = 0; i < RR_AF_FFT_N; i++) {
       unsigned bit = RR_AF_FFT_N >> 1;
       while (j & bit) {
          j ^= bit;
@@ -73,12 +71,12 @@ static void calculate(const int16_t input[RR_AF_FFT_N], float result[RR_AF_BINS]
       }
    }
 
-   for (unsigned span = 2 ; span <= RR_AF_FFT_N ; span <<= 1) {
+   for (unsigned span = 2; span <= RR_AF_FFT_N; span <<= 1) {
       unsigned half = span >> 1;
       unsigned twiddle_step = RR_AF_FFT_N / span;
 
-      for (unsigned base = 0 ; base < RR_AF_FFT_N ; base += span) {
-         for (unsigned k = 0 ; k < half ; k++) {
+      for (unsigned base = 0; base < RR_AF_FFT_N; base += span) {
+         for (unsigned k = 0; k < half; k++) {
             unsigned twiddle = k * twiddle_step;
             double c = af_twiddle_re[twiddle], si = af_twiddle_im[twiddle];
             unsigned x = base + k, y = x + half;
@@ -92,7 +90,7 @@ static void calculate(const int16_t input[RR_AF_FFT_N], float result[RR_AF_BINS]
       }
    }
 
-   for (unsigned k = 0 ; k < RR_AF_BINS ; k++) {
+   for (unsigned k = 0; k < RR_AF_BINS; k++) {
       double magnitude = hypot(re[k], im[k]) / (RR_AF_FFT_N * 8192.0);
       result[k] = (float)(20.0 * log10(MAX(magnitude, 1e-7)));
    }
@@ -120,7 +118,7 @@ static gpointer analyze(gpointer unused) {
          }
          g_mutex_unlock(&af_lock);
 
-         for (unsigned i = 0 ; i < names->len ; i++) {
+         for (unsigned i = 0; i < names->len; i++) {
             if (g_atomic_int_get(&af_stopping) || g_atomic_int_get(&af_listeners) <= 0) {
                break;
             }
@@ -132,7 +130,7 @@ static gpointer analyze(gpointer unused) {
             af_stream_t *stream = af_streams ? g_hash_table_lookup(af_streams, name) : NULL;
 
             if (stream && stream->count == RR_AF_FFT_N) {
-               for (unsigned n = 0 ; n < RR_AF_FFT_N ; n++) {
+               for (unsigned n = 0; n < RR_AF_FFT_N; n++) {
                   pcm[n] = stream->pcm[(stream->head + n) % RR_AF_FFT_N];
                }
 
@@ -170,11 +168,9 @@ void rr_af_spectrum_listen(bool enabled) {
       if (!af_streams) {
          af_streams = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
       }
-      static const char *const outputs[] = {
-         "output:left", "output:right", "output:mixed"
-      };
+      static const char *const outputs[] = {"output:left", "output:right", "output:mixed"};
 
-      for (unsigned i = 0 ; i < G_N_ELEMENTS(outputs) ; i++) {
+      for (unsigned i = 0; i < G_N_ELEMENTS(outputs); i++) {
          if (!g_hash_table_contains(af_streams, outputs[i])) {
             g_hash_table_insert(af_streams, g_strdup(outputs[i]), g_new0(af_stream_t, 1));
          }
@@ -214,7 +210,7 @@ void rr_af_spectrum_push(const char *name, const int16_t *pcm, size_t frames) {
       frames = RR_AF_FFT_N;
    }
 
-   for (size_t i = 0 ; i < frames ; i++) {
+   for (size_t i = 0; i < frames; i++) {
       stream->pcm[stream->head] = pcm[i];
       stream->head = (stream->head + 1) % RR_AF_FFT_N;
 

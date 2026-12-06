@@ -20,7 +20,7 @@ typedef struct client_cmd {
    const char *help_section;
    int min_args;
    int max_args;
-   bool admin;                  // admin-only: hidden from /help and rejected for non-staff
+   bool admin; // admin-only: hidden from /help and rejected for non-staff
    bool (*cb)(int argc, char **args);
    event_cb_t (*event_cb)(const char *event, void *data, rrconn_t *cptr, void *user);
 } client_cmd_t;
@@ -39,12 +39,12 @@ struct rr_client_media_chan {
    uint8_t rig;
    uint8_t stream;
    bool stream_valid;
-   uint32_t source_rate_hz;     /* native receiver clock, if server advertises it */
-   char codec[5];               // active (negotiated) codec magic
+   uint32_t source_rate_hz; /* native receiver clock, if server advertises it */
+   char codec[5];           // active (negotiated) codec magic
    char profiles[512];
    char descr[128];
    bool subscribed;
-   bool disabled;               // explicit NONE, eligible for re-enable
+   bool disabled; // explicit NONE, eligible for re-enable
    char room[128];
    bool joined;
    bool automatic;
@@ -55,8 +55,8 @@ struct rr_client_media_chan {
    char gps_coordinates[64];
    /* Advertised by rrserver for independent RTL-SDR RX slice channels.
     * No physical rig VFO or TX privilege is implied. */
-   char sdr_name[64],sdr_mode[8];
-   uint32_t sdr_center_hz,sdr_frequency_hz;
+   char sdr_name[64], sdr_mode[8];
+   uint32_t sdr_center_hz, sdr_frequency_hz;
 };
 
 // Iterate stored channels: idx 0..n. Returns NULL past the end. `listno`
@@ -75,13 +75,12 @@ extern bool parse_chat_input_gtk(GtkButton *button, gpointer entry);
 extern bool parse_chat_input_real(const char *msg);
 extern bool parse_chat_input_text(const char *msg);
 /* Script-agnostic, tagged chat-send API using the normal IRC/WS flood queue. */
-bool rrclient_script_chat_send(const char *profile,const char *target,
-                               const char *text,const char *tag,unsigned interval_ms);
+bool rrclient_script_chat_send(const char *profile, const char *target, const char *text, const char *tag, unsigned interval_ms);
 void rrclient_script_chat_cancel(const char *tag);
 void rrclient_script_chat_cancel_owner(const char *owner);
 bool cmd_exec(int argc, char **args);
 void rrclient_exec_shutdown(void);
-extern bool tui_register_completion_provider(char **(*fn) (const char *line, const char *word));
+extern bool tui_register_completion_provider(char **(*fn)(const char *line, const char *word));
 extern void client_cmd_completion_describe(const char *line, const char *value, char *out, size_t capacity);
 extern char **client_cmd_completions(const char *line, const char *word);
 extern char *client_chat_complete(const char *line, size_t *cursor, void **state);
@@ -107,8 +106,8 @@ extern bool cmd_mode(int argc, char **args);
 extern bool cmd_ban(int argc, char **args);
 extern bool cmd_log(int argc, char **args);
 extern bool cmd_media(int argc, char **args);
-extern bool cmd_webcam(int argc, char **args);  // cmd.c
-extern bool media_have_priv(const char *priv);  // media.c
+extern bool cmd_webcam(int argc, char **args); // cmd.c
+extern bool media_have_priv(const char *priv); // media.c
 extern bool cmd_me(int argc, char **args);
 extern bool cmd_msg(int argc, char **args);
 extern bool cmd_users(int argc, char **args);

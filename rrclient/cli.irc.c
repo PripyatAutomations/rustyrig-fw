@@ -49,7 +49,7 @@ rrconn_t *irc_cli_connect(server_cfg_t *srv) {
    }
    int fd = -1;
 
-   for (rp = res ; rp != NULL ; rp = rp->ai_next) {
+   for (rp = res; rp != NULL; rp = rp->ai_next) {
       fd = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
 
       if (fd < 0) {
@@ -113,10 +113,7 @@ void irc_mongoose_handler(struct mg_connection *c, int ev, void *data) {
       cptr->conn = c;
 
       if (c->is_tls) {
-         struct mg_tls_opts opts = {
-            .name = mg_str(cptr->server->host),
-            .ca = tls_ca_path_str
-         };
+         struct mg_tls_opts opts = {.name = mg_str(cptr->server->host), .ca = tls_ca_path_str};
          mg_tls_init(c, &opts);
       } else {
          cptr->connected = now;
@@ -126,7 +123,7 @@ void irc_mongoose_handler(struct mg_connection *c, int ev, void *data) {
       cptr->connected = now;
       irc_client_register(cptr);
    } else if (ev == MG_EV_READ) {
-      for (size_t offset = 0 ; offset < c->recv.len && !c->is_closing ; ) {
+      for (size_t offset = 0; offset < c->recv.len && !c->is_closing;) {
          size_t length = c->recv.len - offset;
 
          if (length > IRC_MSGLEN - 1) {
@@ -161,7 +158,7 @@ static bool irc_target_valid(const char *target) {
       return false;
    }
 
-   for (const unsigned char *p = (const unsigned char *)target ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)target; *p; p++) {
       if (*p <= ' ' || *p == 127) {
          return false;
       }
@@ -216,7 +213,7 @@ static bool irc_send_chat(rrconn_t *cptr, dict *request, const char *target, con
          }
 
          /* Prefer word boundaries, retaining every original byte. */
-         for (size_t i = length ; i > 0 ; i--) {
+         for (size_t i = length; i > 0; i--) {
             if (text[i - 1] == ' ') {
                length = i;
                break;

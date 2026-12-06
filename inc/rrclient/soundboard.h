@@ -13,17 +13,17 @@
  * the currently selected pad. No action can arm PTT or create an implicit TX connection. */
 typedef struct {
    char action; /* A add, D delete, S size, F file, P play, N select, T trigger, X stop,
-                  * R route, B bind numeric selector, U unbind selector */
+                 * R route, B bind numeric selector, U unbind selector */
    uint8_t board, pad, columns, rows;
    double selector;
    bool trigger;
    char route; /* L,R,S,M: default M (unpatched) */
    char path[2048];
-   char source[64]; /* B/U: control.* numeric source; C/W: mixer ID */
+   char source[64];           /* B/U: control.* numeric source; C/W: mixer ID */
    uint8_t port, destination; /* C/W: source and destination audio pin */
 } rr_soundboard_request_t;
 typedef struct {
-   uint8_t board,columns,rows,selected;
+   uint8_t board, columns, rows, selected;
    char route;
    bool playing;
    uint8_t mixer_mask[2][3]; /* source L/R, RX/HQ/TX, destination mask */
@@ -32,6 +32,6 @@ typedef struct {
 void rr_soundboard_request(const rr_soundboard_request_t *request);
 void rr_soundboard_init(void);
 void rr_soundboard_shutdown(void);
-bool rr_soundboard_get(unsigned board,rr_soundboard_info_t *info);
-void rr_soundboard_numeric_source_changed(const char *source,double value);
+bool rr_soundboard_get(unsigned board, rr_soundboard_info_t *info);
+void rr_soundboard_numeric_source_changed(const char *source, double value);
 #endif

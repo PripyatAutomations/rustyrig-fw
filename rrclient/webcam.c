@@ -45,7 +45,6 @@ static int webcam_fwdsp_chan = -1;
 static uint32_t webcam_seq = 0;
 static bool webcam_active = false;
 
-
 // Register as a media source and make sure the video channel exists: a
 // subscribe without a known uuid asks the server to create the channel for
 // the given routing quadruple (PARITY: librrprotocol/ws.mediachan.c)
@@ -84,20 +83,17 @@ static void webcam_push_frame(const uint8_t *data, size_t len) {
    if (!rrclient_connection_can_send_binary(client) || !data || len == 0 || len > RR_BINFRAME_MAX_PAYLOAD) {
       return;
    }
-   const char codec[4] = {
-      'j', 'p', 'e', 'g'
-   };
+   const char codec[4] = {'j', 'p', 'e', 'g'};
    uint8_t *frame = NULL;
-   int flen =
-      rr_binframe_frame(&frame, RR_BINFRAME_SUBSYS_VIDEO, codec, RR_BINFRAME_DIR_TX, RR_BINFRAME_VFO_NA, RR_BINFRAME_RIG_NA, RR_BINFRAME_STREAM_NONE, ++
-      webcam_seq, mono_us(), data, len);
+   int flen = rr_binframe_frame(&frame, RR_BINFRAME_SUBSYS_VIDEO, codec, RR_BINFRAME_DIR_TX, RR_BINFRAME_VFO_NA, RR_BINFRAME_RIG_NA, RR_BINFRAME_STREAM_NONE,
+                                ++webcam_seq, mono_us(), data, len);
 
    if (flen < 0) {
       return;
    }
 
    if (rr_transport_queued_bytes(client->native_transport) > 262144 ||
-      rr_transport_send_binary_message(client->native_transport, frame, (size_t)flen) != RR_TRANSPORT_OK) {
+       rr_transport_send_binary_message(client->native_transport, frame, (size_t)flen) != RR_TRANSPORT_OK) {
       /* Video is realtime: drop this frame instead of extending latency. */
       Log(LOG_DEBUG, "webcam", "Dropping video frame under transport pressure");
    }

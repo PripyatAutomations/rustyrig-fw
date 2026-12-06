@@ -51,8 +51,8 @@ static bool rig_access(const rrconn_t *client, const rr_server_rig_t *radio) {
    const char *uuid = rr_server_rig_id(radio);
 
    if (uuid && *uuid) {
-      rr_resource_access_t result = db_resource_access(masterdb, client->chatname, remote ? site : "", "rig", uuid, temporary ? "websdr.connect" : "bridge.use",
-         time(NULL));
+      rr_resource_access_t result =
+         db_resource_access(masterdb, client->chatname, remote ? site : "", "rig", uuid, temporary ? "websdr.connect" : "bridge.use", time(NULL));
 
       if (result == RR_RESOURCE_DENY) {
          return false;
@@ -89,7 +89,7 @@ static void room_access(const char *event, const void *data, size_t length, rrco
    if (length != sizeof(rr_room_join_check_t) || (client && client->is_server)) {
       return;
    }
-   rr_room_join_check_t *check = (rr_room_join_check_t *) data;
+   rr_room_join_check_t *check = (rr_room_join_check_t *)data;
    rr_server_rig_t *radio = rrserver_rig_for_room(check->room);
 
    if (rrserver_bridge_rig(radio) && !rig_access(client, radio)) {
@@ -105,7 +105,7 @@ static void media_access(const char *event, const void *data, size_t length, rrc
    if (length != sizeof(rr_media_access_t) || (client && client->is_server)) {
       return;
    }
-   rr_media_access_t *access = (rr_media_access_t *) data;
+   rr_media_access_t *access = (rr_media_access_t *)data;
    rr_server_rig_t *radio = access->channel ? rrserver_rig_for_room(access->channel->room) : NULL;
 
    if (rrserver_bridge_rig(radio) && !rig_access(client, radio)) {
@@ -122,7 +122,7 @@ static void codec_privilege(const char *event, const void *data, size_t length, 
    if (length != sizeof(rr_media_access_t) || !client || !client->authenticated || !client->user || client->user->uid >= 0 || client->is_server) {
       return;
    }
-   rr_media_access_t *access = (rr_media_access_t *) data;
+   rr_media_access_t *access = (rr_media_access_t *)data;
 
    if (!access->channel || access->allowed) {
       return;

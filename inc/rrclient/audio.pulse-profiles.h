@@ -5,7 +5,5 @@
 /* Called before opening physical audio fwdsp devices or, after all workers
  * are stopped, on an explicit Apply. Does not start a Pulse daemon.
  * Missing/unavailable profiles are reported and never silently substituted. */
-bool rr_audio_pulse_restore_profiles(
-   const char *(*get_setting)(const char *key),
-   unsigned *changed,unsigned *failed);
+bool rr_audio_pulse_restore_profiles(const char *(*get_setting)(const char *key), unsigned *changed, unsigned *failed);
 #endif

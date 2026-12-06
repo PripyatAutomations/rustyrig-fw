@@ -59,19 +59,16 @@ struct _GtkFreqEntry {
    GtkFreqTuneFunc tune_callback;
    void *tune_user;
 };
-void gtk_freq_entry_set_tune_callback(GtkFreqEntry *fe,
-                                      GtkFreqTuneFunc fn,void *user) {
-   if(!fe) { return; }
-   fe->tune_callback=fn;
-   fe->tune_user=user;
+void gtk_freq_entry_set_tune_callback(GtkFreqEntry *fe, GtkFreqTuneFunc fn, void *user) {
+   if (!fe) {
+      return;
+   }
+   fe->tune_callback = fn;
+   fe->tune_user = user;
 }
 
 G_DEFINE_TYPE(GtkFreqEntry, gtk_freq_entry, GTK_TYPE_BOX)
-enum {
-   PROP_0,
-   PROP_NUM_DIGITS,
-   N_PROPERTIES
-};
+enum { PROP_0, PROP_NUM_DIGITS, N_PROPERTIES };
 
 static GParamSpec *obj_properties[N_PROPERTIES] = {
    NULL,
@@ -101,16 +98,14 @@ bool gtk_freq_entry_focus_digit(GtkFreqEntry *fi, int digit) {
    return false;
 }
 
-static inline gpointer cast_func_to_gpointer(void (*f) (GtkToggleButton *, gpointer)) {
+static inline gpointer cast_func_to_gpointer(void (*f)(GtkToggleButton *, gpointer)) {
    if (!f) {
       return NULL;
    }
    union {
       void (*func)(GtkToggleButton *, gpointer);
       gpointer ptr;
-   } u = {
-      .func = f
-   };
+   } u = {.func = f};
 
    return u.ptr;
 }
@@ -119,9 +114,6 @@ gulong freq_changed_handler_id;
 
 // fwd decl
 static void freqentry_finalize(GtkFreqEntry *fe);
-
-
-
 
 static GtkWidget *get_prev_widget(GtkWidget *widget) {
    if (!widget) {
@@ -134,7 +126,7 @@ static GtkWidget *get_prev_widget(GtkWidget *widget) {
    }
    GList *children = gtk_container_get_children(GTK_CONTAINER(parent));
 
-   for (GList *l = children ; l != NULL ; l = l->next) {
+   for (GList *l = children; l != NULL; l = l->next) {
       if (l->data == widget) {
          GtkWidget *prev = (l->prev) ? l->prev->data : NULL;
          g_list_free(children);
@@ -159,7 +151,7 @@ static GtkWidget *get_next_widget(GtkWidget *widget) {
    }
    GList *children = gtk_container_get_children(GTK_CONTAINER(parent));
 
-   for (GList *l = children ; l != NULL ; l = l->next) {
+   for (GList *l = children; l != NULL; l = l->next) {
       if (l->data == widget) {
          GtkWidget *next = (l->next) ? l->next->data : NULL;
          g_list_free(children);
@@ -177,36 +169,40 @@ static GtkWidget *get_next_widget(GtkWidget *widget) {
 static unsigned long freqentry_read_value(GtkFreqEntry *fe);
 /* Zero the selected place and every less significant digit in one tune,
  * rather than sending one frequency command for each GtkEntry. */
-static void freqentry_clear_from(GtkFreqEntry *fe,int idx) {
-   if(!fe || idx<0 || idx>=fe->num_digits)return;
-   unsigned long divisor=1;
-   for(int i=idx;i<fe->num_digits;i++)divisor*=10;
-   unsigned long old=freqentry_read_value(fe);
-   unsigned long value=(old/divisor)*divisor;
-   fe->updating_digits=TRUE;
-   gtk_freq_entry_set_value(fe,value);
-   fe->updating_digits=FALSE;
-   fe->editing=TRUE;
-   poll_block_expire=now+1;
+static void freqentry_clear_from(GtkFreqEntry *fe, int idx) {
+   if (!fe || idx < 0 || idx >= fe->num_digits) {
+      return;
+   }
+   unsigned long divisor = 1;
+   for (int i = idx; i < fe->num_digits; i++) {
+      divisor *= 10;
+   }
+   unsigned long old = freqentry_read_value(fe);
+   unsigned long value = (old / divisor) * divisor;
+   fe->updating_digits = TRUE;
+   gtk_freq_entry_set_value(fe, value);
+   fe->updating_digits = FALSE;
+   fe->editing = TRUE;
+   poll_block_expire = now + 1;
    freqentry_finalize(fe);
 }
 static gboolean freqentry_hold_timeout(gpointer user_data) {
-   GtkFreqEntry *fe=GTK_FREQ_ENTRY(user_data);
-   fe->digit_hold_source=0;
-   if(fe->digit_hold_index>=0) {
-      fe->digit_hold_fired=TRUE;
-      freqentry_clear_from(fe,fe->digit_hold_index);
+   GtkFreqEntry *fe = GTK_FREQ_ENTRY(user_data);
+   fe->digit_hold_source = 0;
+   if (fe->digit_hold_index >= 0) {
+      fe->digit_hold_fired = TRUE;
+      freqentry_clear_from(fe, fe->digit_hold_index);
    }
    return G_SOURCE_REMOVE;
 }
 static void freqentry_hold_cancel(GtkFreqEntry *fe) {
-   if(fe->digit_hold_source) {
+   if (fe->digit_hold_source) {
       g_source_remove(fe->digit_hold_source);
-      fe->digit_hold_source=0;
+      fe->digit_hold_source = 0;
    }
-   fe->digit_hold_index=-1;
+   fe->digit_hold_index = -1;
 }
-static void freqentry_destroy(GtkWidget *widget,gpointer unused) {
+static void freqentry_destroy(GtkWidget *widget, gpointer unused) {
    (void)unused;
    freqentry_hold_cancel(GTK_FREQ_ENTRY(widget));
 }
@@ -217,7 +213,7 @@ static void freqentry_bump_digit(GtkFreqEntry *fe, int idx, int delta) {
 
    unsigned long place = 1, limit = 1;
 
-   for (int i = 0 ; i < fe->num_digits ; ++i) {
+   for (int i = 0; i < fe->num_digits; ++i) {
       limit *= 10;
 
       if (i < fe->num_digits - idx - 1) {
@@ -230,12 +226,12 @@ static void freqentry_bump_digit(GtkFreqEntry *fe, int idx, int delta) {
 
    if (delta > 0) {
       if (value > limit - 1 - place) {
-         return;                /* no overflow */
+         return; /* no overflow */
       }
       value += place;
    } else {
       if (value < place) {
-         return;                /* no underflow */
+         return; /* no underflow */
       }
       value -= place;
    }
@@ -265,7 +261,7 @@ static gboolean on_freqentry_scroll(GtkWidget *widget, GdkEventScroll *event, gp
    // Find focused digit
    int idx = -1;
 
-   for (int i = 0 ; i < fe->num_digits ; i++) {
+   for (int i = 0; i < fe->num_digits; i++) {
       if (gtk_widget_has_focus(fe->digits[i])) {
          idx = i;
          break;
@@ -273,7 +269,7 @@ static gboolean on_freqentry_scroll(GtkWidget *widget, GdkEventScroll *event, gp
    }
 
    if (idx < 0) {
-      return FALSE;             // no digit focused, let event propagate
+      return FALSE; // no digit focused, let event propagate
    }
 
    int delta = 0;
@@ -314,7 +310,7 @@ static gboolean on_digit_key_press(GtkWidget *widget, GdkEventKey *event, gpoint
 
    int idx = -1;
 
-   for (int i = 0 ; i < fe->num_digits ; i++) {
+   for (int i = 0; i < fe->num_digits; i++) {
       if (fe->digits[i] == GTK_WIDGET(entry)) {
          idx = i;
          break;
@@ -336,7 +332,7 @@ static gboolean on_digit_key_press(GtkWidget *widget, GdkEventKey *event, gpoint
    }
 
    if (event->keyval == GDK_KEY_Delete || event->keyval == GDK_KEY_KP_Delete) {
-      freqentry_clear_from(fe,idx);
+      freqentry_clear_from(fe, idx);
 
       return TRUE;
    } else if (event->keyval == GDK_KEY_BackSpace || event->keyval == GDK_KEY_Left || event->keyval == GDK_KEY_KP_Left) {
@@ -367,12 +363,11 @@ static gboolean on_digit_key_press(GtkWidget *widget, GdkEventKey *event, gpoint
       return TRUE;
    } else if (event->keyval == GDK_KEY_Tab || event->keyval == GDK_KEY_ISO_Left_Tab) {
       if (!is_widget_or_descendant_focused(GTK_WIDGET(fe))) {
-         return FALSE;          /* ignore if focus is outside fe */
+         return FALSE; /* ignore if focus is outside fe */
       }
       Log(LOG_DEBUG, "gtk.freqentry", "On Key down: %s", (event->state & GDK_SHIFT_MASK) ? "LeftTab" : "Tab");
 
-      GtkDirectionType direction = (event->state & GDK_SHIFT_MASK)
-         ? GTK_DIR_TAB_BACKWARD : GTK_DIR_TAB_FORWARD;
+      GtkDirectionType direction = (event->state & GDK_SHIFT_MASK) ? GTK_DIR_TAB_BACKWARD : GTK_DIR_TAB_FORWARD;
       GtkWidget *parent = gtk_widget_get_parent(GTK_WIDGET(fe));
 
       if (event->state & GDK_SHIFT_MASK) {
@@ -384,14 +379,12 @@ static gboolean on_digit_key_press(GtkWidget *widget, GdkEventKey *event, gpoint
       return TRUE;
    } else if (digit >= 0) {
       char c = (char)('0' + digit);
-      char buf[2] = {
-         c, 0
-      };
+      char buf[2] = {c, 0};
 
       // Zero is a place-clearing operation, including all digits to the
       // right; other numeric keys still replace only their own place.
-      if(digit==0) {
-         freqentry_clear_from(fe,idx);
+      if (digit == 0) {
+         freqentry_clear_from(fe, idx);
       } else {
          gtk_entry_set_text(entry, buf);
       }
@@ -407,19 +400,17 @@ static gboolean on_digit_key_press(GtkWidget *widget, GdkEventKey *event, gpoint
       return TRUE;
    }
 
-   return FALSE;                // Let GTK handle other keys
+   return FALSE; // Let GTK handle other keys
 }
 
 static unsigned long freqentry_read_value(GtkFreqEntry *fe) {
    if (!fe) {
       return 0;
    }
-   char buf[MAX_DIGITS + 1] = {
-      0
-   };
+   char buf[MAX_DIGITS + 1] = {0};
 
    // Concatenate digits into a buffer
-   for (int i = 0 ; i < fe->num_digits ; i++) {
+   for (int i = 0; i < fe->num_digits; i++) {
       const char *text = gtk_entry_get_text(GTK_ENTRY(fe->digits[i]));
       buf[i] = (text && *text >= '0' && *text <= '9') ? *text : '0';
    }
@@ -437,9 +428,7 @@ static void freqentry_finalize(GtkFreqEntry *fe) {
 
    if (freq > 0 && fe->freq != freq) {
       Log(LOG_CRAZY, "gtk.freqentry", "finalize: %lu (prev %lu)", freq, fe->freq);
-      char vfo[2] = {
-         vfo_state_get_active(), '\0'
-      };
+      char vfo[2] = {vfo_state_get_active(), '\0'};
       const char *room = gtk_chat_controls_room();
 
       bool bound_local = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(fe), "rr-local-sdr-vfo")) != 0;
@@ -450,10 +439,9 @@ static void freqentry_finalize(GtkFreqEntry *fe) {
       bool sent = false;
 
       if (fe->tune_callback) {
-         sent=fe->tune_callback(freq,fe->tune_user);
-      } else if (rrclient_media_sdr_vfo(room,NULL,0,NULL,NULL,NULL)) {
-         sent= freq<=UINT32_MAX ?
-            rrclient_media_sdr_tune(room,(uint32_t)freq,NULL):false;
+         sent = fe->tune_callback(freq, fe->tune_user);
+      } else if (rrclient_media_sdr_vfo(room, NULL, 0, NULL, NULL, NULL)) {
+         sent = freq <= UINT32_MAX ? rrclient_media_sdr_tune(room, (uint32_t)freq, NULL) : false;
       } else if (local_only) {
          sent = rrclient_local_bridge_request_tune(RR_LOCAL_TUNE_FREQUENCY, 0, freq, NULL);
       } else {
@@ -507,7 +495,7 @@ static gboolean on_freq_focus_in(GtkWidget *entry, GdkEventFocus *event, gpointe
       fe->editing = true;
    }
 
-   for (int i = 0 ; i < fe->num_digits ; i++) {
+   for (int i = 0; i < fe->num_digits; i++) {
       if (fe->digits[i] == entry) {
          fe->last_focused_idx = i;
          break;
@@ -522,12 +510,11 @@ static gboolean on_freq_focus_in(GtkWidget *entry, GdkEventFocus *event, gpointe
  * otherwise crossing digits would prematurely release the debounce. */
 static gboolean freqentry_focus_left_idle(gpointer user_data) {
    GtkFreqEntry *fe = GTK_FREQ_ENTRY(user_data);
-   GtkWidget *top=gtk_widget_get_toplevel(GTK_WIDGET(fe));
-   GtkWidget *focused=GTK_IS_WINDOW(top)?
-      gtk_window_get_focus(GTK_WINDOW(top)):NULL;
-   if (focused && (focused==GTK_WIDGET(fe) ||
-                   gtk_widget_is_ancestor(focused,GTK_WIDGET(fe))))
+   GtkWidget *top = gtk_widget_get_toplevel(GTK_WIDGET(fe));
+   GtkWidget *focused = GTK_IS_WINDOW(top) ? gtk_window_get_focus(GTK_WINDOW(top)) : NULL;
+   if (focused && (focused == GTK_WIDGET(fe) || gtk_widget_is_ancestor(focused, GTK_WIDGET(fe)))) {
       return G_SOURCE_REMOVE;
+   }
    fe->editing = FALSE;
    freqentry_hold_cancel(fe);
    /* This echo suppression belongs to the frequency editor, not to the
@@ -540,14 +527,15 @@ static gboolean on_freq_focus_out(GtkWidget *entry, GdkEventFocus *event, gpoint
    (void)entry;
    (void)event;
    GtkFreqEntry *fe = GTK_FREQ_ENTRY(user_data);
-   if (!fe) return FALSE;
+   if (!fe) {
+      return FALSE;
+   }
    /* Preserve the existing commit-on-blur behavior before releasing edit
     * state. An idle check distinguishes leaving the widget from changing
     * focus between its digit entries. */
    poll_block_expire = now + 1;
    freqentry_finalize(fe);
-   g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, freqentry_focus_left_idle,
-                   g_object_ref(fe), g_object_unref);
+   g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, freqentry_focus_left_idle, g_object_ref(fe), g_object_unref);
    return FALSE;
 }
 
@@ -578,34 +566,32 @@ static gboolean on_freq_digit_button(GtkWidget *entry, GdkEventButton *event, gp
       return FALSE;
    }
 
-   GtkFreqEntry *fe=GTK_FREQ_ENTRY(user_data);
-   if(!fe || event->button!=1)return FALSE;
-   if(event->type==GDK_2BUTTON_PRESS) {
+   GtkFreqEntry *fe = GTK_FREQ_ENTRY(user_data);
+   if (!fe || event->button != 1) {
+      return FALSE;
+   }
+   if (event->type == GDK_2BUTTON_PRESS) {
       freqentry_hold_cancel(fe);
-      int idx=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(entry),"digit-index"));
-      freqentry_clear_from(fe,idx);
-      g_idle_add_full(G_PRIORITY_HIGH_IDLE,
-         (GSourceFunc)select_all_idle,g_object_ref(entry),g_object_unref);
+      int idx = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(entry), "digit-index"));
+      freqentry_clear_from(fe, idx);
+      g_idle_add_full(G_PRIORITY_HIGH_IDLE, (GSourceFunc)select_all_idle, g_object_ref(entry), g_object_unref);
       return TRUE;
    }
-   if(event->type==GDK_BUTTON_PRESS) {
+   if (event->type == GDK_BUTTON_PRESS) {
       freqentry_hold_cancel(fe);
-      fe->digit_hold_index=GPOINTER_TO_INT(
-         g_object_get_data(G_OBJECT(entry),"digit-index"));
-      fe->digit_hold_fired=FALSE;
-      fe->digit_hold_source=g_timeout_add_full(G_PRIORITY_DEFAULT,650,
-         freqentry_hold_timeout,g_object_ref(fe),g_object_unref);
+      fe->digit_hold_index = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(entry), "digit-index"));
+      fe->digit_hold_fired = FALSE;
+      fe->digit_hold_source = g_timeout_add_full(G_PRIORITY_DEFAULT, 650, freqentry_hold_timeout, g_object_ref(fe), g_object_unref);
    }
    return FALSE;
 }
-static gboolean on_freq_digit_release(GtkWidget *entry,GdkEventButton *event,
-                                        gpointer user_data) {
+static gboolean on_freq_digit_release(GtkWidget *entry, GdkEventButton *event, gpointer user_data) {
    (void)entry;
-   if(event && event->button==1) {
-      GtkFreqEntry *fe=GTK_FREQ_ENTRY(user_data);
-      gboolean fired=fe->digit_hold_fired;
+   if (event && event->button == 1) {
+      GtkFreqEntry *fe = GTK_FREQ_ENTRY(user_data);
+      gboolean fired = fe->digit_hold_fired;
       freqentry_hold_cancel(fe);
-      fe->digit_hold_fired=FALSE;
+      fe->digit_hold_fired = FALSE;
       return fired;
    }
    return FALSE;
@@ -656,8 +642,8 @@ static void on_freqentry_realize(GtkWidget *widget, gpointer user_data) {
       return;
    }
    // Hook up scroll events
-//   g_signal_connect(GTK_WIDGET(fe), "scroll-event",
-// G_CALLBACK(on_toplevel_scroll), fe);
+   //   g_signal_connect(GTK_WIDGET(fe), "scroll-event",
+   // G_CALLBACK(on_toplevel_scroll), fe);
 }
 
 //// Constructor
@@ -667,10 +653,10 @@ static void gtk_freq_entry_class_init(GtkFreqEntryClass *class) {
    object_class->set_property = gtk_freq_entry_set_property;
    object_class->get_property = gtk_freq_entry_get_property;
 
-   obj_properties[PROP_NUM_DIGITS] = g_param_spec_int("num-digits", "Number of digits", "Number of digit entry fields shown in the widget", 1,  /* minimum */
-      MAX_DIGITS,               /* maximum */
-      MAX_DIGITS,               /* default */
-      G_PARAM_READWRITE | G_PARAM_CONSTRUCT);
+   obj_properties[PROP_NUM_DIGITS] = g_param_spec_int("num-digits", "Number of digits", "Number of digit entry fields shown in the widget", 1, /* minimum */
+                                                      MAX_DIGITS,                                                                              /* maximum */
+                                                      MAX_DIGITS,                                                                              /* default */
+                                                      G_PARAM_READWRITE | G_PARAM_CONSTRUCT);
 
    g_object_class_install_property(object_class, PROP_NUM_DIGITS, obj_properties[PROP_NUM_DIGITS]);
 }
@@ -750,15 +736,15 @@ void gtk_freq_entry_init(GtkFreqEntry *fe) {
    fe->scroll_accum_x = 0.0;
    fe->scroll_divider = (global_scroll_divider ? global_scroll_divider : 1.0);
    fe->editing = false;
-   fe->digit_hold_index=-1;
-   g_signal_connect(fe,"destroy",G_CALLBACK(freqentry_destroy),NULL);
+   fe->digit_hold_index = -1;
+   g_signal_connect(fe, "destroy", G_CALLBACK(freqentry_destroy), NULL);
 
    // Allocate arrays
    fe->digits = g_new0(GtkWidget *, fe->num_digits);
    fe->up_buttons = g_new0(GtkWidget *, fe->num_digits);
    fe->down_buttons = g_new0(GtkWidget *, fe->num_digits);
 
-   for (int i = 0 ; i < fe->num_digits ; i++) {
+   for (int i = 0; i < fe->num_digits; i++) {
       // Add a separator before this digit when there are 3 digits
       // remaining to the right, and we're not at the first digit.
       if (i > 0 && (fe->num_digits - i) % 3 == 0) {
@@ -780,9 +766,9 @@ void gtk_freq_entry_init(GtkFreqEntry *fe) {
       gtk_widget_set_size_request(entry, 20, 30);
       // Font (monospace) comes from the .freq-digit CSS class in [gtk-css]
       gtk_widget_set_name(entry, "freq-digit");
-      gtk_entry_set_text(GTK_ENTRY(entry), "0");   // start zeroed
-      g_object_set_data(G_OBJECT(entry),"digit-index",GINT_TO_POINTER(i));
-      gtk_widget_add_events(entry,GDK_BUTTON_RELEASE_MASK);
+      gtk_entry_set_text(GTK_ENTRY(entry), "0"); // start zeroed
+      g_object_set_data(G_OBJECT(entry), "digit-index", GINT_TO_POINTER(i));
+      gtk_widget_add_events(entry, GDK_BUTTON_RELEASE_MASK);
 
       GtkWidget *down_button = gtk_button_new_with_label("-");
       gtk_widget_set_can_focus(down_button, FALSE);
@@ -819,7 +805,7 @@ void gtk_freq_entry_init(GtkFreqEntry *fe) {
 
    // XXX: what is this about?
    gtk_widget_add_events(GTK_WIDGET(fe), GDK_SCROLL_MASK);
-//   gtk_widget_add_events(GTK_WIDGET(fe), GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK);
+   //   gtk_widget_add_events(GTK_WIDGET(fe), GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK);
    g_signal_connect(fe, "scroll-event", G_CALLBACK(on_freqentry_scroll), fe);
 }
 
@@ -829,11 +815,9 @@ void gtk_freq_entry_set_value(GtkFreqEntry *fe, guint64 freq) {
    }
 
    /* Assume digits are 0-9 and freq fits in num_digits */
-   for (int i = fe->num_digits - 1 ; i >= 0 ; i--) {
+   for (int i = fe->num_digits - 1; i >= 0; i--) {
       int digit = freq % 10;
-      char digit_text[] = {
-         '0' + digit, 0
-      };
+      char digit_text[] = {'0' + digit, 0};
 
       if (strcmp(gtk_entry_get_text(GTK_ENTRY(fe->digits[i])), digit_text)) {
          gtk_entry_set_text(GTK_ENTRY(fe->digits[i]), digit_text);
@@ -846,11 +830,9 @@ unsigned long gtk_freq_entry_get_value(GtkFreqEntry *fe) {
    if (!fe) {
       return 0;
    }
-   char buf[MAX_DIGITS + 1] = {
-      0
-   };
+   char buf[MAX_DIGITS + 1] = {0};
 
-   for (int i = 0 ; i < fe->num_digits ; i++) {
+   for (int i = 0; i < fe->num_digits; i++) {
       const char *text = gtk_entry_get_text(GTK_ENTRY(fe->digits[i]));
       buf[i] = (text[0] >= '0' && text[0] <= '9') ? text[0] : '0';
    }
@@ -863,7 +845,7 @@ void gtk_freq_entry_set_unavailable(GtkFreqEntry *fe) {
       return;
    }
 
-   for (int i = 0 ; i < fe->num_digits ; i++) {
+   for (int i = 0; i < fe->num_digits; i++) {
       if (strcmp(gtk_entry_get_text(GTK_ENTRY(fe->digits[i])), "-")) {
          gtk_entry_set_text(GTK_ENTRY(fe->digits[i]), "-");
       }
@@ -881,10 +863,8 @@ void gtk_freq_entry_set_frequency(GtkFreqEntry *fe, unsigned long freq) {
    char buf[MAX_DIGITS + 1];
    snprintf(buf, sizeof(buf), "%0*lu", fe->num_digits, freq);
 
-   for (int i = 0 ; i < fe->num_digits ; i++) {
-      char digit_buf[2] = {
-         buf[i], 0
-      };
+   for (int i = 0; i < fe->num_digits; i++) {
+      char digit_buf[2] = {buf[i], 0};
 
       if (strcmp(gtk_entry_get_text(GTK_ENTRY(fe->digits[i])), digit_buf)) {
          gtk_entry_set_text(GTK_ENTRY(fe->digits[i]), digit_buf);

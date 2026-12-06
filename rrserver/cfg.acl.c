@@ -38,8 +38,8 @@ static bool config_section(const char *path, int line, const char *section, cons
    char fullkey[256];
 
    if (!strncmp(section, "listener:", 9)) {
-      if (strcmp(key, "acl") || (strcmp(section, "listener:http") && strcmp(section, "listener:https") &&
-         strcmp(section, "listener:link") && strcmp(section, "listener:mqtt") && strcmp(section, "listener:media"))) {
+      if (strcmp(key, "acl") || (strcmp(section, "listener:http") && strcmp(section, "listener:https") && strcmp(section, "listener:link") &&
+                                 strcmp(section, "listener:mqtt") && strcmp(section, "listener:media"))) {
          goto done;
       }
       snprintf(fullkey, sizeof(fullkey), "%s.acl", section);
@@ -74,8 +74,8 @@ done:
 }
 
 static bool owns_key(const char *key) {
-   return !strncmp(key, "acl:", 4) || !strcmp(key, "acl.invalid") ||
-          !strncmp(key, "listener:", 9) || !strncmp(key, "peer.", 5) || !strncmp(key, "peer:", 5) || !strncmp(key, "rtp.", 4) || !strncmp(key, "rtp:", 4);
+   return !strncmp(key, "acl:", 4) || !strcmp(key, "acl.invalid") || !strncmp(key, "listener:", 9) || !strncmp(key, "peer.", 5) || !strncmp(key, "peer:", 5) ||
+          !strncmp(key, "rtp.", 4) || !strncmp(key, "rtp:", 4);
 }
 
 static bool save_sections(FILE *fp, const char *path) {
@@ -111,7 +111,7 @@ static bool save_sections(FILE *fp, const char *path) {
          snprintf(fullkey, sizeof(fullkey), "%s.count", section);
          int count = cfg_get_int(fullkey, 0);
 
-         for (int i = 0 ; i < count ; i++) {
+         for (int i = 0; i < count; i++) {
             snprintf(fullkey, sizeof(fullkey), "%s.%03d", section, i);
             const char *rule = cfg_get(fullkey);
 

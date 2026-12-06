@@ -72,20 +72,25 @@ static catalog_profile_peer_t catalog_profile_peers[CATALOG_PROFILE_MAX_PEERS];
 static guint catalog_profile_peer_count;
 static gint64 catalog_profile_last_dump;
 
-#define CP_INC(field) do { \
-           catalog_profile_total.field++; catalog_profile_interval.field++; \
-} while (0)
-#define CP_ADD(field, amount) do { \
-           guint64 _amount = (guint64)(amount); \
-           catalog_profile_total.field += _amount; \
-           catalog_profile_interval.field += _amount; \
-} while (0)
-#define CP_MAX(field, amount) do { \
-           guint64 _amount = (guint64)(amount); \
-           if (_amount > catalog_profile_total.field) catalog_profile_total.field = _amount; \
-           if (_amount > catalog_profile_interval.field) catalog_profile_interval.field = _amount; \
-} \
-        while (0)
+#define CP_INC(field)                                                                                                                                          \
+   do {                                                                                                                                                        \
+      catalog_profile_total.field++;                                                                                                                           \
+      catalog_profile_interval.field++;                                                                                                                        \
+   } while (0)
+#define CP_ADD(field, amount)                                                                                                                                  \
+   do {                                                                                                                                                        \
+      guint64 _amount = (guint64)(amount);                                                                                                                     \
+      catalog_profile_total.field += _amount;                                                                                                                  \
+      catalog_profile_interval.field += _amount;                                                                                                               \
+   } while (0)
+#define CP_MAX(field, amount)                                                                                                                                  \
+   do {                                                                                                                                                        \
+      guint64 _amount = (guint64)(amount);                                                                                                                     \
+      if (_amount > catalog_profile_total.field)                                                                                                               \
+         catalog_profile_total.field = _amount;                                                                                                                \
+      if (_amount > catalog_profile_interval.field)                                                                                                            \
+         catalog_profile_interval.field = _amount;                                                                                                             \
+   } while (0)
 
 static void catalog_profile_duration(guint64 us, const char *phase) {
    if (!strcmp(phase, "build")) {
@@ -111,7 +116,7 @@ static catalog_profile_peer_t *catalog_profile_peer(const char *node) {
       return NULL;
    }
 
-   for (guint i = 0 ; i < catalog_profile_peer_count ; i++) {
+   for (guint i = 0; i < catalog_profile_peer_count; i++) {
       if (!strcmp(catalog_profile_peers[i].node, node)) {
          return &catalog_profile_peers[i];
       }
@@ -129,23 +134,25 @@ static catalog_profile_peer_t *catalog_profile_peer(const char *node) {
 
 /* Fixed classifications allow us to spot pathological service descriptors without allocating or storing untrusted inventory labels. */
 enum catalog_profile_kind {
-   CP_KIND_NODE, CP_KIND_RIG, CP_KIND_VFO, CP_KIND_ROOM,
-   CP_KIND_SERVICE, CP_KIND_MENU, CP_KIND_MENU_ITEM, CP_KIND_OTHER, CP_KIND_COUNT
+   CP_KIND_NODE,
+   CP_KIND_RIG,
+   CP_KIND_VFO,
+   CP_KIND_ROOM,
+   CP_KIND_SERVICE,
+   CP_KIND_MENU,
+   CP_KIND_MENU_ITEM,
+   CP_KIND_OTHER,
+   CP_KIND_COUNT
 };
-static const char *catalog_profile_kind_names[] = {
-   "node", "rig", "vfo", "room", "service", "rig-menu", "rig-menu-item", "other"
-};
+static const char *catalog_profile_kind_names[] = {"node", "rig", "vfo", "room", "service", "rig-menu", "rig-menu-item", "other"};
 
 typedef struct {
    guint64 count, accepted, rejected, bytes, apply_us, max_apply_us;
 } catalog_kind_counts_t;
 static catalog_kind_counts_t catalog_kind_total[CP_KIND_COUNT], catalog_kind_interval[CP_KIND_COUNT];
-static const char *catalog_reject_names[] = {
-   "owner", "parent", "service", "identity", "room-authority", "memory", "capacity"
-};
+static const char *catalog_reject_names[] = {"owner", "parent", "service", "identity", "room-authority", "memory", "capacity"};
 
 static guint64 catalog_reject_total[RR_CAT_REJECT_COUNT], catalog_reject_interval[RR_CAT_REJECT_COUNT];
-
 
 static unsigned catalog_profile_classify(dict *d) {
    if (!d) {
@@ -201,7 +208,7 @@ void rr_relay_catalog_profile_receive(dict *descriptor, bool accepted, enum rr_c
       catalog_reject_total[reason]++;
       catalog_reject_interval[reason]++;
    }
-   const guint64 elapsed = apply_us > 0 ? (guint64) apply_us : 0;
+   const guint64 elapsed = apply_us > 0 ? (guint64)apply_us : 0;
    catalog_profile_duration(elapsed, "apply");
    const unsigned kind = catalog_profile_classify(descriptor);
    catalog_kind_counts_t *t = &catalog_kind_total[kind], *w = &catalog_kind_interval[kind];
@@ -255,7 +262,6 @@ static int catalog_profile_peer_compare(const void *left, const void *right) {
 #define CP_MAX(field, amount) ((void)0)
 #endif
 
-
 /* Replace a node user-directory snapshot with an independently owned clone. */
 bool rr_relay_directory_valid(const char *node, dict *d) {
    /* Directory nodes come from mesh packets: never trust their length merely
@@ -269,7 +275,7 @@ bool rr_relay_directory_valid(const char *node, dict *d) {
       return false;
    }
 
-   for (unsigned i = 0 ; i < count ; i++) {
+   for (unsigned i = 0; i < count; i++) {
       char key[64];
       snprintf(key, sizeof(key), "user.%u.name", i);
       const char *name = dict_get(d, key, NULL);
@@ -299,7 +305,7 @@ bool rr_relay_directory_valid(const char *node, dict *d) {
       }
       bool valid = true;
 
-      for (unsigned i = 0 ; i < key_count && valid ; ++i) {
+      for (unsigned i = 0; i < key_count && valid; ++i) {
          char key[64];
          snprintf(key, sizeof(key), "userkey.%u.principal", i);
          const char *principal = dict_get(d, key, "");
@@ -308,11 +314,11 @@ bool rr_relay_directory_valid(const char *node, dict *d) {
          snprintf(key, sizeof(key), "userkey.%u.public", i);
          const char *encoded = dict_get(d, key, "");
          size_t plen = strlen(principal), slen = strlen(suffix);
-         valid = plen > slen && !g_ascii_strcasecmp(principal + plen - slen, suffix) &&
-            !memchr(principal, '@', plen - slen) && *key_id && strlen(key_id) <= 96 && strlen(encoded) == 44;
+         valid = plen > slen && !g_ascii_strcasecmp(principal + plen - slen, suffix) && !memchr(principal, '@', plen - slen) && *key_id &&
+                 strlen(key_id) <= 96 && strlen(encoded) == 44;
          bool user_exists = false;
 
-         for (unsigned j = 0 ; valid && j < count ; ++j) {
+         for (unsigned j = 0; valid && j < count; ++j) {
             snprintf(key, sizeof(key), "user.%u.name", j);
             const char *name = dict_get(d, key, "");
 
@@ -361,7 +367,7 @@ void rr_relay_directory_put(const char *node, dict *d) {
    struct directory *entry = rr_relay_directories;
    unsigned entries = 0;
 
-   for ( ; entry ; entry = entry->next) {
+   for (; entry; entry = entry->next) {
       entries++;
 
       if (!strcmp(entry->node, node)) {
@@ -414,14 +420,14 @@ bool rr_relay_client_key_lookup(const char *home_uuid, const char *principal, co
       return false;
    }
 
-   for (struct directory *entry = rr_relay_directories ; entry ; entry = entry->next) {
+   for (struct directory *entry = rr_relay_directories; entry; entry = entry->next) {
       if (strcmp(entry->node, home_uuid) || !entry->users) {
          continue;
       }
       dict *snapshot = entry->users;
 
-      if (strcmp(dict_get(snapshot, "identity.owner", ""), home_uuid) ||
-         strcmp(dict_get(snapshot, "identity.operation", ""), "users-snapshot") || g_ascii_strcasecmp(dict_get(snapshot, "identity.domain", ""), domain)) {
+      if (strcmp(dict_get(snapshot, "identity.owner", ""), home_uuid) || strcmp(dict_get(snapshot, "identity.operation", ""), "users-snapshot") ||
+          g_ascii_strcasecmp(dict_get(snapshot, "identity.domain", ""), domain)) {
          return false;
       }
 
@@ -434,7 +440,7 @@ bool rr_relay_client_key_lookup(const char *home_uuid, const char *principal, co
          return false;
       }
 
-      for (unsigned i = 0 ; i < count ; ++i) {
+      for (unsigned i = 0; i < count; ++i) {
          char field[64];
          snprintf(field, sizeof(field), "userkey.%u.principal", i);
 
@@ -480,13 +486,11 @@ dict *rr_relay_local_users(void) {
    if (!d) {
       return NULL;
    }
-   unsigned counts[HTTP_MAX_USERS] = {
-      0
-   }, n = 0;
+   unsigned counts[HTTP_MAX_USERS] = {0}, n = 0;
 
-   for (rrconn_t *c = http_client_list ; c ; c = c->next) {
-      if (c->authenticated && c->is_ws && c->active && c->user && !client_has_flag(c, FLAG_VIDEO_SOURCE) && c->user->uid >= 0 && c->user->uid < HTTP_MAX_USERS)
-      {
+   for (rrconn_t *c = http_client_list; c; c = c->next) {
+      if (c->authenticated && c->is_ws && c->active && c->user && !client_has_flag(c, FLAG_VIDEO_SOURCE) && c->user->uid >= 0 &&
+          c->user->uid < HTTP_MAX_USERS) {
          counts[c->user->uid]++;
       }
    }
@@ -498,8 +502,9 @@ dict *rr_relay_local_users(void) {
       sqlite3_stmt *stmt = NULL;
 
       if (sqlite3_prepare_v2(masterdb,
-         "SELECT uid,name,COALESCE(permissions,''),COALESCE(email,''),COALESCE(real_name,''),COALESCE(phone,'') FROM users WHERE enabled=1 ORDER BY name COLLATE NOCASE",
-         -1, &stmt, NULL) == SQLITE_OK) {
+                             "SELECT uid,name,COALESCE(permissions,''),COALESCE(email,''),COALESCE(real_name,''),COALESCE(phone,'') FROM users WHERE enabled=1 "
+                             "ORDER BY name COLLATE NOCASE",
+                             -1, &stmt, NULL) == SQLITE_OK) {
          while (n < HTTP_MAX_USERS && sqlite3_step(stmt) == SQLITE_ROW) {
             int uid = sqlite3_column_int(stmt, 0);
             const char *name = (const char *)sqlite3_column_text(stmt, 1);
@@ -560,9 +565,11 @@ dict *rr_relay_local_users(void) {
       const char *domain = cfg_get("domain");
 
       if (station && *station && domain && *domain &&
-         sqlite3_prepare_v2(masterdb, "SELECT u.name,k.key_id,k.public_key FROM user_public_keys k "
-         "JOIN users u ON u.uid=k.uid WHERE u.enabled=1 AND k.enabled=1 "
-         "ORDER BY u.name COLLATE NOCASE,k.key_id LIMIT 65", -1, &stmt, NULL) == SQLITE_OK) {
+          sqlite3_prepare_v2(masterdb,
+                             "SELECT u.name,k.key_id,k.public_key FROM user_public_keys k "
+                             "JOIN users u ON u.uid=k.uid WHERE u.enabled=1 AND k.enabled=1 "
+                             "ORDER BY u.name COLLATE NOCASE,k.key_id LIMIT 65",
+                             -1, &stmt, NULL) == SQLITE_OK) {
          while (sqlite3_step(stmt) == SQLITE_ROW) {
             if (key_count == 64) {
                /* Explicit fail-closed marker: a truncated directory must never authorize even the first 64 keys. */
@@ -574,8 +581,8 @@ dict *rr_relay_local_users(void) {
             const char *key_id = (const char *)sqlite3_column_text(stmt, 1);
             const char *public_key = (const char *)sqlite3_column_text(stmt, 2);
 
-            if (!username || !*username || !key_id || !*key_id ||
-               !public_key || strlen(public_key) != 44 || strlen(username) > HTTP_USER_LEN || strlen(key_id) > 96) {
+            if (!username || !*username || !key_id || !*key_id || !public_key || strlen(public_key) != 44 || strlen(username) > HTTP_USER_LEN ||
+                strlen(key_id) > 96) {
                continue;
             }
             char field[64];
@@ -596,7 +603,7 @@ dict *rr_relay_local_users(void) {
    }
 #else
 
-   for (unsigned i = 0 ; i < HTTP_MAX_USERS ; i++) {
+   for (unsigned i = 0; i < HTTP_MAX_USERS; i++) {
       if (!counts[i]) {
          continue;
       }
@@ -620,10 +627,10 @@ void rr_relay_send_users(rrconn_t *client, const char *room) {
    rrserver_relay_poll();
    unsigned count = 0;
 
-   for (struct directory *entry = rr_relay_directories ; entry ; entry = entry->next) {
+   for (struct directory *entry = rr_relay_directories; entry; entry = entry->next) {
       struct catalog *site = NULL;
 
-      for (struct catalog *c = rr_relay_catalogs ; c ; c = c->next) {
+      for (struct catalog *c = rr_relay_catalogs; c; c = c->next) {
          if (!strcmp(c->key, entry->node)) {
             site = c;
          }
@@ -631,7 +638,7 @@ void rr_relay_send_users(rrconn_t *client, const char *room) {
 
       const char *alias = site ? dict_get(site->descriptor, "object.alias", entry->node) : cfg_get("station.name");
 
-      for (unsigned i = 0 ; i < dict_get_uint(entry->users, "count", 0) ; i++) {
+      for (unsigned i = 0; i < dict_get_uint(entry->users, "count", 0); i++) {
          char key[64], text[384];
          snprintf(key, sizeof(key), "user.%u.name", i);
          const char *name = dict_get(entry->users, key, "?");
@@ -675,7 +682,7 @@ bool rr_relay_local_owner(const char *node) {
 
 /* Find a borrowed descriptor by UUID, room key or owner-scoped service key. */
 struct catalog *rr_relay_find_catalog(const char *key) {
-   for (struct catalog *c = rr_relay_catalogs ; c ; c = c->next) {
+   for (struct catalog *c = rr_relay_catalogs; c; c = c->next) {
       if (!strcmp(c->key, key) || (!strncmp(key, "room:", 5) && !strcasecmp(c->key, key))) {
          return c;
       }
@@ -720,7 +727,7 @@ const char *rr_relay_message_room(dict *d) {
 
 /* Check a node catalog for proof of station-scoped room ownership. */
 static bool owns_station_room(const char *owner, const char *room) {
-   for (struct catalog *c = rr_relay_catalogs ; c ; c = c->next) {
+   for (struct catalog *c = rr_relay_catalogs; c; c = c->next) {
       const char *type = dict_get(c->descriptor, "object.type", "");
 
       if (!strcmp(c->owner, owner) && (!strcmp(type, "node") || !strcmp(type, "rig")) && !strcasecmp(dict_get(c->descriptor, "object.room", ""), room)) {
@@ -747,8 +754,8 @@ bool rr_relay_catalog_put_reason(const char *owner, dict *d, enum rr_catalog_rej
 
    /* Remote catalog descriptors must always carry an origin signature. */
    if (!rr_relay_local_owner(owner) && !dict_get(d, "identity.signature", NULL)) {
-      Log(LOG_WARN, "mesh.identity", "Rejected unsigned catalog entry: origin=%s type=%s uuid=%s service=%s", owner, dict_get(d, "object.type", ""), dict_get(d,
-         "object.uuid", ""), dict_get(d, "catalog.service", ""));
+      Log(LOG_WARN, "mesh.identity", "Rejected unsigned catalog entry: origin=%s type=%s uuid=%s service=%s", owner, dict_get(d, "object.type", ""),
+          dict_get(d, "object.uuid", ""), dict_get(d, "catalog.service", ""));
 
       return catalog_reject(reason, RR_CAT_IDENTITY);
    }
@@ -805,15 +812,13 @@ bool rr_relay_catalog_put_reason(const char *owner, dict *d, enum rr_catalog_rej
       }
 
       if (uuid || strcmp(dict_get(d, "object.type", ""), "service") || !authority || strcmp(authority->owner, owner) ||
-         (strcmp(dict_get(authority->descriptor, "object.type", ""), "node") &&
-         strcmp(dict_get(authority->descriptor, "object.type", ""), "rig") && strcmp(dict_get(authority->descriptor, "object.type", ""), "vfo")
-         && !menu_child) || (strcmp(kind, "gps") && strcmp(kind, "serial") && strcmp(kind, "media") && strcmp(kind, "cat") && strcmp(kind, "share")
-         && strcmp(kind, "control") && strcmp(kind, "rig-control") && strcmp(kind, "rig-menu") && strcmp(kind, "rig-menu-item")
-         && strcmp(kind, "performance-stat") &&
-         strcmp(kind, "sdr-device") && strcmp(kind, "audio-card") &&
-         strcmp(kind, "audio-source") && strcmp(kind, "audio-sink"))
-         || strlen(service) < 9 + strlen(owner) || strlen(service) >= sizeof(key) || strncmp(service, "service:", 8)
-         || strncmp(service + 8, owner, strlen(owner)) || service[8 + strlen(owner)] != ':') {
+          (strcmp(dict_get(authority->descriptor, "object.type", ""), "node") && strcmp(dict_get(authority->descriptor, "object.type", ""), "rig") &&
+           strcmp(dict_get(authority->descriptor, "object.type", ""), "vfo") && !menu_child) ||
+          (strcmp(kind, "gps") && strcmp(kind, "serial") && strcmp(kind, "media") && strcmp(kind, "cat") && strcmp(kind, "share") && strcmp(kind, "control") &&
+           strcmp(kind, "rig-control") && strcmp(kind, "rig-menu") && strcmp(kind, "rig-menu-item") && strcmp(kind, "performance-stat") &&
+           strcmp(kind, "sdr-device") && strcmp(kind, "audio-card") && strcmp(kind, "audio-source") && strcmp(kind, "audio-sink")) ||
+          strlen(service) < 9 + strlen(owner) || strlen(service) >= sizeof(key) || strncmp(service, "service:", 8) ||
+          strncmp(service + 8, owner, strlen(owner)) || service[8 + strlen(owner)] != ':') {
          return catalog_reject(reason, RR_CAT_SERVICE);
       }
       snprintf(key, sizeof(key), "%s", service);
@@ -827,9 +832,9 @@ bool rr_relay_catalog_put_reason(const char *owner, dict *d, enum rr_catalog_rej
    struct catalog *c = rr_relay_find_catalog(key);
    bool replace = c && strcmp(c->owner, owner);
 
-   if (replace && (uuid || !room || rr_relay_local_owner(owner) || !owns_station_room(owner, room) ||
-      owns_station_room(c->owner, room) || !strcasecmp(room, ws_site_room()) || rrserver_rig_room_configured(room))) {
-      return catalog_reject(reason, RR_CAT_ROOM_AUTH);   // Only proven station/rig authority may displace a stale room claim.
+   if (replace && (uuid || !room || rr_relay_local_owner(owner) || !owns_station_room(owner, room) || owns_station_room(c->owner, room) ||
+                   !strcasecmp(room, ws_site_room()) || rrserver_rig_room_configured(room))) {
+      return catalog_reject(reason, RR_CAT_ROOM_AUTH); // Only proven station/rig authority may displace a stale room claim.
    }
    dict *copy = dict_clone(d);
 
@@ -878,8 +883,9 @@ bool rr_relay_catalog_put_reason(const char *owner, dict *d, enum rr_catalog_rej
 
       if (problem) {
          char owner_label[192];
-         Log(LOG_WARN, "mesh.identity", "Rejecting signed catalog entry from %s: %s (type=%s uuid=%s service=%s)", rrserver_links_format_node(owner, owner_label
-            , sizeof(owner_label)), problem, dict_get(copy, "object.type", ""), dict_get(copy, "object.uuid", ""), dict_get(copy, "catalog.service", ""));
+         Log(LOG_WARN, "mesh.identity", "Rejecting signed catalog entry from %s: %s (type=%s uuid=%s service=%s)",
+             rrserver_links_format_node(owner, owner_label, sizeof(owner_label)), problem, dict_get(copy, "object.type", ""), dict_get(copy, "object.uuid", ""),
+             dict_get(copy, "catalog.service", ""));
          dict_free(copy);
 
          return catalog_reject(reason, RR_CAT_IDENTITY);
@@ -893,12 +899,11 @@ bool rr_relay_catalog_put_reason(const char *owner, dict *d, enum rr_catalog_rej
 
    /* Trust on first verified catalog observation, persistent across restarts. Never permit a subsequent catalog to silently replace a pinned key. Bootstrap
     * peers must be independently trusted for initial enrollment. */
-   if (dict_get(copy, "identity.signature", NULL) &&
-      !rr_identity_check_pin(masterdb, dict_get(copy, "identity.domain", ""), dict_get(copy, "identity.owner", ""), dict_get(copy, "identity.public-key", "")))
-   {
+   if (dict_get(copy, "identity.signature", NULL) && !rr_identity_check_pin(masterdb, dict_get(copy, "identity.domain", ""),
+                                                                            dict_get(copy, "identity.owner", ""), dict_get(copy, "identity.public-key", ""))) {
       char owner_label[192];
-      Log(LOG_WARN, "mesh.identity", "Rejecting catalog entry from %s: untrusted identity key change or pin storage failure", rrserver_links_format_node(owner,
-         owner_label, sizeof(owner_label)));
+      Log(LOG_WARN, "mesh.identity", "Rejecting catalog entry from %s: untrusted identity key change or pin storage failure",
+          rrserver_links_format_node(owner, owner_label, sizeof(owner_label)));
       dict_free(copy);
 
       return catalog_reject(reason, RR_CAT_IDENTITY);
@@ -909,18 +914,18 @@ bool rr_relay_catalog_put_reason(const char *owner, dict *d, enum rr_catalog_rej
    if (!rr_relay_local_owner(owner) && dict_get(copy, "identity.signature", NULL) && !dict_get(copy, "identity.revision", NULL)) {
       char owner_label[192];
       Log(LOG_WARN, "mesh.identity",
-         "Rejected signed catalog entry %s from %s: peer did not supply identity.revision; upgrade all servers to the revision-aware protocol", key,
-         rrserver_links_format_node(owner, owner_label, sizeof(owner_label)));
+          "Rejected signed catalog entry %s from %s: peer did not supply identity.revision; upgrade all servers to the revision-aware protocol", key,
+          rrserver_links_format_node(owner, owner_label, sizeof(owner_label)));
       dict_free(copy);
 
       return catalog_reject(reason, RR_CAT_IDENTITY);
    }
 
    if (!rr_relay_local_owner(owner) && dict_get(copy, "identity.signature", NULL) &&
-      !rr_identity_accept_revision(masterdb, cfg_get("domain"), owner, key, copy)) {
+       !rr_identity_accept_revision(masterdb, cfg_get("domain"), owner, key, copy)) {
       char owner_label[192];
-      Log(LOG_WARN, "mesh.identity", "Rejected stale or conflicting signed catalog revision for %s owned by %s (revision=%s)", key, rrserver_links_format_node(
-         owner, owner_label, sizeof(owner_label)), dict_get(copy, "identity.revision", ""));
+      Log(LOG_WARN, "mesh.identity", "Rejected stale or conflicting signed catalog revision for %s owned by %s (revision=%s)", key,
+          rrserver_links_format_node(owner, owner_label, sizeof(owner_label)), dict_get(copy, "identity.revision", ""));
       dict_free(copy);
 
       return catalog_reject(reason, RR_CAT_IDENTITY);
@@ -940,7 +945,7 @@ bool rr_relay_catalog_put_reason(const char *owner, dict *d, enum rr_catalog_rej
 #endif
 
       /* Withdraw our old claim before advertising its authoritative owner. */
-      for (struct catalog *peer = rr_relay_catalogs ; peer ; peer = peer->next) {
+      for (struct catalog *peer = rr_relay_catalogs; peer; peer = peer->next) {
          const char *next = rrserver_links_route(peer->owner);
 
          if (next && !strcmp(next, peer->owner) && !strcmp(dict_get(peer->descriptor, "object.type", ""), "node")) {
@@ -950,8 +955,8 @@ bool rr_relay_catalog_put_reason(const char *owner, dict *d, enum rr_catalog_rej
 
       ws_room_set_vfo_mask(room, 0);
       char owner_label[192];
-      Log(LOG_INFO, "link", "Removed stale local room %s; authoritative owner is %s (chat history retained)", room, rrserver_links_format_node(owner,
-         owner_label, sizeof(owner_label)));
+      Log(LOG_INFO, "link", "Removed stale local room %s; authoritative owner is %s (chat history retained)", room,
+          rrserver_links_format_node(owner, owner_label, sizeof(owner_label)));
    }
 
    if (!c) {
@@ -1119,15 +1124,16 @@ static void collect_event_performance(void) {
    char status[128], details[400];
    snprintf(status, sizeof(status), "%llu events", (unsigned long long)stats.emits);
    snprintf(details, sizeof(details),
-      "Cumulative event emissions: %llu; payload bytes: %llu; inline callbacks: %llu; average %.1f us; maximum %llu us; slowest event: %s", (unsigned long long)
-      stats.emits, (unsigned long long)stats.payload_bytes, (unsigned long long)stats.inline_calls, stats.inline_calls ? (double)stats.inline_us / stats.
-      inline_calls : 0.0, (unsigned long long)stats.max_inline_us, *stats.slowest_event ? stats.slowest_event : "not observed");
+            "Cumulative event emissions: %llu; payload bytes: %llu; inline callbacks: %llu; average %.1f us; maximum %llu us; slowest event: %s",
+            (unsigned long long)stats.emits, (unsigned long long)stats.payload_bytes, (unsigned long long)stats.inline_calls,
+            stats.inline_calls ? (double)stats.inline_us / stats.inline_calls : 0.0, (unsigned long long)stats.max_inline_us,
+            *stats.slowest_event ? stats.slowest_event : "not observed");
    collect_performance_service("Event callback timing", details, status);
    snprintf(status, sizeof(status), "%llu queued", (unsigned long long)stats.queued);
    snprintf(details, sizeof(details),
-      "Cumulative deferred callbacks: queued %llu, completed %llu; handler average %.1f us, maximum %llu us; average dispatch queue wait %.1f us", (unsigned
-         long long)stats.queued, (unsigned long long)stats.completed, stats.completed ? (double)stats.deferred_us / stats.completed : 0.0, (unsigned long long)
-      stats.max_deferred_us, stats.completed ? (double)stats.queue_wait_us / stats.completed : 0.0);
+            "Cumulative deferred callbacks: queued %llu, completed %llu; handler average %.1f us, maximum %llu us; average dispatch queue wait %.1f us",
+            (unsigned long long)stats.queued, (unsigned long long)stats.completed, stats.completed ? (double)stats.deferred_us / stats.completed : 0.0,
+            (unsigned long long)stats.max_deferred_us, stats.completed ? (double)stats.queue_wait_us / stats.completed : 0.0);
    collect_performance_service("Deferred event dispatch", details, status);
 }
 
@@ -1141,24 +1147,25 @@ static void collect_catalog_performance(void) {
    }
    char details[360], status[120];
    snprintf(status, sizeof(status), "%llu s sample", (unsigned long long)stats.sample_seconds);
-   snprintf(details, sizeof(details),
+   snprintf(
+      details, sizeof(details),
       "Sample Unix time: %llu; catalog entries: %zu; outgoing snapshots: %llu; queue completed: %llu; pending snapshots: %llu; awaiting acknowledgments: %llu",
-      (unsigned long long)stats.sample_time, stats.catalog_entries, (unsigned long long)stats.snapshots, (unsigned long long)stats.queue_complete, (unsigned
-         long long)stats.pending_snapshots, (unsigned long long)stats.pending_acks);
+      (unsigned long long)stats.sample_time, stats.catalog_entries, (unsigned long long)stats.snapshots, (unsigned long long)stats.queue_complete,
+      (unsigned long long)stats.pending_snapshots, (unsigned long long)stats.pending_acks);
    collect_performance_service("Catalog synchronization", details, status);
    snprintf(status, sizeof(status), "%llu complete / %llu partial", (unsigned long long)stats.ack_complete, (unsigned long long)stats.ack_partial);
    snprintf(details, sizeof(details),
-      "Last completed sample: %llu complete acknowledgments, %llu incomplete/rejected, %llu timeouts. End-to-end ACK average %.2f ms; maximum %.2f ms", (
-         unsigned long long)stats.ack_complete, (unsigned long long)stats.ack_partial, (unsigned long long)stats.ack_timeouts, stats.ack_complete + stats.
-      ack_partial ? (double)stats.ack_us / (stats.ack_complete + stats.ack_partial) / 1000.0 : 0.0, stats.max_ack_us / 1000.0);
+            "Last completed sample: %llu complete acknowledgments, %llu incomplete/rejected, %llu timeouts. End-to-end ACK average %.2f ms; maximum %.2f ms",
+            (unsigned long long)stats.ack_complete, (unsigned long long)stats.ack_partial, (unsigned long long)stats.ack_timeouts,
+            stats.ack_complete + stats.ack_partial ? (double)stats.ack_us / (stats.ack_complete + stats.ack_partial) / 1000.0 : 0.0, stats.max_ack_us / 1000.0);
    collect_performance_service("Catalog acknowledgments", details, status);
-   snprintf(status, sizeof(status), "%llu accepted / %llu rejected", (unsigned long long)stats.descriptors_accepted, (unsigned long long)stats.
-      descriptors_rejected);
+   snprintf(status, sizeof(status), "%llu accepted / %llu rejected", (unsigned long long)stats.descriptors_accepted,
+            (unsigned long long)stats.descriptors_rejected);
    snprintf(details, sizeof(details),
-      "Received %llu catalog descriptors, accepted %llu, rejected %llu. Average validation %.1f us, maximum %llu us; received %llu JSON bytes", (unsigned long
-         long)stats.descriptors_received, (unsigned long long)stats.descriptors_accepted, (unsigned long long)stats.descriptors_rejected, stats.
-      descriptors_received ? (double)stats.apply_us / stats.descriptors_received : 0.0, (unsigned long long)stats.max_apply_us, (unsigned long long)stats.
-      payload_bytes);
+            "Received %llu catalog descriptors, accepted %llu, rejected %llu. Average validation %.1f us, maximum %llu us; received %llu JSON bytes",
+            (unsigned long long)stats.descriptors_received, (unsigned long long)stats.descriptors_accepted, (unsigned long long)stats.descriptors_rejected,
+            stats.descriptors_received ? (double)stats.apply_us / stats.descriptors_received : 0.0, (unsigned long long)stats.max_apply_us,
+            (unsigned long long)stats.payload_bytes);
    collect_performance_service("Catalog descriptor processing", details, status);
    snprintf(status, sizeof(status), "%.2f ms avg", stats.snapshots ? (double)stats.snapshot_build_us / stats.snapshots / 1000.0 : 0.0);
    snprintf(details, sizeof(details), "Snapshot build time: average %s, maximum %.2f ms", status, stats.max_build_us / 1000.0);
@@ -1189,61 +1196,60 @@ static void collect_service(dict *row, void *context) {
    dict_free(row);
 }
 
-static void collect_audio_card(const char *name,bool selected,
-                               const char *profile,void *unused) {
+static void collect_audio_card(const char *name, bool selected, const char *profile, void *unused) {
    (void)unused;
    /* Device names/profiles are service metadata, NOT audio exports.
     * No joinable room, stream UUID or media subscription is manufactured. */
-   dict *row=rr_inventory_row("",0,"audio-card",name,NULL);
-   if(!row) { return; }
-   dict_add(row,"inventory.access","read-only");
-   dict_add(row,"inventory.description",
-      "Physical PulseAudio/PipeWire card on owning server");
-   dict_add(row,"inventory.state",selected?"selected":"discovered");
-   dict_add(row,"inventory.profile",profile?profile:"");
-   dict_add(row,"inventory.action",
-      "Administer owning node in Srv Routing > Devices");
-   collect_service(row,(void *)rrserver_links_node());
+   dict *row = rr_inventory_row("", 0, "audio-card", name, NULL);
+   if (!row) {
+      return;
+   }
+   dict_add(row, "inventory.access", "read-only");
+   dict_add(row, "inventory.description", "Physical PulseAudio/PipeWire card on owning server");
+   dict_add(row, "inventory.state", selected ? "selected" : "discovered");
+   dict_add(row, "inventory.profile", profile ? profile : "");
+   dict_add(row, "inventory.action", "Administer owning node in Srv Routing > Devices");
+   collect_service(row, (void *)rrserver_links_node());
 }
 /* Local hardware catalog resources carry stable physical identifiers.
  * They are metadata only; permission to open USB or edit routing is separate. */
-static bool collect_sdr_hardware(const rrserver_sdr_device_t *dev,void *user) {
-   const char *node=user;
-   dict *row=rr_inventory_row("",0,"sdr-device",dev->serial,NULL);
-   if(!row) { return false; }
-   dict_add(row,"inventory.manufacturer",dev->manufacturer);
-   dict_add(row,"inventory.model",dev->product);
-   dict_add(row,"inventory.serial",dev->serial);
-   dict_add(row,"inventory.source","RTL-SDR (local USB)");
-   dict_add(row,"inventory.state","available");
-   dict_add(row,"inventory.access","read-only");
-   dict_add(row,"inventory.action","Srv Routing > Add > Devices > RTL-SDR");
-   collect_service(row,(void *)node);
+static bool collect_sdr_hardware(const rrserver_sdr_device_t *dev, void *user) {
+   const char *node = user;
+   dict *row = rr_inventory_row("", 0, "sdr-device", dev->serial, NULL);
+   if (!row) {
+      return false;
+   }
+   dict_add(row, "inventory.manufacturer", dev->manufacturer);
+   dict_add(row, "inventory.model", dev->product);
+   dict_add(row, "inventory.serial", dev->serial);
+   dict_add(row, "inventory.source", "RTL-SDR (local USB)");
+   dict_add(row, "inventory.state", "available");
+   dict_add(row, "inventory.access", "read-only");
+   dict_add(row, "inventory.action", "Srv Routing > Add > Devices > RTL-SDR");
+   collect_service(row, (void *)node);
    return false;
 }
-static void collect_pulse_hardware(const rrserver_audio_hardware_t *dev,
-                                    void *user) {
-   const char *node=user;
-   dict *row=rr_inventory_row("",0,dev->kind,dev->name,NULL);
-   if(!row) { return; }
-   dict_add(row,"inventory.description",dev->description);
-   dict_add(row,"inventory.backend",
-      !strncmp(dev->kind,"alsa-",5)?"ALSA":"PulseAudio / PipeWire");
-   dict_add(row,"inventory.state",dev->state);
-   dict_add(row,"inventory.access","read-only");
-   dict_add(row,"inventory.action","Srv Routing > Devices > Audio");
-   collect_service(row,(void *)node);
+static void collect_pulse_hardware(const rrserver_audio_hardware_t *dev, void *user) {
+   const char *node = user;
+   dict *row = rr_inventory_row("", 0, dev->kind, dev->name, NULL);
+   if (!row) {
+      return;
+   }
+   dict_add(row, "inventory.description", dev->description);
+   dict_add(row, "inventory.backend", !strncmp(dev->kind, "alsa-", 5) ? "ALSA" : "PulseAudio / PipeWire");
+   dict_add(row, "inventory.state", dev->state);
+   dict_add(row, "inventory.access", "read-only");
+   dict_add(row, "inventory.action", "Srv Routing > Devices > Audio");
+   collect_service(row, (void *)node);
 }
 static void collect_services(const char *parent, const char *scope) {
-   rr_inventory_catalog_t collect = {
-      .scope = scope, .emit = collect_service, .context = (void *)parent
-   };
+   rr_inventory_catalog_t collect = {.scope = scope, .emit = collect_service, .context = (void *)parent};
 
    if (scope) {
       event_emit_binary(RR_INVENTORY_CATALOG_EVENT, NULL, &collect, sizeof(collect));
    }
 
-   for (unsigned i = 0 ; i < MAX_MEDIA_CHANNELS ; i++) {
+   for (unsigned i = 0; i < MAX_MEDIA_CHANNELS; i++) {
       struct rr_mediachan *ch = &media_channels[i];
       const char *owner = rr_inventory_media_parent(ch, rig.rigs, rrserver_links_node());
 
@@ -1337,9 +1343,7 @@ static void collect_rig_catalog(rr_server_rig_t *radio) {
    if (!model || !strcmp(model, "Unknown Yaesu")) {
       return;
    }
-   relay_rig_menu_ctx_t ctx = {
-      .rig_id = id, .model = model
-   };
+   relay_rig_menu_ctx_t ctx = {.rig_id = id, .model = model};
    snprintf(ctx.menu_id, sizeof(ctx.menu_id), "%s.menu", id);
    dict *menu = rr_inventory_row("", 2, "rig-menu", "MENU", NULL);
 
@@ -1416,14 +1420,12 @@ void rr_relay_collect_local(void) {
    catalog_collecting_local = true;
    add_object(rrserver_links_node(), "node", NULL, cfg_get("station.name"), ws_site_room());
    collect_services(rrserver_links_node(), "station");
-   rrserver_audio_card_foreach(collect_audio_card,NULL);
-   char sdr_error[256]={0};
-   if(!rrserver_sdr_local_devices_foreach(collect_sdr_hardware,
-      (void *)rrserver_links_node(),sdr_error,sizeof(sdr_error))) {
-      Log(LOG_WARN,"relay.catalog","SDR hardware discovery: %s",sdr_error);
+   rrserver_audio_card_foreach(collect_audio_card, NULL);
+   char sdr_error[256] = {0};
+   if (!rrserver_sdr_local_devices_foreach(collect_sdr_hardware, (void *)rrserver_links_node(), sdr_error, sizeof(sdr_error))) {
+      Log(LOG_WARN, "relay.catalog", "SDR hardware discovery: %s", sdr_error);
    }
-   rrserver_hardware_audio_foreach(collect_pulse_hardware,
-      (void *)rrserver_links_node());
+   rrserver_hardware_audio_foreach(collect_pulse_hardware, (void *)rrserver_links_node());
    collect_process_metrics();
    collect_event_performance();
    collect_catalog_performance();
@@ -1438,21 +1440,24 @@ void rr_relay_collect_local(void) {
    rr_rig_registry_foreach(rig.rigs, collect_rig, NULL);
    /* Client-requested SDR rooms are transient media rooms, not rows in
     * db_room_list(). Publish them so linked clients can JOIN/subscribe. */
-   for(unsigned i=0;i<MAX_MEDIA_CHANNELS;i++) {
-      const struct rr_mediachan *channel=&media_channels[i];
-      if(!channel->uuid[0] || channel->direction!=RR_BINFRAME_DIR_RX ||
-         g_ascii_strncasecmp(channel->room,"#sdr-",5))continue;
-      dict *d=dict_new();
-      if(!d)continue;
-      dict_add(d,"catalog.room",channel->room);
-      dict_add_ulong(d,"catalog.mask",0);
-      rr_relay_catalog_put(rrserver_links_node(),d);
+   for (unsigned i = 0; i < MAX_MEDIA_CHANNELS; i++) {
+      const struct rr_mediachan *channel = &media_channels[i];
+      if (!channel->uuid[0] || channel->direction != RR_BINFRAME_DIR_RX || g_ascii_strncasecmp(channel->room, "#sdr-", 5)) {
+         continue;
+      }
+      dict *d = dict_new();
+      if (!d) {
+         continue;
+      }
+      dict_add(d, "catalog.room", channel->room);
+      dict_add_ulong(d, "catalog.mask", 0);
+      rr_relay_catalog_put(rrserver_links_node(), d);
       dict_free(d);
    }
 #ifdef USE_SQLITE
    char *rooms = db_room_list(masterdb), *save = NULL;
 
-   for (char *room = rooms ? strtok_r(rooms, " ", &save) : NULL ; room ; room = strtok_r(NULL, " ", &save)) {
+   for (char *room = rooms ? strtok_r(rooms, " ", &save) : NULL; room; room = strtok_r(NULL, " ", &save)) {
       dict *d = dict_new();
 
       if (!d) {
@@ -1475,7 +1480,7 @@ void rr_relay_collect_local(void) {
 
    /* Finalization barrier: no local descriptor leaves this collection pass until every collector has added its fields. Re-seal each completed descriptor; a
     * failure leaves it unsigned and publication is blocked. */
-   for (struct catalog *c = rr_relay_catalogs ; c ; c = c->next) {
+   for (struct catalog *c = rr_relay_catalogs; c; c = c->next) {
       if (!rr_relay_local_owner(c->owner) || !c->seen) {
          continue;
       }
@@ -1540,8 +1545,8 @@ void rr_relay_catalog_profile_dump(void) {
    memcpy(rejection_delta, catalog_reject_interval, sizeof(rejection_delta));
    memset(catalog_reject_interval, 0, sizeof(catalog_reject_interval));
    catalog_profile_last_sample = w;
-   catalog_profile_sample_seconds = (guint64) (sample_s + 0.5);
-   catalog_profile_sample_time = (guint64) time(NULL);
+   catalog_profile_sample_seconds = (guint64)(sample_s + 0.5);
+   catalog_profile_sample_time = (guint64)time(NULL);
 
    guint queued_syncs = 0, pending_acks = 0;
    guint64 queued_descriptors = 0;
@@ -1565,43 +1570,45 @@ void rr_relay_catalog_profile_dump(void) {
    }
 
    GString *report = g_string_new(NULL);
-   g_string_append_printf(report,
-      "Catalog synchronization statistics (cumulative; last sample %.0f s; entries=%zu, queued=%u, pending-acks=%u, remaining-items=%llu):", sample_s,
+   g_string_append_printf(
+      report, "Catalog synchronization statistics (cumulative; last sample %.0f s; entries=%zu, queued=%u, pending-acks=%u, remaining-items=%llu):", sample_s,
       rr_relay_catalog_count, queued_syncs, pending_acks, (unsigned long long)queued_descriptors);
    g_string_append_c(report, '\n');
-   g_string_append_printf(report, "  snapshots: started=%llu (+%llu), queue-complete=%llu (+%llu), aborted=%llu (+%llu), superseded=%llu (+%llu)", (unsigned
-      long long)t.snapshots, (unsigned long long)w.snapshots, (unsigned long long)t.queued, (unsigned long long)w.queued, (unsigned long long)t.aborted, (
-         unsigned long long)w.aborted, (unsigned long long)t.superseded, (unsigned long long)w.superseded);
+   g_string_append_printf(report, "  snapshots: started=%llu (+%llu), queue-complete=%llu (+%llu), aborted=%llu (+%llu), superseded=%llu (+%llu)",
+                          (unsigned long long)t.snapshots, (unsigned long long)w.snapshots, (unsigned long long)t.queued, (unsigned long long)w.queued,
+                          (unsigned long long)t.aborted, (unsigned long long)w.aborted, (unsigned long long)t.superseded, (unsigned long long)w.superseded);
    g_string_append_c(report, '\n');
-   g_string_append_printf(report, "  acknowledgments: accepted=%llu (+%llu), partial=%llu (+%llu), timed-out=%llu (+%llu), cancelled=%llu (+%llu)", (unsigned
-      long long)t.ack_ok, (unsigned long long)w.ack_ok, (unsigned long long)t.ack_partial, (unsigned long long)w.ack_partial, (unsigned long long)t.ack_timeout,
-      (unsigned long long)w.ack_timeout, (unsigned long long)t.ack_cancelled, (unsigned long long)w.ack_cancelled);
+   g_string_append_printf(report, "  acknowledgments: accepted=%llu (+%llu), partial=%llu (+%llu), timed-out=%llu (+%llu), cancelled=%llu (+%llu)",
+                          (unsigned long long)t.ack_ok, (unsigned long long)w.ack_ok, (unsigned long long)t.ack_partial, (unsigned long long)w.ack_partial,
+                          (unsigned long long)t.ack_timeout, (unsigned long long)w.ack_timeout, (unsigned long long)t.ack_cancelled,
+                          (unsigned long long)w.ack_cancelled);
+   g_string_append_c(report, '\n');
+   g_string_append_printf(
+      report, "  descriptors: prepared=%llu (+%llu), sent=%llu (+%llu), peer-received=%llu (+%llu), peer-accepted=%llu (+%llu), peer-rejected=%llu (+%llu)",
+      (unsigned long long)t.prepared, (unsigned long long)w.prepared, (unsigned long long)t.sent, (unsigned long long)w.sent,
+      (unsigned long long)t.ack_received, (unsigned long long)w.ack_received, (unsigned long long)t.ack_accepted, (unsigned long long)w.ack_accepted,
+      (unsigned long long)t.ack_rejected, (unsigned long long)w.ack_rejected);
+   g_string_append_c(report, '\n');
+   g_string_append_printf(report, "  payload JSON bytes: prepared=%llu (+%llu), sent=%llu (+%llu), received=%llu (+%llu) (not transport overhead)",
+                          (unsigned long long)t.prepared_bytes, (unsigned long long)w.prepared_bytes, (unsigned long long)t.sent_bytes,
+                          (unsigned long long)w.sent_bytes, (unsigned long long)t.received_bytes, (unsigned long long)w.received_bytes);
    g_string_append_c(report, '\n');
    g_string_append_printf(report,
-      "  descriptors: prepared=%llu (+%llu), sent=%llu (+%llu), peer-received=%llu (+%llu), peer-accepted=%llu (+%llu), peer-rejected=%llu (+%llu)", (unsigned
-         long long)t.prepared, (unsigned long long)w.prepared, (unsigned long long)t.sent, (unsigned long long)w.sent, (unsigned long long)t.ack_received, (
-         unsigned long long)w.ack_received, (unsigned long long)t.ack_accepted, (unsigned long long)w.ack_accepted, (unsigned long long)t.ack_rejected, (
-         unsigned long long)w.ack_rejected);
-   g_string_append_c(report, '\n');
-   g_string_append_printf(report, "  payload JSON bytes: prepared=%llu (+%llu), sent=%llu (+%llu), received=%llu (+%llu) (not transport overhead)", (unsigned
-      long long)t.prepared_bytes, (unsigned long long)w.prepared_bytes, (unsigned long long)t.sent_bytes, (unsigned long long)w.sent_bytes, (unsigned long long)
-      t.received_bytes, (unsigned long long)w.received_bytes);
-   g_string_append_c(report, '\n');
-   g_string_append_printf(report,
-      "  inbound catalog apply: received=%llu (+%llu), accepted=%llu (+%llu), rejected=%llu (+%llu), avg=%.1f us, max=%llu us (sample avg=%.1f us, max=%llu us)",
-      (unsigned long long)t.received, (unsigned long long)w.received, (unsigned long long)t.accepted, (unsigned long long)w.accepted, (unsigned long long)t.
-      rejected, (unsigned long long)w.rejected, t.received ? (double)t.apply_us / t.received : 0.0, (unsigned long long)t.apply_max_us, w.received ? (double)w.
-      apply_us / w.received : 0.0, (unsigned long long)w.apply_max_us);
+                          "  inbound catalog apply: received=%llu (+%llu), accepted=%llu (+%llu), rejected=%llu (+%llu), avg=%.1f us, max=%llu us (sample "
+                          "avg=%.1f us, max=%llu us)",
+                          (unsigned long long)t.received, (unsigned long long)w.received, (unsigned long long)t.accepted, (unsigned long long)w.accepted,
+                          (unsigned long long)t.rejected, (unsigned long long)w.rejected, t.received ? (double)t.apply_us / t.received : 0.0,
+                          (unsigned long long)t.apply_max_us, w.received ? (double)w.apply_us / w.received : 0.0, (unsigned long long)w.apply_max_us);
 
-   for (unsigned i = RR_CAT_OWNER ; i < RR_CAT_REJECT_COUNT ; ++i) {
+   for (unsigned i = RR_CAT_OWNER; i < RR_CAT_REJECT_COUNT; ++i) {
       if (catalog_reject_total[i]) {
          g_string_append_c(report, '\n');
-         g_string_append_printf(report, "    reject/%s: total=%llu (+%llu)", catalog_reject_names[i - 1], (unsigned long long)catalog_reject_total[i], (unsigned
-            long long)rejection_delta[i]);
+         g_string_append_printf(report, "    reject/%s: total=%llu (+%llu)", catalog_reject_names[i - 1], (unsigned long long)catalog_reject_total[i],
+                                (unsigned long long)rejection_delta[i]);
       }
    }
 
-   for (unsigned i = 0 ; i < CP_KIND_COUNT ; i++) {
+   for (unsigned i = 0; i < CP_KIND_COUNT; i++) {
       const catalog_kind_counts_t *total = &catalog_kind_total[i];
       const catalog_kind_counts_t *sample = &catalog_kind_interval[i];
 
@@ -1610,27 +1617,32 @@ void rr_relay_catalog_profile_dump(void) {
       }
       g_string_append_c(report, '\n');
       g_string_append_printf(report,
-         "    apply/%s: count=%llu (+%llu), accepted=%llu (+%llu), rejected=%llu (+%llu), bytes=%llu (+%llu), avg=%.1f us, max=%llu us (sample avg=%.1f us, max=%llu us)",
-         catalog_profile_kind_names[i], (unsigned long long)total->count, (unsigned long long)sample->count, (unsigned long long)total->accepted, (unsigned long
-            long)sample->accepted, (unsigned long long)total->rejected, (unsigned long long)sample->rejected, (unsigned long long)total->bytes, (unsigned long
-            long)sample->bytes, (double)total->apply_us / total->count, (unsigned long long)total->max_apply_us, sample->count ? (double)sample->apply_us /
-         sample->count : 0.0, (unsigned long long)sample->max_apply_us);
+                             "    apply/%s: count=%llu (+%llu), accepted=%llu (+%llu), rejected=%llu (+%llu), bytes=%llu (+%llu), avg=%.1f us, max=%llu us "
+                             "(sample avg=%.1f us, max=%llu us)",
+                             catalog_profile_kind_names[i], (unsigned long long)total->count, (unsigned long long)sample->count,
+                             (unsigned long long)total->accepted, (unsigned long long)sample->accepted, (unsigned long long)total->rejected,
+                             (unsigned long long)sample->rejected, (unsigned long long)total->bytes, (unsigned long long)sample->bytes,
+                             (double)total->apply_us / total->count, (unsigned long long)total->max_apply_us,
+                             sample->count ? (double)sample->apply_us / sample->count : 0.0, (unsigned long long)sample->max_apply_us);
    }
 
    memset(catalog_kind_interval, 0, sizeof(catalog_kind_interval));
    g_string_append_c(report, '\n');
-   g_string_append_printf(report,
-      "  snapshot build: avg=%.2f ms, max=%.2f ms (sample avg=%.2f ms, max=%.2f ms); queue drain: avg=%.2f ms, max=%.2f ms (sample avg=%.2f ms, max=%.2f ms)", t
-      .snapshots ? (double)t.build_us / t.snapshots / 1000.0 : 0.0, t.build_max_us / 1000.0, w.snapshots ? (double)w.build_us / w.snapshots / 1000.0 : 0.0, w.
-      build_max_us / 1000.0, t.queued ? (double)t.drain_us / t.queued / 1000.0 : 0.0, t.drain_max_us / 1000.0, w.queued ? (double)w.drain_us / w.queued / 1000.0
-      : 0.0, w.drain_max_us / 1000.0);
+   g_string_append_printf(
+      report,
+      "  snapshot build: avg=%.2f ms, max=%.2f ms (sample avg=%.2f ms, max=%.2f ms); queue drain: avg=%.2f ms, max=%.2f ms (sample avg=%.2f ms, max=%.2f ms)",
+      t.snapshots ? (double)t.build_us / t.snapshots / 1000.0 : 0.0, t.build_max_us / 1000.0, w.snapshots ? (double)w.build_us / w.snapshots / 1000.0 : 0.0,
+      w.build_max_us / 1000.0, t.queued ? (double)t.drain_us / t.queued / 1000.0 : 0.0, t.drain_max_us / 1000.0,
+      w.queued ? (double)w.drain_us / w.queued / 1000.0 : 0.0, w.drain_max_us / 1000.0);
    g_string_append_c(report, '\n');
    g_string_append_printf(report,
-      "  end-to-end ACK latency: avg=%.2f ms, max=%.2f ms (sample avg=%.2f ms, max=%.2f ms); refreshes=%llu (+%llu), delta send attempts=%llu (+%llu), remove attempts=%llu (+%llu), refresh avg=%.2f ms, max=%.2f ms",
-      t.ack_ok + t.ack_partial ? (double)t.ack_us / (t.ack_ok + t.ack_partial) / 1000.0 : 0.0, t.ack_max_us / 1000.0, w.ack_ok + w.ack_partial ? (double)w.
-      ack_us / (w.ack_ok + w.ack_partial) / 1000.0 : 0.0, w.ack_max_us / 1000.0, (unsigned long long)t.refreshes, (unsigned long long)w.refreshes, (unsigned
-         long long)t.delta_updates, (unsigned long long)w.delta_updates, (unsigned long long)t.delta_removes, (unsigned long long)w.delta_removes, t.refreshes ?
-      (double)t.refresh_us / t.refreshes / 1000.0 : 0.0, t.refresh_max_us / 1000.0);
+                          "  end-to-end ACK latency: avg=%.2f ms, max=%.2f ms (sample avg=%.2f ms, max=%.2f ms); refreshes=%llu (+%llu), delta send "
+                          "attempts=%llu (+%llu), remove attempts=%llu (+%llu), refresh avg=%.2f ms, max=%.2f ms",
+                          t.ack_ok + t.ack_partial ? (double)t.ack_us / (t.ack_ok + t.ack_partial) / 1000.0 : 0.0, t.ack_max_us / 1000.0,
+                          w.ack_ok + w.ack_partial ? (double)w.ack_us / (w.ack_ok + w.ack_partial) / 1000.0 : 0.0, w.ack_max_us / 1000.0,
+                          (unsigned long long)t.refreshes, (unsigned long long)w.refreshes, (unsigned long long)t.delta_updates,
+                          (unsigned long long)w.delta_updates, (unsigned long long)t.delta_removes, (unsigned long long)w.delta_removes,
+                          t.refreshes ? (double)t.refresh_us / t.refreshes / 1000.0 : 0.0, t.refresh_max_us / 1000.0);
 
    /* Bound the log even if a future mesh has hundreds of neighbors. */
    catalog_profile_peer_t peers[CATALOG_PROFILE_MAX_PEERS];
@@ -1638,23 +1650,24 @@ void rr_relay_catalog_profile_dump(void) {
    qsort(peers, catalog_profile_peer_count, sizeof(peers[0]), catalog_profile_peer_compare);
    const guint limit = MIN(catalog_profile_peer_count, 12u);
 
-   for (guint i = 0 ; i < limit ; i++) {
+   for (guint i = 0; i < limit; i++) {
       const catalog_profile_peer_t *p = &peers[i];
       char label[192];
       g_string_append_c(report, '\n');
       g_string_append_printf(report,
-         "  neighbor %s: snapshots=%llu queued=%llu acked=%llu partial=%llu timeout=%llu aborted=%llu, sent=%llu accepted=%llu rejected=%llu, last-ack=%.2f ms max-ack=%.2f ms",
-         /* Retain known names after a neighbor disconnects. */
-         strcmp(rrserver_links_format_node(p->node, label, sizeof(label)), p->node) ?
-         label : (p->label[0] ? p->label : p->node), (unsigned long long)p->snapshots, (unsigned long long)p->queued, (unsigned long long)p->ack_ok, (unsigned
-            long long)p->ack_partial, (unsigned long long)p->timeouts, (unsigned long long)p->aborted, (unsigned long long)p->sent, (unsigned long long)p->
-         accepted, (unsigned long long)p->rejected, p->last_ack_us / 1000.0, p->max_ack_us / 1000.0);
+                             "  neighbor %s: snapshots=%llu queued=%llu acked=%llu partial=%llu timeout=%llu aborted=%llu, sent=%llu accepted=%llu "
+                             "rejected=%llu, last-ack=%.2f ms max-ack=%.2f ms",
+                             /* Retain known names after a neighbor disconnects. */
+                             strcmp(rrserver_links_format_node(p->node, label, sizeof(label)), p->node) ? label : (p->label[0] ? p->label : p->node),
+                             (unsigned long long)p->snapshots, (unsigned long long)p->queued, (unsigned long long)p->ack_ok, (unsigned long long)p->ack_partial,
+                             (unsigned long long)p->timeouts, (unsigned long long)p->aborted, (unsigned long long)p->sent, (unsigned long long)p->accepted,
+                             (unsigned long long)p->rejected, p->last_ack_us / 1000.0, p->max_ack_us / 1000.0);
    }
 
    if (catalog_profile_peer_count > limit) {
       g_string_append_c(report, '\n');
       g_string_append_printf(report, "  ... %u additional neighbor profiles omitted (top %u prioritize failures, latency, then volume)",
-         catalog_profile_peer_count - limit, limit);
+                             catalog_profile_peer_count - limit, limit);
    }
    rr_mesh_verify_profile_append(report);
    Log(LOG_INFO, "profile", "%s", report->str);
@@ -1725,7 +1738,7 @@ void rr_relay_catalog_ack(const char *origin, const char *sync_id, guint receive
    CP_ADD(ack_received, received);
    CP_ADD(ack_accepted, accepted);
    CP_ADD(ack_rejected, rejected);
-   catalog_profile_duration(elapsed_us > 0 ? (guint64) elapsed_us : 0, "ack");
+   catalog_profile_duration(elapsed_us > 0 ? (guint64)elapsed_us : 0, "ack");
    catalog_profile_peer_t *peer = catalog_profile_peer(origin);
 
    if (peer) {
@@ -1736,7 +1749,7 @@ void rr_relay_catalog_ack(const char *origin, const char *sync_id, guint receive
       }
       peer->accepted += accepted;
       peer->rejected += rejected;
-      peer->last_ack_us = elapsed_us > 0 ? (guint64) elapsed_us : 0;
+      peer->last_ack_us = elapsed_us > 0 ? (guint64)elapsed_us : 0;
 
       if (peer->last_ack_us > peer->max_ack_us) {
          peer->max_ack_us = peer->last_ack_us;
@@ -1745,8 +1758,8 @@ void rr_relay_catalog_ack(const char *origin, const char *sync_id, guint receive
 #endif
    rr_relay_sync_status(origin, false, complete);
    Log(complete ? LOG_INFO : LOG_WARN, "relay.catalog", "Catalog sent to %s: %s; accepted=%u rejected=%u missing=%u of %u entries, %.3f s (sync %s)%s",
-      origin_label, complete ? "complete" : "NOT fully applied", accepted, rejected, w->count > received ? w->count - received : 0, w->count, elapsed_us /
-      1000000.0, sync_id, complete ? "" : "; see the receiving server's rejection summary");
+       origin_label, complete ? "complete" : "NOT fully applied", accepted, rejected, w->count > received ? w->count - received : 0, w->count,
+       elapsed_us / 1000000.0, sync_id, complete ? "" : "; see the receiving server's rejection summary");
    g_hash_table_remove(relay_catalog_awaiting_ack, sync_id);
 }
 
@@ -1777,13 +1790,13 @@ static gboolean snapshot_tick(relay_catalog_snapshot_t *s) {
          peer->aborted++;
       }
 #endif
-      Log(LOG_WARN, "relay.catalog", "Aborted catalog delivery to %s after %u/%u descriptors (%.3f s): neighbor unreachable", dest_label, s->offset, s->messages
-         ->len, (g_get_monotonic_time() - s->started_at) / 1000000.0);
+      Log(LOG_WARN, "relay.catalog", "Aborted catalog delivery to %s after %u/%u descriptors (%.3f s): neighbor unreachable", dest_label, s->offset,
+          s->messages->len, (g_get_monotonic_time() - s->started_at) / 1000000.0);
 
       return FALSE;
    }
 
-   for (unsigned n = 0 ; n < 8 && s->offset < s->messages->len ; n++) {
+   for (unsigned n = 0; n < 8 && s->offset < s->messages->len; n++) {
       dict *d = g_ptr_array_index(s->messages, s->offset);
 
       if (!rrserver_links_send(s->dest, d)) {
@@ -1795,8 +1808,8 @@ static gboolean snapshot_tick(relay_catalog_snapshot_t *s) {
             peer->aborted++;
          }
 #endif
-         Log(LOG_WARN, "relay.catalog", "Catalog sync %s to %s failed sending item %u/%u (%.3f s); no acknowledgment expected", s->sync_id, dest_label, s->
-            offset + 1, s->messages->len, (g_get_monotonic_time() - s->started_at) / 1000000.0);
+         Log(LOG_WARN, "relay.catalog", "Catalog sync %s to %s failed sending item %u/%u (%.3f s); no acknowledgment expected", s->sync_id, dest_label,
+             s->offset + 1, s->messages->len, (g_get_monotonic_time() - s->started_at) / 1000000.0);
 
          return FALSE;
       }
@@ -1850,7 +1863,7 @@ static gboolean snapshot_tick(relay_catalog_snapshot_t *s) {
       }
 #ifdef USE_PROFILING
       CP_INC(queued);
-      catalog_profile_duration((guint64) MAX(0, g_get_monotonic_time() - s->started_at), "drain");
+      catalog_profile_duration((guint64)MAX(0, g_get_monotonic_time() - s->started_at), "drain");
       catalog_profile_peer_t *peer = catalog_profile_peer(s->dest);
 
       if (peer) {
@@ -1868,8 +1881,8 @@ static gboolean snapshot_tick(relay_catalog_snapshot_t *s) {
       g_hash_table_replace(relay_catalog_awaiting_ack, g_strdup(s->sync_id), wait);
       double elapsed = (g_get_monotonic_time() - s->started_at) / 1000000.0;
       Log(LOG_INFO, "relay.catalog",
-         "Finished queuing %u catalog descriptors to %s in %.3f s (%.1f descriptors/s); transport delivery and remote application not yet confirmed", s->offset
-         - 1, dest_label, elapsed, elapsed > 0 ? (s->offset - 1) / elapsed : 0.0);
+          "Finished queuing %u catalog descriptors to %s in %.3f s (%.1f descriptors/s); transport delivery and remote application not yet confirmed",
+          s->offset - 1, dest_label, elapsed, elapsed > 0 ? (s->offset - 1) / elapsed : 0.0);
 
       return FALSE;
    }
@@ -1899,8 +1912,8 @@ void rr_relay_catalog_pump(void) {
             }
 #endif
             rr_relay_sync_status(w->dest, false, false);
-            Log(LOG_WARN, "relay.catalog", "Sync %s to %s timed out awaiting ack after %.3f s (%u descriptors)", (char *)key, rrserver_links_format_node(w->dest
-               , dest_label, sizeof(dest_label)), (now - w->started) / 1000000.0, w->count);
+            Log(LOG_WARN, "relay.catalog", "Sync %s to %s timed out awaiting ack after %.3f s (%u descriptors)", (char *)key,
+                rrserver_links_format_node(w->dest, dest_label, sizeof(dest_label)), (now - w->started) / 1000000.0, w->count);
             g_hash_table_iter_remove(&pending);
          }
       }
@@ -2048,15 +2061,13 @@ void rr_relay_send_catalogs(const char *dest) {
    s->sync_id = g_uuid_string_random();
    /* Outbound snapshot replaces the previously acknowledged catalog view. */
    rr_relay_sync_status(dest, false, false);
-   s->messages = g_ptr_array_new_with_free_func((GDestroyNotify) dict_free);
-   const char *types[] = {
-      "node", "rig", "vfo", "room", "service"
-   };
+   s->messages = g_ptr_array_new_with_free_func((GDestroyNotify)dict_free);
+   const char *types[] = {"node", "rig", "vfo", "room", "service"};
 
    /* Root objects, then root services, then nested MENU services. */
-   for (unsigned i = 0 ; i < 5 ; i++) {
-      for (unsigned pass = 0 ; pass < (i == 4 ? 2u : 1u) ; pass++) {
-         for (struct catalog *entry = rr_relay_catalogs ; entry ; entry = entry->next) {
+   for (unsigned i = 0; i < 5; i++) {
+      for (unsigned pass = 0; pass < (i == 4 ? 2u : 1u); pass++) {
+         for (struct catalog *entry = rr_relay_catalogs; entry; entry = entry->next) {
             if (strcmp(dict_get(entry->descriptor, "object.type", "room"), types[i])) {
                continue;
             }
@@ -2123,10 +2134,10 @@ void rr_relay_send_catalogs(const char *dest) {
    }
 #ifdef USE_PROFILING
    CP_ADD(prepared, s->messages->len - (begin != NULL));
-   catalog_profile_duration((guint64) MAX(0, g_get_monotonic_time() - build_started), "build");
+   catalog_profile_duration((guint64)MAX(0, g_get_monotonic_time() - build_started), "build");
 #endif
-   Log(LOG_INFO, "relay.catalog", "Queued %u catalog descriptors for paced delivery to %s (sync %s)", s->messages->len - (begin != NULL), dest_label, s->sync_id
-      );
+   Log(LOG_INFO, "relay.catalog", "Queued %u catalog descriptors for paced delivery to %s (sync %s)", s->messages->len - (begin != NULL), dest_label,
+       s->sync_id);
    g_hash_table_insert(relay_catalog_snapshots, s->dest, s);
    s->started_at = g_get_monotonic_time();
    s->next_send = s->started_at;
@@ -2150,7 +2161,7 @@ void rr_relay_refresh_catalog(void) {
       return;
    }
 
-   for (struct catalog *entry = rr_relay_catalogs ; entry ; entry = entry->next) {
+   for (struct catalog *entry = rr_relay_catalogs; entry; entry = entry->next) {
       if (!rr_relay_local_owner(entry->owner)) {
          continue;
       }
@@ -2161,7 +2172,7 @@ void rr_relay_refresh_catalog(void) {
       }
    }
 
-   for (struct catalog *c = rr_relay_catalogs ; c ; c = c->next) {
+   for (struct catalog *c = rr_relay_catalogs; c; c = c->next) {
       if (rr_relay_local_owner(c->owner)) {
          c->seen = false;
       }
@@ -2173,7 +2184,7 @@ void rr_relay_refresh_catalog(void) {
       struct catalog *c = *p;
 
       if (rr_relay_local_owner(c->owner) && !c->seen) {
-         for (struct catalog *peer = rr_relay_catalogs ; peer ; peer = peer->next) {
+         for (struct catalog *peer = rr_relay_catalogs; peer; peer = peer->next) {
             const char *next = rrserver_links_route(peer->owner);
 
             if (next && !strcmp(next, peer->owner) && !strcmp(dict_get(peer->descriptor, "object.type", ""), "node")) {
@@ -2192,8 +2203,8 @@ void rr_relay_refresh_catalog(void) {
    }
 
    /* New or modified local descriptors only; initial link readiness still uses rr_relay_send_catalogs() for a complete parent-first snapshot. */
-   for (unsigned pass = 0 ; pass < 5 ; pass++) {
-      for (struct catalog *entry = rr_relay_catalogs ; entry ; entry = entry->next) {
+   for (unsigned pass = 0; pass < 5; pass++) {
+      for (struct catalog *entry = rr_relay_catalogs; entry; entry = entry->next) {
          if (!rr_relay_local_owner(entry->owner)) {
             continue;
          }
@@ -2211,7 +2222,7 @@ void rr_relay_refresh_catalog(void) {
          const char *old = g_hash_table_lookup(previous, entry->key);
 
          if (!old || strcmp(old, json)) {
-            for (struct catalog *peer = rr_relay_catalogs ; peer ; peer = peer->next) {
+            for (struct catalog *peer = rr_relay_catalogs; peer; peer = peer->next) {
                const char *next = rrserver_links_route(peer->owner);
 
                if (next && !strcmp(next, peer->owner) && !strcmp(dict_get(peer->descriptor, "object.type", ""), "node")) {
@@ -2226,7 +2237,7 @@ void rr_relay_refresh_catalog(void) {
 
    g_hash_table_destroy(previous);
 #ifdef USE_PROFILING
-   catalog_profile_duration((guint64) MAX(0, g_get_monotonic_time() - refresh_started), "refresh");
+   catalog_profile_duration((guint64)MAX(0, g_get_monotonic_time() - refresh_started), "refresh");
 #endif
    rr_relay_catalog_dirty = false;
 }
@@ -2239,7 +2250,7 @@ char *rrserver_relay_remote_rooms(void) {
       return NULL;
    }
 
-   for (struct catalog *c = rr_relay_catalogs ; c ; c = c->next) {
+   for (struct catalog *c = rr_relay_catalogs; c; c = c->next) {
       const char *room = dict_get(c->descriptor, "catalog.room", NULL);
 
       if (room && !rr_relay_local_owner(c->owner)) {
@@ -2255,12 +2266,12 @@ char *rrserver_relay_remote_rooms(void) {
 
 /* Return the borrowed home-server alias, falling back to its UUID. */
 const char *rrserver_relay_client_server(const rrconn_t *client) {
-   for (struct remote_session *r = rr_relay_remotes ; r ; r = r->next) {
+   for (struct remote_session *r = rr_relay_remotes; r; r = r->next) {
       if (&r->client != client) {
          continue;
       }
 
-      for (struct catalog *c = rr_relay_catalogs ; c ; c = c->next) {
+      for (struct catalog *c = rr_relay_catalogs; c; c = c->next) {
          if (!strcmp(c->owner, r->origin) && !strcmp(dict_get(c->descriptor, "object.type", ""), "node")) {
             return dict_get(c->descriptor, "object.alias", r->origin);
          }
@@ -2278,7 +2289,7 @@ void rrserver_relay_file_nodes(rrconn_t *client, const char *request_id) {
       return;
    }
 
-   for (struct catalog *c = rr_relay_catalogs ; c ; c = c->next) {
+   for (struct catalog *c = rr_relay_catalogs; c; c = c->next) {
       if (rr_relay_local_owner(c->owner) || !rrserver_links_route(c->owner) || strcmp(dict_get(c->descriptor, "object.type", ""), "node")) {
          continue;
       }
@@ -2312,7 +2323,7 @@ char *rrserver_relay_servers(void) {
       return NULL;
    }
 
-   for (struct catalog *c = rr_relay_catalogs ; c ; c = c->next) {
+   for (struct catalog *c = rr_relay_catalogs; c; c = c->next) {
       if (!rr_relay_local_owner(c->owner) && !strcmp(dict_get(c->descriptor, "object.type", ""), "node")) {
          g_string_append(text, " ↗");
          g_string_append(text, dict_get(c->descriptor, "object.alias", c->owner));
@@ -2330,7 +2341,7 @@ char *rrserver_relay_rooms(const char *local) {
       return NULL;
    }
 
-   for (struct catalog *c = rr_relay_catalogs ; c ; c = c->next) {
+   for (struct catalog *c = rr_relay_catalogs; c; c = c->next) {
       const char *room = dict_get(c->descriptor, "catalog.room", NULL);
 
       if (room && !rr_relay_local_owner(c->owner)) {
@@ -2346,7 +2357,7 @@ char *rrserver_relay_rooms(const char *local) {
 
 /* Visibility is part of the signed catalog descriptor. Unknown values fail closed for clients; all values remain available to authenticated servers. */
 static bool catalog_client_visible(const dict *descriptor) {
-   const char *visibility = dict_get((dict *) descriptor, "catalog.visibility", "clients");
+   const char *visibility = dict_get((dict *)descriptor, "catalog.visibility", "clients");
 
    return !strcmp(visibility, "clients");
 }
@@ -2405,21 +2416,17 @@ void rr_relay_strip_catalog_identity(dict *d) {
    if (!d) {
       return;
    }
-   static const char *fields[] = {
-      "identity.owner", "identity.domain", "identity.public-key",
-      "identity.scheme", "identity.operation", "identity.signature",
-      "identity.revision", "identity.timestamp", "identity.nonce",
-      "identity.session"
-   };
+   static const char *fields[] = {"identity.owner",     "identity.domain",   "identity.public-key", "identity.scheme", "identity.operation",
+                                  "identity.signature", "identity.revision", "identity.timestamp",  "identity.nonce",  "identity.session"};
 
-   for (unsigned i = 0 ; i < sizeof(fields) / sizeof(fields[0]) ; ++i) {
+   for (unsigned i = 0; i < sizeof(fields) / sizeof(fields[0]); ++i) {
       dict_del(d, fields[i]);
    }
 }
 
 /* Preserve contributor fields while rebuilding hierarchy and requester state. */
 static void inventory_services(rrconn_t *client, const char *request, const char *owner, const char *parent, unsigned depth) {
-   for (struct catalog *c = rr_relay_catalogs ; c ; c = c->next) {
+   for (struct catalog *c = rr_relay_catalogs; c; c = c->next) {
       if (strcmp(c->owner, owner) || strcmp(dict_get(c->descriptor, "catalog.parent", ""), parent)) {
          continue;
       }
@@ -2486,7 +2493,7 @@ static void inventory_directory_users(rrconn_t *client, const char *request, con
       count = HTTP_MAX_USERS;
    }
 
-   for (unsigned i = 0 ; i < count ; i++) {
+   for (unsigned i = 0; i < count; i++) {
       char key[64];
       snprintf(key, sizeof(key), "user.%u.name", i);
       const char *name = dict_get(directory->users, key, "");
@@ -2498,8 +2505,8 @@ static void inventory_directory_users(rrconn_t *client, const char *request, con
       snprintf(key, sizeof(key), "user.%u.sessions", i);
       unsigned sessions = dict_get_uint(directory->users, key, 0);
       /* Public profile: presence and the name already visible in /whois. Privileges are deliberately withheld from ordinary users. */
-      char *description = g_strdup_printf("Account: %s\nPresence: %s (%u active session%s)", name, sessions ? "online" : "offline", sessions, sessions == 1 ?
-         "" : "s");
+      char *description =
+         g_strdup_printf("Account: %s\nPresence: %s (%u active session%s)", name, sessions ? "online" : "offline", sessions, sessions == 1 ? "" : "s");
       snprintf(key, sizeof(key), "user.%u.email", i);
       const char *email = dict_get(directory->users, key, "");
 
@@ -2548,7 +2555,7 @@ void rrserver_relay_inventory(rrconn_t *client, const char *request) {
    rr_relay_users_poll(true);
    inventory_directory_users(client, request, rrserver_links_node(), 1);
 
-   for (struct catalog *site = rr_relay_catalogs ; site ; site = site->next) {
+   for (struct catalog *site = rr_relay_catalogs; site; site = site->next) {
       if (!catalog_client_visible(site->descriptor) || rr_relay_local_owner(site->owner) || strcmp(dict_get(site->descriptor, "object.type", ""), "node")) {
          continue;
       }
@@ -2556,14 +2563,14 @@ void rrserver_relay_inventory(rrconn_t *client, const char *request) {
       inventory_directory_users(client, request, site->owner, 1);
       inventory_services(client, request, site->owner, dict_get(site->descriptor, "object.uuid", ""), 1);
 
-      for (struct catalog *c = rr_relay_catalogs ; c ; c = c->next) {
-         if (catalog_client_visible(c->descriptor) && !strcmp(c->owner, site->owner) && dict_get(c->descriptor, "catalog.room", NULL)
-            && !dict_get(c->descriptor, "catalog.rig", NULL)) {
+      for (struct catalog *c = rr_relay_catalogs; c; c = c->next) {
+         if (catalog_client_visible(c->descriptor) && !strcmp(c->owner, site->owner) && dict_get(c->descriptor, "catalog.room", NULL) &&
+             !dict_get(c->descriptor, "catalog.rig", NULL)) {
             inventory_entry(client, request, c, 1, "room");
          }
       }
 
-      for (struct catalog *radio = rr_relay_catalogs ; radio ; radio = radio->next) {
+      for (struct catalog *radio = rr_relay_catalogs; radio; radio = radio->next) {
          if (!catalog_client_visible(radio->descriptor) || strcmp(radio->owner, site->owner) || strcmp(dict_get(radio->descriptor, "object.type", ""), "rig")) {
             continue;
          }
@@ -2571,14 +2578,14 @@ void rrserver_relay_inventory(rrconn_t *client, const char *request) {
          const char *id = dict_get(radio->descriptor, "object.uuid", "");
          inventory_services(client, request, site->owner, id, 2);
 
-         for (struct catalog *menu = rr_relay_catalogs ; menu ; menu = menu->next) {
+         for (struct catalog *menu = rr_relay_catalogs; menu; menu = menu->next) {
             if (catalog_client_visible(menu->descriptor) && !strcmp(menu->owner, site->owner) &&
-               !strcmp(dict_get(menu->descriptor, "catalog.parent", ""), id) && !strcmp(dict_get(menu->descriptor, "inventory.kind", ""), "rig-menu")) {
+                !strcmp(dict_get(menu->descriptor, "catalog.parent", ""), id) && !strcmp(dict_get(menu->descriptor, "inventory.kind", ""), "rig-menu")) {
                inventory_services(client, request, site->owner, dict_get(menu->descriptor, "catalog.service", ""), 3);
             }
          }
 
-         for (struct catalog *c = rr_relay_catalogs ; c ; c = c->next) {
+         for (struct catalog *c = rr_relay_catalogs; c; c = c->next) {
             if (!catalog_client_visible(c->descriptor) || strcmp(c->owner, site->owner)) {
                continue;
             }
@@ -2600,12 +2607,10 @@ void rrserver_relay_objects_collect(GPtrArray *messages, const char *request) {
       return;
    }
    /* Parents before children, same order as the direct-send implementation. */
-   const char *types[] = {
-      "node", "rig", "vfo"
-   };
+   const char *types[] = {"node", "rig", "vfo"};
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(types) ; i++) {
-      for (struct catalog *c = rr_relay_catalogs ; c ; c = c->next) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(types); i++) {
+      for (struct catalog *c = rr_relay_catalogs; c; c = c->next) {
          if (!catalog_client_visible(c->descriptor) || rr_relay_local_owner(c->owner) || strcmp(dict_get(c->descriptor, "object.type", ""), types[i])) {
             continue;
          }
@@ -2623,12 +2628,10 @@ void rrserver_relay_objects_collect(GPtrArray *messages, const char *request) {
 
 void rrserver_relay_objects(rrconn_t *client, const char *request) {
    // Parent descriptors must precede their children in both native/browser caches.
-   const char *types[] = {
-      "node", "rig", "vfo"
-   };
+   const char *types[] = {"node", "rig", "vfo"};
 
-   for (unsigned i = 0 ; i < 3 ; i++) {
-      for (struct catalog *c = rr_relay_catalogs ; c ; c = c->next) {
+   for (unsigned i = 0; i < 3; i++) {
+      for (struct catalog *c = rr_relay_catalogs; c; c = c->next) {
          if (!catalog_client_visible(c->descriptor) || rr_relay_local_owner(c->owner) || strcmp(dict_get(c->descriptor, "object.type", ""), types[i])) {
             continue;
          }

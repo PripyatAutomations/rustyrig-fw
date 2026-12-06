@@ -69,7 +69,7 @@ static bool local_backlight_path(char *out, size_t capacity) {
       return false;
    }
 
-   for (const char *p = device ; *p ; p++) {
+   for (const char *p = device; *p; p++) {
       if (!g_ascii_isalnum(*p) && *p != '_' && *p != '-' && *p != '.') {
          return false;
       }
@@ -179,7 +179,7 @@ static void admin_control_stripe_rows(void) {
    GList *rows = gtk_container_get_children(GTK_CONTAINER(control_rows_box));
    guint index = 0;
 
-   for (GList *l = rows ; l ; l = l->next) {
+   for (GList *l = rows; l; l = l->next) {
       GtkWidget *row = l->data;
       GtkStyleContext *style = gtk_widget_get_style_context(row);
       gtk_style_context_remove_class(style, "rr-control-odd");
@@ -200,13 +200,12 @@ static void admin_control_filter_apply(void) {
    char mode = (*query == '=' || *query == '^') ? *query++ : 0;
    GList *rows = gtk_container_get_children(GTK_CONTAINER(control_rows_box));
 
-   for (GList *l = rows ; l ; l = l->next) {
+   for (GList *l = rows; l; l = l->next) {
       GtkWidget *row = l->data;
       const char *name = g_object_get_data(G_OBJECT(row), "control-path");
       const char *label = g_object_get_data(G_OBJECT(row), "control-label");
-      gboolean visible = !*query ||
-         (mode == '^' ? (name && !g_ascii_strncasecmp(name, query, strlen(query))) :
-            ((name && strcasestr(name, query)) || (!mode && label && strcasestr(label, query))));
+      gboolean visible = !*query || (mode == '^' ? (name && !g_ascii_strncasecmp(name, query, strlen(query)))
+                                                 : ((name && strcasestr(name, query)) || (!mode && label && strcasestr(label, query))));
       gtk_widget_set_no_show_all(row, !visible);
       gtk_widget_set_visible(row, visible);
    }
@@ -230,7 +229,7 @@ static void admin_control_site(const char *event, const char *payload, rrconn_t 
    if (control_host_profiles && !g_strcmp0(control_hosts_request_id, request_id) && *profile) {
       bool duplicate = false;
 
-      for (guint i = 0 ; i < control_host_profiles->len ; i++) {
+      for (guint i = 0; i < control_host_profiles->len; i++) {
          if (!g_strcmp0(g_ptr_array_index(control_host_profiles, i), profile)) {
             duplicate = true;
             break;
@@ -262,7 +261,7 @@ static void admin_control_sites_complete(const char *event, const char *payload,
       gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(control_hosts));
       gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(control_hosts), "local", "This Client");
 
-      for (guint i = 0 ; control_host_profiles && i < control_host_profiles->len ; i++) {
+      for (guint i = 0; control_host_profiles && i < control_host_profiles->len; i++) {
          const char *profile = g_ptr_array_index(control_host_profiles, i);
          gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(control_hosts), profile, profile);
       }
@@ -460,7 +459,7 @@ void gtk_admin_open_control(const char *name) {
 static int control_sort_field = 0;
 static gboolean control_sort_descending = FALSE;
 static gint admin_control_row_compare(gconstpointer left, gconstpointer right) {
-   GtkWidget *a = (GtkWidget *) left, *b = (GtkWidget *) right;
+   GtkWidget *a = (GtkWidget *)left, *b = (GtkWidget *)right;
    const char *key = control_sort_field == 0 ? "control-path" : control_sort_field == 1 ? "control-label" : "control-description";
    const char *av = g_object_get_data(G_OBJECT(a), key);
    const char *bv = g_object_get_data(G_OBJECT(b), key);
@@ -481,7 +480,7 @@ static void admin_control_sort_rows(void) {
    children = g_list_sort(children, admin_control_row_compare);
    int position = 0;
 
-   for (GList *l = children ; l ; l = l->next) {
+   for (GList *l = children; l; l = l->next) {
       gtk_box_reorder_child(GTK_BOX(control_rows_box), GTK_WIDGET(l->data), position++);
    }
 
@@ -508,7 +507,7 @@ static void admin_control_rows_clear(void) {
    }
    GList *children = gtk_container_get_children(GTK_CONTAINER(control_rows_box));
 
-   for (GList *item = children ; item ; item = item->next) {
+   for (GList *item = children; item; item = item->next) {
       gtk_widget_destroy(GTK_WIDGET(item->data));
    }
 
@@ -549,7 +548,7 @@ static void admin_control_update_revert(void) {
    if (control_rows_box) {
       GList *rows = gtk_container_get_children(GTK_CONTAINER(control_rows_box));
 
-      for (GList *l = rows ; l ; l = l->next) {
+      for (GList *l = rows; l; l = l->next) {
          if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(l->data), "control-dirty"))) {
             can_revert = TRUE;
             break;
@@ -567,7 +566,7 @@ static void admin_control_update_revert(void) {
 /* Commit the new value only after an interaction completes. Keep this
  * shared by mouse release and keyboard navigation so neither bypasses the
  * remote write, original-value bookkeeping or Revert semantics. */
-static void admin_control_slider_commit(GtkWidget *scale,GtkWidget *row) {
+static void admin_control_slider_commit(GtkWidget *scale, GtkWidget *row) {
 
    if (!GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "control-writable"))) {
       return;
@@ -594,33 +593,40 @@ static void admin_control_slider_commit(GtkWidget *scale,GtkWidget *row) {
    g_object_set_data(G_OBJECT(row), "control-original", GINT_TO_POINTER(value));
    admin_control_update_revert();
    gtk_label_set_text(GTK_LABEL(control_status), "Control change submitted");
-
 }
 
-static gboolean admin_control_slider_released(GtkWidget *scale,
-                                              GdkEventButton *event,gpointer data) {
-   if(event->button==GDK_BUTTON_PRIMARY) {
-      admin_control_slider_commit(scale,GTK_WIDGET(data));
+static gboolean admin_control_slider_released(GtkWidget *scale, GdkEventButton *event, gpointer data) {
+   if (event->button == GDK_BUTTON_PRIMARY) {
+      admin_control_slider_commit(scale, GTK_WIDGET(data));
    }
    return FALSE;
 }
-static gboolean admin_control_slider_key_released(GtkWidget *scale,
-                                                  GdkEventKey *event,gpointer data) {
+static gboolean admin_control_slider_key_released(GtkWidget *scale, GdkEventKey *event, gpointer data) {
    /* GtkRange has already handled its key-press by key-release time.
     * Ignore unrelated keystrokes (e.g. Tab), so focus/navigation doesn't
     * generate spurious remote control writes. */
-   switch(event->keyval) {
-      case GDK_KEY_Left: case GDK_KEY_Right:
-      case GDK_KEY_Up: case GDK_KEY_Down:
-      case GDK_KEY_KP_Left: case GDK_KEY_KP_Right:
-      case GDK_KEY_KP_Up: case GDK_KEY_KP_Down:
-      case GDK_KEY_Page_Up: case GDK_KEY_Page_Down:
-      case GDK_KEY_KP_Page_Up: case GDK_KEY_KP_Page_Down:
-      case GDK_KEY_Home: case GDK_KEY_End:
-      case GDK_KEY_KP_Home: case GDK_KEY_KP_End:
-      case GDK_KEY_plus: case GDK_KEY_minus:
-      case GDK_KEY_KP_Add: case GDK_KEY_KP_Subtract:
-         admin_control_slider_commit(scale,GTK_WIDGET(data));
+   switch (event->keyval) {
+      case GDK_KEY_Left:
+      case GDK_KEY_Right:
+      case GDK_KEY_Up:
+      case GDK_KEY_Down:
+      case GDK_KEY_KP_Left:
+      case GDK_KEY_KP_Right:
+      case GDK_KEY_KP_Up:
+      case GDK_KEY_KP_Down:
+      case GDK_KEY_Page_Up:
+      case GDK_KEY_Page_Down:
+      case GDK_KEY_KP_Page_Up:
+      case GDK_KEY_KP_Page_Down:
+      case GDK_KEY_Home:
+      case GDK_KEY_End:
+      case GDK_KEY_KP_Home:
+      case GDK_KEY_KP_End:
+      case GDK_KEY_plus:
+      case GDK_KEY_minus:
+      case GDK_KEY_KP_Add:
+      case GDK_KEY_KP_Subtract:
+         admin_control_slider_commit(scale, GTK_WIDGET(data));
          break;
       default:
          break;
@@ -660,9 +666,10 @@ static void admin_control_row_state(dict *data, const char *profile) {
    gtk_label_set_text(GTK_LABEL(maximum_label), str);
    g_object_set_data(G_OBJECT(row), "control-original", GINT_TO_POINTER(current));
    g_object_set_data(G_OBJECT(row), "control-writable", GINT_TO_POINTER(writable));
-   char *summary = g_strdup_printf("%s — %s%s%s (%s)", g_object_get_data(G_OBJECT(row), "control-label") ? (const char *)g_object_get_data(G_OBJECT(row),
-      "control-label") : "Control", writable ? "Writable" : "Read-only", *dict_get(data, "unit", "") ? "; unit: " : "", dict_get(data, "unit", ""), dict_get(
-      data, "privilege", "owner|admin"));
+   char *summary = g_strdup_printf(
+      "%s — %s%s%s (%s)", g_object_get_data(G_OBJECT(row), "control-label") ? (const char *)g_object_get_data(G_OBJECT(row), "control-label") : "Control",
+      writable ? "Writable" : "Read-only", *dict_get(data, "unit", "") ? "; unit: " : "", dict_get(data, "unit", ""),
+      dict_get(data, "privilege", "owner|admin"));
    gtk_label_set_text(GTK_LABEL(detail), summary);
    g_free(summary);
 }
@@ -717,8 +724,7 @@ static void admin_control_row_add(dict *data, const char *profile) {
    g_object_set_data(G_OBJECT(row), "control-scale", scale);
    g_object_set_data(G_OBJECT(row), "control-detail", detail);
    g_signal_connect(scale, "button-release-event", G_CALLBACK(admin_control_slider_released), row);
-   g_signal_connect(scale, "key-release-event",
-                    G_CALLBACK(admin_control_slider_key_released), row);
+   g_signal_connect(scale, "key-release-event", G_CALLBACK(admin_control_slider_key_released), row);
    gtk_box_pack_start(GTK_BOX(control_rows_box), row, FALSE, FALSE, 3);
 
    if (control_row_buttons) {
@@ -758,7 +764,7 @@ static void admin_control_refresh_discovered(void) {
    control_pending_lists = 0;
 
    if (host && !strcmp(host, "all")) {
-      for (guint i = 0 ; control_host_profiles && i < control_host_profiles->len ; ++i) {
+      for (guint i = 0; control_host_profiles && i < control_host_profiles->len; ++i) {
          const char *profile = g_ptr_array_index(control_host_profiles, i);
 
          if (admin_control_request_profile(profile, NULL, -1)) {
@@ -767,8 +773,8 @@ static void admin_control_refresh_discovered(void) {
       }
 
       admin_control_local_discover();
-      gtk_label_set_text(GTK_LABEL(control_status), control_pending_lists ?
-         "Discovering controls across connected nodes…" : "Local controls shown; no connected nodes.");
+      gtk_label_set_text(GTK_LABEL(control_status),
+                         control_pending_lists ? "Discovering controls across connected nodes…" : "Local controls shown; no connected nodes.");
    } else if (!host || !strcmp(host, "local")) {
       admin_control_local_discover();
    } else {
@@ -821,7 +827,7 @@ static void admin_control_apply(GtkButton *button, gpointer user) {
    GList *rows = gtk_container_get_children(GTK_CONTAINER(control_rows_box));
    unsigned reverted = 0, failed = 0;
 
-   for (GList *l = rows ; l ; l = l->next) {
+   for (GList *l = rows; l; l = l->next) {
       GtkWidget *row = GTK_WIDGET(l->data);
 
       if (!GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "control-dirty"))) {
@@ -968,15 +974,13 @@ void gtk_admin_controls_refresh(void) {
 }
 
 static GtkWidget *admin_controls_bounded_row(GtkWidget *content) {
-   GtkWidget *viewport=gtk_scrolled_window_new(NULL,NULL);
-   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(viewport),
-      GTK_POLICY_AUTOMATIC,GTK_POLICY_NEVER);
-   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(viewport),1);
-   gtk_scrolled_window_set_propagate_natural_width(
-      GTK_SCROLLED_WINDOW(viewport),FALSE);
-   gtk_widget_set_hexpand(viewport,TRUE);
-   gtk_widget_set_halign(content,GTK_ALIGN_START);
-   gtk_container_add(GTK_CONTAINER(viewport),content);
+   GtkWidget *viewport = gtk_scrolled_window_new(NULL, NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(viewport), GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
+   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(viewport), 1);
+   gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(viewport), FALSE);
+   gtk_widget_set_hexpand(viewport, TRUE);
+   gtk_widget_set_halign(content, GTK_ALIGN_START);
+   gtk_container_add(GTK_CONTAINER(viewport), content);
    return viewport;
 }
 GtkWidget *gtk_admin_controls_page(void) {
@@ -994,8 +998,7 @@ GtkWidget *gtk_admin_controls_page(void) {
    gtk_box_pack_start(GTK_BOX(filter_header), control_hosts, TRUE, TRUE, 0);
    control_host_handler = g_signal_connect(control_hosts, "changed", G_CALLBACK(admin_control_host_changed), NULL);
    g_signal_connect(main_window, "key-press-event", G_CALLBACK(admin_controls_star), NULL);
-   gtk_box_pack_start(GTK_BOX(box),admin_controls_bounded_row(filter_header),
-                      FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(box), admin_controls_bounded_row(filter_header), FALSE, FALSE, 0);
    g_signal_connect(control_filter, "changed", G_CALLBACK(admin_control_filter_changed), NULL);
    control_status = gtk_label_new("Select a connected server and Refresh.");
    control_combo = gtk_combo_box_text_new();
@@ -1007,19 +1010,16 @@ GtkWidget *gtk_admin_controls_page(void) {
    gtk_widget_set_sensitive(control_apply, FALSE);
    gtk_box_pack_start(GTK_BOX(buttons), refresh, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(buttons), control_apply, FALSE, FALSE, 0);
-   gtk_label_set_ellipsize(GTK_LABEL(control_status),PANGO_ELLIPSIZE_END);
-   gtk_label_set_xalign(GTK_LABEL(control_status),0.0);
-   gtk_box_pack_start(GTK_BOX(box),control_status,FALSE,FALSE,0);
+   gtk_label_set_ellipsize(GTK_LABEL(control_status), PANGO_ELLIPSIZE_END);
+   gtk_label_set_xalign(GTK_LABEL(control_status), 0.0);
+   gtk_box_pack_start(GTK_BOX(box), control_status, FALSE, FALSE, 0);
    /* Keep Refresh and Revert reachable even when the controls list
     * needs vertical scrolling because the application is zoomed. */
-   gtk_box_pack_start(GTK_BOX(box),admin_controls_bounded_row(buttons),
-                      FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(box), admin_controls_bounded_row(buttons), FALSE, FALSE, 0);
    GtkWidget *control_headers = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
-   const char *headings[] = {
-      "Node / Control", "Value", "Description / Access"
-   };
+   const char *headings[] = {"Node / Control", "Value", "Description / Access"};
 
-   for (int i = 0 ; i < 3 ; i++) {
+   for (int i = 0; i < 3; i++) {
       GtkWidget *header = gtk_button_new_with_label(headings[i]);
       g_object_set_data(G_OBJECT(header), "sort-field", GINT_TO_POINTER(i));
 
@@ -1032,8 +1032,7 @@ GtkWidget *gtk_admin_controls_page(void) {
       gtk_box_pack_start(GTK_BOX(control_headers), header, i == 2, i == 2, 0);
    }
 
-   gtk_box_pack_start(GTK_BOX(box),admin_controls_bounded_row(control_headers),
-                      FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(box), admin_controls_bounded_row(control_headers), FALSE, FALSE, 0);
    control_rows_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
    GtkCssProvider *stripe = gtk_css_provider_new();
    gtk_css_provider_load_from_data(stripe, "box.rr-control-odd { background-color: alpha(currentColor, 0.085); }", -1, NULL);
@@ -1041,15 +1040,12 @@ GtkWidget *gtk_admin_controls_page(void) {
    g_object_unref(stripe);
    control_row_buttons = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
    control_scroll = gtk_scrolled_window_new(NULL, NULL);
-   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(control_scroll),
-      GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
-   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(control_scroll),1);
-   gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(control_scroll),1);
-   gtk_scrolled_window_set_propagate_natural_width(
-      GTK_SCROLLED_WINDOW(control_scroll),FALSE);
-   gtk_scrolled_window_set_propagate_natural_height(
-      GTK_SCROLLED_WINDOW(control_scroll),FALSE);
-   gtk_widget_set_hexpand(control_scroll,TRUE);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(control_scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(control_scroll), 1);
+   gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(control_scroll), 1);
+   gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(control_scroll), FALSE);
+   gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(control_scroll), FALSE);
+   gtk_widget_set_hexpand(control_scroll, TRUE);
    gtk_widget_set_vexpand(control_scroll, TRUE);
    gtk_container_add(GTK_CONTAINER(control_scroll), control_rows_box);
    gtk_box_pack_start(GTK_BOX(box), control_scroll, TRUE, TRUE, 0);

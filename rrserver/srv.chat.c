@@ -29,8 +29,7 @@
 #include <rrserver/srv.chat.internal.h>
 #include <rrserver/relay.internal.h>
 /* The standalone media-channel fixture does not link the relay engine. */
-extern struct remote_session *rr_relay_remote_for(rrconn_t *)
-   __attribute__((weak));
+extern struct remote_session *rr_relay_remote_for(rrconn_t *) __attribute__((weak));
 
 // minimum reason length for kick/ban/etc
 #define CHAT_MIN_REASON_LEN 10
@@ -89,10 +88,9 @@ static bool callsign_lookup_wait_ready(int timeout_ms) {
 
       /* The helper may load the shared server configuration without implementing every section. Do not promote routine parser output or its protocol banner
        * into rrserver warnings. */
-      if (*line && (strstr(line, "<cfg@debug>") || strstr(line, "<cfg@info>") ||
-         strstr(line, "[Debug] config ") || !strncmp(line, "+NOTICE", 7) ||
-         !strncmp(line, "+PROTO", 6) || strstr(line, "---- Log Filters ----") ||
-         !strcmp(line, "---------------------") || strstr(line, " = 3 (info)") || strstr(line, " = 4 (debug)"))) {
+      if (*line && (strstr(line, "<cfg@debug>") || strstr(line, "<cfg@info>") || strstr(line, "[Debug] config ") || !strncmp(line, "+NOTICE", 7) ||
+                    !strncmp(line, "+PROTO", 6) || strstr(line, "---- Log Filters ----") || !strcmp(line, "---------------------") ||
+                    strstr(line, " = 3 (info)") || strstr(line, " = 4 (debug)"))) {
          continue;
       }
 
@@ -130,8 +128,8 @@ static bool callsign_lookup_wait_ready(int timeout_ms) {
       }
    } else {
       char *program = cfg_get_path("callsign-lookup:path");
-      Log(LOG_WARN, "callsign", "lookup did not report ready within %d seconds (program=%s, config=%s)", (timeout_ms + 999) / 1000, (program && *program) ?
-         program : "(unset)", (config_file && *config_file) ? config_file : "(unset)");
+      Log(LOG_WARN, "callsign", "lookup did not report ready within %d seconds (program=%s, config=%s)", (timeout_ms + 999) / 1000,
+          (program && *program) ? program : "(unset)", (config_file && *config_file) ? config_file : "(unset)");
       free(program);
    }
    callsign_lookup_stop();
@@ -176,7 +174,7 @@ static bool callsign_lookup_send_reply(rrconn_t *cptr, const char *text) {
             }
             size_t out = 0;
 
-            for (size_t i = 0 ; i < key_len && out + 1 < sizeof(key) ; i++) {
+            for (size_t i = 0; i < key_len && out + 1 < sizeof(key); i++) {
                unsigned char ch = (unsigned char)line[i];
 
                if (isalnum(ch)) {
@@ -228,13 +226,14 @@ static bool callsign_lookup_start(void) {
    }
 
    char *program = cfg_get_path("callsign-lookup:path");
-   const char *lookup_config="/etc/rustyrig/callsign-lookup.cfg";
-   if(access(lookup_config,R_OK)!=0 && access("config/callsign-lookup.cfg",R_OK)==0)
-      lookup_config="config/callsign-lookup.cfg";
+   const char *lookup_config = "/etc/rustyrig/callsign-lookup.cfg";
+   if (access(lookup_config, R_OK) != 0 && access("config/callsign-lookup.cfg", R_OK) == 0) {
+      lookup_config = "config/callsign-lookup.cfg";
+   }
 
    if (!program || !*program || !lookup_config || !*lookup_config) {
-      Log(LOG_WARN, "callsign", "Cannot start lookup: callsign-lookup:path or server config is missing (program=%s, config=%s)", (program && *program) ? program
-         : "(unset)", (lookup_config && *lookup_config) ? lookup_config : "(unset)");
+      Log(LOG_WARN, "callsign", "Cannot start lookup: callsign-lookup:path or server config is missing (program=%s, config=%s)",
+          (program && *program) ? program : "(unset)", (lookup_config && *lookup_config) ? lookup_config : "(unset)");
       free(program);
 
       return false;
@@ -259,9 +258,7 @@ static bool callsign_lookup_start(void) {
       callsign_lookup_atexit_registered = true;
    }
 
-   const char *argv[] = {
-      program, "-q", "-f", lookup_config, NULL
-   };
+   const char *argv[] = {program, "-q", "-f", lookup_config, NULL};
 
    if (!subproc_spawn(&callsign_lookup_process, program, argv, true)) {
       Log(LOG_WARN, "callsign", "Cannot start lookup: subprocess setup failed for %s: %s", program, strerror(errno));
@@ -305,9 +302,8 @@ void ws_callsign_lookup_poll(void) {
    while (callsign_lookup_readline(line, sizeof(line), 0)) {
       line[strcspn(line, "\r\n")] = '\0';
 
-      if (!*line || strncmp(line, "+NOTICE ", 8) == 0 ||
-         strncmp(line, "+OK ", 4) == 0 || strncmp(line, "+PROTO ", 7) == 0 ||
-         strncmp(line, "+GOODBYE", 8) == 0 || line[0] == '[' || line[0] == '<' || strncmp(line, "==", 2) == 0) {
+      if (!*line || strncmp(line, "+NOTICE ", 8) == 0 || strncmp(line, "+OK ", 4) == 0 || strncmp(line, "+PROTO ", 7) == 0 ||
+          strncmp(line, "+GOODBYE", 8) == 0 || line[0] == '[' || line[0] == '<' || strncmp(line, "==", 2) == 0) {
          continue;
       }
 
@@ -389,7 +385,7 @@ static char authoritative_room_override[128];
 static ws_room_meta_t *room_meta_find(const char *room, bool create) {
    const char *canonical = room_canonical(room);
 
-   for (size_t i = 0 ; i < sizeof(room_meta) / sizeof(room_meta[0]) ; i++) {
+   for (size_t i = 0; i < sizeof(room_meta) / sizeof(room_meta[0]); i++) {
       if (room_meta[i].name[0] && strcasecmp(room_meta[i].name, canonical) == 0) {
          return &room_meta[i];
       }
@@ -399,7 +395,7 @@ static ws_room_meta_t *room_meta_find(const char *room, bool create) {
       return NULL;
    }
 
-   for (size_t i = 0 ; i < sizeof(room_meta) / sizeof(room_meta[0]) ; i++) {
+   for (size_t i = 0; i < sizeof(room_meta) / sizeof(room_meta[0]); i++) {
       if (!room_meta[i].name[0]) {
          snprintf(room_meta[i].name, sizeof(room_meta[i].name), "%s", canonical);
 
@@ -415,7 +411,7 @@ bool ws_room_name_valid(const char *room) {
       return false;
    }
 
-   for (const unsigned char *p = (const unsigned char *)room ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)room; *p; p++) {
       if (isspace(*p) || *p == ',' || *p < 32 || *p == 127) {
          return false;
       }
@@ -454,7 +450,7 @@ static rr_vfo_t ws_chat_selected_vfo(const rrconn_t *client, const char *room) {
       }
    }
 
-   for (rr_vfo_t index = 0 ; index < MAX_VFOS && index < 32 ; index++) {
+   for (rr_vfo_t index = 0; index < MAX_VFOS && index < 32; index++) {
       if (mask & (UINT32_C(1) << index)) {
          return index;
       }
@@ -519,7 +515,7 @@ uint32_t ws_room_rx_tuning_mask(const char *room) {
       return 0;
    }
 
-   for (size_t i = 0 ; i < sizeof(room_meta) / sizeof(room_meta[0]) ; i++) {
+   for (size_t i = 0; i < sizeof(room_meta) / sizeof(room_meta[0]); i++) {
       if (room_meta[i].rx_tuning_mask && ws_room_same_rig(room, room_meta[i].name)) {
          return room_meta[i].rx_tuning_mask & ws_room_vfo_mask(room);
       }
@@ -581,7 +577,7 @@ const char *ws_authoritative_room(void) {
    free(configured);
    ws_room_meta_t *meta = NULL;
 
-   for (size_t i = 0 ; i < sizeof(room_meta) / sizeof(room_meta[0]) ; i++) {
+   for (size_t i = 0; i < sizeof(room_meta) / sizeof(room_meta[0]); i++) {
       if (strcasecmp(room_meta[i].name, room) == 0) {
          meta = &room_meta[i];
          break;
@@ -644,7 +640,7 @@ bool ws_client_in_room(const rrconn_t *cptr, const char *room) {
    snprintf(copy, sizeof(copy), "%s", cptr->rooms);
    char *save = NULL;
 
-   for (char *tok = strtok_r(copy, ",", &save) ; tok ; tok = strtok_r(NULL, ",", &save)) {
+   for (char *tok = strtok_r(copy, ",", &save); tok; tok = strtok_r(NULL, ",", &save)) {
       if (strcasecmp(tok, want) == 0) {
          return true;
       }
@@ -691,7 +687,7 @@ bool ws_room_sdr_tuning_owner(rrconn_t *client, const char *room) {
       sdr_member_t *member = *slot;
       bool live = false;
 
-      for (rrconn_t *c = http_client_list ; c ; c = c->next) {
+      for (rrconn_t *c = http_client_list; c; c = c->next) {
          if (c == member->client && ws_client_in_room(c, member->room)) {
             live = true;
             break;
@@ -700,10 +696,9 @@ bool ws_room_sdr_tuning_owner(rrconn_t *client, const char *room) {
       /* Mesh sessions are authenticated virtual clients, absent from
        * http_client_list. Verify their address is still in the relay
        * session registry before dereferencing it. */
-      if(!live && rr_relay_remote_for &&
-         rr_relay_remote_for(member->client))
-         live=member->client->authenticated &&
-              ws_client_in_room(member->client,member->room);
+      if (!live && rr_relay_remote_for && rr_relay_remote_for(member->client)) {
+         live = member->client->authenticated && ws_client_in_room(member->client, member->room);
+      }
 
       if (!live) {
          *slot = member->next;
@@ -740,9 +735,7 @@ bool ws_client_join_room(rrconn_t *cptr, const char *room) {
    if (ws_client_in_room(cptr, canonical)) {
       return true;
    }
-   rr_room_join_check_t check = {
-      .room = canonical, .allowed = true
-   };
+   rr_room_join_check_t check = {.room = canonical, .allowed = true};
    event_emit_binary(RR_ROOM_JOIN_CHECK_EVENT, cptr, &check, sizeof(check));
 
    if (!check.allowed) {
@@ -783,7 +776,7 @@ bool ws_client_part_room(rrconn_t *cptr, const char *room) {
    snprintf(old, sizeof(old), "%s", cptr->rooms);
    char *save = NULL;
 
-   for (char *tok = strtok_r(old, ",", &save) ; tok ; tok = strtok_r(NULL, ",", &save)) {
+   for (char *tok = strtok_r(old, ",", &save); tok; tok = strtok_r(NULL, ",", &save)) {
       if (strcasecmp(tok, want) == 0) {
          continue;
       }
@@ -808,9 +801,7 @@ bool ws_client_part_room(rrconn_t *cptr, const char *room) {
 
 void ws_broadcast_room_dict(rrconn_t *sender, dict *d, const char *room) {
    if (d) {
-      rr_server_publish_t publish = {
-         .message = d, .room = room
-      };
+      rr_server_publish_t publish = {.message = d, .room = room};
       event_emit_binary(RR_SERVER_PUBLISH_EVENT, sender, &publish, sizeof(publish));
    }
 
@@ -847,8 +838,8 @@ static bool ws_chat_cmd_die(rrconn_t *cptr, const char *reason) {
    if (has_priv(cptr->user->uid, "admin|owner")) {
       // Send an ALERT to all connected users
       char msgbuf[HTTP_WS_MAX_MSG + 1];
-      prepare_msg(msgbuf, sizeof(msgbuf), "Shutting down due to /die \"%s\" from %s (uid: %d with privs %s)", (reason ? reason : "No reason given"), cptr->
-         chatname, cptr->user->uid, cptr->user->privs);
+      prepare_msg(msgbuf, sizeof(msgbuf), "Shutting down due to /die \"%s\" from %s (uid: %d with privs %s)", (reason ? reason : "No reason given"),
+                  cptr->chatname, cptr->user->uid, cptr->user->privs);
       send_global_alert("***SERVER***", msgbuf);
       // Throw a shutdown event
       event_emit("shutdown", NULL, NULL);
@@ -885,11 +876,11 @@ static bool ws_chat_cmd_restart(rrconn_t *cptr, const char *reason) {
    if (has_priv(cptr->user->uid, "admin|owner")) {
       // Send an ALERT to all connected users
       char msgbuf[HTTP_WS_MAX_MSG + 1];
-      prepare_msg(msgbuf, sizeof(msgbuf), "Shutting down due to /restart from %s (uid: %d with privs %s): %s", cptr->chatname, cptr->user->uid, cptr->user->
-         privs, reason);
+      prepare_msg(msgbuf, sizeof(msgbuf), "Shutting down due to /restart from %s (uid: %d with privs %s): %s", cptr->chatname, cptr->user->uid,
+                  cptr->user->privs, reason);
       send_global_alert("***SERVER***", msgbuf);
-      dying = 1;                // flag that this should be the last iteration
-      restarting = 1;           // flag that we should restart after processing
+      dying = 1;      // flag that this should be the last iteration
+      restarting = 1; // flag that we should restart after processing
       // the alert
    } else {
       ws_chat_err_noprivs(cptr, "RESTART");
@@ -925,7 +916,7 @@ static bool ws_chat_cmd_kick(rrconn_t *cptr, const char *target, const char *rea
       rrconn_t *acptr;
       int kicked = 0;
 
-      for (acptr = http_client_list ; acptr ; acptr = acptr->next) {
+      for (acptr = http_client_list; acptr; acptr = acptr->next) {
          // skip this one as it's not a valid chat client
          if (!acptr->active || !acptr->is_ws || acptr->chatname[0] == '\0') {
             continue;
@@ -1001,9 +992,7 @@ bool ws_send_userinfo_room(rrconn_t *cptr, rrconn_t *acptr, const char *room) {
    dict_add(talk_msg, "talk.ptt-room", cptr->ptt_room);
 
    if (cptr->ptt_vfo) {
-      char ptt_vfo[2] = {
-         cptr->ptt_vfo, '\0'
-      };
+      char ptt_vfo[2] = {cptr->ptt_vfo, '\0'};
       dict_add(talk_msg, "talk.ptt-vfo", ptt_vfo);
    }
    dict_add_long(talk_msg, "msg.ts", now);
@@ -1032,8 +1021,8 @@ bool ws_send_userinfo(rrconn_t *cptr, rrconn_t *acptr) {
    char *save = NULL;
    bool sent = false;
 
-   for (char *room = strtok_r(copy, ",", &save) ; room ; room = strtok_r(NULL, ",", &save)) {
-      for (rrconn_t *recipient = http_client_list ; recipient ; recipient = recipient->next) {
+   for (char *room = strtok_r(copy, ",", &save); room; room = strtok_r(NULL, ",", &save)) {
+      for (rrconn_t *recipient = http_client_list; recipient; recipient = recipient->next) {
          if (ws_client_in_room(recipient, room)) {
             ws_send_userinfo_room(cptr, recipient, room);
             sent = true;
@@ -1055,7 +1044,7 @@ bool ws_send_room_users(rrconn_t *cptr, const char *room) {
 
    event_emit(RR_SERVER_ROSTER_EVENT, cptr, room);
 
-   for (rrconn_t *current = http_client_list ; current ; current = current->next) {
+   for (rrconn_t *current = http_client_list; current; current = current->next) {
       if (ws_client_in_room(current, room)) {
          ws_send_userinfo_room(current, cptr, room);
       }
@@ -1074,8 +1063,8 @@ bool ws_send_users(rrconn_t *cptr) {
       snprintf(copy, sizeof(copy), "%s", cptr->rooms);
       char *save = NULL;
 
-      for (char *room = strtok_r(copy, ",", &save) ; room ; room = strtok_r(NULL, ",", &save)) {
-         for (rrconn_t *current = http_client_list ; current ; current = current->next) {
+      for (char *room = strtok_r(copy, ",", &save); room; room = strtok_r(NULL, ",", &save)) {
+         for (rrconn_t *current = http_client_list; current; current = current->next) {
             if (ws_client_in_room(current, room)) {
                ws_send_userinfo_room(current, cptr, room);
             }
@@ -1085,7 +1074,7 @@ bool ws_send_users(rrconn_t *cptr) {
       return true;
    }
 
-   for (rrconn_t *current = http_client_list ; current ; current = current->next) {
+   for (rrconn_t *current = http_client_list; current; current = current->next) {
       ws_send_userinfo(current, NULL);
    }
 
@@ -1123,7 +1112,7 @@ static bool ws_chat_cmd_mute(rrconn_t *cptr, const char *target, const char *rea
       ws_send_userinfo(acptr, NULL);
 
       // Account mute affects every session, including a separately keyed session.
-      for (rrconn_t *session = http_client_list ; session ; session = session->next) {
+      for (rrconn_t *session = http_client_list; session; session = session->next) {
          if (session->user == acptr->user && session->is_ptt) {
             ws_release_ptt_on_disconnect(session);
          }
@@ -1205,7 +1194,7 @@ static bool ws_chat_cmd_syslog(rrconn_t *cptr, const char *state) {
 
 /* The owning application may authorize authenticated remote room chat through destination-side grants. Never infer authority from the origin account. */
 static bool (*chat_resource_authorizer)(rrconn_t *, const char *, const char *);
-void ws_chat_set_resource_authorizer(bool (*authorize) (rrconn_t *, const char *, const char *)) {
+void ws_chat_set_resource_authorizer(bool (*authorize)(rrconn_t *, const char *, const char *)) {
    chat_resource_authorizer = authorize;
 }
 
@@ -1269,7 +1258,7 @@ bool ws_handle_chat_msg(rrconn_t *cptr, dict *d) {
                no_cache = true;
             }
 
-            for (const unsigned char *p = (const unsigned char *)lookup_data ; *p ; p++) {
+            for (const unsigned char *p = (const unsigned char *)lookup_data; *p; p++) {
                if (!isalnum(*p) && *p != '-' && *p != '/' && *p != '.') {
                   ws_send_error(cptr, "Invalid callsign: %s", lookup_data);
 
@@ -1277,7 +1266,7 @@ bool ws_handle_chat_msg(rrconn_t *cptr, dict *d) {
                }
             }
          } else {
-            for (const unsigned char *p = (const unsigned char *)lookup_data ; *p ; p++) {
+            for (const unsigned char *p = (const unsigned char *)lookup_data; *p; p++) {
                if (!isalnum(*p) && *p != '-' && *p != '.' && *p != ',' && *p != '+' && *p != ' ') {
                   ws_send_error(cptr, "Invalid grid or coordinates: %s", data);
 
@@ -1286,9 +1275,8 @@ bool ws_handle_chat_msg(rrconn_t *cptr, dict *d) {
             }
          }
          char *lookup_program = cfg_get_path("callsign-lookup:path");
-         bool lookup_configured = lookup_program && *lookup_program &&
-            (access("/etc/rustyrig/callsign-lookup.cfg",R_OK)==0 ||
-             access("config/callsign-lookup.cfg",R_OK)==0);
+         bool lookup_configured =
+            lookup_program && *lookup_program && (access("/etc/rustyrig/callsign-lookup.cfg", R_OK) == 0 || access("config/callsign-lookup.cfg", R_OK) == 0);
          free(lookup_program);
 
          if (!lookup_configured) {
@@ -1393,7 +1381,7 @@ bool ws_handle_chat_msg(rrconn_t *cptr, dict *d) {
             }
 
             if (invalid || (history && !force) || (!strcasecmp(action, "add") && (confirmation || force || history)) ||
-               ((!strcasecmp(action, "remove") || ws_room_station_scoped(room)) && !has_priv(cptr->user->uid, "admin|owner"))) {
+                ((!strcasecmp(action, "remove") || ws_room_station_scoped(room)) && !has_priv(cptr->user->uid, "admin|owner"))) {
                ws_send_error(cptr, "Usage: /room add #room | remove #room [-f [-h]] [token] (admin or owner required)");
 
                return false;
@@ -1686,9 +1674,8 @@ bool ws_handle_chat_msg(rrconn_t *cptr, dict *d) {
          }
 
          if (msg_type) {
-            if (strcasecmp(msg_type, "file_chunk") == 0 ||
-               strcasecmp(msg_type, "pub") == 0 ||
-               strcasecmp(msg_type, "action") == 0 || strcasecmp(msg_type, "priv") == 0 || strcasecmp(msg_type, "privmsg") == 0) {
+            if (strcasecmp(msg_type, "file_chunk") == 0 || strcasecmp(msg_type, "pub") == 0 || strcasecmp(msg_type, "action") == 0 ||
+                strcasecmp(msg_type, "priv") == 0 || strcasecmp(msg_type, "privmsg") == 0) {
 
                /*
                 * Commands are handled locally and don't become chat messages. The resulting CAT events are handled/relayed separately.
@@ -1811,8 +1798,10 @@ bool ws_handle_chat_msg(rrconn_t *cptr, dict *d) {
                            }
 
                            if (cptr->is_ptt) {
-                              rrserver_send_target_error(cptr, channel, "Cannot select VFO %s in room %s while transmitting on VFO %c in room %s; release PTT "
-                                 "first", vfo_name(new_vfo), channel, cptr->ptt_vfo, cptr->ptt_room);
+                              rrserver_send_target_error(cptr, channel,
+                                                         "Cannot select VFO %s in room %s while transmitting on VFO %c in room %s; release PTT "
+                                                         "first",
+                                                         vfo_name(new_vfo), channel, cptr->ptt_vfo, cptr->ptt_room);
 
                               return false;
                            }
@@ -2034,11 +2023,9 @@ bool ws_handle_chat_msg(rrconn_t *cptr, dict *d) {
          dict_add(u, "user.from", cptr->chatname);
          dict_add(u, "user.data", data ? data : "");
          /* Optional account profile for the server-owned user creation path. The server validates fields and persists them with bound SQL. */
-         const char *profile_keys[] = {
-            "email", "real_name", "phone", "maxsessions"
-         };
+         const char *profile_keys[] = {"email", "real_name", "phone", "maxsessions"};
 
-         for (size_t profile_index = 0 ; profile_index < sizeof(profile_keys) / sizeof(profile_keys[0]) ; profile_index++) {
+         for (size_t profile_index = 0; profile_index < sizeof(profile_keys) / sizeof(profile_keys[0]); profile_index++) {
             char key[48];
             snprintf(key, sizeof(key), "user.%s", profile_keys[profile_index]);
             const char *value = dict_get(d, key, NULL);
@@ -2143,7 +2130,7 @@ void ws_rooms_context_swap(void **saved) {
       if (!*saved) {
          abort();
       }
-      ((ws_rooms_context *) *saved)->authoritative_vfo_mask = 3;
+      ((ws_rooms_context *)*saved)->authoritative_vfo_mask = 3;
    }
    ws_rooms_context *state = *saved;
    {

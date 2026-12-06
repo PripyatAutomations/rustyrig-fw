@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-only
 //
-#if     !defined(__rrclient_gtk_vol_box_h)
+#if !defined(__rrclient_gtk_vol_box_h)
 #define __rrclient_gtk_vol_box_h
 #include <librustyaxe/config.h>
 

@@ -37,21 +37,21 @@ bool rr_identity_accept_revision(sqlite3 *db, const char *domain, const char *ow
  * ticket. */
 /* Issue a one-time credential. Returns sensitive token to the caller ONLY;
  * caller must securely display/deliver and then free with g_free(). The DB stores just the invitation public key; tokens are never persisted. */
-char *rr_identity_invite_issue(sqlite3 *db, const char *domain, const char *bootstrap_wss_url, const char *issuer_tls_spki_b64, const char *joining_uuid, long
-   long expires_unix);
+char *rr_identity_invite_issue(sqlite3 *db, const char *domain, const char *bootstrap_wss_url, const char *issuer_tls_spki_b64, const char *joining_uuid,
+                               long long expires_unix);
 /* expires_unix=0 uses links.invitation-expiry-hours (72 hours by default). */
 bool rr_identity_invite_create(sqlite3 *db, const char *ticket_id, const char *domain, const char *public_key_b64, long long expires_unix);
 /* Verify issuer-stored invitation public key against a caller-supplied channel-bound enrollment transcript. This does NOT admit the node. Transcript must
  * include fresh issuer challenge and TLS exporter binding. */
-bool rr_identity_invite_verify_proof(sqlite3 *db, const char *ticket_id, const char *domain, const void *transcript, size_t transcript_len, const unsigned char
-   signature[64]);
+bool rr_identity_invite_verify_proof(sqlite3 *db, const char *ticket_id, const char *domain, const void *transcript, size_t transcript_len,
+                                     const unsigned char signature[64]);
 /* Commit admission only after verified challenge, permanent-key proof and transport pin validation. Must not be reachable from raw wire handlers. */
-bool rr_identity_invite_redeem(sqlite3 *db, const char *ticket_id, const char *domain, const char *joining_uuid, const char *catalog_key_b64, const char *
-   tls_spki_b64);
+bool rr_identity_invite_redeem(sqlite3 *db, const char *ticket_id, const char *domain, const char *joining_uuid, const char *catalog_key_b64,
+                               const char *tls_spki_b64);
 bool rr_identity_invite_revoke(sqlite3 *db, const char *ticket_id);
 /* Read-only result verification for interrupted one-shot enrollment. Returns true only for a consumed ticket with exactly matching permanent keys. */
-bool rr_identity_invite_redeemed(sqlite3 *db, const char *ticket_id, const char *domain, const char *joining_uuid, const char *catalog_key_b64, const char *
-   tls_spki_b64);
+bool rr_identity_invite_redeemed(sqlite3 *db, const char *ticket_id, const char *domain, const char *joining_uuid, const char *catalog_key_b64,
+                                 const char *tls_spki_b64);
 
 /* One-shot issuer challenges (32 random bytes, base64). Issuing does not consume the invitation. Challenge is valid for at most 120 seconds. A challenge can be
  * claimed once, even when proof verification fails. */

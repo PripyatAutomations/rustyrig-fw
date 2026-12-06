@@ -36,19 +36,18 @@
 #include <rrserver/recording.h>
 #include <rrserver/rig.properties.h>
 #include <rrserver/timer.h>
-#ifdef  USE_SQLITE
+#ifdef USE_SQLITE
 #include <rrserver/database.h>
 #endif
 
 /* Standalone PTT tests omit the routing module. In a normal server the
  * routing executor supplies this additional inhibit-only gate. */
-extern bool rrserver_audio_routing_ptt_allowed(const char *uuid)
-   __attribute__((weak));
-extern struct GlobalState rig;  // Global state
+extern bool rrserver_audio_routing_ptt_allowed(const char *uuid) __attribute__((weak));
+extern struct GlobalState rig; // Global state
 extern time_t ptt_tot_time;
 
-time_t global_tot_time = 0;     // TOT
-int vfos_enabled = 2;           // A + B by default
+time_t global_tot_time = 0; // TOT
+int vfos_enabled = 2;       // A + B by default
 
 // VFO currently keyed by PTT logging (row id in ptt_log, -1 none)
 static int ptt_log_session[MAX_VFOS];
@@ -79,7 +78,7 @@ static void ptt_filename_part(char *dst, size_t dst_len, const char *src) {
    }
    snprintf(dst, dst_len, "%s", src && *src ? src : "unknown");
 
-   for (char *p = dst ; *p ; p++) {
+   for (char *p = dst; *p; p++) {
       if (!(('a' <= *p && *p <= 'z') || ('A' <= *p && *p <= 'Z') || ('0' <= *p && *p <= '9') || *p == '-' || *p == '_')) {
          *p = '_';
       }
@@ -109,9 +108,7 @@ static bool ptt_prepare_recording_file(rr_vfo_t vfo, const char *username, const
    rr_mode_t mode = MODE_NONE;
 
    if (rig.ptt_rig) {
-      char alias[] = {
-         (char)('A' + vfo), 0
-      };
+      char alias[] = {(char)('A' + vfo), 0};
       rr_server_vfo_t *object = rr_server_vfo_find_alias(rig.ptt_rig, alias);
       rr_property_snapshot_t state;
 
@@ -165,7 +162,7 @@ static void quota_maybe_warn(rrconn_t *talker, int left) {
    }
 
    int uid = talker->user->uid;
-   int warning = cfg_get_int("quota.warning", 5) * 60;   // minutes remaining
+   int warning = cfg_get_int("quota.warning", 5) * 60; // minutes remaining
 
    if (left > warning || left <= 0) {
       if (left <= 0) {
@@ -176,7 +173,7 @@ static void quota_maybe_warn(rrconn_t *talker, int left) {
    }
 
    if (quota_warned[uid]) {
-      return;                   // only once per crossing
+      return; // only once per crossing
    }
    quota_warned[uid] = true;
 
@@ -238,14 +235,14 @@ static void ptt_audit_with_session(rrconn_t *talker, const char *details) {
 
 // Snapshot the VFO state and open a ptt_log row for the talker
 static void ptt_log_start(rrconn_t *talker, rr_vfo_t vfo, const char *recording_id) {
-#ifdef  USE_SQLITE
+#ifdef USE_SQLITE
 
    if (!talker || !masterdb || vfo < 0 || vfo >= MAX_VFOS) {
       return;
    }
 
    if (ptt_log_session[vfo] > 0) {
-      return;                   // already logging this VFO
+      return; // already logging this VFO
    }
 
    float power = rr_get_power(vfo);
@@ -259,10 +256,9 @@ static void ptt_log_start(rrconn_t *talker, rr_vfo_t vfo, const char *recording_
    struct rr_supervision_attribution consent;
    rrserver_supervision_snapshot(talker, talker->ptt_room, &consent);
    strlcpy(ptt_grant_ticket[vfo], consent.ticket, sizeof(ptt_grant_ticket[vfo]));
-   int session =
-      db_ptt_start_supervised(masterdb, talker->chatname, scope, (double)vfos[vfo].freq, vfo_mode_name(rr_get_mode(vfo)), (int)rr_get_width(vfo), power,
-      ptt_recording_file[vfo][0] ? ptt_recording_file[vfo] : NULL, recording_id ? recording_id : "", rrserver_relay_client_server(talker), consent.ticket,
-      consent.elmers);
+   int session = db_ptt_start_supervised(masterdb, talker->chatname, scope, (double)vfos[vfo].freq, vfo_mode_name(rr_get_mode(vfo)), (int)rr_get_width(vfo),
+                                         power, ptt_recording_file[vfo][0] ? ptt_recording_file[vfo] : NULL, recording_id ? recording_id : "",
+                                         rrserver_relay_client_server(talker), consent.ticket, consent.elmers);
 
    if (session < 0) {
       Log(LOG_WARN, "ptt", "PTT log: failed to start session for %s ticket=%s", talker->chatname, consent.ticket);
@@ -272,15 +268,16 @@ static void ptt_log_start(rrconn_t *talker, rr_vfo_t vfo, const char *recording_
 
    char audit_details[1024];
    snprintf(audit_details, sizeof(audit_details),
-      "TX started ptt_session=%d rig=%s vfo=%s room=%s freq=%.0fHz mode=%s width=%dHz power=%.3fW ticket=%.80s elmers=%.120s", session, scope, vfo_name(vfo),
-      talker->ptt_room, (double)vfos[vfo].freq, vfo_mode_name(rr_get_mode(vfo)), (int)rr_get_width(vfo), (double)power, consent.ticket, consent.elmers);
+            "TX started ptt_session=%d rig=%s vfo=%s room=%s freq=%.0fHz mode=%s width=%dHz power=%.3fW ticket=%.80s elmers=%.120s", session, scope,
+            vfo_name(vfo), talker->ptt_room, (double)vfos[vfo].freq, vfo_mode_name(rr_get_mode(vfo)), (int)rr_get_width(vfo), (double)power, consent.ticket,
+            consent.elmers);
    ptt_audit_with_session(talker, audit_details);
    Log(LOG_INFO, "ptt", "%s: user=%s", audit_details, talker->chatname);
    ptt_log_session[vfo] = session;
    ptt_log_owner[vfo] = talker;
    talker->ptt_session = session;
    Log(LOG_DEBUG, "ptt", "PTT log: session %d opened for %s on VFO %s @ %.0f Hz ticket=%s", session, talker->chatname, vfo_name(vfo), (double)vfos[vfo].freq,
-      consent.ticket);
+       consent.ticket);
 #else
    (void)talker;
    (void)vfo;
@@ -293,7 +290,7 @@ static void ptt_log_start(rrconn_t *talker, rr_vfo_t vfo, const char *recording_
 // reaches us, or TOT/fault/disconnect forced TX off). The per-VFO session
 // table is the source of truth; the talker is only a fallback lookup.
 static void ptt_log_stop(rrconn_t *talker, rr_vfo_t vfo, const char *reason) {
-#ifdef  USE_SQLITE
+#ifdef USE_SQLITE
 
    if (!masterdb || vfo < 0 || vfo >= MAX_VFOS) {
       return;
@@ -306,7 +303,7 @@ static void ptt_log_stop(rrconn_t *talker, rr_vfo_t vfo, const char *reason) {
    int session = ptt_log_session[vfo];
 
    if (session <= 0 && talker) {
-      session = talker->ptt_session;   // fallback
+      session = talker->ptt_session; // fallback
    }
 
    if (session <= 0) {
@@ -327,15 +324,15 @@ static void ptt_log_stop(rrconn_t *talker, rr_vfo_t vfo, const char *reason) {
    }
 
    char audit_details[1024];
-   snprintf(audit_details, sizeof(audit_details), "TX closed ptt_session=%d rig=%s vfo=%s room=%s duration=%ds reason=%.120s ticket=%.80s", session, rig.ptt_rig
-      ? rr_rig_registry_public_alias(rig.rigs, rig.ptt_rig) : "unknown", vfo_name(vfo), talker ? talker->ptt_room : "unknown", secs, reason ? reason :
-      "released", ptt_grant_ticket[vfo]);
+   snprintf(audit_details, sizeof(audit_details), "TX closed ptt_session=%d rig=%s vfo=%s room=%s duration=%ds reason=%.120s ticket=%.80s", session,
+            rig.ptt_rig ? rr_rig_registry_public_alias(rig.rigs, rig.ptt_rig) : "unknown", vfo_name(vfo), talker ? talker->ptt_room : "unknown", secs,
+            reason ? reason : "released", ptt_grant_ticket[vfo]);
    ptt_audit_with_session(talker, audit_details);
    Log(LOG_INFO, "ptt", "%s: user=%s", audit_details, talker ? talker->chatname : "unknown");
 
    if (secs >= 0) {
       if (talker && strcmp(reason ? reason : "", "backend-error")) {
-         talker->session_tx_seconds += (uint64_t) secs;
+         talker->session_tx_seconds += (uint64_t)secs;
       }
       // If the talker is unknown at key-up, recover their name from the
       // session row so the log line and quota debit still work.
@@ -346,20 +343,20 @@ static void ptt_log_stop(rrconn_t *talker, rr_vfo_t vfo, const char *reason) {
          looked_up = ptt_log_username(session);
          who = looked_up;
       }
-      Log(LOG_DEBUG, "ptt", "PTT log: %s was on the air for %d seconds (session %d)%s%s", (who ? who : "unknown"), secs, session, ptt_grant_ticket[vfo][0] ?
-         " ticket=" : "", ptt_grant_ticket[vfo]);
+      Log(LOG_DEBUG, "ptt", "PTT log: %s was on the air for %d seconds (session %d)%s%s", (who ? who : "unknown"), secs, session,
+          ptt_grant_ticket[vfo][0] ? " ticket=" : "", ptt_grant_ticket[vfo]);
 
       // Quota accounting: debit the session duration from the user's credits
       // when quota.enforce is true. PARITY: sql/sqlite.master.sql tx_credits
       if (cfg_get_bool("quota.enforce", true) && who && secs > 0 && strcmp(reason ? reason : "", "backend-error")) {
          if (!db_quota_spend(masterdb, who, secs)) {
-            Log(LOG_WARN, "ptt", "TX quota: failed to debit %d credits for %s%s%s", secs, who, ptt_grant_ticket[vfo][0] ? " ticket=" : "", ptt_grant_ticket[vfo]
-               );
+            Log(LOG_WARN, "ptt", "TX quota: failed to debit %d credits for %s%s%s", secs, who, ptt_grant_ticket[vfo][0] ? " ticket=" : "",
+                ptt_grant_ticket[vfo]);
          } else {
             int left = db_quota_get(masterdb, who);
 
             Log(LOG_INFO, "ptt", "TX quota: %s spent %d credits, %d remaining%s%s", who, secs, left, ptt_grant_ticket[vfo][0] ? " ticket=" : "",
-               ptt_grant_ticket[vfo]);
+                ptt_grant_ticket[vfo]);
 
             if (talker) {
                quota_maybe_warn(talker, left);
@@ -386,7 +383,7 @@ static void accounting_failed(const char *event, const char *data, rrconn_t *pee
    accounting_locked = accounting_stop_pending = true;
    Log(LOG_CRIT, "accounting", "Accounting write failed (%s); TX locked until server restart", data ? data : "unknown");
 
-   for (rrconn_t *client = http_client_list ; client ; client = client->next) {
+   for (rrconn_t *client = http_client_list; client; client = client->next) {
       if (client->authenticated) {
          ws_send_error(client, "Accounting database write failed: PTT halted and locked until server restart");
       }
@@ -420,8 +417,8 @@ bool rr_ptt_check_blocked(void) {
 
 bool rr_ptt_set_blocked(bool blocked) {
    if (rig.tx_blocked != blocked) {
-      Log(LOG_AUDIT, "ptt", "TX interlock %s; rig=%s accounting_locked=%s", blocked ? "blocked" : "unblocked", rig.ptt_rig ? rr_rig_registry_public_alias(rig.
-         rigs, rig.ptt_rig) : "unknown", accounting_locked ? "yes" : "no");
+      Log(LOG_AUDIT, "ptt", "TX interlock %s; rig=%s accounting_locked=%s", blocked ? "blocked" : "unblocked",
+          rig.ptt_rig ? rr_rig_registry_public_alias(rig.rigs, rig.ptt_rig) : "unknown", accounting_locked ? "yes" : "no");
    }
    rig.tx_blocked = blocked;
 
@@ -439,7 +436,7 @@ typedef struct pending_ptt {
 } pending_ptt_t;
 static pending_ptt_t *pending_ptt, *completing_ptt;
 static void ptt_worker_closed(const char *event, const char *data, rrconn_t *client, void *user) {
-   for (pending_ptt_t *p = pending_ptt ; p ; p = p->next) {
+   for (pending_ptt_t *p = pending_ptt; p; p = p->next) {
       if (p->owner == client) {
          p->owner = NULL;
 
@@ -449,7 +446,7 @@ static void ptt_worker_closed(const char *event, const char *data, rrconn_t *cli
       }
    }
 
-   for (int i = 0 ; i < MAX_VFOS ; i++) {
+   for (int i = 0; i < MAX_VFOS; i++) {
       if (ptt_log_owner[i] == client) {
          ptt_log_stop(client, i, "disconnected");
          ptt_log_owner[i] = NULL;
@@ -473,18 +470,15 @@ static void ptt_worker_completed(rr_backend_t *backend, rr_server_vfo_t *vfo, bo
    }
 
    if (pending->state && (!pending->owner || whos_talking() != pending->owner || rig.ptt_rig != pending->radio)) {
-      Log(LOG_WARN, "ptt", "Cancelling backend PTT-on after worker completion: owner=%s current_talker=%s rig_changed=%s vfo=%s", pending->owner ? pending->
-         owner->chatname : "(none)", whos_talking() ? whos_talking()->chatname : "(none)", rig.ptt_rig != pending->radio ? "yes" : "no", vfo_name(pending->vfo))
-      ;
+      Log(LOG_WARN, "ptt", "Cancelling backend PTT-on after worker completion: owner=%s current_talker=%s rig_changed=%s vfo=%s",
+          pending->owner ? pending->owner->chatname : "(none)", whos_talking() ? whos_talking()->chatname : "(none)",
+          rig.ptt_rig != pending->radio ? "yes" : "no", vfo_name(pending->vfo));
 
       if (pending->owner) {
-         ws_send_error(pending->owner, "PTT on VFO %s cancelled: transmitter ownership or active rig changed while backend request was pending", vfo_name(
-            pending->vfo));
+         ws_send_error(pending->owner, "PTT on VFO %s cancelled: transmitter ownership or active rig changed while backend request was pending",
+                       vfo_name(pending->vfo));
       }
-      rr_backend_worker_submit(backend, vfo, RR_BACKEND_PTT, (dict_value_t) {
-         .i = false
-      }
-         , NULL, NULL);
+      rr_backend_worker_submit(backend, vfo, RR_BACKEND_PTT, (dict_value_t){.i = false}, NULL, NULL);
       goto finished;
    }
    pending->failed = failed;
@@ -496,10 +490,7 @@ static void ptt_worker_completed(rr_backend_t *backend, rr_server_vfo_t *vfo, bo
    completing_ptt = NULL;
 
    if (rejected && pending->state) {
-      rr_backend_worker_submit(backend, vfo, RR_BACKEND_PTT, (dict_value_t) {
-         .i = false
-      }
-         , NULL, NULL);
+      rr_backend_worker_submit(backend, vfo, RR_BACKEND_PTT, (dict_value_t){.i = false}, NULL, NULL);
 
       if (pending->owner) {
          pending->owner->is_ptt = false;
@@ -539,24 +530,22 @@ bool rr_ptt_request(rr_vfo_t vfo, bool ptt, const char *reason) {
 
    rr_server_rig_t *target_rig = rig.ptt_rig ? rig.ptt_rig : rr_rig_registry_default(rig.rigs);
 
-   if (ptt && rrserver_audio_routing_ptt_allowed &&
-       (!target_rig || !rrserver_audio_routing_ptt_allowed(
-          rr_server_rig_id(target_rig)))) {
-      Log(LOG_AUDIT,"ptt","TX key-down rejected: rig=%s reason=graph PTT cable disconnected",
-          target_rig?rr_rig_registry_public_alias(rig.rigs,target_rig):"unknown");
+   if (ptt && rrserver_audio_routing_ptt_allowed && (!target_rig || !rrserver_audio_routing_ptt_allowed(rr_server_rig_id(target_rig)))) {
+      Log(LOG_AUDIT, "ptt", "TX key-down rejected: rig=%s reason=graph PTT cable disconnected",
+          target_rig ? rr_rig_registry_public_alias(rig.rigs, target_rig) : "unknown");
       return true;
    }
 
    if (ptt && rr_rig_halted(target_rig)) {
       Log(LOG_AUDIT, "ptt", "TX key-down rejected: rig=%s uuid=%s reason=halted", target_rig ? rr_rig_registry_public_alias(rig.rigs, target_rig) : "unknown",
-         target_rig ? rr_server_rig_id(target_rig) : "unknown");
+          target_rig ? rr_server_rig_id(target_rig) : "unknown");
 
       return true;
    }
 
    if (ptt && rr_ptt_check_blocked()) {
       Log(LOG_WARN, "ptt", "TX key-down rejected: rig=%s reason=%s%s", target_rig ? rr_rig_registry_public_alias(rig.rigs, target_rig) : "unknown",
-         accounting_locked ? "accounting locked" : "TX interlock blocked", accounting_locked && rig.tx_blocked ? " (hardware interlock also blocked)" : "");
+          accounting_locked ? "accounting locked" : "TX interlock blocked", accounting_locked && rig.tx_blocked ? " (hardware interlock also blocked)" : "");
 
       return true;
    }
@@ -592,7 +581,7 @@ bool rr_ptt_request(rr_vfo_t vfo, bool ptt, const char *reason) {
       }
       bool matching_request_seen = false;
 
-      for (pending_ptt_t *p = pending_ptt ; p ; p = p->next) {
+      for (pending_ptt_t *p = pending_ptt; p; p = p->next) {
          if (ptt && !p->state && p->backend != backend) {
             return true;
          }
@@ -612,9 +601,7 @@ bool rr_ptt_request(rr_vfo_t vfo, bool ptt, const char *reason) {
          return true;
       }
       pending->reason = strdup(reason ? reason : "requested");
-      char alias[] = {
-         'A' + vfo, 0
-      };
+      char alias[] = {'A' + vfo, 0};
       rr_server_vfo_t *target = rr_server_vfo_find_alias(backend->owner, alias);
 
       if (!pending->reason || !target) {
@@ -629,10 +616,7 @@ bool rr_ptt_request(rr_vfo_t vfo, bool ptt, const char *reason) {
       pending->vfo = vfo;
       pending->state = ptt;
 
-      if (rr_backend_worker_submit(backend, target, RR_BACKEND_PTT, (dict_value_t) {
-         .i = ptt
-      }
-         , ptt_worker_completed, pending)) {
+      if (rr_backend_worker_submit(backend, target, RR_BACKEND_PTT, (dict_value_t){.i = ptt}, ptt_worker_completed, pending)) {
          free(pending->reason);
          free(pending);
 
@@ -640,7 +624,7 @@ bool rr_ptt_request(rr_vfo_t vfo, bool ptt, const char *reason) {
       }
 
       if (!ptt) {
-         for (pending_ptt_t *p = pending_ptt ; p ; p = p->next) {
+         for (pending_ptt_t *p = pending_ptt; p; p = p->next) {
             if (p->backend == backend && p->vfo == vfo && p->state) {
                p->superseded = true;
             }
@@ -685,8 +669,9 @@ bool rr_ptt_request(rr_vfo_t vfo, bool ptt, const char *reason) {
    if (completing_ptt ? completing_ptt->failed : rr_ptt_apply(vfo, ptt)) {
       rr_server_rig_t *failed_rig = completing_ptt ? completing_ptt->radio : rig.ptt_rig;
       const char *failed_alias = failed_rig ? rr_rig_registry_alias(rig.rigs, failed_rig) : "(unresolved)";
-      Log(LOG_WARN, "ptt", "PTT %s failed: rig=%s VFO=%s talker=%s path=%s; see backend log; RF %s", ptt ? "ON" : "OFF", failed_alias, vfo_name(vfo), ptt_talker
-         ? ptt_talker->chatname : "(none)", completing_ptt ? "backend-worker" : "synchronous", ptt ? "key-down not confirmed" : "release not confirmed");
+      Log(LOG_WARN, "ptt", "PTT %s failed: rig=%s VFO=%s talker=%s path=%s; see backend log; RF %s", ptt ? "ON" : "OFF", failed_alias, vfo_name(vfo),
+          ptt_talker ? ptt_talker->chatname : "(none)", completing_ptt ? "backend-worker" : "synchronous",
+          ptt ? "key-down not confirmed" : "release not confirmed");
 
       // A failed key-down must not leave an open database session or a
       // recording ID that will be attached to a later transmission.
@@ -776,17 +761,15 @@ bool rr_ptt_toggle(rr_vfo_t vfo) {
 }
 
 bool rr_ptt_set_all_off_reason(const char *reason) {
-   Log(LOG_AUDIT, "ptt", "PTT forced release requested for all VFOs: reason=%s, talker=%s", reason ? reason : "forced", whos_talking() ? whos_talking()->
-      chatname : "(none)");
+   Log(LOG_AUDIT, "ptt", "PTT forced release requested for all VFOs: reason=%s, talker=%s", reason ? reason : "forced",
+       whos_talking() ? whos_talking()->chatname : "(none)");
 
    bool failed = false;
    rr_server_rig_t *radio = rig.ptt_rig ? rig.ptt_rig : rr_rig_registry_default(rig.rigs);
 
-   for (int i = VFO_A ; i < MAX_VFOS ; i++) {
+   for (int i = VFO_A; i < MAX_VFOS; i++) {
       if (radio) {
-         char alias[2] = {
-            (char)('A' + i), 0
-         };
+         char alias[2] = {(char)('A' + i), 0};
          rr_server_vfo_t *object = rr_server_vfo_find_alias(radio, alias);
 
          if (!object || !rr_backend_vfo_supported(radio, object)) {
@@ -794,7 +777,7 @@ bool rr_ptt_set_all_off_reason(const char *reason) {
          }
       }
 
-      if (rr_ptt_request((rr_vfo_t) i, false, reason ? reason : "forced")) {
+      if (rr_ptt_request((rr_vfo_t)i, false, reason ? reason : "forced")) {
          failed = true;
       }
    }

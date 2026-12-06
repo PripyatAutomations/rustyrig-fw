@@ -20,27 +20,33 @@ static bool startup_db_existed;
 /* SQLite's profile callback fires after execution without requiring callers
  * to sprinkle stopwatches through hundreds of prepared statements. Never
  * log SQL text or bound parameter values (they can contain user secrets). */
-static int client_sql_profile(unsigned type,void *user,void *statement,void *duration) {
+static int client_sql_profile(unsigned type, void *user, void *statement, void *duration) {
    (void)user;
-   if(type!=SQLITE_TRACE_PROFILE || !statement || !duration)return 0;
-   sqlite3_uint64 ns=*(sqlite3_uint64 *)duration;
-   if(ns<20000000)return 0;
+   if (type != SQLITE_TRACE_PROFILE || !statement || !duration) {
+      return 0;
+   }
+   sqlite3_uint64 ns = *(sqlite3_uint64 *)duration;
+   if (ns < 20000000) {
+      return 0;
+   }
    static gint64 last_report;
-   gint64 now=g_get_monotonic_time();
-   if(now-last_report<250000)return 0;
-   last_report=now;
-   sqlite3_stmt *stmt=statement;
-   const char *sql=sqlite3_sql(stmt);
-   while(sql && g_ascii_isspace(*sql))sql++;
-   char verb[20]={0};
-   unsigned n=0;
-   while(sql && *sql && n<sizeof(verb)-1 &&
-         g_ascii_isalpha(*sql))verb[n++]=g_ascii_toupper(*sql++);
-   Log(LOG_WARN,"profile.db",
-      "Slow client DB statement duration_ms=%" G_GUINT64_FORMAT
-      " operation=%s readonly=%s busy_ms=2000 (SQL and parameters omitted)",
-      (guint64)(ns/1000000),n?verb:"OTHER",
-      sqlite3_stmt_readonly(stmt)?"yes":"no");
+   gint64 now = g_get_monotonic_time();
+   if (now - last_report < 250000) {
+      return 0;
+   }
+   last_report = now;
+   sqlite3_stmt *stmt = statement;
+   const char *sql = sqlite3_sql(stmt);
+   while (sql && g_ascii_isspace(*sql)) {
+      sql++;
+   }
+   char verb[20] = {0};
+   unsigned n = 0;
+   while (sql && *sql && n < sizeof(verb) - 1 && g_ascii_isalpha(*sql)) {
+      verb[n++] = g_ascii_toupper(*sql++);
+   }
+   Log(LOG_WARN, "profile.db", "Slow client DB statement duration_ms=%" G_GUINT64_FORMAT " operation=%s readonly=%s busy_ms=2000 (SQL and parameters omitted)",
+       (guint64)(ns / 1000000), n ? verb : "OTHER", sqlite3_stmt_readonly(stmt) ? "yes" : "no");
    return 0;
 }
 
@@ -58,13 +64,15 @@ static int database_schema_version(void) {
 /* Called after the frontend logger is ready, including on initialization failure. */
 void rrclient_database_log_startup(void) {
    if (startup_schema_version >= 0 && startup_schema_version < RRCLIENT_DB_SCHEMA_VERSION && startup_db_existed) {
-      Log(LOG_WARN, "db.schema", "Existing client database schema version %d (expected %d): %s",
-         startup_schema_version, RRCLIENT_DB_SCHEMA_VERSION, client_db ? "migration succeeded" : "migration failed; saved settings unavailable");
+      Log(LOG_WARN, "db.schema", "Existing client database schema version %d (expected %d): %s", startup_schema_version, RRCLIENT_DB_SCHEMA_VERSION,
+          client_db ? "migration succeeded" : "migration failed; saved settings unavailable");
    }
 
    if (!client_db) {
-      Log(LOG_WARN, "db.schema", "Client database initialization failed (initial schema version %d, expected %d); saved profiles and settings unavailable. Check startup diagnostics and SQL template.",
-         startup_schema_version, RRCLIENT_DB_SCHEMA_VERSION);
+      Log(LOG_WARN, "db.schema",
+          "Client database initialization failed (initial schema version %d, expected %d); saved profiles and settings unavailable. Check startup diagnostics "
+          "and SQL template.",
+          startup_schema_version, RRCLIENT_DB_SCHEMA_VERSION);
    }
 }
 static bool backup_imported;
@@ -74,19 +82,34 @@ bool rrclient_database_restart_required(void) {
 
 /* Additive watchlist migration preserves existing exact rules. */
 static bool watch_schema(void) {
-   sqlite3_stmt *q=NULL;
-   bool type=false,cq=false,comment=false;
-   if (sqlite3_prepare_v2(client_db,"PRAGMA table_info(watched_calls)",-1,&q,NULL)!=SQLITE_OK) { return false; }
-   while (sqlite3_step(q)==SQLITE_ROW) {
-      const char *name=(const char*)sqlite3_column_text(q,1);
-      if (name && !strcmp(name,"match_type")) { type=true; }
-      if (name && !strcmp(name,"cq_only")) { cq=true; }
-      if (name && !strcmp(name,"comment")) { comment=true; }
+   sqlite3_stmt *q = NULL;
+   bool type = false, cq = false, comment = false;
+   if (sqlite3_prepare_v2(client_db, "PRAGMA table_info(watched_calls)", -1, &q, NULL) != SQLITE_OK) {
+      return false;
+   }
+   while (sqlite3_step(q) == SQLITE_ROW) {
+      const char *name = (const char *)sqlite3_column_text(q, 1);
+      if (name && !strcmp(name, "match_type")) {
+         type = true;
+      }
+      if (name && !strcmp(name, "cq_only")) {
+         cq = true;
+      }
+      if (name && !strcmp(name, "comment")) {
+         comment = true;
+      }
    }
    sqlite3_finalize(q);
-   if (!type && sqlite3_exec(client_db,"ALTER TABLE watched_calls ADD COLUMN match_type TEXT NOT NULL DEFAULT 'Exact'",NULL,NULL,NULL)!=SQLITE_OK) { return false; }
-   if (!cq && sqlite3_exec(client_db,"ALTER TABLE watched_calls ADD COLUMN cq_only INTEGER NOT NULL DEFAULT 0 CHECK(cq_only IN (0,1))",NULL,NULL,NULL)!=SQLITE_OK) { return false; }
-   if (!comment && sqlite3_exec(client_db,"ALTER TABLE watched_calls ADD COLUMN comment TEXT NOT NULL DEFAULT ''",NULL,NULL,NULL)!=SQLITE_OK) { return false; }
+   if (!type && sqlite3_exec(client_db, "ALTER TABLE watched_calls ADD COLUMN match_type TEXT NOT NULL DEFAULT 'Exact'", NULL, NULL, NULL) != SQLITE_OK) {
+      return false;
+   }
+   if (!cq && sqlite3_exec(client_db, "ALTER TABLE watched_calls ADD COLUMN cq_only INTEGER NOT NULL DEFAULT 0 CHECK(cq_only IN (0,1))", NULL, NULL, NULL) !=
+                 SQLITE_OK) {
+      return false;
+   }
+   if (!comment && sqlite3_exec(client_db, "ALTER TABLE watched_calls ADD COLUMN comment TEXT NOT NULL DEFAULT ''", NULL, NULL, NULL) != SQLITE_OK) {
+      return false;
+   }
    return true;
 }
 
@@ -96,53 +119,59 @@ static bool window_state_schema(void) {
    }
 
    /* Window state is an additive migration, independent of older installed SQL schema files. Session id advances once per successful DB open. */
-   if (sqlite3_exec(client_db, "CREATE TABLE IF NOT EXISTS audio_profiles ("
-      "name TEXT PRIMARY KEY COLLATE NOCASE, updated INTEGER NOT NULL);"
-      "CREATE TABLE IF NOT EXISTS audio_profile_routes ("
-      "profile TEXT NOT NULL REFERENCES audio_profiles(name) ON DELETE CASCADE,"
-      "stream_id TEXT NOT NULL, route TEXT NOT NULL,"
-      "PRIMARY KEY(profile,stream_id));"
-      "CREATE TABLE IF NOT EXISTS watched_calls ("
-      "id INTEGER PRIMARY KEY, callsign TEXT NOT NULL COLLATE NOCASE,"
-      "mode TEXT NOT NULL COLLATE NOCASE DEFAULT 'Any',"
-      "band TEXT NOT NULL COLLATE NOCASE DEFAULT 'Any',"
-      "auto_mark_worked INTEGER NOT NULL DEFAULT 0 CHECK(auto_mark_worked IN (0,1)),"
-      "worked INTEGER NOT NULL DEFAULT 0 CHECK(worked IN (0,1)),"
-      "UNIQUE(callsign,mode,band));"
-      "CREATE TABLE IF NOT EXISTS window_states ("
-      "id TEXT PRIMARY KEY, x INTEGER NOT NULL, y INTEGER NOT NULL,"
-      "width INTEGER NOT NULL, height INTEGER NOT NULL, zoom INTEGER NOT NULL,"
-      "opacity INTEGER NOT NULL DEFAULT 100,"
-      "rolled INTEGER NOT NULL, minimized INTEGER NOT NULL, pinned INTEGER NOT NULL,"
-      "hidden INTEGER NOT NULL DEFAULT 0,"
-      "flag_mask INTEGER NOT NULL DEFAULT 0,"
-      "flag_values INTEGER NOT NULL DEFAULT 0,"
-      "last_used INTEGER NOT NULL DEFAULT (strftime('%s','now')),"
-      "last_session INTEGER NOT NULL DEFAULT 0);"
-      "INSERT OR IGNORE INTO client_settings(key,value) VALUES('window.session','0');"
-      "UPDATE client_settings SET value=CAST(value AS INTEGER)+1 WHERE key='window.session';"
-      "DELETE FROM window_states WHERE last_session < "
-      "(SELECT CAST(value AS INTEGER)-5 FROM client_settings WHERE key='window.session');", NULL, NULL, NULL) != SQLITE_OK) {
+   if (sqlite3_exec(client_db,
+                    "CREATE TABLE IF NOT EXISTS audio_profiles ("
+                    "name TEXT PRIMARY KEY COLLATE NOCASE, updated INTEGER NOT NULL);"
+                    "CREATE TABLE IF NOT EXISTS audio_profile_routes ("
+                    "profile TEXT NOT NULL REFERENCES audio_profiles(name) ON DELETE CASCADE,"
+                    "stream_id TEXT NOT NULL, route TEXT NOT NULL,"
+                    "PRIMARY KEY(profile,stream_id));"
+                    "CREATE TABLE IF NOT EXISTS watched_calls ("
+                    "id INTEGER PRIMARY KEY, callsign TEXT NOT NULL COLLATE NOCASE,"
+                    "mode TEXT NOT NULL COLLATE NOCASE DEFAULT 'Any',"
+                    "band TEXT NOT NULL COLLATE NOCASE DEFAULT 'Any',"
+                    "auto_mark_worked INTEGER NOT NULL DEFAULT 0 CHECK(auto_mark_worked IN (0,1)),"
+                    "worked INTEGER NOT NULL DEFAULT 0 CHECK(worked IN (0,1)),"
+                    "UNIQUE(callsign,mode,band));"
+                    "CREATE TABLE IF NOT EXISTS window_states ("
+                    "id TEXT PRIMARY KEY, x INTEGER NOT NULL, y INTEGER NOT NULL,"
+                    "width INTEGER NOT NULL, height INTEGER NOT NULL, zoom INTEGER NOT NULL,"
+                    "opacity INTEGER NOT NULL DEFAULT 100,"
+                    "rolled INTEGER NOT NULL, minimized INTEGER NOT NULL, pinned INTEGER NOT NULL,"
+                    "hidden INTEGER NOT NULL DEFAULT 0,"
+                    "flag_mask INTEGER NOT NULL DEFAULT 0,"
+                    "flag_values INTEGER NOT NULL DEFAULT 0,"
+                    "last_used INTEGER NOT NULL DEFAULT (strftime('%s','now')),"
+                    "last_session INTEGER NOT NULL DEFAULT 0);"
+                    "INSERT OR IGNORE INTO client_settings(key,value) VALUES('window.session','0');"
+                    "UPDATE client_settings SET value=CAST(value AS INTEGER)+1 WHERE key='window.session';"
+                    "DELETE FROM window_states WHERE last_session < "
+                    "(SELECT CAST(value AS INTEGER)-5 FROM client_settings WHERE key='window.session');",
+                    NULL, NULL, NULL) != SQLITE_OK) {
       fprintf(stderr, "Window-state table initialization failed: %s\n", sqlite3_errmsg(client_db));
 
       return false;
    }
 
-   if (!watch_schema()) return false;
+   if (!watch_schema()) {
+      return false;
+   }
    if (sqlite3_exec(client_db,
-      "CREATE TABLE IF NOT EXISTS channel_presets("
-      "group_name TEXT NOT NULL COLLATE NOCASE,"
-      "slot INTEGER NOT NULL CHECK(slot BETWEEN 0 AND 99999),"
-      "name TEXT NOT NULL, frequency_hz INTEGER NOT NULL,"
-      "mode TEXT NOT NULL, bandwidth_hz INTEGER NOT NULL DEFAULT 0,"
-      "tx_power INTEGER NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '',"
-      "PRIMARY KEY(group_name,slot));",
-      NULL,NULL,NULL)!=SQLITE_OK) return false;
+                    "CREATE TABLE IF NOT EXISTS channel_presets("
+                    "group_name TEXT NOT NULL COLLATE NOCASE,"
+                    "slot INTEGER NOT NULL CHECK(slot BETWEEN 0 AND 99999),"
+                    "name TEXT NOT NULL, frequency_hz INTEGER NOT NULL,"
+                    "mode TEXT NOT NULL, bandwidth_hz INTEGER NOT NULL DEFAULT 0,"
+                    "tx_power INTEGER NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '',"
+                    "PRIMARY KEY(group_name,slot));",
+                    NULL, NULL, NULL) != SQLITE_OK) {
+      return false;
+   }
 
    /* Existing client DBs predate opacity: migrate without resetting geometry. */
    sqlite3_stmt *columns = NULL;
    bool has_opacity = false, has_hidden = false;
-   bool has_flag_mask=false,has_flag_values=false;
+   bool has_flag_mask = false, has_flag_values = false;
 
    if (sqlite3_prepare_v2(client_db, "PRAGMA table_info(window_states)", -1, &columns, NULL) != SQLITE_OK) {
       return false;
@@ -150,21 +179,34 @@ static bool window_state_schema(void) {
    while (sqlite3_step(columns) == SQLITE_ROW) {
       const char *name = (const char *)sqlite3_column_text(columns, 1);
 
-      if (name && !strcmp(name, "opacity")) has_opacity = true;
-      if (name && !strcmp(name, "hidden")) has_hidden = true;
-      if (name && !strcmp(name, "flag_mask")) has_flag_mask=true;
-      if (name && !strcmp(name, "flag_values")) has_flag_values=true;
+      if (name && !strcmp(name, "opacity")) {
+         has_opacity = true;
+      }
+      if (name && !strcmp(name, "hidden")) {
+         has_hidden = true;
+      }
+      if (name && !strcmp(name, "flag_mask")) {
+         has_flag_mask = true;
+      }
+      if (name && !strcmp(name, "flag_values")) {
+         has_flag_values = true;
+      }
    }
    sqlite3_finalize(columns);
 
-   if (!has_opacity && sqlite3_exec(client_db, "ALTER TABLE window_states ADD COLUMN opacity INTEGER NOT NULL DEFAULT 100", NULL, NULL, NULL) != SQLITE_OK)
+   if (!has_opacity && sqlite3_exec(client_db, "ALTER TABLE window_states ADD COLUMN opacity INTEGER NOT NULL DEFAULT 100", NULL, NULL, NULL) != SQLITE_OK) {
       return false;
-   if (!has_hidden && sqlite3_exec(client_db, "ALTER TABLE window_states ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0", NULL, NULL, NULL) != SQLITE_OK)
+   }
+   if (!has_hidden && sqlite3_exec(client_db, "ALTER TABLE window_states ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0", NULL, NULL, NULL) != SQLITE_OK) {
       return false;
-   if (!has_flag_mask && sqlite3_exec(client_db, "ALTER TABLE window_states ADD COLUMN flag_mask INTEGER NOT NULL DEFAULT 0", NULL, NULL, NULL) != SQLITE_OK)
+   }
+   if (!has_flag_mask && sqlite3_exec(client_db, "ALTER TABLE window_states ADD COLUMN flag_mask INTEGER NOT NULL DEFAULT 0", NULL, NULL, NULL) != SQLITE_OK) {
       return false;
-   if (!has_flag_values && sqlite3_exec(client_db, "ALTER TABLE window_states ADD COLUMN flag_values INTEGER NOT NULL DEFAULT 0", NULL, NULL, NULL) != SQLITE_OK)
+   }
+   if (!has_flag_values &&
+       sqlite3_exec(client_db, "ALTER TABLE window_states ADD COLUMN flag_values INTEGER NOT NULL DEFAULT 0", NULL, NULL, NULL) != SQLITE_OK) {
       return false;
+   }
 
    return true;
 }
@@ -219,9 +261,12 @@ int rrclient_database_reset(void) {
       return EXIT_FAILURE;
    }
 
-   fprintf(tty, "\nDANGER: --reset-db\nTarget: %s\n"
-      "Stop all rrclient instances and back up your data before continuing.\n"
-      "This removes saved servers, networks, UI settings and configuration overrides.\n" "Enter exactly 'YES --reset-db' to proceed: ", path);
+   fprintf(tty,
+           "\nDANGER: --reset-db\nTarget: %s\n"
+           "Stop all rrclient instances and back up your data before continuing.\n"
+           "This removes saved servers, networks, UI settings and configuration overrides.\n"
+           "Enter exactly 'YES --reset-db' to proceed: ",
+           path);
    fflush(tty);
    char answer[128];
    bool confirmed = fgets(answer, sizeof(answer), tty) != NULL;
@@ -257,7 +302,7 @@ int rrclient_database_reset(void) {
 
    sqlite3_busy_timeout(db, 1000);
    bool ok = sqlite3_exec(db, "PRAGMA locking_mode=EXCLUSIVE;", NULL, NULL, NULL) == SQLITE_OK &&
-      sqlite3_exec(db, "BEGIN EXCLUSIVE;", NULL, NULL, NULL) == SQLITE_OK && sqlite3_exec(db, "COMMIT;", NULL, NULL, NULL) == SQLITE_OK;
+             sqlite3_exec(db, "BEGIN EXCLUSIVE;", NULL, NULL, NULL) == SQLITE_OK && sqlite3_exec(db, "COMMIT;", NULL, NULL, NULL) == SQLITE_OK;
 
    /* sqlite3_exec(PRAGMA wal_checkpoint) may return OK even when its result reports SQLITE_BUSY. Use the checkpoint API and check the return code. */
    if (ok && sqlite3_wal_checkpoint_v2(db, NULL, SQLITE_CHECKPOINT_TRUNCATE, NULL, NULL) != SQLITE_OK) {
@@ -340,7 +385,7 @@ bool rrclient_database_init(void) {
    }
    g_chmod(path, 0600);
    sqlite3_busy_timeout(client_db, 2000);
-   sqlite3_trace_v2(client_db,SQLITE_TRACE_PROFILE,client_sql_profile,NULL);
+   sqlite3_trace_v2(client_db, SQLITE_TRACE_PROFILE, client_sql_profile, NULL);
 
    /* Migrates existing v4 databases without changing their user_version. */
    if (sqlite3_exec(client_db, "CREATE TABLE IF NOT EXISTS config_overrides (key TEXT PRIMARY KEY, value TEXT NOT NULL)", NULL, NULL, NULL) != SQLITE_OK) {
@@ -354,14 +399,14 @@ bool rrclient_database_init(void) {
    startup_schema_version = version;
 
    if (startup_db_existed && version >= 0 && version < RRCLIENT_DB_SCHEMA_VERSION) {
-      fprintf(stderr, "WARNING: Existing client database schema version %d (expected %d); attempting migration.\n",
-         version, RRCLIENT_DB_SCHEMA_VERSION);
+      fprintf(stderr, "WARNING: Existing client database schema version %d (expected %d); attempting migration.\n", version, RRCLIENT_DB_SCHEMA_VERSION);
    }
 
    if (version == 2 || version == 3 || version == RRCLIENT_DB_SCHEMA_VERSION) {
       if (sqlite3_exec(client_db,
-         "CREATE TABLE IF NOT EXISTS proxies (name TEXT PRIMARY KEY COLLATE NOCASE, url TEXT NOT NULL); CREATE TABLE IF NOT EXISTS themes (name TEXT NOT NULL COLLATE NOCASE, property TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(name,property)); PRAGMA user_version=4",
-         NULL, NULL, NULL) != SQLITE_OK) {
+                       "CREATE TABLE IF NOT EXISTS proxies (name TEXT PRIMARY KEY COLLATE NOCASE, url TEXT NOT NULL); CREATE TABLE IF NOT EXISTS themes (name "
+                       "TEXT NOT NULL COLLATE NOCASE, property TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(name,property)); PRAGMA user_version=4",
+                       NULL, NULL, NULL) != SQLITE_OK) {
          goto fail;
       }
 
@@ -379,12 +424,10 @@ bool rrclient_database_init(void) {
       goto fail;
    }
    /* Installed schema is preferred; source checkout works without make install. */
-   const char *sources[] = {
-      "/var/lib/rustyrig/sql/sqlite.client.sql", "sql/sqlite.client.sql"
-   };
+   const char *sources[] = {"/var/lib/rustyrig/sql/sqlite.client.sql", "sql/sqlite.client.sql"};
    gchar *sql = NULL;
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(sources) && !sql ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(sources) && !sql; i++) {
       g_file_get_contents(sources[i], &sql, NULL, NULL);
    }
 
@@ -393,8 +436,8 @@ bool rrclient_database_init(void) {
       goto fail;
    }
    char *error = NULL;
-   ok = sqlite3_exec(client_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) == SQLITE_OK &&
-      sqlite3_exec(client_db, sql, NULL, NULL, &error) == SQLITE_OK && sqlite3_exec(client_db, "COMMIT", NULL, NULL, NULL) == SQLITE_OK;
+   ok = sqlite3_exec(client_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) == SQLITE_OK && sqlite3_exec(client_db, sql, NULL, NULL, &error) == SQLITE_OK &&
+        sqlite3_exec(client_db, "COMMIT", NULL, NULL, NULL) == SQLITE_OK;
 
    if (!ok) {
       sqlite3_exec(client_db, "ROLLBACK", NULL, NULL, NULL);
@@ -417,7 +460,7 @@ bool rrclient_database_init(void) {
 fail:
 
    fprintf(stderr, "WARNING: Client database initialization failed (initial schema version %d, expected %d); saved settings unavailable.\n",
-      startup_schema_version, RRCLIENT_DB_SCHEMA_VERSION);
+           startup_schema_version, RRCLIENT_DB_SCHEMA_VERSION);
    if (client_db) {
       sqlite3_close(client_db);
    }
@@ -463,8 +506,11 @@ char *rrclient_database_dump_sql(size_t *length) {
    }
    GString *out = g_string_new("BEGIN TRANSACTION;\n");
    sqlite3_stmt *schema = NULL;
-   bool ok = sqlite3_prepare_v2(snapshot, "SELECT type,name,sql FROM sqlite_master " "WHERE name NOT LIKE 'sqlite_%' AND sql IS NOT NULL "
-      "ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END,name", -1, &schema, NULL) == SQLITE_OK;
+   bool ok = sqlite3_prepare_v2(snapshot,
+                                "SELECT type,name,sql FROM sqlite_master "
+                                "WHERE name NOT LIKE 'sqlite_%' AND sql IS NOT NULL "
+                                "ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END,name",
+                                -1, &schema, NULL) == SQLITE_OK;
    int schema_step = SQLITE_DONE;
    while (ok && (schema_step = sqlite3_step(schema)) == SQLITE_ROW) {
       const char *type = (const char *)sqlite3_column_text(schema, 0);
@@ -494,7 +540,7 @@ char *rrclient_database_dump_sql(size_t *length) {
             g_string_append_printf(out, "INSERT INTO %s VALUES(", quoted);
             int count = sqlite3_column_count(rows);
 
-            for (int i = 0 ; i < count ; i++) {
+            for (int i = 0; i < count; i++) {
                if (i) {
                   g_string_append_c(out, ',');
                }
@@ -524,7 +570,7 @@ char *rrclient_database_dump_sql(size_t *length) {
                      int n = sqlite3_column_bytes(rows, i);
                      g_string_append(out, "X'");
 
-                     for (int j = 0 ; j < n ; j++) {
+                     for (int j = 0; j < n; j++) {
                         g_string_append_printf(out, "%02X", bytes[j]);
                      }
 
@@ -640,17 +686,19 @@ bool rrclient_database_restore_sql(const char *sql, size_t length) {
    sqlite3_stmt *integrity = NULL;
 
    if (ok) {
-      ok = sqlite3_prepare_v2(incoming, "PRAGMA integrity_check", -1, &integrity, NULL) == SQLITE_OK &&
-         sqlite3_step(integrity) == SQLITE_ROW && !strcmp((const char *)sqlite3_column_text(integrity, 0), "ok");
+      ok = sqlite3_prepare_v2(incoming, "PRAGMA integrity_check", -1, &integrity, NULL) == SQLITE_OK && sqlite3_step(integrity) == SQLITE_ROW &&
+           !strcmp((const char *)sqlite3_column_text(integrity, 0), "ok");
    }
    sqlite3_finalize(integrity);
 
    if (ok) {
       /* A backup must include the recognized client schema. */
       sqlite3_stmt *check = NULL;
-      ok = sqlite3_prepare_v2(incoming, "SELECT count(*) FROM sqlite_master WHERE type='table' AND "
-         "name IN ('servers','client_settings','config_overrides')", -1, &check, NULL) == SQLITE_OK && sqlite3_step(check) == SQLITE_ROW
-         && sqlite3_column_int(check, 0) == 3;
+      ok = sqlite3_prepare_v2(incoming,
+                              "SELECT count(*) FROM sqlite_master WHERE type='table' AND "
+                              "name IN ('servers','client_settings','config_overrides')",
+                              -1, &check, NULL) == SQLITE_OK &&
+           sqlite3_step(check) == SQLITE_ROW && sqlite3_column_int(check, 0) == 3;
       sqlite3_finalize(check);
    }
 
@@ -679,138 +727,179 @@ bool rrclient_database_restore_sql(const char *sql, size_t length) {
 }
 
 /* GUI-owned deferred geometry snapshots; copied by ID, never retain widgets. */
-static GHashTable *window_pending,*geometry_pending;
+static GHashTable *window_pending, *geometry_pending;
 /* Prevent still-open GTK panels from recreating deleted states on exit.
  * Cleared on process restart, when new default layouts can be saved. */
 static GHashTable *window_reset_ids;
 static guint window_save_timer;
-static bool database_window_write(const char *id,const rrclient_window_state_t *state);
+static bool database_window_write(const char *id, const rrclient_window_state_t *state);
 static gboolean database_window_flush(gpointer unused) {
    (void)unused;
-   window_save_timer=0;
-   if(geometry_pending) {
-      GHashTable *pending=geometry_pending;
-      geometry_pending=NULL;
-      GHashTableIter settings;gpointer key,value;
-      g_hash_table_iter_init(&settings,pending);
-      while(g_hash_table_iter_next(&settings,&key,&value))
-         if(!rrclient_database_setting_set(key,value))g_warning("Unable to persist geometry: %s",(char*)key);
+   window_save_timer = 0;
+   if (geometry_pending) {
+      GHashTable *pending = geometry_pending;
+      geometry_pending = NULL;
+      GHashTableIter settings;
+      gpointer key, value;
+      g_hash_table_iter_init(&settings, pending);
+      while (g_hash_table_iter_next(&settings, &key, &value)) {
+         if (!rrclient_database_setting_set(key, value)) {
+            g_warning("Unable to persist geometry: %s", (char *)key);
+         }
+      }
       g_hash_table_destroy(pending);
    }
-   if(!window_pending)return G_SOURCE_REMOVE;
-   GHashTableIter iter;
-   gpointer key,value;
-   g_hash_table_iter_init(&iter,window_pending);
-   while(g_hash_table_iter_next(&iter,&key,&value)) {
-      if(database_window_write(key,value))g_hash_table_iter_remove(&iter);
-      else g_warning("Unable to persist window state: %s",(char*)key);
+   if (!window_pending) {
+      return G_SOURCE_REMOVE;
    }
-   if(g_hash_table_size(window_pending)==0) {
+   GHashTableIter iter;
+   gpointer key, value;
+   g_hash_table_iter_init(&iter, window_pending);
+   while (g_hash_table_iter_next(&iter, &key, &value)) {
+      if (database_window_write(key, value)) {
+         g_hash_table_iter_remove(&iter);
+      } else {
+         g_warning("Unable to persist window state: %s", (char *)key);
+      }
+   }
+   if (g_hash_table_size(window_pending) == 0) {
       g_hash_table_destroy(window_pending);
-      window_pending=NULL;
+      window_pending = NULL;
    }
    return G_SOURCE_REMOVE;
 }
-bool rrclient_database_compact_selected(unsigned flags,gint64 *before,gint64 *after,char **reason) {
-   const unsigned allowed=RR_DB_CLEAN_UI_WINDOWS|RR_DB_CLEAN_UI_LAYOUT|
-      RR_DB_CLEAN_AUDIO_PRESETS|RR_DB_CLEAN_AUDIO_ROUTES|
-      RR_DB_CLEAN_SDR_STATUS|RR_DB_CLEAN_SDR_HISTORY;
-   if (reason) { *reason=NULL; }
+bool rrclient_database_compact_selected(unsigned flags, gint64 *before, gint64 *after, char **reason) {
+   const unsigned allowed =
+      RR_DB_CLEAN_UI_WINDOWS | RR_DB_CLEAN_UI_LAYOUT | RR_DB_CLEAN_AUDIO_PRESETS | RR_DB_CLEAN_AUDIO_ROUTES | RR_DB_CLEAN_SDR_STATUS | RR_DB_CLEAN_SDR_HISTORY;
+   if (reason) {
+      *reason = NULL;
+   }
    if (flags & ~allowed) {
-      if (reason) { *reason=g_strdup("Invalid cleanup categories"); }
+      if (reason) {
+         *reason = g_strdup("Invalid cleanup categories");
+      }
       return false;
    }
    if (!client_db || backup_imported) {
-      if (reason) { *reason=g_strdup("Client database unavailable or import requires restart"); }
+      if (reason) {
+         *reason = g_strdup("Client database unavailable or import requires restart");
+      }
       return false;
    }
-   if (!flags) { return rrclient_database_compact(before,after,reason); }
-   if (window_save_timer) { g_source_remove(window_save_timer);window_save_timer=0; }
+   if (!flags) {
+      return rrclient_database_compact(before, after, reason);
+   }
+   if (window_save_timer) {
+      g_source_remove(window_save_timer);
+      window_save_timer = 0;
+   }
    database_window_flush(NULL);
    /* Explicit selections only. Missing device IDs are NOT stale: USB,
     * Bluetooth and network sinks may legitimately reappear months later. */
-   static const struct { unsigned flag; const char *sql; } jobs[]={
-      {RR_DB_CLEAN_UI_WINDOWS,"DELETE FROM window_states"},
-      {RR_DB_CLEAN_UI_LAYOUT,"DELETE FROM client_settings WHERE key LIKE 'audio.graph.layout.%'"},
-      {RR_DB_CLEAN_AUDIO_PRESETS,"DELETE FROM audio_profiles"},
-      {RR_DB_CLEAN_AUDIO_ROUTES,"DELETE FROM client_settings WHERE key LIKE 'audio.graph.device.%' OR key LIKE 'audio.graph.port.mix.sink.client.%'"},
-      {RR_DB_CLEAN_SDR_STATUS,"DELETE FROM receiver_state WHERE state IN ('unknown','unreachable') AND updated_at < strftime('%s','now')-90*86400"},
-      {RR_DB_CLEAN_SDR_HISTORY,"DELETE FROM receiver_connections WHERE last_connected < strftime('%s','now')-180*86400"}
-   };
-   if (sqlite3_exec(client_db,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK) {
-      if (reason) { *reason=g_strdup(sqlite3_errmsg(client_db)); }
+   static const struct {
+      unsigned flag;
+      const char *sql;
+   } jobs[] = {{RR_DB_CLEAN_UI_WINDOWS, "DELETE FROM window_states"},
+               {RR_DB_CLEAN_UI_LAYOUT, "DELETE FROM client_settings WHERE key LIKE 'audio.graph.layout.%'"},
+               {RR_DB_CLEAN_AUDIO_PRESETS, "DELETE FROM audio_profiles"},
+               {RR_DB_CLEAN_AUDIO_ROUTES, "DELETE FROM client_settings WHERE key LIKE 'audio.graph.device.%' OR key LIKE 'audio.graph.port.mix.sink.client.%'"},
+               {RR_DB_CLEAN_SDR_STATUS, "DELETE FROM receiver_state WHERE state IN ('unknown','unreachable') AND updated_at < strftime('%s','now')-90*86400"},
+               {RR_DB_CLEAN_SDR_HISTORY, "DELETE FROM receiver_connections WHERE last_connected < strftime('%s','now')-180*86400"}};
+   if (sqlite3_exec(client_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK) {
+      if (reason) {
+         *reason = g_strdup(sqlite3_errmsg(client_db));
+      }
       return false;
    }
-   bool ok=true;
-   for(unsigned i=0;i<G_N_ELEMENTS(jobs);i++) {
-      if (!(flags&jobs[i].flag)) { continue; }
-      if (sqlite3_exec(client_db,jobs[i].sql,NULL,NULL,NULL)!=SQLITE_OK) {
-         ok=false;
+   bool ok = true;
+   for (unsigned i = 0; i < G_N_ELEMENTS(jobs); i++) {
+      if (!(flags & jobs[i].flag)) {
+         continue;
+      }
+      if (sqlite3_exec(client_db, jobs[i].sql, NULL, NULL, NULL) != SQLITE_OK) {
+         ok = false;
          break;
       }
    }
-   if (ok) { ok=sqlite3_exec(client_db,"COMMIT",NULL,NULL,NULL)==SQLITE_OK; }
+   if (ok) {
+      ok = sqlite3_exec(client_db, "COMMIT", NULL, NULL, NULL) == SQLITE_OK;
+   }
    if (!ok) {
-      if (reason) { *reason=g_strdup(sqlite3_errmsg(client_db)); }
-      sqlite3_exec(client_db,"ROLLBACK",NULL,NULL,NULL);
+      if (reason) {
+         *reason = g_strdup(sqlite3_errmsg(client_db));
+      }
+      sqlite3_exec(client_db, "ROLLBACK", NULL, NULL, NULL);
       return false;
    }
-   bool compacted=rrclient_database_compact(before,after,reason);
+   bool compacted = rrclient_database_compact(before, after, reason);
    if (!compacted && reason) {
-      char *detail=*reason;
-      *reason=g_strdup_printf("Selected cleanup was committed, but SQLite VACUUM failed: %s",
-         detail?detail:"unknown error");
+      char *detail = *reason;
+      *reason = g_strdup_printf("Selected cleanup was committed, but SQLite VACUUM failed: %s", detail ? detail : "unknown error");
       g_free(detail);
    }
    return compacted;
 }
-bool rrclient_database_compact(gint64 *bytes_before,gint64 *bytes_after,char **reason) {
-   if (reason) { *reason=NULL; }
+bool rrclient_database_compact(gint64 *bytes_before, gint64 *bytes_after, char **reason) {
+   if (reason) {
+      *reason = NULL;
+   }
    if (!client_db || backup_imported) {
-      if (reason) { *reason=g_strdup("Client database is unavailable or awaiting restart after import."); }
+      if (reason) {
+         *reason = g_strdup("Client database is unavailable or awaiting restart after import.");
+      }
       return false;
    }
-   if (window_save_timer) { g_source_remove(window_save_timer);window_save_timer=0; }
+   if (window_save_timer) {
+      g_source_remove(window_save_timer);
+      window_save_timer = 0;
+   }
    database_window_flush(NULL);
-   sqlite3_int64 before=0,after=0;
-   sqlite3_stmt *stmt=NULL;
-   if (sqlite3_prepare_v2(client_db,"PRAGMA page_count",-1,&stmt,NULL)==SQLITE_OK &&
-       sqlite3_step(stmt)==SQLITE_ROW) {
-      before=sqlite3_column_int64(stmt,0);
+   sqlite3_int64 before = 0, after = 0;
+   sqlite3_stmt *stmt = NULL;
+   if (sqlite3_prepare_v2(client_db, "PRAGMA page_count", -1, &stmt, NULL) == SQLITE_OK && sqlite3_step(stmt) == SQLITE_ROW) {
+      before = sqlite3_column_int64(stmt, 0);
    }
    sqlite3_finalize(stmt);
-   stmt=NULL;
-   if (sqlite3_prepare_v2(client_db,"PRAGMA page_size",-1,&stmt,NULL)==SQLITE_OK &&
-       sqlite3_step(stmt)==SQLITE_ROW) {
-      before*=sqlite3_column_int64(stmt,0);
+   stmt = NULL;
+   if (sqlite3_prepare_v2(client_db, "PRAGMA page_size", -1, &stmt, NULL) == SQLITE_OK && sqlite3_step(stmt) == SQLITE_ROW) {
+      before *= sqlite3_column_int64(stmt, 0);
    }
    sqlite3_finalize(stmt);
    /* VACUUM compacts the main database without throwing away unplugged
     * devices, saved connections, or historical user preferences. */
-   int rc=sqlite3_exec(client_db,"VACUUM",NULL,NULL,NULL);
-   if (rc!=SQLITE_OK) {
-      if (reason) { *reason=g_strdup(sqlite3_errmsg(client_db)); }
+   int rc = sqlite3_exec(client_db, "VACUUM", NULL, NULL, NULL);
+   if (rc != SQLITE_OK) {
+      if (reason) {
+         *reason = g_strdup(sqlite3_errmsg(client_db));
+      }
       return false;
    }
-   if (sqlite3_prepare_v2(client_db,"PRAGMA page_count",-1,&stmt,NULL)==SQLITE_OK &&
-       sqlite3_step(stmt)==SQLITE_ROW) {
-      after=sqlite3_column_int64(stmt,0);
+   if (sqlite3_prepare_v2(client_db, "PRAGMA page_count", -1, &stmt, NULL) == SQLITE_OK && sqlite3_step(stmt) == SQLITE_ROW) {
+      after = sqlite3_column_int64(stmt, 0);
    }
    sqlite3_finalize(stmt);
-   stmt=NULL;
-   if (sqlite3_prepare_v2(client_db,"PRAGMA page_size",-1,&stmt,NULL)==SQLITE_OK &&
-       sqlite3_step(stmt)==SQLITE_ROW) {
-      after*=sqlite3_column_int64(stmt,0);
+   stmt = NULL;
+   if (sqlite3_prepare_v2(client_db, "PRAGMA page_size", -1, &stmt, NULL) == SQLITE_OK && sqlite3_step(stmt) == SQLITE_ROW) {
+      after *= sqlite3_column_int64(stmt, 0);
    }
    sqlite3_finalize(stmt);
-   if (bytes_before) { *bytes_before=before; }
-   if (bytes_after) { *bytes_after=after; }
+   if (bytes_before) {
+      *bytes_before = before;
+   }
+   if (bytes_after) {
+      *bytes_after = after;
+   }
    return true;
 }
 void rrclient_database_shutdown(void) {
-   if(window_save_timer)g_source_remove(window_save_timer);
+   if (window_save_timer) {
+      g_source_remove(window_save_timer);
+   }
    database_window_flush(NULL);
-   if(window_pending){g_hash_table_destroy(window_pending);window_pending=NULL;}
+   if (window_pending) {
+      g_hash_table_destroy(window_pending);
+      window_pending = NULL;
+   }
    if (client_db) {
       sqlite3_close(client_db);
    }
@@ -879,13 +968,17 @@ bool rrclient_database_server_set(const char *name, const char *property, const 
    bool ok = false;
 
    if (!strcmp(property, "server.url")) {
-      ok = db_exec3("INSERT INTO servers(name,url) VALUES(?1,?2) " "ON CONFLICT(name) DO UPDATE SET url=excluded.url", name, value, NULL);
+      ok = db_exec3("INSERT INTO servers(name,url) VALUES(?1,?2) "
+                    "ON CONFLICT(name) DO UPDATE SET url=excluded.url",
+                    name, value, NULL);
    } else if (!strcmp(property, "server.user") || !strcmp(property, "server.proxy")) {
-      ok = db_exec3(!strcmp(property, "server.user") ?
-         "UPDATE servers SET username=?2 WHERE name=?1" : "UPDATE servers SET proxy=?2 WHERE name=?1", name, value, NULL);
+      ok = db_exec3(!strcmp(property, "server.user") ? "UPDATE servers SET username=?2 WHERE name=?1" : "UPDATE servers SET proxy=?2 WHERE name=?1", name,
+                    value, NULL);
    } else {
       ok = db_exec3("INSERT INTO server_properties(server_id,property,value) "
-         "SELECT id,?2,?3 FROM servers WHERE name=?1 " "ON CONFLICT(server_id,property) DO UPDATE SET value=excluded.value", name, property, value);
+                    "SELECT id,?2,?3 FROM servers WHERE name=?1 "
+                    "ON CONFLICT(server_id,property) DO UPDATE SET value=excluded.value",
+                    name, property, value);
    }
 
    int code = sqlite3_extended_errcode(client_db);
@@ -924,16 +1017,19 @@ bool rrclient_database_network_set(const char *name, const char *members) {
    bool ok = db_exec3("INSERT OR IGNORE INTO networks(name) VALUES(?1)", name, NULL, NULL);
 
    if (ok) {
-      ok = db_exec3("DELETE FROM network_memberships WHERE network_id=" "(SELECT id FROM networks WHERE name=?1)", name, NULL, NULL);
+      ok = db_exec3("DELETE FROM network_memberships WHERE network_id="
+                    "(SELECT id FROM networks WHERE name=?1)",
+                    name, NULL, NULL);
    }
    gchar **tokens = g_strsplit_set(members, ", \t\r\n", -1);
 
-   for (gsize i = 0 ; ok && tokens[i] ; i++) {
+   for (gsize i = 0; ok && tokens[i]; i++) {
       if (!*tokens[i]) {
          continue;
       }
       ok = db_exec3("INSERT OR IGNORE INTO network_memberships(network_id,server_id) "
-         "SELECT n.id,s.id FROM networks n JOIN servers s ON s.name=?2 WHERE n.name=?1", name, tokens[i], NULL);
+                    "SELECT n.id,s.id FROM networks n JOIN servers s ON s.name=?2 WHERE n.name=?1",
+                    name, tokens[i], NULL);
    }
 
    g_strfreev(tokens);
@@ -967,7 +1063,9 @@ bool rrclient_database_network_delete(const char *name) {
       sqlite3_mutex_leave(mutex);
       return false;
    }
-   bool ok = db_exec3("DELETE FROM network_memberships WHERE network_id=" "(SELECT id FROM networks WHERE name=?1)", name, NULL, NULL);
+   bool ok = db_exec3("DELETE FROM network_memberships WHERE network_id="
+                      "(SELECT id FROM networks WHERE name=?1)",
+                      name, NULL, NULL);
 
    if (ok) {
       ok = db_exec3("DELETE FROM networks WHERE name=?1", name, NULL, NULL);
@@ -1012,7 +1110,8 @@ bool rrclient_database_server_move(const char *name, const char *network) {
 
    if (ok && network && *network) {
       ok = db_exec3("INSERT INTO network_memberships(network_id,server_id) "
-         "SELECT n.id,s.id FROM networks n JOIN servers s ON s.name=?1 WHERE n.name=?2", name, network, NULL);
+                    "SELECT n.id,s.id FROM networks n JOIN servers s ON s.name=?1 WHERE n.name=?2",
+                    name, network, NULL);
    }
 
    if (ok) {
@@ -1041,7 +1140,7 @@ bool rrclient_database_load_profiles(void) {
       }
    }
 
-   for (gsize i = 0 ; i < legacy->len ; i++) {
+   for (gsize i = 0; i < legacy->len; i++) {
       dict_del(cfg, g_ptr_array_index(legacy, i));
    }
 
@@ -1053,11 +1152,9 @@ bool rrclient_database_load_profiles(void) {
    }
    while (sqlite3_step(q) == SQLITE_ROW) {
       const char *name = (const char *)sqlite3_column_text(q, 0);
-      const char *props[] = {
-         "server.url", "server.user", "server.proxy"
-      };
+      const char *props[] = {"server.url", "server.user", "server.proxy"};
 
-      for (int i = 0 ; i < 3 ; i++) {
+      for (int i = 0; i < 3; i++) {
          const char *value = (const char *)sqlite3_column_text(q, i + 1);
          char *key = g_strdup_printf("server:%s.%s", name, props[i]);
          dict_add(cfg, key, value ? value : "");
@@ -1066,8 +1163,10 @@ bool rrclient_database_load_profiles(void) {
    }
    sqlite3_finalize(q);
 
-   if (sqlite3_prepare_v2(client_db, "SELECT s.name,p.property,p.value FROM server_properties p "
-      "JOIN servers s ON s.id=p.server_id", -1, &q, NULL) != SQLITE_OK) {
+   if (sqlite3_prepare_v2(client_db,
+                          "SELECT s.name,p.property,p.value FROM server_properties p "
+                          "JOIN servers s ON s.id=p.server_id",
+                          -1, &q, NULL) != SQLITE_OK) {
       return false;
    }
    while (sqlite3_step(q) == SQLITE_ROW) {
@@ -1080,8 +1179,11 @@ bool rrclient_database_load_profiles(void) {
    }
    sqlite3_finalize(q);
 
-   if (sqlite3_prepare_v2(client_db, "SELECT n.name,group_concat(s.name,',') FROM networks n "
-      "LEFT JOIN network_memberships m ON m.network_id=n.id " "LEFT JOIN servers s ON s.id=m.server_id GROUP BY n.id", -1, &q, NULL) != SQLITE_OK) {
+   if (sqlite3_prepare_v2(client_db,
+                          "SELECT n.name,group_concat(s.name,',') FROM networks n "
+                          "LEFT JOIN network_memberships m ON m.network_id=n.id "
+                          "LEFT JOIN servers s ON s.id=m.server_id GROUP BY n.id",
+                          -1, &q, NULL) != SQLITE_OK) {
       return false;
    }
    while (sqlite3_step(q) == SQLITE_ROW) {
@@ -1098,7 +1200,9 @@ bool rrclient_database_load_profiles(void) {
 
 /* Effective configuration is saved as one atomic override snapshot. Server profiles, networks and named themes are already stored in dedicated tables. */
 bool rrclient_database_config_store(void) {
-   if (!client_db || !cfg) return false;
+   if (!client_db || !cfg) {
+      return false;
+   }
    sqlite3_mutex *mutex = sqlite3_db_mutex(client_db);
    sqlite3_mutex_enter(mutex);
    if (sqlite3_exec(client_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK) {
@@ -1141,18 +1245,19 @@ bool rrclient_database_config_store(void) {
 
 /* A user-driven UI preference should survive restart without saving every
  * unrelated in-memory setting. Use the same table and precedence as Save Config. */
-bool rrclient_database_config_override_set(const char *key,const char *value) {
-   if(!client_db || !key || !*key || !value ||
-      rrclient_database_restart_required())return false;
-   sqlite3_stmt *stmt=NULL;
-   bool ok=false;
-   if(sqlite3_prepare_v2(client_db,
-      "INSERT INTO config_overrides(key,value) VALUES(?1,?2) "
-      "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-      -1,&stmt,NULL)==SQLITE_OK) {
-      sqlite3_bind_text(stmt,1,key,-1,SQLITE_TRANSIENT);
-      sqlite3_bind_text(stmt,2,value,-1,SQLITE_TRANSIENT);
-      ok=sqlite3_step(stmt)==SQLITE_DONE;
+bool rrclient_database_config_override_set(const char *key, const char *value) {
+   if (!client_db || !key || !*key || !value || rrclient_database_restart_required()) {
+      return false;
+   }
+   sqlite3_stmt *stmt = NULL;
+   bool ok = false;
+   if (sqlite3_prepare_v2(client_db,
+                          "INSERT INTO config_overrides(key,value) VALUES(?1,?2) "
+                          "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                          -1, &stmt, NULL) == SQLITE_OK) {
+      sqlite3_bind_text(stmt, 1, key, -1, SQLITE_TRANSIENT);
+      sqlite3_bind_text(stmt, 2, value, -1, SQLITE_TRANSIENT);
+      ok = sqlite3_step(stmt) == SQLITE_DONE;
    }
    sqlite3_finalize(stmt);
    return ok;
@@ -1201,14 +1306,22 @@ bool rrclient_database_config_overlay(void) {
 }
 
 /* Small persistent preferences; values are owned by the caller. */
-bool rrclient_database_setting_defer(const char *key,const char *value) {
-   if(!client_db||!key||!*key||!value)return false;
-   if(!geometry_pending)geometry_pending=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
-   const char *old=g_hash_table_lookup(geometry_pending,key);
-   if(old && !strcmp(old,value))return true;
-   g_hash_table_replace(geometry_pending,g_strdup(key),g_strdup(value));
-   if(window_save_timer)g_source_remove(window_save_timer);
-   window_save_timer=g_timeout_add(750,database_window_flush,NULL);
+bool rrclient_database_setting_defer(const char *key, const char *value) {
+   if (!client_db || !key || !*key || !value) {
+      return false;
+   }
+   if (!geometry_pending) {
+      geometry_pending = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+   }
+   const char *old = g_hash_table_lookup(geometry_pending, key);
+   if (old && !strcmp(old, value)) {
+      return true;
+   }
+   g_hash_table_replace(geometry_pending, g_strdup(key), g_strdup(value));
+   if (window_save_timer) {
+      g_source_remove(window_save_timer);
+   }
+   window_save_timer = g_timeout_add(750, database_window_flush, NULL);
    return true;
 }
 
@@ -1216,8 +1329,10 @@ char *rrclient_database_setting_get(const char *key) {
    if (!client_db || !key || !*key) {
       return NULL;
    }
-   const char *pending=geometry_pending?g_hash_table_lookup(geometry_pending,key):NULL;
-   if(pending)return g_strdup(pending);
+   const char *pending = geometry_pending ? g_hash_table_lookup(geometry_pending, key) : NULL;
+   if (pending) {
+      return g_strdup(pending);
+   }
    sqlite3_stmt *stmt = NULL;
    char *value = NULL;
 
@@ -1237,29 +1352,37 @@ char *rrclient_database_setting_get(const char *key) {
    return value;
 }
 
-void rrclient_database_setting_foreach_prefix(const char *prefix,
-      void (*callback)(const char *,const char *,void *),void *user) {
-   if (!client_db || !prefix || !*prefix || !callback) { return; }
-   sqlite3_stmt *stmt=NULL;
-   if (sqlite3_prepare_v2(client_db,
-         "SELECT key,value FROM client_settings WHERE substr(key,1,length(?1))=?1 ORDER BY key",
-         -1,&stmt,NULL)!=SQLITE_OK) { return; }
-   sqlite3_bind_text(stmt,1,prefix,-1,SQLITE_TRANSIENT);
-   while(sqlite3_step(stmt)==SQLITE_ROW) {
-      const char *key=(const char *)sqlite3_column_text(stmt,0);
-      const char *value=(const char *)sqlite3_column_text(stmt,1);
-      if (key && value) { callback(key,value,user); }
+void rrclient_database_setting_foreach_prefix(const char *prefix, void (*callback)(const char *, const char *, void *), void *user) {
+   if (!client_db || !prefix || !*prefix || !callback) {
+      return;
+   }
+   sqlite3_stmt *stmt = NULL;
+   if (sqlite3_prepare_v2(client_db, "SELECT key,value FROM client_settings WHERE substr(key,1,length(?1))=?1 ORDER BY key", -1, &stmt, NULL) != SQLITE_OK) {
+      return;
+   }
+   sqlite3_bind_text(stmt, 1, prefix, -1, SQLITE_TRANSIENT);
+   while (sqlite3_step(stmt) == SQLITE_ROW) {
+      const char *key = (const char *)sqlite3_column_text(stmt, 0);
+      const char *value = (const char *)sqlite3_column_text(stmt, 1);
+      if (key && value) {
+         callback(key, value, user);
+      }
    }
    sqlite3_finalize(stmt);
 }
 bool rrclient_database_setting_delete(const char *key) {
-   if (!client_db || !key || !*key) { return false; }
-   if (geometry_pending) { g_hash_table_remove(geometry_pending,key); }
-   sqlite3_stmt *stmt=NULL;
-   if (sqlite3_prepare_v2(client_db,"DELETE FROM client_settings WHERE key=?1",
-         -1,&stmt,NULL)!=SQLITE_OK) { return false; }
-   sqlite3_bind_text(stmt,1,key,-1,SQLITE_TRANSIENT);
-   bool ok=sqlite3_step(stmt)==SQLITE_DONE;
+   if (!client_db || !key || !*key) {
+      return false;
+   }
+   if (geometry_pending) {
+      g_hash_table_remove(geometry_pending, key);
+   }
+   sqlite3_stmt *stmt = NULL;
+   if (sqlite3_prepare_v2(client_db, "DELETE FROM client_settings WHERE key=?1", -1, &stmt, NULL) != SQLITE_OK) {
+      return false;
+   }
+   sqlite3_bind_text(stmt, 1, key, -1, SQLITE_TRANSIENT);
+   bool ok = sqlite3_step(stmt) == SQLITE_DONE;
    sqlite3_finalize(stmt);
    return ok;
 }
@@ -1270,8 +1393,8 @@ bool rrclient_database_setting_set(const char *key, const char *value) {
    sqlite3_stmt *stmt = NULL;
    bool ok = false;
 
-   if (sqlite3_prepare_v2(client_db, "INSERT INTO client_settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", -1, &stmt, NULL
-      ) == SQLITE_OK) {
+   if (sqlite3_prepare_v2(client_db, "INSERT INTO client_settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", -1, &stmt,
+                          NULL) == SQLITE_OK) {
       sqlite3_bind_text(stmt, 1, key, -1, SQLITE_TRANSIENT);
       sqlite3_bind_text(stmt, 2, value, -1, SQLITE_TRANSIENT);
       ok = sqlite3_step(stmt) == SQLITE_DONE;
@@ -1303,7 +1426,7 @@ bool rrclient_database_config_save(const char *path) {
       }
    }
 
-   for (gsize i = 0 ; i < keys->len ; i++) {
+   for (gsize i = 0; i < keys->len; i++) {
       dict_del(copy, g_ptr_array_index(keys, i));
    }
 
@@ -1331,7 +1454,7 @@ bool rrclient_database_proxy_delete(const char *name) {
    return db_exec3("DELETE FROM proxies WHERE name=?1", name, NULL, NULL);
 }
 
-void rrclient_database_proxy_foreach(void (*cb) (const char *, const char *, void *), void *data) {
+void rrclient_database_proxy_foreach(void (*cb)(const char *, const char *, void *), void *data) {
    if (!client_db || !cb) {
       return;
    }
@@ -1375,15 +1498,19 @@ bool rrclient_database_theme_set(const char *name, const char *property, const c
    }
 
    return db_exec3("INSERT INTO themes(name,property,value) VALUES(?1,?2,?3) "
-      "ON CONFLICT(name,property) DO UPDATE SET value=excluded.value", name, property, value);
+                   "ON CONFLICT(name,property) DO UPDATE SET value=excluded.value",
+                   name, property, value);
 }
 
 bool rrclient_database_window_load(const char *id, rrclient_window_state_t *out) {
    if (!client_db || !id || !*id || !out) {
       return false;
    }
-   const rrclient_window_state_t *pending=window_pending?g_hash_table_lookup(window_pending,id):NULL;
-   if(pending){*out=*pending;return true;}
+   const rrclient_window_state_t *pending = window_pending ? g_hash_table_lookup(window_pending, id) : NULL;
+   if (pending) {
+      *out = *pending;
+      return true;
+   }
    sqlite3_stmt *q = NULL;
    bool found = false;
    const char *sql = "SELECT x,y,width,height,zoom,rolled,minimized,pinned,opacity,hidden,flag_mask,flag_values FROM window_states WHERE id=?1";
@@ -1392,13 +1519,18 @@ bool rrclient_database_window_load(const char *id, rrclient_window_state_t *out)
       sqlite3_bind_text(q, 1, id, -1, SQLITE_TRANSIENT);
 
       if (sqlite3_step(q) == SQLITE_ROW) {
-         *out = (rrclient_window_state_t) {
-            .x = sqlite3_column_int(q, 0), .y = sqlite3_column_int(q, 1), .width = sqlite3_column_int(q, 2), .height = sqlite3_column_int(q, 3), .zoom =
-               sqlite3_column_int(q, 4), .rolled = sqlite3_column_int(q, 5) != 0, .minimized = sqlite3_column_int(q, 6) != 0, .pinned =
-               sqlite3_column_int(q, 7) != 0, .opacity = sqlite3_column_int(q, 8), .hidden = sqlite3_column_int(q, 9) != 0,
-               .flag_mask = (unsigned)sqlite3_column_int(q,10),
-               .flag_values = (unsigned)sqlite3_column_int(q,11)
-         };
+         *out = (rrclient_window_state_t){.x = sqlite3_column_int(q, 0),
+                                          .y = sqlite3_column_int(q, 1),
+                                          .width = sqlite3_column_int(q, 2),
+                                          .height = sqlite3_column_int(q, 3),
+                                          .zoom = sqlite3_column_int(q, 4),
+                                          .rolled = sqlite3_column_int(q, 5) != 0,
+                                          .minimized = sqlite3_column_int(q, 6) != 0,
+                                          .pinned = sqlite3_column_int(q, 7) != 0,
+                                          .opacity = sqlite3_column_int(q, 8),
+                                          .hidden = sqlite3_column_int(q, 9) != 0,
+                                          .flag_mask = (unsigned)sqlite3_column_int(q, 10),
+                                          .flag_values = (unsigned)sqlite3_column_int(q, 11)};
          found = true;
       }
    }
@@ -1407,82 +1539,119 @@ bool rrclient_database_window_load(const char *id, rrclient_window_state_t *out)
    return found;
 }
 
-bool rrclient_database_window_save(const char *id,const rrclient_window_state_t *state) {
-   if(!client_db || !id || !*id || !state)return false;
-   if(window_reset_ids && g_hash_table_contains(window_reset_ids,id))return true;
-   if(!window_pending)window_pending=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
-   rrclient_window_state_t *copy=g_new(rrclient_window_state_t,1);
-   *copy=*state;
-   g_hash_table_replace(window_pending,g_strdup(id),copy);
-   if(window_save_timer)g_source_remove(window_save_timer);
-   window_save_timer=g_timeout_add(750,database_window_flush,NULL);
+bool rrclient_database_window_save(const char *id, const rrclient_window_state_t *state) {
+   if (!client_db || !id || !*id || !state) {
+      return false;
+   }
+   if (window_reset_ids && g_hash_table_contains(window_reset_ids, id)) {
+      return true;
+   }
+   if (!window_pending) {
+      window_pending = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+   }
+   rrclient_window_state_t *copy = g_new(rrclient_window_state_t, 1);
+   *copy = *state;
+   g_hash_table_replace(window_pending, g_strdup(id), copy);
+   if (window_save_timer) {
+      g_source_remove(window_save_timer);
+   }
+   window_save_timer = g_timeout_add(750, database_window_flush, NULL);
    return true;
 }
 
 /* List includes deferred geometry: flush before enumerating. */
-void rrclient_database_window_foreach(void (*callback)(const char *,
-   const rrclient_window_state_t *,void *),void *user) {
-   if(!client_db || !callback)return;
-   if(window_save_timer){g_source_remove(window_save_timer);window_save_timer=0;}
+void rrclient_database_window_foreach(void (*callback)(const char *, const rrclient_window_state_t *, void *), void *user) {
+   if (!client_db || !callback) {
+      return;
+   }
+   if (window_save_timer) {
+      g_source_remove(window_save_timer);
+      window_save_timer = 0;
+   }
    database_window_flush(NULL);
-   sqlite3_stmt *q=NULL;
-   if(sqlite3_prepare_v2(client_db,
-      "SELECT id,x,y,width,height,zoom,opacity,rolled,minimized,pinned,hidden,flag_mask,flag_values "
-      "FROM window_states ORDER BY id COLLATE NOCASE",-1,&q,NULL)!=SQLITE_OK)return;
-   while(sqlite3_step(q)==SQLITE_ROW) {
-      const char *id=(const char *)sqlite3_column_text(q,0);
-      rrclient_window_state_t state={
-         .x=sqlite3_column_int(q,1),.y=sqlite3_column_int(q,2),
-         .width=sqlite3_column_int(q,3),.height=sqlite3_column_int(q,4),
-         .zoom=sqlite3_column_int(q,5),.opacity=sqlite3_column_int(q,6),
-         .rolled=sqlite3_column_int(q,7)!=0,
-         .minimized=sqlite3_column_int(q,8)!=0,
-         .pinned=sqlite3_column_int(q,9)!=0,
-         .hidden=sqlite3_column_int(q,10)!=0,
-         .flag_mask=(unsigned)sqlite3_column_int(q,11),
-         .flag_values=(unsigned)sqlite3_column_int(q,12)
-      };
-      if(id)callback(id,&state,user);
+   sqlite3_stmt *q = NULL;
+   if (sqlite3_prepare_v2(client_db,
+                          "SELECT id,x,y,width,height,zoom,opacity,rolled,minimized,pinned,hidden,flag_mask,flag_values "
+                          "FROM window_states ORDER BY id COLLATE NOCASE",
+                          -1, &q, NULL) != SQLITE_OK) {
+      return;
+   }
+   while (sqlite3_step(q) == SQLITE_ROW) {
+      const char *id = (const char *)sqlite3_column_text(q, 0);
+      rrclient_window_state_t state = {.x = sqlite3_column_int(q, 1),
+                                       .y = sqlite3_column_int(q, 2),
+                                       .width = sqlite3_column_int(q, 3),
+                                       .height = sqlite3_column_int(q, 4),
+                                       .zoom = sqlite3_column_int(q, 5),
+                                       .opacity = sqlite3_column_int(q, 6),
+                                       .rolled = sqlite3_column_int(q, 7) != 0,
+                                       .minimized = sqlite3_column_int(q, 8) != 0,
+                                       .pinned = sqlite3_column_int(q, 9) != 0,
+                                       .hidden = sqlite3_column_int(q, 10) != 0,
+                                       .flag_mask = (unsigned)sqlite3_column_int(q, 11),
+                                       .flag_values = (unsigned)sqlite3_column_int(q, 12)};
+      if (id) {
+         callback(id, &state, user);
+      }
    }
    sqlite3_finalize(q);
 }
 
-bool rrclient_database_window_delete_selected(const char *const *ids,
-   size_t count,char **error) {
-   if(error)*error=NULL;
-   if(!client_db || backup_imported || (!ids && count)) {
-      if(error)*error=g_strdup("Client database unavailable or awaiting restart");
+bool rrclient_database_window_delete_selected(const char *const *ids, size_t count, char **error) {
+   if (error) {
+      *error = NULL;
+   }
+   if (!client_db || backup_imported || (!ids && count)) {
+      if (error) {
+         *error = g_strdup("Client database unavailable or awaiting restart");
+      }
       return false;
    }
-   if(!count)return true;
-   if(window_save_timer){g_source_remove(window_save_timer);window_save_timer=0;}
+   if (!count) {
+      return true;
+   }
+   if (window_save_timer) {
+      g_source_remove(window_save_timer);
+      window_save_timer = 0;
+   }
    database_window_flush(NULL);
-   if(sqlite3_exec(client_db,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK) {
-      if(error)*error=g_strdup(sqlite3_errmsg(client_db));
+   if (sqlite3_exec(client_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK) {
+      if (error) {
+         *error = g_strdup(sqlite3_errmsg(client_db));
+      }
       return false;
    }
-   sqlite3_stmt *q=NULL;
-   bool ok=sqlite3_prepare_v2(client_db,
-      "DELETE FROM window_states WHERE id=?1",-1,&q,NULL)==SQLITE_OK;
-   for(size_t i=0;ok && i<count;i++) {
-      if(!ids[i] || !*ids[i]){ok=false;break;}
+   sqlite3_stmt *q = NULL;
+   bool ok = sqlite3_prepare_v2(client_db, "DELETE FROM window_states WHERE id=?1", -1, &q, NULL) == SQLITE_OK;
+   for (size_t i = 0; ok && i < count; i++) {
+      if (!ids[i] || !*ids[i]) {
+         ok = false;
+         break;
+      }
       sqlite3_reset(q);
       sqlite3_clear_bindings(q);
-      sqlite3_bind_text(q,1,ids[i],-1,SQLITE_TRANSIENT);
-      ok=sqlite3_step(q)==SQLITE_DONE;
+      sqlite3_bind_text(q, 1, ids[i], -1, SQLITE_TRANSIENT);
+      ok = sqlite3_step(q) == SQLITE_DONE;
    }
    sqlite3_finalize(q);
-   if(ok)ok=sqlite3_exec(client_db,"COMMIT",NULL,NULL,NULL)==SQLITE_OK;
-   if(!ok) {
-      if(error)*error=g_strdup(sqlite3_errmsg(client_db));
-      sqlite3_exec(client_db,"ROLLBACK",NULL,NULL,NULL);
+   if (ok) {
+      ok = sqlite3_exec(client_db, "COMMIT", NULL, NULL, NULL) == SQLITE_OK;
+   }
+   if (!ok) {
+      if (error) {
+         *error = g_strdup(sqlite3_errmsg(client_db));
+      }
+      sqlite3_exec(client_db, "ROLLBACK", NULL, NULL, NULL);
       return false;
    }
-   if(!window_reset_ids)
-      window_reset_ids=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
-   for(size_t i=0;i<count;i++) {
-      g_hash_table_add(window_reset_ids,g_strdup(ids[i]));
-      if(window_pending)g_hash_table_remove(window_pending,ids[i]);
+   if (!window_reset_ids) {
+      window_reset_ids = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+   }
+   for (size_t i = 0; i < count; i++) {
+      g_hash_table_add(window_reset_ids, g_strdup(ids[i]));
+      if (window_pending) {
+         g_hash_table_remove(window_pending, ids[i]);
+      }
    }
    return true;
 }
@@ -1493,15 +1662,15 @@ static bool database_window_write(const char *id, const rrclient_window_state_t 
    }
    sqlite3_stmt *q = NULL;
    const char *sql = "INSERT INTO window_states"
-      "(id,x,y,width,height,zoom,rolled,minimized,pinned,opacity,hidden,flag_mask,flag_values,last_used,last_session) "
-      "VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,strftime('%s','now'),"
-      "(SELECT CAST(value AS INTEGER) FROM client_settings WHERE key='window.session')) "
-      "ON CONFLICT(id) DO UPDATE SET "
-      "x=excluded.x,y=excluded.y,width=excluded.width,height=excluded.height,"
-      "zoom=excluded.zoom,rolled=excluded.rolled,minimized=excluded.minimized,"
-      "pinned=excluded.pinned,opacity=excluded.opacity,hidden=excluded.hidden,"
-      "flag_mask=excluded.flag_mask,flag_values=excluded.flag_values,"
-      "last_used=excluded.last_used,last_session=excluded.last_session";
+                     "(id,x,y,width,height,zoom,rolled,minimized,pinned,opacity,hidden,flag_mask,flag_values,last_used,last_session) "
+                     "VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,strftime('%s','now'),"
+                     "(SELECT CAST(value AS INTEGER) FROM client_settings WHERE key='window.session')) "
+                     "ON CONFLICT(id) DO UPDATE SET "
+                     "x=excluded.x,y=excluded.y,width=excluded.width,height=excluded.height,"
+                     "zoom=excluded.zoom,rolled=excluded.rolled,minimized=excluded.minimized,"
+                     "pinned=excluded.pinned,opacity=excluded.opacity,hidden=excluded.hidden,"
+                     "flag_mask=excluded.flag_mask,flag_values=excluded.flag_values,"
+                     "last_used=excluded.last_used,last_session=excluded.last_session";
 
    if (sqlite3_prepare_v2(client_db, sql, -1, &q, NULL) != SQLITE_OK) {
       return false;
@@ -1517,101 +1686,119 @@ static bool database_window_write(const char *id, const rrclient_window_state_t 
    sqlite3_bind_int(q, 9, state->pinned);
    sqlite3_bind_int(q, 10, state->opacity ? state->opacity : 100);
    sqlite3_bind_int(q, 11, state->hidden);
-   sqlite3_bind_int(q, 12, (int)(state->flag_mask&RR_WINDOW_FLAG_ALL));
-   sqlite3_bind_int(q, 13, (int)(state->flag_values&RR_WINDOW_FLAG_ALL));
+   sqlite3_bind_int(q, 12, (int)(state->flag_mask & RR_WINDOW_FLAG_ALL));
+   sqlite3_bind_int(q, 13, (int)(state->flag_values & RR_WINDOW_FLAG_ALL));
    bool ok = sqlite3_step(q) == SQLITE_DONE;
    sqlite3_finalize(q);
 
    return ok;
 }
 
-bool rrclient_database_window_update_selected(const char *const *ids,
-   const rrclient_window_state_t *states,size_t count,char **error) {
-   if(error)*error=NULL;
-   if(!client_db || backup_imported || (!ids && count) || (!states && count)) {
-      if(error)*error=g_strdup("Client database unavailable or awaiting restart");
+bool rrclient_database_window_update_selected(const char *const *ids, const rrclient_window_state_t *states, size_t count, char **error) {
+   if (error) {
+      *error = NULL;
+   }
+   if (!client_db || backup_imported || (!ids && count) || (!states && count)) {
+      if (error) {
+         *error = g_strdup("Client database unavailable or awaiting restart");
+      }
       return false;
    }
-   if(!count)return true;
-   if(window_save_timer){g_source_remove(window_save_timer);window_save_timer=0;}
+   if (!count) {
+      return true;
+   }
+   if (window_save_timer) {
+      g_source_remove(window_save_timer);
+      window_save_timer = 0;
+   }
    database_window_flush(NULL);
-   if(sqlite3_exec(client_db,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK) {
-      if(error)*error=g_strdup(sqlite3_errmsg(client_db));
+   if (sqlite3_exec(client_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK) {
+      if (error) {
+         *error = g_strdup(sqlite3_errmsg(client_db));
+      }
       return false;
    }
-   bool ok=true;
-   for(size_t i=0;i<count && ok;i++) {
-      const rrclient_window_state_t *s=&states[i];
-      if(!ids[i] || !*ids[i] || s->width<0 || s->height<0 ||
-         s->width>32768 || s->height>32768 ||
-         s->zoom< -100 || s->zoom>200 || s->opacity<30 || s->opacity>100 ||
-         (s->flag_mask & ~RR_WINDOW_FLAG_ALL) ||
-         (s->flag_values & ~RR_WINDOW_FLAG_ALL)) {
-         ok=false;
-         if(error)*error=g_strdup("Invalid saved window geometry or ID");
+   bool ok = true;
+   for (size_t i = 0; i < count && ok; i++) {
+      const rrclient_window_state_t *s = &states[i];
+      if (!ids[i] || !*ids[i] || s->width < 0 || s->height < 0 || s->width > 32768 || s->height > 32768 || s->zoom < -100 || s->zoom > 200 || s->opacity < 30 ||
+          s->opacity > 100 || (s->flag_mask & ~RR_WINDOW_FLAG_ALL) || (s->flag_values & ~RR_WINDOW_FLAG_ALL)) {
+         ok = false;
+         if (error) {
+            *error = g_strdup("Invalid saved window geometry or ID");
+         }
          break;
       }
-      ok=database_window_write(ids[i],s);
+      ok = database_window_write(ids[i], s);
    }
-   if(ok)ok=sqlite3_exec(client_db,"COMMIT",NULL,NULL,NULL)==SQLITE_OK;
-   if(!ok) {
-      if(error && !*error)*error=g_strdup(sqlite3_errmsg(client_db));
-      sqlite3_exec(client_db,"ROLLBACK",NULL,NULL,NULL);
+   if (ok) {
+      ok = sqlite3_exec(client_db, "COMMIT", NULL, NULL, NULL) == SQLITE_OK;
+   }
+   if (!ok) {
+      if (error && !*error) {
+         *error = g_strdup(sqlite3_errmsg(client_db));
+      }
+      sqlite3_exec(client_db, "ROLLBACK", NULL, NULL, NULL);
       return false;
    }
    /* A live panel must not overwrite the edited row during shutdown.
     * The edited values become authoritative when a new client starts. */
-   if(!window_reset_ids)
-      window_reset_ids=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
-   for(size_t i=0;i<count;i++) {
-      g_hash_table_add(window_reset_ids,g_strdup(ids[i]));
-      if(window_pending)g_hash_table_remove(window_pending,ids[i]);
+   if (!window_reset_ids) {
+      window_reset_ids = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+   }
+   for (size_t i = 0; i < count; i++) {
+      g_hash_table_add(window_reset_ids, g_strdup(ids[i]));
+      if (window_pending) {
+         g_hash_table_remove(window_pending, ids[i]);
+      }
    }
    return true;
 }
 
-void rrclient_database_watched_calls_foreach(void (*callback) (const rrclient_watched_call_t *, void *), void *user) {
+void rrclient_database_watched_calls_foreach(void (*callback)(const rrclient_watched_call_t *, void *), void *user) {
    if (!client_db || !callback) {
       return;
    }
    sqlite3_stmt *q = NULL;
 
-   if (sqlite3_prepare_v2(client_db, "SELECT id,callsign,mode,band,auto_mark_worked,worked,match_type,cq_only,comment FROM watched_calls "
-      "ORDER BY callsign COLLATE NOCASE,mode COLLATE NOCASE,band COLLATE NOCASE", -1, &q, NULL) != SQLITE_OK) {
+   if (sqlite3_prepare_v2(client_db,
+                          "SELECT id,callsign,mode,band,auto_mark_worked,worked,match_type,cq_only,comment FROM watched_calls "
+                          "ORDER BY callsign COLLATE NOCASE,mode COLLATE NOCASE,band COLLATE NOCASE",
+                          -1, &q, NULL) != SQLITE_OK) {
       g_warning("Unable to list watched calls: %s", sqlite3_errmsg(client_db));
 
       return;
    }
    while (sqlite3_step(q) == SQLITE_ROW) {
-      rrclient_watched_call_t entry = {
-         .id = sqlite3_column_int(q, 0),
-         .callsign = (const char *)sqlite3_column_text(q, 1),
-         .mode = (const char *)sqlite3_column_text(q, 2),
-         .band = (const char *)sqlite3_column_text(q, 3),
-         .auto_mark_worked = sqlite3_column_int(q, 4) != 0,
-         .worked = sqlite3_column_int(q, 5) != 0,
-         .match_type = (const char*)sqlite3_column_text(q,6),
-         .cq_only = sqlite3_column_int(q,7)!=0,
-         .comment = (const char *)sqlite3_column_text(q,8)
-      };
-      callback(&entry, user);   /* String pointers valid only during callback. */
+      rrclient_watched_call_t entry = {.id = sqlite3_column_int(q, 0),
+                                       .callsign = (const char *)sqlite3_column_text(q, 1),
+                                       .mode = (const char *)sqlite3_column_text(q, 2),
+                                       .band = (const char *)sqlite3_column_text(q, 3),
+                                       .auto_mark_worked = sqlite3_column_int(q, 4) != 0,
+                                       .worked = sqlite3_column_int(q, 5) != 0,
+                                       .match_type = (const char *)sqlite3_column_text(q, 6),
+                                       .cq_only = sqlite3_column_int(q, 7) != 0,
+                                       .comment = (const char *)sqlite3_column_text(q, 8)};
+      callback(&entry, user); /* String pointers valid only during callback. */
    }
    sqlite3_finalize(q);
 }
 
-bool rrclient_database_watched_call_save(int id, const char *callsign, const char *mode, const char *band, bool auto_mark_worked, bool worked, const char *match_type, bool cq_only) {
-   return rrclient_database_watched_call_save_comment(id,callsign,mode,band,auto_mark_worked,worked,match_type,cq_only,NULL);
+bool rrclient_database_watched_call_save(int id, const char *callsign, const char *mode, const char *band, bool auto_mark_worked, bool worked,
+                                         const char *match_type, bool cq_only) {
+   return rrclient_database_watched_call_save_comment(id, callsign, mode, band, auto_mark_worked, worked, match_type, cq_only, NULL);
 }
 
-bool rrclient_database_watched_call_save_comment(int id, const char *callsign, const char *mode, const char *band, bool auto_mark_worked, bool worked, const char *match_type, bool cq_only, const char *comment) {
+bool rrclient_database_watched_call_save_comment(int id, const char *callsign, const char *mode, const char *band, bool auto_mark_worked, bool worked,
+                                                 const char *match_type, bool cq_only, const char *comment) {
    if (!client_db || id < 0 || !callsign || !*callsign || !mode || !*mode || !band || !*band) {
       return false;
    }
    sqlite3_stmt *q = NULL;
-   const char *sql = id ?
-      "UPDATE watched_calls SET callsign=?1,mode=?2,band=?3,"
-      "auto_mark_worked=?4,worked=?5,match_type=?6,cq_only=?7,comment=COALESCE(?8,comment) WHERE id=?9" :
-      "INSERT INTO watched_calls(callsign,mode,band,auto_mark_worked,worked,match_type,cq_only,comment) VALUES(?1,?2,?3,?4,?5,?6,?7,COALESCE(?8,''))";
+   const char *sql =
+      id ? "UPDATE watched_calls SET callsign=?1,mode=?2,band=?3,"
+           "auto_mark_worked=?4,worked=?5,match_type=?6,cq_only=?7,comment=COALESCE(?8,comment) WHERE id=?9"
+         : "INSERT INTO watched_calls(callsign,mode,band,auto_mark_worked,worked,match_type,cq_only,comment) VALUES(?1,?2,?3,?4,?5,?6,?7,COALESCE(?8,''))";
 
    if (sqlite3_prepare_v2(client_db, sql, -1, &q, NULL) != SQLITE_OK) {
       g_warning("Unable to prepare watched call: %s", sqlite3_errmsg(client_db));
@@ -1623,10 +1810,13 @@ bool rrclient_database_watched_call_save_comment(int id, const char *callsign, c
    sqlite3_bind_text(q, 3, band, -1, SQLITE_TRANSIENT);
    sqlite3_bind_int(q, 4, auto_mark_worked);
    sqlite3_bind_int(q, 5, worked);
-   sqlite3_bind_text(q,6,match_type?match_type:"Exact",-1,SQLITE_TRANSIENT);
-   sqlite3_bind_int(q,7,cq_only);
-   if (comment) { sqlite3_bind_text(q,8,comment,-1,SQLITE_TRANSIENT); }
-   else { sqlite3_bind_null(q,8); }
+   sqlite3_bind_text(q, 6, match_type ? match_type : "Exact", -1, SQLITE_TRANSIENT);
+   sqlite3_bind_int(q, 7, cq_only);
+   if (comment) {
+      sqlite3_bind_text(q, 8, comment, -1, SQLITE_TRANSIENT);
+   } else {
+      sqlite3_bind_null(q, 8);
+   }
    if (id) {
       sqlite3_bind_int(q, 9, id);
    }
@@ -1676,8 +1866,10 @@ bool rrclient_database_audio_profile_save(const char *name, const char *const *i
    bool ok = false;
    const char *stage = "prepare profile";
 
-   if (sqlite3_prepare_v2(client_db, "INSERT INTO audio_profiles(name,updated) VALUES(?1,strftime('%s','now'))"
-      " ON CONFLICT(name) DO UPDATE SET updated=excluded.updated", -1, &q, NULL) != SQLITE_OK) {
+   if (sqlite3_prepare_v2(client_db,
+                          "INSERT INTO audio_profiles(name,updated) VALUES(?1,strftime('%s','now'))"
+                          " ON CONFLICT(name) DO UPDATE SET updated=excluded.updated",
+                          -1, &q, NULL) != SQLITE_OK) {
       goto done;
    }
    sqlite3_bind_text(q, 1, name, -1, SQLITE_TRANSIENT);
@@ -1701,15 +1893,13 @@ bool rrclient_database_audio_profile_save(const char *name, const char *const *i
       goto done;
    }
 
-   for (size_t i = 0 ; i < count ; i++) {
+   for (size_t i = 0; i < count; i++) {
       if (!ids[i] || !*ids[i] || routes[i] == '\0' || !strchr("SLRM", routes[i])) {
          g_warning("Audio preset '%s' contains invalid routing entry %zu (id=%s, route=%u)", name, i, ids[i] ? ids[i] : "(null)", (unsigned char)routes[i]);
          ok = false;
          break;
       }
-      char route[2] = {
-         routes[i], 0
-      };
+      char route[2] = {routes[i], 0};
       sqlite3_reset(q);
       sqlite3_clear_bindings(q);
       sqlite3_bind_text(q, 1, name, -1, SQLITE_TRANSIENT);
@@ -1746,8 +1936,8 @@ char *rrclient_database_vfo_layout_load(void) {
    sqlite3_stmt *q = NULL;
    char *order = NULL;
 
-   if (sqlite3_prepare_v2(client_db, "SELECT value FROM client_settings WHERE key='ui.vfo.dock-order'", -1, &q, NULL) == SQLITE_OK && sqlite3_step(q) ==
-      SQLITE_ROW) {
+   if (sqlite3_prepare_v2(client_db, "SELECT value FROM client_settings WHERE key='ui.vfo.dock-order'", -1, &q, NULL) == SQLITE_OK &&
+       sqlite3_step(q) == SQLITE_ROW) {
       const char *value = (const char *)sqlite3_column_text(q, 0);
 
       if (value) {
@@ -1765,8 +1955,10 @@ bool rrclient_database_vfo_layout_save(const char *order) {
    }
    sqlite3_stmt *q = NULL;
 
-   if (sqlite3_prepare_v2(client_db, "INSERT INTO client_settings(key,value) VALUES('ui.vfo.dock-order',?1)"
-      " ON CONFLICT(key) DO UPDATE SET value=excluded.value", -1, &q, NULL) != SQLITE_OK) {
+   if (sqlite3_prepare_v2(client_db,
+                          "INSERT INTO client_settings(key,value) VALUES('ui.vfo.dock-order',?1)"
+                          " ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                          -1, &q, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_bind_text(q, 1, order, -1, SQLITE_TRANSIENT);
@@ -1792,7 +1984,7 @@ bool rrclient_database_audio_profile_delete(const char *name) {
    return ok;
 }
 
-void rrclient_database_audio_profile_list(void (*cb) (const char *, void *), void *user) {
+void rrclient_database_audio_profile_list(void (*cb)(const char *, void *), void *user) {
    if (!client_db || !cb) {
       return;
    }
@@ -1807,14 +1999,14 @@ void rrclient_database_audio_profile_list(void (*cb) (const char *, void *), voi
    sqlite3_finalize(q);
 }
 
-void rrclient_database_audio_profile_load(const char *name, void (*cb) (const char *, char, void *), void *user) {
+void rrclient_database_audio_profile_load(const char *name, void (*cb)(const char *, char, void *), void *user) {
    if (!client_db || !name || !cb) {
       return;
    }
    sqlite3_stmt *q = NULL;
 
    if (sqlite3_prepare_v2(client_db, "SELECT stream_id,route FROM audio_profile_routes WHERE profile=?1 COLLATE NOCASE ORDER BY stream_id", -1, &q, NULL) !=
-      SQLITE_OK) {
+       SQLITE_OK) {
       return;
    }
    sqlite3_bind_text(q, 1, name, -1, SQLITE_TRANSIENT);
@@ -1832,106 +2024,131 @@ void rrclient_database_audio_profile_load(const char *name, void (*cb) (const ch
 /* Portable receiver-independent memories stored in the client's own SQLite
  * database; no server or VFO is associated with the saved preset. */
 bool rr_channel_preset_valid(const rr_channel_preset_t *p) {
-   if(!p || !p->group[0] || !p->name[0] || !p->mode[0] ||
-      p->slot>99999 || p->frequency_hz==0 || p->frequency_hz>99999999999ULL ||
-      p->bandwidth_hz>10000000 || p->tx_power>10000 ||
-      !g_utf8_validate(p->group,-1,NULL) ||
-      !g_utf8_validate(p->name,-1,NULL) ||
-      !g_utf8_validate(p->mode,-1,NULL) ||
-      !g_utf8_validate(p->notes,-1,NULL))return false;
+   if (!p || !p->group[0] || !p->name[0] || !p->mode[0] || p->slot > 99999 || p->frequency_hz == 0 || p->frequency_hz > 99999999999ULL ||
+       p->bandwidth_hz > 10000000 || p->tx_power > 10000 || !g_utf8_validate(p->group, -1, NULL) || !g_utf8_validate(p->name, -1, NULL) ||
+       !g_utf8_validate(p->mode, -1, NULL) || !g_utf8_validate(p->notes, -1, NULL)) {
+      return false;
+   }
    return true;
 }
-static void channel_bind(sqlite3_stmt *q,const rr_channel_preset_t *p) {
-   sqlite3_bind_text(q,1,p->group,-1,SQLITE_TRANSIENT);
-   sqlite3_bind_int(q,2,(int)p->slot);
-   sqlite3_bind_text(q,3,p->name,-1,SQLITE_TRANSIENT);
-   sqlite3_bind_int64(q,4,(sqlite3_int64)p->frequency_hz);
-   sqlite3_bind_text(q,5,p->mode,-1,SQLITE_TRANSIENT);
-   sqlite3_bind_int(q,6,(int)p->bandwidth_hz);
-   sqlite3_bind_int(q,7,(int)p->tx_power);
-   sqlite3_bind_text(q,8,p->notes,-1,SQLITE_TRANSIENT);
+static void channel_bind(sqlite3_stmt *q, const rr_channel_preset_t *p) {
+   sqlite3_bind_text(q, 1, p->group, -1, SQLITE_TRANSIENT);
+   sqlite3_bind_int(q, 2, (int)p->slot);
+   sqlite3_bind_text(q, 3, p->name, -1, SQLITE_TRANSIENT);
+   sqlite3_bind_int64(q, 4, (sqlite3_int64)p->frequency_hz);
+   sqlite3_bind_text(q, 5, p->mode, -1, SQLITE_TRANSIENT);
+   sqlite3_bind_int(q, 6, (int)p->bandwidth_hz);
+   sqlite3_bind_int(q, 7, (int)p->tx_power);
+   sqlite3_bind_text(q, 8, p->notes, -1, SQLITE_TRANSIENT);
 }
 static bool channel_save_unlocked(const rr_channel_preset_t *p) {
-   sqlite3_stmt *q=NULL;
-   if(sqlite3_prepare_v2(client_db,
-      "INSERT INTO channel_presets(group_name,slot,name,frequency_hz,mode,"
-      "bandwidth_hz,tx_power,notes) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)"
-      " ON CONFLICT(group_name,slot) DO UPDATE SET name=excluded.name,"
-      "frequency_hz=excluded.frequency_hz,mode=excluded.mode,"
-      "bandwidth_hz=excluded.bandwidth_hz,tx_power=excluded.tx_power,"
-      "notes=excluded.notes",-1,&q,NULL)!=SQLITE_OK)return false;
-   channel_bind(q,p);
-   bool ok=sqlite3_step(q)==SQLITE_DONE;
+   sqlite3_stmt *q = NULL;
+   if (sqlite3_prepare_v2(client_db,
+                          "INSERT INTO channel_presets(group_name,slot,name,frequency_hz,mode,"
+                          "bandwidth_hz,tx_power,notes) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)"
+                          " ON CONFLICT(group_name,slot) DO UPDATE SET name=excluded.name,"
+                          "frequency_hz=excluded.frequency_hz,mode=excluded.mode,"
+                          "bandwidth_hz=excluded.bandwidth_hz,tx_power=excluded.tx_power,"
+                          "notes=excluded.notes",
+                          -1, &q, NULL) != SQLITE_OK) {
+      return false;
+   }
+   channel_bind(q, p);
+   bool ok = sqlite3_step(q) == SQLITE_DONE;
    sqlite3_finalize(q);
    return ok;
 }
 bool rr_channel_preset_save(const rr_channel_preset_t *p) {
-   return client_db && !backup_imported && rr_channel_preset_valid(p) &&
-      channel_save_unlocked(p);
+   return client_db && !backup_imported && rr_channel_preset_valid(p) && channel_save_unlocked(p);
 }
-static void channel_read(sqlite3_stmt *q,int offset,rr_channel_preset_t *p) {
-   memset(p,0,sizeof(*p));
-   g_strlcpy(p->group,(const char *)sqlite3_column_text(q,offset),sizeof(p->group));
-   p->slot=(unsigned)sqlite3_column_int(q,offset+1);
-   g_strlcpy(p->name,(const char *)sqlite3_column_text(q,offset+2),sizeof(p->name));
-   p->frequency_hz=(uint64_t)sqlite3_column_int64(q,offset+3);
-   g_strlcpy(p->mode,(const char *)sqlite3_column_text(q,offset+4),sizeof(p->mode));
-   p->bandwidth_hz=(unsigned)sqlite3_column_int(q,offset+5);
-   p->tx_power=(unsigned)sqlite3_column_int(q,offset+6);
-   const char *notes=(const char *)sqlite3_column_text(q,offset+7);
-   if(notes)g_strlcpy(p->notes,notes,sizeof(p->notes));
+static void channel_read(sqlite3_stmt *q, int offset, rr_channel_preset_t *p) {
+   memset(p, 0, sizeof(*p));
+   g_strlcpy(p->group, (const char *)sqlite3_column_text(q, offset), sizeof(p->group));
+   p->slot = (unsigned)sqlite3_column_int(q, offset + 1);
+   g_strlcpy(p->name, (const char *)sqlite3_column_text(q, offset + 2), sizeof(p->name));
+   p->frequency_hz = (uint64_t)sqlite3_column_int64(q, offset + 3);
+   g_strlcpy(p->mode, (const char *)sqlite3_column_text(q, offset + 4), sizeof(p->mode));
+   p->bandwidth_hz = (unsigned)sqlite3_column_int(q, offset + 5);
+   p->tx_power = (unsigned)sqlite3_column_int(q, offset + 6);
+   const char *notes = (const char *)sqlite3_column_text(q, offset + 7);
+   if (notes) {
+      g_strlcpy(p->notes, notes, sizeof(p->notes));
+   }
 }
-bool rr_channel_preset_load(const char *group,unsigned slot,rr_channel_preset_t *out) {
-   if(!client_db || !group || !out)return false;
-   sqlite3_stmt *q=NULL;bool found=false;
-   if(sqlite3_prepare_v2(client_db,
-      "SELECT group_name,slot,name,frequency_hz,mode,bandwidth_hz,tx_power,notes"
-      " FROM channel_presets WHERE group_name=?1 AND slot=?2",
-      -1,&q,NULL)==SQLITE_OK) {
-      sqlite3_bind_text(q,1,group,-1,SQLITE_TRANSIENT);
-      sqlite3_bind_int(q,2,(int)slot);
-      if(sqlite3_step(q)==SQLITE_ROW) {channel_read(q,0,out);found=true;}
+bool rr_channel_preset_load(const char *group, unsigned slot, rr_channel_preset_t *out) {
+   if (!client_db || !group || !out) {
+      return false;
+   }
+   sqlite3_stmt *q = NULL;
+   bool found = false;
+   if (sqlite3_prepare_v2(client_db,
+                          "SELECT group_name,slot,name,frequency_hz,mode,bandwidth_hz,tx_power,notes"
+                          " FROM channel_presets WHERE group_name=?1 AND slot=?2",
+                          -1, &q, NULL) == SQLITE_OK) {
+      sqlite3_bind_text(q, 1, group, -1, SQLITE_TRANSIENT);
+      sqlite3_bind_int(q, 2, (int)slot);
+      if (sqlite3_step(q) == SQLITE_ROW) {
+         channel_read(q, 0, out);
+         found = true;
+      }
    }
    sqlite3_finalize(q);
    return found;
 }
-bool rr_channel_preset_delete(const char *group,unsigned slot) {
-   if(!client_db || backup_imported || !group)return false;
-   sqlite3_stmt *q=NULL;bool ok=false;
-   if(sqlite3_prepare_v2(client_db,
-      "DELETE FROM channel_presets WHERE group_name=?1 AND slot=?2",
-      -1,&q,NULL)==SQLITE_OK) {
-      sqlite3_bind_text(q,1,group,-1,SQLITE_TRANSIENT);
-      sqlite3_bind_int(q,2,(int)slot);
-      ok=sqlite3_step(q)==SQLITE_DONE;
+bool rr_channel_preset_delete(const char *group, unsigned slot) {
+   if (!client_db || backup_imported || !group) {
+      return false;
+   }
+   sqlite3_stmt *q = NULL;
+   bool ok = false;
+   if (sqlite3_prepare_v2(client_db, "DELETE FROM channel_presets WHERE group_name=?1 AND slot=?2", -1, &q, NULL) == SQLITE_OK) {
+      sqlite3_bind_text(q, 1, group, -1, SQLITE_TRANSIENT);
+      sqlite3_bind_int(q, 2, (int)slot);
+      ok = sqlite3_step(q) == SQLITE_DONE;
    }
    sqlite3_finalize(q);
    return ok;
 }
-void rr_channel_preset_foreach(rr_channel_preset_visitor visitor,void *user) {
-   if(!client_db || !visitor)return;
-   sqlite3_stmt *q=NULL;
-   if(sqlite3_prepare_v2(client_db,
-      "SELECT group_name,slot,name,frequency_hz,mode,bandwidth_hz,tx_power,notes"
-      " FROM channel_presets ORDER BY group_name COLLATE NOCASE,slot",
-      -1,&q,NULL)!=SQLITE_OK)return;
-   while(sqlite3_step(q)==SQLITE_ROW) {
+void rr_channel_preset_foreach(rr_channel_preset_visitor visitor, void *user) {
+   if (!client_db || !visitor) {
+      return;
+   }
+   sqlite3_stmt *q = NULL;
+   if (sqlite3_prepare_v2(client_db,
+                          "SELECT group_name,slot,name,frequency_hz,mode,bandwidth_hz,tx_power,notes"
+                          " FROM channel_presets ORDER BY group_name COLLATE NOCASE,slot",
+                          -1, &q, NULL) != SQLITE_OK) {
+      return;
+   }
+   while (sqlite3_step(q) == SQLITE_ROW) {
       rr_channel_preset_t p;
-      channel_read(q,0,&p);
-      visitor(&p,user);
+      channel_read(q, 0, &p);
+      visitor(&p, user);
    }
    sqlite3_finalize(q);
 }
 /* Import all records atomically, including replacement of the prior library. */
-bool rr_channel_preset_replace_many(const rr_channel_preset_t *items,size_t count,
-                                    bool replace) {
-   if(!client_db || backup_imported || (!items && count) || count>10000)return false;
-   for(size_t i=0;i<count;i++)if(!rr_channel_preset_valid(&items[i]))return false;
-   if(sqlite3_exec(client_db,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK)return false;
-   bool ok=!replace || sqlite3_exec(client_db,"DELETE FROM channel_presets",
-      NULL,NULL,NULL)==SQLITE_OK;
-   for(size_t i=0;i<count && ok;i++)ok=channel_save_unlocked(&items[i]);
-   if(ok)ok=sqlite3_exec(client_db,"COMMIT",NULL,NULL,NULL)==SQLITE_OK;
-   if(!ok)sqlite3_exec(client_db,"ROLLBACK",NULL,NULL,NULL);
+bool rr_channel_preset_replace_many(const rr_channel_preset_t *items, size_t count, bool replace) {
+   if (!client_db || backup_imported || (!items && count) || count > 10000) {
+      return false;
+   }
+   for (size_t i = 0; i < count; i++) {
+      if (!rr_channel_preset_valid(&items[i])) {
+         return false;
+      }
+   }
+   if (sqlite3_exec(client_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK) {
+      return false;
+   }
+   bool ok = !replace || sqlite3_exec(client_db, "DELETE FROM channel_presets", NULL, NULL, NULL) == SQLITE_OK;
+   for (size_t i = 0; i < count && ok; i++) {
+      ok = channel_save_unlocked(&items[i]);
+   }
+   if (ok) {
+      ok = sqlite3_exec(client_db, "COMMIT", NULL, NULL, NULL) == SQLITE_OK;
+   }
+   if (!ok) {
+      sqlite3_exec(client_db, "ROLLBACK", NULL, NULL, NULL);
+   }
    return ok;
 }

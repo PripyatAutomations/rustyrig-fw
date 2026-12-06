@@ -16,27 +16,22 @@ static gboolean clock_tick(gpointer unused) {
    if (!status_clock) {
       return G_SOURCE_REMOVE;
    }
-   int offset_ms=rr_local_modem_time_offset_ms();
-   time_t t=(time_t)(rr_local_modem_corrected_time_us()/1000000);
-   struct tm local_tm = {
-      0
-   }, utc_tm = {
-      0
-   };
+   int offset_ms = rr_local_modem_time_offset_ms();
+   time_t t = (time_t)(rr_local_modem_corrected_time_us() / 1000000);
+   struct tm local_tm = {0}, utc_tm = {0};
    localtime_r(&t, &local_tm);
    gmtime_r(&t, &utc_tm);
    char local[16], utc[16];
    strftime(local, sizeof(local), "%H:%M:%S", &local_tm);
    strftime(utc, sizeof(utc), "%H:%M:%S", &utc_tm);
    char *markup;
-   if(offset_ms)
-      markup=g_markup_printf_escaped(
-         "<span foreground='#C88A39'><b>LOCAL*</b> %s\n"
-         "<b>UTC*  </b> %s <small>(%+d ms)</small></span>",
-         local,utc,offset_ms);
-   else markup=g_markup_printf_escaped(
-         "<span foreground='#C88A39'><b>LOCAL</b> %s\n<b>UTC  </b> %s</span>",
-         local,utc);
+   if (offset_ms) {
+      markup = g_markup_printf_escaped("<span foreground='#C88A39'><b>LOCAL*</b> %s\n"
+                                       "<b>UTC*  </b> %s <small>(%+d ms)</small></span>",
+                                       local, utc, offset_ms);
+   } else {
+      markup = g_markup_printf_escaped("<span foreground='#C88A39'><b>LOCAL</b> %s\n<b>UTC  </b> %s</span>", local, utc);
+   }
    gtk_label_set_markup(GTK_LABEL(status_clock), markup);
    g_free(markup);
 
@@ -67,8 +62,11 @@ GtkWidget *gtk_clock_status_new(void) {
    gtk_widget_set_tooltip_text(status_clock, "Local and UTC display use the configured client time offset; * marks corrected values. OS clock unchanged.");
    GtkStyleContext *style = gtk_widget_get_style_context(status_clock);
    GtkCssProvider *css = gtk_css_provider_new();
-   gtk_css_provider_load_from_data(css, "label.rr-status-clock { font-family: monospace; font-size: 0.85em; "
-      "background-color: #20180f; border: 1px solid #50371a; " "border-radius: 3px; padding: 0.15em 0.4em; }", -1, NULL);
+   gtk_css_provider_load_from_data(css,
+                                   "label.rr-status-clock { font-family: monospace; font-size: 0.85em; "
+                                   "background-color: #20180f; border: 1px solid #50371a; "
+                                   "border-radius: 3px; padding: 0.15em 0.4em; }",
+                                   -1, NULL);
    gtk_style_context_add_class(style, "rr-status-clock");
    gtk_style_context_add_provider(style, GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
    g_object_unref(css);

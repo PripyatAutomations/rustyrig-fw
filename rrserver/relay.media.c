@@ -33,7 +33,7 @@ struct relay_media *rr_relay_media_maps;
 
 /* Find or allocate a session-local stream mapping within the relay limits. */
 struct relay_media *rr_relay_media_map(rrconn_t *client, const char *uuid, bool create) {
-   for (struct relay_media *m = rr_relay_media_maps ; m ; m = m->next) {
+   for (struct relay_media *m = rr_relay_media_maps; m; m = m->next) {
       if (m->client == client && !strcmp(m->uuid, uuid)) {
          return m;
       }
@@ -50,10 +50,10 @@ struct relay_media *rr_relay_media_map(rrconn_t *client, const char *uuid, bool 
    m->client = client;
    snprintf(m->uuid, sizeof(m->uuid), "%s", uuid);
 
-   for (unsigned stream = 128 ; stream <= UINT8_MAX ; stream++) {
+   for (unsigned stream = 128; stream <= UINT8_MAX; stream++) {
       bool used = false;
 
-      for (struct relay_media *p = rr_relay_media_maps ; p ; p = p->next) {
+      for (struct relay_media *p = rr_relay_media_maps; p; p = p->next) {
          if (p->client == client && p->stream == stream) {
             used = true;
          }
@@ -113,14 +113,14 @@ void rr_relay_media_forget(rrconn_t *client, const char *owner, const char *room
 }
 
 /* Fragment and encode a bounded media frame into link application messages. */
-static bool media_packet(const char *dest, const char *kind, const char *session, const char *username, const char *uuid, const char *room, const uint8_t *frame
-   , size_t length, bool setup) {
+static bool media_packet(const char *dest, const char *kind, const char *session, const char *username, const char *uuid, const char *room,
+                         const uint8_t *frame, size_t length, bool setup) {
    if (!length || length > 65535) {
       return false;
    }
    uint32_t sequence = ++rr_relay_media_sequence;
 
-   for (size_t offset = 0 ; offset < length ; offset += RELAY_MEDIA_CHUNK) {
+   for (size_t offset = 0; offset < length; offset += RELAY_MEDIA_CHUNK) {
       size_t size = length - offset;
 
       if (size > RELAY_MEDIA_CHUNK) {
@@ -164,8 +164,8 @@ bool rr_relay_media_reassemble(struct relay_media *m, dict *d) {
    const char *encoded = dict_get(d, "media.data", "");
    size_t encoded_length = strlen(encoded);
 
-   if (!total || total > 65535 || offset >= total || offset % RELAY_MEDIA_CHUNK || encoded_length > ((RELAY_MEDIA_CHUNK + 2) / 3) * 4 ||
-      encoded_length % 4 || strspn(encoded, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=") != encoded_length) {
+   if (!total || total > 65535 || offset >= total || offset % RELAY_MEDIA_CHUNK || encoded_length > ((RELAY_MEDIA_CHUNK + 2) / 3) * 4 || encoded_length % 4 ||
+       strspn(encoded, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=") != encoded_length) {
       return false;
    }
    gsize size;
@@ -192,8 +192,8 @@ bool rr_relay_media_reassemble(struct relay_media *m, dict *d) {
       m->setup = dict_get_bool(d, "media.setup", false);
    }
 
-   if (!m->frame || m->size != total || m->sequence != sequence || offset != m->received ||
-      m->setup != dict_get_bool(d, "media.setup", false) || (uint64_t) mono_us() - m->started > (m->setup ? 1000000 : 100000)) {
+   if (!m->frame || m->size != total || m->sequence != sequence || offset != m->received || m->setup != dict_get_bool(d, "media.setup", false) ||
+       (uint64_t)mono_us() - m->started > (m->setup ? 1000000 : 100000)) {
       g_free(bytes);
 
       return false;
@@ -215,7 +215,7 @@ void rr_relay_media_outgoing(const char *event, const void *data, size_t length,
    if (!remote) {
       return;
    }
-   rr_media_binary_t *io = (rr_media_binary_t *) data;
+   rr_media_binary_t *io = (rr_media_binary_t *)data;
 
    if (io->handled) {
       return;
@@ -233,7 +233,7 @@ void rr_relay_media_outgoing(const char *event, const void *data, size_t length,
    struct rr_mediachan *channel = &media_channels[id - 1];
 
    if (!channel->uuid[0] || !media_client_in_channel_room(client, channel) ||
-      !chan_id_in_array(channel->direction == RR_BINFRAME_DIR_TX ? client->tx_channels : client->rx_channels, MAX_RX_CHANNELS, id)) {
+       !chan_id_in_array(channel->direction == RR_BINFRAME_DIR_TX ? client->tx_channels : client->rx_channels, MAX_RX_CHANNELS, id)) {
       return;
    }
    io->handled = true;
@@ -250,8 +250,8 @@ static void tx_trace(const char *stage, const char *uuid, const char *room, unsi
    if (last_log && at - last_log < 5 * G_USEC_PER_SEC) {
       return;
    }
-   Log(LOG_INFO, "relay.media", "TX %s: channel=%s room=%s stream=%u owner_stream=%u bytes=%zu frames_since_last=%u", stage, uuid ? uuid : "?", room ? room :
-      "?", source, target, bytes, observed);
+   Log(LOG_INFO, "relay.media", "TX %s: channel=%s room=%s stream=%u owner_stream=%u bytes=%zu frames_since_last=%u", stage, uuid ? uuid : "?",
+       room ? room : "?", source, target, bytes, observed);
    observed = 0;
    last_log = at;
 }
@@ -261,14 +261,14 @@ void rr_relay_media_incoming(const char *event, const void *data, size_t length,
    if (length != sizeof(rr_media_binary_t) || rr_relay_applying || rr_relay_remote_for(client)) {
       return;
    }
-   rr_media_binary_t *io = (rr_media_binary_t *) data;
+   rr_media_binary_t *io = (rr_media_binary_t *)data;
    struct rr_binframe frame;
 
    if (rr_binframe_parse(io->frame, io->length, &frame)) {
       return;
    }
 
-   for (struct relay_media *m = rr_relay_media_maps ; m ; m = m->next) {
+   for (struct relay_media *m = rr_relay_media_maps; m; m = m->next) {
       if (m->client != client || m->stream != frame.hdr.stream) {
          continue;
       }
@@ -302,13 +302,13 @@ void rr_relay_remote_talker(const char *event, const void *data, size_t length, 
    if (length != sizeof(rr_server_talker_t)) {
       return;
    }
-   rr_server_talker_t *query = (rr_server_talker_t *) data;
+   rr_server_talker_t *query = (rr_server_talker_t *)data;
 
    if (query->client) {
       return;
    }
 
-   for (struct remote_session *r = rr_relay_remotes ; r ; r = r->next) {
+   for (struct remote_session *r = rr_relay_remotes; r; r = r->next) {
       if (r->client.authenticated && r->client.is_ptt) {
          query->client = &r->client;
 
@@ -324,7 +324,7 @@ void rr_relay_media_catalog(const char *event, const void *data, size_t length, 
    }
    const rr_media_catalog_t *change = data;
 
-   for (struct remote_session *r = rr_relay_remotes ; r ; r = r->next) {
+   for (struct remote_session *r = rr_relay_remotes; r; r = r->next) {
       if (!r->client.authenticated) {
          continue;
       }
@@ -336,7 +336,7 @@ void rr_relay_media_catalog(const char *event, const void *data, size_t length, 
             media_send_chan_removed(&r->client, change->channel);
          }
       } else {
-         for (unsigned i = 0 ; i < MAX_MEDIA_CHANNELS ; i++) {
+         for (unsigned i = 0; i < MAX_MEDIA_CHANNELS; i++) {
             if (media_channels[i].uuid[0] && media_client_in_channel_room(&r->client, &media_channels[i])) {
                media_send_available(&r->client, &media_channels[i]);
             }
@@ -350,13 +350,13 @@ void rr_relay_media_demand(const char *event, const void *data, size_t length, r
    if (length != sizeof(rr_media_demand_t)) {
       return;
    }
-   rr_media_demand_t *d = (rr_media_demand_t *) data;
+   rr_media_demand_t *d = (rr_media_demand_t *)data;
    unsigned id = d->channel - media_channels + 1;
 
-   for (struct remote_session *r = rr_relay_remotes ; r ; r = r->next) {
-      if (chan_id_in_array(d->channel->direction == RR_BINFRAME_DIR_TX ? r->client.tx_channels : r->client.rx_channels, d->channel->direction ==
-         RR_BINFRAME_DIR_TX ? MAX_TX_CHANNELS : MAX_RX_CHANNELS, id)
-         && media_client_in_channel_room(&r->client, d->channel)) {
+   for (struct remote_session *r = rr_relay_remotes; r; r = r->next) {
+      if (chan_id_in_array(d->channel->direction == RR_BINFRAME_DIR_TX ? r->client.tx_channels : r->client.rx_channels,
+                           d->channel->direction == RR_BINFRAME_DIR_TX ? MAX_TX_CHANNELS : MAX_RX_CHANNELS, id) &&
+          media_client_in_channel_room(&r->client, d->channel)) {
          d->interested = true;
 
          return;
@@ -372,11 +372,11 @@ void rr_relay_media_fanout(const char *event, const void *data, size_t length, r
    const rr_media_fanout_t *f = data;
    unsigned id = f->channel - media_channels + 1;
 
-   for (struct remote_session *r = rr_relay_remotes ; r ; r = r->next) {
-      if ((f->target && f->target != &r->client) || f->exclude == &r->client
-         || !chan_id_in_array(f->channel->direction == RR_BINFRAME_DIR_TX ? r->client.tx_channels : r->client.rx_channels, f->channel->direction ==
-         RR_BINFRAME_DIR_TX ? MAX_TX_CHANNELS : MAX_RX_CHANNELS, id)
-         || !media_client_in_channel_room(&r->client, f->channel)) {
+   for (struct remote_session *r = rr_relay_remotes; r; r = r->next) {
+      if ((f->target && f->target != &r->client) || f->exclude == &r->client ||
+          !chan_id_in_array(f->channel->direction == RR_BINFRAME_DIR_TX ? r->client.tx_channels : r->client.rx_channels,
+                            f->channel->direction == RR_BINFRAME_DIR_TX ? MAX_TX_CHANNELS : MAX_RX_CHANNELS, id) ||
+          !media_client_in_channel_room(&r->client, f->channel)) {
          continue;
       }
       uint8_t *copy = malloc(f->length);
@@ -392,12 +392,8 @@ void rr_relay_media_fanout(const char *event, const void *data, size_t length, r
          continue;
       }
       rr_binframe_pack_hdr(copy, f->length, parsed.hdr.subsystem, parsed.hdr.codec, parsed.hdr.direction, parsed.hdr.vfo, parsed.hdr.rig, parsed.hdr.stream,
-         rr_media_next_sequence(&r->client, &parsed.hdr), parsed.len, parsed.hdr.ts);
-      rr_media_binary_t outgoing = {
-         .frame = copy,
-         .length = f->length,
-         .setup = f->setup
-      };
+                           rr_media_next_sequence(&r->client, &parsed.hdr), parsed.len, parsed.hdr.ts);
+      rr_media_binary_t outgoing = {.frame = copy, .length = f->length, .setup = f->setup};
       event_emit_binary(RR_MEDIA_BINARY_EVENT, &r->client, &outgoing, sizeof(outgoing));
       free(copy);
    }
@@ -407,17 +403,16 @@ void rr_relay_media_fanout(const char *event, const void *data, size_t length, r
 bool rr_relay_proxy_tx_subscribed(struct remote_session *r, const char *room) {
    rrconn_t *client = &r->client;
 
-   if (!room || !client->authenticated || !client->user || !client->user->enabled || client->user->is_muted ||
-      client->user->password_change_required || (client->user->password_expires && client->user->password_expires <= now)) {
+   if (!room || !client->authenticated || !client->user || !client->user->enabled || client->user->is_muted || client->user->password_change_required ||
+       (client->user->password_expires && client->user->password_expires <= now)) {
       return false;
    }
 
-   for (unsigned i = 0 ; i < MAX_MEDIA_CHANNELS ; i++) {
+   for (unsigned i = 0; i < MAX_MEDIA_CHANNELS; i++) {
       struct rr_mediachan *channel = &media_channels[i];
 
-      if (r->proxy_tx[i] && channel->uuid[0] && channel->subsystem == RR_BINFRAME_SUBSYS_AUDIO &&
-         channel->direction == RR_BINFRAME_DIR_TX && !strcmp(channel->room, room) &&
-         media_client_in_channel_room(client, channel) && chan_id_in_array(client->tx_channels, MAX_TX_CHANNELS, i + 1)) {
+      if (r->proxy_tx[i] && channel->uuid[0] && channel->subsystem == RR_BINFRAME_SUBSYS_AUDIO && channel->direction == RR_BINFRAME_DIR_TX &&
+          !strcmp(channel->room, room) && media_client_in_channel_room(client, channel) && chan_id_in_array(client->tx_channels, MAX_TX_CHANNELS, i + 1)) {
          return true;
       }
    }
@@ -429,8 +424,8 @@ bool rr_relay_proxy_tx_subscribed(struct remote_session *r, const char *room) {
 bool rrserver_relay_proxy_tx_active(rrconn_t *client, const char *room, uint64_t at) {
    struct remote_session *r = rr_relay_remote_for(client);
 
-   if (!r || !client->is_ptt || !rr_relay_proxy_tx_subscribed(r, room) || strcmp(client->ptt_room, room) ||
-      !rr_relay_cat_authorized(client, room, "ptt") || !rrserver_supervision_allowed(client)) {
+   if (!r || !client->is_ptt || !rr_relay_proxy_tx_subscribed(r, room) || strcmp(client->ptt_room, room) || !rr_relay_cat_authorized(client, room, "ptt") ||
+       !rrserver_supervision_allowed(client)) {
       return false;
    }
    uint64_t heard = r->proxy_frame > r->proxy_started ? r->proxy_frame : r->proxy_started;
@@ -444,9 +439,9 @@ void rr_relay_proxy_tx_frame(const char *event, const void *data, size_t length,
    struct remote_session *r = rr_relay_remote_for(client);
    struct rr_binframe frame;
 
-   if (!r || !client->is_ptt || rr_binframe_parse(data, length, &frame) ||
-      frame.hdr.subsystem != RR_BINFRAME_SUBSYS_AUDIO || frame.hdr.direction != RR_BINFRAME_DIR_TX ||
-      !frame.hdr.stream || frame.hdr.stream > MAX_MEDIA_CHANNELS || !frame.len || !r->proxy_tx[frame.hdr.stream - 1]) {
+   if (!r || !client->is_ptt || rr_binframe_parse(data, length, &frame) || frame.hdr.subsystem != RR_BINFRAME_SUBSYS_AUDIO ||
+       frame.hdr.direction != RR_BINFRAME_DIR_TX || !frame.hdr.stream || frame.hdr.stream > MAX_MEDIA_CHANNELS || !frame.len ||
+       !r->proxy_tx[frame.hdr.stream - 1]) {
       return;
    }
    r->proxy_frame = mono_us();

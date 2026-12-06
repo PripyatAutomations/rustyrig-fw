@@ -35,7 +35,7 @@ struct remote_session {
    struct remote_session *next;
    char origin[37], id[37];
    rrconn_t client;
-   http_user_t remote_account;  /* authenticated relay identity, never a local login */
+   http_user_t remote_account; /* authenticated relay identity, never a local login */
    uint64_t release_retry, proxy_started, proxy_frame;
    bool proxy_tx[MAX_MEDIA_CHANNELS];
 };
@@ -94,8 +94,15 @@ struct catalog *rr_relay_room_catalog(const char *room);
 const char *rr_relay_message_room(dict *d);
 /* Stable rejection classes for aggregate profiling, never per-item logging. */
 enum rr_catalog_reject {
-   RR_CAT_OK, RR_CAT_OWNER, RR_CAT_PARENT, RR_CAT_SERVICE, RR_CAT_IDENTITY,
-   RR_CAT_ROOM_AUTH, RR_CAT_MEMORY, RR_CAT_CAPACITY, RR_CAT_REJECT_COUNT
+   RR_CAT_OK,
+   RR_CAT_OWNER,
+   RR_CAT_PARENT,
+   RR_CAT_SERVICE,
+   RR_CAT_IDENTITY,
+   RR_CAT_ROOM_AUTH,
+   RR_CAT_MEMORY,
+   RR_CAT_CAPACITY,
+   RR_CAT_REJECT_COUNT
 };
 bool rr_relay_catalog_put_reason(const char *owner, dict *d, enum rr_catalog_reject *reason);
 bool rr_relay_catalog_put(const char *owner, dict *d);

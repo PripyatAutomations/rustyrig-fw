@@ -5,12 +5,10 @@
 #include <stdio.h>
 #include <libfwdspmgr/pcm-backlog.h>
 int main(void) {
-   struct fwdsp_pcm_backlog queue = {
-      0
-   };
+   struct fwdsp_pcm_backlog queue = {0};
    uint8_t samples[8000];
 
-   for (unsigned i = 0 ; i < sizeof(samples) ; i++) {
+   for (unsigned i = 0; i < sizeof(samples); i++) {
       samples[i] = i % 251;
    }
 

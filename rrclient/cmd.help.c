@@ -98,135 +98,51 @@ static bool safe_name(const char *name) {
  *  }
  */
 
-
 ////////////////
 // Help stuff //
 ////////////////
-static help_line_t help_msg_before[] = {
-   {
-      UI_MODE_NONE, "\00304******************************************"
-   },
-   {
-      UI_MODE_NONE, "\00304*          rustyrig client help          *"
-   },
-   {
-      UI_MODE_NONE, "\00304******************************************\017"
-   },
-   {
-      UI_MODE_NONE, NULL
-   }
-};
+static help_line_t help_msg_before[] = {{UI_MODE_NONE, "\00304******************************************"},
+                                        {UI_MODE_NONE, "\00304*          rustyrig client help          *"},
+                                        {UI_MODE_NONE, "\00304******************************************\017"},
+                                        {UI_MODE_NONE, NULL}};
 
 static help_line_t help_msg_after[] = {
-   {
-      UI_MODE_NONE, "\t\00309/rxcodec /txcodec \00308Shared codec changes require account RX/TX privilege for that VFO"
-   },
-   {
-      UI_MODE_NONE, "\t\00309/room remove #room [token] \00308Admin/owner: hide room, preserving its data; confirm with server token"
-   },
-   {
-      UI_MODE_NONE, "\t\00309/room remove #room -f [-h] [token] \00308Delete room record/bindings; -h also deletes chat history"
-   },
-   {
-      UI_MODE_NONE, "\t\00309/room add #room \00308Anyone: create undashed room; admin/owner: dashed rooms or restoration; rig logs stay"
-   },
-   {
-      UI_MODE_NONE, ""
-   },
-   {
-      UI_MODE_NONE, "\t\00304*** \037Server rigctl commands\037 ***"
-   },
-   {
-      UI_MODE_NONE, "\t\00309!help        \00308Show the server side rigctl help"
-   },
-   {
-      UI_MODE_NONE, "\t\00309!freq <freq> \00308Set frequency - 7200, 7.2m or 7200000 form"
-   },
-   {
-      UI_MODE_NONE, "\t\00309!mode <mode> \00308Set mode to CW|AM|LSB|USB|FM|D-L|D-U"
-   },
-   {
-      UI_MODE_NONE, "\t\00309!mode lsb freq 7200 \00308Chain rig commands on one line"
-   },
-   {
-      UI_MODE_NONE, "\t\00309!power <watts>\00308 Set power in watts (e.g. !power 25)"
-   },
-   {
-      UI_MODE_NONE, "\t\00309!width <w>   \00308Set passband width (narrow|normal|wide)"
-   },
-   {
-      UI_MODE_NONE, "\t\00309!vfo <vfo>   \00308Switch VFOs (A|B|C)"
-   },
-   {
-      UI_MODE_NONE, ""
-   },
-   {
-      UI_MODE_NONE, "\t\00304*** \037Keyboard Shortcuts\037 ***"
-   },
-   {
-      UI_MODE_NONE, "\t\00309Ctrl-Tab     \00308Select next server: GTK Status/Admin; TUI Status/Client Log/Host Log (shared selection)"
-   },
-   {
-      UI_MODE_TUI, "\t\00309Alt-S        \00308Next server in TUI Status/Logs/SDR Directory (works when Ctrl-Tab is unavailable)"
-   },
-   {
-      UI_MODE_GTK, "\t\00309Ctrl +/-     \00308Zoom fonts and resize window; Alt +/- changes fonts only; Ctrl/Alt 0 resets zoom"
-   },
-   {
-      UI_MODE_GTK, "\t\00309Touch         \00308Pinch zooms fonts only; two-finger tap opens a userlist menu"
-   },
-   {
-      UI_MODE_NONE, "\t\00309alt-x         \00308Toggle server chooser"
-   },
-   {
-      UI_MODE_NONE, "\t\00309alt-z         \00308Open Receiver Directory"
-   },
-   {
-      UI_MODE_TUI, "\t\00309Tab/Shift-Tab \00308Focus SDR Directory actions; Space/Enter activates the focused button"
-   },
-   {
-      UI_MODE_TUI, "\t\00309p             \00308Toggle SDR Directory proxy rrbridge (local is the default)"
-   },
-   {
-      UI_MODE_GTK, "\t\00309alt-o         \00308Toggle Resource Explorer (objects, rigs, GPS, serial and media)"
-   },
-   {
-      UI_MODE_GTK, "\t\00309alt-c         \00308Focus chat input"
-   },
-   {
-      UI_MODE_NONE, "\t\00309alt-# (1-0)   \00308Switch to window 1-10"
-   },
-   {
-      UI_MODE_NONE, "\t\00309esc-# (1-0)   \00308Switch to window 1-10"
-   },
-   {
-      UI_MODE_NONE, "\t\00309alt-enter     \00308Toggle PTT"
-   },
-   {
-      UI_MODE_NONE, "\t\00309ctrl-space    \00308Toggle PTT"
-   },
-   {
-      UI_MODE_NONE, "\t\00309alt-left      \00308Switch to previous win"
-   },
-   {
-      UI_MODE_NONE, "\t\00309alt-right     \00308Switch to next win"
-   },
-   {
-      UI_MODE_GTK, "\t\00309Mode first letter \00308Cycle matching modes in the mode selector"
-   },
-   {
-      UI_MODE_GTK, "\t\00309Width A/N/W   \00308Select narrow/normal/wide in the width selector"
-   },
-   {
-      UI_MODE_GTK, "\t\00309F1            \00308Open help window"
-   },
-   {
-      UI_MODE_GTK, "\t\00309F11           \00308Fullscreen toggle\017"
-   },
-   {
-      UI_MODE_NONE, NULL
-   }
-};
+   {UI_MODE_NONE, "\t\00309/rxcodec /txcodec \00308Shared codec changes require account RX/TX privilege for that VFO"},
+   {UI_MODE_NONE, "\t\00309/room remove #room [token] \00308Admin/owner: hide room, preserving its data; confirm with server token"},
+   {UI_MODE_NONE, "\t\00309/room remove #room -f [-h] [token] \00308Delete room record/bindings; -h also deletes chat history"},
+   {UI_MODE_NONE, "\t\00309/room add #room \00308Anyone: create undashed room; admin/owner: dashed rooms or restoration; rig logs stay"},
+   {UI_MODE_NONE, ""},
+   {UI_MODE_NONE, "\t\00304*** \037Server rigctl commands\037 ***"},
+   {UI_MODE_NONE, "\t\00309!help        \00308Show the server side rigctl help"},
+   {UI_MODE_NONE, "\t\00309!freq <freq> \00308Set frequency - 7200, 7.2m or 7200000 form"},
+   {UI_MODE_NONE, "\t\00309!mode <mode> \00308Set mode to CW|AM|LSB|USB|FM|D-L|D-U"},
+   {UI_MODE_NONE, "\t\00309!mode lsb freq 7200 \00308Chain rig commands on one line"},
+   {UI_MODE_NONE, "\t\00309!power <watts>\00308 Set power in watts (e.g. !power 25)"},
+   {UI_MODE_NONE, "\t\00309!width <w>   \00308Set passband width (narrow|normal|wide)"},
+   {UI_MODE_NONE, "\t\00309!vfo <vfo>   \00308Switch VFOs (A|B|C)"},
+   {UI_MODE_NONE, ""},
+   {UI_MODE_NONE, "\t\00304*** \037Keyboard Shortcuts\037 ***"},
+   {UI_MODE_NONE, "\t\00309Ctrl-Tab     \00308Select next server: GTK Status/Admin; TUI Status/Client Log/Host Log (shared selection)"},
+   {UI_MODE_TUI, "\t\00309Alt-S        \00308Next server in TUI Status/Logs/SDR Directory (works when Ctrl-Tab is unavailable)"},
+   {UI_MODE_GTK, "\t\00309Ctrl +/-     \00308Zoom fonts and resize window; Alt +/- changes fonts only; Ctrl/Alt 0 resets zoom"},
+   {UI_MODE_GTK, "\t\00309Touch         \00308Pinch zooms fonts only; two-finger tap opens a userlist menu"},
+   {UI_MODE_NONE, "\t\00309alt-x         \00308Toggle server chooser"},
+   {UI_MODE_NONE, "\t\00309alt-z         \00308Open Receiver Directory"},
+   {UI_MODE_TUI, "\t\00309Tab/Shift-Tab \00308Focus SDR Directory actions; Space/Enter activates the focused button"},
+   {UI_MODE_TUI, "\t\00309p             \00308Toggle SDR Directory proxy rrbridge (local is the default)"},
+   {UI_MODE_GTK, "\t\00309alt-o         \00308Toggle Resource Explorer (objects, rigs, GPS, serial and media)"},
+   {UI_MODE_GTK, "\t\00309alt-c         \00308Focus chat input"},
+   {UI_MODE_NONE, "\t\00309alt-# (1-0)   \00308Switch to window 1-10"},
+   {UI_MODE_NONE, "\t\00309esc-# (1-0)   \00308Switch to window 1-10"},
+   {UI_MODE_NONE, "\t\00309alt-enter     \00308Toggle PTT"},
+   {UI_MODE_NONE, "\t\00309ctrl-space    \00308Toggle PTT"},
+   {UI_MODE_NONE, "\t\00309alt-left      \00308Switch to previous win"},
+   {UI_MODE_NONE, "\t\00309alt-right     \00308Switch to next win"},
+   {UI_MODE_GTK, "\t\00309Mode first letter \00308Cycle matching modes in the mode selector"},
+   {UI_MODE_GTK, "\t\00309Width A/N/W   \00308Select narrow/normal/wide in the width selector"},
+   {UI_MODE_GTK, "\t\00309F1            \00308Open help window"},
+   {UI_MODE_GTK, "\t\00309F11           \00308Fullscreen toggle\017"},
+   {UI_MODE_NONE, NULL}};
 
 static void help_emit(rrclient_help_line_cb emit, void *data, const char *format, ...) {
    va_list ap;
@@ -251,21 +167,20 @@ typedef struct {
    void *data;
    unsigned count;
 } help_script_context_t;
-static void help_script_command(const char *command,const char *description,
-                                const char *script,void *userdata) {
-   help_script_context_t *ctx=userdata;
+static void help_script_command(const char *command, const char *description, const char *script, void *userdata) {
+   help_script_context_t *ctx = userdata;
    /* Built-ins win at command dispatch, so don't advertise a script
     * binding that the user cannot actually invoke. */
-   if(command[0]=='/') {
-      for(int i=0;client_cmds[i].cmd;i++) {
-         if(client_cmds[i].cb && !g_ascii_strcasecmp(client_cmds[i].cmd,command+1))
+   if (command[0] == '/') {
+      for (int i = 0; client_cmds[i].cmd; i++) {
+         if (client_cmds[i].cb && !g_ascii_strcasecmp(client_cmds[i].cmd, command + 1)) {
             return;
+         }
       }
    }
    /* Use the regular help emitter so GTK and TUI see the same content.
     * Each command gets the owning relative script path, not an opaque VM. */
-   help_emit(ctx->emit,ctx->data,"\t\00309%-16s\00308%s \00314[%s]\017",
-      command,description,script);
+   help_emit(ctx->emit, ctx->data, "\t\00309%-16s\00308%s \00314[%s]\017", command, description, script);
    ctx->count++;
 }
 #endif
@@ -275,7 +190,7 @@ void rrclient_help_render(rrclient_help_line_cb emit, void *data) {
    }
 
    // Pre-message
-   for (int i = 0 ; help_msg_before[i].line ; i++) {
+   for (int i = 0; help_msg_before[i].line; i++) {
       if (help_msg_before[i].mode == UI_MODE_NONE || ui_mode == help_msg_before[i].mode) {
          help_emit(emit, data, "%s", help_msg_before[i].line);
       }
@@ -283,7 +198,7 @@ void rrclient_help_render(rrclient_help_line_cb emit, void *data) {
 
    int longest = 0;
 
-   for (int i = 0 ; client_cmds[i].cmd ; i++) {
+   for (int i = 0; client_cmds[i].cmd; i++) {
       int len = strlen(client_cmds[i].cmd);
 
       if (len > longest) {
@@ -296,7 +211,7 @@ void rrclient_help_render(rrclient_help_line_cb emit, void *data) {
    const char *section = NULL;
 
    /* PARITY: rustyrig-www/js/webui.chat.js:webui_command_help */
-   for (int i = 0 ; client_cmds[i].cmd ; i++) {
+   for (int i = 0; client_cmds[i].cmd; i++) {
       /* Help describes available commands, not current media grants.\n       * Server authorization remains enforced when commands are executed. */
       const char *next_section = client_cmds[i].help_section ? client_cmds[i].help_section : "Other";
 
@@ -314,26 +229,27 @@ void rrclient_help_render(rrclient_help_line_cb emit, void *data) {
       help_emit(emit, data, "\t\00309/%s%*s\00308%s%s\017", client_cmds[i].cmd, spaces, "", client_cmds[i].desc, client_cmds[i].admin ? " (admin/owner)" : "");
    }
 
-   help_emit(emit,data,"\00304*** SCRIPT COMMANDS ***\017");
+   help_emit(emit, data, "\00304*** SCRIPT COMMANDS ***\017");
 #ifdef RR_HAVE_RUSTYSCRIPT
-   if(rrclient_script_host) {
-      help_script_context_t scripts={.emit=emit,.data=data};
-      rrscript_host_commands(rrclient_script_host,help_script_command,&scripts);
-      if(!scripts.count)
-         help_emit(emit,data,"\t\00308(No script commands currently loaded)\017");
-   } else
-      help_emit(emit,data,"\t\00308(Script host unavailable)\017");
+   if (rrclient_script_host) {
+      help_script_context_t scripts = {.emit = emit, .data = data};
+      rrscript_host_commands(rrclient_script_host, help_script_command, &scripts);
+      if (!scripts.count) {
+         help_emit(emit, data, "\t\00308(No script commands currently loaded)\017");
+      }
+   } else {
+      help_emit(emit, data, "\t\00308(Script host unavailable)\017");
+   }
 #else
-   help_emit(emit,data,"\t\00308(RustyScript not built)\017");
+   help_emit(emit, data, "\t\00308(RustyScript not built)\017");
 #endif
 
    // After-message
-   for (int i = 0 ; help_msg_after[i].line ; i++) {
+   for (int i = 0; help_msg_after[i].line; i++) {
       if (help_msg_after[i].mode == UI_MODE_NONE || ui_mode == help_msg_after[i].mode) {
          help_emit(emit, data, "%s", help_msg_after[i].line);
       }
    }
-
 }
 
 static void help_chat_line(const char *line, void *data) {

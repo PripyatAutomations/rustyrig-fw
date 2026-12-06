@@ -18,8 +18,8 @@ static bool section(const char *path, int line, const char *name, const char *in
       *value++ = 0;
       char *key = g_strstrip(copy);
       value = g_strstrip(value);
-      ok = !strcmp(key, "bus") || !strcmp(key, "address") || !strcmp(key, "crystal-hz") ||
-         !strcmp(key, "correction-ppb") || !strcmp(key, "load-pf") || !strcmp(key, "drive-ma");
+      ok = !strcmp(key, "bus") || !strcmp(key, "address") || !strcmp(key, "crystal-hz") || !strcmp(key, "correction-ppb") || !strcmp(key, "load-pf") ||
+           !strcmp(key, "drive-ma");
 
       if (ok) {
          char *full = g_strdup_printf("%s.%s", name, key);
@@ -61,23 +61,20 @@ bool rr_si5351_configure(rr_hardware_t *r) {
    char **names = g_strsplit_set(list ? list : "", " ,\t", -1);
    bool ok = true;
 
-   for (unsigned i = 0 ; names[i] && ok ; i++) {
+   for (unsigned i = 0; names[i] && ok; i++) {
       const char *name = names[i];
 
       if (!*name) {
          continue;
       }
       int64_t address, crystal, correction, load, drive;
-      ok = rr_rig_config_alias_valid(name) &&
-         number(setting(name, "address", "0x60"), 8, 0x77, 0, &address) &&
-         number(setting(name, "crystal-hz", "25000000"), 25000000, 27000000, 10, &crystal) &&
-         number(setting(name, "correction-ppb", "0"), -100000, 100000, 10, &correction) &&
-         number(setting(name, "load-pf", "10"), 6, 10, 10, &load) && number(setting(name, "drive-ma", "2"), 2, 8, 10, &drive);
+      ok = rr_rig_config_alias_valid(name) && number(setting(name, "address", "0x60"), 8, 0x77, 0, &address) &&
+           number(setting(name, "crystal-hz", "25000000"), 25000000, 27000000, 10, &crystal) &&
+           number(setting(name, "correction-ppb", "0"), -100000, 100000, 10, &correction) && number(setting(name, "load-pf", "10"), 6, 10, 10, &load) &&
+           number(setting(name, "drive-ma", "2"), 2, 8, 10, &drive);
 
       if (ok) {
-         rr_si5351_config_t config = {
-            crystal, correction, load, drive
-         };
+         rr_si5351_config_t config = {crystal, correction, load, drive};
          char *id = g_strdup_printf("si5351:%s", name);
          ok = rr_si5351_register(r, id, setting(name, "bus", ""), address, &config);
 

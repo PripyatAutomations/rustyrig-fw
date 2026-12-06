@@ -9,7 +9,7 @@
 #include <stdint.h>
 #include <librustyaxe/dict.h>
 typedef struct {
-   const char *driver;          // First provider: kiwi. Other receiver types use their own policy.
+   const char *driver; // First provider: kiwi. Other receiver types use their own policy.
    char *url, *name, *description, *location, *country, *contact, *antenna, *hardware, *grid, *profile, *profile_summary, *properties;
    int users, users_max, ext_api, profile_count;
    bool offline, flagged, deleted, favorite, missing_upstream, manual;
@@ -20,8 +20,8 @@ typedef struct {
 } receiver_directory_entry_t;
 /* Copied cross-thread catalog row; no borrowed pointers cross to GTK. */
 typedef struct {
-   char driver[32], url[512], name[512], description[512], location[512],
-      country[128], contact[512], antenna[512], hardware[512], grid[64], profile[160], profile_summary[2048], properties[512], local_state[128], local_reason[512];
+   char driver[32], url[512], name[512], description[512], location[512], country[128], contact[512], antenna[512], hardware[512], grid[64], profile[160],
+      profile_summary[2048], properties[512], local_state[128], local_reason[512];
    int users, users_max, ext_api, profile_count;
    bool offline, flagged, deleted, favorite, missing_upstream, manual;
    long long last_seen, learned_at, state_updated, last_connected;
@@ -38,7 +38,7 @@ const receiver_directory_entry_t *receiver_directory_find_url(const char *url);
 /* Allocated plain-text name, location and address for connection notices. */
 char *receiver_directory_display(const char *url);
 const char *receiver_directory_status(void);
-char *receiver_directory_info(void);   // Caller frees.
+char *receiver_directory_info(void); // Caller frees.
 bool receiver_directory_busy(void);
 const char *receiver_directory_fetch_url(void);
 const char *receiver_directory_last_error(void);
@@ -70,10 +70,10 @@ bool receiver_directory_set_favorite(const char *url, bool favorite);
 #define RR_SETTINGS_FAVORITE_GROUPS 2u
 #define RR_SETTINGS_AUDIO_DEVICES 4u
 #define RR_SETTINGS_THEME 8u
-bool receiver_directory_settings_export(const char *path,unsigned sections);
-bool receiver_directory_settings_import(const char *path,unsigned sections);
-bool receiver_directory_favorites_export(const char *path,bool include_groups);
-bool receiver_directory_favorites_import(const char *path,bool include_groups);
+bool receiver_directory_settings_export(const char *path, unsigned sections);
+bool receiver_directory_settings_import(const char *path, unsigned sections);
+bool receiver_directory_favorites_export(const char *path, bool include_groups);
+bool receiver_directory_favorites_import(const char *path, bool include_groups);
 bool receiver_directory_set_state(const char *url, const char *state, const char *reason);
 /* Directory availability differs from bridge support. SpyServer metadata can
  * be visible before its IQ connector is implemented. */

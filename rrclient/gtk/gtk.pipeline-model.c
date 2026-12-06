@@ -86,7 +86,7 @@ static gchar *rr_pipeline_pad_spec(GstPad *pad) {
 static gchar *rr_pipeline_choose_pad(GstElement *element, GstPadDirection direction) {
    GList *templates = gst_element_class_get_pad_template_list(GST_ELEMENT_GET_CLASS(element));
 
-   for (GList *item = templates ; item ; item = item->next) {
+   for (GList *item = templates; item; item = item->next) {
       GstPadTemplate *pad_template = item->data;
 
       if (GST_PAD_TEMPLATE_DIRECTION(pad_template) != direction) {
@@ -163,7 +163,7 @@ static gboolean rr_pipeline_collect_elements(GstBin *bin, rr_pipeline_graph_t *g
 }
 
 static gboolean rr_pipeline_add_imported_links(rr_pipeline_graph_t *graph, GHashTable *indices, GError **error) {
-   for (guint i = 0 ; i < graph->nodes->len ; i++) {
+   for (guint i = 0; i < graph->nodes->len; i++) {
       rr_pipeline_node_t *node = g_ptr_array_index(graph->nodes, i);
       GstIterator *iterator = gst_element_iterate_pads(node->element);
       GValue value = G_VALUE_INIT;
@@ -247,8 +247,8 @@ rr_pipeline_graph_t *rr_pipeline_graph_parse(const gchar *launch, GError **error
    GstElement *root = gst_parse_launch_full(launch, NULL, GST_PARSE_FLAG_FATAL_ERRORS, &parse_error);
 
    if (!root || parse_error) {
-      g_set_error(error, RR_PIPELINE_ERROR, RR_PIPELINE_ERROR_PARSE, "Cannot parse GStreamer pipeline: %s", parse_error ? parse_error->message :
-         "no pipeline was created");
+      g_set_error(error, RR_PIPELINE_ERROR, RR_PIPELINE_ERROR_PARSE, "Cannot parse GStreamer pipeline: %s",
+                  parse_error ? parse_error->message : "no pipeline was created");
       g_clear_error(&parse_error);
       gst_clear_object(&root);
 
@@ -310,7 +310,7 @@ void rr_pipeline_graph_auto_layout(rr_pipeline_graph_t *graph) {
    guint *queue = g_new(guint, n);
    guint head = 0, tail = 0;
 
-   for (guint i = 0 ; i < graph->links->len ; i++) {
+   for (guint i = 0; i < graph->links->len; i++) {
       const rr_pipeline_link_t *link = g_ptr_array_index(graph->links, i);
 
       if (link->src < n && link->dst < n && link->src != link->dst) {
@@ -318,7 +318,7 @@ void rr_pipeline_graph_auto_layout(rr_pipeline_graph_t *graph) {
       }
    }
 
-   for (guint i = 0 ; i < n ; i++) {
+   for (guint i = 0; i < n; i++) {
       if (!incoming[i]) {
          queue[tail++] = i;
          visited[i] = TRUE;
@@ -329,7 +329,7 @@ void rr_pipeline_graph_auto_layout(rr_pipeline_graph_t *graph) {
    while (head < tail) {
       guint src = queue[head++];
 
-      for (guint i = 0 ; i < graph->links->len ; i++) {
+      for (guint i = 0; i < graph->links->len; i++) {
          const rr_pipeline_link_t *link = g_ptr_array_index(graph->links, i);
 
          if (link->src != src || link->dst >= n || link->dst == src) {
@@ -346,7 +346,7 @@ void rr_pipeline_graph_auto_layout(rr_pipeline_graph_t *graph) {
    }
 
    /* A loop cannot be topologically sorted: put leftover nodes in one visually separate lower layer rather than producing bad depths. */
-   for (guint i = 0 ; i < n ; i++) {
+   for (guint i = 0; i < n; i++) {
       if (!visited[i]) {
          depth[i] = max_depth + 1;
       }
@@ -354,7 +354,7 @@ void rr_pipeline_graph_auto_layout(rr_pipeline_graph_t *graph) {
 
    guint *columns = g_new0(guint, max_depth + 2);
 
-   for (guint i = 0 ; i < n ; i++) {
+   for (guint i = 0; i < n; i++) {
       rr_pipeline_node_t *node = g_ptr_array_index(graph->nodes, i);
       node->x = 40. + columns[depth[i]]++ * 220.;
       node->y = 40. + depth[i] * 170.;
@@ -456,7 +456,7 @@ gboolean rr_pipeline_graph_add_element(rr_pipeline_graph_t *graph, const gchar *
       g_free(name);
       name = g_strdup_printf("rrp%u", suffix++);
 
-      for (guint i = 0 ; i < graph->nodes->len ; i++) {
+      for (guint i = 0; i < graph->nodes->len; i++) {
          rr_pipeline_node_t *node = g_ptr_array_index(graph->nodes, i);
 
          if (!g_strcmp0(GST_ELEMENT_NAME(node->element), name)) {
@@ -488,7 +488,7 @@ gboolean rr_pipeline_graph_add_link(rr_pipeline_graph_t *graph, guint src, guint
       return FALSE;
    }
 
-   for (guint i = 0 ; i < graph->links->len ; i++) {
+   for (guint i = 0; i < graph->links->len; i++) {
       rr_pipeline_link_t *link = g_ptr_array_index(graph->links, i);
 
       if (link->src == src && link->dst == dst) {
@@ -514,8 +514,8 @@ gboolean rr_pipeline_graph_add_link(rr_pipeline_graph_t *graph, guint src, guint
 
    if (!link->src_pad || !link->dst_pad) {
       rr_pipeline_link_free(link);
-      g_set_error(error, RR_PIPELINE_ERROR, RR_PIPELINE_ERROR_LINK, "Cannot find an available source/sink pad on %s and %s", GST_ELEMENT_NAME(src_node->element)
-         , GST_ELEMENT_NAME(dst_node->element));
+      g_set_error(error, RR_PIPELINE_ERROR, RR_PIPELINE_ERROR_LINK, "Cannot find an available source/sink pad on %s and %s",
+                  GST_ELEMENT_NAME(src_node->element), GST_ELEMENT_NAME(dst_node->element));
 
       return FALSE;
    }
@@ -530,57 +530,70 @@ gboolean rr_pipeline_graph_add_link(rr_pipeline_graph_t *graph, guint src, guint
  * consumers to a single non-request pad, splice a previously isolated effect
  * into that existing edge. All allocations/pad checks precede mutation. */
 gboolean rr_pipeline_graph_connect(rr_pipeline_graph_t *graph, guint src, guint dst, GError **error) {
-   if(!graph || src>=graph->nodes->len || dst>=graph->nodes->len || src==dst)
-      return rr_pipeline_graph_add_link(graph,src,dst,error);
-   rr_pipeline_link_t *outgoing=NULL, *incoming=NULL;
-   guint out_count=0, in_count=0, src_in=0, dst_out=0;
-   for(guint i=0;i<graph->links->len;i++) {
-      rr_pipeline_link_t *link=g_ptr_array_index(graph->links,i);
-      if(link->src==src) { outgoing=link;out_count++; }
-      if(link->dst==dst) { incoming=link;in_count++; }
-      if(link->dst==src)src_in++;
-      if(link->src==dst)dst_out++;
-      if(link->src==src && link->dst==dst)
-         return rr_pipeline_graph_add_link(graph,src,dst,error);
+   if (!graph || src >= graph->nodes->len || dst >= graph->nodes->len || src == dst) {
+      return rr_pipeline_graph_add_link(graph, src, dst, error);
    }
-   if(!out_count && !in_count)
-      return rr_pipeline_graph_add_link(graph,src,dst,error);
+   rr_pipeline_link_t *outgoing = NULL, *incoming = NULL;
+   guint out_count = 0, in_count = 0, src_in = 0, dst_out = 0;
+   for (guint i = 0; i < graph->links->len; i++) {
+      rr_pipeline_link_t *link = g_ptr_array_index(graph->links, i);
+      if (link->src == src) {
+         outgoing = link;
+         out_count++;
+      }
+      if (link->dst == dst) {
+         incoming = link;
+         in_count++;
+      }
+      if (link->dst == src) {
+         src_in++;
+      }
+      if (link->src == dst) {
+         dst_out++;
+      }
+      if (link->src == src && link->dst == dst) {
+         return rr_pipeline_graph_add_link(graph, src, dst, error);
+      }
+   }
+   if (!out_count && !in_count) {
+      return rr_pipeline_graph_add_link(graph, src, dst, error);
+   }
    /* Only rewrite a linear edge with one fully unconnected insertion node.
     * Existing branching/tee topology is never modified implicitly. */
-   gboolean insert_after=out_count==1 && in_count==0 && dst_out==0;
-   gboolean insert_before=out_count==0 && src_in==0 && in_count==1;
-   if(!insert_after && !insert_before) {
-      g_set_error(error,RR_PIPELINE_ERROR,RR_PIPELINE_ERROR_LINK,
-         "Both ports are already wired; disconnect a link or add a tee to branch");
+   gboolean insert_after = out_count == 1 && in_count == 0 && dst_out == 0;
+   gboolean insert_before = out_count == 0 && src_in == 0 && in_count == 1;
+   if (!insert_after && !insert_before) {
+      g_set_error(error, RR_PIPELINE_ERROR, RR_PIPELINE_ERROR_LINK, "Both ports are already wired; disconnect a link or add a tee to branch");
       return FALSE;
    }
-   guint inserted=insert_after?dst:src;
-   rr_pipeline_node_t *node=g_ptr_array_index(graph->nodes,inserted);
-   gchar *sink_pad=rr_pipeline_choose_pad(node->element,GST_PAD_SINK);
-   gchar *src_pad=rr_pipeline_choose_pad(node->element,GST_PAD_SRC);
-   if(!sink_pad || !src_pad) {
-      g_free(sink_pad);g_free(src_pad);
-      g_set_error(error,RR_PIPELINE_ERROR,RR_PIPELINE_ERROR_LINK,
-         "Inserted element must have both audio input and output pads");
+   guint inserted = insert_after ? dst : src;
+   rr_pipeline_node_t *node = g_ptr_array_index(graph->nodes, inserted);
+   gchar *sink_pad = rr_pipeline_choose_pad(node->element, GST_PAD_SINK);
+   gchar *src_pad = rr_pipeline_choose_pad(node->element, GST_PAD_SRC);
+   if (!sink_pad || !src_pad) {
+      g_free(sink_pad);
+      g_free(src_pad);
+      g_set_error(error, RR_PIPELINE_ERROR, RR_PIPELINE_ERROR_LINK, "Inserted element must have both audio input and output pads");
       return FALSE;
    }
-   rr_pipeline_link_t *new_link=g_new0(rr_pipeline_link_t,1);
-   if(!new_link) {
-      g_free(sink_pad);g_free(src_pad);
-      g_set_error(error,RR_PIPELINE_ERROR,RR_PIPELINE_ERROR_LINK,"Out of memory while inserting pipeline element");
+   rr_pipeline_link_t *new_link = g_new0(rr_pipeline_link_t, 1);
+   if (!new_link) {
+      g_free(sink_pad);
+      g_free(src_pad);
+      g_set_error(error, RR_PIPELINE_ERROR, RR_PIPELINE_ERROR_LINK, "Out of memory while inserting pipeline element");
       return FALSE;
    }
-   rr_pipeline_link_t *old=insert_after?outgoing:incoming;
-   guint original_dst=old->dst;
-   gchar *original_dst_pad=old->dst_pad;
-   old->dst=inserted;
-   old->dst_pad=sink_pad;
-   new_link->src=inserted;
-   new_link->dst=original_dst;
-   new_link->src_pad=src_pad;
-   new_link->dst_pad=original_dst_pad;
-   g_ptr_array_add(graph->links,new_link);
-   graph->modified=TRUE;
+   rr_pipeline_link_t *old = insert_after ? outgoing : incoming;
+   guint original_dst = old->dst;
+   gchar *original_dst_pad = old->dst_pad;
+   old->dst = inserted;
+   old->dst_pad = sink_pad;
+   new_link->src = inserted;
+   new_link->dst = original_dst;
+   new_link->src_pad = src_pad;
+   new_link->dst_pad = original_dst_pad;
+   g_ptr_array_add(graph->links, new_link);
+   graph->modified = TRUE;
    return TRUE;
 }
 
@@ -591,7 +604,7 @@ gboolean rr_pipeline_graph_remove_node(rr_pipeline_graph_t *graph, guint index, 
       return FALSE;
    }
 
-   for (guint i = graph->links->len ; i > 0 ; i--) {
+   for (guint i = graph->links->len; i > 0; i--) {
       rr_pipeline_link_t *link = g_ptr_array_index(graph->links, i - 1);
 
       if (link->src == index || link->dst == index) {
@@ -619,7 +632,7 @@ gboolean rr_pipeline_graph_set_property(rr_pipeline_graph_t *graph, guint index,
 
       return FALSE;
    }
-   GstElement *element = ((rr_pipeline_node_t *) g_ptr_array_index(graph->nodes, index))->element;
+   GstElement *element = ((rr_pipeline_node_t *)g_ptr_array_index(graph->nodes, index))->element;
    GParamSpec *spec = g_object_class_find_property(G_OBJECT_GET_CLASS(element), property);
 
    if (!spec || !(spec->flags & G_PARAM_WRITABLE) || (spec->flags & G_PARAM_CONSTRUCT_ONLY)) {
@@ -670,7 +683,7 @@ gboolean rr_pipeline_graph_add_tee(rr_pipeline_graph_t *graph, guint source, gui
    }
    GArray *outgoing = g_array_new(FALSE, FALSE, sizeof(rr_pipeline_link_t));
 
-   for (guint i = 0 ; i < graph->links->len ; i++) {
+   for (guint i = 0; i < graph->links->len; i++) {
       rr_pipeline_link_t *link = g_ptr_array_index(graph->links, i);
 
       if (link->src == source) {
@@ -688,7 +701,7 @@ gboolean rr_pipeline_graph_add_tee(rr_pipeline_graph_t *graph, guint source, gui
       return FALSE;
    }
 
-   for (guint i = graph->links->len ; i > 0 ; i--) {
+   for (guint i = graph->links->len; i > 0; i--) {
       rr_pipeline_link_t *link = g_ptr_array_index(graph->links, i - 1);
 
       if (link->src == source) {
@@ -707,16 +720,15 @@ gboolean rr_pipeline_graph_add_tee(rr_pipeline_graph_t *graph, guint source, gui
       ok = rr_pipeline_graph_add_link(graph, source, tee, error);
    }
 
-   for (guint i = 0 ; ok && i < outgoing->len ; i++) {
+   for (guint i = 0; ok && i < outgoing->len; i++) {
       rr_pipeline_link_t *old = &g_array_index(outgoing, rr_pipeline_link_t, i);
       guint queue = 0;
       rr_pipeline_node_t *tee_node = g_ptr_array_index(graph->nodes, tee);
-      ok = rr_pipeline_graph_add_element(graph, "queue", tee_node->x + 190, tee_node->y + i * 120, &queue, error)
-         && rr_pipeline_graph_make_link(graph, tee, queue, NULL, NULL, error)
-         && rr_pipeline_graph_make_link(graph, queue, old->dst, NULL, old->dst_pad, error);
+      ok = rr_pipeline_graph_add_element(graph, "queue", tee_node->x + 190, tee_node->y + i * 120, &queue, error) &&
+           rr_pipeline_graph_make_link(graph, tee, queue, NULL, NULL, error) && rr_pipeline_graph_make_link(graph, queue, old->dst, NULL, old->dst_pad, error);
    }
 
-   for (guint i = 0 ; i < outgoing->len ; i++) {
+   for (guint i = 0; i < outgoing->len; i++) {
       rr_pipeline_link_t *old = &g_array_index(outgoing, rr_pipeline_link_t, i);
       g_free(old->src_pad);
       g_free(old->dst_pad);
@@ -748,10 +760,9 @@ gboolean rr_pipeline_graph_add_branch(rr_pipeline_graph_t *graph, guint tee, con
    gst_object_unref(factory);
    rr_pipeline_node_t *tee_node = g_ptr_array_index(graph->nodes, tee);
    guint queue = 0, sink = 0;
-   gboolean ok = rr_pipeline_graph_add_element(graph, "queue", tee_node->x + 190, tee_node->y + 120, &queue, error)
-      && rr_pipeline_graph_add_element(graph, sink_factory, tee_node->x + 380, tee_node->y + 120, &sink, error)
-      && rr_pipeline_graph_add_link(graph, tee, queue, error)
-      && rr_pipeline_graph_add_link(graph, queue, sink, error);
+   gboolean ok = rr_pipeline_graph_add_element(graph, "queue", tee_node->x + 190, tee_node->y + 120, &queue, error) &&
+                 rr_pipeline_graph_add_element(graph, sink_factory, tee_node->x + 380, tee_node->y + 120, &sink, error) &&
+                 rr_pipeline_graph_add_link(graph, tee, queue, error) && rr_pipeline_graph_add_link(graph, queue, sink, error);
 
    return ok;
 }
@@ -768,7 +779,7 @@ static gboolean rr_pipeline_append_element(GString *description, const rr_pipeli
    guint count = 0;
    GParamSpec **properties = g_object_class_list_properties(G_OBJECT_GET_CLASS(node->element), &count);
 
-   for (guint i = 0 ; i < count ; i++) {
+   for (guint i = 0; i < count; i++) {
       GParamSpec *spec = properties[i];
 
       if (!(spec->flags & G_PARAM_WRITABLE) || !strcmp(spec->name, "name")) {
@@ -782,8 +793,8 @@ static gboolean rr_pipeline_append_element(GString *description, const rr_pipeli
          gchar *serialized = gst_value_serialize(&value);
 
          if (!serialized) {
-            g_set_error(error, RR_PIPELINE_ERROR, RR_PIPELINE_ERROR_SERIALIZE, "Cannot serialize non-default property '%s' on %s", spec->name, GST_ELEMENT_NAME(
-               node->element));
+            g_set_error(error, RR_PIPELINE_ERROR, RR_PIPELINE_ERROR_SERIALIZE, "Cannot serialize non-default property '%s' on %s", spec->name,
+                        GST_ELEMENT_NAME(node->element));
             g_value_unset(&value);
             g_free(properties);
 
@@ -818,7 +829,7 @@ gchar *rr_pipeline_graph_serialize(const rr_pipeline_graph_t *graph, GError **er
    }
    GString *description = g_string_new(NULL);
 
-   for (guint i = 0 ; i < graph->nodes->len ; i++) {
+   for (guint i = 0; i < graph->nodes->len; i++) {
       if (i) {
          g_string_append_c(description, ' ');
       }
@@ -830,7 +841,7 @@ gchar *rr_pipeline_graph_serialize(const rr_pipeline_graph_t *graph, GError **er
       }
    }
 
-   for (guint i = 0 ; i < graph->links->len ; i++) {
+   for (guint i = 0; i < graph->links->len; i++) {
       const rr_pipeline_link_t *link = g_ptr_array_index(graph->links, i);
       const rr_pipeline_node_t *src = g_ptr_array_index(graph->nodes, link->src);
       const rr_pipeline_node_t *dst = g_ptr_array_index(graph->nodes, link->dst);
@@ -842,8 +853,8 @@ gchar *rr_pipeline_graph_serialize(const rr_pipeline_graph_t *graph, GError **er
    GstElement *parsed = gst_parse_launch_full(result, NULL, GST_PARSE_FLAG_FATAL_ERRORS, &parse_error);
 
    if (!parsed || parse_error) {
-      g_set_error(error, RR_PIPELINE_ERROR, RR_PIPELINE_ERROR_SERIALIZE, "Edited pipeline is not valid GStreamer launch syntax: %s", parse_error ? parse_error->
-         message : "no pipeline was created");
+      g_set_error(error, RR_PIPELINE_ERROR, RR_PIPELINE_ERROR_SERIALIZE, "Edited pipeline is not valid GStreamer launch syntax: %s",
+                  parse_error ? parse_error->message : "no pipeline was created");
       g_clear_error(&parse_error);
       gst_clear_object(&parsed);
       g_free(result);

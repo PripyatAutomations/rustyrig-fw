@@ -26,47 +26,19 @@ static KiwiControlPanel kiwi_controls;
 static const struct {
    const char *key, *label;
    double minimum, maximum, initial, step;
-} kiwi_controls_spec[] = {
-   {
-      "agc", "AGC enabled", 0, 1, 1, 1
-   },
-   {
-      "hang", "AGC hang", 0, 1, 0, 1
-   },
-   {
-      "threshold", "AGC threshold (dB)", -130, 0, -100, 1
-   },
-   {
-      "slope", "AGC slope", 0, 20, 6, 1
-   },
-   {
-      "decay", "AGC decay (ms)", 50, 5000, 1000, 50
-   },
-   {
-      "manual-gain", "Manual gain", 0, 100, 50, 1
-   },
-   {
-      "squelch", "Squelch enabled", 0, 1, 0, 1
-   },
-   {
-      "squelch-threshold", "Squelch threshold", 0, 100, 0, 1
-   },
-   {
-      "noise-blanker", "Noise blanker", 0, 1, 0, 1
-   },
-   {
-      "blanker-gate", "Blanker gate (us)", 100, 5000, 100, 50
-   },
-   {
-      "blanker-threshold", "Blanker threshold (%)", 0, 100, 50, 1
-   },
-   {
-      "click-blanker", "Click blanker", 0, 1, 0, 1
-   },
-   {
-      "de-emphasis", "De-emphasis", 0, 1, 0, 1
-   }
-};
+} kiwi_controls_spec[] = {{"agc", "AGC enabled", 0, 1, 1, 1},
+                          {"hang", "AGC hang", 0, 1, 0, 1},
+                          {"threshold", "AGC threshold (dB)", -130, 0, -100, 1},
+                          {"slope", "AGC slope", 0, 20, 6, 1},
+                          {"decay", "AGC decay (ms)", 50, 5000, 1000, 50},
+                          {"manual-gain", "Manual gain", 0, 100, 50, 1},
+                          {"squelch", "Squelch enabled", 0, 1, 0, 1},
+                          {"squelch-threshold", "Squelch threshold", 0, 100, 0, 1},
+                          {"noise-blanker", "Noise blanker", 0, 1, 0, 1},
+                          {"blanker-gate", "Blanker gate (us)", 100, 5000, 100, 50},
+                          {"blanker-threshold", "Blanker threshold (%)", 0, 100, 50, 1},
+                          {"click-blanker", "Click blanker", 0, 1, 0, 1},
+                          {"de-emphasis", "De-emphasis", 0, 1, 0, 1}};
 
 static double kiwi_values[26][G_N_ELEMENTS(kiwi_controls_spec)];
 static gboolean kiwi_values_initialized[26];
@@ -91,7 +63,7 @@ static const char *kiwi_driver_label(const char *driver) {
    static char label[32];
    g_strlcpy(label, driver, sizeof(label));
 
-   for (char *p = label ; *p ; p++) {
+   for (char *p = label; *p; p++) {
       if (*p == '_' || *p == '-') {
          *p = ' ';
       }
@@ -119,8 +91,8 @@ static void kiwi_panel_update_driver(void) {
       gtk_label_set_text(GTK_LABEL(kiwi_controls.status), status);
       g_free(status);
    }
-   char *title = g_strdup_printf("%s VFO %c", kiwi_driver_label(kiwi_controls.driver), kiwi_controls.vfo >= 'A' && kiwi_controls.vfo <= 'Z' ? kiwi_controls.vfo
-      : '?');
+   char *title =
+      g_strdup_printf("%s VFO %c", kiwi_driver_label(kiwi_controls.driver), kiwi_controls.vfo >= 'A' && kiwi_controls.vfo <= 'Z' ? kiwi_controls.vfo : '?');
    rr_floating_panel_set_title(kiwi_controls.panel, title);
    g_free(title);
 }
@@ -136,8 +108,8 @@ void gtk_kiwi_panel_active_event(const rr_event_message_t *message, void *unused
    if (!memchr(active->driver, 0, sizeof(active->driver)) || (active->vfo && (active->vfo < 'A' || active->vfo > 'Z'))) {
       return;
    }
-   gboolean changed = kiwi_controls.vfo != active->vfo ||
-      kiwi_controls.connected != active->connected || g_ascii_strcasecmp(kiwi_controls.driver, active->driver) != 0;
+   gboolean changed =
+      kiwi_controls.vfo != active->vfo || kiwi_controls.connected != active->connected || g_ascii_strcasecmp(kiwi_controls.driver, active->driver) != 0;
    g_strlcpy(kiwi_controls.driver, active->driver, sizeof(kiwi_controls.driver));
    kiwi_controls.connected = active->connected;
    kiwi_controls.local_room = TRUE;
@@ -159,9 +131,7 @@ static void kiwi_panel_request_status(void) {
    if (!kiwi_controls.panel) {
       return;
    }
-   rr_event_message_t msg = {
-      .name = RRCLIENT_KIWI_STATUS_REQUEST
-   };
+   rr_event_message_t msg = {.name = RRCLIENT_KIWI_STATUS_REQUEST};
    event_emit_message(&msg);
 }
 
@@ -190,23 +160,18 @@ static char kiwi_last_room[128], kiwi_last_vfo[4];
 static void kiwi_slider_changed(GtkRange *range, gpointer data) {
    unsigned index = GPOINTER_TO_UINT(data);
 
-   if (!kiwi_controls.panel || kiwi_controls.updating || !kiwi_controls.online ||
-      !kiwi_controls.local_room || kiwi_controls.vfo < 'A' || kiwi_controls.vfo > 'Z' || index >= G_N_ELEMENTS(kiwi_controls_spec)) {
+   if (!kiwi_controls.panel || kiwi_controls.updating || !kiwi_controls.online || !kiwi_controls.local_room || kiwi_controls.vfo < 'A' ||
+       kiwi_controls.vfo > 'Z' || index >= G_N_ELEMENTS(kiwi_controls_spec)) {
       return;
    }
    char vfo = kiwi_controls.vfo;
    unsigned slot = vfo - 'A';
    int value = (int)gtk_range_get_value(range);
    kiwi_values[slot][index] = value;
-   rrclient_kiwi_control_request_t req = {
-      .vfo = vfo
-   };
+   rrclient_kiwi_control_request_t req = {.vfo = vfo};
    g_strlcpy(req.control, kiwi_controls_spec[index].key, sizeof(req.control));
    g_snprintf(req.value, sizeof(req.value), "%d", value);
-   rr_event_message_t msg = {
-      .name = RRCLIENT_KIWI_CONTROL_EVENT,
-      .payload = &req, .length = sizeof(req)
-   };
+   rr_event_message_t msg = {.name = RRCLIENT_KIWI_CONTROL_EVENT, .payload = &req, .length = sizeof(req)};
    event_emit_message(&msg);
 }
 
@@ -217,7 +182,7 @@ static void kiwi_panel_switch_vfo(char vfo) {
    unsigned slot = vfo - 'A';
 
    if (!kiwi_values_initialized[slot]) {
-      for (unsigned i = 0 ; i < G_N_ELEMENTS(kiwi_controls_spec) ; i++) {
+      for (unsigned i = 0; i < G_N_ELEMENTS(kiwi_controls_spec); i++) {
          kiwi_values[slot][i] = kiwi_controls_spec[i].initial;
       }
 
@@ -225,7 +190,7 @@ static void kiwi_panel_switch_vfo(char vfo) {
    }
    kiwi_controls.updating = TRUE;
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(kiwi_controls_spec) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(kiwi_controls_spec); i++) {
       gtk_range_set_value(GTK_RANGE(kiwi_controls.scales[i]), kiwi_values[slot][i]);
    }
 
@@ -292,7 +257,7 @@ static void kiwi_panel_show(void) {
    gtk_grid_set_row_spacing(GTK_GRID(kiwi_controls.grid), 4);
    gtk_grid_set_column_spacing(GTK_GRID(kiwi_controls.grid), 8);
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(kiwi_controls_spec) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(kiwi_controls_spec); i++) {
       GtkWidget *label = gtk_label_new(kiwi_controls_spec[i].label);
       gtk_widget_set_halign(label, GTK_ALIGN_START);
       gtk_grid_attach(GTK_GRID(kiwi_controls.grid), label, 0, i, 1, 1);
@@ -309,14 +274,12 @@ static void kiwi_panel_show(void) {
    gtk_box_pack_start(GTK_BOX(body), kiwi_controls.grid, FALSE, FALSE, 2);
    /* This panel is a fixed control palette. Never restore a tiny legacy
     * rectangle: follow all slider rows at their natural dimensions. */
-   rr_floating_panel_set_resizable(kiwi_controls.panel,FALSE);
+   rr_floating_panel_set_resizable(kiwi_controls.panel, FALSE);
    gtk_widget_show_all(rr_floating_panel_widget(kiwi_controls.panel));
    rr_floating_panel_fit_content(kiwi_controls.panel);
    kiwi_panel_update_driver();
    kiwi_controls.refresh_timer = g_timeout_add_seconds(2, kiwi_panel_poll, NULL);
-   rrclient_vfo_snapshot_t initial = {
-      0
-   };
+   rrclient_vfo_snapshot_t initial = {0};
    g_strlcpy(initial.room, kiwi_last_room, sizeof(initial.room));
    g_strlcpy(initial.vfo, kiwi_last_vfo, sizeof(initial.vfo));
    gtk_kiwi_panel_vfo_snapshot(&initial);

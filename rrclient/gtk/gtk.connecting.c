@@ -64,7 +64,7 @@ static void tower(cairo_t *c, unsigned tick) {
    line(c, -4, -10, 4, -10);
    line(c, 0, -29, 0, -20);
 
-   for (int i = 0 ; i < 3 ; i++) {
+   for (int i = 0; i < 3; i++) {
       double p = fmod((tick % 24) / 24.0 + i * .32, 1.0), r = 8 + p * 18;
       cairo_set_source_rgba(c, .08, .29, .84, 1 - p * .80);
       cairo_set_line_width(c, 2);
@@ -140,30 +140,18 @@ static void runner(cairo_t *c, unsigned t) {
 
 static void cluster(cairo_t *c, unsigned t) {
    /* Keep the lower row inside the third tile's clipped 135x78 viewport. */
-   static const double p[][2] = { {
-                                     37, 46
-                                  }, {
-                                     73, 20
-                                  }, {
-                                     111, 33
-                                  }, {
-                                     34, 62
-                                  }, {
-                                     77, 59
-                                  }, {
-                                     114, 60
-                                  } };
+   static const double p[][2] = {{37, 46}, {73, 20}, {111, 33}, {34, 62}, {77, 59}, {114, 60}};
    int count = 1 + (t / 4) % 6;
    cairo_set_line_width(c, 1.3);
 
-   for (int i = 1 ; i < count ; i++) {
+   for (int i = 1; i < count; i++) {
       color(c, .27, .42, .78);
       line(c, p[0][0], p[0][1], p[i][0], p[i][1]);
    }
 
    laptop(c, p[0][0], p[0][1]);
 
-   for (int i = 1 ; i < count ; i++) {
+   for (int i = 1; i < count; i++) {
       if (i == 2) {
          ht(c, p[i][0], p[i][1], .62);
       } else {
@@ -193,7 +181,7 @@ static gboolean redraw(GtkWidget *widget, cairo_t *c, gpointer user) {
    label(c, "RUSTY RIG", 244, 76, 23, true);
    label(c, "Remote", 244, 105, 25, false);
 
-   for (int i = 0 ; i < 3 ; i++) {
+   for (int i = 0; i < 3; i++) {
       int x = 20 + i * 169;
       fill(c, x + 3, 125, 151, 94, .30, .30, .30);
       fill(c, x, 122, 151, 94, .01, .12, .33);
@@ -269,16 +257,14 @@ static GdkPixbuf *load_logo(void) {
       }
    }
 
-   const char *paths[] = {
-      "./res/rustyrig.png",
-      "./rustyrig.png",
-      "/usr/local/share/icons/hicolor/48x48/apps/rustyrig.png",
-      "/usr/share/icons/hicolor/48x48/apps/rustyrig.png",
-      "/usr/share/pixmaps/rustyrig.png",
-      NULL
-   };
+   const char *paths[] = {"./res/rustyrig.png",
+                          "./rustyrig.png",
+                          "/usr/local/share/icons/hicolor/48x48/apps/rustyrig.png",
+                          "/usr/share/icons/hicolor/48x48/apps/rustyrig.png",
+                          "/usr/share/pixmaps/rustyrig.png",
+                          NULL};
 
-   for (size_t i = 0 ; paths[i] ; ++i) {
+   for (size_t i = 0; paths[i]; ++i) {
       GdkPixbuf *icon = gdk_pixbuf_new_from_file_at_scale(paths[i], 64, 64, TRUE, NULL);
 
       if (icon) {
@@ -291,7 +277,19 @@ static GdkPixbuf *load_logo(void) {
 
 static GdkPixbuf *load_earth(void) {
    const char *encoded =
-      "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAwADADASIAAhEBAxEB/8QAGgAAAwEAAwAAAAAAAAAAAAAABAYHBQIDCP/EADIQAAIBAwIEBQIDCQAAAAAAAAECAwQFEQAhEhMxQQYHUWFxgZEUFSIkMkJDkqHB0fD/xAAYAQEBAQEBAAAAAAAAAAAAAAADAgQBAP/EAB4RAAICAwEAAwAAAAAAAAAAAAECAAMREiExBCJB/9oADAMBAAIRAxEAPwDz/rb8PeFLr4lmdaGDEMe8k8h4UT69z7DQ1itL3m6R0qhuADjkK9Qo6/6+urjboDaqWipIVldn4eXDTABYhgnBBB9iSckk76VUGpdvJBbuoi1b/KWy8pGrr60x/mNTvGiofQcWSfTtoeq8tPD1TRTyWu81dPURRiUx1iKyspOAcqBj4023COuutZTQ1FKJF3URqiqF2PbGDt1z6aCvtFc7VJHDZ6mnETqy8FNUK3JAG6+vfrkami1LTgLJs2QyOXiw19klC1UY5bHCSoco/wAH/B31maqNXdI62nNsriJqeKBI5pP32aQZyeL2JGCPTU6udA1trnp2YOuAyOOjqRkHS3U6dHk9XZtw+xq8HW6WSx3G4QTRxvFIitxSBTw4yOEHqc4+2mSr8S3w0yuVEEfLXgkXJk26vnbJO2lHwjH+No6+iiP7SgE8ak7OoBDD56H6a16aorCixxKxhbpGJcjPqATrVUAahM7kiwzW/Mvz9aShq7nNb5I4SgdUJWYk/pJYHYZ/7OgI7PcK2Q00wqoaYyhZXAJiB7tjb2PTTbQ2t6iqjp6yV1kEQ4FIVgMDfZgR9tG3G4W6xRmhnt9W6ugJkiYLk+hPQZ9j01kZx8cfSJoXOWk4p7fxXGOjgT8WysxAiBPMAz01k+LQGit7snBJGrwNnY4U5Gf6iNMkyNLHJVyvJSMpJQxNhsZ2BI676TvEErtNEkjFnwXZick59ftpTct1JacRCjiA2q5TWm5Q1sBPHG2cA4yO4zqopOl/anultaMM6iOqEYCye7cI/i6Zx899SLRlsu1dZ6sVNBUvBKO6nY+xHQ6Gq0pz8jPXtK5Qw1luucYmjlrFBJBeXgcfAOxP10RcL4yQ1FPX2/MPO5dOr8SmVcAjHfOT20kr5nVtRE0dzttJVqxBbhHLLYHsD/bGhq/zAqKqGBILfBGYMcuSZjM6Y6YLaqxksGDOKrL5Nqrukllhq2rQohngMcNO2Cc5+O3XOpzUTvUzvNIcsxydcqqsqK6dp6qZ5ZG6sxzro0bOMaqMCUq46fZ//9k=";
+      "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/"
+      "2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAwADADASIAAhEBAxEB/"
+      "8QAGgAAAwEAAwAAAAAAAAAAAAAABAYHBQIDCP/EADIQAAIBAwIEBQIDCQAAAAAAAAECAwQFEQAhEhMxQQYHUWFxgZEUFSIkMkJDkqHB0fD/xAAYAQEBAQEBAAAAAAAAAAAAAAADAgQBAP/"
+      "EAB4RAAICAwEAAwAAAAAAAAAAAAECAAMREiExBCJB/9oADAMBAAIRAxEAPwDz/rb8PeFLr4lmdaGDEMe8k8h4UT69z7DQ1itL3m6R0qhuADjkK9Qo6/"
+      "6+urjboDaqWipIVldn4eXDTABYhgnBBB9iSckk76VUGpdvJBbuoi1b/KWy8pGrr60x/"
+      "mNTvGiofQcWSfTtoeq8tPD1TRTyWu81dPURRiUx1iKyspOAcqBj4023COuutZTQ1FKJF3URqiqF2PbGDt1z6aCvtFc7VJHDZ6mnETqy8FNUK3JAG6+vfrkami1LTgLJs2QyOXiw19klC1UY5bHCSoco/"
+      "wAH/"
+      "B31maqNXdI62nNsriJqeKBI5pP32aQZyeL2JGCPTU6udA1trnp2YOuAyOOjqRkHS3U6dHk9XZtw+xq8HW6WSx3G4QTRxvFIitxSBTw4yOEHqc4+2mSr8S3w0yuVEEfLXgkXJk26vnbJO2lHwjH+No6+"
+      "iiP7SgE8ak7OoBDD56H6a16aorCixxKxhbpGJcjPqATrVUAahM7kiwzW/Mvz9aShq7nNb5I4SgdUJWYk/pJYHYZ/"
+      "7OgI7PcK2Q00wqoaYyhZXAJiB7tjb2PTTbQ2t6iqjp6yV1kEQ4FIVgMDfZgR9tG3G4W6xRmhnt9W6ugJkiYLk+hPQZ9j01kZx8cfSJoXOWk4p7fxXGOjgT8WysxAiBPMAz01k+"
+      "LQGit7snBJGrwNnY4U5Gf6iNMkyNLHJVyvJSMpJQxNhsZ2BI676TvEErtNEkjFnwXZick59ftpTct1JacRCjiA2q5TWm5Q1sBPHG2cA4yO4zqopOl/anultaMM6iOqEYCye7cI/"
+      "i6Zx899SLRlsu1dZ6sVNBUvBKO6nY+xHQ6Gq0pz8jPXtK5Qw1luucYmjlrFBJBeXgcfAOxP10RcL4yQ1FPX2/MPO5dOr8SmVcAjHfOT20kr5nVtRE0dzttJVqxBbhHLLYHsD/bGhq/"
+      "zAqKqGBILfBGYMcuSZjM6Y6YLaqxksGDOKrL5Nqrukllhq2rQohngMcNO2Cc5+O3XOpzUTvUzvNIcsxydcqqsqK6dp6qZ5ZG6sxzro0bOMaqMCUq46fZ//9k=";
    gsize len = 0;
    guchar *buf = g_base64_decode(encoded, &len);
    GdkPixbufLoader *loader = gdk_pixbuf_loader_new_with_type("jpeg", NULL);
@@ -314,12 +312,12 @@ static GdkPixbuf *load_earth(void) {
                int stride = gdk_pixbuf_get_rowstride(pix);
                int channels = gdk_pixbuf_get_n_channels(pix);
 
-               for (int y = 0 ; y < gdk_pixbuf_get_height(pix) ; ++y) {
+               for (int y = 0; y < gdk_pixbuf_get_height(pix); ++y) {
                   guchar *p = pixels + y * stride;
 
-                  for (int x = 0 ; x < gdk_pixbuf_get_width(pix) ; ++x, p += channels) {
+                  for (int x = 0; x < gdk_pixbuf_get_width(pix); ++x, p += channels) {
                      unsigned brightness = MAX(p[0], MAX(p[1], p[2]));
-                     p[3] = brightness <= 16 ? 0 : brightness >= 56 ? 255 : (guchar) ((brightness - 16) * 255 / 40);
+                     p[3] = brightness <= 16 ? 0 : brightness >= 56 ? 255 : (guchar)((brightness - 16) * 255 / 40);
                   }
                }
             }
@@ -351,13 +349,9 @@ static void connect_panel_dismiss(GtkWidget *canvas, gboolean cancel) {
    const char *profile = g_object_get_data(G_OBJECT(canvas), "rr-profile");
 
    if (cancel && profile && !state->completed) {
-      rr_connect_progress_t req = {
-         0
-      };
+      rr_connect_progress_t req = {0};
       g_strlcpy(req.profile, profile, sizeof(req.profile));
-      event_emit_message(&(rr_event_message_t) {
-         .name = "client.connecting.cancel", .sender = "gtk", .payload = &req, .length = sizeof(req)
-      });
+      event_emit_message(&(rr_event_message_t){.name = "client.connecting.cancel", .sender = "gtk", .payload = &req, .length = sizeof(req)});
    }
    /* Destroying the panel destroys the canvas, removes the hash entry and cancels both GLib sources via state_free. Never touch state afterwards. */
    rr_floating_panel_destroy(state->panel);
@@ -385,11 +379,11 @@ static void connect_panel_close(gpointer user) {
    connect_panel_dismiss(GTK_WIDGET(user), TRUE);
 }
 
-static void connect_panel_response(RRFloatPanel *panel,gint response,gpointer user) {
+static void connect_panel_response(RRFloatPanel *panel, gint response, gpointer user) {
    (void)panel;
    (void)response;
    /* Escape dismisses the progress UI; Cancel explicitly cancels transport. */
-   connect_panel_dismiss(GTK_WIDGET(user),FALSE);
+   connect_panel_dismiss(GTK_WIDGET(user), FALSE);
 }
 
 static void connect_panel_button(GtkButton *button, gpointer user) {
@@ -437,7 +431,7 @@ GtkWidget *rr_connect_dialog_new(GtkWindow *parent) {
    /* A connection is a transient progress dialog, never workspace content.
     * This also detaches old saved dock placements and blocks drag-to-dock. */
    rr_floating_panel_set_floating_only(panel);
-   rr_floating_panel_set_modal(panel,TRUE);
+   rr_floating_panel_set_modal(panel, TRUE);
    rr_floating_panel_set_initial_centered(panel, TRUE);
    RRConnect *state = g_new0(RRConnect, 1);
    state->panel = panel;
@@ -452,7 +446,7 @@ GtkWidget *rr_connect_dialog_new(GtkWindow *parent) {
    g_signal_connect(state->canvas, "destroy", G_CALLBACK(destroyed), NULL);
    state->escape_handler = g_signal_connect(main_window, "key-press-event", G_CALLBACK(connect_panel_escape), state->canvas);
    rr_floating_panel_set_close_callback(panel, connect_panel_close, state->canvas);
-   rr_floating_panel_set_response_callback(panel,connect_panel_response,state->canvas);
+   rr_floating_panel_set_response_callback(panel, connect_panel_response, state->canvas);
    GtkWidget *actions = gtk_button_box_new(GTK_ORIENTATION_HORIZONTAL);
    gtk_button_box_set_layout(GTK_BUTTON_BOX(actions), GTK_BUTTONBOX_END);
    state->close_button = gtk_button_new_with_label("Cancel");
@@ -609,7 +603,7 @@ void gtk_connecting_shutdown(void) {
    }
    GList *values = g_hash_table_get_values(dialogs);
 
-   for (GList *p = values ; p ; p = p->next) {
+   for (GList *p = values; p; p = p->next) {
       connect_panel_dismiss(GTK_WIDGET(p->data), FALSE);
    }
 

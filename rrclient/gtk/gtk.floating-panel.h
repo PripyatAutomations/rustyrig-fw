@@ -47,7 +47,7 @@ void rr_floating_panel_set_dimensions(RRFloatPanel *panel, gint width, gint heig
 /* Apply an initial size without clobbering the user's persisted resize. */
 void rr_floating_panel_set_default_dimensions(RRFloatPanel *panel, gint width, gint height);
 /* Optional per-panel menu Maximize/Restore. Maximized geometry is temporary. */
-void rr_floating_panel_enable_maximize(RRFloatPanel *panel,gboolean enabled);
+void rr_floating_panel_enable_maximize(RRFloatPanel *panel, gboolean enabled);
 void rr_floating_panel_toggle_maximize(RRFloatPanel *panel);
 gboolean rr_floating_panel_is_maximized(const RRFloatPanel *panel);
 /* Constrain restored floating size to a viewport percentage so saved geometry
@@ -61,32 +61,31 @@ void rr_floating_panel_fit_content(RRFloatPanel *panel);
 /* Discard legacy oversized saved geometry for panels with redesigned compact layouts; retains their screen position and other preferences. */
 void rr_floating_panel_reset_saved_size(RRFloatPanel *panel);
 /* Zoom adjustment -100..+200 relative to 100% (0 = normal size). Custom content (e.g. Cairo graphs) handles its own rendering at this scale. */
-void rr_floating_panel_set_zoom_callback(RRFloatPanel *panel, void (*callback) (double scale, gpointer user), gpointer user);
+void rr_floating_panel_set_zoom_callback(RRFloatPanel *panel, void (*callback)(double scale, gpointer user), gpointer user);
 void rr_floating_panel_set_pinned(RRFloatPanel *panel, gboolean pinned);
 void rr_floating_panel_destroy(RRFloatPanel *panel);
-void rr_floating_panel_set_close_callback(RRFloatPanel *panel, void (*callback) (gpointer), gpointer data);
+void rr_floating_panel_set_close_callback(RRFloatPanel *panel, void (*callback)(gpointer), gpointer data);
 /* Modal panels stay inside the client's overlay. Response handlers may destroy the panel; they are called synchronously on a button press or Escape. */
 void rr_floating_panel_set_modal(RRFloatPanel *panel, gboolean modal);
-void rr_floating_panel_set_response_callback(RRFloatPanel *panel, void (*callback) (RRFloatPanel *, gint, gpointer), gpointer data);
+void rr_floating_panel_set_response_callback(RRFloatPanel *panel, void (*callback)(RRFloatPanel *, gint, gpointer), gpointer data);
 void rr_floating_panel_response(RRFloatPanel *panel, gint response);
 GtkWidget *rr_floating_panel_add_response(RRFloatPanel *panel, GtkWidget *button_box, const char *label, gint response);
 gboolean rr_floating_panel_is_minimized(const RRFloatPanel *panel);
 /* Enumerate instantiated panels, including ones explicitly hidden or minimized.
  * Iteration is synchronous on the GTK owner thread; do not retain the strings. */
-typedef void (*RRFloatPanelVisitor)(const char *id,const char *title,
-   gboolean visible,const char *location,gpointer user);
-void rr_floating_panel_foreach(RRFloatPanelVisitor visit,gpointer user);
+typedef void (*RRFloatPanelVisitor)(const char *id, const char *title, gboolean visible, const char *location, gpointer user);
+void rr_floating_panel_foreach(RRFloatPanelVisitor visit, gpointer user);
 /* Current capability flags for a live panel; absent ids return false. */
-gboolean rr_floating_panel_capabilities(const char *id,unsigned *enabled);
+gboolean rr_floating_panel_capabilities(const char *id, unsigned *enabled);
 /* Apply persisted capability overrides immediately to a currently open panel. */
-gboolean rr_floating_panel_apply_capabilities(const char *id,unsigned mask,unsigned values);
+gboolean rr_floating_panel_apply_capabilities(const char *id, unsigned mask, unsigned values);
 gboolean rr_floating_panel_visible_named(const char *id);
-gboolean rr_floating_panel_set_visible_named(const char *id,gboolean visible);
+gboolean rr_floating_panel_set_visible_named(const char *id, gboolean visible);
 /* Per-notebook-view visibility; independent of global Show/Hide and docking.
  * The policy is saved under the panel ID and the current view identity. */
 void rr_floating_panels_view_changed(GtkWidget *page);
 gboolean rr_floating_panel_visible_in_view(const char *id);
-void rr_floating_panel_set_visible_in_view(const char *id,gboolean visible);
+void rr_floating_panel_set_visible_in_view(const char *id, gboolean visible);
 
 /* Transient, GTK-thread-only visibility masks. These never persist panel state, change minimization, or restore panels which were already hidden. */
 #define RR_FLOATING_HIDE_MANUAL (1u << 0)
@@ -103,8 +102,7 @@ void rr_floating_panel_default_dock(RRFloatPanel *panel, guint edge);
 /* Client-owned scriptable floating-panel API. Returned strings are g_free'd
  * by caller. Regex matches titles; location is N/E/W/S/M or *.
  * A returned ID is a stable name, not a borrowed GTK pointer. */
-gboolean rr_floating_panel_find_match(const char *pattern, const char *location,
-                                      char **id, char **title, char **where);
+gboolean rr_floating_panel_find_match(const char *pattern, const char *location, char **id, char **title, char **where);
 gboolean rr_floating_panel_move_named(const char *id, const char *location, gint x, gint y);
 gboolean rr_floating_panel_zoom_named(const char *id, gint percent);
 gboolean rr_floating_panel_opacity_named(const char *id, gint percent);

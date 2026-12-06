@@ -118,7 +118,7 @@ char *rr_recordings_directory(void) {
 static char *safe(const char *text) {
    char *s = g_strdup(text && *text ? text : "unknown");
 
-   for (char *p = s ; *p ; p++) {
+   for (char *p = s; *p; p++) {
       if (!g_ascii_isalnum(*p) && !strchr("._-", *p)) {
          *p = '_';
       }
@@ -168,8 +168,8 @@ static char *recording_stem(const rr_recording_tags *tags, const char *stamp) {
    /* For client-local SDRs prefer their actual PCM source identifier. */
    const char *source = tags->sources && *tags->sources ? tags->sources : NULL;
    char *source_name = source ? g_strndup(source, strcspn(source, ",; \n\t")) : NULL;
-   char *location = generic ? g_strdup(source_name && *source_name ? source_name : "Local monitor") : g_strdup_printf("%s%s%s%s%s", site ? site : "Remote", rig
-      ? "." : "", rig ? rig : "", vfo && *vfo ? "." : "", vfo ? vfo : "");
+   char *location = generic ? g_strdup(source_name && *source_name ? source_name : "Local monitor")
+                            : g_strdup_printf("%s%s%s%s%s", site ? site : "Remote", rig ? "." : "", rig ? rig : "", vfo && *vfo ? "." : "", vfo ? vfo : "");
    char *safe_location = safe(location);
    char *safe_mode = mode ? safe(mode) : NULL;
    char *stem =
@@ -205,8 +205,8 @@ static char *rename_with_end(const char *oldpath, const char *stamp) {
    /* Keep end date on multi-day captures; avoid repeating it otherwise. */
    const char *time = strchr(stamp, '_');
    char *basename = g_path_get_basename(oldpath);
-   gboolean same_day = strlen(stamp) >= 10 && g_str_has_prefix(basename, stamp)
-      ? TRUE : strlen(stamp) >= 10 && strlen(basename) >= 10 && !strncmp(basename, stamp, 10);
+   gboolean same_day =
+      strlen(stamp) >= 10 && g_str_has_prefix(basename, stamp) ? TRUE : strlen(stamp) >= 10 && strlen(basename) >= 10 && !strncmp(basename, stamp, 10);
    char *newpath = g_strdup_printf("%s - end-%s%s", prefix, same_day && time ? time + 1 : stamp, ext);
    g_free(basename);
 
@@ -223,7 +223,7 @@ static char *rename_with_end(const char *oldpath, const char *stamp) {
 static gpointer recorder_worker(gpointer unused) {
    (void)unused;
    int16_t block[1024 * 2];
-   rr_recording_encoder *encoder = rr_recording_encoder_open_format(rec.ogg, rec.flac, &rec.tags, rec.id,rec.rate,rec.channel=='S'?2:1);
+   rr_recording_encoder *encoder = rr_recording_encoder_open_format(rec.ogg, rec.flac, &rec.tags, rec.id, rec.rate, rec.channel == 'S' ? 2 : 1);
    recording_tags_clear(&rec.tags);
    gboolean ok = encoder != NULL;
 
@@ -280,12 +280,15 @@ static gpointer recorder_worker(gpointer unused) {
       g_date_time_unref(end_time);
    }
    g_mutex_lock(&rec.lock);
-   if(!rec.stopped_us)rec.stopped_us=g_get_monotonic_time();
+   if (!rec.stopped_us) {
+      rec.stopped_us = g_get_monotonic_time();
+   }
    rec.recording = FALSE;
    rec.stopping = FALSE;
    g_mutex_unlock(&rec.lock);
    // The event includes paths, status and drop count; the GTK subscriber owns its UI changes.
-   char *info = g_strdup_printf("%s\n%s\n%s\n%" G_GUINT64_FORMAT "\n%s", ok ? "ok" : "error", rec.ogg ? rec.ogg : "", rec.flac ? rec.flac : "", rec.dropped,rec.stop_reason);
+   char *info = g_strdup_printf("%s\n%s\n%s\n%" G_GUINT64_FORMAT "\n%s", ok ? "ok" : "error", rec.ogg ? rec.ogg : "", rec.flac ? rec.flac : "", rec.dropped,
+                                rec.stop_reason);
    event_emit("client.recordings.finished", NULL, info);
    g_free(info);
 
@@ -293,14 +296,13 @@ static gpointer recorder_worker(gpointer unused) {
 }
 
 gboolean rr_recordings_start(rr_recording_format format, const rr_recording_tags *tags) {
-   return rr_recordings_start_source(format,tags,"rx.mix",16000,'S');
+   return rr_recordings_start_source(format, tags, "rx.mix", 16000, 'S');
 }
-gboolean rr_recordings_start_source(rr_recording_format format,const rr_recording_tags *tags,const char *source,unsigned rate,char channel) {
+gboolean rr_recordings_start_source(rr_recording_format format, const rr_recording_tags *tags, const char *source, unsigned rate, char channel) {
    ensure_init();
 
-   if (!tags || !source || !*source || strlen(source)>=sizeof(rec.source) ||
-       (rate!=16000 && rate!=44100 && rate!=48000) || !channel || !strchr("SLRM",channel) ||
-       format < RR_RECORD_OGG || format > RR_RECORD_BOTH) {
+   if (!tags || !source || !*source || strlen(source) >= sizeof(rec.source) || (rate != 16000 && rate != 44100 && rate != 48000) || !channel ||
+       !strchr("SLRM", channel) || format < RR_RECORD_OGG || format > RR_RECORD_BOTH) {
       return FALSE;
    }
    g_mutex_lock(&rec.lock);
@@ -317,7 +319,7 @@ gboolean rr_recordings_start_source(rr_recording_format format,const rr_recordin
    char *stem = recording_stem(tags, stamp);
    char *base = NULL;
 
-   for (unsigned serial = 1 ; serial < 1000000 ; serial++) {
+   for (unsigned serial = 1; serial < 1000000; serial++) {
       g_free(base);
       base = serial == 1 ? g_strdup(stem) : g_strdup_printf("%s (%u)", stem, serial);
       char *candidate_ogg = make_path(base, "ogg");
@@ -356,12 +358,12 @@ gboolean rr_recordings_start_source(rr_recording_format format,const rr_recordin
    rec.head = rec.used = 0;
    rec.dropped = 0;
    rec.frames = 0;
-   rec.rate=rate;
-   rec.channel=channel;
-   g_strlcpy(rec.source,source,sizeof(rec.source));
+   rec.rate = rate;
+   rec.channel = channel;
+   g_strlcpy(rec.source, source, sizeof(rec.source));
    rec.started_us = g_get_monotonic_time();
    rec.stopped_us = 0;
-   rec.stop_reason[0]=0;
+   rec.stop_reason[0] = 0;
    rec.stopping = FALSE;
    rec.recording = TRUE;
    rec.worker = g_thread_new("rr-record-encoder", recorder_worker, NULL);
@@ -371,9 +373,9 @@ gboolean rr_recordings_start_source(rr_recording_format format,const rr_recordin
 }
 
 void rr_recordings_push(const int16_t *pcm, size_t frames) {
-   rr_recordings_push_source("rx.mix",16000,pcm,frames);
+   rr_recordings_push_source("rx.mix", 16000, pcm, frames);
 }
-void rr_recordings_push_source(const char *source,unsigned rate,const int16_t *pcm,size_t frames) {
+void rr_recordings_push_source(const char *source, unsigned rate, const int16_t *pcm, size_t frames) {
    if (!initialized || !source || !pcm || !frames || frames > QUEUE_FRAMES) {
       return;
    }
@@ -382,12 +384,11 @@ void rr_recordings_push_source(const char *source,unsigned rate,const int16_t *p
       return;
    }
 
-   if (rec.recording && !rec.stopping &&
-       (!strcmp(rec.source,source) || (!strcmp(rec.source,"auto") && !strcmp(source,"hq.mix")))) {
-      if(rate!=rec.rate) {
-         rec.stopped_us=g_get_monotonic_time();
-         rec.stopping=TRUE;
-         g_strlcpy(rec.stop_reason,"Recording source sample rate changed",sizeof(rec.stop_reason));
+   if (rec.recording && !rec.stopping && (!strcmp(rec.source, source) || (!strcmp(rec.source, "auto") && !strcmp(source, "hq.mix")))) {
+      if (rate != rec.rate) {
+         rec.stopped_us = g_get_monotonic_time();
+         rec.stopping = TRUE;
+         g_strlcpy(rec.stop_reason, "Recording source sample rate changed", sizeof(rec.stop_reason));
          g_cond_signal(&rec.ready);
          g_mutex_unlock(&rec.lock);
          return;
@@ -395,13 +396,17 @@ void rr_recordings_push_source(const char *source,unsigned rate,const int16_t *p
       if (frames <= QUEUE_FRAMES - rec.used) {
          size_t tail = (rec.head + rec.used) % QUEUE_FRAMES;
          size_t first = MIN(frames, (size_t)(QUEUE_FRAMES - tail));
-         if(rec.channel=='S') {
+         if (rec.channel == 'S') {
             memcpy(rec.ring + tail * 2, pcm, first * 2 * sizeof(int16_t));
-            if(frames>first)memcpy(rec.ring,pcm+first*2,(frames-first)*2*sizeof(int16_t));
-         } else for(size_t i=0;i<frames;i++) {
-            int16_t value=rec.channel=='L'?pcm[2*i]:rec.channel=='R'?pcm[2*i+1]:(int16_t)(((int32_t)pcm[2*i]+pcm[2*i+1])/2);
-            size_t out=((tail+i)%QUEUE_FRAMES)*2;
-            rec.ring[out]=rec.ring[out+1]=value;
+            if (frames > first) {
+               memcpy(rec.ring, pcm + first * 2, (frames - first) * 2 * sizeof(int16_t));
+            }
+         } else {
+            for (size_t i = 0; i < frames; i++) {
+               int16_t value = rec.channel == 'L' ? pcm[2 * i] : rec.channel == 'R' ? pcm[2 * i + 1] : (int16_t)(((int32_t)pcm[2 * i] + pcm[2 * i + 1]) / 2);
+               size_t out = ((tail + i) % QUEUE_FRAMES) * 2;
+               rec.ring[out] = rec.ring[out + 1] = value;
+            }
          }
          rec.used += frames;
          rec.frames += frames;
@@ -419,9 +424,11 @@ void rr_recordings_stop(void) {
 void rr_recordings_stop_reason(const char *reason) {
    ensure_init();
    g_mutex_lock(&rec.lock);
-   if(rec.recording && !rec.stopping) {
-      rec.stopped_us=g_get_monotonic_time();
-      if(reason)g_strlcpy(rec.stop_reason,reason,sizeof(rec.stop_reason));
+   if (rec.recording && !rec.stopping) {
+      rec.stopped_us = g_get_monotonic_time();
+      if (reason) {
+         g_strlcpy(rec.stop_reason, reason, sizeof(rec.stop_reason));
+      }
    }
    rec.stopping = TRUE;
    g_cond_signal(&rec.ready);
@@ -438,16 +445,20 @@ gboolean rr_recordings_active(void) {
 }
 
 void rr_recordings_status(rr_recording_status *status) {
-   if(!status)return;
+   if (!status) {
+      return;
+   }
    ensure_init();
    g_mutex_lock(&rec.lock);
-   *status=(rr_recording_status){
-      .recording=rec.recording && !rec.stopping,
-      .finalizing=rec.recording && rec.stopping,
-      .elapsed_us=rec.started_us?MAX((gint64)0,(rec.stopped_us?rec.stopped_us:g_get_monotonic_time())-rec.started_us):0,
-      .frames=rec.frames,.dropped=rec.dropped,.rate=rec.rate,.channel=rec.channel
-   };
-   g_strlcpy(status->source,rec.source,sizeof(status->source));
+   *status =
+      (rr_recording_status){.recording = rec.recording && !rec.stopping,
+                            .finalizing = rec.recording && rec.stopping,
+                            .elapsed_us = rec.started_us ? MAX((gint64)0, (rec.stopped_us ? rec.stopped_us : g_get_monotonic_time()) - rec.started_us) : 0,
+                            .frames = rec.frames,
+                            .dropped = rec.dropped,
+                            .rate = rec.rate,
+                            .channel = rec.channel};
+   g_strlcpy(status->source, rec.source, sizeof(status->source));
    g_mutex_unlock(&rec.lock);
 }
 
@@ -505,7 +516,7 @@ static gpointer playback_worker(gpointer unused) {
    gint64 last_update = 0;
    gboolean stop = FALSE;
 
-   for ( ;; ) {
+   for (;;) {
       double requested = position;
       gboolean next_direction = reverse;
 
@@ -553,7 +564,7 @@ static gpointer playback_worker(gpointer unused) {
          }
 
          if (!stop && !restart) {
-            for (size_t off = count ; off ; ) {
+            for (size_t off = count; off;) {
                if (playback_control(&requested, &next_direction, &stop)) {
                   position = MAX(0.0, requested);
                   reverse = next_direction;
@@ -566,7 +577,7 @@ static gpointer playback_worker(gpointer unused) {
                }
                size_t frames = MIN(off, (size_t)320);
 
-               for (size_t i = 0 ; i < frames ; ++i) {
+               for (size_t i = 0; i < frames; ++i) {
                   block[i * 2] = segment[(off - 1 - i) * 2];
                   block[i * 2 + 1] = segment[(off - 1 - i) * 2 + 1];
                }
@@ -585,13 +596,13 @@ static gpointer playback_worker(gpointer unused) {
                   event_emit(RR_RECORDING_PLAYBACK_POSITION, NULL, value);
                   last_update = tick;
                }
-               g_usleep((gulong) (elapsed * 1000000.0));
+               g_usleep((gulong)(elapsed * 1000000.0));
             }
          }
          ended = count > 0;
          g_free(segment);
       } else {
-         for ( ;; ) {
+         for (;;) {
             if (playback_control(&requested, &next_direction, &stop)) {
                position = MAX(0.0, requested);
                reverse = next_direction;
@@ -625,7 +636,7 @@ static gpointer playback_worker(gpointer unused) {
                event_emit(RR_RECORDING_PLAYBACK_POSITION, NULL, value);
                last_update = tick;
             }
-            g_usleep((gulong) (elapsed * 1000000.0));
+            g_usleep((gulong)(elapsed * 1000000.0));
          }
       }
       rr_recording_decoder_close(decoder);
@@ -750,17 +761,13 @@ static gpointer waveform_worker(gpointer data) {
 
    if (decoder) {
       gint16 raw[1024 * 2];
-      gint16 lows[2] = {
-         G_MAXINT16, G_MAXINT16
-      };
-      gint16 highs[2] = {
-         G_MININT16, G_MININT16
-      };
+      gint16 lows[2] = {G_MAXINT16, G_MAXINT16};
+      gint16 highs[2] = {G_MININT16, G_MININT16};
       guint width = 20, phase = 0;
       guint64 frames = 0;
       gboolean error = FALSE;
 
-      for ( ;; ) {
+      for (;;) {
          g_mutex_lock(&wave_lock);
          canceled = wave_shutting_down || generation != wave_generation;
          g_mutex_unlock(&wave_lock);
@@ -775,29 +782,26 @@ static gpointer waveform_worker(gpointer data) {
             break;
          }
 
-         for (gssize j = 0 ; j < n ; ++j) {
+         for (gssize j = 0; j < n; ++j) {
             frames++;
 
-            for (unsigned c = 0 ; c < 2 ; ++c) {
+            for (unsigned c = 0; c < 2; ++c) {
                gint16 sample = raw[j * 2 + c];
                lows[c] = MIN(lows[c], sample);
                highs[c] = MAX(highs[c], sample);
             }
 
             if (++phase == width) {
-               wave->bins[wave->count++] = (rr_recording_wave_bin) {
-                  lows[0], highs[0], lows[1], highs[1]
-               };
+               wave->bins[wave->count++] = (rr_recording_wave_bin){lows[0], highs[0], lows[1], highs[1]};
                phase = 0;
                lows[0] = lows[1] = G_MAXINT16;
                highs[0] = highs[1] = G_MININT16;
 
                if (wave->count == RR_RECORDING_WAVE_BINS) {
-                  for (guint k = 0 ; k < RR_RECORDING_WAVE_BINS / 2 ; k++) {
+                  for (guint k = 0; k < RR_RECORDING_WAVE_BINS / 2; k++) {
                      rr_recording_wave_bin x = wave->bins[k * 2], y = wave->bins[k * 2 + 1];
-                     wave->bins[k] = (rr_recording_wave_bin) {
-                        MIN(x.left_low, y.left_low), MAX(x.left_high, y.left_high), MIN(x.right_low, y.right_low), MAX(x.right_high, y.right_high)
-                     };
+                     wave->bins[k] = (rr_recording_wave_bin){MIN(x.left_low, y.left_low), MAX(x.left_high, y.left_high), MIN(x.right_low, y.right_low),
+                                                             MAX(x.right_high, y.right_high)};
                   }
 
                   wave->count /= 2;
@@ -808,9 +812,7 @@ static gpointer waveform_worker(gpointer data) {
       }
 
       if (phase && wave->count < RR_RECORDING_WAVE_BINS) {
-         wave->bins[wave->count++] = (rr_recording_wave_bin) {
-            lows[0], highs[0], lows[1], highs[1]
-         };
+         wave->bins[wave->count++] = (rr_recording_wave_bin){lows[0], highs[0], lows[1], highs[1]};
       }
       wave->duration = rr_recording_decoder_duration(decoder);
 

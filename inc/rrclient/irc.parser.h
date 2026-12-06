@@ -2,7 +2,7 @@
 // https://github.com/pripyatautomations/rustyrig-fw
 //
 // SPDX-License-Identifier: GPL-2.0-only
-#if     !defined(__irc_parser_h)
+#if !defined(__irc_parser_h)
 #define __irc_parser_h
 
 #include <stdio.h>

@@ -35,53 +35,21 @@
 static const struct {
    const char *name;
    size_t offset;
-} tag_names[] = {
-   {
-      "TITLE", offsetof(rr_recording_tags, title)
-   },
-   {
-      "ARTIST", offsetof(rr_recording_tags, user)
-   },
-   {
-      "START_TIME", offsetof(rr_recording_tags, start_time)
-   },
-   {
-      "SITE", offsetof(rr_recording_tags, site)
-   },
-   {
-      "SERVER", offsetof(rr_recording_tags, server)
-   },
-   {
-      "RIG", offsetof(rr_recording_tags, rig)
-   },
-   {
-      "VFO", offsetof(rr_recording_tags, vfo)
-   },
-   {
-      "FREQUENCY_HZ", offsetof(rr_recording_tags, frequency)
-   },
-   {
-      "MODE", offsetof(rr_recording_tags, mode)
-   },
-   {
-      "GRID_SQUARE", offsetof(rr_recording_tags, grid)
-   },
-   {
-      "GPS_LATITUDE", offsetof(rr_recording_tags, latitude)
-   },
-   {
-      "GPS_LONGITUDE", offsetof(rr_recording_tags, longitude)
-   },
-   {
-      "LOCATION_SOURCE", offsetof(rr_recording_tags, location_source)
-   },
-   {
-      "SOURCES", offsetof(rr_recording_tags, sources)
-   },
-   {
-      "USER", offsetof(rr_recording_tags, user)
-   }
-};
+} tag_names[] = {{"TITLE", offsetof(rr_recording_tags, title)},
+                 {"ARTIST", offsetof(rr_recording_tags, user)},
+                 {"START_TIME", offsetof(rr_recording_tags, start_time)},
+                 {"SITE", offsetof(rr_recording_tags, site)},
+                 {"SERVER", offsetof(rr_recording_tags, server)},
+                 {"RIG", offsetof(rr_recording_tags, rig)},
+                 {"VFO", offsetof(rr_recording_tags, vfo)},
+                 {"FREQUENCY_HZ", offsetof(rr_recording_tags, frequency)},
+                 {"MODE", offsetof(rr_recording_tags, mode)},
+                 {"GRID_SQUARE", offsetof(rr_recording_tags, grid)},
+                 {"GPS_LATITUDE", offsetof(rr_recording_tags, latitude)},
+                 {"GPS_LONGITUDE", offsetof(rr_recording_tags, longitude)},
+                 {"LOCATION_SOURCE", offsetof(rr_recording_tags, location_source)},
+                 {"SOURCES", offsetof(rr_recording_tags, sources)},
+                 {"USER", offsetof(rr_recording_tags, user)}};
 
 static const char *tag_value(const rr_recording_tags *tags, size_t offset) {
    return *(const char *const *)((const char *)tags + offset);
@@ -122,7 +90,7 @@ static gboolean ogg_pages(rr_recording_encoder *e, gboolean flush) {
    int rc;
    while ((rc = flush ? ogg_stream_flush(&e->ogg, &page) : ogg_stream_pageout(&e->ogg, &page)) > 0) {
       if (fwrite(page.header, 1, (size_t)page.header_len, e->ogg_file) != (size_t)page.header_len ||
-         fwrite(page.body, 1, (size_t)page.body_len, e->ogg_file) != (size_t)page.body_len) {
+          fwrite(page.body, 1, (size_t)page.body_len, e->ogg_file) != (size_t)page.body_len) {
          return FALSE;
       }
    }
@@ -178,7 +146,7 @@ static gboolean vorbis_open(rr_recording_encoder *e, const char *path, const rr_
    vorbis_comment_add_tag(&vc, "RECORDING_ID", (char *)id);
    vorbis_comment_add_tag(&vc, "COMMENT", "Recorded by RustyRig client from monitor PCM");
 
-   for (size_t i = 0 ; i < G_N_ELEMENTS(tag_names) ; ++i) {
+   for (size_t i = 0; i < G_N_ELEMENTS(tag_names); ++i) {
       const char *value = tag_value(tags, tag_names[i].offset);
 
       if (value && *value) {
@@ -187,8 +155,8 @@ static gboolean vorbis_open(rr_recording_encoder *e, const char *path, const rr_
    }
 
    ogg_packet header, comment, code;
-   gboolean ok = !vorbis_analysis_headerout(&e->dsp, &vc, &header, &comment, &code) &&
-      !ogg_stream_packetin(&e->ogg, &header) && !ogg_stream_packetin(&e->ogg, &comment) && !ogg_stream_packetin(&e->ogg, &code) && ogg_pages(e, TRUE);
+   gboolean ok = !vorbis_analysis_headerout(&e->dsp, &vc, &header, &comment, &code) && !ogg_stream_packetin(&e->ogg, &header) &&
+                 !ogg_stream_packetin(&e->ogg, &comment) && !ogg_stream_packetin(&e->ogg, &code) && ogg_pages(e, TRUE);
    vorbis_comment_clear(&vc);
 
    return ok;
@@ -201,9 +169,8 @@ static gboolean flac_open(rr_recording_encoder *e, const char *path, const rr_re
       return FALSE;
    }
 
-   if (!FLAC__stream_encoder_set_channels(e->flac, e->channels) ||
-      !FLAC__stream_encoder_set_bits_per_sample(e->flac, 16) ||
-      !FLAC__stream_encoder_set_sample_rate(e->flac, e->rate) || !FLAC__stream_encoder_set_compression_level(e->flac, 5)) {
+   if (!FLAC__stream_encoder_set_channels(e->flac, e->channels) || !FLAC__stream_encoder_set_bits_per_sample(e->flac, 16) ||
+       !FLAC__stream_encoder_set_sample_rate(e->flac, e->rate) || !FLAC__stream_encoder_set_compression_level(e->flac, 5)) {
       return FALSE;
    }
    e->flac_comments = FLAC__metadata_object_new(FLAC__METADATA_TYPE_VORBIS_COMMENT);
@@ -214,11 +181,11 @@ static gboolean flac_open(rr_recording_encoder *e, const char *path, const rr_re
    FLAC__StreamMetadata_VorbisComment_Entry entry;
 
    if (!FLAC__metadata_object_vorbiscomment_entry_from_name_value_pair(&entry, "RECORDING_ID", id) ||
-      !FLAC__metadata_object_vorbiscomment_append_comment(e->flac_comments, entry, false)) {
+       !FLAC__metadata_object_vorbiscomment_append_comment(e->flac_comments, entry, false)) {
       return FALSE;
    }
 
-   for (size_t i = 0 ; i < G_N_ELEMENTS(tag_names) ; ++i) {
+   for (size_t i = 0; i < G_N_ELEMENTS(tag_names); ++i) {
       const char *value = tag_value(tags, tag_names[i].offset);
 
       if (!value || !*value) {
@@ -226,14 +193,12 @@ static gboolean flac_open(rr_recording_encoder *e, const char *path, const rr_re
       }
 
       if (!FLAC__metadata_object_vorbiscomment_entry_from_name_value_pair(&entry, tag_names[i].name, value) ||
-         !FLAC__metadata_object_vorbiscomment_append_comment(e->flac_comments, entry, false)) {
+          !FLAC__metadata_object_vorbiscomment_append_comment(e->flac_comments, entry, false)) {
          return FALSE;
       }
    }
 
-   FLAC__StreamMetadata *metadata[] = {
-      e->flac_comments
-   };
+   FLAC__StreamMetadata *metadata[] = {e->flac_comments};
 
    if (!FLAC__stream_encoder_set_metadata(e->flac, metadata, 1)) {
       return FALSE;
@@ -251,18 +216,20 @@ static gboolean flac_open(rr_recording_encoder *e, const char *path, const rr_re
 }
 
 rr_recording_encoder *rr_recording_encoder_open(const char *ogg_path, const char *flac_path, const rr_recording_tags *tags, const char *id) {
-   return rr_recording_encoder_open_rate(ogg_path,flac_path,tags,id,RECORD_RATE);
+   return rr_recording_encoder_open_rate(ogg_path, flac_path, tags, id, RECORD_RATE);
 }
-rr_recording_encoder *rr_recording_encoder_open_rate(const char *ogg_path,const char *flac_path,const rr_recording_tags *tags,const char *id,unsigned rate) {
-   return rr_recording_encoder_open_format(ogg_path,flac_path,tags,id,rate,2);
+rr_recording_encoder *rr_recording_encoder_open_rate(const char *ogg_path, const char *flac_path, const rr_recording_tags *tags, const char *id,
+                                                     unsigned rate) {
+   return rr_recording_encoder_open_format(ogg_path, flac_path, tags, id, rate, 2);
 }
-rr_recording_encoder *rr_recording_encoder_open_format(const char *ogg_path,const char *flac_path,const rr_recording_tags *tags,const char *id,unsigned rate,unsigned channels) {
-   if ((!ogg_path && !flac_path) || !tags || !id || (channels!=1 && channels!=2) || (rate!=16000 && rate!=44100 && rate!=48000)) {
+rr_recording_encoder *rr_recording_encoder_open_format(const char *ogg_path, const char *flac_path, const rr_recording_tags *tags, const char *id,
+                                                       unsigned rate, unsigned channels) {
+   if ((!ogg_path && !flac_path) || !tags || !id || (channels != 1 && channels != 2) || (rate != 16000 && rate != 44100 && rate != 48000)) {
       return NULL;
    }
    rr_recording_encoder *e = g_new0(rr_recording_encoder, 1);
-   e->rate=rate;
-   e->channels=channels;
+   e->rate = rate;
+   e->channels = channels;
 
    if ((ogg_path && !vorbis_open(e, ogg_path, tags, id)) || (flac_path && !flac_open(e, flac_path, tags, id))) {
       /* Never remove a pre-existing file if exclusive creation failed. */
@@ -294,8 +261,11 @@ gboolean rr_recording_encoder_write(rr_recording_encoder *e, const int16_t *pcm,
       while (pos < frames) {
          size_t n = MIN(frames - pos, (size_t)READ_BLOCK);
 
-         for(size_t i=0;i<n;i++)for(unsigned ch=0;ch<e->channels;ch++)
-            planar[i*e->channels+ch]=pcm[(pos+i)*2+ch];
+         for (size_t i = 0; i < n; i++) {
+            for (unsigned ch = 0; ch < e->channels; ch++) {
+               planar[i * e->channels + ch] = pcm[(pos + i) * 2 + ch];
+            }
+         }
 
          if (!FLAC__stream_encoder_process_interleaved(e->flac, planar, (unsigned)n)) {
             return !(e->failed = TRUE);
@@ -314,9 +284,11 @@ gboolean rr_recording_encoder_write(rr_recording_encoder *e, const int16_t *pcm,
             return !(e->failed = TRUE);
          }
 
-         for (int i = 0 ; i < n ; i++) {
+         for (int i = 0; i < n; i++) {
             buffer[0][i] = pcm[(pos + i) * 2] / 32768.0f;
-            if(e->channels==2)buffer[1][i] = pcm[(pos + i) * 2 + 1] / 32768.0f;
+            if (e->channels == 2) {
+               buffer[1][i] = pcm[(pos + i) * 2 + 1] / 32768.0f;
+            }
          }
 
          if (vorbis_analysis_wrote(&e->dsp, n) || !ogg_drain(e, FALSE)) {
@@ -397,8 +369,8 @@ struct rr_recording_decoder {
    gboolean have_left, have_right, exhausted;
 };
 
-static FLAC__StreamDecoderWriteStatus flac_write_cb(const FLAC__StreamDecoder *fd, const FLAC__Frame *frame, const FLAC__int32 *const samples[], void *userdata)
-{
+static FLAC__StreamDecoderWriteStatus flac_write_cb(const FLAC__StreamDecoder *fd, const FLAC__Frame *frame, const FLAC__int32 *const samples[],
+                                                    void *userdata) {
    (void)fd;
    rr_recording_decoder *d = userdata;
    size_t n = frame->header.blocksize;
@@ -417,8 +389,8 @@ static FLAC__StreamDecoderWriteStatus flac_write_cb(const FLAC__StreamDecoder *f
    }
    unsigned shift = bits > 16 ? bits - 16 : 0;
 
-   for (size_t i = 0 ; i < n ; ++i) {
-      for (int c = 0 ; c < 2 ; ++c) {
+   for (size_t i = 0; i < n; ++i) {
+      for (int c = 0; c < 2; ++c) {
          FLAC__int32 v = samples[MIN((unsigned)c, channels - 1)][i];
 
          if (shift) {
@@ -426,7 +398,7 @@ static FLAC__StreamDecoderWriteStatus flac_write_cb(const FLAC__StreamDecoder *f
          } else if (bits < 16) {
             v <<= 16 - bits;
          }
-         d->chunk[i * 2 + c] = (gint16) CLAMP(v, -32768, 32767);
+         d->chunk[i * 2 + c] = (gint16)CLAMP(v, -32768, 32767);
       }
    }
 
@@ -450,71 +422,90 @@ static void flac_metadata_cb(const FLAC__StreamDecoder *fd, const FLAC__StreamMe
 static void flac_error_cb(const FLAC__StreamDecoder *fd, FLAC__StreamDecoderErrorStatus status, void *userdata) {
    (void)fd;
    (void)status;
-   ((rr_recording_decoder *) userdata)->error = TRUE;
+   ((rr_recording_decoder *)userdata)->error = TRUE;
 }
 
 /* RIFF PCM16 reader for 16/48 kHz test WAVs, without new dependencies. */
 static guint16 wav_u16(const unsigned char *p) {
-   return (guint16)((unsigned)p[0]|((unsigned)p[1]<<8));
+   return (guint16)((unsigned)p[0] | ((unsigned)p[1] << 8));
 }
 static guint32 wav_u32(const unsigned char *p) {
-   return (guint32)p[0]|((guint32)p[1]<<8)|
-      ((guint32)p[2]<<16)|((guint32)p[3]<<24);
+   return (guint32)p[0] | ((guint32)p[1] << 8) | ((guint32)p[2] << 16) | ((guint32)p[3] << 24);
 }
-static gboolean wav_open(rr_recording_decoder *d,const char *path) {
-   d->wav_file=g_fopen(path,"rb");
-   if(!d->wav_file)return FALSE;
-   unsigned char header[12];
-   if(fread(header,1,12,d->wav_file)!=12 ||
-      memcmp(header,"RIFF",4) || memcmp(header+8,"WAVE",4))
+static gboolean wav_open(rr_recording_decoder *d, const char *path) {
+   d->wav_file = g_fopen(path, "rb");
+   if (!d->wav_file) {
       return FALSE;
-   gboolean fmt=FALSE,data=FALSE;
-   guint16 format=0,channels=0,bits=0;
-   guint32 rate=0;
-   guint64 remaining=wav_u32(header+4);
-   if(remaining<4)return FALSE;
-   remaining-=4;
-   while(remaining>=8) {
-      unsigned char chunk[8];
-      if(fread(chunk,1,8,d->wav_file)!=8)return FALSE;
-      remaining-=8;
-      guint32 size=wav_u32(chunk+4);
-      guint64 padded=(guint64)size+(size&1u);
-      if(padded>remaining || padded>LONG_MAX)return FALSE;
-      if(!memcmp(chunk,"fmt ",4)) {
-         if(size<16 || size>4096)return FALSE;
-         unsigned char bytes[16];
-         if(fread(bytes,1,16,d->wav_file)!=16)return FALSE;
-         format=wav_u16(bytes);
-         channels=wav_u16(bytes+2);
-         rate=wav_u32(bytes+4);
-         bits=wav_u16(bytes+14);
-         if(fseek(d->wav_file,(long)(padded-16),SEEK_CUR))return FALSE;
-         fmt=TRUE;
-      } else {
-         if(!memcmp(chunk,"data",4) && !data) {
-            d->wav_offset=ftell(d->wav_file);
-            d->wav_bytes=size;
-            data=TRUE;
-         }
-         if(fseek(d->wav_file,(long)padded,SEEK_CUR))return FALSE;
-      }
-      remaining-=padded;
    }
-   if(!fmt || !data || format!=1 || (channels!=1 && channels!=2) ||
-      bits!=16 || rate<8000 || rate>192000 || d->wav_offset<0 ||
-      d->wav_bytes%((guint64)channels*2u))return FALSE;
+   unsigned char header[12];
+   if (fread(header, 1, 12, d->wav_file) != 12 || memcmp(header, "RIFF", 4) || memcmp(header + 8, "WAVE", 4)) {
+      return FALSE;
+   }
+   gboolean fmt = FALSE, data = FALSE;
+   guint16 format = 0, channels = 0, bits = 0;
+   guint32 rate = 0;
+   guint64 remaining = wav_u32(header + 4);
+   if (remaining < 4) {
+      return FALSE;
+   }
+   remaining -= 4;
+   while (remaining >= 8) {
+      unsigned char chunk[8];
+      if (fread(chunk, 1, 8, d->wav_file) != 8) {
+         return FALSE;
+      }
+      remaining -= 8;
+      guint32 size = wav_u32(chunk + 4);
+      guint64 padded = (guint64)size + (size & 1u);
+      if (padded > remaining || padded > LONG_MAX) {
+         return FALSE;
+      }
+      if (!memcmp(chunk, "fmt ", 4)) {
+         if (size < 16 || size > 4096) {
+            return FALSE;
+         }
+         unsigned char bytes[16];
+         if (fread(bytes, 1, 16, d->wav_file) != 16) {
+            return FALSE;
+         }
+         format = wav_u16(bytes);
+         channels = wav_u16(bytes + 2);
+         rate = wav_u32(bytes + 4);
+         bits = wav_u16(bytes + 14);
+         if (fseek(d->wav_file, (long)(padded - 16), SEEK_CUR)) {
+            return FALSE;
+         }
+         fmt = TRUE;
+      } else {
+         if (!memcmp(chunk, "data", 4) && !data) {
+            d->wav_offset = ftell(d->wav_file);
+            d->wav_bytes = size;
+            data = TRUE;
+         }
+         if (fseek(d->wav_file, (long)padded, SEEK_CUR)) {
+            return FALSE;
+         }
+      }
+      remaining -= padded;
+   }
+   if (!fmt || !data || format != 1 || (channels != 1 && channels != 2) || bits != 16 || rate < 8000 || rate > 192000 || d->wav_offset < 0 ||
+       d->wav_bytes % ((guint64)channels * 2u)) {
+      return FALSE;
+   }
    /* A seek beyond EOF is allowed by stdio, so check the actual payload
     * length before advertising a decodable file. */
-   if(fseek(d->wav_file,0,SEEK_END))return FALSE;
-   long end=ftell(d->wav_file);
-   if(end<0 || d->wav_bytes>(guint64)(end-d->wav_offset))
+   if (fseek(d->wav_file, 0, SEEK_END)) {
       return FALSE;
-   d->sample_rate=rate;
-   d->channels=channels;
-   d->total=d->wav_bytes/((guint64)channels*2u);
-   d->wav=TRUE;
-   return fseek(d->wav_file,d->wav_offset,SEEK_SET)==0;
+   }
+   long end = ftell(d->wav_file);
+   if (end < 0 || d->wav_bytes > (guint64)(end - d->wav_offset)) {
+      return FALSE;
+   }
+   d->sample_rate = rate;
+   d->channels = channels;
+   d->total = d->wav_bytes / ((guint64)channels * 2u);
+   d->wav = TRUE;
+   return fseek(d->wav_file, d->wav_offset, SEEK_SET) == 0;
 }
 
 rr_recording_decoder *rr_recording_decoder_open(const char *path) {
@@ -523,8 +514,8 @@ rr_recording_decoder *rr_recording_decoder_open(const char *path) {
    }
    rr_recording_decoder *d = g_new0(rr_recording_decoder, 1);
 
-   if(g_str_has_suffix(path,".wav") || g_str_has_suffix(path,".WAV")) {
-      if(!wav_open(d,path)) {
+   if (g_str_has_suffix(path, ".wav") || g_str_has_suffix(path, ".WAV")) {
+      if (!wav_open(d, path)) {
          rr_recording_decoder_close(d);
          return NULL;
       }
@@ -532,9 +523,8 @@ rr_recording_decoder *rr_recording_decoder_open(const char *path) {
       d->flac = TRUE;
       d->fd = FLAC__stream_decoder_new();
 
-      if (!d->fd ||
-         FLAC__stream_decoder_init_file(d->fd, path, flac_write_cb, flac_metadata_cb, flac_error_cb, d) != FLAC__STREAM_DECODER_INIT_STATUS_OK
-         || !FLAC__stream_decoder_process_until_end_of_metadata(d->fd)) {
+      if (!d->fd || FLAC__stream_decoder_init_file(d->fd, path, flac_write_cb, flac_metadata_cb, flac_error_cb, d) != FLAC__STREAM_DECODER_INIT_STATUS_OK ||
+          !FLAC__stream_decoder_process_until_end_of_metadata(d->fd)) {
          rr_recording_decoder_close(d);
 
          return NULL;
@@ -563,7 +553,7 @@ rr_recording_decoder *rr_recording_decoder_open(const char *path) {
          d->channels = (unsigned)info->channels;
       }
       ogg_int64_t n = ov_pcm_total(&d->ogg, -1);
-      d->total = n > 0 ? (guint64) n : 0;
+      d->total = n > 0 ? (guint64)n : 0;
    } else {
       g_free(d);
 
@@ -583,25 +573,26 @@ static gboolean decoder_next(rr_recording_decoder *d, gint16 stereo[2]) {
    if (d->chunk_pos == d->chunk_len) {
       d->chunk_pos = d->chunk_len = 0;
 
-      if(d->wav) {
-         guint64 left=d->total-d->source_pos;
-         size_t wanted=(size_t)MIN(left,(guint64)READ_BLOCK);
-         if(wanted) {
-            unsigned char bytes[READ_BLOCK*4];
-            size_t actual=fread(bytes,d->channels*2u,wanted,d->wav_file);
-            if(actual<wanted && ferror(d->wav_file))d->error=TRUE;
-            if(actual>d->chunk_capacity) {
-               d->chunk=g_realloc_n(d->chunk,actual,sizeof(gint16)*2);
-               d->chunk_capacity=actual;
+      if (d->wav) {
+         guint64 left = d->total - d->source_pos;
+         size_t wanted = (size_t)MIN(left, (guint64)READ_BLOCK);
+         if (wanted) {
+            unsigned char bytes[READ_BLOCK * 4];
+            size_t actual = fread(bytes, d->channels * 2u, wanted, d->wav_file);
+            if (actual < wanted && ferror(d->wav_file)) {
+               d->error = TRUE;
             }
-            for(size_t i=0;i<actual;i++) {
-               gint16 l=(gint16)wav_u16(bytes+i*d->channels*2u);
-               gint16 r=d->channels==2?
-                  (gint16)wav_u16(bytes+i*4+2):l;
-               d->chunk[i*2]=l;
-               d->chunk[i*2+1]=r;
+            if (actual > d->chunk_capacity) {
+               d->chunk = g_realloc_n(d->chunk, actual, sizeof(gint16) * 2);
+               d->chunk_capacity = actual;
             }
-            d->chunk_len=actual;
+            for (size_t i = 0; i < actual; i++) {
+               gint16 l = (gint16)wav_u16(bytes + i * d->channels * 2u);
+               gint16 r = d->channels == 2 ? (gint16)wav_u16(bytes + i * 4 + 2) : l;
+               d->chunk[i * 2] = l;
+               d->chunk[i * 2 + 1] = r;
+            }
+            d->chunk_len = actual;
          }
       } else if (d->flac) {
          while (!d->chunk_len && !d->error && FLAC__stream_decoder_get_state(d->fd) != FLAC__STREAM_DECODER_END_OF_STREAM) {
@@ -621,10 +612,10 @@ static gboolean decoder_next(rr_recording_decoder *d, gint16 stereo[2]) {
                d->chunk_capacity = (size_t)n;
             }
 
-            for (long i = 0 ; i < n ; ++i) {
-               for (int c = 0 ; c < 2 ; ++c) {
+            for (long i = 0; i < n; ++i) {
+               for (int c = 0; c < 2; ++c) {
                   float x = pcm[MIN(c, d->channels - 1)][i];
-                  d->chunk[i * 2 + c] = (gint16) CLAMP((int)lrintf(x * 32768.0f), -32768, 32767);
+                  d->chunk[i * 2 + c] = (gint16)CLAMP((int)lrintf(x * 32768.0f), -32768, 32767);
                }
             }
 
@@ -651,19 +642,18 @@ gboolean rr_recording_decoder_seek(rr_recording_decoder *d, double seconds) {
       return FALSE;
    }
    double sample = MAX(0.0, seconds) * d->sample_rate;
-   guint64 frame = sample >= (double)d->total && d->total ? d->total : (guint64) sample;
+   guint64 frame = sample >= (double)d->total && d->total ? d->total : (guint64)sample;
    d->chunk_len = d->chunk_pos = 0;
    d->error = FALSE;
    d->have_left = d->have_right = d->exhausted = FALSE;
    d->fractional = sample - floor(sample);
    d->source_pos = frame;
 
-   if(d->wav) {
-      if(frame>LONG_MAX/(d->channels*2u) ||
-         d->wav_offset>LONG_MAX-(long)(frame*d->channels*2u))
+   if (d->wav) {
+      if (frame > LONG_MAX / (d->channels * 2u) || d->wav_offset > LONG_MAX - (long)(frame * d->channels * 2u)) {
          return FALSE;
-      return fseek(d->wav_file,
-         d->wav_offset+(long)(frame*d->channels*2u),SEEK_SET)==0;
+      }
+      return fseek(d->wav_file, d->wav_offset + (long)(frame * d->channels * 2u), SEEK_SET) == 0;
    }
    if (d->flac) {
       if (frame >= d->total && d->total) {
@@ -673,7 +663,7 @@ gboolean rr_recording_decoder_seek(rr_recording_decoder *d, double seconds) {
       return FLAC__stream_decoder_seek_absolute(d->fd, frame);
    }
 
-   return ov_pcm_seek(&d->ogg, (ogg_int64_t) frame) == 0;
+   return ov_pcm_seek(&d->ogg, (ogg_int64_t)frame) == 0;
 }
 
 gssize rr_recording_decoder_read(rr_recording_decoder *d, int16_t *pcm, size_t frames) {
@@ -702,9 +692,9 @@ gssize rr_recording_decoder_read(rr_recording_decoder *d, int16_t *pcm, size_t f
          d->have_right = TRUE;
       }
 
-      for (int c = 0 ; c < 2 ; ++c) {
+      for (int c = 0; c < 2; ++c) {
          double value = d->left[c] + (d->right[c] - d->left[c]) * d->fractional;
-         pcm[done * 2 + c] = (gint16) CLAMP((int)lrint(value), -32768, 32767);
+         pcm[done * 2 + c] = (gint16)CLAMP((int)lrint(value), -32768, 32767);
       }
 
       done++;
@@ -728,7 +718,7 @@ gssize rr_recording_decoder_read(rr_recording_decoder *d, int16_t *pcm, size_t f
          d->have_right = TRUE;
       }
    }
-   return done ? (gssize) done : d->error ? -1 : 0;
+   return done ? (gssize)done : d->error ? -1 : 0;
 }
 
 double rr_recording_decoder_duration(rr_recording_decoder *d) {
@@ -750,7 +740,9 @@ void rr_recording_decoder_close(rr_recording_decoder *d) {
    if (d->ogg_ok) {
       ov_clear(&d->ogg);
    }
-   if(d->wav_file)fclose(d->wav_file);
+   if (d->wav_file) {
+      fclose(d->wav_file);
+   }
    g_free(d->chunk);
    g_free(d);
 }

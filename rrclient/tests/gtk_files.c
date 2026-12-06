@@ -16,25 +16,37 @@ static rrconn_t client;
 /* This suite models a directly authenticated local account, never a relayed
  * principal. Keep file permission checks active using the fixture's grants. */
 http_user_t http_users[HTTP_MAX_USERS];
-rrconn_t *rrclient_connection_context(void) { return &client; }
+rrconn_t *rrclient_connection_context(void) {
+   return &client;
+}
 struct remote_session *rr_relay_remote_for(rrconn_t *connection) {
    (void)connection;
    return NULL;
 }
 bool rr_relay_remote_file_allowed(rrconn_t *connection, const char *share, const char *operation) {
-   (void)connection; (void)share; (void)operation;
+   (void)connection;
+   (void)share;
+   (void)operation;
    return false;
 }
 bool has_priv(int uid, const char *requested) {
-   if (uid < 0 || uid >= HTTP_MAX_USERS || !requested) return false;
+   if (uid < 0 || uid >= HTTP_MAX_USERS || !requested) {
+      return false;
+   }
    const char *grants = http_users[uid].privs;
    const char *p = grants;
    while (*p) {
-      while (*p == ' ' || *p == ',') ++p;
+      while (*p == ' ' || *p == ',') {
+         ++p;
+      }
       const char *end = strchr(p, ',');
       size_t len = end ? (size_t)(end - p) : strlen(p);
-      if (len == strlen(requested) && !strncmp(p, requested, len)) return true;
-      if (!end) break;
+      if (len == strlen(requested) && !strncmp(p, requested, len)) {
+         return true;
+      }
+      if (!end) {
+         break;
+      }
       p = end + 1;
    }
    return false;
@@ -94,7 +106,7 @@ void rr_floating_panel_restore(RRFloatPanel *panel) {
    gtk_widget_show_all(panel->widget);
 }
 
-void rr_floating_panel_set_close_callback(RRFloatPanel *panel, void (*callback) (gpointer), gpointer data) {
+void rr_floating_panel_set_close_callback(RRFloatPanel *panel, void (*callback)(gpointer), gpointer data) {
    panel->on_close = callback;
    panel->close_data = data;
 }
@@ -155,7 +167,7 @@ bool ui_print(const char *room, const char *format, ...) {
    return false;
 }
 
-bool gui_file_editor_open_remote(const char *file, const char *title, bool (*save) (const char *, void *), void *data, GDestroyNotify destroy) {
+bool gui_file_editor_open_remote(const char *file, const char *title, bool (*save)(const char *, void *), void *data, GDestroyNotify destroy) {
    assert(!editor_file);
    editor_file = g_strdup(file);
    editor_save = save;
@@ -208,7 +220,7 @@ static void completed(const char *event, const char *data, rrconn_t *c, void *co
 }
 
 static void drain(void) {
-   for (unsigned i = 0 ; i < 5000 ; i++) {
+   for (unsigned i = 0; i < 5000; i++) {
       while (g_main_context_pending(NULL)) {
          g_main_context_iteration(NULL, FALSE);
       }
@@ -222,7 +234,7 @@ static void drain(void) {
 }
 
 static void wait_flush(void) {
-   for (unsigned i = 0 ; i < 5000 ; i++) {
+   for (unsigned i = 0; i < 5000; i++) {
       while (g_main_context_pending(NULL)) {
          g_main_context_iteration(NULL, FALSE);
       }
@@ -243,8 +255,8 @@ static void wait_flush(void) {
 static bool find(GtkTreeIter *parent, const char *path, GtkTreeIter *out) {
    GtkTreeIter iter;
 
-   for (gboolean valid = gtk_tree_model_iter_children(GTK_TREE_MODEL(browser.store), &iter, parent) ; valid ;
-      valid = gtk_tree_model_iter_next(GTK_TREE_MODEL(browser.store), &iter)) {
+   for (gboolean valid = gtk_tree_model_iter_children(GTK_TREE_MODEL(browser.store), &iter, parent); valid;
+        valid = gtk_tree_model_iter_next(GTK_TREE_MODEL(browser.store), &iter)) {
       char *value;
       gtk_tree_model_get(GTK_TREE_MODEL(browser.store), &iter, PATH, &value, -1);
       bool match = value && !strcmp(value, path);
@@ -283,11 +295,11 @@ int main(int argc, char **argv) {
    rrclient_files_register();
    gtk_files_init();
    event_on("client.files.complete", completed, NULL);
-   char *source = g_build_filename(work, "source.bin", NULL), *download = g_build_filename(work, "download.bin", NULL), *destination =
-      g_build_filename(work, "remote.bin", NULL);
+   char *source = g_build_filename(work, "source.bin", NULL), *download = g_build_filename(work, "download.bin", NULL),
+        *destination = g_build_filename(work, "remote.bin", NULL);
    unsigned char bytes[200000];
 
-   for (unsigned i = 0 ; i < sizeof(bytes) ; i++) {
+   for (unsigned i = 0; i < sizeof(bytes); i++) {
       bytes[i] = i % 251;
    }
 
@@ -329,7 +341,7 @@ int main(int argc, char **argv) {
    if (screenshot) {
       drain();
       GdkPixbuf *image = gdk_pixbuf_get_from_window(gtk_widget_get_window(browser.window), 0, 0, gtk_widget_get_allocated_width(browser.window),
-         gtk_widget_get_allocated_height(browser.window));
+                                                    gtk_widget_get_allocated_height(browser.window));
       assert(image);
       assert(gdk_pixbuf_save(image, screenshot, "png", NULL, NULL));
       g_object_unref(image);

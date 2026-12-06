@@ -39,14 +39,14 @@
 extern void rrclient_objects_register_events(void);
 extern void rrclient_irc_register_events(void);
 extern void rrclient_media_register_events(void);
-extern void rrclient_wsjtx_init(void); // media.c
-extern void rrclient_media_available(dict *d, rrconn_t *cptr);    // media.c
-extern void rrclient_media_subscribed(dict *d, rrconn_t *cptr, bool unsub);   // media.c
-extern void rrclient_media_chan_removed(dict *d);  // media.c
-extern const char *login_user;  // from connman.c
+extern void rrclient_wsjtx_init(void);                                      // media.c
+extern void rrclient_media_available(dict *d, rrconn_t *cptr);              // media.c
+extern void rrclient_media_subscribed(dict *d, rrconn_t *cptr, bool unsub); // media.c
+extern void rrclient_media_chan_removed(dict *d);                           // media.c
+extern const char *login_user;                                              // from connman.c
 extern char session_token[HTTP_TOKEN_LEN + 1];
 
-extern int ws_connected;        // in librustyaxe/tui.window.c BUT belongs in rrclient!
+extern int ws_connected; // in librustyaxe/tui.window.c BUT belongs in rrclient!
 bool cfg_ui_bell_chat = false;
 static tui_window_t *rrclient_tui_room_window(const char *room, bool create);
 
@@ -62,16 +62,14 @@ void rrclient_update_connection_ui(int connected) {
 
    if (ops && ops->name && !strcmp(ops->name, "gtk")) {
       /* Serialized value, not a borrowed connection pointer. */
-      event_emit_message(&(rr_event_message_t) {
-         .name = "client.ui.connection.state", .sender = "core", .payload = &connected, .length = sizeof(connected)
-      });
+      event_emit_message(&(rr_event_message_t){.name = "client.ui.connection.state", .sender = "core", .payload = &connected, .length = sizeof(connected)});
    } else if (ops && ops->conn_button_update) {
       ops->conn_button_update(connected);
    }
 }
 
-char sb_online[128];            // due to formatting (24 char real)
-char sb_window[128];            // due to formatting (16 char real)
+char sb_online[128]; // due to formatting (24 char real)
+char sb_window[128]; // due to formatting (16 char real)
 char sb_vfo[32];
 const char *current_vfo = "A";
 
@@ -110,9 +108,7 @@ void tui_refresh_sb_window(void) {
 void tui_refresh_sb_vfo(void) {
    memset(sb_vfo, 0, sizeof(sb_vfo));
 
-   char vfo_str[2] = {
-      vfo_state_get_active(), 0
-   };
+   char vfo_str[2] = {vfo_state_get_active(), 0};
    const char *vfo = vfo_state_get(vfo_str, "cat.state.vfo", vfo_str);
    long freq = vfo_state_get_long(vfo_str, "cat.state.freq", 0);
    const char *mode = vfo_state_get(vfo_str, "cat.state.mode", "---");
@@ -145,9 +141,7 @@ static void rrclient_notify_ptt_online(bool online) {
 
    if (ops->name && !strcmp(ops->name, "gtk")) {
       const char state = online ? '1' : '0';
-      event_emit_message(&(rr_event_message_t) {
-         .name = "client.ui.ptt.online", .sender = "core", .payload = &state, .length = sizeof(state)
-      });
+      event_emit_message(&(rr_event_message_t){.name = "client.ui.ptt.online", .sender = "core", .payload = &state, .length = sizeof(state)});
    } else if (rrclient_present_context()) {
       ops->ptt_set_online(online);
    }
@@ -236,8 +230,8 @@ static void rrclient_handle_ptt_tot(const char *event, const char *data, rrconn_
          tot_width = dict_get_int(d, "ptt.tot.width", 0);
 
          if (tot_user || tot_vfo || tot_mode) {
-            ui_print(NULL, "\00304PTT Halted: %s on VFO %s @ %ld Hz %s %d Hz after %d seconds\017", tot_user ? tot_user : "unknown user", tot_vfo ? tot_vfo :
-               "?", tot_freq, tot_mode ? tot_mode : "?", tot_width, (tot_secs > 0 ? tot_secs : cfg_get_int("rig.tot", 300)));
+            ui_print(NULL, "\00304PTT Halted: %s on VFO %s @ %ld Hz %s %d Hz after %d seconds\017", tot_user ? tot_user : "unknown user",
+                     tot_vfo ? tot_vfo : "?", tot_freq, tot_mode ? tot_mode : "?", tot_width, (tot_secs > 0 ? tot_secs : cfg_get_int("rig.tot", 300)));
          }
          dict_free(d);
       }
@@ -298,7 +292,7 @@ static void rrclient_handle_auth(const char *event, const char *data, rrconn_t *
          if (list) {
             char *save = NULL;
 
-            for (char *room = strtok_r(list, ", \t\r\n", &save) ; room ; room = strtok_r(NULL, ", \t\r\n", &save)) {
+            for (char *room = strtok_r(list, ", \t\r\n", &save); room; room = strtok_r(NULL, ", \t\r\n", &save)) {
                rrclient_room_request_join(room);
             }
 
@@ -338,9 +332,7 @@ static void rrclient_confirm_ptt(const char *who, const char *vfo, bool active) 
    if (!who || !login_user || strcasecmp(who, login_user)) {
       return;
    }
-   char current[2] = {
-      vfo_state_get_active(), '\0'
-   };
+   char current[2] = {vfo_state_get_active(), '\0'};
 
    if (vfo && *vfo && strcasecmp(vfo, current)) {
       return;
@@ -357,9 +349,7 @@ static void rrclient_confirm_ptt(const char *who, const char *vfo, bool active) 
       /* This event is self-contained: no rrconn_t and no frontend pointer. Its callback runs in the named GTK event domain. */
       const char value = active ? '1' : '0';
       Log(LOG_DEBUG, "ui.event", "PTT confirmed: core emitting client.ui.ptt.state=%s via event bus", active ? "ON" : "OFF");
-      event_emit_message(&(rr_event_message_t) {
-         .name = "client.ui.ptt.state", .sender = "core", .payload = &value, .length = sizeof(value)
-      });
+      event_emit_message(&(rr_event_message_t){.name = "client.ui.ptt.state", .sender = "core", .payload = &value, .length = sizeof(value)});
    } else if (frontend_ops() && frontend_ops()->ptt_set_state) {
       if (rrclient_present_context()) {
          frontend_ops()->ptt_set_state(active);
@@ -385,8 +375,8 @@ static void rrclient_handle_cat(const char *event, const char *data, rrconn_t *c
    const char *scope = dict_get(d, "cat.room", NULL);
    const struct rr_client_media_chan *selected = rrclient_media_current_channel(false);
 
-   if (selected && ((scope && strcasecmp(scope, selected->room) && !ws_room_same_rig(selected->room, scope) &&
-      !ws_room_same_rig(scope, selected->room)) || (!scope && selected->rig != 0))) {
+   if (selected && ((scope && strcasecmp(scope, selected->room) && !ws_room_same_rig(selected->room, scope) && !ws_room_same_rig(scope, selected->room)) ||
+                    (!scope && selected->rig != 0))) {
       dict_free(d);
 
       return;
@@ -399,9 +389,7 @@ static void rrclient_handle_cat(const char *event, const char *data, rrconn_t *c
    // by the VFO letter from the dict (cat.state.vfo), and pushes the update for
    // the active VFO to the UI (GTK widgets or TUI statusbar).
    // All UIs read from that saved state - never from the event dict.
-   char current[2] = {
-      vfo_state_get_active(), '\0'
-   };
+   char current[2] = {vfo_state_get_active(), '\0'};
    const char *cmd = dict_get(d, "cat.cmd", NULL);
 
    if (cmd && !strcasecmp(cmd, "ptt") && (dict_get_type(d, "cat.ptt") != VAL_END)) {
@@ -422,12 +410,12 @@ static void rrclient_handle_catcmd(const char *event, const char *data, rrconn_t
    }
 
    dict *d = json2dict(data);
-/*
- *  const char *from = dict_get(d, "talk.from", NULL);
- *  time_t msg_ts = dict_get_time_t(d, "msg.ts", 0);
- *  const char *msg_type = dict_get(d, "talk.msg_type", NULL);
- *  const char *msg_data = dict_get(d, "talk.data", NULL);
- */
+   /*
+    *  const char *from = dict_get(d, "talk.from", NULL);
+    *  time_t msg_ts = dict_get_time_t(d, "msg.ts", 0);
+    *  const char *msg_type = dict_get(d, "talk.msg_type", NULL);
+    *  const char *msg_data = dict_get(d, "talk.data", NULL);
+    */
    dict_free(d);
 }
 
@@ -520,7 +508,8 @@ static void rrclient_handle_talk_msg(const char *event, const char *data, rrconn
       if (frontend_ops()->chat_incoming) {
          /* GTK subscribes to the original talk.msg on its own event domain. Never enter gtk_chat_incoming() from a network/core callback. */
          if (!frontend_ops()->name || strcmp(frontend_ops()->name, "gtk")) {
-            const char *unread = msg_data && msg_type && strncasecmp(msg_type, "replay-", 7) && (from && (!login_user || strcasecmp(from, login_user))) ? msg_data : NULL;
+            const char *unread =
+               msg_data && msg_type && strncasecmp(msg_type, "replay-", 7) && (from && (!login_user || strcasecmp(from, login_user))) ? msg_data : NULL;
             frontend_ops()->chat_incoming(output_room, private_msg, unread, login_user);
          }
       } else if (strcasecmp(output_room, ws_authoritative_room()) != 0) {
@@ -563,7 +552,7 @@ static void rrclient_handle_talk_msg(const char *event, const char *data, rrconn
    if (msg_data && login_user && *login_user && raw_from && strcasecmp(raw_from, login_user)) {
       size_t n = strlen(login_user);
 
-      for (const char *p = msg_data ; *p ; p++) {
+      for (const char *p = msg_data; *p; p++) {
          if (!strncasecmp(p, login_user, n) && (p == msg_data || !isalnum((unsigned char)p[-1])) && (!p[n] || !isalnum((unsigned char)p[n]))) {
             mention = true;
             break;
@@ -648,7 +637,7 @@ static void rrclient_handle_connection(const char *event, const char *data, rrco
       if (frontend_ops()) {
          if (rrclient_present_context()) {
             rrclient_notify_ptt_online(true);
-         }                      // button turns green once we're online
+         } // button turns green once we're online
       }
       dict_free(d);
    } else if (strcasecmp(event, "authorized") == 0) {
@@ -717,13 +706,14 @@ static void rrclient_handle_connection(const char *event, const char *data, rrco
             const char *target = dict_get(d, "error.target", "");
             if (*target && cptr) {
                const char *window = rrclient_window_find_for_connection(cptr, target);
-               if (window) output = window;
+               if (window) {
+                  output = window;
+               }
             }
             dict_free(d);
          }
       }
-      ui_print(output, "%s\00304*** ERROR%s%s:\017 %s", get_chat_ts(now), (from ? " from " : ""), (from ? from : ""), (err ? err :
-         "unknown error"));
+      ui_print(output, "%s\00304*** ERROR%s%s:\017 %s", get_chat_ts(now), (from ? " from " : ""), (from ? from : ""), (err ? err : "unknown error"));
       free((void *)err);
       free((void *)from);
    }
@@ -815,13 +805,14 @@ static void rrclient_handle_join(const char *event, const char *data, rrconn_t *
          } else if (!existing_sdr_binding) {
             rrclient_room_set_vfo_mask(m_room, has_vfos ? dict_get_ulong(d, "room.vfo-mask", 0) : 0);
          }
-         rrclient_room_set_control_flags(m_room, dict_get_bool(d, "room.tx-control", has_vfos && ws_room_rig_base(m_room)), dict_get_bool(d, "room.rx-tunable",
-            false));
+         rrclient_room_set_control_flags(m_room, dict_get_bool(d, "room.tx-control", has_vfos && ws_room_rig_base(m_room)),
+                                         dict_get_bool(d, "room.rx-tunable", false));
          rrclient_room_set_rx_tuning_mask(m_room, dict_get_ulong(d, "room.rx-tuning-mask", 0));
 
          if (sdr) {
-            Log(LOG_INFO, "sdr.status", "JOIN %s: advertised has-vfos=%s mask=0x%lx UUIDs=%s; retained=%s", m_room, has_vfos ? "yes" : "no", dict_get_ulong(d,
-               "room.vfo-mask", 0), room_uuids && *room_uuids ? room_uuids : "(none)", *rrclient_room_vfos(m_room) ? rrclient_room_vfos(m_room) : "(none)");
+            Log(LOG_INFO, "sdr.status", "JOIN %s: advertised has-vfos=%s mask=0x%lx UUIDs=%s; retained=%s", m_room, has_vfos ? "yes" : "no",
+                dict_get_ulong(d, "room.vfo-mask", 0), room_uuids && *room_uuids ? room_uuids : "(none)",
+                *rrclient_room_vfos(m_room) ? rrclient_room_vfos(m_room) : "(none)");
 
             if (!*rrclient_room_vfos(m_room)) {
                ui_print(m_room, "SDR room joined (stage 1/3); no VFO announced yet. Receiver attachment must succeed before tuning controls appear.");
@@ -844,9 +835,8 @@ static void rrclient_handle_join(const char *event, const char *data, rrconn_t *
 
                if (ops && ops->name && !strcmp(ops->name, "gtk")) {
                   /* Owned payload is copied by the domain event bus. */
-                  event_emit_message(&(rr_event_message_t) {
-                     .name = "client.ui.chat.authoritative-room", .sender = "core", .payload = m_room, .length = strlen(m_room) + 1
-                  });
+                  event_emit_message(
+                     &(rr_event_message_t){.name = "client.ui.chat.authoritative-room", .sender = "core", .payload = m_room, .length = strlen(m_room) + 1});
                } else if (ops && ops->chat_set_authoritative_room) {
                   ops->chat_set_authoritative_room(m_room);
                }
@@ -878,7 +868,7 @@ static void rrclient_handle_join(const char *event, const char *data, rrconn_t *
 
       if (cptr && !cptr->is_ws) {
          ui_print(m_room, "%s\00303*\017 %s%s%s%s joined %s", get_chat_ts(m_ts), m_user ? m_user : "", *userhost ? " (" : "", userhost, *userhost ? ")" : "",
-            m_room);
+                  m_room);
       } else {
          ui_print(m_room, "%s* %s joined room %s", get_chat_ts(m_ts), m_user, m_room);
       }
@@ -924,7 +914,7 @@ static void rrclient_handle_room_vfo(const char *event, const char *data, rrconn
          uint32_t mask = rrclient_room_vfo_mask(room);
          bool tunable = rrclient_room_rx_tunable(room);
          Log(LOG_INFO, "sdr.status", "SDR room %s: VFO announcement received; bindings=%s mask=0x%x rx-tunable=%s", room, *binding ? binding : "(none)", mask,
-            tunable ? "yes" : "no");
+             tunable ? "yes" : "no");
 
          if (!*binding && !mask) {
             ui_print(room, "SDR %s: connected room has no VFO binding yet; tuning controls unavailable", room);
@@ -966,7 +956,7 @@ static void rrclient_handle_room_vfo_list(const char *event, const char *data, r
       char *lines = strdup(vfos);
       char *save = NULL;
 
-      for (char *line = lines ? strtok_r(lines, "\n", &save) : NULL ; line ; line = strtok_r(NULL, "\n", &save)) {
+      for (char *line = lines ? strtok_r(lines, "\n", &save) : NULL; line; line = strtok_r(NULL, "\n", &save)) {
          ui_print(output, "  %s", line);
       }
 
@@ -1018,7 +1008,7 @@ static void rrclient_handle_room_topic(const char *event, const char *data, rrco
 static bool room_list_remote(const char *list, const char *room) {
    size_t length = strlen(room);
 
-   for (const char *p = list ; *p ; ) {
+   for (const char *p = list; *p;) {
       while (*p == ' ') {
          p++;
       }
@@ -1086,7 +1076,7 @@ static void rrclient_handle_room_list(const char *event, const char *data, rrcon
    char *listed = calloc(1, capacity);
 
    if (listed) {
-      for (unsigned i = 0 ; rrclient_room_available_iter(i) ; i++) {
+      for (unsigned i = 0; rrclient_room_available_iter(i); i++) {
          if (*listed) {
             strlcat(listed, " ", capacity);
          }
@@ -1098,8 +1088,7 @@ static void rrclient_handle_room_list(const char *event, const char *data, rrcon
       }
 
       /* Network events run on the core thread. Never read the GTK notebook selection here: route the site room directory to its lobby. */
-      const char *output = rrclient_gtk_event_frontend()
-         ? ws_authoritative_room() : ui_active_window_name();
+      const char *output = rrclient_gtk_event_frontend() ? ws_authoritative_room() : ui_active_window_name();
       ui_print(output && *output ? output : NULL, "%s\00308Available rooms:\017 %s", get_chat_ts(now), *listed ? listed : "(none)");
       free(listed);
    }
@@ -1225,33 +1214,31 @@ static void rrclient_handle_mode(const char *event, const char *data, rrconn_t *
 static void rrclient_handle_admin_result(const char *event, const char *data, rrconn_t *connection, void *user) {
    /* The admin GTK table consumes ordinary admin results; script management
     * is a text command and must report in the active chat/status UI. */
-   dict *script_reply=data?json2dict(data):NULL;
-   if(script_reply && !strcmp(dict_get(script_reply,"talk.target",""),"scripts")) {
-      const char *action=dict_get(script_reply,"talk.action","");
-      const char *payload=dict_get(script_reply,"talk.data","{}");
-      dict *row=json2dict(payload);
-      if(!strcmp(action,"row")) {
-         ui_print(NULL,"[server scripts] %s  %s",
-                  row?dict_get(row,"name",""):"",
-                  row&&dict_get_bool(row,"loaded",false)?"loaded":"available");
-      } else if(!strcmp(action,"success")) {
-         ui_print(NULL,"[server scripts] %s: %s",
-                  row?dict_get(row,"name",""):"",
-                  row?dict_get(row,"message","completed"):"completed");
-      } else if(!strcmp(action,"error")) {
-         ui_print(NULL,"[server scripts] %s: %s",
-                  row?dict_get(row,"name",""):"",
-                  row?dict_get(row,"message","failed"):"failed");
-      } else if(!strcmp(action,"begin")) {
-         ui_print(NULL,"[server scripts] available scripts:");
-      } else if(!strcmp(action,"end")) {
-         ui_print(NULL,"[server scripts] end of list");
+   dict *script_reply = data ? json2dict(data) : NULL;
+   if (script_reply && !strcmp(dict_get(script_reply, "talk.target", ""), "scripts")) {
+      const char *action = dict_get(script_reply, "talk.action", "");
+      const char *payload = dict_get(script_reply, "talk.data", "{}");
+      dict *row = json2dict(payload);
+      if (!strcmp(action, "row")) {
+         ui_print(NULL, "[server scripts] %s  %s", row ? dict_get(row, "name", "") : "", row && dict_get_bool(row, "loaded", false) ? "loaded" : "available");
+      } else if (!strcmp(action, "success")) {
+         ui_print(NULL, "[server scripts] %s: %s", row ? dict_get(row, "name", "") : "", row ? dict_get(row, "message", "completed") : "completed");
+      } else if (!strcmp(action, "error")) {
+         ui_print(NULL, "[server scripts] %s: %s", row ? dict_get(row, "name", "") : "", row ? dict_get(row, "message", "failed") : "failed");
+      } else if (!strcmp(action, "begin")) {
+         ui_print(NULL, "[server scripts] available scripts:");
+      } else if (!strcmp(action, "end")) {
+         ui_print(NULL, "[server scripts] end of list");
       }
-      if(row)dict_free(row);
+      if (row) {
+         dict_free(row);
+      }
       dict_free(script_reply);
       return;
    }
-   if(script_reply)dict_free(script_reply);
+   if (script_reply) {
+      dict_free(script_reply);
+   }
    (void)event;
    (void)user;
 
@@ -1274,26 +1261,26 @@ static void rrclient_handle_admin_result(const char *event, const char *data, rr
    dict_free(reply);
 }
 
-static void rrclient_handle_sdr_result(const char *event,
-                                      const char *data,rrconn_t *connection,
-                                      void *user) {
+static void rrclient_handle_sdr_result(const char *event, const char *data, rrconn_t *connection, void *user) {
    (void)event;
    (void)user;
-   if(!data) { return; }
+   if (!data) {
+      return;
+   }
    /* The owning rrserver reports USB hotplug as an SDR inventory change.
     * Ask the GTK resource browser to invalidate its cached hardware rows
     * immediately. Otherwise a removed dongle stays listed until the next
     * periodic signed inventory refresh. This is metadata only: no local
     * USB probing or rrsdr invocation happens in the client. */
-   dict *notice=json2dict(data);
-   if(notice) {
-      if(!strcmp(dict_get(notice,"sdr.action",""),"changed") &&
-         !strcmp(dict_get(notice,"sdr.target",""),"server-sdr-devices"))
-         event_emit("client.resources.sdr-hardware-changed",NULL,NULL);
+   dict *notice = json2dict(data);
+   if (notice) {
+      if (!strcmp(dict_get(notice, "sdr.action", ""), "changed") && !strcmp(dict_get(notice, "sdr.target", ""), "server-sdr-devices")) {
+         event_emit("client.resources.sdr-hardware-changed", NULL, NULL);
+      }
       dict_free(notice);
    }
-   if(frontend_present() && frontend_ops()->admin_result) {
-      frontend_ops()->admin_result(data,connection);
+   if (frontend_present() && frontend_ops()->admin_result) {
+      frontend_ops()->admin_result(data, connection);
    }
 }
 
@@ -1319,68 +1306,63 @@ static void rrclient_handle_admin_command_request(const char *event, const char 
       dict *message = dict_new();
 
       if (message) {
-         const bool sdr_command=!strcmp(command,"sdr-devices-list") ||
-            !strcmp(command,"sdr-devices-rescan") ||
-            !strcmp(command,"sdr-config-list") ||
-            !strcmp(command,"sdr-configure") || !strcmp(command,"sdr-tune") ||
-            !strcmp(command,"sdr-remove") ||
-            !strcmp(command,"sdr-request-slice") ||
-            !strcmp(command,"sdr-slices-list");
-         if(sdr_command) {
-            dict_add(message,"msg.type","sdr");
-            dict_add(message,"sdr.cmd",!strcmp(command,"sdr-devices-list")?
-               "devices-list":!strcmp(command,"sdr-devices-rescan")?
-               "devices-rescan":!strcmp(command,"sdr-config-list")?
-               "config-list":!strcmp(command,"sdr-configure")?
-               "configure":!strcmp(command,"sdr-tune")?"tune":
-               !strcmp(command,"sdr-request-slice")?"request-slice":
-               !strcmp(command,"sdr-slices-list")?"slices-list":"remove");
-            dict_add(message,"sdr.data",dict_get(request,"tail",""));
-            const char *owner=dict_get(request,"sdr.owner",NULL);
-            if(owner && *owner)dict_add(message,"sdr.owner",owner);
-            accepted=ws_send_dict(NULL,connection,message,WEBSOCKET_OP_TEXT);
-            result=accepted?"":"Unable to send SDR request";
-         } else {
-         dict_add(message, "msg.type", "talk");
-
-         bool access_action = !strncmp(command, "access-request-", 15);
-
-         if (!strncmp(command, "group-", 6) || !strncmp(command, "privset-", 8) || !strncmp(command, "resource-", 9) ||
-            !strcmp(command, "rig-access") || !strcmp(command, "room-access") || !strcmp(command, "user-edit") ||
-            !strcmp(command, "room-remove") || !strcmp(command, "room-purge-deleted") || !strcmp(command, "session-kick") || !strcmp(command, "session-kick-all") ||
-            !strcmp(command,"routing-get") || !strcmp(command,"routing-put") ||
-            !strcmp(command,"audio-routing-get") || !strcmp(command,"audio-routing-put") ||
-            !strcmp(command,"audio-devices-list") || !strcmp(command,"audio-devices-rescan") ||
-            !strcmp(command,"audio-card-configure") ||
-            !strcmp(command,"rig-backend-stage") ||
-            !strcmp(command,"pipeline-inventory") || access_action) {
-            dict_add(message, "talk.action", command);
-            dict_add(message, "talk.cmd", "admin");
-         } else {
-            dict_add(message, "talk.cmd", command);
-         }
-         dict_add(message, "talk.data", dict_get(request, "tail", ""));
-         const char *target = dict_get(request, "target", "");
-
-         if (access_action && *target) {
-            dict_add(message, "request.id", target);
-         } else if (*target) {
-            dict_add(message, "talk.target", target);
-         }
-         const char *fields[] = {
-            "user.email", "user.real_name", "user.phone", "user.maxsessions", "request.decision", "request.grants", "request.remote"
-         };
-
-         for (size_t i = 0 ; i < G_N_ELEMENTS(fields) ; i++) {
-            const char *value = dict_get(request, fields[i], NULL);
-
-            if (value) {
-               dict_add(message, fields[i], value);
+         const bool sdr_command = !strcmp(command, "sdr-devices-list") || !strcmp(command, "sdr-devices-rescan") || !strcmp(command, "sdr-config-list") ||
+                                  !strcmp(command, "sdr-configure") || !strcmp(command, "sdr-tune") || !strcmp(command, "sdr-remove") ||
+                                  !strcmp(command, "sdr-request-slice") || !strcmp(command, "sdr-slices-list");
+         if (sdr_command) {
+            dict_add(message, "msg.type", "sdr");
+            dict_add(message, "sdr.cmd",
+                     !strcmp(command, "sdr-devices-list")     ? "devices-list"
+                     : !strcmp(command, "sdr-devices-rescan") ? "devices-rescan"
+                     : !strcmp(command, "sdr-config-list")    ? "config-list"
+                     : !strcmp(command, "sdr-configure")      ? "configure"
+                     : !strcmp(command, "sdr-tune")           ? "tune"
+                     : !strcmp(command, "sdr-request-slice")  ? "request-slice"
+                     : !strcmp(command, "sdr-slices-list")    ? "slices-list"
+                                                              : "remove");
+            dict_add(message, "sdr.data", dict_get(request, "tail", ""));
+            const char *owner = dict_get(request, "sdr.owner", NULL);
+            if (owner && *owner) {
+               dict_add(message, "sdr.owner", owner);
             }
-         }
+            accepted = ws_send_dict(NULL, connection, message, WEBSOCKET_OP_TEXT);
+            result = accepted ? "" : "Unable to send SDR request";
+         } else {
+            dict_add(message, "msg.type", "talk");
 
-         accepted = ws_send_dict(NULL, connection, message, WEBSOCKET_OP_TEXT);
-         result = accepted ? "" : "Unable to send administration request";
+            bool access_action = !strncmp(command, "access-request-", 15);
+
+            if (!strncmp(command, "group-", 6) || !strncmp(command, "privset-", 8) || !strncmp(command, "resource-", 9) || !strcmp(command, "rig-access") ||
+                !strcmp(command, "room-access") || !strcmp(command, "user-edit") || !strcmp(command, "room-remove") || !strcmp(command, "room-purge-deleted") ||
+                !strcmp(command, "session-kick") || !strcmp(command, "session-kick-all") || !strcmp(command, "routing-get") ||
+                !strcmp(command, "routing-put") || !strcmp(command, "audio-routing-get") || !strcmp(command, "audio-routing-put") ||
+                !strcmp(command, "audio-devices-list") || !strcmp(command, "audio-devices-rescan") || !strcmp(command, "audio-card-configure") ||
+                !strcmp(command, "rig-backend-stage") || !strcmp(command, "pipeline-inventory") || access_action) {
+               dict_add(message, "talk.action", command);
+               dict_add(message, "talk.cmd", "admin");
+            } else {
+               dict_add(message, "talk.cmd", command);
+            }
+            dict_add(message, "talk.data", dict_get(request, "tail", ""));
+            const char *target = dict_get(request, "target", "");
+
+            if (access_action && *target) {
+               dict_add(message, "request.id", target);
+            } else if (*target) {
+               dict_add(message, "talk.target", target);
+            }
+            const char *fields[] = {"user.email", "user.real_name", "user.phone", "user.maxsessions", "request.decision", "request.grants", "request.remote"};
+
+            for (size_t i = 0; i < G_N_ELEMENTS(fields); i++) {
+               const char *value = dict_get(request, fields[i], NULL);
+
+               if (value) {
+                  dict_add(message, fields[i], value);
+               }
+            }
+
+            accepted = ws_send_dict(NULL, connection, message, WEBSOCKET_OP_TEXT);
+            result = accepted ? "" : "Unable to send administration request";
          }
          dict_free(message);
       } else {
@@ -1450,7 +1432,7 @@ static void rrclient_admin_sites_request(const char *event, const char *payload,
    }
    const char *request_id = dict_get(request, "request.id", "");
 
-   for (unsigned i = 0 ;; i++) {
+   for (unsigned i = 0;; i++) {
       const char *profile = rrclient_connection_iter(i);
 
       if (!profile) {
@@ -1590,13 +1572,10 @@ static void rrclient_handle_nomatch(const char *event, const char *data, rrconn_
 static bool callsign_notice_active = false;
 
 static int callsign_field_rank(const char *key) {
-   static const char *order[] = {
-      "callsign", "name", "email", "address1", "address2",
-      "county", "state", "zip", "country", "wgs_84", "heading",
-      "license_effective", "cached", "cache_fetched", "cache_expiry", NULL
-   };
+   static const char *order[] = {"callsign", "name",   "email",   "address1",          "address2", "county",        "state",        "zip",
+                                 "country",  "wgs_84", "heading", "license_effective", "cached",   "cache_fetched", "cache_expiry", NULL};
 
-   for (int i = 0 ; order[i] ; i++) {
+   for (int i = 0; order[i]; i++) {
       if (strcmp(key, order[i]) == 0) {
          return i;
       }
@@ -1645,9 +1624,7 @@ static void rrclient_handle_callsign(const char *event, const char *data, rrconn
    if (status) {
       rrclient_print_callsign_line(status);
    }
-   callsign_field_t fields[64] = {
-      0
-   };
+   callsign_field_t fields[64] = {0};
    size_t field_count = 0;
    const char *key = NULL;
    char *value = NULL;
@@ -1661,7 +1638,7 @@ static void rrclient_handle_callsign(const char *event, const char *data, rrconn
    }
    qsort(fields, field_count, sizeof(fields[0]), callsign_field_cmp);
 
-   for (size_t i = 0 ; i < field_count ; i++) {
+   for (size_t i = 0; i < field_count; i++) {
       char line[1152];
       snprintf(line, sizeof(line), "%s: %s", fields[i].key, fields[i].value);
       rrclient_print_callsign_line(line);
@@ -1669,10 +1646,10 @@ static void rrclient_handle_callsign(const char *event, const char *data, rrconn
 
    if (done) {
       callsign_notice_active = false;
-      dict *completed=dict_new();
-      if(completed) {
-         dict_add_bool(completed,"done",true);
-         event_emit_dict("client.lookup.line",NULL,completed);
+      dict *completed = dict_new();
+      if (completed) {
+         dict_add_bool(completed, "done", true);
+         event_emit_dict("client.lookup.line", NULL, completed);
          dict_free(completed);
       }
    }
@@ -1709,17 +1686,15 @@ static void rrclient_handle_notice(const char *event, const char *data, rrconn_t
          size_t token_len = strlen(token);
 
          if (token_len > 0 && token_len < 8192 && strspn(token, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=") == token_len) {
-            event_emit_message(&(rr_event_message_t) {
-               .name = "client.ui.mesh.enrollment-token", .sender = "core", .payload = token, .length = token_len + 1
-            });
+            event_emit_message(&(rr_event_message_t){.name = "client.ui.mesh.enrollment-token", .sender = "core", .payload = token, .length = token_len + 1});
          }
       }
       bool admin_notice = g_str_has_prefix(msg, "USER: temporary password for ") || g_str_has_prefix(msg, "USER: failed to add ") ||
-         g_str_has_prefix(msg, "USER: account already exists: ") || g_str_has_prefix(msg, "USER: no user slots are available") ||
-         g_str_has_prefix(msg, "USER: administrators cannot create ") ||
-         (g_str_has_prefix(msg, "USER: added ") && strstr(msg, " with temporary password ")) ||
-         g_str_has_prefix(msg, "USER: password changed for ") || g_str_has_prefix(msg, "USER: failed to reset password for ") ||
-         g_str_has_prefix(msg, "USER: failed to change password for ") || g_str_has_prefix(msg, "USER: insufficient privilege to modify ");
+                          g_str_has_prefix(msg, "USER: account already exists: ") || g_str_has_prefix(msg, "USER: no user slots are available") ||
+                          g_str_has_prefix(msg, "USER: administrators cannot create ") ||
+                          (g_str_has_prefix(msg, "USER: added ") && strstr(msg, " with temporary password ")) ||
+                          g_str_has_prefix(msg, "USER: password changed for ") || g_str_has_prefix(msg, "USER: failed to reset password for ") ||
+                          g_str_has_prefix(msg, "USER: failed to change password for ") || g_str_has_prefix(msg, "USER: insufficient privilege to modify ");
 
       if (admin_notice && cptr) {
          const char *profile = rrclient_connection_name(cptr);
@@ -1749,15 +1724,12 @@ static void rrclient_handle_notice(const char *event, const char *data, rrconn_t
          }
       }
       // Notices are plain text, one line per notice.
-      bool callsign_field = strncmp(msg, "Callsign:", 9) == 0 ||
-         strncmp(msg, "Cached:", 7) == 0 || strncmp(msg, "Name:", 5) == 0 ||
-         strncmp(msg, "Class:", 6) == 0 || strncmp(msg, "Grid:", 5) == 0 ||
-         strncmp(msg, "WGS-84:", 7) == 0 || strncmp(msg, "Heading:", 8) == 0 ||
-         strncmp(msg, "DXCC:", 5) == 0 || strncmp(msg, "Email:", 6) == 0 ||
-         strncmp(msg, "Address1:", 9) == 0 || strncmp(msg, "Address2:", 9) == 0 ||
-         strncmp(msg, "State:", 6) == 0 || strncmp(msg, "Zip:", 4) == 0 ||
-         strncmp(msg, "County:", 7) == 0 || strncmp(msg, "License Effective:", 18) == 0 ||
-         strncmp(msg, "License Expires:", 16) == 0 || strncmp(msg, "Country:", 8) == 0;
+      bool callsign_field = strncmp(msg, "Callsign:", 9) == 0 || strncmp(msg, "Cached:", 7) == 0 || strncmp(msg, "Name:", 5) == 0 ||
+                            strncmp(msg, "Class:", 6) == 0 || strncmp(msg, "Grid:", 5) == 0 || strncmp(msg, "WGS-84:", 7) == 0 ||
+                            strncmp(msg, "Heading:", 8) == 0 || strncmp(msg, "DXCC:", 5) == 0 || strncmp(msg, "Email:", 6) == 0 ||
+                            strncmp(msg, "Address1:", 9) == 0 || strncmp(msg, "Address2:", 9) == 0 || strncmp(msg, "State:", 6) == 0 ||
+                            strncmp(msg, "Zip:", 4) == 0 || strncmp(msg, "County:", 7) == 0 || strncmp(msg, "License Effective:", 18) == 0 ||
+                            strncmp(msg, "License Expires:", 16) == 0 || strncmp(msg, "Country:", 8) == 0;
 
       if (strncmp(msg, "200 OK ", 7) == 0) {
          callsign_notice_active = true;
@@ -1810,7 +1782,7 @@ static void rrclient_handle_quit(const char *event, const char *data, rrconn_t *
 
    if (sessions > 0) {
       if (current) {
-         userlist_update_sessions(m_user,m_target,sessions);
+         userlist_update_sessions(m_user, m_target, sessions);
       } else {
          dict *remaining = dict_new();
 
@@ -1836,8 +1808,8 @@ static void rrclient_handle_userinfo(const char *event, const char *data, rrconn
    dict *d = json2dict(data);
    const char *ptt_room = d ? dict_get(d, "talk.ptt-room", NULL) : NULL;
    const char *selected_room = rrclient_media_active_room();
-   bool same_rig = !ptt_room || !*ptt_room || !selected_room || !*selected_room ||
-      !strcasecmp(ptt_room, selected_room) || ws_room_same_rig(selected_room, ptt_room);
+   bool same_rig =
+      !ptt_room || !*ptt_room || !selected_room || !*selected_room || !strcasecmp(ptt_room, selected_room) || ws_room_same_rig(selected_room, ptt_room);
 
    if (d && (same_rig || !dict_get_bool(d, "talk.tx", false)) && (dict_get_type(d, "talk.tx") != VAL_END)) {
       rrclient_confirm_ptt(dict_get(d, "talk.user", NULL), dict_get(d, "talk.ptt-vfo", NULL), dict_get_bool(d, "talk.tx", false));
@@ -1921,12 +1893,13 @@ static void rrclient_handle_whois(const char *event, const char *data, rrconn_t 
 
    if (dict_get(d, "talk.usage.total-bytes", NULL)) {
       /* PARITY: rustyrig-www/js/webui.chat.js WHOIS quota status. */
-      ui_print(output, "\00310***\017 Quotas:     TX remaining %ss (%s); BW %s (warning only)", dict_get(d, "talk.usage.tx-remaining", "0"), dict_get_bool(d,
-         "talk.usage.tx-enforced", false) ? "enforced" : "advisory", dict_get(d, "talk.usage.bandwidth-status", "unlimited"));
+      ui_print(output, "\00310***\017 Quotas:     TX remaining %ss (%s); BW %s (warning only)", dict_get(d, "talk.usage.tx-remaining", "0"),
+               dict_get_bool(d, "talk.usage.tx-enforced", false) ? "enforced" : "advisory", dict_get(d, "talk.usage.bandwidth-status", "unlimited"));
       ui_print(output, "\00310***\017 Usage:      %s bytes; BW remaining %s bytes; TX %ss; session time %ss", dict_get(d, "talk.usage.total-bytes", "0"),
-         dict_get(d, "talk.usage.bandwidth-remaining", "unlimited"), dict_get(d, "talk.usage.tx-seconds", "0"), dict_get(d, "talk.usage.session-seconds", "0"));
-      ui_print(output, "\00310***\017 Frames:     TX text %s / binary %s; RX text %s / binary %s", dict_get(d, "talk.usage.tx-text-frames", "0"), dict_get(d,
-         "talk.usage.tx-binary-frames", "0"), dict_get(d, "talk.usage.rx-text-frames", "0"), dict_get(d, "talk.usage.rx-binary-frames", "0"));
+               dict_get(d, "talk.usage.bandwidth-remaining", "unlimited"), dict_get(d, "talk.usage.tx-seconds", "0"),
+               dict_get(d, "talk.usage.session-seconds", "0"));
+      ui_print(output, "\00310***\017 Frames:     TX text %s / binary %s; RX text %s / binary %s", dict_get(d, "talk.usage.tx-text-frames", "0"),
+               dict_get(d, "talk.usage.tx-binary-frames", "0"), dict_get(d, "talk.usage.rx-text-frames", "0"), dict_get(d, "talk.usage.rx-binary-frames", "0"));
    }
    ui_print(output, "\00310***\017 Client:     %s", ua);
    ui_print(output, "\00310***\017 \002End of WHOIS %s\017", username);
@@ -2034,8 +2007,6 @@ static void rrclient_handle_media(const char *event, const char *data, rrconn_t 
    } else if (cmd && strcasecmp(cmd, "chan-remove") == 0) {
       const char *uuid = dict_get(d, "media.chan-uuid", NULL);
 
-
-
       rrclient_media_chan_removed(d);
    } else {
       Log(LOG_DEBUG, "ws.media", "Unhandled media cmd:|%s|", (cmd ? cmd : "<NONE>"));
@@ -2043,8 +2014,8 @@ static void rrclient_handle_media(const char *event, const char *data, rrconn_t 
    gint64 media_elapsed_us = g_get_monotonic_time() - media_begin_us;
 
    if (media_elapsed_us >= 20000) {
-      Log(LOG_WARN, "profile.ws.media", "Slow media handler cmd=%s total=%lldus direct=%lldus operation=%lldus", cmd ? cmd : "(none)", (long long)
-         media_elapsed_us, (long long)direct_us, (long long)(g_get_monotonic_time() - media_dispatch_us));
+      Log(LOG_WARN, "profile.ws.media", "Slow media handler cmd=%s total=%lldus direct=%lldus operation=%lldus", cmd ? cmd : "(none)",
+          (long long)media_elapsed_us, (long long)direct_us, (long long)(g_get_monotonic_time() - media_dispatch_us));
    }
    dict_free(d);
 }
@@ -2113,9 +2084,7 @@ static void rrclient_ui_chat_link_join(const rr_event_message_t *message, void *
 
    if (!request->server[0] || rrclient_connection_select(request->server)) {
       char command[] = "/join";
-      char *args[] = {
-         command, (char *)request->room
-      };
+      char *args[] = {command, (char *)request->room};
       cmd_join(2, args);
    }
 }
@@ -2173,9 +2142,7 @@ static void locator_collect(void *arg) {
    (void)profile;
    snap->vfo = active;
    g_strlcpy(snap->room, room, sizeof(snap->room));
-   char vfo[2] = {
-      active, 0
-   };
+   char vfo[2] = {active, 0};
    snap->frequency = vfo_state_get_long(vfo, "cat.state.freq", 0);
    snap->width = vfo_state_get_long(vfo, "cat.state.width", 0);
    g_strlcpy(snap->mode, vfo_state_get(vfo, "cat.state.mode", ""), sizeof(snap->mode));
@@ -2188,7 +2155,7 @@ static void locator_collect(void *arg) {
    const char *watts = vfo_state_get(vfo, "cat.state.tx-power-watts", NULL);
    snap->watts = watts ? g_ascii_strtod(watts, NULL) : 0;
 
-   for (const struct rr_user *u = global_userlist ; u ; u = u->next) {
+   for (const struct rr_user *u = global_userlist; u; u = u->next) {
       if (u->is_ptt && u->ptt_vfo == active && !strcasecmp(u->ptt_room, room)) {
          snap->transmitting = true;
          g_strlcpy(snap->holder, u->name, sizeof(snap->holder));
@@ -2203,13 +2170,11 @@ static void locator_snapshot_core(const char *event, const char *previous, rrcon
    (void)event;
    (void)ignored;
    (void)unused;
-   rrclient_locator_snapshot_t snap = {
-      0
-   };
+   rrclient_locator_snapshot_t snap = {0};
    const char *preferred = rrclient_selected_server();
 
-   for (unsigned pass = 0 ; pass < 3 && !snap.online ; pass++) {
-      for (unsigned i = 0 ;; i++) {
+   for (unsigned pass = 0; pass < 3 && !snap.online; pass++) {
+      for (unsigned i = 0;; i++) {
          const char *profile = pass == 0 ? preferred : pass == 1 ? previous : rrclient_connection_iter(i);
 
          if (!profile || !*profile) {
@@ -2218,9 +2183,7 @@ static void locator_snapshot_core(const char *event, const char *previous, rrcon
          rrconn_t *conn = rrclient_connection_find(profile);
 
          if (conn && conn->authenticated && conn->is_ws && rrclient_connection_state(profile) == 1) {
-            rrclient_locator_snapshot_t candidate = {
-               0
-            };
+            rrclient_locator_snapshot_t candidate = {0};
             rrclient_connection_dispatch(conn, locator_collect, &candidate);
 
             if (candidate.online) {
@@ -2238,18 +2201,16 @@ static void locator_snapshot_core(const char *event, const char *previous, rrcon
 
    // Append only copied source inventory; readers on GTK must never access live RX routes.
    g_strlcpy(snap.recording_user, login_user ? login_user : "", sizeof(snap.recording_user));
-   struct rrclient_rx_stream streams[32] = {
-      0
-   };
+   struct rrclient_rx_stream streams[32] = {0};
    size_t count = audio_rx_streams(streams, G_N_ELEMENTS(streams));
    size_t used = 0;
 
-   for (size_t i = 0 ; i < MIN(count, G_N_ELEMENTS(streams)) ; i++) {
+   for (size_t i = 0; i < MIN(count, G_N_ELEMENTS(streams)); i++) {
       if (streams[i].output == 'M') {
          continue;
       }
       int written = g_snprintf(snap.recording_sources + used, sizeof(snap.recording_sources) - used, "%s%s|%s|%s|%c", used ? ";" : "", streams[i].server,
-         streams[i].room, streams[i].id, streams[i].output);
+                               streams[i].room, streams[i].id, streams[i].output);
 
       if (written < 0 || (size_t)written >= sizeof(snap.recording_sources) - used) {
          break;
@@ -2324,7 +2285,7 @@ void rrclient_register_events(void) {
    event_on("notice.msg", rrclient_handle_notice, NULL);
    event_on("supervise.result", rrclient_supervision_result, NULL);
    event_on("admin.result", rrclient_handle_admin_result, NULL);
-   event_on("ws.msg.sdr",rrclient_handle_sdr_result,NULL);
+   event_on("ws.msg.sdr", rrclient_handle_sdr_result, NULL);
    event_on_domain_token("client.admin.command-request", rrclient_handle_admin_command_request, NULL, "core");
    event_on_domain_token("client.admin.profile-request", rrclient_admin_profile_request, NULL, "core");
    event_on_domain_token("client.admin.select-profile", rrclient_admin_select_profile, NULL, "core");

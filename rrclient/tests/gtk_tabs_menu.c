@@ -32,7 +32,7 @@ static GtkDialog *confirmation(void) {
    GList *windows = gtk_window_list_toplevels();
    GtkDialog *found = NULL;
 
-   for (GList *item = windows ; item ; item = item->next) {
+   for (GList *item = windows; item; item = item->next) {
       if (GTK_IS_MESSAGE_DIALOG(item->data)) {
          found = GTK_DIALOG(item->data);
       }
@@ -58,11 +58,9 @@ int main(int argc, char **argv) {
    GtkWidget *window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
    GtkNotebook *notebook = GTK_NOTEBOOK(gtk_notebook_new());
    gtk_container_add(GTK_CONTAINER(window), gtk_wrapping_tabs_new(notebook, GTK_POS_TOP));
-   const char *names[] = {
-      "Admin", "Config", "Status", "Client log", "Host log"
-   };
+   const char *names[] = {"Admin", "Config", "Status", "Client log", "Host log"};
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(names) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(names); i++) {
       GtkWidget *page = gtk_label_new(names[i]);
       gtk_notebook_append_page(notebook, page, gtk_label_new(names[i]));
       GtkWidget *menu = menu_for(notebook, page);
@@ -96,7 +94,7 @@ int main(int argc, char **argv) {
 
    menu = menu_for(notebook, first);
    gtk_menu_item_activate(GTK_MENU_ITEM(menu_item(menu, 1)));
-   assert(closes == 1);         /* A force click alone must never close anything. */
+   assert(closes == 1); /* A force click alone must never close anything. */
    gtk_dialog_response(confirmation(), GTK_RESPONSE_CANCEL);
    assert(closes == 1);
    free_menu(menu);
@@ -112,7 +110,7 @@ int main(int argc, char **argv) {
    gtk_menu_item_activate(GTK_MENU_ITEM(menu_item(menu, 1)));
    gtk_notebook_remove_page(notebook, gtk_notebook_page_num(notebook, first));
    gtk_dialog_response(confirmation(), GTK_RESPONSE_ACCEPT);
-   assert(closes == 2);         /* PART/disconnect may have removed it while confirming. */
+   assert(closes == 2); /* PART/disconnect may have removed it while confirming. */
    gtk_menu_item_activate(GTK_MENU_ITEM(menu_item(menu, 0)));
    assert(closes == 2);
    free_menu(menu);
@@ -121,7 +119,7 @@ int main(int argc, char **argv) {
    gboolean destroyed = FALSE;
    g_signal_connect(confirmation(), "destroy", G_CALLBACK(dialog_destroyed), &destroyed);
    gtk_widget_destroy(window);
-   assert(destroyed && closes == 2);   /* Parent shutdown cancels pending actions. */
+   assert(destroyed && closes == 2); /* Parent shutdown cancels pending actions. */
    free_menu(menu);
 
    /* Native side labels need event boxes because GtkLabel has no event window. */

@@ -6,6 +6,6 @@
 #include <librustyscript/runtime.h>
 typedef struct rrscript_sequence rrscript_sequence_t;
 rrscript_sequence_t *rrscript_sequence_new(void);
-bool rrscript_sequence_register(rrscript_sequence_t *,rrs_vm_t *);
+bool rrscript_sequence_register(rrscript_sequence_t *, rrs_vm_t *);
 void rrscript_sequence_free(rrscript_sequence_t *);
 #endif

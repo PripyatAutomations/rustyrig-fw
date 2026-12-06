@@ -27,10 +27,8 @@ static struct input_context {
    rrconn_t *connection;
    const char *room;
 } *input_context;
-void rrclient_input_dispatch(rrconn_t *connection, const char *room, void (*callback) (void *), void *data) {
-   struct input_context current = {
-      .connection = connection, .room = room
-   }, *previous = input_context;
+void rrclient_input_dispatch(rrconn_t *connection, const char *room, void (*callback)(void *), void *data) {
+   struct input_context current = {.connection = connection, .room = room}, *previous = input_context;
    input_context = &current;
    rrclient_connection_dispatch(connection, callback, data);
    input_context = previous;
@@ -153,8 +151,7 @@ bool ui_vprint(const char *window, const char *fmt, va_list ap) {
    }
    vsnprintf(message, (size_t)length + 1, fmt, ap);
 
-   if ((!window || !*window || rrclient_window_is_shared(window)) &&
-       (!window || strcasecmp(window, "client log")) && server_name && *server_name) {
+   if ((!window || !*window || rrclient_window_is_shared(window)) && (!window || strcasecmp(window, "client log")) && server_name && *server_name) {
       /* Keep the existing colored timestamp at the beginning of the
        * line, where the frontend recognizes it. Prefixing the server
        * first makes GTK add a second timestamp. */
@@ -164,8 +161,7 @@ bool ui_vprint(const char *window, const char *fmt, va_list ap) {
          while (*end == ' ') {
             end++;
          }
-         ui_output(window, "%.*s |%s| %s", (int)(strstr(message, "]\017") + 2 - message),
-            message, server_name, end);
+         ui_output(window, "%.*s |%s| %s", (int)(strstr(message, "]\017") + 2 - message), message, server_name, end);
       } else {
          ui_output(window, "|%s| %s", server_name, message);
       }
@@ -223,7 +219,7 @@ void ui_list_servers(void) {
    unsigned connected = 0;
    const char *name;
 
-   for (unsigned i = 0 ; (name = rrclient_connection_iter(i)) ; i++) {
+   for (unsigned i = 0; (name = rrclient_connection_iter(i)); i++) {
       int state = rrclient_connection_state(name);
 
       if (!state) {
@@ -251,9 +247,7 @@ void show_server_chooser(void) {
 
    if (frontend_ops() && frontend_ops()->name && strcmp(frontend_ops()->name, "gtk") == 0) {
       /* GTK owns its picker; send an asynchronous domain-delivered request. */
-      event_emit_message(&(rr_event_message_t) {
-         .name = "client.ui.server-picker.show", .sender = "core", .payload = NULL, .length = 0
-      });
+      event_emit_message(&(rr_event_message_t){.name = "client.ui.server-picker.show", .sender = "core", .payload = NULL, .length = 0});
    } else if (frontend_ops() && frontend_ops()->show_server_chooser) {
       frontend_ops()->show_server_chooser();
    } else if (ui_mode == UI_MODE_TUI) {

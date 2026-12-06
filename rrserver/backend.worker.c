@@ -168,9 +168,7 @@ rr_property_update_t rr_backend_property_unavailable(rr_backend_t *backend, rr_s
    if (!running_job) {
       return vfo ? rr_vfo_property_unavailable(vfo, name) : rr_rig_property_unavailable(backend->owner, name);
    }
-   dict_value_t empty = {
-      0
-   };
+   dict_value_t empty = {0};
    rr_property_update_t result = rr_backend_property_observe(backend, vfo, name, VAL_INT, &empty);
    observation_t *item = running_job->observations;
    while (item->next) {
@@ -230,7 +228,7 @@ static void execute(struct rr_backend_worker *worker, backend_job_t *job) {
 
    /* Reject queued mutations that predate an emergency halt as well as newly submitted writes. Always permit read-only polls and key-up. */
    if (rr_rig_halted(backend->owner) && job->operation != RR_BACKEND_POLL && job->operation != RR_BACKEND_MENU_READ &&
-      !(job->operation == RR_BACKEND_PTT && !job->value.i)) {
+       !(job->operation == RR_BACKEND_PTT && !job->value.i)) {
       job->failed = true;
       goto halted_done;
    }
@@ -253,13 +251,11 @@ static void execute(struct rr_backend_worker *worker, backend_job_t *job) {
          char value[128] = "";
          char property[32];
          snprintf(property, sizeof(property), "menu.%s", job->text);
-         job->failed = !api->menu_write ||
-            !api->menu_write(backend, job->text, separator + 1) || !api->menu_read || !api->menu_read(backend, job->text, value, sizeof(value));
+         job->failed = !api->menu_write || !api->menu_write(backend, job->text, separator + 1) || !api->menu_read ||
+                       !api->menu_read(backend, job->text, value, sizeof(value));
 
          if (!job->failed) {
-            dict_value_t observed = {
-               .s = value
-            };
+            dict_value_t observed = {.s = value};
             rr_backend_property_observe(backend, NULL, property, VAL_STR, &observed);
          } else {
             rr_backend_property_unavailable(backend, NULL, property);
@@ -273,9 +269,7 @@ static void execute(struct rr_backend_worker *worker, backend_job_t *job) {
          job->failed = !api->menu_read || !job->text || !api->menu_read(backend, job->text, value, sizeof(value));
 
          if (!job->failed) {
-            dict_value_t observed = {
-               .s = value
-            };
+            dict_value_t observed = {.s = value};
             rr_backend_property_observe(backend, NULL, property, VAL_STR, &observed);
          } else {
             rr_backend_property_unavailable(backend, NULL, property);
@@ -330,8 +324,12 @@ halted_done:
    long long control_ms = worker_ms() - started_ms;
 
    if (queue_ms >= 250 || control_ms >= 250) {
-      rr_backend_log(backend, LOG_CRAZY, "backend.latency", "%s VFO %d: queue=%lldms operation=%lldms", job->operation == RR_BACKEND_FREQ ? "freq" :
-         job->operation == RR_BACKEND_POLL ? "poll" : job->operation == RR_BACKEND_SELECT ? "select" : "control", (int)job->index, queue_ms, control_ms);
+      rr_backend_log(backend, LOG_CRAZY, "backend.latency", "%s VFO %d: queue=%lldms operation=%lldms",
+                     job->operation == RR_BACKEND_FREQ     ? "freq"
+                     : job->operation == RR_BACKEND_POLL   ? "poll"
+                     : job->operation == RR_BACKEND_SELECT ? "select"
+                                                           : "control",
+                     (int)job->index, queue_ms, control_ms);
    }
 
    /* SELECT always polls its targeted VFO to drive the backend's active-VFO transition; unlike ordinary polls, it is not coalesced. */
@@ -364,8 +362,11 @@ halted_done:
    long long total_ms = worker_ms() - started_ms;
 
    if (total_ms - control_ms >= 250) {
-      rr_backend_log(backend, LOG_CRAZY, "backend.latency", "%s VFO %d: state-refresh=%lldms total=%lldms", job->operation == RR_BACKEND_FREQ ? "freq" : job->
-         operation == RR_BACKEND_POLL ? "poll" : "control", (int)job->index, total_ms - control_ms, total_ms);
+      rr_backend_log(backend, LOG_CRAZY, "backend.latency", "%s VFO %d: state-refresh=%lldms total=%lldms",
+                     job->operation == RR_BACKEND_FREQ   ? "freq"
+                     : job->operation == RR_BACKEND_POLL ? "poll"
+                                                         : "control",
+                     (int)job->index, total_ms - control_ms, total_ms);
    }
    job->ptt = api->ptt_get && api->ptt_get(backend, job->vfo);
    worker->keyed[job->index] = job->ptt;
@@ -377,7 +378,7 @@ static void *worker_main(void *arg) {
    current_worker_backend = &worker->io;
 
    const rr_backend_funcs_t *idle_api = worker->io.type->api;
-   for ( ;; ) {
+   for (;;) {
       pthread_mutex_lock(&worker->mutex);
       while (!worker->head && !worker->stopping) {
          if (!idle_api->idle) {
@@ -423,15 +424,11 @@ static void *worker_main(void *arg) {
    // Shutdown never abandons an already keyed transmitter.
    const rr_backend_funcs_t *api = worker->io.type->api;
 
-   for (int i = 0 ; i < MAX_VFOS ; i++) {
+   for (int i = 0; i < MAX_VFOS; i++) {
       if (worker->keyed[i] && api->ptt_set) {
-         char alias[] = {
-            'A' + i, 0
-         };
+         char alias[] = {'A' + i, 0};
          rr_server_vfo_t *vfo = rr_server_vfo_find_alias(worker->io.owner, alias);
-         backend_job_t final = {
-            0
-         };
+         backend_job_t final = {0};
          running_job = &final;
 
          if (vfo && api->ptt_set(&worker->io, vfo, false)) {
@@ -462,8 +459,8 @@ static void *worker_main(void *arg) {
    return NULL;
 }
 
-bool rr_backend_worker_submit(rr_backend_t *backend, rr_server_vfo_t *vfo, rr_backend_operation_t operation, dict_value_t value, rr_backend_completion_fn
-   complete, void *user) {
+bool rr_backend_worker_submit(rr_backend_t *backend, rr_server_vfo_t *vfo, rr_backend_operation_t operation, dict_value_t value,
+                              rr_backend_completion_fn complete, void *user) {
    struct rr_backend_worker *worker = backend->worker;
    rr_vfo_t index;
 
@@ -514,13 +511,17 @@ bool rr_backend_worker_submit(rr_backend_t *backend, rr_server_vfo_t *vfo, rr_ba
 
       return true;
    }
-   *job = (backend_job_t) {
-      .vfo = vfo, .index = index, .active = backend->active_vfo, .operation = operation, .value = value, .complete = complete, .user = user, .queued_ms =
-         worker_ms()
-   };
+   *job = (backend_job_t){.vfo = vfo,
+                          .index = index,
+                          .active = backend->active_vfo,
+                          .operation = operation,
+                          .value = value,
+                          .complete = complete,
+                          .user = user,
+                          .queued_ms = worker_ms()};
 
-   if ((operation == RR_BACKEND_WIDTH || operation == RR_BACKEND_RIG_CONTROL || operation == RR_BACKEND_MENU_READ || operation == RR_BACKEND_MENU_WRITE)
-      && !(job->text = strdup(value.s))) {
+   if ((operation == RR_BACKEND_WIDTH || operation == RR_BACKEND_RIG_CONTROL || operation == RR_BACKEND_MENU_READ || operation == RR_BACKEND_MENU_WRITE) &&
+       !(job->text = strdup(value.s))) {
       free(job);
       pthread_mutex_unlock(&worker->mutex);
 
@@ -643,54 +644,46 @@ static int cached_widths(rr_backend_t *b, rr_server_vfo_t *v, int *widths, int m
 }
 
 static rr_vfo_data_t *queue_poll(rr_backend_t *b, rr_server_vfo_t *v) {
-   rr_backend_worker_submit(b, v, RR_BACKEND_POLL, (dict_value_t) {
-      0
-   }, NULL, NULL);
+   rr_backend_worker_submit(b, v, RR_BACKEND_POLL, (dict_value_t){0}, NULL, NULL);
 
    return NULL;
 }
 
 static bool queue_freq(rr_backend_t *b, rr_server_vfo_t *v, int f) {
-   return rr_backend_worker_submit(b, v, RR_BACKEND_FREQ, (dict_value_t) {
-      .i = f
-   }
-      , NULL, NULL);
+   return rr_backend_worker_submit(b, v, RR_BACKEND_FREQ, (dict_value_t){.i = f}, NULL, NULL);
 }
 
 static bool queue_mode(rr_backend_t *b, rr_server_vfo_t *v, rr_mode_t m) {
-   return rr_backend_worker_submit(b, v, RR_BACKEND_MODE, (dict_value_t) {
-      .i = m
-   }
-      , NULL, NULL);
+   return rr_backend_worker_submit(b, v, RR_BACKEND_MODE, (dict_value_t){.i = m}, NULL, NULL);
 }
 
 static bool queue_width(rr_backend_t *b, rr_server_vfo_t *v, const char *w) {
-   return rr_backend_worker_submit(b, v, RR_BACKEND_WIDTH, (dict_value_t) {
-      .s = w
-   }
-      , NULL, NULL);
+   return rr_backend_worker_submit(b, v, RR_BACKEND_WIDTH, (dict_value_t){.s = w}, NULL, NULL);
 }
 
 static bool queue_power(rr_backend_t *b, rr_server_vfo_t *v, float p) {
-   return rr_backend_worker_submit(b, v, RR_BACKEND_POWER, (dict_value_t) {
-      .f = p
-   }
-      , NULL, NULL);
+   return rr_backend_worker_submit(b, v, RR_BACKEND_POWER, (dict_value_t){.f = p}, NULL, NULL);
 }
 
 static bool queue_ptt(rr_backend_t *b, rr_server_vfo_t *v, bool p) {
-   return rr_backend_worker_submit(b, v, RR_BACKEND_PTT, (dict_value_t) {
-      .i = p
-   }
-      , NULL, NULL);
+   return rr_backend_worker_submit(b, v, RR_BACKEND_PTT, (dict_value_t){.i = p}, NULL, NULL);
 }
 
-static const rr_backend_funcs_t worker_api = {
-   .poll_state = queue_poll, .vfo_supported = cached_supported, .ptt_set = queue_ptt, .ptt_get = cached_ptt,
-   .freq_set = queue_freq, .freq_get = cached_freq, .mode_set = queue_mode, .mode_get = cached_mode, .mode_get_str = cached_mode_text,
-   .width_set = queue_width, .width_get = cached_width, .widths_get = cached_widths, .power_set = queue_power, .power_get = cached_power, .power_max =
-      cached_power_max
-};
+static const rr_backend_funcs_t worker_api = {.poll_state = queue_poll,
+                                              .vfo_supported = cached_supported,
+                                              .ptt_set = queue_ptt,
+                                              .ptt_get = cached_ptt,
+                                              .freq_set = queue_freq,
+                                              .freq_get = cached_freq,
+                                              .mode_set = queue_mode,
+                                              .mode_get = cached_mode,
+                                              .mode_get_str = cached_mode_text,
+                                              .width_set = queue_width,
+                                              .width_get = cached_width,
+                                              .widths_get = cached_widths,
+                                              .power_set = queue_power,
+                                              .power_get = cached_power,
+                                              .power_max = cached_power_max};
 
 static bool initialize_vfo(rr_server_vfo_t *vfo, void *arg) {
    struct rr_backend_worker *worker = arg;
@@ -764,7 +757,7 @@ void rr_backend_worker_drain(rr_backend_t *backend) {
             memcpy(cache->widths, job->widths, sizeof(cache->widths));
          }
 
-         for (observation_t *o = job->observations ; o ; o = o->next) {
+         for (observation_t *o = job->observations; o; o = o->next) {
             if (o->unavailable) {
                if (o->vfo) {
                   rr_vfo_property_unavailable(o->vfo, o->name);
@@ -785,7 +778,7 @@ void rr_backend_worker_drain(rr_backend_t *backend) {
          }
       }
 
-      for (backend_log_t *log = job->logs ; log ; log = log->next) {
+      for (backend_log_t *log = job->logs; log; log = log->next) {
          Log(log->priority, log->subsystem, "%s", log->text);
       }
 
@@ -836,7 +829,7 @@ bool rr_backend_worker_yield(rr_backend_t *backend) {
    pthread_mutex_lock(&worker->mutex);
    backend_job_t *pending = worker->head;
    bool urgent = pending && pending->operation != RR_BACKEND_POLL &&
-      (running_job->operation == RR_BACKEND_POLL || (pending->operation == RR_BACKEND_PTT && !pending->value.i));
+                 (running_job->operation == RR_BACKEND_POLL || (pending->operation == RR_BACKEND_PTT && !pending->value.i));
    pthread_mutex_unlock(&worker->mutex);
 
    return urgent;

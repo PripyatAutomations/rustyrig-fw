@@ -20,7 +20,7 @@
 // MUST call frontend_ops_unregister() before its code is unloaded; the
 // unregister also resets ui_mode so the core falls back safely.
 //
-#if     !defined(__rrclient_frontend_h)
+#if !defined(__rrclient_frontend_h)
 #define __rrclient_frontend_h
 
 #include <stdarg.h>
@@ -28,7 +28,7 @@
 #include <stddef.h>
 
 typedef struct rr_frontend_ops {
-   const char *name;            // "gtk" etc, for diagnostics
+   const char *name; // "gtk" etc, for diagnostics
 
    /* Formatted output into a named chat/window (va_list form). The module owns formatting/colorization. */
    void (*vprint)(const char *window, const char *fmt, va_list ap);
@@ -65,7 +65,7 @@ typedef struct rr_frontend_ops {
    void (*ptt_set_online)(bool online);
    void (*ptt_set_state)(bool active); // reflect server state
    void (*ptt_tot_expired)(int tot_secs);
-   void (*ptt_refresh)(void);   // users TX state changed
+   void (*ptt_refresh)(void); // users TX state changed
    /* Hotkey toggle entry point (alt-enter/ctrl-space). Returns false when the frontend handled it. */
    bool (*ptt_hotkey_toggle)(void);
 
@@ -126,8 +126,7 @@ typedef struct rr_frontend_ops {
    /* Stable-ID floating-panel actions. All are executed by the frontend on
     * its UI thread. The caller owns returned strings (g_free). Location:
     * N/E/W/S dock edges, M main overlay, * any (search only). */
-   bool (*panel_find)(const char *pattern, const char *location,
-                      char **id, char **title, char **where);
+   bool (*panel_find)(const char *pattern, const char *location, char **id, char **title, char **where);
    bool (*panel_move)(const char *id, const char *location, int x, int y);
    bool (*panel_zoom)(const char *id, int percent);
    bool (*panel_opacity)(const char *id, int percent);
@@ -136,12 +135,10 @@ typedef struct rr_frontend_ops {
     * Returned strings belong to the caller; unavailable frontends expose
     * NULL operations. These never return GTK-owned mutable pointers. */
    char *(*annotation_list)(void); /* newline-separated UUIDs */
-   bool (*annotation_get)(const char *uuid,char **text,char **font,
-                          double *x,double *y,double *wrap,bool *underline);
-   char *(*annotation_create)(const char *text,double x,double y);
-   bool (*annotation_update)(const char *uuid,const char *text,
-                             const char *font,double wrap,bool underline);
-   bool (*annotation_move)(const char *uuid,double x,double y);
+   bool (*annotation_get)(const char *uuid, char **text, char **font, double *x, double *y, double *wrap, bool *underline);
+   char *(*annotation_create)(const char *text, double x, double y);
+   bool (*annotation_update)(const char *uuid, const char *text, const char *font, double wrap, bool underline);
+   bool (*annotation_move)(const char *uuid, double x, double y);
    bool (*annotation_remove)(const char *uuid);
    /* Optional script editor handshake; native GTK remains fallback. */
    bool (*annotation_editor_active)(bool active);

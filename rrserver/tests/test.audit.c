@@ -8,15 +8,15 @@
 #include <rrserver/database.h>
 #include <rrserver/globalstate.h>
 
-extern void audit_init(void);   // audit.c
-extern void rrserver_register_events(void);  // events.c
+extern void audit_init(void);               // audit.c
+extern void rrserver_register_events(void); // events.c
 time_t now;
-bool dying = false;             // these are provided by rrserver/main.c in the real server
+bool dying = false; // these are provided by rrserver/main.c in the real server
 bool restarting = false;
-struct GlobalState rig;         // stubbed here, real one lives in rrserver/main.c
+struct GlobalState rig; // stubbed here, real one lives in rrserver/main.c
 void shutdown_rig(uint32_t signum) {
    (void)signum;
-}                               // stub, real one in rrserver/main.c
+} // stub, real one in rrserver/main.c
 
 static void dump_rows(void) {
    sqlite3_stmt *stmt;
@@ -30,7 +30,7 @@ static void dump_rows(void) {
    int rc;
    while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
       printf("id:%d ts:%s user:%s type:%s details:%s\n", sqlite3_column_int(stmt, 0), sqlite3_column_text(stmt, 1), sqlite3_column_text(stmt, 2),
-         sqlite3_column_text(stmt, 3), sqlite3_column_text(stmt, 4));
+             sqlite3_column_text(stmt, 3), sqlite3_column_text(stmt, 4));
    }
    sqlite3_finalize(stmt);
 }
@@ -46,16 +46,18 @@ int main(void) {
    }
    char *err = NULL;
 
-   if (sqlite3_exec(masterdb,
-      "CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP, username TEXT NOT NULL, "
-      "event_type TEXT NOT NULL, details TEXT);", NULL, NULL, &err) != SQLITE_OK) {
+   if (sqlite3_exec(
+          masterdb,
+          "CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP, username TEXT NOT NULL, "
+          "event_type TEXT NOT NULL, details TEXT);",
+          NULL, NULL, &err) != SQLITE_OK) {
       fprintf(stderr, "FAIL: schema: %s\n", err);
 
       return 1;
    }
 
    audit_init();
-   event_init();                // the event bus must be initialized before registering
+   event_init(); // the event bus must be initialized before registering
    rrserver_register_events();
 
    // Simulate the chat !freq path: the rigctl event as emitted by srv.chat.c

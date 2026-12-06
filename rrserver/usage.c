@@ -74,7 +74,7 @@ bool rrserver_quota_matches(const char *pattern, const char *name) {
       return false;
    }
 
-   for (const unsigned char *p = (const unsigned char *)pattern ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)pattern; *p; p++) {
       if (!isalnum(*p) && *p != '_' && *p != '-' && *p != '*' && *p != '?') {
          return false;
       }
@@ -151,7 +151,7 @@ static bool usage_flush(rrconn_t *peer) {
 bool rrserver_usage_flush_user(const char *name) {
    bool saved = true;
 
-   for (rrconn_t *peer = http_client_list ; peer ; peer = peer->next) {
+   for (rrconn_t *peer = http_client_list; peer; peer = peer->next) {
       if (peer->user && name && !strcasecmp(peer->user->name, name) && !usage_flush(peer)) {
          saved = false;
       }
@@ -171,11 +171,11 @@ static void usage_closed(const char *event, const char *data, rrconn_t *peer, vo
    bool saved = usage_flush(peer);
    const struct rr_traffic *t = &peer->traffic;
    uint64_t at = mono_us(), duration = peer->traffic_started_us && at >= peer->traffic_started_us ? (at - peer->traffic_started_us) / 1000000 : 0;
-   Log(LOG_AUDIT, "session.usage", "user=%s session=%lld duration=%" PRIu64 "s tx_time=%" PRIu64 "s tx_text_bytes=%" PRIu64 " tx_text_frames=%" PRIu64
-      " tx_binary_bytes=%" PRIu64 " tx_binary_frames=%" PRIu64 " rx_text_bytes=%" PRIu64 " rx_text_frames=%" PRIu64 " rx_binary_bytes=%" PRIu64
-      " rx_binary_frames=%" PRIu64 " saved=%s", peer->user->name, (long long)peer->session_start, duration, peer->session_tx_seconds, t->tx_text_bytes, t->
-      tx_text_frames, t->tx_binary_bytes, t->tx_binary_frames, t->rx_text_bytes, t->rx_text_frames, t->rx_binary_bytes, t->rx_binary_frames, saved ? "yes" :
-      "no");
+   Log(LOG_AUDIT, "session.usage",
+       "user=%s session=%lld duration=%" PRIu64 "s tx_time=%" PRIu64 "s tx_text_bytes=%" PRIu64 " tx_text_frames=%" PRIu64 " tx_binary_bytes=%" PRIu64
+       " tx_binary_frames=%" PRIu64 " rx_text_bytes=%" PRIu64 " rx_text_frames=%" PRIu64 " rx_binary_bytes=%" PRIu64 " rx_binary_frames=%" PRIu64 " saved=%s",
+       peer->user->name, (long long)peer->session_start, duration, peer->session_tx_seconds, t->tx_text_bytes, t->tx_text_frames, t->tx_binary_bytes,
+       t->tx_binary_frames, t->rx_text_bytes, t->rx_text_frames, t->rx_binary_bytes, t->rx_binary_frames, saved ? "yes" : "no");
 }
 
 static void usage_poll(const char *event, const char *data, rrconn_t *peer, void *user) {
@@ -191,7 +191,7 @@ static void usage_poll(const char *event, const char *data, rrconn_t *peer, void
    }
    checkpoint_at = at;
 
-   for (rrconn_t *current = http_client_list ; current ; current = current->next) {
+   for (rrconn_t *current = http_client_list; current; current = current->next) {
       usage_flush(current);
    }
 }
@@ -250,7 +250,7 @@ static const char *usage_user(const char *name) {
       return NULL;
    }
 
-   for (unsigned i = 0 ; i < HTTP_MAX_USERS ; i++) {
+   for (unsigned i = 0; i < HTTP_MAX_USERS; i++) {
       if (http_users[i].name[0] && !strcasecmp(http_users[i].name, name)) {
          return http_users[i].name;
       }
@@ -268,19 +268,20 @@ static void usage_show(rrconn_t *requester, const char *name) {
 
       return;
    }
-   ws_send_notice(requester, "%s: TX remaining=%d seconds (%s)", name, db_quota_get(masterdb, name), cfg_get_bool("quota.enforce", true) ? "enforced" :
-      "advisory");
+   ws_send_notice(requester, "%s: TX remaining=%d seconds (%s)", name, db_quota_get(masterdb, name),
+                  cfg_get_bool("quota.enforce", true) ? "enforced" : "advisory");
 
    uint64_t tx_bytes = usage.traffic.tx_text_bytes + usage.traffic.tx_binary_bytes;
    uint64_t rx_bytes = usage.traffic.rx_text_bytes + usage.traffic.rx_binary_bytes;
 
    if (usage.bandwidth_limited) {
-      ws_send_notice(requester, "%s: BW TX used=%" PRIu64 " bytes, RX used=%" PRIu64 " bytes, remaining=%" PRId64
-         " bytes; TX used=%" PRIu64 "s, session time=%" PRIu64 "s", name, tx_bytes, rx_bytes, usage.bandwidth_remaining, usage.tx_seconds, usage.session_seconds
-         );
+      ws_send_notice(
+         requester, "%s: BW TX used=%" PRIu64 " bytes, RX used=%" PRIu64 " bytes, remaining=%" PRId64 " bytes; TX used=%" PRIu64 "s, session time=%" PRIu64 "s",
+         name, tx_bytes, rx_bytes, usage.bandwidth_remaining, usage.tx_seconds, usage.session_seconds);
    } else {
-      ws_send_notice(requester, "%s: BW TX used=%" PRIu64 " bytes, RX used=%" PRIu64
-         " bytes, allowance=unlimited; TX used=%" PRIu64 "s, session time=%" PRIu64 "s", name, tx_bytes, rx_bytes, usage.tx_seconds, usage.session_seconds);
+      ws_send_notice(requester,
+                     "%s: BW TX used=%" PRIu64 " bytes, RX used=%" PRIu64 " bytes, allowance=unlimited; TX used=%" PRIu64 "s, session time=%" PRIu64 "s", name,
+                     tx_bytes, rx_bytes, usage.tx_seconds, usage.session_seconds);
    }
 }
 
@@ -290,7 +291,7 @@ void rrserver_usage_quota(rrconn_t *requester, const char *command, int argc, ch
    }
 
    if (!strcasecmp(command, "LIST")) {
-      for (unsigned i = 0 ; i < HTTP_MAX_USERS ; i++) {
+      for (unsigned i = 0; i < HTTP_MAX_USERS; i++) {
          if (http_users[i].name[0]) {
             usage_show(requester, http_users[i].name);
          }
@@ -308,7 +309,7 @@ void rrserver_usage_quota(rrconn_t *requester, const char *command, int argc, ch
       return;
    }
 
-   for (int i = 0 ; i < argc ; i += reset || show ? 1 : 2) {
+   for (int i = 0; i < argc; i += reset || show ? 1 : 2) {
       const char *name = usage_user(argv[i]);
 
       if (!name) {
@@ -343,7 +344,7 @@ void rrserver_usage_quota(rrconn_t *requester, const char *command, int argc, ch
          continue;
       }
 
-      for (rrconn_t *peer = http_client_list ; peer ; peer = peer->next) {
+      for (rrconn_t *peer = http_client_list; peer; peer = peer->next) {
          if (peer->user && !strcasecmp(peer->user->name, name)) {
             peer->bandwidth_warned = false;
          }

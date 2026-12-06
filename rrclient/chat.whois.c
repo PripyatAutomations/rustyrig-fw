@@ -46,7 +46,7 @@ static struct irc_whois_request {
 static void irc_whois_expire(void) {
    long long current = mono_ms();
 
-   for (unsigned i = 0 ; i < IRC_WHOIS_PENDING_MAX ; i++) {
+   for (unsigned i = 0; i < IRC_WHOIS_PENDING_MAX; i++) {
       if (irc_whois_requests[i].connection && current - irc_whois_requests[i].started >= IRC_WHOIS_TIMEOUT_MS) {
          memset(&irc_whois_requests[i], 0, sizeof(irc_whois_requests[i]));
       }
@@ -56,7 +56,7 @@ static void irc_whois_expire(void) {
 static struct irc_whois_request *irc_whois_find(rrconn_t *connection, const char *nick) {
    irc_whois_expire();
 
-   for (unsigned i = 0 ; i < IRC_WHOIS_PENDING_MAX ; i++) {
+   for (unsigned i = 0; i < IRC_WHOIS_PENDING_MAX; i++) {
       struct irc_whois_request *request = &irc_whois_requests[i];
 
       if (request->connection == connection && nick && !strcasecmp(request->nick, nick)) {
@@ -82,7 +82,7 @@ void rrclient_irc_whois_complete(rrconn_t *connection, const char *nick) {
 }
 
 void rrclient_irc_whois_forget(rrconn_t *connection) {
-   for (unsigned i = 0 ; i < IRC_WHOIS_PENDING_MAX ; i++) {
+   for (unsigned i = 0; i < IRC_WHOIS_PENDING_MAX; i++) {
       if (irc_whois_requests[i].connection == connection) {
          memset(&irc_whois_requests[i], 0, sizeof(irc_whois_requests[i]));
       }
@@ -116,7 +116,7 @@ bool rrclient_whois_send(rrconn_t *connection, const char *window, const char *n
          return true;
       }
 
-      for (unsigned i = 0 ; i < IRC_WHOIS_PENDING_MAX ; i++) {
+      for (unsigned i = 0; i < IRC_WHOIS_PENDING_MAX; i++) {
          if (!irc_whois_requests[i].connection) {
             request = &irc_whois_requests[i];
             break;

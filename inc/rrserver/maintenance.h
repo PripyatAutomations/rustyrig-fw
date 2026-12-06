@@ -69,11 +69,19 @@ static bool rrserver_maintenance_lock(void) {
 }
 
 enum rr_maintenance_action {
-   RR_MAINT_NONE, RR_MAINT_PURGE_RECORDINGS, RR_MAINT_RESET_DB,
-   RR_MAINT_RESET_ROOMS, RR_MAINT_RESET_LOGS, RR_MAINT_RESET_AUDIT,
-   RR_MAINT_RESET_ADMINPW, RR_MAINT_RESET_UUIDS,
-   RR_MAINT_ROTATE_CERTS, RR_MAINT_REVOKE_CERTS, RR_MAINT_RESET_CERTS,
-   RR_MAINT_FACTORY_RESET, RR_MAINT_RESET_IDENTITY
+   RR_MAINT_NONE,
+   RR_MAINT_PURGE_RECORDINGS,
+   RR_MAINT_RESET_DB,
+   RR_MAINT_RESET_ROOMS,
+   RR_MAINT_RESET_LOGS,
+   RR_MAINT_RESET_AUDIT,
+   RR_MAINT_RESET_ADMINPW,
+   RR_MAINT_RESET_UUIDS,
+   RR_MAINT_ROTATE_CERTS,
+   RR_MAINT_REVOKE_CERTS,
+   RR_MAINT_RESET_CERTS,
+   RR_MAINT_FACTORY_RESET,
+   RR_MAINT_RESET_IDENTITY
 };
 
 static const char *rr_maintenance_name(enum rr_maintenance_action action) {
@@ -108,8 +116,12 @@ static const char *rr_maintenance_name(enum rr_maintenance_action action) {
       case RR_MAINT_RESET_CERTS: {
          return "--reset-certs";
       }
-      case RR_MAINT_FACTORY_RESET: { return "--factory-reset"; }
-      case RR_MAINT_RESET_IDENTITY: { return "--reset-identity"; }
+      case RR_MAINT_FACTORY_RESET: {
+         return "--factory-reset";
+      }
+      case RR_MAINT_RESET_IDENTITY: {
+         return "--reset-identity";
+      }
       default: {
          return "unknown";
       }
@@ -124,13 +136,13 @@ static bool rr_maintenance_confirm(enum rr_maintenance_action action, const char
 
       return false;
    }
-   fprintf(terminal, "\nDANGER: %s\nTarget: %s\n"
-      "Stop rrserver and back up your data before continuing.\n"
-      "Enter exactly 'YES %s' to proceed: ", rr_maintenance_name(action), target, rr_maintenance_name(action));
+   fprintf(terminal,
+           "\nDANGER: %s\nTarget: %s\n"
+           "Stop rrserver and back up your data before continuing.\n"
+           "Enter exactly 'YES %s' to proceed: ",
+           rr_maintenance_name(action), target, rr_maintenance_name(action));
    fflush(terminal);
-   char answer[128] = {
-      0
-   }, expected[96];
+   char answer[128] = {0}, expected[96];
    snprintf(expected, sizeof(expected), "YES %s", rr_maintenance_name(action));
    bool confirmed = fgets(answer, sizeof(answer), terminal) != NULL;
 
@@ -172,9 +184,7 @@ static bool rr_maintenance_admin_password(char *password, size_t capacity) {
 
       return false;
    }
-   char confirmation[258] = {
-      0
-   };
+   char confirmation[258] = {0};
    fprintf(tty, "New admin password (8-256 characters): ");
    fflush(tty);
    bool ok = fgets(password, (int)capacity, tty) != NULL;
@@ -218,11 +228,9 @@ static bool rr_recording_suffix(const char *name) {
    if (!dot) {
       return false;
    }
-   const char *extensions[] = {
-      ".flac", ".wav", ".ogg", ".opus", ".mp3", ".aac", ".m4a", ".pcm", ".raw"
-   };
+   const char *extensions[] = {".flac", ".wav", ".ogg", ".opus", ".mp3", ".aac", ".m4a", ".pcm", ".raw"};
 
-   for (unsigned i = 0 ; i < sizeof(extensions) / sizeof(extensions[0]) ; ++i) {
+   for (unsigned i = 0; i < sizeof(extensions) / sizeof(extensions[0]); ++i) {
       if (!strcasecmp(dot, extensions[i])) {
          return true;
       }
@@ -323,16 +331,12 @@ static int rr_maintenance_reset_certs(enum rr_maintenance_action action) {
 
       return EXIT_FAILURE;
    }
-   const char *files[] = {
-      signing, cert, key
-   };
+   const char *files[] = {signing, cert, key};
    /* Reject symlinks and nonregular files before touching anything. */
    bool ok = true;
-   bool present[3] = {
-      false, false, false
-   };
+   bool present[3] = {false, false, false};
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(files) ; ++i) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(files); ++i) {
       struct stat st;
 
       if (lstat(files[i], &st) == 0) {
@@ -371,7 +375,7 @@ static int rr_maintenance_reset_certs(enum rr_maintenance_action action) {
       return EXIT_FAILURE;
    }
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(files) ; ++i) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(files); ++i) {
       if (!present[i]) {
          continue;
       }
@@ -396,9 +400,11 @@ static int rr_maintenance_reset_certs(enum rr_maintenance_action action) {
    }
 
    if (ok) {
-      fprintf(stderr, "Local TLS and Ed25519 identities retired in %s.\n"
-         "Start rrserver as the service user to generate fresh keys.\n"
-         "Other nodes have NOT been notified; clear their previous trust separately.\n", archive);
+      fprintf(stderr,
+              "Local TLS and Ed25519 identities retired in %s.\n"
+              "Start rrserver as the service user to generate fresh keys.\n"
+              "Other nodes have NOT been notified; clear their previous trust separately.\n",
+              archive);
    } else {
       fprintf(stderr, "Partial reset: inspect %s before starting rrserver.\n", archive);
    }
@@ -461,10 +467,9 @@ static int rr_maintenance_certs(enum rr_maintenance_action action) {
 
    if (!locked) {
       struct stat private_st, tls_st, cert_st;
-      ok = ok && lstat(signing, &private_st) == 0 && S_ISREG(private_st.st_mode) &&
-         private_st.st_uid == geteuid() && !(private_st.st_mode & 0077) &&
-         lstat(tlskey, &tls_st) == 0 && S_ISREG(tls_st.st_mode) &&
-         tls_st.st_uid == geteuid() && !(tls_st.st_mode & 0077) && lstat(cert, &cert_st) == 0 && S_ISREG(cert_st.st_mode);
+      ok = ok && lstat(signing, &private_st) == 0 && S_ISREG(private_st.st_mode) && private_st.st_uid == geteuid() && !(private_st.st_mode & 0077) &&
+           lstat(tlskey, &tls_st) == 0 && S_ISREG(tls_st.st_mode) && tls_st.st_uid == geteuid() && !(tls_st.st_mode & 0077) && lstat(cert, &cert_st) == 0 &&
+           S_ISREG(cert_st.st_mode);
 
       if (!ok) {
          fprintf(stderr, "Active signing/TLS key files are missing or not owned securely by this user.\n");
@@ -495,8 +500,10 @@ static int rr_maintenance_certs(enum rr_maintenance_action action) {
 
          if (ok) {
             sqlite3_stmt *revoke = NULL;
-            ok = sqlite3_prepare_v2(db, "INSERT OR IGNORE INTO mesh_revoked_identity_keys" "(domain,owner_uuid,public_key) VALUES(?1,?2,?3)", -1, &revoke, NULL)
-               == SQLITE_OK;
+            ok = sqlite3_prepare_v2(db,
+                                    "INSERT OR IGNORE INTO mesh_revoked_identity_keys"
+                                    "(domain,owner_uuid,public_key) VALUES(?1,?2,?3)",
+                                    -1, &revoke, NULL) == SQLITE_OK;
 
             if (ok) {
                sqlite3_bind_text(revoke, 1, cfg_get("domain"), -1, SQLITE_TRANSIENT);
@@ -530,7 +537,7 @@ static int rr_maintenance_certs(enum rr_maintenance_action action) {
          ok = false;
       } else {
          static const char reason[] = "Old identity retired; complete local rotation before restart.\n";
-         ok = write(fd, reason, sizeof(reason) - 1) == (ssize_t) (sizeof(reason) - 1) && fsync(fd) == 0;
+         ok = write(fd, reason, sizeof(reason) - 1) == (ssize_t)(sizeof(reason) - 1) && fsync(fd) == 0;
 
          if (close(fd)) {
             ok = false;
@@ -545,11 +552,9 @@ static int rr_maintenance_certs(enum rr_maintenance_action action) {
       ok = archive && mkdir(archive, 0700) == 0;
 
       if (ok) {
-         const char *files[] = {
-            signing, tlskey, cert
-         };
+         const char *files[] = {signing, tlskey, cert};
 
-         for (unsigned i = 0 ; i < G_N_ELEMENTS(files) ; ++i) {
+         for (unsigned i = 0; i < G_N_ELEMENTS(files); ++i) {
             char *base = g_path_get_basename(files[i]);
             char *target = g_build_filename(archive, base, NULL);
             bool moved = target && rename(files[i], target) == 0;
@@ -587,9 +592,11 @@ static int rr_maintenance_certs(enum rr_maintenance_action action) {
    g_free(marker);
 
    if (ok) {
-      fprintf(stderr, "%s completed. Original identity revoked locally and signed notice queued.\n"
-         "Remote delivery REQUIRES successfully re-enrolling the new identity and starting the mesh.\n"
-         "Do not treat queued notices as cluster-wide confirmation.\n", rr_maintenance_name(action));
+      fprintf(stderr,
+              "%s completed. Original identity revoked locally and signed notice queued.\n"
+              "Remote delivery REQUIRES successfully re-enrolling the new identity and starting the mesh.\n"
+              "Do not treat queued notices as cluster-wide confirmation.\n",
+              rr_maintenance_name(action));
    }
 
    return ok ? EXIT_SUCCESS : EXIT_FAILURE;
@@ -597,28 +604,30 @@ static int rr_maintenance_certs(enum rr_maintenance_action action) {
 }
 
 static int rr_maintenance_factory_reset(void) {
-   rr_reset_t reset={.server=true,.preview=true,.packaged=rr_reset_packages()};
+   rr_reset_t reset = {.server = true, .preview = true, .packaged = rr_reset_packages()};
    if (!reset.packaged) {
-      fprintf(stderr,"Cannot verify package ownership; refusing system factory reset.\n");
+      fprintf(stderr, "Cannot verify package ownership; refusing system factory reset.\n");
       return EXIT_FAILURE;
    }
-   const char *roots[]={"/etc/rustyrig","/var/lib/rustyrig","/var/log/rustyrig"};
-   bool ok=true;
-   for (unsigned pass=0;pass<2 && ok;pass++) {
-      reset.preview=pass==0;
-      for (unsigned i=0;i<G_N_ELEMENTS(roots) && ok;i++) {
-         ok=rr_reset_target(&reset,roots[i],true);
+   const char *roots[] = {"/etc/rustyrig", "/var/lib/rustyrig", "/var/log/rustyrig"};
+   bool ok = true;
+   for (unsigned pass = 0; pass < 2 && ok; pass++) {
+      reset.preview = pass == 0;
+      for (unsigned i = 0; i < G_N_ELEMENTS(roots) && ok; i++) {
+         ok = rr_reset_target(&reset, roots[i], true);
       }
-      if (pass==0 && ok) {
-         ok=rr_reset_confirm("--factory-reset","rrserver") && rrserver_maintenance_lock();
+      if (pass == 0 && ok) {
+         ok = rr_reset_confirm("--factory-reset", "rrserver") && rrserver_maintenance_lock();
       }
    }
-   fprintf(stderr,ok?"Factory reset complete: %u files removed.\n":"Factory reset incomplete or cancelled: %u files removed.\n",reset.removed);
+   fprintf(stderr, ok ? "Factory reset complete: %u files removed.\n" : "Factory reset incomplete or cancelled: %u files removed.\n", reset.removed);
    g_hash_table_unref(reset.packaged);
-   return ok?EXIT_SUCCESS:EXIT_FAILURE;
+   return ok ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 static int rrserver_maintenance_run(enum rr_maintenance_action action) {
-   if (action == RR_MAINT_FACTORY_RESET) { return rr_maintenance_factory_reset(); }
+   if (action == RR_MAINT_FACTORY_RESET) {
+      return rr_maintenance_factory_reset();
+   }
    if (action == RR_MAINT_RESET_CERTS || action == RR_MAINT_RESET_IDENTITY) {
       return rr_maintenance_reset_certs(action);
    }
@@ -692,8 +701,8 @@ static int rrserver_maintenance_run(enum rr_maintenance_action action) {
 
          if (action == RR_MAINT_RESET_DB) {
             /* Check exclusive access and checkpoint WAL before unlinking. */
-            bool ok = rr_maintenance_sql(db, "PRAGMA locking_mode=EXCLUSIVE;") &&
-               rr_maintenance_sql(db, "BEGIN EXCLUSIVE;") && rr_maintenance_sql(db, "COMMIT;") && rr_maintenance_sql(db, "PRAGMA wal_checkpoint(TRUNCATE);");
+            bool ok = rr_maintenance_sql(db, "PRAGMA locking_mode=EXCLUSIVE;") && rr_maintenance_sql(db, "BEGIN EXCLUSIVE;") &&
+                      rr_maintenance_sql(db, "COMMIT;") && rr_maintenance_sql(db, "PRAGMA wal_checkpoint(TRUNCATE);");
 
             if (sqlite3_close(db) != SQLITE_OK) {
                ok = false;
@@ -733,20 +742,23 @@ static int rrserver_maintenance_run(enum rr_maintenance_action action) {
                   if (!cleaned) {
                      fprintf(stderr, "Database reset stopped because stale admin credentials could not be removed.\n");
                   } else if (!schema || !preload || access(schema, R_OK) != 0 || access(preload, R_OK) != 0) {
-                     fprintf(stderr, "Cannot initialize reset database: schema=%s preload=%s (both must be readable)\n", schema ? schema : "(unset)", preload ?
-                        preload : "(unset)");
+                     fprintf(stderr, "Cannot initialize reset database: schema=%s preload=%s (both must be readable)\n", schema ? schema : "(unset)",
+                             preload ? preload : "(unset)");
                   } else {
                      fprintf(stderr, "Rebuilding %s using schema %s and preload %s\n", resolved, schema, preload);
                      sqlite3 *fresh = db_open(resolved);
 
                      if (fresh) {
                         sqlite3_stmt *check = NULL;
-                        bool seeded = sqlite3_prepare_v2(fresh, "SELECT (SELECT count(*) FROM privilege_sets),"
-                           "(SELECT count(*) FROM privilege_set_assignments)," "(SELECT count(*) FROM resource_privileges)", -1, &check, NULL) == SQLITE_OK;
+                        bool seeded = sqlite3_prepare_v2(fresh,
+                                                         "SELECT (SELECT count(*) FROM privilege_sets),"
+                                                         "(SELECT count(*) FROM privilege_set_assignments),"
+                                                         "(SELECT count(*) FROM resource_privileges)",
+                                                         -1, &check, NULL) == SQLITE_OK;
 
                         if (seeded && sqlite3_step(check) == SQLITE_ROW) {
                            fprintf(stderr, "Reset database seeded: privilege sets=%d, set assignments=%d, direct grants=%d\n", sqlite3_column_int(check, 0),
-                              sqlite3_column_int(check, 1), sqlite3_column_int(check, 2));
+                                   sqlite3_column_int(check, 1), sqlite3_column_int(check, 2));
                            result = EXIT_SUCCESS;
                         } else {
                            fprintf(stderr, "Reset database initialization verification failed: %s\n", sqlite3_errmsg(fresh));
@@ -795,9 +807,7 @@ static int rrserver_maintenance_run(enum rr_maintenance_action action) {
                   break;
                }
             }
-            char admin_password[258] = {
-               0
-            };
+            char admin_password[258] = {0};
             bool password_ok = action != RR_MAINT_RESET_ADMINPW || rr_maintenance_admin_password(admin_password, sizeof(admin_password));
             bool ok = password_ok && rr_maintenance_sql(db, "BEGIN IMMEDIATE;");
 

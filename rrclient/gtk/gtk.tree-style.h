@@ -14,8 +14,10 @@ static inline void rr_gtk_tree_style(GtkWidget *tree) {
    }
    gtk_tree_view_set_rules_hint(GTK_TREE_VIEW(tree), TRUE);
    GtkCssProvider *css = gtk_css_provider_new();
-   gtk_css_provider_load_from_data(css, "treeview.view { -GtkTreeView-even-row-color: @theme_base_color; "
-      "-GtkTreeView-odd-row-color: mix(@theme_base_color, @theme_fg_color, 0.085); }", -1, NULL);
+   gtk_css_provider_load_from_data(css,
+                                   "treeview.view { -GtkTreeView-even-row-color: @theme_base_color; "
+                                   "-GtkTreeView-odd-row-color: mix(@theme_base_color, @theme_fg_color, 0.085); }",
+                                   -1, NULL);
    gtk_style_context_add_provider(gtk_widget_get_style_context(tree), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
    g_object_unref(css);
 }

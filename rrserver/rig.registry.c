@@ -73,7 +73,7 @@ rr_server_rig_t *rr_rig_registry_find_uuid(const rr_rig_registry_t *registry, co
       return NULL;
    }
 
-   for (rr_rig_registry_entry_t *entry = registry->head ; entry ; entry = entry->next) {
+   for (rr_rig_registry_entry_t *entry = registry->head; entry; entry = entry->next) {
       if (strcmp(rr_server_rig_id(entry->radio), uuid) == 0) {
          return entry->radio;
       }
@@ -87,7 +87,7 @@ rr_server_rig_t *rr_rig_registry_find_alias(const rr_rig_registry_t *registry, c
       return NULL;
    }
 
-   for (rr_rig_registry_entry_t *entry = registry->head ; entry ; entry = entry->next) {
+   for (rr_rig_registry_entry_t *entry = registry->head; entry; entry = entry->next) {
       if (strcmp(entry->alias, alias) == 0) {
          return entry->radio;
       }
@@ -101,7 +101,7 @@ rr_server_vfo_t *rr_rig_registry_find_vfo_uuid(const rr_rig_registry_t *registry
       return NULL;
    }
 
-   for (rr_rig_registry_entry_t *entry = registry->head ; entry ; entry = entry->next) {
+   for (rr_rig_registry_entry_t *entry = registry->head; entry; entry = entry->next) {
       rr_server_vfo_t *vfo = rr_server_vfo_find_uuid(entry->radio, uuid);
 
       if (vfo) {
@@ -112,10 +112,10 @@ rr_server_vfo_t *rr_rig_registry_find_vfo_uuid(const rr_rig_registry_t *registry
    return NULL;
 }
 
-rr_server_rig_t *rr_rig_registry_add(rr_rig_registry_t *registry, const char *uuid, const char *alias, const char *name, const rr_backend_type_t *backend_type)
-{
-   if (!registry || registry->count >= 255 || !uuid || !*uuid || !alias || !*alias || !backend_type ||
-      rr_rig_registry_find_uuid(registry, uuid) || rr_rig_registry_find_alias(registry, alias)) {
+rr_server_rig_t *rr_rig_registry_add(rr_rig_registry_t *registry, const char *uuid, const char *alias, const char *name,
+                                     const rr_backend_type_t *backend_type) {
+   if (!registry || registry->count >= 255 || !uuid || !*uuid || !alias || !*alias || !backend_type || rr_rig_registry_find_uuid(registry, uuid) ||
+       rr_rig_registry_find_alias(registry, alias)) {
       return NULL;
    }
 
@@ -147,15 +147,13 @@ rr_server_rig_t *rr_rig_registry_add(rr_rig_registry_t *registry, const char *uu
    }
    rr_server_rig_set_backend(radio, backend);
    /* Runtime receivers must not reuse another rig's wire stream index. */
-   bool used[255] = {
-      0
-   };
+   bool used[255] = {0};
 
-   for (rr_rig_registry_entry_t *cur = registry->head ; cur ; cur = cur->next) {
+   for (rr_rig_registry_entry_t *cur = registry->head; cur; cur = cur->next) {
       used[cur->media_index] = true;
    }
 
-   for (unsigned i = 0 ; i < 255 ; i++) {
+   for (unsigned i = 0; i < 255; i++) {
       if (!used[i]) {
          entry->media_index = i;
          break;
@@ -204,7 +202,7 @@ bool rr_rig_registry_remove(rr_rig_registry_t *registry, const char *uuid) {
 }
 
 const char *rr_rig_registry_public_alias(const rr_rig_registry_t *registry, const rr_server_rig_t *radio) {
-   for (rr_rig_registry_entry_t *entry = registry ? registry->head : NULL ; entry ; entry = entry->next) {
+   for (rr_rig_registry_entry_t *entry = registry ? registry->head : NULL; entry; entry = entry->next) {
       if (entry->radio == radio) {
          return entry->public_alias;
       }
@@ -214,7 +212,7 @@ const char *rr_rig_registry_public_alias(const rr_rig_registry_t *registry, cons
 }
 
 rr_server_rig_t *rr_rig_registry_find_public_alias(const rr_rig_registry_t *registry, const char *alias) {
-   for (rr_rig_registry_entry_t *entry = registry && alias ? registry->head : NULL ; entry ; entry = entry->next) {
+   for (rr_rig_registry_entry_t *entry = registry && alias ? registry->head : NULL; entry; entry = entry->next) {
       if (!strcmp(entry->public_alias, alias)) {
          return entry->radio;
       }
@@ -228,7 +226,7 @@ const char *rr_rig_registry_alias(const rr_rig_registry_t *registry, const rr_se
       return NULL;
    }
 
-   for (rr_rig_registry_entry_t *entry = registry->head ; entry ; entry = entry->next) {
+   for (rr_rig_registry_entry_t *entry = registry->head; entry; entry = entry->next) {
       if (entry->radio == radio) {
          return entry->alias;
       }
@@ -247,7 +245,7 @@ bool rr_rig_registry_foreach(rr_rig_registry_t *registry, rr_rig_registry_iter_f
    }
    bool failed = false;
 
-   for (rr_rig_registry_entry_t *entry = registry->head ; entry ; entry = entry->next) {
+   for (rr_rig_registry_entry_t *entry = registry->head; entry; entry = entry->next) {
       if (callback(entry->radio, user)) {
          failed = true;
       }
@@ -261,12 +259,10 @@ bool rr_rig_registry_set_default(rr_rig_registry_t *registry, rr_server_rig_t *r
       return true;
    }
    registry->default_rig = radio;
-   bool used[255] = {
-      true
-   };
+   bool used[255] = {true};
 
    /* Preserve explicit rigN configuration identities where possible. The default retains slot zero; descriptive identities use remaining slots. */
-   for (rr_rig_registry_entry_t *entry = registry->head ; entry ; entry = entry->next) {
+   for (rr_rig_registry_entry_t *entry = registry->head; entry; entry = entry->next) {
       entry->media_index = entry->radio == radio ? 0 : UINT8_MAX;
       unsigned number;
       char extra;
@@ -284,7 +280,7 @@ bool rr_rig_registry_set_default(rr_rig_registry_t *registry, rr_server_rig_t *r
 
    unsigned index = 1;
 
-   for (rr_rig_registry_entry_t *entry = registry->head ; entry ; entry = entry->next) {
+   for (rr_rig_registry_entry_t *entry = registry->head; entry; entry = entry->next) {
       if (entry->media_index == UINT8_MAX) {
          while (index < 255 && used[index]) {
             index++;
@@ -311,7 +307,7 @@ bool rr_rig_registry_set_room(rr_rig_registry_t *registry, rr_server_rig_t *radi
       return true;
    }
 
-   for (rr_rig_registry_entry_t *entry = registry->head ; entry ; entry = entry->next) {
+   for (rr_rig_registry_entry_t *entry = registry->head; entry; entry = entry->next) {
       if (entry->radio == radio) {
          snprintf(entry->room, sizeof(entry->room), "%s", room);
 
@@ -327,7 +323,7 @@ const char *rr_rig_registry_room(const rr_rig_registry_t *registry, const rr_ser
       return NULL;
    }
 
-   for (rr_rig_registry_entry_t *entry = registry->head ; entry ; entry = entry->next) {
+   for (rr_rig_registry_entry_t *entry = registry->head; entry; entry = entry->next) {
       if (entry->radio == radio) {
          return entry->room[0] ? entry->room : NULL;
       }
@@ -338,7 +334,7 @@ const char *rr_rig_registry_room(const rr_rig_registry_t *registry, const rr_ser
 
 uint8_t rr_rig_registry_media_index(const rr_rig_registry_t *registry, const rr_server_rig_t *radio) {
    if (registry) {
-      for (rr_rig_registry_entry_t *entry = registry->head ; entry ; entry = entry->next) {
+      for (rr_rig_registry_entry_t *entry = registry->head; entry; entry = entry->next) {
          if (entry->radio == radio) {
             return entry->media_index;
          }

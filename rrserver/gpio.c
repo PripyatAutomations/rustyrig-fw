@@ -21,38 +21,36 @@ typedef struct {
 } gpio_line_t;
 
 static bool line_release(void *data) {
-   gpio_line_t *line=data;
-   if(!line->request) { return true; }
-   if(!rrgpio_line_release(line->request)) { return false; }
+   gpio_line_t *line = data;
+   if (!line->request) {
+      return true;
+   }
+   if (!rrgpio_line_release(line->request)) {
+      return false;
+   }
    rrgpio_line_destroy(line->request);
-   line->request=NULL;
+   line->request = NULL;
    return true;
 }
 static void line_destroy(void *data) {
-   gpio_line_t *line=data;
-   if(!line_release(line)) {
-      Log(LOG_CRIT,"hardware.gpio","Cannot restore safe value on %s:%u: %s",
-          line->path,line->offset,strerror(errno));
+   gpio_line_t *line = data;
+   if (!line_release(line)) {
+      Log(LOG_CRIT, "hardware.gpio", "Cannot restore safe value on %s:%u: %s", line->path, line->offset, strerror(errno));
       rrgpio_line_destroy(line->request);
    }
    g_free(line->path);
    g_free(line);
 }
-static bool line_claim(void *data,const char *owner) {
-   gpio_line_t *line=data;
-   line->request=rrgpio_line_claim(line->path,line->offset,line->output,
-                                   line->active_low,line->safe,owner);
-   return line->request!=NULL;
+static bool line_claim(void *data, const char *owner) {
+   gpio_line_t *line = data;
+   line->request = rrgpio_line_claim(line->path, line->offset, line->output, line->active_low, line->safe, owner);
+   return line->request != NULL;
 }
 
-static const rr_hardware_driver_t gpio_api = {
-   line_claim, line_release, line_destroy
-};
+static const rr_hardware_driver_t gpio_api = {line_claim, line_release, line_destroy};
 
 bool rr_gpio_discover(rr_hardware_t *registry) {
-   glob_t paths = {
-      0
-   };
+   glob_t paths = {0};
    int result = glob("/dev/gpiochip*", 0, NULL, &paths);
 
    if (result == GLOB_NOMATCH) {
@@ -68,7 +66,7 @@ bool rr_gpio_discover(rr_hardware_t *registry) {
    }
    bool ok = true;
 
-   for (size_t i = 0 ; i < paths.gl_pathc ; i++) {
+   for (size_t i = 0; i < paths.gl_pathc; i++) {
       const char *path = paths.gl_pathv[i];
       struct gpiod_chip *chip = gpiod_chip_open(path);
 
@@ -79,9 +77,7 @@ bool rr_gpio_discover(rr_hardware_t *registry) {
       struct gpiod_chip_info *info = gpiod_chip_get_info(chip);
 
       if (info) {
-         rr_hardware_spec_t spec = {
-            .id = path, .path = path, .kind = "gpio-chip", .driver = "gpiod"
-         };
+         rr_hardware_spec_t spec = {.id = path, .path = path, .kind = "gpio-chip", .driver = "gpiod"};
 
          if (!rr_hardware_find(registry, path) && !rr_hardware_add(registry, &spec)) {
             ok = false;
@@ -102,7 +98,7 @@ bool rr_gpio_discover(rr_hardware_t *registry) {
 
 /* Called by the configuration loader after validating values. */
 bool rr_gpio_add_line(rr_hardware_t *registry, const char *id, const char *path, unsigned offset, bool output, bool active_low, bool safe) {
-   for (size_t i = 0 ; i < rr_hardware_count(registry) ; i++) {
+   for (size_t i = 0; i < rr_hardware_count(registry); i++) {
       const rr_hardware_device_t *d = rr_hardware_at(registry, i);
 
       if (strcmp(rr_hardware_driver(d), "gpiod-line")) {
@@ -137,21 +133,16 @@ bool rr_gpio_add_line(rr_hardware_t *registry, const char *id, const char *path,
    }
 
    if (!rr_hardware_find(registry, path)) {
-      rr_hardware_spec_t parent = {
-         .id = path, .path = path, .kind = "gpio-chip", .driver = "gpiod"
-      };
+      rr_hardware_spec_t parent = {.id = path, .path = path, .kind = "gpio-chip", .driver = "gpiod"};
 
       if (!rr_hardware_add(registry, &parent)) {
          return false;
       }
    }
    gpio_line_t *line = g_new0(gpio_line_t, 1);
-   *line = (gpio_line_t) {
-      .path = g_strdup(path), .offset = offset, .output = output, .active_low = active_low, .safe = safe
-   };
+   *line = (gpio_line_t){.path = g_strdup(path), .offset = offset, .output = output, .active_low = active_low, .safe = safe};
    rr_hardware_spec_t spec = {
-      .id = id, .path = path, .parent = path, .kind = output ? "gpio-output" : "gpio-input", .driver = "gpiod-line", .api = &gpio_api, .data = line
-   };
+      .id = id, .path = path, .parent = path, .kind = output ? "gpio-output" : "gpio-input", .driver = "gpiod-line", .api = &gpio_api, .data = line};
 
    if (rr_hardware_add(registry, &spec)) {
       return true;

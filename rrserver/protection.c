@@ -16,7 +16,7 @@
 #include <librrprotocol/rrprotocol.h>
 #include <rrserver/globalstate.h>
 
-extern struct GlobalState rig;  // Global state
+extern struct GlobalState rig; // Global state
 extern time_t now, started;
 bool warming_up = true;
 

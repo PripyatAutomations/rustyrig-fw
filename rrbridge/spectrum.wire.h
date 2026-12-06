@@ -22,16 +22,16 @@ static inline void rr_rf_put32(uint8_t *p, uint32_t v) {
 }
 
 static inline uint32_t rr_rf_get32(const uint8_t *p) {
-   return (uint32_t) p[0] << 24 | (uint32_t) p[1] << 16 | (uint32_t) p[2] << 8 | p[3];
+   return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
 }
 
 static inline void rr_rf_put64(uint8_t *p, uint64_t v) {
-   rr_rf_put32(p, (uint32_t) (v >> 32));
-   rr_rf_put32(p + 4, (uint32_t) v);
+   rr_rf_put32(p, (uint32_t)(v >> 32));
+   rr_rf_put32(p + 4, (uint32_t)v);
 }
 
 static inline uint64_t rr_rf_get64(const uint8_t *p) {
-   return (uint64_t) rr_rf_get32(p) << 32 | rr_rf_get32(p + 4);
+   return (uint64_t)rr_rf_get32(p) << 32 | rr_rf_get32(p + 4);
 }
 
 static inline bool rr_rf_wire_pack(uint8_t out[RR_RF_WIRE_LEN], const rr_bridge_spectrum_row *row) {
@@ -39,7 +39,7 @@ static inline bool rr_rf_wire_pack(uint8_t out[RR_RF_WIRE_LEN], const rr_bridge_
       return false;
    }
    memcpy(out, "RFR1", 4);
-   rr_rf_put32(out + 4, 1);     /* version */
+   rr_rf_put32(out + 4, 1); /* version */
    rr_rf_put64(out + 8, row->low_hz);
    rr_rf_put64(out + 16, row->high_hz);
    rr_rf_put32(out + 24, row->sequence);
@@ -58,9 +58,7 @@ static inline bool rr_rf_wire_unpack(rr_bridge_spectrum_row *row, const void *pa
    if (memcmp(p, "RFR1", 4) || rr_rf_get32(p + 4) != 1 || rr_rf_get32(p + 28) != RR_BRIDGE_SPECTRUM_BINS) {
       return false;
    }
-   rr_bridge_spectrum_row r = {
-      0
-   };
+   rr_bridge_spectrum_row r = {0};
    r.magic = RR_BRIDGE_SPECTRUM_MAGIC;
    r.version = 1;
    r.bins = RR_BRIDGE_SPECTRUM_BINS;

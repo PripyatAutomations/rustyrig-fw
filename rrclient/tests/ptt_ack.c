@@ -102,10 +102,7 @@ static void ptt_online(bool online) {
 }
 
 int main(void) {
-   rr_frontend_ops_t ops = {
-      .name = "test", .ptt_set_state = acknowledge,
-      .conn_button_update = connection_update, .ptt_set_online = ptt_online
-   };
+   rr_frontend_ops_t ops = {.name = "test", .ptt_set_state = acknowledge, .conn_button_update = connection_update, .ptt_set_online = ptt_online};
    registered_ops = &ops;
    login_user = strdup("operator");
    observed = dict_new();

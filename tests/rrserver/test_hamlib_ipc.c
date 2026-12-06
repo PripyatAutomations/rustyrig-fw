@@ -11,11 +11,12 @@ int main(void) {
    int fd[2];
    assert(socketpair(AF_UNIX, SOCK_SEQPACKET, 0, fd) == 0);
    uint8_t wire[RR_HAMLIB_IPC_HEADER_SIZE + 3] = {0};
-   rr_hamlib_ipc_header_t h = {
-      .magic = RR_HAMLIB_IPC_MAGIC, .version = RR_HAMLIB_IPC_VERSION,
-      .type = RR_HAMLIB_IPC_HELLO, .sequence = 0x12345678,
-      .payload_size = 3
-   }, got;
+   rr_hamlib_ipc_header_t h = {.magic = RR_HAMLIB_IPC_MAGIC,
+                               .version = RR_HAMLIB_IPC_VERSION,
+                               .type = RR_HAMLIB_IPC_HELLO,
+                               .sequence = 0x12345678,
+                               .payload_size = 3},
+                          got;
    assert(rr_hamlib_ipc_encode(wire, sizeof(wire), &h));
    memcpy(wire + RR_HAMLIB_IPC_HEADER_SIZE, "abc", 3);
    assert(send(fd[0], wire, sizeof(wire), 0) == (ssize_t)sizeof(wire));
@@ -24,7 +25,7 @@ int main(void) {
    assert(rr_hamlib_ipc_decode(&got, received, sizeof(received)));
    assert(got.sequence == h.sequence && got.type == h.type);
    assert(memcmp(received + RR_HAMLIB_IPC_HEADER_SIZE, "abc", 3) == 0);
-   assert(!rr_hamlib_ipc_decode(&got, received, sizeof(received)-1));
+   assert(!rr_hamlib_ipc_decode(&got, received, sizeof(received) - 1));
    received[5]++;
    assert(!rr_hamlib_ipc_decode(&got, received, sizeof(received)));
    received[5]--;
@@ -36,9 +37,7 @@ int main(void) {
    /* Required in-band control liveness messages are version 2 frames. */
    uint8_t probe[RR_HAMLIB_IPC_HEADER_SIZE] = {0};
    rr_hamlib_ipc_header_t ping = {
-      .magic = RR_HAMLIB_IPC_MAGIC, .version = RR_HAMLIB_IPC_VERSION,
-      .type = RR_HAMLIB_IPC_PING, .sequence = 42, .payload_size = 0
-   };
+      .magic = RR_HAMLIB_IPC_MAGIC, .version = RR_HAMLIB_IPC_VERSION, .type = RR_HAMLIB_IPC_PING, .sequence = 42, .payload_size = 0};
    assert(rr_hamlib_ipc_encode(probe, sizeof(probe), &ping));
    assert(rr_hamlib_ipc_decode(&got, probe, sizeof(probe)));
    assert(got.type == RR_HAMLIB_IPC_PING && got.sequence == 42);

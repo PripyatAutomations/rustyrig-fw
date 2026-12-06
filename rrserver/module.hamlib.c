@@ -8,9 +8,7 @@
 #include <rrserver/rig.registry.h>
 #include <rrserver/globalstate.h>
 extern struct GlobalState rig;
-rr_module_event_t modexports[] = { {
-                                      0
-                                   } };
+rr_module_event_t modexports[] = {{0}};
 
 bool rr_module_init(void) {
    return rr_backend_type_register(&rr_backend_hamlib);

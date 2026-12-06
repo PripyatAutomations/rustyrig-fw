@@ -47,7 +47,7 @@ static int accounting_step(sqlite3_stmt *stmt, const char *operation) {
 }
 
 /* Execute accounting SQL and signal safety listeners on write failure. */
-static int accounting_exec(sqlite3 *db, const char *sql, int (*callback) (void *, int, char **, char **), void *user, char **error, const char *operation) {
+static int accounting_exec(sqlite3 *db, const char *sql, int (*callback)(void *, int, char **, char **), void *user, char **error, const char *operation) {
    int result = sqlite3_exec(db, sql, callback, user, error);
 
    if (result != SQLITE_OK) {
@@ -64,7 +64,7 @@ static void audit_field_copy(char *dst, size_t size, const char *src) {
    }
    size_t n = 0;
 
-   for (const unsigned char *p = (const unsigned char *)(src ? src : "") ; *p && n + 1 < size ; ++p) {
+   for (const unsigned char *p = (const unsigned char *)(src ? src : ""); *p && n + 1 < size; ++p) {
       dst[n++] = (*p < 32 || *p == 127) ? ' ' : (char)*p;
    }
 
@@ -118,12 +118,12 @@ bool db_add_audit_event(sqlite3 *db, const char *username, const char *event_typ
 
 /* Create a PTT log row with user origin, RF scope and recording identity. */
 int db_ptt_start(sqlite3 *db, const char *username, const char *vfo, double frequency, const char *mode, int bandwidth, float power, const char *record_file,
-   const char *recording_id, const char *server) {
+                 const char *recording_id, const char *server) {
    return db_ptt_start_supervised(db, username, vfo, frequency, mode, bandwidth, power, record_file, recording_id, server, "", "");
 }
 
-int db_ptt_start_supervised(sqlite3 *db, const char *username, const char *vfo, double frequency, const char *mode, int bandwidth, float power, const char *
-   record_file, const char *recording_id, const char *server, const char *ticket, const char *elmers) {
+int db_ptt_start_supervised(sqlite3 *db, const char *username, const char *vfo, double frequency, const char *mode, int bandwidth, float power,
+                            const char *record_file, const char *recording_id, const char *server, const char *ticket, const char *elmers) {
    if (!db || !username || !mode || !recording_id) {
       return -1;
    }
@@ -165,7 +165,7 @@ int db_ptt_start_supervised(sqlite3 *db, const char *username, const char *vfo, 
    sqlite3_finalize(stmt);
 
    // Pass the session key
-   return row_id;               // Caller should store this to end the session
+   return row_id; // Caller should store this to end the session
 }
 
 // Close out a PTT session row: stamp end_time and duration (seconds).
@@ -180,8 +180,8 @@ bool db_ptt_stop(sqlite3 *db, int session_id, int *duration_secs, const char *st
       return false;
    }
    sqlite3_stmt *stmt = NULL;
-   const char *sql =
-      "UPDATE ptt_log SET end_time=CURRENT_TIMESTAMP, duration=MAX(0,CAST(ROUND((julianday('now')-julianday(start_time))*86400) AS INTEGER)),stop_reason=? WHERE id=? AND end_time IS NULL";
+   const char *sql = "UPDATE ptt_log SET end_time=CURRENT_TIMESTAMP, duration=MAX(0,CAST(ROUND((julianday('now')-julianday(start_time))*86400) AS "
+                     "INTEGER)),stop_reason=? WHERE id=? AND end_time IS NULL";
    bool ok = accounting_prepare(db, sql, -1, &stmt, NULL, "db_ptt_stop") == SQLITE_OK;
 
    if (ok) {
@@ -194,8 +194,8 @@ bool db_ptt_stop(sqlite3 *db, int session_id, int *duration_secs, const char *st
    int duration = -1;
 
    if (ok) {
-      const char *read =
-         "SELECT username,duration,MAX(0,MIN(duration,unixepoch(end_time)-MAX(unixepoch(start_time),coalesce((SELECT MAX(reset_at,tx_reset_at) FROM user_usage WHERE name=ptt_log.username),0)))) FROM ptt_log WHERE id=?";
+      const char *read = "SELECT username,duration,MAX(0,MIN(duration,unixepoch(end_time)-MAX(unixepoch(start_time),coalesce((SELECT MAX(reset_at,tx_reset_at) "
+                         "FROM user_usage WHERE name=ptt_log.username),0)))) FROM ptt_log WHERE id=?";
       ok = accounting_prepare(db, read, -1, &stmt, NULL, "db_ptt_stop") == SQLITE_OK;
 
       if (ok) {
@@ -233,7 +233,7 @@ bool db_ptt_stop(sqlite3 *db, int session_id, int *duration_secs, const char *st
 bool db_add_chat_msg(sqlite3 *db, time_t msg_ts, const char *msg_src, const char *msg_dest, const char *msg_type, const char *msg_data) {
    if (!db || !msg_src || !msg_type || !msg_data) {
       Log(LOG_CRIT, "db", "invalid arguments db:<%p> ts:%lld src:<%p> dest:<%p> type:<%p> data:<%p>", db, (long long)msg_ts, msg_src, msg_dest, msg_type,
-         msg_data);
+          msg_data);
 
       return false;
    }
@@ -242,7 +242,7 @@ bool db_add_chat_msg(sqlite3 *db, time_t msg_ts, const char *msg_src, const char
    if (msg_dest && strlen(msg_dest) == 13 && !g_ascii_strncasecmp(msg_dest, "#sdr-", 5)) {
       bool valid = true;
 
-      for (const char *p = msg_dest + 5 ; *p ; ++p) {
+      for (const char *p = msg_dest + 5; *p; ++p) {
          if (!g_ascii_isxdigit(*p)) {
             valid = false;
          }
@@ -253,7 +253,9 @@ bool db_add_chat_msg(sqlite3 *db, time_t msg_ts, const char *msg_src, const char
       }
    }
 
-   const char *sql = "INSERT INTO chat_log " "(msg_ts, msg_src, msg_dest, msg_type, msg_data) " "VALUES (?, ?, ?, ?, ?);";
+   const char *sql = "INSERT INTO chat_log "
+                     "(msg_ts, msg_src, msg_dest, msg_type, msg_data) "
+                     "VALUES (?, ?, ?, ?, ?);";
 
    sqlite3_stmt *stmt = NULL;
 
@@ -263,7 +265,7 @@ bool db_add_chat_msg(sqlite3 *db, time_t msg_ts, const char *msg_src, const char
       return false;
    }
 
-   sqlite3_bind_int64(stmt, 1, (sqlite3_int64) msg_ts);
+   sqlite3_bind_int64(stmt, 1, (sqlite3_int64)msg_ts);
    sqlite3_bind_text(stmt, 2, msg_src, -1, SQLITE_TRANSIENT);
 
    if (msg_dest) {
@@ -321,9 +323,10 @@ bool db_quota_spend(sqlite3 *db, const char *username, int secs) {
    if (!db || !username || secs <= 0) {
       return false;
    }
-   const char *sql =
-      "INSERT INTO tx_credits (name, credits) VALUES (?, -?) "
-      "ON CONFLICT(name) DO UPDATE SET " "credits = credits + excluded.credits, " "updated = CURRENT_TIMESTAMP;";
+   const char *sql = "INSERT INTO tx_credits (name, credits) VALUES (?, -?) "
+                     "ON CONFLICT(name) DO UPDATE SET "
+                     "credits = credits + excluded.credits, "
+                     "updated = CURRENT_TIMESTAMP;";
 
    sqlite3_stmt *stmt = NULL;
 
@@ -351,9 +354,10 @@ bool db_quota_add(sqlite3 *db, const char *username, int credits) {
    if (!db || !username) {
       return false;
    }
-   const char *sql =
-      "INSERT INTO tx_credits (name, credits) VALUES (?, ?) "
-      "ON CONFLICT(name) DO UPDATE SET " "credits = credits + excluded.credits, " "updated = CURRENT_TIMESTAMP;";
+   const char *sql = "INSERT INTO tx_credits (name, credits) VALUES (?, ?) "
+                     "ON CONFLICT(name) DO UPDATE SET "
+                     "credits = credits + excluded.credits, "
+                     "updated = CURRENT_TIMESTAMP;";
 
    sqlite3_stmt *stmt = NULL;
 
@@ -376,8 +380,10 @@ bool db_quota_set(sqlite3 *db, const char *username, int credits) {
    if (!db || !username) {
       return false;
    }
-   const char *sql =
-      "INSERT INTO tx_credits (name, credits) VALUES (?, ?) " "ON CONFLICT(name) DO UPDATE SET " "credits = excluded.credits, " "updated = CURRENT_TIMESTAMP;";
+   const char *sql = "INSERT INTO tx_credits (name, credits) VALUES (?, ?) "
+                     "ON CONFLICT(name) DO UPDATE SET "
+                     "credits = excluded.credits, "
+                     "updated = CURRENT_TIMESTAMP;";
 
    sqlite3_stmt *stmt = NULL;
 
@@ -397,12 +403,14 @@ bool db_quota_set(sqlite3 *db, const char *username, int credits) {
 
 // Iterate all credit rows. Calls cb(name, credits, user) per row; stop when
 // cb returns false. Returns false on db errors.
-bool db_quota_list(sqlite3 *db, int (*cb) (const char *name, int credits, void *user), void *user) {
+bool db_quota_list(sqlite3 *db, int (*cb)(const char *name, int credits, void *user), void *user) {
    if (!db || !cb) {
       return false;
    }
    // All users with their credits; users without a tx_credits row show 0
-   const char *sql = "SELECT u.name, COALESCE(c.credits, 0) " "FROM users u LEFT JOIN tx_credits c ON c.name = u.name " "ORDER BY u.name;";
+   const char *sql = "SELECT u.name, COALESCE(c.credits, 0) "
+                     "FROM users u LEFT JOIN tx_credits c ON c.name = u.name "
+                     "ORDER BY u.name;";
 
    sqlite3_stmt *stmt = NULL;
 
@@ -424,7 +432,7 @@ bool db_quota_list(sqlite3 *db, int (*cb) (const char *name, int credits, void *
    }
    sqlite3_finalize(stmt);
 
-   return(rc == SQLITE_DONE || rc == SQLITE_ROW);
+   return (rc == SQLITE_DONE || rc == SQLITE_ROW);
 }
 
 /* Usage counters saturate at SQLite's signed integer limit, never wrap to REAL. */
@@ -434,8 +442,14 @@ bool db_usage_init(sqlite3 *db) {
    }
 
    return sqlite3_exec(db,
-      "CREATE TABLE IF NOT EXISTS user_usage (name TEXT PRIMARY KEY COLLATE NOCASE, reset_at INTEGER NOT NULL DEFAULT (unixepoch()), tx_text_bytes INTEGER NOT NULL DEFAULT 0 CHECK(tx_text_bytes >= 0), tx_text_frames INTEGER NOT NULL DEFAULT 0 CHECK(tx_text_frames >= 0), tx_binary_bytes INTEGER NOT NULL DEFAULT 0 CHECK(tx_binary_bytes >= 0), tx_binary_frames INTEGER NOT NULL DEFAULT 0 CHECK(tx_binary_frames >= 0), rx_text_bytes INTEGER NOT NULL DEFAULT 0 CHECK(rx_text_bytes >= 0), rx_text_frames INTEGER NOT NULL DEFAULT 0 CHECK(rx_text_frames >= 0), rx_binary_bytes INTEGER NOT NULL DEFAULT 0 CHECK(rx_binary_bytes >= 0), rx_binary_frames INTEGER NOT NULL DEFAULT 0 CHECK(rx_binary_frames >= 0), session_seconds INTEGER NOT NULL DEFAULT 0 CHECK(session_seconds >= 0), tx_seconds INTEGER NOT NULL DEFAULT 0 CHECK(tx_seconds >= 0), bandwidth_remaining INTEGER, tx_reset_at INTEGER NOT NULL DEFAULT 0);",
-      NULL, NULL, NULL) == SQLITE_OK;
+                       "CREATE TABLE IF NOT EXISTS user_usage (name TEXT PRIMARY KEY COLLATE NOCASE, reset_at INTEGER NOT NULL DEFAULT (unixepoch()), "
+                       "tx_text_bytes INTEGER NOT NULL DEFAULT 0 CHECK(tx_text_bytes >= 0), tx_text_frames INTEGER NOT NULL DEFAULT 0 CHECK(tx_text_frames >= "
+                       "0), tx_binary_bytes INTEGER NOT NULL DEFAULT 0 CHECK(tx_binary_bytes >= 0), tx_binary_frames INTEGER NOT NULL DEFAULT 0 "
+                       "CHECK(tx_binary_frames >= 0), rx_text_bytes INTEGER NOT NULL DEFAULT 0 CHECK(rx_text_bytes >= 0), rx_text_frames INTEGER NOT NULL "
+                       "DEFAULT 0 CHECK(rx_text_frames >= 0), rx_binary_bytes INTEGER NOT NULL DEFAULT 0 CHECK(rx_binary_bytes >= 0), rx_binary_frames INTEGER "
+                       "NOT NULL DEFAULT 0 CHECK(rx_binary_frames >= 0), session_seconds INTEGER NOT NULL DEFAULT 0 CHECK(session_seconds >= 0), tx_seconds "
+                       "INTEGER NOT NULL DEFAULT 0 CHECK(tx_seconds >= 0), bandwidth_remaining INTEGER, tx_reset_at INTEGER NOT NULL DEFAULT 0);",
+                       NULL, NULL, NULL) == SQLITE_OK;
 }
 
 /* Read one account's accumulated traffic and allowance state. */
@@ -447,24 +461,26 @@ bool db_usage_get(sqlite3 *db, const char *name, struct rr_usage *usage) {
    sqlite3_stmt *stmt = NULL;
 
    if (sqlite3_prepare_v2(db,
-      "SELECT tx_text_bytes,tx_text_frames,tx_binary_bytes,tx_binary_frames,rx_text_bytes,rx_text_frames,rx_binary_bytes,rx_binary_frames,session_seconds,tx_seconds,bandwidth_remaining,reset_at FROM user_usage WHERE name=?",
-      -1, &stmt, NULL) != SQLITE_OK) {
+                          "SELECT "
+                          "tx_text_bytes,tx_text_frames,tx_binary_bytes,tx_binary_frames,rx_text_bytes,rx_text_frames,rx_binary_bytes,rx_binary_frames,session_"
+                          "seconds,tx_seconds,bandwidth_remaining,reset_at FROM user_usage WHERE name=?",
+                          -1, &stmt, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_bind_text(stmt, 1, name, -1, SQLITE_TRANSIENT);
    int result = sqlite3_step(stmt);
 
    if (result == SQLITE_ROW) {
-      usage->traffic.tx_text_bytes = (uint64_t) sqlite3_column_int64(stmt, 0);
-      usage->traffic.tx_text_frames = (uint64_t) sqlite3_column_int64(stmt, 1);
-      usage->traffic.tx_binary_bytes = (uint64_t) sqlite3_column_int64(stmt, 2);
-      usage->traffic.tx_binary_frames = (uint64_t) sqlite3_column_int64(stmt, 3);
-      usage->traffic.rx_text_bytes = (uint64_t) sqlite3_column_int64(stmt, 4);
-      usage->traffic.rx_text_frames = (uint64_t) sqlite3_column_int64(stmt, 5);
-      usage->traffic.rx_binary_bytes = (uint64_t) sqlite3_column_int64(stmt, 6);
-      usage->traffic.rx_binary_frames = (uint64_t) sqlite3_column_int64(stmt, 7);
-      usage->session_seconds = (uint64_t) sqlite3_column_int64(stmt, 8);
-      usage->tx_seconds = (uint64_t) sqlite3_column_int64(stmt, 9);
+      usage->traffic.tx_text_bytes = (uint64_t)sqlite3_column_int64(stmt, 0);
+      usage->traffic.tx_text_frames = (uint64_t)sqlite3_column_int64(stmt, 1);
+      usage->traffic.tx_binary_bytes = (uint64_t)sqlite3_column_int64(stmt, 2);
+      usage->traffic.tx_binary_frames = (uint64_t)sqlite3_column_int64(stmt, 3);
+      usage->traffic.rx_text_bytes = (uint64_t)sqlite3_column_int64(stmt, 4);
+      usage->traffic.rx_text_frames = (uint64_t)sqlite3_column_int64(stmt, 5);
+      usage->traffic.rx_binary_bytes = (uint64_t)sqlite3_column_int64(stmt, 6);
+      usage->traffic.rx_binary_frames = (uint64_t)sqlite3_column_int64(stmt, 7);
+      usage->session_seconds = (uint64_t)sqlite3_column_int64(stmt, 8);
+      usage->tx_seconds = (uint64_t)sqlite3_column_int64(stmt, 9);
       usage->bandwidth_limited = sqlite3_column_type(stmt, 10) != SQLITE_NULL;
       usage->bandwidth_remaining = sqlite3_column_int64(stmt, 10);
       usage->reset_at = sqlite3_column_int64(stmt, 11);
@@ -479,23 +495,20 @@ bool db_usage_record(sqlite3 *db, const char *name, const struct rr_traffic *del
    if (!db || !name || !*name || !delta || seconds > INT64_MAX) {
       return false;
    }
-   const uint64_t values[] = {
-      delta->tx_text_bytes, delta->tx_text_frames, delta->tx_binary_bytes, delta->tx_binary_frames, delta->rx_text_bytes, delta->rx_text_frames,
-      delta->rx_binary_bytes, delta->rx_binary_frames, seconds
-   };
+   const uint64_t values[] = {delta->tx_text_bytes,    delta->tx_text_frames,   delta->tx_binary_bytes,
+                              delta->tx_binary_frames, delta->rx_text_bytes,    delta->rx_text_frames,
+                              delta->rx_binary_bytes,  delta->rx_binary_frames, seconds};
 
-   for (unsigned i = 0 ; i < 9 ; i++) {
+   for (unsigned i = 0; i < 9; i++) {
       if (values[i] > INT64_MAX) {
          return false;
       }
    }
 
    uint64_t bytes = 0;
-   const uint64_t octets[] = {
-      delta->tx_text_bytes, delta->tx_binary_bytes, delta->rx_text_bytes, delta->rx_binary_bytes
-   };
+   const uint64_t octets[] = {delta->tx_text_bytes, delta->tx_binary_bytes, delta->rx_text_bytes, delta->rx_binary_bytes};
 
-   for (unsigned i = 0 ; i < 4 ; i++) {
+   for (unsigned i = 0; i < 4; i++) {
       if (octets[i] > INT64_MAX - bytes) {
          return false;
       }
@@ -503,25 +516,36 @@ bool db_usage_record(sqlite3 *db, const char *name, const struct rr_traffic *del
    }
 
    sqlite3_stmt *stmt = NULL;
-   const char *sql =
-      "INSERT INTO user_usage (name,tx_text_bytes,tx_text_frames,tx_binary_bytes,tx_binary_frames,rx_text_bytes,rx_text_frames,rx_binary_bytes,rx_binary_frames,session_seconds) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET "
-      "tx_text_bytes=CASE WHEN tx_text_bytes > 9223372036854775807-excluded.tx_text_bytes THEN 9223372036854775807 ELSE tx_text_bytes+excluded.tx_text_bytes END, "
-      "tx_text_frames=CASE WHEN tx_text_frames > 9223372036854775807-excluded.tx_text_frames THEN 9223372036854775807 ELSE tx_text_frames+excluded.tx_text_frames END, "
-      "tx_binary_bytes=CASE WHEN tx_binary_bytes > 9223372036854775807-excluded.tx_binary_bytes THEN 9223372036854775807 ELSE tx_binary_bytes+excluded.tx_binary_bytes END, "
-      "tx_binary_frames=CASE WHEN tx_binary_frames > 9223372036854775807-excluded.tx_binary_frames THEN 9223372036854775807 ELSE tx_binary_frames+excluded.tx_binary_frames END, "
-      "rx_text_bytes=CASE WHEN rx_text_bytes > 9223372036854775807-excluded.rx_text_bytes THEN 9223372036854775807 ELSE rx_text_bytes+excluded.rx_text_bytes END, "
-      "rx_text_frames=CASE WHEN rx_text_frames > 9223372036854775807-excluded.rx_text_frames THEN 9223372036854775807 ELSE rx_text_frames+excluded.rx_text_frames END, "
-      "rx_binary_bytes=CASE WHEN rx_binary_bytes > 9223372036854775807-excluded.rx_binary_bytes THEN 9223372036854775807 ELSE rx_binary_bytes+excluded.rx_binary_bytes END, "
-      "rx_binary_frames=CASE WHEN rx_binary_frames > 9223372036854775807-excluded.rx_binary_frames THEN 9223372036854775807 ELSE rx_binary_frames+excluded.rx_binary_frames END, "
-      "session_seconds=CASE WHEN session_seconds > 9223372036854775807-excluded.session_seconds THEN 9223372036854775807 ELSE session_seconds+excluded.session_seconds END, "
-      "bandwidth_remaining=CASE WHEN bandwidth_remaining IS NULL THEN NULL WHEN bandwidth_remaining < -9223372036854775807+? THEN -9223372036854775807 ELSE bandwidth_remaining-? END";
+   const char *sql = "INSERT INTO user_usage "
+                     "(name,tx_text_bytes,tx_text_frames,tx_binary_bytes,tx_binary_frames,rx_text_bytes,rx_text_frames,rx_binary_bytes,rx_binary_frames,"
+                     "session_seconds) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET "
+                     "tx_text_bytes=CASE WHEN tx_text_bytes > 9223372036854775807-excluded.tx_text_bytes THEN 9223372036854775807 ELSE "
+                     "tx_text_bytes+excluded.tx_text_bytes END, "
+                     "tx_text_frames=CASE WHEN tx_text_frames > 9223372036854775807-excluded.tx_text_frames THEN 9223372036854775807 ELSE "
+                     "tx_text_frames+excluded.tx_text_frames END, "
+                     "tx_binary_bytes=CASE WHEN tx_binary_bytes > 9223372036854775807-excluded.tx_binary_bytes THEN 9223372036854775807 ELSE "
+                     "tx_binary_bytes+excluded.tx_binary_bytes END, "
+                     "tx_binary_frames=CASE WHEN tx_binary_frames > 9223372036854775807-excluded.tx_binary_frames THEN 9223372036854775807 ELSE "
+                     "tx_binary_frames+excluded.tx_binary_frames END, "
+                     "rx_text_bytes=CASE WHEN rx_text_bytes > 9223372036854775807-excluded.rx_text_bytes THEN 9223372036854775807 ELSE "
+                     "rx_text_bytes+excluded.rx_text_bytes END, "
+                     "rx_text_frames=CASE WHEN rx_text_frames > 9223372036854775807-excluded.rx_text_frames THEN 9223372036854775807 ELSE "
+                     "rx_text_frames+excluded.rx_text_frames END, "
+                     "rx_binary_bytes=CASE WHEN rx_binary_bytes > 9223372036854775807-excluded.rx_binary_bytes THEN 9223372036854775807 ELSE "
+                     "rx_binary_bytes+excluded.rx_binary_bytes END, "
+                     "rx_binary_frames=CASE WHEN rx_binary_frames > 9223372036854775807-excluded.rx_binary_frames THEN 9223372036854775807 ELSE "
+                     "rx_binary_frames+excluded.rx_binary_frames END, "
+                     "session_seconds=CASE WHEN session_seconds > 9223372036854775807-excluded.session_seconds THEN 9223372036854775807 ELSE "
+                     "session_seconds+excluded.session_seconds END, "
+                     "bandwidth_remaining=CASE WHEN bandwidth_remaining IS NULL THEN NULL WHEN bandwidth_remaining < -9223372036854775807+? THEN "
+                     "-9223372036854775807 ELSE bandwidth_remaining-? END";
 
    if (accounting_prepare(db, sql, -1, &stmt, NULL, "db_usage_record") != SQLITE_OK) {
       return false;
    }
    sqlite3_bind_text(stmt, 1, name, -1, SQLITE_TRANSIENT);
 
-   for (unsigned i = 0 ; i < 9 ; i++) {
+   for (unsigned i = 0; i < 9; i++) {
       sqlite3_bind_int64(stmt, i + 2, values[i]);
    }
 
@@ -539,8 +563,8 @@ bool db_usage_add_tx(sqlite3 *db, const char *name, uint64_t seconds) {
       return false;
    }
    sqlite3_stmt *stmt = NULL;
-   const char *sql =
-      "INSERT INTO user_usage(name,tx_seconds) VALUES (?,?) ON CONFLICT(name) DO UPDATE SET tx_seconds=CASE WHEN tx_seconds>9223372036854775807-excluded.tx_seconds THEN 9223372036854775807 ELSE tx_seconds+excluded.tx_seconds END";
+   const char *sql = "INSERT INTO user_usage(name,tx_seconds) VALUES (?,?) ON CONFLICT(name) DO UPDATE SET tx_seconds=CASE WHEN "
+                     "tx_seconds>9223372036854775807-excluded.tx_seconds THEN 9223372036854775807 ELSE tx_seconds+excluded.tx_seconds END";
 
    if (accounting_prepare(db, sql, -1, &stmt, NULL, "db_usage_add_tx") != SQLITE_OK) {
       return false;
@@ -559,9 +583,11 @@ bool db_usage_bandwidth_set(sqlite3 *db, const char *name, uint64_t bytes, bool 
       return false;
    }
    sqlite3_stmt *stmt = NULL;
-   const char *sql = add ?
-      "INSERT INTO user_usage(name,bandwidth_remaining) VALUES (?,?) ON CONFLICT(name) DO UPDATE SET bandwidth_remaining=coalesce(bandwidth_remaining,0)+excluded.bandwidth_remaining WHERE coalesce(bandwidth_remaining,0)<=9223372036854775807-excluded.bandwidth_remaining"
-      : "INSERT INTO user_usage(name,bandwidth_remaining) VALUES (?,?) ON CONFLICT(name) DO UPDATE SET bandwidth_remaining=excluded.bandwidth_remaining";
+   const char *sql =
+      add ? "INSERT INTO user_usage(name,bandwidth_remaining) VALUES (?,?) ON CONFLICT(name) DO UPDATE SET "
+            "bandwidth_remaining=coalesce(bandwidth_remaining,0)+excluded.bandwidth_remaining WHERE "
+            "coalesce(bandwidth_remaining,0)<=9223372036854775807-excluded.bandwidth_remaining"
+          : "INSERT INTO user_usage(name,bandwidth_remaining) VALUES (?,?) ON CONFLICT(name) DO UPDATE SET bandwidth_remaining=excluded.bandwidth_remaining";
 
    if (accounting_prepare(db, sql, -1, &stmt, NULL, "db_usage_bandwidth_set") != SQLITE_OK) {
       return false;
@@ -580,8 +606,9 @@ bool db_usage_reset(sqlite3 *db, const char *name, uint64_t allowance) {
       return false;
    }
    sqlite3_stmt *stmt = NULL;
-   const char *sql =
-      "INSERT INTO user_usage(name,bandwidth_remaining) VALUES (?,?) ON CONFLICT(name) DO UPDATE SET reset_at=unixepoch(),tx_reset_at=unixepoch(),bandwidth_remaining=excluded.bandwidth_remaining,tx_text_bytes=0,tx_text_frames=0,tx_binary_bytes=0,tx_binary_frames=0,rx_text_bytes=0,rx_text_frames=0,rx_binary_bytes=0,rx_binary_frames=0,session_seconds=0,tx_seconds=0";
+   const char *sql = "INSERT INTO user_usage(name,bandwidth_remaining) VALUES (?,?) ON CONFLICT(name) DO UPDATE SET "
+                     "reset_at=unixepoch(),tx_reset_at=unixepoch(),bandwidth_remaining=excluded.bandwidth_remaining,tx_text_bytes=0,tx_text_frames=0,tx_binary_"
+                     "bytes=0,tx_binary_frames=0,rx_text_bytes=0,rx_text_frames=0,rx_binary_bytes=0,rx_binary_frames=0,session_seconds=0,tx_seconds=0";
 
    if (accounting_prepare(db, sql, -1, &stmt, NULL, "db_usage_reset") != SQLITE_OK) {
       return false;
@@ -601,9 +628,9 @@ bool db_usage_reset_tx(sqlite3 *db, const char *name) {
    }
    sqlite3_stmt *stmt = NULL;
 
-   if (accounting_prepare(db,
-      "INSERT INTO user_usage(name,tx_reset_at) VALUES (?,unixepoch()) ON CONFLICT(name) DO UPDATE SET tx_seconds=0,tx_reset_at=unixepoch()", -1, &stmt, NULL,
-      "db_usage_reset_tx") != SQLITE_OK) {
+   if (accounting_prepare(
+          db, "INSERT INTO user_usage(name,tx_reset_at) VALUES (?,unixepoch()) ON CONFLICT(name) DO UPDATE SET tx_seconds=0,tx_reset_at=unixepoch()", -1, &stmt,
+          NULL, "db_usage_reset_tx") != SQLITE_OK) {
       return false;
    }
    sqlite3_bind_text(stmt, 1, name, -1, SQLITE_TRANSIENT);

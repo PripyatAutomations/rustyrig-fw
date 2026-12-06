@@ -121,9 +121,7 @@ bool cmd_win(int argc, char **args) {
 
       if ((room[0] == '#' || room[0] == '&') && ws_connected == 1 && rrclient_connection_context()) {
          char part_command[] = "part";
-         char *part_args[] = {
-            part_command, room
-         };
+         char *part_args[] = {part_command, room};
          /* The self-PART confirmation performs room/media/tab cleanup. */
          error = cmd_part(2, part_args);
 
@@ -133,7 +131,7 @@ bool cmd_win(int argc, char **args) {
             error = ui_close_window(room);
          }
       } else {
-         rrclient_room_part(room);  /* Also forget offline reconnect intent. */
+         rrclient_room_part(room); /* Also forget offline reconnect intent. */
          error = ui_close_window(room);
       }
       free(room);

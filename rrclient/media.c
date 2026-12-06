@@ -53,9 +53,7 @@ static const char *media_output_window(void) {
 #define media_print(...) ui_print(media_output_window(), __VA_ARGS__)
 
 // Privileges the server granted us at auth (e.g. "admin,edit,view,...")
-static char media_my_privs[USER_PRIV_LEN + 1] = {
-   0
-};
+static char media_my_privs[USER_PRIV_LEN + 1] = {0};
 
 /* Client-local matcher for privileges received from the server. Authentication remains server-owned; this is a UI capability check. */
 static bool media_priv_matches(const char *grants, const char *requested) {
@@ -117,59 +115,67 @@ bool media_have_priv(const char *priv) {
 #define RR_MEDIA_MAX_CHANS RR_CLIENT_MEDIA_MAX_CHANS
 
 static struct rr_client_media_chan known_chans[RR_MEDIA_MAX_CHANS];
-bool rrclient_media_sdr_vfo(const char *room,char *slice,size_t capacity,
-                           uint32_t *frequency,uint32_t *center,
-                           const char **mode) {
-   if(!room || g_ascii_strncasecmp(room,"#sdr-",5)) { return false; }
-   for(unsigned i=0;i<RR_MEDIA_MAX_CHANS;i++) {
-      const struct rr_client_media_chan *ch=&known_chans[i];
-      if(!ch->sdr_name[0] || !ch->uuid[0] || !ch->joined ||
-         ch->direction!=RR_BINFRAME_DIR_RX ||
-         ch->subsystem!=RR_BINFRAME_SUBSYS_AUDIO ||
-         g_ascii_strcasecmp(room,ch->control_room)) { continue; }
-      if(slice && capacity) {
-         g_strlcpy(slice,ch->sdr_name,capacity);
+bool rrclient_media_sdr_vfo(const char *room, char *slice, size_t capacity, uint32_t *frequency, uint32_t *center, const char **mode) {
+   if (!room || g_ascii_strncasecmp(room, "#sdr-", 5)) {
+      return false;
+   }
+   for (unsigned i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
+      const struct rr_client_media_chan *ch = &known_chans[i];
+      if (!ch->sdr_name[0] || !ch->uuid[0] || !ch->joined || ch->direction != RR_BINFRAME_DIR_RX || ch->subsystem != RR_BINFRAME_SUBSYS_AUDIO ||
+          g_ascii_strcasecmp(room, ch->control_room)) {
+         continue;
       }
-      if(frequency) { *frequency=ch->sdr_frequency_hz; }
-      if(center) { *center=ch->sdr_center_hz; }
-      if(mode) { *mode=ch->sdr_mode; }
+      if (slice && capacity) {
+         g_strlcpy(slice, ch->sdr_name, capacity);
+      }
+      if (frequency) {
+         *frequency = ch->sdr_frequency_hz;
+      }
+      if (center) {
+         *center = ch->sdr_center_hz;
+      }
+      if (mode) {
+         *mode = ch->sdr_mode;
+      }
       return true;
    }
    return false;
 }
-bool rrclient_media_sdr_tune(const char *room,uint32_t frequency,
-                             const char *mode) {
+bool rrclient_media_sdr_tune(const char *room, uint32_t frequency, const char *mode) {
    char slice[64];
-   uint32_t old=0,center=0;
-   const char *current_mode=NULL;
-   if(!rrclient_media_sdr_vfo(room,slice,sizeof(slice),&old,&center,
-                              &current_mode)) { return false; }
-   const char *selected=mode && *mode?mode:current_mode;
-   if(selected && !strcmp(selected,"FM")) { selected="NFM"; }
-   if(!selected || (strcmp(selected,"AM") && strcmp(selected,"NFM")) ||
-      frequency<1000000u ||
-      (int64_t)frequency-(int64_t)center < -1000000 ||
-      (int64_t)frequency-(int64_t)center > 1000000) {
+   uint32_t old = 0, center = 0;
+   const char *current_mode = NULL;
+   if (!rrclient_media_sdr_vfo(room, slice, sizeof(slice), &old, &center, &current_mode)) {
       return false;
    }
-   rrconn_t *cptr=rrclient_connection_context();
-   if(!cptr || !cptr->is_ws || !cptr->authenticated) { return false; }
-   GKeyFile *file=g_key_file_new();
-   g_key_file_set_string(file,"sdr","name",slice);
+   const char *selected = mode && *mode ? mode : current_mode;
+   if (selected && !strcmp(selected, "FM")) {
+      selected = "NFM";
+   }
+   if (!selected || (strcmp(selected, "AM") && strcmp(selected, "NFM")) || frequency < 1000000u || (int64_t)frequency - (int64_t)center < -1000000 ||
+       (int64_t)frequency - (int64_t)center > 1000000) {
+      return false;
+   }
+   rrconn_t *cptr = rrclient_connection_context();
+   if (!cptr || !cptr->is_ws || !cptr->authenticated) {
+      return false;
+   }
+   GKeyFile *file = g_key_file_new();
+   g_key_file_set_string(file, "sdr", "name", slice);
    char number[32];
-   g_snprintf(number,sizeof(number),"%u",frequency);
-   g_key_file_set_string(file,"sdr","frequency",number);
-   g_key_file_set_string(file,"sdr","mode",selected);
-   gchar *payload=g_key_file_to_data(file,NULL,NULL);
-   dict *message=dict_new();
-   bool sent=false;
-   if(payload && message) {
-      dict_add(message,"msg.type","sdr");
-      dict_add(message,"sdr.cmd","tune");
-      dict_add(message,"sdr.data",payload);
+   g_snprintf(number, sizeof(number), "%u", frequency);
+   g_key_file_set_string(file, "sdr", "frequency", number);
+   g_key_file_set_string(file, "sdr", "mode", selected);
+   gchar *payload = g_key_file_to_data(file, NULL, NULL);
+   dict *message = dict_new();
+   bool sent = false;
+   if (payload && message) {
+      dict_add(message, "msg.type", "sdr");
+      dict_add(message, "sdr.cmd", "tune");
+      dict_add(message, "sdr.data", payload);
       /* The relay resolves this room against the signed owner catalog. */
-      dict_add(message,"sdr.room",room);
-      sent=ws_send_dict(NULL,cptr,message,WEBSOCKET_OP_TEXT);
+      dict_add(message, "sdr.room", room);
+      sent = ws_send_dict(NULL, cptr, message, WEBSOCKET_OP_TEXT);
    }
    dict_free(message);
    g_free(payload);
@@ -184,7 +190,7 @@ size_t rrclient_media_remote_rf_snapshot(rr_remote_rf_source_t *out, size_t capa
    size_t total = 0;
    g_mutex_lock(&remote_rf_mutex);
 
-   for (unsigned i = 0 ; i < RR_REMOTE_RF_SOURCES_MAX ; i++) {
+   for (unsigned i = 0; i < RR_REMOTE_RF_SOURCES_MAX; i++) {
       if (!remote_rf_sources[i].id[0]) {
          continue;
       }
@@ -212,7 +218,7 @@ bool rrclient_media_remote_rf_for_stream(rrconn_t *connection, uint8_t stream, c
    bool ok = false;
    g_mutex_lock(&remote_rf_mutex);
 
-   for (unsigned i = 0 ; i < RR_REMOTE_RF_SOURCES_MAX ; i++) {
+   for (unsigned i = 0; i < RR_REMOTE_RF_SOURCES_MAX; i++) {
       const rr_remote_rf_source_t *source = &remote_rf_sources[i];
       size_t len = strlen(profile);
 
@@ -251,12 +257,12 @@ static guint gps_nmea_timer;
 static void gps_nmea_tick_connection(void *unused) {
    (void)unused;
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       struct rr_client_media_chan *channel = &known_chans[i];
       gps_position_cache_t *cached = &gps_position_cache[i];
 
-      if (!cached->known || !channel->joined || !channel->subscribed ||
-         !channel->stream_valid || strcmp(channel->codec, RR_GPS_FRAME_CODEC) || !gps_wanted(channel)) {
+      if (!cached->known || !channel->joined || !channel->subscribed || !channel->stream_valid || strcmp(channel->codec, RR_GPS_FRAME_CODEC) ||
+          !gps_wanted(channel)) {
          continue;
       }
       char sentence[128];
@@ -287,8 +293,8 @@ static void gps_nmea_tick_connection(void *unused) {
       dict_add(d, "gps.source", source);
       dict_add(d, "gps.nmea", sentence);
       dict_add_bool(d, "gps.raw", false);
-      dict_add_bool(d, "gps.selected", ws_room_same_rig(media_room, channel->control_room) || (!strcmp(source, "station") && !rrclient_room_vfo_mask(media_room)
-         ));
+      dict_add_bool(d, "gps.selected",
+                    ws_room_same_rig(media_room, channel->control_room) || (!strcmp(source, "station") && !rrclient_room_vfo_mask(media_room)));
       event_emit_dict("serial.gps.output", NULL, d);
       dict_free(d);
    }
@@ -298,7 +304,7 @@ static gboolean gps_nmea_tick(gpointer unused) {
    (void)unused;
 
    /* The active connection may be IRC while a different server continues to provide the rig's GPS. Process each server's own cached streams. */
-   for (unsigned i = 0 ;; i++) {
+   for (unsigned i = 0;; i++) {
       const char *profile = rrclient_connection_iter(i);
 
       if (!profile) {
@@ -320,7 +326,7 @@ void rrclient_media_emit_gps_for_room(const char *room) {
       return;
    }
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       const struct rr_client_media_chan *ch = &known_chans[i];
       const gps_position_cache_t *cached = &gps_position_cache[i];
 
@@ -364,7 +370,7 @@ void rrclient_media_emit_gps_for_room(const char *room) {
       event_emit_dict("serial.gps.output", NULL, d);
       dict_free(d);
 
-      return;                   /* only one initial location announcement */
+      return; /* only one initial location announcement */
    }
 }
 
@@ -373,7 +379,7 @@ static bool direction_disabled[2];
 const struct rr_client_media_chan *rrclient_media_chan_lookup(const char *arg);
 
 static struct rr_client_media_chan *media_known_find(const char *uuid) {
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       if (known_chans[i].uuid[0] != '\0' && strcasecmp(known_chans[i].uuid, uuid) == 0) {
          return &known_chans[i];
       }
@@ -389,7 +395,7 @@ static struct rr_client_media_chan *media_known_add(const char *uuid) {
       return kp;
    }
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       if (known_chans[i].uuid[0] == '\0') {
          kp = &known_chans[i];
          memset(kp, 0, sizeof(*kp));
@@ -410,16 +416,15 @@ static struct rr_client_media_chan *media_current_channel(bool is_tx) {
    char vfo = vfo_state_get_active();
    struct rr_client_media_chan *wildcard = NULL;
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       struct rr_client_media_chan *kp = &known_chans[i];
 
-      if (!kp->uuid[0] || !kp->subscribed || kp->disabled ||
-         kp->subsystem != RR_BINFRAME_SUBSYS_AUDIO || kp->direction != direction ||
-         !kp->codec[0] || (kp->room[0] && (!kp->joined || strcasecmp(kp->room, media_room)))) {
+      if (!kp->uuid[0] || !kp->subscribed || kp->disabled || kp->subsystem != RR_BINFRAME_SUBSYS_AUDIO || kp->direction != direction || !kp->codec[0] ||
+          (kp->room[0] && (!kp->joined || strcasecmp(kp->room, media_room)))) {
          continue;
       }
 
-      if (kp->vfo == (uint8_t) (vfo - 'A')) {
+      if (kp->vfo == (uint8_t)(vfo - 'A')) {
          return kp;
       }
 
@@ -439,11 +444,11 @@ static struct rr_client_media_chan *media_codec_target_channel(bool is_tx) {
    char active = vfo_state_get_active();
    struct rr_client_media_chan *fallback = NULL;
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       struct rr_client_media_chan *kp = &known_chans[i];
 
-      if (!kp->uuid[0] || kp->subsystem != RR_BINFRAME_SUBSYS_AUDIO ||
-         kp->direction != direction || (kp->room[0] && (!kp->joined || strcasecmp(kp->room, media_room)))) {
+      if (!kp->uuid[0] || kp->subsystem != RR_BINFRAME_SUBSYS_AUDIO || kp->direction != direction ||
+          (kp->room[0] && (!kp->joined || strcasecmp(kp->room, media_room)))) {
          continue;
       }
 
@@ -451,7 +456,7 @@ static struct rr_client_media_chan *media_codec_target_channel(bool is_tx) {
          fallback = kp;
       }
 
-      if (kp->vfo == (uint8_t) (active - 'A')) {
+      if (kp->vfo == (uint8_t)(active - 'A')) {
          if (kp->subscribed && !kp->disabled) {
             return kp;
          }
@@ -486,12 +491,12 @@ const char *rrclient_media_current_codec(bool is_tx) {
 // this instead of the mutable current-codec state so a codec switch cannot
 // cross-feed frames between decoders.
 static struct rr_client_media_chan *media_rx_for_stream(uint8_t stream, const char codec[4]) {
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       struct rr_client_media_chan *channel = &known_chans[i];
 
       if (channel->uuid[0] && channel->subscribed && !channel->disabled && (!channel->room[0] || channel->joined) && channel->stream_valid &&
-         channel->subsystem == RR_BINFRAME_SUBSYS_AUDIO && channel->direction == RR_BINFRAME_DIR_RX &&
-         channel->stream == stream && !strncmp(channel->codec, codec, 4)) {
+          channel->subsystem == RR_BINFRAME_SUBSYS_AUDIO && channel->direction == RR_BINFRAME_DIR_RX && channel->stream == stream &&
+          !strncmp(channel->codec, codec, 4)) {
          return channel;
       }
    }
@@ -521,7 +526,7 @@ bool rrclient_media_rx_has_tx(const char *rx_uuid) {
    }
    const char *rx_control = rx->control_room[0] ? rx->control_room : rx->room;
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       const struct rr_client_media_chan *tx = &known_chans[i];
 
       if (!tx->uuid[0] || tx->subsystem != RR_BINFRAME_SUBSYS_AUDIO || tx->direction != RR_BINFRAME_DIR_TX) {
@@ -551,22 +556,29 @@ bool rrclient_media_rx_has_tx(const char *rx_uuid) {
 }
 
 const struct rr_client_media_chan *rrclient_media_tx_for_rx(const char *rx_uuid) {
-   if (!rx_uuid || !*rx_uuid) { return NULL; }
-   const struct rr_client_media_chan *rx=media_known_find(rx_uuid),*match=NULL;
-   if (!rx || rx->subsystem!=RR_BINFRAME_SUBSYS_AUDIO || rx->direction!=RR_BINFRAME_DIR_RX ||
-       rx->vfo==RR_BINFRAME_VFO_NA) { return NULL; }
-   for (unsigned i=0;i<RR_MEDIA_MAX_CHANS;i++) {
-      const struct rr_client_media_chan *tx=&known_chans[i];
-      if (!tx->uuid[0] || tx->subsystem!=RR_BINFRAME_SUBSYS_AUDIO || tx->direction!=RR_BINFRAME_DIR_TX ||
-          !tx->subscribed || !tx->stream_valid || tx->disabled || !tx->codec[0] ||
-          (tx->room[0] && !tx->joined) || tx->vfo!=rx->vfo) { continue; }
-      const char *rc=rx->control_room[0]?rx->control_room:rx->room;
-      const char *tc=tx->control_room[0]?tx->control_room:tx->room;
-      bool same=rx->rig_uuid[0] && tx->rig_uuid[0] ? !strcmp(rx->rig_uuid,tx->rig_uuid) :
-         rc[0] && tc[0] && ws_room_same_rig(rc,tc);
-      if (!same) { continue; }
-      if (match) { return NULL; } /* Never guess between two negotiated renditions. */
-      match=tx;
+   if (!rx_uuid || !*rx_uuid) {
+      return NULL;
+   }
+   const struct rr_client_media_chan *rx = media_known_find(rx_uuid), *match = NULL;
+   if (!rx || rx->subsystem != RR_BINFRAME_SUBSYS_AUDIO || rx->direction != RR_BINFRAME_DIR_RX || rx->vfo == RR_BINFRAME_VFO_NA) {
+      return NULL;
+   }
+   for (unsigned i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
+      const struct rr_client_media_chan *tx = &known_chans[i];
+      if (!tx->uuid[0] || tx->subsystem != RR_BINFRAME_SUBSYS_AUDIO || tx->direction != RR_BINFRAME_DIR_TX || !tx->subscribed || !tx->stream_valid ||
+          tx->disabled || !tx->codec[0] || (tx->room[0] && !tx->joined) || tx->vfo != rx->vfo) {
+         continue;
+      }
+      const char *rc = rx->control_room[0] ? rx->control_room : rx->room;
+      const char *tc = tx->control_room[0] ? tx->control_room : tx->room;
+      bool same = rx->rig_uuid[0] && tx->rig_uuid[0] ? !strcmp(rx->rig_uuid, tx->rig_uuid) : rc[0] && tc[0] && ws_room_same_rig(rc, tc);
+      if (!same) {
+         continue;
+      }
+      if (match) {
+         return NULL;
+      } /* Never guess between two negotiated renditions. */
+      match = tx;
    }
    return match;
 }
@@ -605,19 +617,19 @@ bool rrclient_media_local_tx(const char *uuid) {
       return false;
    }
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       const struct rr_client_media_chan *channel = &known_chans[i];
 
       if (strcmp(channel->uuid, uuid)) {
          continue;
       }
 
-      for (const struct rr_user *user = global_userlist ; user ; user = user->next) {
+      for (const struct rr_user *user = global_userlist; user; user = user->next) {
          const char *room = user->ptt_room[0] ? user->ptt_room : user->room;
          const char *control = channel->control_room[0] ? channel->control_room : channel->room;
 
-         if (user->is_ptt && !strcasecmp(user->name, login_user) && room[0] &&
-            (!strcasecmp(room, control) || ws_room_same_rig(room, control)) && (channel->vfo == RR_BINFRAME_VFO_NA || user->ptt_vfo == 'A' + channel->vfo)) {
+         if (user->is_ptt && !strcasecmp(user->name, login_user) && room[0] && (!strcasecmp(room, control) || ws_room_same_rig(room, control)) &&
+             (channel->vfo == RR_BINFRAME_VFO_NA || user->ptt_vfo == 'A' + channel->vfo)) {
             return true;
          }
       }
@@ -630,15 +642,12 @@ void rrclient_media_sync_audio(void) {
    struct rrclient_rx_audio channels[RR_MEDIA_MAX_CHANS];
    size_t count = 0;
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       struct rr_client_media_chan *channel = &known_chans[i];
 
-      if (channel->uuid[0] && channel->subscribed && !channel->disabled && channel->codec[0] &&
-         (!channel->room[0] || channel->joined) && channel->subsystem == RR_BINFRAME_SUBSYS_AUDIO && channel->direction == RR_BINFRAME_DIR_RX) {
-         channels[count++] = (struct rrclient_rx_audio) {
-            channel->uuid, channel->codec, channel->room,
-            channel->source_rate_hz
-         };
+      if (channel->uuid[0] && channel->subscribed && !channel->disabled && channel->codec[0] && (!channel->room[0] || channel->joined) &&
+          channel->subsystem == RR_BINFRAME_SUBSYS_AUDIO && channel->direction == RR_BINFRAME_DIR_RX) {
+         channels[count++] = (struct rrclient_rx_audio){channel->uuid, channel->codec, channel->room, channel->source_rate_hz};
       }
    }
 
@@ -703,9 +712,7 @@ static bool media_select_codec(rrconn_t *cptr, bool is_tx, const char *codec, co
 
       return true;
    }
-   char normalized[5] = {
-      0
-   };
+   char normalized[5] = {0};
 
    if (canonical) {
       // User input is case-insensitive; preserve the negotiated wire ID (e.g. opuT).
@@ -714,11 +721,11 @@ static bool media_select_codec(rrconn_t *cptr, bool is_tx, const char *codec, co
    uint8_t direction = is_tx ? RR_BINFRAME_DIR_TX : RR_BINFRAME_DIR_RX;
    bool sent = false, failed = false, unchanged = false;
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       struct rr_client_media_chan *kp = &known_chans[i];
 
-      if (!kp->uuid[0] || kp->subsystem != RR_BINFRAME_SUBSYS_AUDIO ||
-         kp->direction != direction || (selected && kp != selected) || (!kp->subscribed && !kp->disabled)) {
+      if (!kp->uuid[0] || kp->subsystem != RR_BINFRAME_SUBSYS_AUDIO || kp->direction != direction || (selected && kp != selected) ||
+          (!kp->subscribed && !kp->disabled)) {
          continue;
       }
 
@@ -789,11 +796,11 @@ static bool gpsp_counterpart(const struct rr_client_media_chan *nmea) {
    }
    size_t prefix = (size_t)(suffix - nmea->name);
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       const struct rr_client_media_chan *candidate = &known_chans[i];
 
-      if (!candidate->uuid[0] || strcmp(candidate->codec, RR_GPS_FRAME_CODEC) ||
-         candidate->direction != RR_BINFRAME_DIR_RX || strcasecmp(candidate->control_room, nmea->control_room)) {
+      if (!candidate->uuid[0] || strcmp(candidate->codec, RR_GPS_FRAME_CODEC) || candidate->direction != RR_BINFRAME_DIR_RX ||
+          strcasecmp(candidate->control_room, nmea->control_room)) {
          continue;
       }
       const char *end = strstr(candidate->name, ".gps.rx");
@@ -824,7 +831,7 @@ static bool gps_nmea_explicit(const struct rr_client_media_chan *channel) {
    snprintf(scopes, sizeof(scopes), "%s", gps_scopes);
    char *save = NULL;
 
-   for (char *token = strtok_r(scopes, " ", &save) ; token ; token = strtok_r(NULL, " ", &save)) {
+   for (char *token = strtok_r(scopes, " ", &save); token; token = strtok_r(NULL, " ", &save)) {
       if (!strncmp(token, "nmea:", 5) && (!strcmp(token + 5, source) || !strcmp(token + 5, channel->uuid))) {
          return true;
       }
@@ -834,11 +841,11 @@ static bool gps_nmea_explicit(const struct rr_client_media_chan *channel) {
 }
 
 static void gps_prefer_packed(rrconn_t *connection) {
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       struct rr_client_media_chan *channel = &known_chans[i];
 
-      if (strcmp(channel->codec, RR_NMEA_FRAME_CODEC) ||
-         !channel->automatic || !channel->subscribed || gps_nmea_explicit(channel) || !gpsp_counterpart(channel)) {
+      if (strcmp(channel->codec, RR_NMEA_FRAME_CODEC) || !channel->automatic || !channel->subscribed || gps_nmea_explicit(channel) ||
+          !gpsp_counterpart(channel)) {
          continue;
       }
 
@@ -854,7 +861,7 @@ static void gps_prefer_packed(rrconn_t *connection) {
 // Track pending subscriptions so we only subscribe once per channel
 static bool gps_wanted(const struct rr_client_media_chan *channel) {
    if (channel->subsystem != RR_BINFRAME_SUBSYS_MODEM || channel->direction != RR_BINFRAME_DIR_RX ||
-      (strcmp(channel->codec, RR_GPS_FRAME_CODEC) && strcmp(channel->codec, RR_NMEA_FRAME_CODEC)) || !channel->joined) {
+       (strcmp(channel->codec, RR_GPS_FRAME_CODEC) && strcmp(channel->codec, RR_NMEA_FRAME_CODEC)) || !channel->joined) {
       return false;
    }
    bool raw = !strcmp(channel->codec, RR_NMEA_FRAME_CODEC);
@@ -879,7 +886,7 @@ static bool gps_wanted(const struct rr_client_media_chan *channel) {
    /* A joined rig room implicitly requests any advertised GPS/NMEA RX channels for that rig. Output selection is still handled separately by serial.gps.output,
     * so ttyGPS follows the active rig. */
    if (channel->room[0] && rrclient_room_is_joined(channel->room) &&
-      (rrclient_room_vfo_mask(channel->room) || (channel->rig_uuid[0] && !strncasecmp(channel->room, "#sdr-", 5)))) {
+       (rrclient_room_vfo_mask(channel->room) || (channel->rig_uuid[0] && !strncasecmp(channel->room, "#sdr-", 5)))) {
       /* Temporary SDR rooms may advertise GPSP before their VFO mask arrives. A receiver-scoped UUID is enough to subscribe; room membership still controls
        * access, and output follows the selected RX room below. */
       return true;
@@ -889,7 +896,7 @@ static bool gps_wanted(const struct rr_client_media_chan *channel) {
    snprintf(scopes, sizeof(scopes), "%s", gps_scopes);
    char *save = NULL;
 
-   for (char *scope = strtok_r(scopes, " ", &save) ; scope ; scope = strtok_r(NULL, " ", &save)) {
+   for (char *scope = strtok_r(scopes, " ", &save); scope; scope = strtok_r(NULL, " ", &save)) {
       bool requested_raw = !strncmp(scope, "nmea:", 5);
 
       if (requested_raw != raw) {
@@ -905,7 +912,7 @@ static bool gps_wanted(const struct rr_client_media_chan *channel) {
       }
 
       if (!strcmp(scope, "active") &&
-         (ws_room_same_rig(media_room, channel->control_room) || (!strcmp(source, "station") && !rrclient_room_vfo_mask(media_room)))) {
+          (ws_room_same_rig(media_room, channel->control_room) || (!strcmp(source, "station") && !rrclient_room_vfo_mask(media_room)))) {
          return true;
       }
    }
@@ -927,7 +934,7 @@ static void remote_rf_publish_source(rrconn_t *connection, const struct rr_clien
    g_mutex_lock(&remote_rf_mutex);
    int slot = -1;
 
-   for (int i = 0 ; i < RR_REMOTE_RF_SOURCES_MAX ; i++) {
+   for (int i = 0; i < RR_REMOTE_RF_SOURCES_MAX; i++) {
       if (!strcmp(remote_rf_sources[i].id, id)) {
          slot = i;
          break;
@@ -957,7 +964,7 @@ static void remote_rf_forget(const char *uuid) {
    }
    g_mutex_lock(&remote_rf_mutex);
 
-   for (unsigned i = 0 ; i < RR_REMOTE_RF_SOURCES_MAX ; i++) {
+   for (unsigned i = 0; i < RR_REMOTE_RF_SOURCES_MAX; i++) {
       char *sep = strrchr(remote_rf_sources[i].id, '|');
 
       if (sep && !strcmp(sep + 1, uuid)) {
@@ -1003,25 +1010,19 @@ static void media_try_autosubscribe(rrconn_t *cptr, struct rr_client_media_chan 
 
    // PARITY: rustyrig-www/js/webui.media.js mediaTryAutosubscribe.
    // Auto audio follows the selected joined rig room; site chat has no media.
-   if (kp->subsystem != RR_BINFRAME_SUBSYS_AUDIO ||
-      (!kp->sdr_name[0] && kp->vfo != RR_BINFRAME_VFO_NA &&
-       kp->vfo != (uint8_t) (vfo_state_get_active() - 'A')) ||
-      (kp->room[0] && (!kp->joined || strcasecmp(kp->room, media_room)))) {
+   if (kp->subsystem != RR_BINFRAME_SUBSYS_AUDIO || (!kp->sdr_name[0] && kp->vfo != RR_BINFRAME_VFO_NA && kp->vfo != (uint8_t)(vfo_state_get_active() - 'A')) ||
+       (kp->room[0] && (!kp->joined || strcasecmp(kp->room, media_room)))) {
       return;
    }
 
    /* An RX codec rendition is an alternative encoding of the same rig/VFO PCM source. Automatic selection must not subscribe every rendition. */
    if (kp->direction == RR_BINFRAME_DIR_RX) {
-      for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+      for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
          const struct rr_client_media_chan *other = &known_chans[i];
 
-         if (other != kp && other->uuid[0] && other->subscribed &&
-            other->subsystem == kp->subsystem &&
-            other->direction == kp->direction && other->vfo == kp->vfo &&
-            other->rig == kp->rig &&
-            !strcmp(other->sdr_name,kp->sdr_name) &&
-            !strcmp(other->rig_uuid, kp->rig_uuid) &&
-            !strcmp(other->vfo_uuid, kp->vfo_uuid)) {
+         if (other != kp && other->uuid[0] && other->subscribed && other->subsystem == kp->subsystem && other->direction == kp->direction &&
+             other->vfo == kp->vfo && other->rig == kp->rig && !strcmp(other->sdr_name, kp->sdr_name) && !strcmp(other->rig_uuid, kp->rig_uuid) &&
+             !strcmp(other->vfo_uuid, kp->vfo_uuid)) {
             return;
          }
       }
@@ -1045,7 +1046,7 @@ static void gps_outputs_changed(const char *event, const char *data, rrconn_t *c
    }
    snprintf(gps_scopes, sizeof(gps_scopes), "%s", data ? data : "");
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       struct rr_client_media_chan *kp = &known_chans[i];
 
       if (gps_wanted(kp)) {
@@ -1085,23 +1086,20 @@ void rrclient_media_available(dict *d, rrconn_t *cptr) {
          kp->source_rate_hz = source_rate >= 8000 && source_rate <= 192000 ? source_rate : 0;
          snprintf(kp->rig_uuid, sizeof(kp->rig_uuid), "%s", dict_get(d, "media.rig-uuid", ""));
          snprintf(kp->vfo_uuid, sizeof(kp->vfo_uuid), "%s", dict_get(d, "media.vfo-uuid", ""));
-         const char *sdr_name=dict_get(d,"media.sdr-name","");
-         bool new_sdr_vfo=*sdr_name && !kp->sdr_name[0];
-         g_strlcpy(kp->sdr_name,sdr_name,sizeof(kp->sdr_name));
-         g_strlcpy(kp->sdr_mode,dict_get(d,"media.sdr-mode",""),
-                   sizeof(kp->sdr_mode));
-         kp->sdr_frequency_hz=(uint32_t)dict_get_ulong(
-            d,"media.sdr-frequency",0);
-         kp->sdr_center_hz=(uint32_t)dict_get_ulong(
-            d,"media.sdr-center",0);
+         const char *sdr_name = dict_get(d, "media.sdr-name", "");
+         bool new_sdr_vfo = *sdr_name && !kp->sdr_name[0];
+         g_strlcpy(kp->sdr_name, sdr_name, sizeof(kp->sdr_name));
+         g_strlcpy(kp->sdr_mode, dict_get(d, "media.sdr-mode", ""), sizeof(kp->sdr_mode));
+         kp->sdr_frequency_hz = (uint32_t)dict_get_ulong(d, "media.sdr-frequency", 0);
+         kp->sdr_center_hz = (uint32_t)dict_get_ulong(d, "media.sdr-center", 0);
          const char *room = dict_get(d, "media.room", "");
          snprintf(kp->room, sizeof(kp->room), "%s", room);
          snprintf(kp->control_room, sizeof(kp->control_room), "%s", dict_get(d, "media.control-room", room));
          kp->joined = dict_get_bool(d, "media.joined", false);
 
          if (kp->joined && kp->direction == RR_BINFRAME_DIR_RX && (kp->vfo < 32 || kp->vfo == RR_BINFRAME_VFO_NA) &&
-            ws_room_same_rig(media_room, kp->control_room) && rrclient_room_is_joined(media_room) &&
-            (kp->vfo == RR_BINFRAME_VFO_NA ? rrclient_room_vfo_mask(media_room) != 0 : (rrclient_room_vfo_mask(media_room) & (UINT32_C(1) << kp->vfo)) != 0)) {
+             ws_room_same_rig(media_room, kp->control_room) && rrclient_room_is_joined(media_room) &&
+             (kp->vfo == RR_BINFRAME_VFO_NA ? rrclient_room_vfo_mask(media_room) != 0 : (rrclient_room_vfo_mask(media_room) & (UINT32_C(1) << kp->vfo)) != 0)) {
             snprintf(kp->room, sizeof(kp->room), "%s", media_room);
          }
 
@@ -1123,8 +1121,8 @@ void rrclient_media_available(dict *d, rrconn_t *cptr) {
             snprintf(kp->codec, sizeof(kp->codec), "%s", codec);
          }
 
-         if ((!kp->room[0] || kp->joined) && kp->disabled && kp->pending_codec[0] &&
-            strcmp(kp->pending_codec, kp->codec) == 0 && cptr && media_send_subscribe(cptr, kp->uuid)) {
+         if ((!kp->room[0] || kp->joined) && kp->disabled && kp->pending_codec[0] && strcmp(kp->pending_codec, kp->codec) == 0 && cptr &&
+             media_send_subscribe(cptr, kp->uuid)) {
             kp->pending_codec[0] = '\0';
             kp->disabled = false;
             kp->subscribed = true;
@@ -1137,13 +1135,10 @@ void rrclient_media_available(dict *d, rrconn_t *cptr) {
          remote_rf_publish_source(cptr, kp);
          gps_prefer_packed(cptr);
          rrclient_media_sync_audio();
-         if(new_sdr_vfo && kp->joined && frontend_ops() &&
-            frontend_ops()->userlist_room_vfos_changed) {
+         if (new_sdr_vfo && kp->joined && frontend_ops() && frontend_ops()->userlist_room_vfos_changed) {
             frontend_ops()->userlist_room_vfos_changed(kp->control_room);
          }
-         if(kp->sdr_name[0] && rrclient_media_active_room() &&
-            !g_ascii_strcasecmp(rrclient_media_active_room(),
-                                kp->control_room)) {
+         if (kp->sdr_name[0] && rrclient_media_active_room() && !g_ascii_strcasecmp(rrclient_media_active_room(), kp->control_room)) {
             vfo_update_ui(); /* VFO readback on R OK, not on request */
          }
       }
@@ -1175,7 +1170,7 @@ void rrclient_media_subscribed(dict *d, rrconn_t *cptr, bool unsub) {
       const char *codec = dict_get(d, "media.codec", NULL);
 
       if (!unsub && dict_get_type(d, "media.stream") != VAL_END) {
-         kp->stream = (uint8_t) dict_get_ulong(d, "media.stream", 0);
+         kp->stream = (uint8_t)dict_get_ulong(d, "media.stream", 0);
          kp->stream_valid = true;
       }
 
@@ -1274,7 +1269,7 @@ static void rrclient_handle_media_codecs(const char *event, const char *data, rr
       return;
    }
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       if (known_chans[i].uuid[0]) {
          media_try_autosubscribe(conn, &known_chans[i]);
       }
@@ -1298,17 +1293,15 @@ static void rrclient_handle_media_vfo(const char *event, const char *data, rrcon
       return;
    }
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       struct rr_client_media_chan *kp = &known_chans[i];
       bool gps_metadata = kp->subsystem == RR_BINFRAME_SUBSYS_MODEM && (!strcmp(kp->codec, RR_GPS_FRAME_CODEC) || !strcmp(kp->codec, RR_NMEA_FRAME_CODEC));
       /* Retain subscribed site position feeds across room/tab changes;
        * automatic acquisition still requires a joined rig room. */
-      bool active = (gps_metadata && kp->subscribed) || gps_wanted(kp) ||
-         (kp->subsystem == RR_BINFRAME_SUBSYS_WATERFALL && kp->joined) ||
-         (kp->subsystem == RR_BINFRAME_SUBSYS_AUDIO &&
-            (kp->sdr_name[0] || kp->vfo == RR_BINFRAME_VFO_NA ||
-             kp->vfo == (uint8_t) (vfo_state_get_active() - 'A')) &&
-            (!kp->room[0] || (kp->joined && !strcasecmp(kp->room, media_room))));
+      bool active = (gps_metadata && kp->subscribed) || gps_wanted(kp) || (kp->subsystem == RR_BINFRAME_SUBSYS_WATERFALL && kp->joined) ||
+                    (kp->subsystem == RR_BINFRAME_SUBSYS_AUDIO &&
+                     (kp->sdr_name[0] || kp->vfo == RR_BINFRAME_VFO_NA || kp->vfo == (uint8_t)(vfo_state_get_active() - 'A')) &&
+                     (!kp->room[0] || (kp->joined && !strcasecmp(kp->room, media_room))));
 
       // PARITY: rustyrig-www/js/webui.media.js mediaSyncActiveVfo.
       // Tab/VFO selection controls TX routing; room output choices control RX playback.
@@ -1334,11 +1327,9 @@ void rrclient_media_room_joined(const char *room) {
    char active = vfo_state_get_active();
 
    if (mask && (active < 'A' || active > 'Z' || !(mask & (UINT32_C(1) << (active - 'A'))))) {
-      for (unsigned int i = 0 ; i < 26 ; i++) {
+      for (unsigned int i = 0; i < 26; i++) {
          if (mask & (UINT32_C(1) << i)) {
-            char id[2] = {
-               (char)('A' + i), 0
-            };
+            char id[2] = {(char)('A' + i), 0};
             vfo_state_set_active(id);
             event_emit("client.vfo.changed", NULL, id);
             break;
@@ -1346,18 +1337,16 @@ void rrclient_media_room_joined(const char *room) {
       }
    }
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       struct rr_client_media_chan *channel = &known_chans[i];
 
       if (channel->direction == RR_BINFRAME_DIR_RX && (channel->vfo < 32 || channel->vfo == RR_BINFRAME_VFO_NA) &&
-         (ws_room_same_rig(room, channel->control_room) ||
-          (channel->sdr_name[0] && !strcasecmp(room,channel->control_room))) &&
-         rrclient_room_is_joined(room)) {
+          (ws_room_same_rig(room, channel->control_room) || (channel->sdr_name[0] && !strcasecmp(room, channel->control_room))) &&
+          rrclient_room_is_joined(room)) {
          snprintf(channel->room, sizeof(channel->room), "%s", room);
-         channel->joined = channel->sdr_name[0] ?
-            rrclient_room_is_joined(room) :
-            channel->vfo == RR_BINFRAME_VFO_NA ? mask != 0 :
-            (mask & (UINT32_C(1) << channel->vfo)) != 0;
+         channel->joined = channel->sdr_name[0]                 ? rrclient_room_is_joined(room)
+                           : channel->vfo == RR_BINFRAME_VFO_NA ? mask != 0
+                                                                : (mask & (UINT32_C(1) << channel->vfo)) != 0;
 
          if (channel->subsystem == RR_BINFRAME_SUBSYS_WATERFALL) {
             remote_rf_publish_source(rrclient_active_connection(), channel);
@@ -1379,7 +1368,7 @@ void rrclient_media_room_selected(const char *room) {
       return;
    }
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       if (known_chans[i].joined && !strcasecmp(known_chans[i].room, room)) {
          rrclient_media_room_joined(room);
 
@@ -1396,7 +1385,7 @@ void rrclient_media_room_removed(const char *room) {
    }
    bool changed = false;
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; ++i) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; ++i) {
       struct rr_client_media_chan *channel = &known_chans[i];
 
       if (channel->uuid[0] && !strcasecmp(channel->room, room)) {
@@ -1426,7 +1415,7 @@ void rrclient_media_room_parted(const char *room) {
       return;
    }
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       if (!strcasecmp(known_chans[i].room, room)) {
          known_chans[i].joined = false;
 
@@ -1451,9 +1440,8 @@ static bool gps_sentence(int32_t lat, int32_t lon, uint8_t flags, char *sentence
 static void gps_frame(const char *event, const void *data, size_t len, rrconn_t *client, void *user) {
    struct rr_binframe frame;
 
-   if (rr_binframe_parse(data, len, &frame) || len != RR_BINFRAME_HDR_LEN + frame.len ||
-      frame.hdr.subsystem != RR_BINFRAME_SUBSYS_MODEM || frame.hdr.direction != RR_BINFRAME_DIR_RX ||
-      frame.hdr.vfo != RR_BINFRAME_VFO_NA || !frame.hdr.stream) {
+   if (rr_binframe_parse(data, len, &frame) || len != RR_BINFRAME_HDR_LEN + frame.len || frame.hdr.subsystem != RR_BINFRAME_SUBSYS_MODEM ||
+       frame.hdr.direction != RR_BINFRAME_DIR_RX || frame.hdr.vfo != RR_BINFRAME_VFO_NA || !frame.hdr.stream) {
       return;
    }
    bool raw = !memcmp(frame.hdr.codec, RR_NMEA_FRAME_CODEC, 4);
@@ -1469,13 +1457,13 @@ static void gps_frame(const char *event, const void *data, size_t len, rrconn_t 
       if (memcmp(frame.hdr.codec, RR_GPS_FRAME_CODEC, 4) || frame.len != RR_GPS_POSITION_PAYLOAD_LEN) {
          return;
       }
-      int32_t lat = (int32_t) ((uint32_t) frame.data[0] << 24 | (uint32_t) frame.data[1] << 16 | (uint32_t) frame.data[2] << 8 | frame.data[3]);
-      int32_t lon = (int32_t) ((uint32_t) frame.data[4] << 24 | (uint32_t) frame.data[5] << 16 | (uint32_t) frame.data[6] << 8 | frame.data[7]);
+      int32_t lat = (int32_t)((uint32_t)frame.data[0] << 24 | (uint32_t)frame.data[1] << 16 | (uint32_t)frame.data[2] << 8 | frame.data[3]);
+      int32_t lon = (int32_t)((uint32_t)frame.data[4] << 24 | (uint32_t)frame.data[5] << 16 | (uint32_t)frame.data[6] << 8 | frame.data[7]);
 
       if (frame.data[8] & RR_GPS_POSITION_VALID) {
          long long latitude = lat, longitude = lon;
-         snprintf(coordinates, sizeof(coordinates), "%s%lld.%07lld, %s%lld.%07lld", latitude < 0 ? "-" : "", llabs(latitude) / 10000000, llabs(latitude) %
-            10000000, longitude < 0 ? "-" : "", llabs(longitude) / 10000000, llabs(longitude) % 10000000);
+         snprintf(coordinates, sizeof(coordinates), "%s%lld.%07lld, %s%lld.%07lld", latitude < 0 ? "-" : "", llabs(latitude) / 10000000,
+                  llabs(latitude) % 10000000, longitude < 0 ? "-" : "", llabs(longitude) / 10000000, llabs(longitude) % 10000000);
       } else {
          strlcpy(coordinates, "No fix", sizeof(coordinates));
       }
@@ -1489,12 +1477,11 @@ static void gps_frame(const char *event, const void *data, size_t len, rrconn_t 
       return;
    }
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       struct rr_client_media_chan *channel = &known_chans[i];
 
-      if (!channel->subscribed || !channel->stream_valid || channel->stream != frame.hdr.stream ||
-         channel->subsystem != RR_BINFRAME_SUBSYS_MODEM || strcmp(channel->codec, raw ? RR_NMEA_FRAME_CODEC : RR_GPS_FRAME_CODEC) ||
-         channel->rig != frame.hdr.rig) {
+      if (!channel->subscribed || !channel->stream_valid || channel->stream != frame.hdr.stream || channel->subsystem != RR_BINFRAME_SUBSYS_MODEM ||
+          strcmp(channel->codec, raw ? RR_NMEA_FRAME_CODEC : RR_GPS_FRAME_CODEC) || channel->rig != frame.hdr.rig) {
          /* Position metadata can update a cached remote site even when its room is no longer the active tab. */
          continue;
       }
@@ -1508,9 +1495,9 @@ static void gps_frame(const char *event, const void *data, size_t len, rrconn_t 
          size_t position_index = (size_t)(channel - known_chans);
          gps_position_cache[position_index].known = true;
          gps_position_cache[position_index].lat =
-            (int32_t) ((uint32_t) frame.data[0] << 24 | (uint32_t) frame.data[1] << 16 | (uint32_t) frame.data[2] << 8 | frame.data[3]);
+            (int32_t)((uint32_t)frame.data[0] << 24 | (uint32_t)frame.data[1] << 16 | (uint32_t)frame.data[2] << 8 | frame.data[3]);
          gps_position_cache[position_index].lon =
-            (int32_t) ((uint32_t) frame.data[4] << 24 | (uint32_t) frame.data[5] << 16 | (uint32_t) frame.data[6] << 8 | frame.data[7]);
+            (int32_t)((uint32_t)frame.data[4] << 24 | (uint32_t)frame.data[5] << 16 | (uint32_t)frame.data[6] << 8 | frame.data[7]);
          gps_position_cache[position_index].flags = frame.data[8];
          strlcpy(channel->gps_coordinates, coordinates, sizeof(channel->gps_coordinates));
       }
@@ -1537,8 +1524,8 @@ static void gps_frame(const char *event, const void *data, size_t len, rrconn_t 
       dict_add(d, "gps.source", source);
       dict_add(d, "gps.nmea", sentence);
       dict_add_bool(d, "gps.raw", raw);
-      dict_add_bool(d, "gps.selected", ws_room_same_rig(media_room, channel->control_room) ||
-         (!strcmp(source, "station") && !rrclient_room_vfo_mask(media_room)));
+      dict_add_bool(d, "gps.selected",
+                    ws_room_same_rig(media_room, channel->control_room) || (!strcmp(source, "station") && !rrclient_room_vfo_mask(media_room)));
       event_emit_dict("serial.gps.output", NULL, d);
       dict_free(d);
 
@@ -1563,7 +1550,7 @@ static void media_description(const char *uuid, const char *codec, bool diagnost
       return;
    }
    const dict *rig = rrclient_object_descriptor(channel->rig_uuid);
-   const dict *station = rig ? rrclient_object_descriptor(dict_get((dict *) rig, "object.owner", "")) : NULL;
+   const dict *station = rig ? rrclient_object_descriptor(dict_get((dict *)rig, "object.owner", "")) : NULL;
    char station_name[128] = "unknown", path[128];
    const char *room = channel->control_room[0] ? channel->control_room : channel->room;
 
@@ -1575,7 +1562,7 @@ static void media_description(const char *uuid, const char *codec, bool diagnost
          *suffix = '\0';
       }
    }
-   const char *station_alias = station ? dict_get((dict *) station, "object.alias", station_name) : station_name;
+   const char *station_alias = station ? dict_get((dict *)station, "object.alias", station_name) : station_name;
 
    if (channel->name[0]) {
       snprintf(path, sizeof(path), "%s", channel->name);
@@ -1594,8 +1581,11 @@ static void media_description(const char *uuid, const char *codec, bool diagnost
    if (vfo) {
       vfo[4] = '-';
    }
-   snprintf(out, capacity, "%s.%s (codec=%s%s%s)", station_alias, path, codec && *codec ? codec : channel->codec[0] ? channel->codec : "unknown", diagnostic ?
-      "; uuid=" : "", diagnostic ? channel->uuid : "");
+   snprintf(out, capacity, "%s.%s (codec=%s%s%s)", station_alias, path,
+            codec && *codec     ? codec
+            : channel->codec[0] ? channel->codec
+                                : "unknown",
+            diagnostic ? "; uuid=" : "", diagnostic ? channel->uuid : "");
 }
 
 void rrclient_media_description(const char *uuid, char *out, size_t capacity) {
@@ -1622,7 +1612,7 @@ static void media_transport_print(void *data) {
 
    if (*fallback) {
       ui_print(*room ? room : NULL, "%sMedia %s: %s %s%s%s; falling back to %s", get_chat_ts(now), description, transport, status, *endpoint ? " at " : "",
-         endpoint, fallback);
+               endpoint, fallback);
 
       return;
    }
@@ -1697,7 +1687,7 @@ void rrclient_media_register_events(void) {
 int rrclient_media_chan_count(void) {
    int n = 0;
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       if (known_chans[i].uuid[0] != '\0') {
          n++;
       }
@@ -1711,7 +1701,7 @@ int rrclient_media_chan_count(void) {
 const struct rr_client_media_chan *rrclient_media_chan_iter(int idx, int *listno) {
    int n = 0;
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       if (known_chans[i].uuid[0] == '\0') {
          continue;
       }
@@ -1737,7 +1727,7 @@ const struct rr_client_media_chan *rrclient_media_chan_iter(int idx, int *listno
 const struct rr_client_media_chan *rrclient_media_chan_get(int idx) {
    int n = 0;
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       if (known_chans[i].uuid[0] == '\0') {
          continue;
       }
@@ -1772,7 +1762,7 @@ const struct rr_client_media_chan *rrclient_media_chan_lookup(const char *arg) {
    }
    const struct rr_client_media_chan *match = NULL;
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       const struct rr_client_media_chan *channel = &known_chans[i];
 
       if (!channel->uuid[0] || !channel->name[0] || strcasecmp(channel->name, arg)) {
@@ -1814,7 +1804,7 @@ bool rrclient_media_subscribe(const char *uuid) {
 bool rrclient_media_video_info(char *uuid, size_t uuid_size, char *profiles, size_t profiles_size) {
    const struct rr_client_media_chan *video = NULL;
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       if (known_chans[i].uuid[0] && known_chans[i].subsystem == RR_BINFRAME_SUBSYS_VIDEO && known_chans[i].direction == RR_BINFRAME_DIR_RX) {
          if (video) {
             return false;
@@ -1836,7 +1826,7 @@ bool rrclient_media_video_info(char *uuid, size_t uuid_size, char *profiles, siz
 bool rrclient_media_subscribe_single_video(void) {
    struct rr_client_media_chan *video = NULL;
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       struct rr_client_media_chan *kp = &known_chans[i];
 
       if (!kp->uuid[0] || kp->subsystem != RR_BINFRAME_SUBSYS_VIDEO || kp->direction != RR_BINFRAME_DIR_RX) {
@@ -1892,8 +1882,8 @@ void rrclient_media_refresh(rrconn_t *cptr) {
 
    if (writable && cptr->authenticated && cptr->is_ws) {
       if (!media_send_list(cptr)) {
-         Log(LOG_WARN, "ws.media", "Media list refresh failed: websocket send rejected (connection=%p, connected=%d); check protocol send-validation logs", (
-            void *)cptr, cptr->connected);
+         Log(LOG_WARN, "ws.media", "Media list refresh failed: websocket send rejected (connection=%p, connected=%d); check protocol send-validation logs",
+             (void *)cptr, cptr->connected);
          media_print("Unable to refresh media channels; connection is not writable");
       }
    } else {
@@ -1924,7 +1914,7 @@ bool cmd_media(int argc, char **args) {
       }
       const char *profile = rrclient_connection_name(rrclient_connection_context());
       media_print("Direct-media preference for %s: %s (explicit -direct/-proxy subscriptions retain their mode)", profile ? profile : "global default",
-         rrclient_direct_preferred(profile) ? "on" : "off");
+                  rrclient_direct_preferred(profile) ? "on" : "off");
 
       return false;
    }
@@ -1934,7 +1924,7 @@ bool cmd_media(int argc, char **args) {
       media_print("\00311Available media channels:\017");
       int n = 0, visible = 0;
 
-      for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+      for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
          struct rr_client_media_chan *kp = &known_chans[i];
 
          if (kp->uuid[0] == '\0') {
@@ -1946,18 +1936,20 @@ bool cmd_media(int argc, char **args) {
             continue;
          }
          visible++;
-         media_print(" #%d %s [%s %s, %s] room=%s %s%s — %s (uuid=%s)", n, kp->name[0] ? kp->name : kp->uuid, kp->subsystem == RR_BINFRAME_SUBSYS_AUDIO ?
-            "audio" :
-            kp->subsystem == RR_BINFRAME_SUBSYS_MODEM ? "GPS/serial" : "media", kp->direction == RR_BINFRAME_DIR_TX ? "TX" : "RX", kp->codec[0] ? kp->codec :
-            "----", kp->room[0] ? kp->room : "any", kp->subscribed ? "subscribed" : "unsubscribed", !kp->room[0]
-            || kp->joined ? "" : " (join room first)", kp->descr[0] ? kp->descr : "-", kp->uuid);
+         media_print(" #%d %s [%s %s, %s] room=%s %s%s — %s (uuid=%s)", n, kp->name[0] ? kp->name : kp->uuid,
+                     kp->subsystem == RR_BINFRAME_SUBSYS_AUDIO   ? "audio"
+                     : kp->subsystem == RR_BINFRAME_SUBSYS_MODEM ? "GPS/serial"
+                                                                 : "media",
+                     kp->direction == RR_BINFRAME_DIR_TX ? "TX" : "RX", kp->codec[0] ? kp->codec : "----", kp->room[0] ? kp->room : "any",
+                     kp->subscribed ? "subscribed" : "unsubscribed", !kp->room[0] || kp->joined ? "" : " (join room first)", kp->descr[0] ? kp->descr : "-",
+                     kp->uuid);
       }
 
       media_print("End of list (%d channels). Use names, #numbers, or UUIDs.", visible);
       Log(LOG_INFO, "ws.media", "/media LIST: %d stored channels", n);
 
       if (sub) {
-         return false;          // explicit LIST: no refresh
+         return false; // explicit LIST: no refresh
       }
       rrclient_media_refresh(rrclient_connection_context());
 
@@ -1971,7 +1963,7 @@ bool cmd_media(int argc, char **args) {
       rr_media_transport_t transport = RR_MEDIA_AUTO;
       bool explicit_transport = false;
 
-      for (int i = 2 ; i < argc ; i++) {
+      for (int i = 2; i < argc; i++) {
          if (!strcasecmp(args[i], "-direct") || !strcasecmp(args[i], "-proxy")) {
             if (unsub || explicit_transport) {
                media_print("Use one transport option with /media subscribe");
@@ -2003,7 +1995,7 @@ bool cmd_media(int argc, char **args) {
       }
 
       if (explicit_transport && ((transport == RR_MEDIA_DIRECT && kp->subsystem != RR_BINFRAME_SUBSYS_AUDIO) ||
-         !rrclient_direct_set_mode(rrclient_connection_context(), kp->uuid, transport))) {
+                                 !rrclient_direct_set_mode(rrclient_connection_context(), kp->uuid, transport))) {
          media_print("The selected direct media transport is unavailable in this client or channel");
 
          return true;
@@ -2049,7 +2041,7 @@ static bool cmd_audio_codec(int argc, char **args, bool is_tx) {
       media_print("%s codecs: NONE %s", is_tx ? "TX" : "RX", list ? list : "(not negotiated)");
       int number = 0, matches = 0;
 
-      for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+      for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
          struct rr_client_media_chan *kp = &known_chans[i];
 
          if (!kp->uuid[0]) {
@@ -2061,12 +2053,12 @@ static bool cmd_audio_codec(int argc, char **args, bool is_tx) {
             continue;
          }
 
-         if (kp->subsystem != RR_BINFRAME_SUBSYS_AUDIO ||
-            kp->direction != (is_tx ? RR_BINFRAME_DIR_TX : RR_BINFRAME_DIR_RX) || (!kp->subscribed && !kp->disabled)) {
+         if (kp->subsystem != RR_BINFRAME_SUBSYS_AUDIO || kp->direction != (is_tx ? RR_BINFRAME_DIR_TX : RR_BINFRAME_DIR_RX) ||
+             (!kp->subscribed && !kp->disabled)) {
             continue;
          }
-         media_print(" #%d %s [%s]: %s%s (%s)", number, (kp->name[0] ? kp->name : "-"), kp->uuid, kp->disabled ? "NONE" : kp->codec, kp->pending_codec[0] ?
-            " (selection pending)" : "", kp->descr);
+         media_print(" #%d %s [%s]: %s%s (%s)", number, (kp->name[0] ? kp->name : "-"), kp->uuid, kp->disabled ? "NONE" : kp->codec,
+                     kp->pending_codec[0] ? " (selection pending)" : "", kp->descr);
          matches++;
       }
 
@@ -2124,7 +2116,7 @@ const char *rrclient_media_rig_coordinates(const char *room) {
       return NULL;
    }
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; ++i) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; ++i) {
       const struct rr_client_media_chan *channel = &known_chans[i];
 
       if (channel->gps_coordinates[0] && channel->control_room[0] && ws_room_same_rig(room, channel->control_room)) {
@@ -2140,17 +2132,15 @@ const char *rrclient_media_vfo_uuid(const char *room, char vfo) {
       return NULL;
    }
 
-   for (int i = 0 ; i < RR_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_MEDIA_MAX_CHANS; i++) {
       struct rr_client_media_chan *channel = &known_chans[i];
 
       if (channel->vfo == RR_BINFRAME_VFO_NA && channel->rig_uuid[0] && ws_room_same_rig(room, channel->control_room)) {
-         char alias[2] = {
-            vfo, 0
-         };
+         char alias[2] = {vfo, 0};
          const dict *object = rrclient_object_find_alias("vfo", channel->rig_uuid, alias);
 
          if (object) {
-            return dict_get((dict *) object, "object.uuid", NULL);
+            return dict_get((dict *)object, "object.uuid", NULL);
          }
       }
 

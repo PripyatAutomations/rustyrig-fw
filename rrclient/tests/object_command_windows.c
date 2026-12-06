@@ -12,22 +12,37 @@ static rrconn_t session;
 rrconn_t *ws_conn = &session;
 /* Standalone fixture deliberately selects the text frontend and current
  * connection; inventory replies must retain the issuing window. */
-rrconn_t *rrclient_connection_context(void) { return ws_conn; }
+rrconn_t *rrclient_connection_context(void) {
+   return ws_conn;
+}
 const char *rrclient_connection_name(const rrconn_t *connection) {
    (void)connection;
    return "test";
 }
-const rr_frontend_ops_t *frontend_ops(void) { return NULL; }
+const rr_frontend_ops_t *frontend_ops(void) {
+   return NULL;
+}
 /* This test exercises remote object inventory, with no local serial endpoints. */
-const char *rr_serial_name(const rr_serial_t *port) { (void)port; return NULL; }
+const char *rr_serial_name(const rr_serial_t *port) {
+   (void)port;
+   return NULL;
+}
 bool rr_sercom_info(const char *name, rr_sercom_info_t *info) {
-   (void)name; (void)info; return false;
+   (void)name;
+   (void)info;
+   return false;
 }
 void rr_serial_foreach(rr_serial_visit_fn visit, void *user) {
-   (void)visit; (void)user;
+   (void)visit;
+   (void)user;
 }
-const char *rrclient_selected_server(void) { return "test"; }
-bool rrclient_room_is_joined(const char *room) { (void)room; return false; }
+const char *rrclient_selected_server(void) {
+   return "test";
+}
+bool rrclient_room_is_joined(const char *room) {
+   (void)room;
+   return false;
+}
 
 static const char *active = "#first";
 static char destination[128], sent_id[48];
@@ -93,13 +108,7 @@ static void tree_row(const char *id, unsigned depth, const char *kind, const cha
 }
 
 int main(void) {
-   char *list[] = {
-      "rig", "list"
-   }, *objects[] = {
-      "object"
-   }, *gps[] = {
-      "gps", "bad"
-   };
+   char *list[] = {"rig", "list"}, *objects[] = {"object"}, *gps[] = {"gps", "bad"};
    assert(!cmd_object(1, objects));
    assert(!strcmp(inventory_requests[0].kind, "object"));
    reply(sent_id, "inventory-end", "#first");
@@ -128,7 +137,7 @@ int main(void) {
    send_ok = false;
    assert(cmd_rig(2, list));
 
-   for (unsigned i = 0 ; i < INVENTORY_REQUESTS_MAX ; i++) {
+   for (unsigned i = 0; i < INVENTORY_REQUESTS_MAX; i++) {
       assert(!inventory_requests[i].id[0]);
    }
 
@@ -138,7 +147,7 @@ int main(void) {
    active = "#site-rig1.rx";
    assert(!cmd_rig(2, list));
    snprintf(first, sizeof(first), "%s", sent_id);
-   active = "#site-rig10";      // Replies retain their destination across tab switches.
+   active = "#site-rig10"; // Replies retain their destination across tab switches.
    tree_row(first, 0, "site", "#site", true);
    tree_row(first, 1, "rig", "#site-rig1", true);
    tree_row(first, 2, "vfo", NULL, true);
@@ -156,16 +165,14 @@ int main(void) {
    tree_row(first, 0, "site", "#other", true);
    tree_row(first, 1, "gps", NULL, false);
    reply(first, "inventory-end", "#site");
-   char *gps_list[] = {
-      "gps", "list"
-   };
+   char *gps_list[] = {"gps", "list"};
    active = "#site-rig1.rx";
    assert(!cmd_gps(2, gps_list));
    snprintf(first, sizeof(first), "%s", sent_id);
    active = "#site-rig10";
    tree_row(first, 0, "site", "#site", true);
-   tree_row(first, 1, "gps", NULL, true); // Discover station GPS from rig rooms too.
-   tree_row(first, 1, "rig", "#site-rig1", true);  // Parent preserves the tree.
+   tree_row(first, 1, "gps", NULL, true);         // Discover station GPS from rig rooms too.
+   tree_row(first, 1, "rig", "#site-rig1", true); // Parent preserves the tree.
    tree_row(first, 2, "vfo", NULL, false);
    tree_row(first, 2, "gps", NULL, true);
    tree_row(first, 2, "serial", NULL, false);
@@ -181,7 +188,7 @@ int main(void) {
    reply(first, "inventory-end", "status");
    connection("disconnected", NULL, NULL, NULL);
 
-   for (unsigned i = 0 ; i < INVENTORY_REQUESTS_MAX ; i++) {
+   for (unsigned i = 0; i < INVENTORY_REQUESTS_MAX; i++) {
       assert(!inventory_requests[i].id[0]);
    }
 

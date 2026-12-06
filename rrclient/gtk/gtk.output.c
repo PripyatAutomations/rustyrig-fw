@@ -31,7 +31,7 @@ static GQueue *chat_backlog = NULL;
 #define CHAT_BACKLOG_MAX 800
 
 extern GtkWidget *main_notebook; // gtk.chat.c / gtk.core.c
-extern GtkWidget *status_tab;   // gtk.chat.c: the chat tab page widget
+extern GtkWidget *status_tab;    // gtk.chat.c: the chat tab page widget
 
 // Queue a raw line before the status buffer exists
 static void chat_backlog_push(const char *line) {
@@ -61,19 +61,22 @@ static void chat_backlog_push(const char *line) {
  * line height instead, without changing glyph metrics or IRC colors. */
 static void gtk_chat_full_height_backgrounds(GtkTextBuffer *buffer, gint first) {
    GtkTextIter iter, end;
-   gtk_text_buffer_get_iter_at_offset(buffer,&iter,first);
-   gtk_text_buffer_get_end_iter(buffer,&end);
-   while(gtk_text_iter_compare(&iter,&end)<0) {
-      GSList *tags=gtk_text_iter_get_tags(&iter);
-      for(GSList *node=tags;node;node=node->next) {
-         GtkTextTag *tag=GTK_TEXT_TAG(node->data);
-         gboolean has_background=FALSE;
-         g_object_get(tag,"background-set",&has_background,NULL);
-         if(has_background)
-            g_object_set(tag,"background-full-height",TRUE,NULL);
+   gtk_text_buffer_get_iter_at_offset(buffer, &iter, first);
+   gtk_text_buffer_get_end_iter(buffer, &end);
+   while (gtk_text_iter_compare(&iter, &end) < 0) {
+      GSList *tags = gtk_text_iter_get_tags(&iter);
+      for (GSList *node = tags; node; node = node->next) {
+         GtkTextTag *tag = GTK_TEXT_TAG(node->data);
+         gboolean has_background = FALSE;
+         g_object_get(tag, "background-set", &has_background, NULL);
+         if (has_background) {
+            g_object_set(tag, "background-full-height", TRUE, NULL);
+         }
       }
       g_slist_free(tags);
-      if(!gtk_text_iter_forward_to_tag_toggle(&iter,NULL))break;
+      if (!gtk_text_iter_forward_to_tag_toggle(&iter, NULL)) {
+         break;
+      }
    }
 }
 
@@ -84,7 +87,7 @@ static void chat_backlog_flush(GtkTextBuffer *buffer, GtkWidget *view) {
       return;
    }
 
-   bool follow=gtk_chat_view_should_follow(view);
+   bool follow = gtk_chat_view_should_follow(view);
    char *line;
 
    while ((line = g_queue_pop_head(chat_backlog))) {
@@ -93,17 +96,18 @@ static void chat_backlog_flush(GtkTextBuffer *buffer, GtkWidget *view) {
       GtkTextIter end;
 
       gtk_text_buffer_get_end_iter(buffer, &end);
-      gint first=gtk_text_iter_get_offset(&end);
+      gint first = gtk_text_iter_get_offset(&end);
       if (colorized) {
          gtk_text_buffer_insert_markup(buffer, &end, colorized, -1);
-         if(strstr(colorized,"background=\""))
-            gtk_chat_full_height_backgrounds(buffer,first);
+         if (strstr(colorized, "background=\"")) {
+            gtk_chat_full_height_backgrounds(buffer, first);
+         }
          g_free(colorized);
       } else {
          gtk_text_buffer_insert(buffer, &end, line, -1);
       }
-      gtk_irc_copy_record(buffer,first,line);
-      gtk_text_buffer_get_end_iter(buffer,&end);
+      gtk_irc_copy_record(buffer, first, line);
+      gtk_text_buffer_get_end_iter(buffer, &end);
       gtk_text_buffer_insert(buffer, &end, "\n", 1);
       g_free(line);
    }
@@ -128,7 +132,7 @@ void gtk_trim_scrollback(GtkTextBuffer *buf, const char *cfg_key, int def) {
    int max = cfg_get_int(cfg_key, def);
 
    if (max <= 0) {
-      return;                   // unlimited
+      return; // unlimited
    }
 
    int count = gtk_text_buffer_get_line_count(buf);
@@ -191,7 +195,7 @@ bool ui_print_gtk(const char *window, const char *fmt, va_list ap) {
    }
 
    /* PARITY: rustyrig-www/js/webui.chat.js Append, preserve a reader's viewport. */
-   bool follow=gtk_chat_view_should_follow(target_view);
+   bool follow = gtk_chat_view_should_follow(target_view);
    bool colorize_failed = false;
    char *colorized = gtk_colorize_string(msgbuf);
 
@@ -206,9 +210,10 @@ bool ui_print_gtk(const char *window, const char *fmt, va_list ap) {
    gtk_text_buffer_get_end_iter(target_buffer, &end);
    int start_offset = gtk_text_iter_get_offset(&end);
    gtk_text_buffer_insert_markup(target_buffer, &end, colorized, -1);
-   if(strstr(colorized,"background=\""))
-      gtk_chat_full_height_backgrounds(target_buffer,start_offset);
-   gtk_irc_copy_record(target_buffer,start_offset,msgbuf);
+   if (strstr(colorized, "background=\"")) {
+      gtk_chat_full_height_backgrounds(target_buffer, start_offset);
+   }
+   gtk_irc_copy_record(target_buffer, start_offset, msgbuf);
    gtk_chat_highlight_prefix(target_view, start_offset);
    /* Markup insertion and prefix highlighting may invalidate end. Do not reuse an iterator across mutations of indexable buffer content. */
    gtk_text_buffer_get_end_iter(target_buffer, &end);

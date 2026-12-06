@@ -7,9 +7,7 @@
 #include <rrclient/gtk/gtk.admin.command.h>
 #include <rrclient/gtk/gtk.admin.security.h>
 
-enum {
-   SECURITY_DOMAIN, SECURITY_UUID, SECURITY_SIGNING, SECURITY_TLS, SECURITY_COLUMNS
-};
+enum { SECURITY_DOMAIN, SECURITY_UUID, SECURITY_SIGNING, SECURITY_TLS, SECURITY_COLUMNS };
 static GtkListStore *trust_rows;
 static GtkWidget *trust_tree, *trust_status, *trust_local, *trust_remove;
 static char trust_profile[128];
@@ -54,8 +52,10 @@ static void trust_remove_click(GtkButton *button, gpointer unused) {
 
       return;
    }
-   GtkWidget *dialog = gtk_message_dialog_new(NULL, GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_OK_CANCEL, "Remove peering for server %s?\n\n"
-      "This removes enrollment/dial settings only. Existing keys, trust and catalog entries are unaffected.", uuid);
+   GtkWidget *dialog = gtk_message_dialog_new(NULL, GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_OK_CANCEL,
+                                              "Remove peering for server %s?\n\n"
+                                              "This removes enrollment/dial settings only. Existing keys, trust and catalog entries are unaffected.",
+                                              uuid);
    gint response = gtk_dialog_run(GTK_DIALOG(dialog));
    gtk_widget_destroy(dialog);
 
@@ -82,8 +82,8 @@ bool gtk_admin_security_result(const char *name, const char *action, dict *row, 
    } else if (!strcmp(action, "row")) {
       GtkTreeIter iter;
       gtk_list_store_append(trust_rows, &iter);
-      gtk_list_store_set(trust_rows, &iter, SECURITY_DOMAIN, dict_get(row, "domain", ""), SECURITY_UUID, dict_get(row, "uuid", ""), SECURITY_SIGNING, dict_get(
-         row, "catalog_key", ""), SECURITY_TLS, dict_get(row, "tls_spki", ""), -1);
+      gtk_list_store_set(trust_rows, &iter, SECURITY_DOMAIN, dict_get(row, "domain", ""), SECURITY_UUID, dict_get(row, "uuid", ""), SECURITY_SIGNING,
+                         dict_get(row, "catalog_key", ""), SECURITY_TLS, dict_get(row, "tls_spki", ""), -1);
    } else if (!strcmp(action, "end")) {
       gtk_label_set_text(GTK_LABEL(trust_status), "Trust inventory loaded.");
    } else if (!strcmp(action, "updated")) {
@@ -100,8 +100,9 @@ GtkWidget *gtk_admin_security_page(void) {
    trust_local = gtk_label_new("Select a connected server and Refresh");
    gtk_label_set_xalign(GTK_LABEL(trust_local), 0);
    gtk_box_pack_start(GTK_BOX(page), trust_local, FALSE, FALSE, 0);
-   GtkWidget *info = gtk_label_new("Private keys and TLS certificates can only be rotated locally with rrserver maintenance.\n"
-      "To re-enroll a rotated peer, get its UUID and run /link invite <UUID> on a trusted server, then use rrserver --mesh-join on the peer.");
+   GtkWidget *info =
+      gtk_label_new("Private keys and TLS certificates can only be rotated locally with rrserver maintenance.\n"
+                    "To re-enroll a rotated peer, get its UUID and run /link invite <UUID> on a trusted server, then use rrserver --mesh-join on the peer.");
    gtk_label_set_xalign(GTK_LABEL(info), 0);
    gtk_label_set_line_wrap(GTK_LABEL(info), TRUE);
    gtk_box_pack_start(GTK_BOX(page), info, FALSE, FALSE, 0);
@@ -116,11 +117,9 @@ GtkWidget *gtk_admin_security_page(void) {
    gtk_box_pack_start(GTK_BOX(page), toolbar, FALSE, FALSE, 0);
    trust_rows = gtk_list_store_new(SECURITY_COLUMNS, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
    trust_tree = gtk_tree_view_new_with_model(GTK_TREE_MODEL(trust_rows));
-   const char *headers[] = {
-      "Domain", "Node UUID", "Ed25519 Public Key", "TLS SPKI Pin"
-   };
+   const char *headers[] = {"Domain", "Node UUID", "Ed25519 Public Key", "TLS SPKI Pin"};
 
-   for (int col = 0 ; col < SECURITY_COLUMNS ; ++col) {
+   for (int col = 0; col < SECURITY_COLUMNS; ++col) {
       GtkCellRenderer *renderer = gtk_cell_renderer_text_new();
       g_object_set(renderer, "ellipsize", PANGO_ELLIPSIZE_END, NULL);
       GtkTreeViewColumn *column = gtk_tree_view_column_new_with_attributes(headers[col], renderer, "text", col, NULL);

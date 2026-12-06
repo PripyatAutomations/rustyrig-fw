@@ -27,12 +27,10 @@ static size_t used;
 static bool dropping;
 /* Optional empty module export table; weak symbols do not assert a
  * process-wide unique definition across independent dlopen() modules. */
-__attribute__((weak)) rr_module_event_t modexports[] = { {
-                                      0
-                                   } };
+__attribute__((weak)) rr_module_event_t modexports[] = {{0}};
 
 static void receive(const char *data, size_t len) {
-   for (size_t i = 0 ; i < len ; i++) {
+   for (size_t i = 0; i < len; i++) {
       char ch = data[i];
 
       if (ch == '\r' || ch == '\n') {
@@ -268,5 +266,4 @@ void rr_module_shutdown(void) {
    input = NULL;
    g_clear_object(&socket_client);
    g_clear_object(&cancellable);
-
 }

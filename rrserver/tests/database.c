@@ -26,15 +26,22 @@ bool restarting;
 /* SQLite-only harness: no live HTTP sessions. */
 http_user_t http_users[HTTP_MAX_USERS];
 int http_getuid(const char *user) {
-   if (!user) return -1;
+   if (!user) {
+      return -1;
+   }
    for (int i = 0; i < HTTP_MAX_USERS; ++i) {
-      if (http_users[i].name[0] && http_users[i].pass[0] &&
-          strcasecmp(http_users[i].name, user) == 0) return i;
+      if (http_users[i].name[0] && http_users[i].pass[0] && strcasecmp(http_users[i].name, user) == 0) {
+         return i;
+      }
    }
    return -1;
 }
-void http_reconcile_users(const http_user_t *previous) { (void)previous; }
-const char *ws_authoritative_room(void) { return "#test"; }
+void http_reconcile_users(const http_user_t *previous) {
+   (void)previous;
+}
+const char *ws_authoritative_room(void) {
+   return "#test";
+}
 bool ws_client_in_room(const rrconn_t *client, const char *room) {
    return client && room && strcmp(client->rooms, room) == 0;
 }
@@ -255,7 +262,7 @@ int main(void) {
    free(topic);
    assert(db_room_vfo_add(db, "#alpha", "rig0.vfo_a"));
    assert(db_room_vfo_add(db, "#alpha", "rig0.vfo_b"));
-   assert(db_room_vfo_add(db, "#alpha", "rig0.vfo_a"));  // idempotent
+   assert(db_room_vfo_add(db, "#alpha", "rig0.vfo_a")); // idempotent
    char *vfos = db_room_vfo_list(db, "#alpha");
    assert(vfos && strcmp(vfos, "rig0.vfo_a rig0.vfo_b") == 0);
    free(vfos);
@@ -279,9 +286,11 @@ int main(void) {
    rooms = db_room_list(db);
    assert(rooms && !strstr(rooms, "#alpha"));
    free(rooms);
-   assert(sqlite3_exec(db,
-      "CREATE TRIGGER fail_restore_audit BEFORE INSERT ON audit_log WHEN NEW.event_type='room.restored' BEGIN SELECT RAISE(ABORT,'audit unavailable'); END;",
-      NULL, NULL, NULL) == SQLITE_OK);
+   assert(
+      sqlite3_exec(
+         db,
+         "CREATE TRIGGER fail_restore_audit BEFORE INSERT ON audit_log WHEN NEW.event_type='room.restored' BEGIN SELECT RAISE(ABORT,'audit unavailable'); END;",
+         NULL, NULL, NULL) == SQLITE_OK);
    assert(!db_room_restore(db, "#alpha", "TEST"));
    assert(count_rows(db, "SELECT COUNT(*) FROM rooms WHERE name='#alpha' AND deleted=1;") == 1);
    assert(sqlite3_exec(db, "DROP TRIGGER fail_restore_audit;", NULL, NULL, NULL) == SQLITE_OK);
@@ -291,9 +300,10 @@ int main(void) {
    free(topic);
    assert(count_rows(db, "SELECT COUNT(*) FROM audit_log WHERE event_type='room.restored' AND details='#ALPHA';") == 1);
    // Audit failure must roll back creation, removal and restoration.
-   assert(sqlite3_exec(db,
-      "CREATE TRIGGER fail_room_audit BEFORE INSERT ON audit_log WHEN NEW.event_type LIKE 'room.%' BEGIN SELECT RAISE(ABORT,'audit unavailable'); END;", NULL,
-      NULL, NULL) == SQLITE_OK);
+   assert(sqlite3_exec(
+             db,
+             "CREATE TRIGGER fail_room_audit BEFORE INSERT ON audit_log WHEN NEW.event_type LIKE 'room.%' BEGIN SELECT RAISE(ABORT,'audit unavailable'); END;",
+             NULL, NULL, NULL) == SQLITE_OK);
    assert(!db_room_ensure(db, "#audit-failed", false, 0, "TEST"));
    assert(count_rows(db, "SELECT COUNT(*) FROM rooms WHERE name='#audit-failed';") == 0);
    assert(!db_room_delete(db, "#alpha", "TEST", true, true));
@@ -359,9 +369,7 @@ int main(void) {
    assert(duration >= 0);
    assert(!db_ptt_stop(db, session, &duration, "duplicate"));
    struct rr_usage usage;
-   struct rr_traffic transfer = {
-      .tx_text_bytes = 123, .tx_text_frames = 2, .rx_binary_bytes = 1000000, .rx_binary_frames = 50
-   };
+   struct rr_traffic transfer = {.tx_text_bytes = 123, .tx_text_frames = 2, .rx_binary_bytes = 1000000, .rx_binary_frames = 50};
    assert(db_usage_get(db, "test-user", &usage));
    assert(db_usage_bandwidth_set(db, "test-user", 2000000, false));
    assert(db_usage_record(db, "test-user", &transfer, 30));
@@ -378,27 +386,27 @@ int main(void) {
    assert(db_usage_reset_tx(db, "test-user"));
    assert(db_usage_get(db, "test-user", &usage) && usage.tx_seconds == 0);
 
-   assert(count_rows(db,
-      "SELECT COUNT(*) FROM ptt_log WHERE recording_id='rec-123' AND record_file LIKE '%rec-123%' AND stop_reason='timeout' AND end_time IS NOT NULL;") ==
+   assert(
+      count_rows(
+         db,
+         "SELECT COUNT(*) FROM ptt_log WHERE recording_id='rec-123' AND record_file LIKE '%rec-123%' AND stop_reason='timeout' AND end_time IS NOT NULL;") ==
       1);
 
    assert(db_add_chat_msg(db, 1234, "test-user", "#room", "pub", "hello"));
    assert(count_rows(db, "SELECT COUNT(*) FROM chat_log WHERE msg_data='hello';") == 1);
 
-   for (int i = 0 ; i < 30 ; i++) {
+   for (int i = 0; i < 30; i++) {
       char line[32];
       snprintf(line, sizeof(line), "line-%02d", i);
       assert(db_add_chat_msg(db, 2000 + i, "test-user", "#room", "pub", line));
    }
 
-   rrconn_t replay_client = {
-      0
-   };
+   rrconn_t replay_client = {0};
    assert(!db_send_chat_replay(&replay_client, "#room"));
    snprintf(replay_client.rooms, sizeof(replay_client.rooms), "#room");
    reset_replay_frames();
    assert(db_send_chat_replay(&replay_client, "#room"));
-   assert(replay_frame_count == 22);   // start + configured 20 lines + complete
+   assert(replay_frame_count == 22); // start + configured 20 lines + complete
    assert(strcmp(replay_frames[0].cmd, "replay-start") == 0);
    assert(strcmp(replay_frames[1].data, "line-10") == 0);
    assert(strcmp(replay_frames[20].data, "line-29") == 0);
@@ -430,9 +438,7 @@ int main(void) {
    event_init();
    event_on("accounting.write.failed", accounting_failed_test, NULL);
    assert(sqlite3_exec(db, "PRAGMA query_only=ON", NULL, NULL, NULL) == SQLITE_OK);
-   struct rr_traffic pending = {
-      .rx_text_bytes = 1, .rx_text_frames = 1
-   };
+   struct rr_traffic pending = {.rx_text_bytes = 1, .rx_text_frames = 1};
    assert(!db_quota_set(db, "admin", 100));
    assert(!db_usage_record(db, "admin", &pending, 1));
    assert(db_ptt_start(db, "admin", "A", 14074000, "USB", 2400, 1, NULL, "read-only", "home-server") < 0);
@@ -451,9 +457,11 @@ int main(void) {
    close(migration_fd);
    assert(sqlite3_open(migration_path, &db) == SQLITE_OK);
    run_file(db, "sql/sqlite.master.sql");
-   assert(sqlite3_exec(db,
-      "ALTER TABLE ptt_log DROP COLUMN server; INSERT INTO ptt_log(username,vfo,frequency,mode,bandwidth,power) VALUES('legacy','A',14000000,'USB',2400,1); ALTER TABLE rooms DROP COLUMN deleted; INSERT INTO rooms(name,topic) VALUES('#legacy','old topic');",
-      NULL, NULL, NULL) == SQLITE_OK);
+   assert(sqlite3_exec(
+             db,
+             "ALTER TABLE ptt_log DROP COLUMN server; INSERT INTO ptt_log(username,vfo,frequency,mode,bandwidth,power) "
+             "VALUES('legacy','A',14000000,'USB',2400,1); ALTER TABLE rooms DROP COLUMN deleted; INSERT INTO rooms(name,topic) VALUES('#legacy','old topic');",
+             NULL, NULL, NULL) == SQLITE_OK);
    sqlite3_close(db);
    db = db_open(migration_path);
    assert(db);
@@ -508,7 +516,10 @@ int main(void) {
    assert(!db_user_password_authenticate(db, "admin", "invalid", &upgraded));
    assert(!upgraded);
    /* Existing legacy SHA-1 records are transparently migrated on a successful TLS login, and never fall back to SHA-1 after migration. */
-   assert(sqlite3_exec(db, "UPDATE users SET password='a9993e364706816aba3e25717850c26c9cd0d89d' " "WHERE name='admin'", NULL, NULL, NULL) == SQLITE_OK);
+   assert(sqlite3_exec(db,
+                       "UPDATE users SET password='a9993e364706816aba3e25717850c26c9cd0d89d' "
+                       "WHERE name='admin'",
+                       NULL, NULL, NULL) == SQLITE_OK);
    assert(!db_user_password_authenticate(db, "admin", "wrong", &upgraded));
    assert(!upgraded);
    assert(db_user_password_authenticate(db, "admin", "abc", &upgraded));

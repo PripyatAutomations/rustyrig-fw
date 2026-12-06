@@ -29,9 +29,7 @@ static void resource_local_named(const char *name, struct local_scan *scan) {
       key = g_strdup_printf("serial:%s.path", name);
       const char *path = cfg_get(key);
       g_free(key);
-      info = (rr_sercom_info_t) {
-         name, service ? service : "none", "", path ? path : "Automatic PTY path", "Configured"
-      };
+      info = (rr_sercom_info_t){name, service ? service : "none", "", path ? path : "Automatic PTY path", "Configured"};
    }
    g_hash_table_add(scan->seen, g_strdup(name));
    GtkTreeRowReference *reference = g_hash_table_lookup(browser->local_rows, name);
@@ -58,8 +56,10 @@ static void resource_local_named(const char *name, struct local_scan *scan) {
    resource_set_string(&iter, STATE, info.state);
    resource_set_string(&iter, KIND, attached ? "attachment" : "local-port");
    resource_set_string(&iter, BINDING, attached ? name : "");
-   resource_set_string(&iter, OURS, !attached ? "Not connected" :
-      !strcmp(info.state, "Attached") || !strcmp(info.state, "Connected") ? "Attached locally" : "Not connected");
+   resource_set_string(&iter, OURS,
+                       !attached                                                             ? "Not connected"
+                       : !strcmp(info.state, "Attached") || !strcmp(info.state, "Connected") ? "Attached locally"
+                                                                                             : "Not connected");
    resource_set_string(&iter, PROFILE, info.profile);
    resource_set_string(&iter, SERVICE, info.service);
    g_free(details);
@@ -100,11 +100,9 @@ static void resource_local_device(const char *name, const char *path, struct loc
 }
 
 static bool resource_serial_device_name(const char *name) {
-   static const char *prefixes[] = {
-      "ttyS", "ttyUSB", "ttyACM", "ttyAMA", "ttyTHS", "ttyXRUSB", "rfcomm"
-   };
+   static const char *prefixes[] = {"ttyS", "ttyUSB", "ttyACM", "ttyAMA", "ttyTHS", "ttyXRUSB", "rfcomm"};
 
-   for (guint i = 0 ; i < G_N_ELEMENTS(prefixes) ; i++) {
+   for (guint i = 0; i < G_N_ELEMENTS(prefixes); i++) {
       if (g_str_has_prefix(name, prefixes[i])) {
          return true;
       }
@@ -125,7 +123,7 @@ static gboolean resource_serial_placeholder(const char *name) {
       return FALSE;
    }
 
-   for (const char *p = suffix ; *p ; ++p) {
+   for (const char *p = suffix; *p; ++p) {
       if (!g_ascii_isdigit(*p)) {
          return FALSE;
       }
@@ -136,11 +134,11 @@ static gboolean resource_serial_placeholder(const char *name) {
    if (!g_file_get_contents("/proc/tty/driver/serial", &contents, NULL, NULL)) {
       return FALSE;
    }
-   guint number = (guint) g_ascii_strtoull(suffix, NULL, 10);
+   guint number = (guint)g_ascii_strtoull(suffix, NULL, 10);
    gboolean unknown = FALSE;
    gchar **lines = g_strsplit(contents, "\n", -1);
 
-   for (guint i = 0 ; lines[i] ; ++i) {
+   for (guint i = 0; lines[i]; ++i) {
       char *p = lines[i];
       while (g_ascii_isspace(*p)) {
          ++p;
@@ -194,7 +192,7 @@ static GtkTreeIter wsjtx_tree_child(GtkTreeIter *parent, const char *name, const
    GtkTreeModel *model = GTK_TREE_MODEL(browser->store);
    GtkTreeIter child;
 
-   for (gboolean ok = gtk_tree_model_iter_children(model, &child, parent) ; ok ; ok = gtk_tree_model_iter_next(model, &child)) {
+   for (gboolean ok = gtk_tree_model_iter_children(model, &child, parent); ok; ok = gtk_tree_model_iter_next(model, &child)) {
       char *old_name = NULL, *old_kind = NULL;
       gtk_tree_model_get(model, &child, NAME, &old_name, KIND, &old_kind, -1);
       gboolean match = !g_strcmp0(old_name, name) && !g_strcmp0(old_kind, kind);
@@ -221,13 +219,11 @@ static void wsjtx_tree_field(const char *id, const char *group, const char *key,
 }
 
 void resource_local_update(void) {
-   struct local_scan scan = {
-      g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL)
-   };
+   struct local_scan scan = {g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL)};
    rr_serial_foreach(resource_local_port, &scan);
    GList *configured = gtk_serial_configured_names();
 
-   for (GList *item = configured ; item ; item = item->next) {
+   for (GList *item = configured; item; item = item->next) {
       if (!g_hash_table_contains(scan.seen, item->data)) {
          resource_local_named(item->data, &scan);
       }
@@ -240,7 +236,7 @@ void resource_local_update(void) {
       GtkTreeModel *model = GTK_TREE_MODEL(browser->store);
       gboolean found = FALSE;
 
-      for (gboolean more = gtk_tree_model_iter_children(model, &service, &browser->network_root) ; more ; more = gtk_tree_model_iter_next(model, &service)) {
+      for (gboolean more = gtk_tree_model_iter_children(model, &service, &browser->network_root); more; more = gtk_tree_model_iter_next(model, &service)) {
          char *name = NULL;
          gtk_tree_model_get(model, &service, NAME, &name, -1);
          found = !g_strcmp0(name, "WSJTX Reporting");
@@ -260,9 +256,7 @@ void resource_local_update(void) {
       resource_set_string(&service, STATE, status);
       resource_set_string(&service, OURS, connection);
       resource_set_string(&service, DETAILS, details);
-      wsjtx_tree_context ctx = {
-         .root = service
-      };
+      wsjtx_tree_context ctx = {.root = service};
       rrclient_wsjtx_foreach_field(wsjtx_tree_field, &ctx);
    }
    GHashTableIter cursor;

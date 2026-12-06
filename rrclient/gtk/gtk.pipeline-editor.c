@@ -18,12 +18,7 @@
 #define RR_PIPELINE_LIMIT 512
 #define RR_PIPELINE_INPUT_LIMIT (16 * 1024 * 1024)
 
-enum {
-   FACTORY_NAME,
-   FACTORY_CLASS,
-   FACTORY_DESCRIPTION,
-   FACTORY_COLUMNS
-};
+enum { FACTORY_NAME, FACTORY_CLASS, FACTORY_DESCRIPTION, FACTORY_COLUMNS };
 
 typedef struct {
    gchar *id;
@@ -60,9 +55,8 @@ typedef struct {
 } editor_t;
 
 static void show_error(editor_t *editor, const gchar *message) {
-   GtkWidget *dialog =
-      gtk_message_dialog_new(GTK_WINDOW(gtk_widget_get_toplevel(editor->window)), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, GTK_MESSAGE_ERROR,
-      GTK_BUTTONS_CLOSE, "%s", message ? message : "Pipeline editor error");
+   GtkWidget *dialog = gtk_message_dialog_new(GTK_WINDOW(gtk_widget_get_toplevel(editor->window)), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+                                              GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, "%s", message ? message : "Pipeline editor error");
    gtk_dialog_run(GTK_DIALOG(dialog));
    gtk_widget_destroy(dialog);
 }
@@ -81,8 +75,8 @@ static void pipeline_entry_free(gpointer data) {
 }
 
 static pipeline_entry_t *active_pipeline(editor_t *editor) {
-   return editor && editor->pipelines && editor->selected_pipeline < editor->pipelines->len
-      ? g_ptr_array_index(editor->pipelines, editor->selected_pipeline) : NULL;
+   return editor && editor->pipelines && editor->selected_pipeline < editor->pipelines->len ? g_ptr_array_index(editor->pipelines, editor->selected_pipeline)
+                                                                                            : NULL;
 }
 
 static void refresh_canvas(editor_t *editor);
@@ -96,7 +90,7 @@ static gboolean pipeline_id_valid(const gchar *id) {
       return FALSE;
    }
 
-   for (const gchar *p = id ; *p ; p++) {
+   for (const gchar *p = id; *p; p++) {
       if (g_ascii_isspace(*p) || *p == '=' || *p == '[' || *p == ']') {
          return FALSE;
       }
@@ -106,7 +100,7 @@ static gboolean pipeline_id_valid(const gchar *id) {
 }
 
 static gboolean pipeline_id_exists(editor_t *editor, const gchar *id) {
-   for (guint i = 0 ; i < editor->pipelines->len ; i++) {
+   for (guint i = 0; i < editor->pipelines->len; i++) {
       pipeline_entry_t *entry = g_ptr_array_index(editor->pipelines, i);
 
       if (!g_strcmp0(entry->id, id)) {
@@ -166,8 +160,8 @@ static gboolean document_load(editor_t *editor, const gchar *provided, GError **
    guint count = 0;
 
    if (count_type != VAL_END) {
-      if (count_type != VAL_INT && count_type != VAL_UINT && count_type != VAL_LONG && count_type != VAL_ULONG &&
-         count_type != VAL_LLONG && count_type != VAL_ULLONG) {
+      if (count_type != VAL_INT && count_type != VAL_UINT && count_type != VAL_LONG && count_type != VAL_ULONG && count_type != VAL_LLONG &&
+          count_type != VAL_ULLONG) {
          g_set_error(error, G_FILE_ERROR, G_FILE_ERROR_INVAL, "Pipeline JSON has an invalid pipelines.count");
 
          return FALSE;
@@ -179,7 +173,7 @@ static gboolean document_load(editor_t *editor, const gchar *provided, GError **
 
          return FALSE;
       }
-      count = (guint) parsed;
+      count = (guint)parsed;
    }
    int rank = 0;
    const gchar *key;
@@ -203,7 +197,7 @@ static gboolean document_load(editor_t *editor, const gchar *provided, GError **
       }
    }
 
-   for (guint i = 0 ; i < count ; i++) {
+   for (guint i = 0; i < count; i++) {
       gchar *id_key = g_strdup_printf("pipelines.%u.id", i);
       gchar *launch_key = g_strdup_printf("pipelines.%u.launch", i);
       const gchar *id = dict_get(editor->document, id_key, NULL);
@@ -255,16 +249,16 @@ static gboolean factory_filter_visible(GtkTreeModel *model, GtkTreeIter *iter, g
    g_free(query);
    g_free(raw);
    g_free(haystack);
-   g_free((gpointer) name);
-   g_free((gpointer) klass);
-   g_free((gpointer) description);
+   g_free((gpointer)name);
+   g_free((gpointer)klass);
+   g_free((gpointer)description);
 
    return visible;
 }
 
 static gint factory_feature_compare(gconstpointer left, gconstpointer right) {
-   const gchar *a = gst_plugin_feature_get_name(GST_PLUGIN_FEATURE((gpointer) left));
-   const gchar *b = gst_plugin_feature_get_name(GST_PLUGIN_FEATURE((gpointer) right));
+   const gchar *a = gst_plugin_feature_get_name(GST_PLUGIN_FEATURE((gpointer)left));
+   const gchar *b = gst_plugin_feature_get_name(GST_PLUGIN_FEATURE((gpointer)right));
 
    return g_strcmp0(a, b);
 }
@@ -280,12 +274,12 @@ static void append_registry_factories(GtkListStore *store) {
    GList *features = gst_registry_get_feature_list(gst_registry_get(), GST_TYPE_ELEMENT_FACTORY);
    features = g_list_sort(features, factory_feature_compare);
 
-   for (GList *item = features ; item ; item = item->next) {
+   for (GList *item = features; item; item = item->next) {
       GstElementFactory *factory = item->data;
       GtkTreeIter iter;
       gtk_list_store_append(store, &iter);
-      gtk_list_store_set(store, &iter, FACTORY_NAME, gst_plugin_feature_get_name(GST_PLUGIN_FEATURE(factory)), FACTORY_CLASS, gst_element_factory_get_klass(
-         factory), FACTORY_DESCRIPTION, gst_element_factory_get_description(factory), -1);
+      gtk_list_store_set(store, &iter, FACTORY_NAME, gst_plugin_feature_get_name(GST_PLUGIN_FEATURE(factory)), FACTORY_CLASS,
+                         gst_element_factory_get_klass(factory), FACTORY_DESCRIPTION, gst_element_factory_get_description(factory), -1);
    }
 
    gst_plugin_feature_list_free(features);
@@ -314,16 +308,17 @@ static void refresh_pipeline_combo(editor_t *editor) {
    GtkComboBoxText *combo = GTK_COMBO_BOX_TEXT(editor->pipeline_combo);
    /* A rebuild must not be interpreted as selecting another pipeline or
     * trigger property flushes against the wrong entry. */
-   if (editor->pipeline_combo_changed_id)
-       g_signal_handler_block(combo, editor->pipeline_combo_changed_id);
+   if (editor->pipeline_combo_changed_id) {
+      g_signal_handler_block(combo, editor->pipeline_combo_changed_id);
+   }
    gtk_combo_box_text_remove_all(combo);
 
    GArray *order = g_array_sized_new(FALSE, FALSE, sizeof(guint), editor->pipelines->len);
-   for (guint i = 0 ; i < editor->pipelines->len ; i++) {
+   for (guint i = 0; i < editor->pipelines->len; i++) {
       g_array_append_val(order, i);
    }
    g_array_sort_with_data(order, pipeline_list_compare, editor);
-   for (guint n = 0 ; n < order->len ; n++) {
+   for (guint n = 0; n < order->len; n++) {
       guint i = g_array_index(order, guint, n);
       const pipeline_entry_t *entry = g_ptr_array_index(editor->pipelines, i);
       char id[32];
@@ -338,8 +333,9 @@ static void refresh_pipeline_combo(editor_t *editor) {
       }
       pipeline_combo_select(editor, editor->selected_pipeline);
    }
-   if (editor->pipeline_combo_changed_id)
-       g_signal_handler_unblock(combo, editor->pipeline_combo_changed_id);
+   if (editor->pipeline_combo_changed_id) {
+      g_signal_handler_unblock(combo, editor->pipeline_combo_changed_id);
+   }
 }
 
 static void pipeline_selected(GtkComboBox *combo, gpointer data) {
@@ -375,9 +371,8 @@ static void pipeline_new(GtkButton *button, gpointer data) {
    if (!flush_properties_with_dialog(editor)) {
       return;
    }
-   GtkWidget *dialog =
-      gtk_dialog_new_with_buttons("New pipeline", GTK_WINDOW(gtk_widget_get_toplevel(editor->window)), GTK_DIALOG_MODAL, "_Cancel", GTK_RESPONSE_CANCEL,
-      "_Create", GTK_RESPONSE_ACCEPT, NULL);
+   GtkWidget *dialog = gtk_dialog_new_with_buttons("New pipeline", GTK_WINDOW(gtk_widget_get_toplevel(editor->window)), GTK_DIALOG_MODAL, "_Cancel",
+                                                   GTK_RESPONSE_CANCEL, "_Create", GTK_RESPONSE_ACCEPT, NULL);
    GtkWidget *entry = gtk_entry_new();
    gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "Pipeline id (for example custom.rx)");
    gtk_entry_set_activates_default(GTK_ENTRY(entry), TRUE);
@@ -433,19 +428,18 @@ static gboolean canvas_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
    rr_gtk_graph_node_t *nodes = g_new0(rr_gtk_graph_node_t, count);
    rr_gtk_graph_edge_t *edges = g_new0(rr_gtk_graph_edge_t, link_count);
 
-   for (guint i = 0 ; i < count ; i++) {
+   for (guint i = 0; i < count; i++) {
       const rr_pipeline_node_t *node = rr_pipeline_graph_node(pipeline->graph, i);
-      nodes[i] = (rr_gtk_graph_node_t) {
-         .x = node->x, .y = node->y, .title = rr_pipeline_node_factory(node), .subtitle = rr_pipeline_node_name(node), .selected = (gint) i == editor->
-            selected_node
-      };
+      nodes[i] = (rr_gtk_graph_node_t){.x = node->x,
+                                       .y = node->y,
+                                       .title = rr_pipeline_node_factory(node),
+                                       .subtitle = rr_pipeline_node_name(node),
+                                       .selected = (gint)i == editor->selected_node};
    }
 
-   for (guint i = 0 ; i < link_count ; i++) {
+   for (guint i = 0; i < link_count; i++) {
       const rr_pipeline_link_t *link = rr_pipeline_graph_link(pipeline->graph, i);
-      edges[i] = (rr_gtk_graph_edge_t) {
-         .from = link->src, .to = link->dst, .kind = RR_GTK_GRAPH_NORMAL
-      };
+      edges[i] = (rr_gtk_graph_edge_t){.from = link->src, .to = link->dst, .kind = RR_GTK_GRAPH_NORMAL};
    }
 
    rr_gtk_graph_draw_vertical(cr, nodes, count, edges, link_count);
@@ -482,7 +476,7 @@ static gboolean canvas_button_press(GtkWidget *widget, GdkEventButton *event, gp
    editor->dragging = FALSE;
 
    if (pipeline) {
-      for (guint i = 0 ; i < rr_pipeline_graph_node_count(pipeline->graph) ; i++) {
+      for (guint i = 0; i < rr_pipeline_graph_node_count(pipeline->graph); i++) {
          const rr_pipeline_node_t *node = rr_pipeline_graph_node(pipeline->graph, i);
 
          double px = node->x + RR_GTK_GRAPH_NODE_W / 2.;
@@ -493,12 +487,12 @@ static gboolean canvas_button_press(GtkWidget *widget, GdkEventButton *event, gp
             editor->wire_source = i;
             editor->wire_x = event->x;
             editor->wire_y = event->y;
-            editor->selected_node = (gint) i;
+            editor->selected_node = (gint)i;
             break;
          }
 
          if (event->x >= node->x && event->x <= node->x + RR_GTK_GRAPH_NODE_W && event->y >= node->y && event->y <= node->y + RR_GTK_GRAPH_NODE_H) {
-            editor->selected_node = (gint) i;
+            editor->selected_node = (gint)i;
             editor->dragging = !editor->read_only;
             editor->drag_x = event->x - node->x;
             editor->drag_y = event->y - node->y;
@@ -527,7 +521,7 @@ static gboolean canvas_button_release(GtkWidget *widget, GdkEventButton *event, 
    pipeline_entry_t *pipeline = active_pipeline(editor);
 
    if (pipeline && pipeline->graph) {
-      for (guint i = 0 ; i < rr_pipeline_graph_node_count(pipeline->graph) ; i++) {
+      for (guint i = 0; i < rr_pipeline_graph_node_count(pipeline->graph); i++) {
          const rr_pipeline_node_t *node = rr_pipeline_graph_node(pipeline->graph, i);
          double px = node->x + RR_GTK_GRAPH_NODE_W / 2.;
 
@@ -566,7 +560,7 @@ static gboolean canvas_motion(GtkWidget *widget, GdkEventMotion *event, gpointer
    if (!editor->dragging || !pipeline || editor->selected_node < 0) {
       return FALSE;
    }
-   rr_pipeline_node_t *node = rr_pipeline_graph_node_edit(pipeline->graph, (guint) editor->selected_node);
+   rr_pipeline_node_t *node = rr_pipeline_graph_node_edit(pipeline->graph, (guint)editor->selected_node);
    rr_pipeline_node_set_position(node, MAX(0, event->x - editor->drag_x), MAX(0, event->y - editor->drag_y));
    gtk_widget_queue_draw(editor->canvas);
 
@@ -603,13 +597,13 @@ static void refresh_canvas(editor_t *editor) {
    if (pipeline && pipeline->graph) {
       double right = 1120., bottom = 680.;
 
-      for (guint i = 0 ; i < rr_pipeline_graph_node_count(pipeline->graph) ; i++) {
+      for (guint i = 0; i < rr_pipeline_graph_node_count(pipeline->graph); i++) {
          const rr_pipeline_node_t *n = rr_pipeline_graph_node(pipeline->graph, i);
          right = MAX(right, n->x + RR_GTK_GRAPH_NODE_W + 50.);
          bottom = MAX(bottom, n->y + RR_GTK_GRAPH_NODE_H + 50.);
       }
 
-      gtk_widget_set_size_request(editor->canvas, (gint) right, (gint) bottom);
+      gtk_widget_set_size_request(editor->canvas, (gint)right, (gint)bottom);
    }
    gtk_widget_queue_draw(editor->canvas);
 }
@@ -618,7 +612,7 @@ static void property_box_clear(editor_t *editor) {
    g_ptr_array_set_size(editor->property_entries, 0);
    GList *children = gtk_container_get_children(GTK_CONTAINER(editor->property_box));
 
-   for (GList *item = children ; item ; item = item->next) {
+   for (GList *item = children; item; item = item->next) {
       gtk_widget_destroy(GTK_WIDGET(item->data));
    }
 
@@ -636,7 +630,7 @@ static void refresh_properties(editor_t *editor) {
 
       return;
    }
-   rr_pipeline_node_t *node = rr_pipeline_graph_node_edit(pipeline->graph, (guint) editor->selected_node);
+   rr_pipeline_node_t *node = rr_pipeline_graph_node_edit(pipeline->graph, (guint)editor->selected_node);
 
    if (!node) {
       if (editor->property_scroll) {
@@ -648,7 +642,7 @@ static void refresh_properties(editor_t *editor) {
    guint count = 0;
    GParamSpec **properties = g_object_class_list_properties(G_OBJECT_GET_CLASS(node->element), &count);
 
-   for (guint i = 0 ; i < count ; i++) {
+   for (guint i = 0; i < count; i++) {
       GParamSpec *spec = properties[i];
 
       if (!(spec->flags & G_PARAM_READABLE) || !(spec->flags & G_PARAM_WRITABLE) || (spec->flags & G_PARAM_CONSTRUCT_ONLY) || !strcmp(spec->name, "name")) {
@@ -674,7 +668,7 @@ static void refresh_properties(editor_t *editor) {
       gtk_widget_set_hexpand(entry, TRUE);
       g_object_set_data_full(G_OBJECT(entry), "rr-property-name", g_strdup(spec->name), g_free);
       g_object_set_data_full(G_OBJECT(entry), "rr-property-original", g_strdup(serialized), g_free);
-      g_object_set_data(G_OBJECT(entry), "rr-property-node", GUINT_TO_POINTER((guint) editor->selected_node + 1));
+      g_object_set_data(G_OBJECT(entry), "rr-property-node", GUINT_TO_POINTER((guint)editor->selected_node + 1));
       gtk_box_pack_start(GTK_BOX(row), label, FALSE, FALSE, 0);
       gtk_box_pack_start(GTK_BOX(row), entry, TRUE, TRUE, 0);
       gtk_box_pack_start(GTK_BOX(editor->property_box), row, FALSE, FALSE, 0);
@@ -697,7 +691,7 @@ static gboolean flush_properties(editor_t *editor, GError **error) {
       return TRUE;
    }
 
-   for (guint i = 0 ; i < editor->property_entries->len ; i++) {
+   for (guint i = 0; i < editor->property_entries->len; i++) {
       GtkWidget *entry = g_ptr_array_index(editor->property_entries, i);
       const gchar *property = g_object_get_data(G_OBJECT(entry), "rr-property-name");
       const gchar *original = g_object_get_data(G_OBJECT(entry), "rr-property-original");
@@ -746,9 +740,9 @@ static void add_element_clicked(GtkButton *button, gpointer data) {
    guint index = 0;
    GError *error = NULL;
 
-   if (rr_pipeline_graph_add_element(pipeline->graph, factory, 40 + rr_pipeline_graph_node_count(pipeline->graph) % 4 * 190, 40 + rr_pipeline_graph_node_count(
-      pipeline->graph) / 4 * 110, &index, &error)) {
-      editor->selected_node = (gint) index;
+   if (rr_pipeline_graph_add_element(pipeline->graph, factory, 40 + rr_pipeline_graph_node_count(pipeline->graph) % 4 * 190,
+                                     40 + rr_pipeline_graph_node_count(pipeline->graph) / 4 * 110, &index, &error)) {
+      editor->selected_node = (gint)index;
       refresh_canvas(editor);
       refresh_properties(editor);
    } else {
@@ -769,13 +763,13 @@ static void add_tee_clicked(GtkButton *button, gpointer data) {
    GError *error = NULL;
    guint tee = 0;
 
-   if (editor->selected_node < 0 || !pipeline || !rr_pipeline_graph_add_tee(pipeline->graph, (guint) editor->selected_node, &tee, &error)) {
+   if (editor->selected_node < 0 || !pipeline || !rr_pipeline_graph_add_tee(pipeline->graph, (guint)editor->selected_node, &tee, &error)) {
       show_error(editor, error ? error->message : "Select an element with an existing downstream link first.");
       g_clear_error(&error);
 
       return;
    }
-   editor->selected_node = (gint) tee;
+   editor->selected_node = (gint)tee;
    rr_pipeline_graph_auto_layout(pipeline->graph);
    refresh_canvas(editor);
    refresh_properties(editor);
@@ -791,7 +785,7 @@ static void remove_node_clicked(GtkButton *button, gpointer data) {
    pipeline_entry_t *pipeline = active_pipeline(editor);
    GError *error = NULL;
 
-   if (!pipeline || editor->selected_node < 0 || !rr_pipeline_graph_remove_node(pipeline ? pipeline->graph : NULL, (guint) editor->selected_node, &error)) {
+   if (!pipeline || editor->selected_node < 0 || !rr_pipeline_graph_remove_node(pipeline ? pipeline->graph : NULL, (guint)editor->selected_node, &error)) {
       show_error(editor, error ? error->message : "Select an element to remove.");
       g_clear_error(&error);
 
@@ -806,9 +800,8 @@ static void add_branch_clicked(GtkButton *button, gpointer data) {
    (void)button;
    editor_t *editor = data;
    pipeline_entry_t *pipeline = active_pipeline(editor);
-   GtkWidget *dialog =
-      gtk_dialog_new_with_buttons("Add tee branch", GTK_WINDOW(gtk_widget_get_toplevel(editor->window)), GTK_DIALOG_MODAL, "_Cancel", GTK_RESPONSE_CANCEL,
-      "_Add branch", GTK_RESPONSE_ACCEPT, NULL);
+   GtkWidget *dialog = gtk_dialog_new_with_buttons("Add tee branch", GTK_WINDOW(gtk_widget_get_toplevel(editor->window)), GTK_DIALOG_MODAL, "_Cancel",
+                                                   GTK_RESPONSE_CANCEL, "_Add branch", GTK_RESPONSE_ACCEPT, NULL);
    GtkWidget *entry = gtk_entry_new();
    gtk_entry_set_text(GTK_ENTRY(entry), "fakesink");
    gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "GStreamer sink element (for example filesink)");
@@ -821,7 +814,7 @@ static void add_branch_clicked(GtkButton *button, gpointer data) {
       const gchar *sink = gtk_entry_get_text(GTK_ENTRY(entry));
 
       if (editor->selected_node < 0 || !pipeline ||
-         !rr_pipeline_graph_add_branch(pipeline ? pipeline->graph : NULL, (guint) editor->selected_node, sink, &error)) {
+          !rr_pipeline_graph_add_branch(pipeline ? pipeline->graph : NULL, (guint)editor->selected_node, sink, &error)) {
          show_error(editor, error ? error->message : "Select a tee before adding a branch.");
          g_clear_error(&error);
       } else {
@@ -843,7 +836,7 @@ static gboolean json_key_pipeline_index(const gchar *key, guint *index, const gc
    if (end == start || *end != '.' || parsed > RR_PIPELINE_LIMIT) {
       return FALSE;
    }
-   *index = (guint) parsed;
+   *index = (guint)parsed;
    *suffix = end + 1;
 
    return TRUE;
@@ -858,16 +851,16 @@ static gchar *document_serialize(editor_t *editor, GError **error) {
 
       return NULL;
    }
-   guint next_index = (guint) dict_get_ulong(editor->document, "pipelines.count", 0);
+   guint next_index = (guint)dict_get_ulong(editor->document, "pipelines.count", 0);
 
-   for (guint i = 0 ; i < editor->pipelines->len ; i++) {
+   for (guint i = 0; i < editor->pipelines->len; i++) {
       pipeline_entry_t *entry = g_ptr_array_index(editor->pipelines, i);
       GError *graph_error = NULL;
       gchar *launch = entry->graph ? rr_pipeline_graph_serialize(entry->graph, &graph_error) : g_strdup(entry->launch);
 
       if (!launch) {
-         g_set_error(error, RR_PIPELINE_ERROR, RR_PIPELINE_ERROR_SERIALIZE, "%s: %s", entry->id, graph_error ? graph_error->message :
-            "cannot serialize pipeline");
+         g_set_error(error, RR_PIPELINE_ERROR, RR_PIPELINE_ERROR_SERIALIZE, "%s: %s", entry->id,
+                     graph_error ? graph_error->message : "cannot serialize pipeline");
          g_clear_error(&graph_error);
          dict_free(result);
 
@@ -1003,7 +996,7 @@ static void lv2_control_ports_clicked(GtkButton *button, gpointer data) {
 
       return;
    }
-   const rr_pipeline_node_t *node = rr_pipeline_graph_node(pipeline->graph, (guint) editor->selected_node);
+   const rr_pipeline_node_t *node = rr_pipeline_graph_node(pipeline->graph, (guint)editor->selected_node);
 
    if (!node || !node->element) {
       return;
@@ -1017,12 +1010,12 @@ static void lv2_control_ports_clicked(GtkButton *button, gpointer data) {
       return;
    }
    GtkWidget *parent = gtk_widget_get_toplevel(editor->window);
-   GtkWidget *dialog = gtk_dialog_new_with_buttons("LV2 Control Ports", GTK_IS_WINDOW(parent) ? GTK_WINDOW(parent) : NULL, GTK_DIALOG_MODAL |
-      GTK_DIALOG_DESTROY_WITH_PARENT, "_Close", GTK_RESPONSE_CLOSE, NULL);
+   GtkWidget *dialog = gtk_dialog_new_with_buttons("LV2 Control Ports", GTK_IS_WINDOW(parent) ? GTK_WINDOW(parent) : NULL,
+                                                   GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "_Close", GTK_RESPONSE_CLOSE, NULL);
    gtk_window_set_default_size(GTK_WINDOW(dialog), 590, 380);
    GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    GtkWidget *info = gtk_label_new("Blue sockets represent control parameters, not audio connections. "
-      "This is the port inventory; routing them to floating widgets requires live fwdsp parameter IPC.");
+                                   "This is the port inventory; routing them to floating widgets requires live fwdsp parameter IPC.");
    gtk_label_set_line_wrap(GTK_LABEL(info), TRUE);
    gtk_label_set_xalign(GTK_LABEL(info), 0);
    gtk_box_pack_start(GTK_BOX(content), info, FALSE, FALSE, 8);
@@ -1030,12 +1023,12 @@ static void lv2_control_ports_clicked(GtkButton *button, gpointer data) {
    guint count = 0;
    GParamSpec **properties = g_object_class_list_properties(G_OBJECT_GET_CLASS(node->element), &count);
 
-   for (guint i = 0 ; i < count ; i++) {
+   for (guint i = 0; i < count; i++) {
       GParamSpec *spec = properties[i];
 
       /* Skip framework properties and entries that cannot be set or read. */
-      if (spec->owner_type != G_OBJECT_TYPE(node->element) || !strcmp(spec->name, "name") || !strcmp(spec->name, "parent") || !(spec->flags & G_PARAM_READABLE))
-      {
+      if (spec->owner_type != G_OBJECT_TYPE(node->element) || !strcmp(spec->name, "name") || !strcmp(spec->name, "parent") ||
+          !(spec->flags & G_PARAM_READABLE)) {
          continue;
       }
       const char *type = NULL;
@@ -1079,11 +1072,9 @@ static void lv2_control_ports_clicked(GtkButton *button, gpointer data) {
    g_free(properties);
    GtkWidget *view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(store));
    g_object_unref(store);
-   const char *headings[] = {
-      "Control port", "Type", "Range", "Direction"
-   };
+   const char *headings[] = {"Control port", "Type", "Range", "Direction"};
 
-   for (guint col = 0 ; col < G_N_ELEMENTS(headings) ; col++) {
+   for (guint col = 0; col < G_N_ELEMENTS(headings); col++) {
       GtkCellRenderer *renderer = gtk_cell_renderer_text_new();
 
       if (col == 3) {
@@ -1183,8 +1174,8 @@ static GtkWidget *build_window(editor_t *editor) {
    editor->window = editor->embedded ? gtk_box_new(GTK_ORIENTATION_VERTICAL, 6) : gtk_window_new(GTK_WINDOW_TOPLEVEL);
 
    if (!editor->embedded) {
-      gtk_window_set_title(GTK_WINDOW(editor->window), editor->read_only ?
-         "RustyRig GStreamer Pipeline Viewer (read-only)" : "RustyRig GStreamer Pipeline Editor");
+      gtk_window_set_title(GTK_WINDOW(editor->window),
+                           editor->read_only ? "RustyRig GStreamer Pipeline Viewer (read-only)" : "RustyRig GStreamer Pipeline Editor");
    }
    /* Screen size, not graph size, determines the initial editor window. Keep room for XFCE panels and other desktop work-area reservations. */
    gint width = 1100, height = 760;
@@ -1226,7 +1217,7 @@ static GtkWidget *build_window(editor_t *editor) {
       if (header && GTK_IS_CONTAINER(header)) {
          GList *controls = gtk_container_get_children(GTK_CONTAINER(header));
 
-         for (GList *item = controls ; item ; item = item->next) {
+         for (GList *item = controls; item; item = item->next) {
             GtkWidget *w = GTK_WIDGET(item->data);
 
             if (GTK_IS_BUTTON(w) || (GTK_IS_COMBO_BOX(w) && w != editor->pipeline_combo)) {
@@ -1296,8 +1287,8 @@ static void editor_destroy(gpointer user) {
    g_free(editor);
 }
 
-GtkWidget *rr_pipeline_editor_new(const gchar *json, gboolean (*apply) (const gchar *, gpointer), gpointer apply_data, void (*focus) (const gchar *, gpointer),
-   gpointer focus_data, GError **error) {
+GtkWidget *rr_pipeline_editor_new(const gchar *json, gboolean (*apply)(const gchar *, gpointer), gpointer apply_data, void (*focus)(const gchar *, gpointer),
+                                  gpointer focus_data, GError **error) {
    if (!json) {
       return NULL;
    }
@@ -1346,8 +1337,9 @@ void rr_pipeline_editor_add_effect(GtkWidget *widget) {
       return;
    }
    GtkWidget *owner = gtk_widget_get_toplevel(editor->window);
-   GtkWidget *dialog = gtk_dialog_new_with_buttons("Add LV2 Effect", GTK_IS_WINDOW(owner) ? GTK_WINDOW(owner) : NULL, GTK_DIALOG_MODAL |
-      GTK_DIALOG_DESTROY_WITH_PARENT, "_Cancel", GTK_RESPONSE_CANCEL, "_Add Effect", GTK_RESPONSE_ACCEPT, NULL);
+   GtkWidget *dialog =
+      gtk_dialog_new_with_buttons("Add LV2 Effect", GTK_IS_WINDOW(owner) ? GTK_WINDOW(owner) : NULL, GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+                                  "_Cancel", GTK_RESPONSE_CANCEL, "_Add Effect", GTK_RESPONSE_ACCEPT, NULL);
    gtk_window_set_default_size(GTK_WINDOW(dialog), 540, 370);
    GtkWidget *area = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    GtkWidget *search = gtk_search_entry_new();
@@ -1357,7 +1349,7 @@ void rr_pipeline_editor_add_effect(GtkWidget *widget) {
    GList *features = gst_registry_get_feature_list(gst_registry_get(), GST_TYPE_ELEMENT_FACTORY);
    guint available = 0;
 
-   for (GList *item = features ; item ; item = item->next) {
+   for (GList *item = features; item; item = item->next) {
       GstElementFactory *factory = item->data;
       const char *provider = gst_plugin_feature_get_plugin_name(GST_PLUGIN_FEATURE(factory));
 
@@ -1383,16 +1375,15 @@ void rr_pipeline_editor_add_effect(GtkWidget *widget) {
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
    gtk_container_add(GTK_CONTAINER(scroll), view);
    gtk_box_pack_start(GTK_BOX(area), scroll, TRUE, TRUE, 0);
-   GtkWidget *hint = gtk_label_new(available ?
-      "The new effect starts disconnected. Connect its audio pins, configure its parameters, then Apply the pipeline." :
-      "No GStreamer LV2 effects found. Install the GStreamer LV2 plugin and LV2 bundles on this processing host.");
+   GtkWidget *hint = gtk_label_new(available ? "The new effect starts disconnected. Connect its audio pins, configure its parameters, then Apply the pipeline."
+                                             : "No GStreamer LV2 effects found. Install the GStreamer LV2 plugin and LV2 bundles on this processing host.");
    gtk_label_set_line_wrap(GTK_LABEL(hint), TRUE);
    gtk_widget_set_halign(hint, GTK_ALIGN_START);
    gtk_box_pack_start(GTK_BOX(area), hint, FALSE, FALSE, 6);
    gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT, available != 0);
    /* Refilter while typing without using the general toolbox's search state. */
    g_object_set_data(G_OBJECT(filtered), "rr-lv2-search", search);
-   gtk_tree_model_filter_set_visible_func(GTK_TREE_MODEL_FILTER(filtered), (GtkTreeModelFilterVisibleFunc) lv2_effect_filter, search, NULL);
+   gtk_tree_model_filter_set_visible_func(GTK_TREE_MODEL_FILTER(filtered), (GtkTreeModelFilterVisibleFunc)lv2_effect_filter, search, NULL);
    g_signal_connect_swapped(search, "changed", G_CALLBACK(gtk_tree_model_filter_refilter), filtered);
    gtk_widget_show_all(dialog);
 
@@ -1407,9 +1398,9 @@ void rr_pipeline_editor_add_effect(GtkWidget *widget) {
          guint index = 0;
          GError *error = NULL;
 
-         if (rr_pipeline_graph_add_element(pipeline->graph, factory, 40 + rr_pipeline_graph_node_count(pipeline->graph) % 4 * 190, 40 +
-            rr_pipeline_graph_node_count(pipeline->graph) / 4 * 110, &index, &error)) {
-            editor->selected_node = (gint) index;
+         if (rr_pipeline_graph_add_element(pipeline->graph, factory, 40 + rr_pipeline_graph_node_count(pipeline->graph) % 4 * 190,
+                                           40 + rr_pipeline_graph_node_count(pipeline->graph) / 4 * 110, &index, &error)) {
+            editor->selected_node = (gint)index;
             refresh_canvas(editor);
             refresh_properties(editor);
          } else {
@@ -1449,7 +1440,7 @@ void rr_pipeline_editor_select(GtkWidget *widget, const gchar *id) {
       return;
    }
 
-   for (guint i = 0 ; i < editor->pipelines->len ; i++) {
+   for (guint i = 0; i < editor->pipelines->len; i++) {
       pipeline_entry_t *entry = g_ptr_array_index(editor->pipelines, i);
 
       if (!g_strcmp0(entry->id, id)) {
@@ -1459,4 +1450,3 @@ void rr_pipeline_editor_select(GtkWidget *widget, const gchar *id) {
       }
    }
 }
-

@@ -27,7 +27,7 @@ struct peer_audio {
 };
 static struct peer_audio peers[MAX_PEERS];
 static struct peer_audio *free_peer(void) {
-   for (unsigned i = 0 ; i < MAX_PEERS ; i++) {
+   for (unsigned i = 0; i < MAX_PEERS; i++) {
       if (!peers[i].control) {
          return &peers[i];
       }
@@ -55,7 +55,7 @@ static bool nick_valid(const char *nick) {
       return false;
    }
 
-   for (const unsigned char *p = (const unsigned char *)nick ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)nick; *p; p++) {
       if (*p <= ' ' || *p >= 127 || strchr(",:#!&", *p)) {
          return false;
       }
@@ -77,7 +77,7 @@ static rr_rtp_socket_t *listener(const irc_audio_options_t *options, unsigned *p
    }
    unsigned count = last - first + 1, start = random % count;
 
-   for (unsigned i = 0 ; i < count ; i++) {
+   for (unsigned i = 0; i < count; i++) {
       *port = first + (start + i) % count;
       rr_rtp_socket_t *socket = rr_rtp_socket_open(options->bind ? options->bind : "0.0.0.0", *port);
 
@@ -96,7 +96,7 @@ static bool decode_key(dict *offer, uint8_t key[RR_RTP_KEY_LEN]) {
       return false;
    }
 
-   for (unsigned i = 0 ; i < RR_RTP_KEY_LEN ; i++) {
+   for (unsigned i = 0; i < RR_RTP_KEY_LEN; i++) {
       unsigned value;
 
       if (sscanf(text + 2 * i, "%2x", &value) != 1) {
@@ -138,18 +138,18 @@ static bool prepare_offer(rrconn_t *client, const char *nick, bool tx, const irc
    uint32_t ssrc;
 
    if (getrandom(key, sizeof(key), 0) != sizeof(key) || getrandom(identity, sizeof(identity), 0) != sizeof(identity) ||
-      getrandom(&ssrc, sizeof(ssrc), 0) != sizeof(ssrc)) {
+       getrandom(&ssrc, sizeof(ssrc), 0) != sizeof(ssrc)) {
       release(peer);
 
       return false;
    }
    char hex[61], id[33], endpoint[96];
 
-   for (unsigned i = 0 ; i < sizeof(key) ; i++) {
+   for (unsigned i = 0; i < sizeof(key); i++) {
       snprintf(hex + i * 2, 3, "%02x", key[i]);
    }
 
-   for (unsigned i = 0 ; i < sizeof(identity) ; i++) {
+   for (unsigned i = 0; i < sizeof(identity); i++) {
       snprintf(id + i * 2, 3, "%02x", identity[i]);
    }
 
@@ -221,9 +221,9 @@ static void offered(const char *event, const char *data, rrconn_t *client, void 
       return;
    }
 
-   for (unsigned i = 0 ; i < MAX_PEERS ; i++) {
+   for (unsigned i = 0; i < MAX_PEERS; i++) {
       if (peers[i].control == client && !strcasecmp(peers[i].nick, nick) &&
-         !strcmp(dict_get(peers[i].offer, "media.chan-uuid", ""), dict_get(offer, "media.chan-uuid", ""))) {
+          !strcmp(dict_get(peers[i].offer, "media.chan-uuid", ""), dict_get(offer, "media.chan-uuid", ""))) {
          dict_free(offer);
 
          return;
@@ -261,14 +261,12 @@ static bool receive(void *context, const uint8_t *data, size_t length) {
    }
    struct rr_binframe frame;
 
-   if (peer->local_tx || rr_binframe_parse(data, length, &frame) || frame.hdr.subsystem != RR_BINFRAME_SUBSYS_AUDIO ||
-      frame.hdr.stream != 1 || frame.hdr.direction != dict_get_uint(peer->offer, "media.dir", 2) ||
-      memcmp(frame.hdr.codec, "s16l", 4) || !frame.len || frame.len > 640 || frame.len % 2) {
+   if (peer->local_tx || rr_binframe_parse(data, length, &frame) || frame.hdr.subsystem != RR_BINFRAME_SUBSYS_AUDIO || frame.hdr.stream != 1 ||
+       frame.hdr.direction != dict_get_uint(peer->offer, "media.dir", 2) || memcmp(frame.hdr.codec, "s16l", 4) || !frame.len || frame.len > 640 ||
+       frame.len % 2) {
       return false;
    }
-   irc_audio_pcm_t pcm = {
-      .attachment = dict_get(peer->offer, "media.chan-uuid", ""), .samples = frame.data, .length = frame.len
-   };
+   irc_audio_pcm_t pcm = {.attachment = dict_get(peer->offer, "media.chan-uuid", ""), .samples = frame.data, .length = frame.len};
    event_emit_binary(IRC_AUDIO_PCM_EVENT, peer->control, &pcm, sizeof(pcm));
 
    return true;
@@ -277,7 +275,7 @@ static bool receive(void *context, const uint8_t *data, size_t length) {
 void irc_audio_sessions_poll(void) {
    uint64_t now = mono_us();
 
-   for (unsigned i = 0 ; i < MAX_PEERS ; i++) {
+   for (unsigned i = 0; i < MAX_PEERS; i++) {
       struct peer_audio *peer = &peers[i];
 
       if (!peer->control) {
@@ -302,20 +300,19 @@ void irc_audio_send_pcm(rrconn_t *control, const void *pcm, size_t length) {
    }
    uint64_t now = mono_us();
 
-   for (unsigned i = 0 ; i < MAX_PEERS ; i++) {
+   for (unsigned i = 0; i < MAX_PEERS; i++) {
       struct peer_audio *peer = &peers[i];
 
-      if (!peer->control || (control && peer->control != control) || !peer->control->authenticated || !peer->local_tx
-         || !rr_rtp_socket_active(peer->attachment, now)) {
+      if (!peer->control || (control && peer->control != control) || !peer->control->authenticated || !peer->local_tx ||
+          !rr_rtp_socket_active(peer->attachment, now)) {
          continue;
       }
 
-      for (size_t offset = 0 ; offset < length ; offset += 640) {
+      for (size_t offset = 0; offset < length; offset += 640) {
          size_t amount = length - offset < 640 ? length - offset : 640;
          uint8_t *frame = NULL;
-         int bytes =
-            rr_binframe_frame(&frame, RR_BINFRAME_SUBSYS_AUDIO, "s16l", dict_get_uint(peer->offer, "media.dir", 2), 255, 0, 1, peer->sequence++, now, (const
-               uint8_t *)pcm + offset, amount);
+         int bytes = rr_binframe_frame(&frame, RR_BINFRAME_SUBSYS_AUDIO, "s16l", dict_get_uint(peer->offer, "media.dir", 2), 255, 0, 1, peer->sequence++, now,
+                                       (const uint8_t *)pcm + offset, amount);
 
          if (bytes > 0) {
             rr_rtp_socket_send(peer->attachment, frame, bytes, now);
@@ -330,7 +327,7 @@ static void closed(const char *event, const char *data, rrconn_t *client, void *
    (void)data;
    (void)user;
 
-   for (unsigned i = 0 ; i < MAX_PEERS ; i++) {
+   for (unsigned i = 0; i < MAX_PEERS; i++) {
       if (peers[i].control == client) {
          release(&peers[i]);
       }
@@ -348,7 +345,7 @@ bool irc_audio_offer(rrconn_t *client, const char *nick, unsigned directions, co
    struct peer_audio *first = NULL, *second = NULL;
 
    if (((directions & IRC_AUDIO_RX) && !prepare_offer(client, nick, false, options, &first)) ||
-      ((directions & IRC_AUDIO_TX) && !prepare_offer(client, nick, true, options, &second))) {
+       ((directions & IRC_AUDIO_TX) && !prepare_offer(client, nick, true, options, &second))) {
       if (first) {
          release(first);
       }
@@ -359,11 +356,9 @@ bool irc_audio_offer(rrconn_t *client, const char *nick, unsigned directions, co
 
       return false;
    }
-   struct peer_audio *offers[2] = {
-      first, second
-   };
+   struct peer_audio *offers[2] = {first, second};
 
-   for (unsigned i = 0 ; i < 2 ; i++) {
+   for (unsigned i = 0; i < 2; i++) {
       struct peer_audio *peer = offers[i];
 
       if (!peer) {
@@ -392,11 +387,11 @@ bool irc_audio_accept(rrconn_t *client, const char *nick, unsigned directions) {
    }
    bool found = false;
 
-   for (unsigned i = 0 ; i < MAX_PEERS ; i++) {
+   for (unsigned i = 0; i < MAX_PEERS; i++) {
       struct peer_audio *peer = &peers[i];
 
       if (peer->control != client || strcasecmp(peer->nick, nick) || peer->outgoing || peer->attachment ||
-         !(directions & (peer->local_tx ? IRC_AUDIO_TX : IRC_AUDIO_RX)) || mono_us() >= peer->pending_until) {
+          !(directions & (peer->local_tx ? IRC_AUDIO_TX : IRC_AUDIO_RX)) || mono_us() >= peer->pending_until) {
          continue;
       }
       peer->socket = rr_rtp_socket_open(NULL, 0);
@@ -416,11 +411,11 @@ bool irc_audio_accept(rrconn_t *client, const char *nick, unsigned directions) {
 unsigned irc_audio_close(rrconn_t *client, const char *nick, unsigned directions) {
    unsigned count = 0;
 
-   for (unsigned i = 0 ; i < MAX_PEERS ; i++) {
+   for (unsigned i = 0; i < MAX_PEERS; i++) {
       struct peer_audio *peer = &peers[i];
 
-      if (!peer->control || peer->control != client || (nick && strcasecmp(peer->nick, nick)) || !(directions & (peer->local_tx ? IRC_AUDIO_TX : IRC_AUDIO_RX)))
-      {
+      if (!peer->control || peer->control != client || (nick && strcasecmp(peer->nick, nick)) ||
+          !(directions & (peer->local_tx ? IRC_AUDIO_TX : IRC_AUDIO_RX))) {
          continue;
       }
       release(peer);
@@ -435,7 +430,7 @@ bool irc_audio_session_get(unsigned index, irc_audio_session_t *session) {
       return false;
    }
 
-   for (unsigned i = 0 ; i < MAX_PEERS ; i++) {
+   for (unsigned i = 0; i < MAX_PEERS; i++) {
       struct peer_audio *peer = &peers[i];
 
       if (!peer->control) {
@@ -466,7 +461,7 @@ void irc_audio_sessions_shutdown(void) {
    event_off("disconnected", closed, NULL);
    event_off("disconnect", closed, NULL);
 
-   for (unsigned i = 0 ; i < MAX_PEERS ; i++) {
+   for (unsigned i = 0; i < MAX_PEERS; i++) {
       release(&peers[i]);
    }
 }

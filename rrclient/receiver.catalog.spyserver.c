@@ -24,7 +24,7 @@ typedef struct {
    GString *body;
 } catalog_download_t;
 typedef struct {
-   GPtrArray *chunks;           /* owned by worker; immutable GBytes */
+   GPtrArray *chunks; /* owned by worker; immutable GBytes */
    guint total;
    guint64 generation;
    char digest[65];
@@ -58,7 +58,7 @@ static gpointer catalog_verify_worker(gpointer data) {
    GString *body = g_string_sized_new(MIN(CATALOG_MAX, (size_t)job->total * CATALOG_CHUNK));
    bool valid = true;
 
-   for (guint i = 0 ; i < job->total ; i++) {
+   for (guint i = 0; i < job->total; i++) {
       GBytes *chunk = g_ptr_array_index(job->chunks, i);
       gsize len = 0;
       const void *mem = chunk ? g_bytes_get_data(chunk, &len) : NULL;
@@ -203,7 +203,9 @@ static void received(const char *event, const char *data, rrconn_t *connection, 
    if (!d) {
       return;
    }
-   if(strcmp(dict_get(d,"directory.provider","kiwi"),"spyserver"))goto done;
+   if (strcmp(dict_get(d, "directory.provider", "kiwi"), "spyserver")) {
+      goto done;
+   }
    const char *token = dict_get(d, "directory.request", "");
    const char *command = dict_get(d, "directory.cmd", "");
 
@@ -212,26 +214,27 @@ static void received(const char *event, const char *data, rrconn_t *connection, 
    }
 
    if (!strcmp(command, "denied")) {
-      const char *error=dict_get(d,"directory.error",
-         "Not permitted to force-refresh the server SDR directory");
-      Log(LOG_WARN,"receiver.directory","Server refused directory update: %s",error);
-      ui_print(NULL,"SDR directory: %s",error);
+      const char *error = dict_get(d, "directory.error", "Not permitted to force-refresh the server SDR directory");
+      Log(LOG_WARN, "receiver.directory", "Server refused directory update: %s", error);
+      ui_print(NULL, "SDR directory: %s", error);
    } else if (!strcmp(command, "status")) {
       /* Preserve the distinction between the server's revalidation time and the timestamp published by the upstream directory provider. */
-      time_t age = (time_t) dict_get_llong(d, "directory.published-age", 0);
-      time_t checked = (time_t) dict_get_llong(d, "directory.fetched", 0);
-      time_t last_attempt = (time_t) dict_get_llong(d, "directory.last-attempt", 0);
+      time_t age = (time_t)dict_get_llong(d, "directory.published-age", 0);
+      time_t checked = (time_t)dict_get_llong(d, "directory.fetched", 0);
+      time_t last_attempt = (time_t)dict_get_llong(d, "directory.last-attempt", 0);
 
       if (age > 6 * 3600) {
          Log(LOG_WARN, "receiver.directory",
-            "Server SpyServer directory upstream payload is %lld minutes old; server last HTTP check %lld seconds ago, last attempt %lld seconds ago (HTTP %lld, curl %lld)",
-            (long long)(age / 60), checked ? (long long)MAX(0, time(NULL) - checked) : -1LL, last_attempt ? (long long)MAX(0, time(NULL) - last_attempt) : -1LL,
-            (long long)dict_get_llong(d, "directory.last-http", 0), (long long)dict_get_llong(d, "directory.last-curl", 0));
+             "Server SpyServer directory upstream payload is %lld minutes old; server last HTTP check %lld seconds ago, last attempt %lld seconds ago (HTTP "
+             "%lld, curl %lld)",
+             (long long)(age / 60), checked ? (long long)MAX(0, time(NULL) - checked) : -1LL,
+             last_attempt ? (long long)MAX(0, time(NULL) - last_attempt) : -1LL, (long long)dict_get_llong(d, "directory.last-http", 0),
+             (long long)dict_get_llong(d, "directory.last-curl", 0));
       }
       const char *digest = dict_get(d, "directory.digest", "");
 
       if (strlen(digest) != 64) {
-         goto done;             /* Empty cache; server still fetching. */
+         goto done; /* Empty cache; server still fetching. */
       }
 
       if (transfer.total == 0) {
@@ -246,9 +249,8 @@ static void received(const char *event, const char *data, rrconn_t *connection, 
       guint seq = dict_get_uint(d, "directory.sequence", G_MAXUINT);
       guint64 generation = dict_get_ullong(d, "directory.generation", 0);
 
-      if (strcmp(encoding, "base64") || !count || count > 1024 ||
-         seq >= count || !encoded || strlen(encoded) > 4 * ((CATALOG_CHUNK + 2) / 3) + 4 ||
-         (transfer.total && (transfer.total != count || transfer.generation != generation)) || (transfer.digest[0] && strcmp(transfer.digest, hex))) {
+      if (strcmp(encoding, "base64") || !count || count > 1024 || seq >= count || !encoded || strlen(encoded) > 4 * ((CATALOG_CHUNK + 2) / 3) + 4 ||
+          (transfer.total && (transfer.total != count || transfer.generation != generation)) || (transfer.digest[0] && strcmp(transfer.digest, hex))) {
          goto done;
       }
 
@@ -333,7 +335,7 @@ static void disconnected(const char *event, const char *data, rrconn_t *connecti
    }
 
    /* The catalog belongs to the RustyRig network, not the last-used profile. */
-   for (unsigned i = 0 ;; ++i) {
+   for (unsigned i = 0;; ++i) {
       const char *name = rrclient_connection_iter(i);
 
       if (!name) {

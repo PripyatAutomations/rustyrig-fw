@@ -20,7 +20,7 @@ static bool valid_id(const char *id) {
    }
 
    /* One spelling per identity avoids case-sensitive duplicate routes. */
-   for (const char *p = id ; *p ; p++) {
+   for (const char *p = id; *p; p++) {
       if (*p >= 'A' && *p <= 'F') {
          return false;
       }
@@ -34,7 +34,7 @@ static bool valid_site(const char *site) {
       return false;
    }
 
-   for (const unsigned char *p = (const unsigned char *)site ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)site; *p; p++) {
       if (*p < 32 || *p == 127) {
          return false;
       }
@@ -54,7 +54,7 @@ bool rr_link_tree_set_local_site(rr_link_tree_t *tree, const char *site) {
 
 static struct link_node *find(const rr_link_tree_t *tree, const char *id) {
    if (tree && id) {
-      for (size_t i = 0 ; i < tree->count ; i++) {
+      for (size_t i = 0; i < tree->count; i++) {
          if (!strcmp(tree->nodes[i].server, id)) {
             return &tree->nodes[i];
          }
@@ -119,7 +119,7 @@ rr_link_result_t rr_link_tree_attach(rr_link_tree_t *tree, const char *peer, con
    }
    size_t roots = 0;
 
-   for (size_t i = 0 ; i < count ; i++) {
+   for (size_t i = 0; i < count; i++) {
       if (!valid_id(nodes[i].server) || !valid_site(nodes[i].site)) {
          return RR_LINK_INVALID;
       }
@@ -128,7 +128,7 @@ rr_link_result_t rr_link_tree_attach(rr_link_tree_t *tree, const char *peer, con
          return RR_LINK_OVERLAP;
       }
 
-      for (size_t j = 0 ; j < i ; j++) {
+      for (size_t j = 0; j < i; j++) {
          if (!strcmp(nodes[i].server, nodes[j].server)) {
             return RR_LINK_OVERLAP;
          }
@@ -149,7 +149,7 @@ rr_link_result_t rr_link_tree_attach(rr_link_tree_t *tree, const char *peer, con
    }
 
    /* Every parent chain must reach the peer within count steps. This accepts unordered snapshots and rejects cycles, missing parents and extra roots. */
-   for (size_t i = 0 ; i < count ; i++) {
+   for (size_t i = 0; i < count; i++) {
       const char *id = nodes[i].server;
       size_t steps = 0;
       while (strcmp(id, peer)) {
@@ -158,7 +158,7 @@ rr_link_result_t rr_link_tree_attach(rr_link_tree_t *tree, const char *peer, con
          }
          size_t j;
 
-         for (j = 0 ; j < count ; j++) {
+         for (j = 0; j < count; j++) {
             if (!strcmp(id, nodes[j].server)) {
                break;
             }
@@ -171,7 +171,7 @@ rr_link_result_t rr_link_tree_attach(rr_link_tree_t *tree, const char *peer, con
       }
    }
 
-   for (size_t i = 0 ; i < count ; i++) {
+   for (size_t i = 0; i < count; i++) {
       struct link_node *node = &tree->nodes[tree->count++];
       strcpy(node->server, nodes[i].server);
       strcpy(node->site, nodes[i].site);
@@ -221,15 +221,13 @@ bool rr_link_tree_remove(rr_link_tree_t *tree, const char *peer, const char *ser
       return false;
    }
    /* Mark before compacting so children retain their parents during traversal. */
-   bool removed[256] = {
-      false
-   };
+   bool removed[256] = {false};
    removed[node - tree->nodes] = true;
    bool changed;
    do {
       changed = false;
 
-      for (size_t i = 1 ; i < tree->count ; i++) {
+      for (size_t i = 1; i < tree->count; i++) {
          if (removed[i]) {
             continue;
          }
@@ -242,7 +240,7 @@ bool rr_link_tree_remove(rr_link_tree_t *tree, const char *peer, const char *ser
    } while (changed);
    size_t kept = 0;
 
-   for (size_t i = 0 ; i < tree->count ; i++) {
+   for (size_t i = 0; i < tree->count; i++) {
       if (!removed[i]) {
          tree->nodes[kept++] = tree->nodes[i];
       }

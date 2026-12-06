@@ -24,12 +24,12 @@
 #include <librrprotocol/rrprotocol.h>
 
 struct http_ua_ban {
-   char *useragent;             // saved user agent regex
+   char *useragent; // saved user agent regex
    regex_t regex;
    bool regex_compiled;
-   char *description;           // Description
-   bool enabled;                // is this ban enabled?
-   struct http_ua_ban *next;    // next ban
+   char *description;        // Description
+   bool enabled;             // is this ban enabled?
+   struct http_ua_ban *next; // next ban
 };
 typedef struct http_ua_ban http_ua_ban_t;
 
@@ -83,7 +83,7 @@ static char *ua_glob_regex(const char *pattern) {
    char *p = out;
    *p++ = '^';
 
-   for (size_t i = 0 ; i < n ; ++i) {
+   for (size_t i = 0; i < n; ++i) {
       char c = pattern[i];
 
       if (c == '*') {

@@ -32,7 +32,7 @@ static void wire(const char *expected) {
    char bytes[2048];
    size_t wanted = strlen(expected), got = 0;
    assert(wanted <= sizeof(bytes));
-   for (unsigned attempt = 0 ; got < wanted && attempt < 200 ; attempt++) {
+   for (unsigned attempt = 0; got < wanted && attempt < 200; attempt++) {
       ssize_t n = recv(tap_fd, bytes + got, wanted - got, MSG_DONTWAIT);
       if (n > 0) {
          got += (size_t)n;
@@ -46,19 +46,14 @@ static void wire(const char *expected) {
 
 static void no_wire(void) {
    char byte;
-   assert(recv(tap_fd, &byte, 1, MSG_DONTWAIT) < 0 &&
-          (errno == EAGAIN || errno == EINTR));
+   assert(recv(tap_fd, &byte, 1, MSG_DONTWAIT) < 0 && (errno == EAGAIN || errno == EINTR));
 }
 
 int main(void) {
    int sockets[2];
    assert(!socketpair(AF_UNIX, SOCK_STREAM, 0, sockets));
    tap_fd = sockets[1];
-   rrconn_t a = {
-      .fd = sockets[0], .connected = now
-   }, b = {
-      .fd = -1
-   };
+   rrconn_t a = {.fd = sockets[0], .connected = now}, b = {.fd = -1};
    event_init();
    assert(!irc_init());
    event_on("irc.capabilities", changed, NULL);
@@ -139,15 +134,13 @@ int main(void) {
    irc_capabilities_clear(&a);
    assert(!irc_server_capability(&a, "sasl") && !irc_server_capab(&a, "CUSTOM"));
    assert(!irc_server_property(&a, "PREFIX") && irc_line_limit(&a) == 512);
-   server_cfg_t sasl = {
-      .sasl_user = "account", .sasl_pass = "password", .sasl_mechanism = "PLAIN"
-   };
+   server_cfg_t sasl = {.sasl_user = "account", .sasl_pass = "password", .sasl_mechanism = "PLAIN"};
    a.server = &sasl;
    irc_capabilities_reset(&a);
    irc_process_message(&a, ":server CAP * LS :multi-prefix sasl=PLAIN,EXTERNAL");
    wire("CAP REQ :multi-prefix sasl\r\n");
    irc_process_message(&a, ":server CAP * ACK :multi-prefix");
-   no_wire();         // Split ACK must not end CAP before SASL starts.
+   no_wire(); // Split ACK must not end CAP before SASL starts.
    irc_process_message(&a, ":server CAP * ACK :sasl");
    wire("AUTHENTICATE PLAIN\r\n");
    irc_process_message(&a, "AUTHENTICATE +");

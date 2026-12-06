@@ -26,7 +26,7 @@ static bool backlight_device(char *name, size_t cap) {
          return false;
       }
 
-      for (const unsigned char *p = (const unsigned char *)configured ; *p ; ++p) {
+      for (const unsigned char *p = (const unsigned char *)configured; *p; ++p) {
          if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '_' || *p == '-' || *p == '.')) {
             return false;
          }

@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-only
 // RustyRig directory metadata service: no receiver probes or implicit streams.
-#include "build_config.h"       /* Application profile: VERSION and feature flags. */
+#include "build_config.h" /* Application profile: VERSION and feature flags. */
 #include <glib.h>
 #include <sqlite3.h>
 #include <errno.h>
@@ -49,9 +49,9 @@ static guint directory_attach_source(GSource *source) {
 
 static guint completion_source, learn_source;
 static GHashTable *pending_learn;
-static GHashTable *manual_passwords,*manual_usernames;
+static GHashTable *manual_passwords, *manual_usernames;
 static rr_event_token_t manual_add_token;
-static void manual_add_request(const rr_event_message_t *message,void *unused);
+static void manual_add_request(const rr_event_message_t *message, void *unused);
 
 struct directory_job {
    char *url, *etag, *modified;
@@ -68,8 +68,8 @@ struct directory_job {
    GThread *thread;
 };
 static struct directory_job *job;
-static bool force_openwebrx_next,force_openwebrx_after_kiwi;
-static bool force_spyserver_next,force_spyserver_after_kiwi;
+static bool force_openwebrx_next, force_openwebrx_after_kiwi;
+static bool force_spyserver_next, force_spyserver_after_kiwi;
 
 static void changed(void) {
    event_emit("client.receiver-directory.changed", NULL, NULL);
@@ -102,7 +102,7 @@ static char *field(dict *d, const char *key) {
       *g_utf8_offset_to_pointer(valid, 512) = 0;
    }
 
-   for (char *p = valid ; *p ; p++) {
+   for (char *p = valid; *p; p++) {
       if ((unsigned char)*p < 32 || *p == 127) {
          *p = ' ';
       }
@@ -185,168 +185,73 @@ static char *receiver_properties(dict *d, const char *prefix) {
 static char *country_from_text(const char *text) {
    static const struct {
       const char *name, *canonical;
-   } names[] = {
-      {
-         "United States of America", "United States"
-      }, {
-         "United States", "United States"
-      },
-      {
-         "USA", "United States"
-      }, {
-         "United Kingdom", "United Kingdom"
-      },
-      {
-         "Great Britain", "United Kingdom"
-      },
-      {
-         "Scotland", "United Kingdom"
-      },
-      {
-         "Northern Ireland", "United Kingdom"
-      }, {
-         "Canada", "Canada"
-      },
-      {
-         "Australia", "Australia"
-      }, {
-         "New Zealand", "New Zealand"
-      },
-      {
-         "Germany", "Germany"
-      }, {
-         "France", "France"
-      }, {
-         "Italy", "Italy"
-      },
-      {
-         "Spain", "Spain"
-      }, {
-         "Portugal", "Portugal"
-      }, {
-         "Netherlands", "Netherlands"
-      },
-      {
-         "Belgium", "Belgium"
-      }, {
-         "Switzerland", "Switzerland"
-      },
-      {
-         "Austria", "Austria"
-      }, {
-         "Denmark", "Denmark"
-      }, {
-         "Sweden", "Sweden"
-      },
-      {
-         "Norway", "Norway"
-      }, {
-         "Finland", "Finland"
-      }, {
-         "Iceland", "Iceland"
-      },
-      {
-         "Ireland", "Ireland"
-      }, {
-         "Poland", "Poland"
-      }, {
-         "Czech Republic", "Czech Republic"
-      },
-      {
-         "Czechia", "Czechia"
-      }, {
-         "Slovakia", "Slovakia"
-      }, {
-         "Hungary", "Hungary"
-      },
-      {
-         "Romania", "Romania"
-      }, {
-         "Bulgaria", "Bulgaria"
-      }, {
-         "Greece", "Greece"
-      },
-      {
-         "Croatia", "Croatia"
-      }, {
-         "Slovenia", "Slovenia"
-      }, {
-         "Serbia", "Serbia"
-      },
-      {
-         "Ukraine", "Ukraine"
-      }, {
-         "Estonia", "Estonia"
-      }, {
-         "Latvia", "Latvia"
-      },
-      {
-         "Lithuania", "Lithuania"
-      }, {
-         "Turkey", "Turkey"
-      }, {
-         "Türkiye", "Turkey"
-      },
-      {
-         "Israel", "Israel"
-      }, {
-         "Japan", "Japan"
-      }, {
-         "China", "China"
-      },
-      {
-         "Taiwan", "Taiwan"
-      }, {
-         "South Korea", "South Korea"
-      }, {
-         "India", "India"
-      },
-      {
-         "Pakistan", "Pakistan"
-      }, {
-         "Thailand", "Thailand"
-      }, {
-         "Malaysia", "Malaysia"
-      },
-      {
-         "Singapore", "Singapore"
-      }, {
-         "Indonesia", "Indonesia"
-      },
-      {
-         "Philippines", "Philippines"
-      }, {
-         "Vietnam", "Vietnam"
-      },
-      {
-         "South Africa", "South Africa"
-      }, {
-         "Egypt", "Egypt"
-      }, {
-         "Morocco", "Morocco"
-      },
-      {
-         "Nigeria", "Nigeria"
-      }, {
-         "Kenya", "Kenya"
-      }, {
-         "Brazil", "Brazil"
-      },
-      {
-         "Argentina", "Argentina"
-      }, {
-         "Chile", "Chile"
-      }, {
-         "Colombia", "Colombia"
-      },
-      {
-         "Peru", "Peru"
-      }, {
-         "Mexico", "Mexico"
-      }, {
-         "Costa Rica", "Costa Rica"
-      }
-   };
+   } names[] = {{"United States of America", "United States"},
+                {"United States", "United States"},
+                {"USA", "United States"},
+                {"United Kingdom", "United Kingdom"},
+                {"Great Britain", "United Kingdom"},
+                {"Scotland", "United Kingdom"},
+                {"Northern Ireland", "United Kingdom"},
+                {"Canada", "Canada"},
+                {"Australia", "Australia"},
+                {"New Zealand", "New Zealand"},
+                {"Germany", "Germany"},
+                {"France", "France"},
+                {"Italy", "Italy"},
+                {"Spain", "Spain"},
+                {"Portugal", "Portugal"},
+                {"Netherlands", "Netherlands"},
+                {"Belgium", "Belgium"},
+                {"Switzerland", "Switzerland"},
+                {"Austria", "Austria"},
+                {"Denmark", "Denmark"},
+                {"Sweden", "Sweden"},
+                {"Norway", "Norway"},
+                {"Finland", "Finland"},
+                {"Iceland", "Iceland"},
+                {"Ireland", "Ireland"},
+                {"Poland", "Poland"},
+                {"Czech Republic", "Czech Republic"},
+                {"Czechia", "Czechia"},
+                {"Slovakia", "Slovakia"},
+                {"Hungary", "Hungary"},
+                {"Romania", "Romania"},
+                {"Bulgaria", "Bulgaria"},
+                {"Greece", "Greece"},
+                {"Croatia", "Croatia"},
+                {"Slovenia", "Slovenia"},
+                {"Serbia", "Serbia"},
+                {"Ukraine", "Ukraine"},
+                {"Estonia", "Estonia"},
+                {"Latvia", "Latvia"},
+                {"Lithuania", "Lithuania"},
+                {"Turkey", "Turkey"},
+                {"Türkiye", "Turkey"},
+                {"Israel", "Israel"},
+                {"Japan", "Japan"},
+                {"China", "China"},
+                {"Taiwan", "Taiwan"},
+                {"South Korea", "South Korea"},
+                {"India", "India"},
+                {"Pakistan", "Pakistan"},
+                {"Thailand", "Thailand"},
+                {"Malaysia", "Malaysia"},
+                {"Singapore", "Singapore"},
+                {"Indonesia", "Indonesia"},
+                {"Philippines", "Philippines"},
+                {"Vietnam", "Vietnam"},
+                {"South Africa", "South Africa"},
+                {"Egypt", "Egypt"},
+                {"Morocco", "Morocco"},
+                {"Nigeria", "Nigeria"},
+                {"Kenya", "Kenya"},
+                {"Brazil", "Brazil"},
+                {"Argentina", "Argentina"},
+                {"Chile", "Chile"},
+                {"Colombia", "Colombia"},
+                {"Peru", "Peru"},
+                {"Mexico", "Mexico"},
+                {"Costa Rica", "Costa Rica"}};
 
    if (!text || !*text) {
       return NULL;
@@ -354,14 +259,14 @@ static char *country_from_text(const char *text) {
    char *folded = g_utf8_casefold(text, -1);
    char *matched = NULL;
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(names) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(names); i++) {
       char *word = g_utf8_casefold(names[i].name, -1);
       size_t length = strlen(word);
 
-      for (const char *p = folded ; p && (p = strstr(p, word)) ; p += length) {
+      for (const char *p = folded; p && (p = strstr(p, word)); p += length) {
          /* Casefolded UTF-8: ASCII delimiters around complete names. */
-         bool left = p == folded || !(g_ascii_isalnum((guchar) p[-1]) || (guchar) p[-1] >= 128);
-         bool right = !p[length] || !(g_ascii_isalnum((guchar) p[length]) || (guchar) p[length] >= 128);
+         bool left = p == folded || !(g_ascii_isalnum((guchar)p[-1]) || (guchar)p[-1] >= 128);
+         bool right = !p[length] || !(g_ascii_isalnum((guchar)p[length]) || (guchar)p[length] >= 128);
 
          if (left && right) {
             matched = g_strdup(names[i].canonical);
@@ -446,7 +351,7 @@ static GUri *http_uri(const char *url) {
       return NULL;
    }
 
-   for (const char *p = url ; *p ; p++) {
+   for (const char *p = url; *p; p++) {
       if ((unsigned char)*p <= 32 || *p == 127) {
          return NULL;
       }
@@ -455,7 +360,7 @@ static GUri *http_uri(const char *url) {
    GUri *uri = g_uri_parse(url, G_URI_FLAGS_NONE, NULL);
 
    if (uri && (!g_uri_get_host(uri) || !*g_uri_get_host(uri) || g_uri_get_userinfo(uri) ||
-      (g_ascii_strcasecmp(g_uri_get_scheme(uri), "http") && g_ascii_strcasecmp(g_uri_get_scheme(uri), "https")))) {
+               (g_ascii_strcasecmp(g_uri_get_scheme(uri), "http") && g_ascii_strcasecmp(g_uri_get_scheme(uri), "https")))) {
       g_uri_unref(uri);
       uri = NULL;
    }
@@ -467,18 +372,20 @@ static GUri *http_uri(const char *url) {
  * disallows underscores in schemes. Translate only for URI parsing;
  * persist and display the original rtl_tcp:// identity unchanged. */
 static GUri *receiver_native_uri(const char *url) {
-   if(url && g_str_has_prefix(url,"rtl_tcp://")) {
-      char *valid=g_strconcat("rtl-tcp://",url+10,NULL);
-      GUri *uri=g_uri_parse(valid,G_URI_FLAGS_NONE,NULL);
+   if (url && g_str_has_prefix(url, "rtl_tcp://")) {
+      char *valid = g_strconcat("rtl-tcp://", url + 10, NULL);
+      GUri *uri = g_uri_parse(valid, G_URI_FLAGS_NONE, NULL);
       g_free(valid);
       return uri;
    }
-   return url?g_uri_parse(url,G_URI_FLAGS_NONE,NULL):NULL;
+   return url ? g_uri_parse(url, G_URI_FLAGS_NONE, NULL) : NULL;
 }
 static bool spyserver_url_valid(const char *url);
 static bool rtl_tcp_url_valid(const char *url);
 static char *canonical_url(const char *url) {
-   if(spyserver_url_valid(url) || rtl_tcp_url_valid(url))return g_strdup(url);
+   if (spyserver_url_valid(url) || rtl_tcp_url_valid(url)) {
+      return g_strdup(url);
+   }
    GUri *uri = http_uri(url);
 
    if (!uri) {
@@ -519,76 +426,82 @@ static bool directory_url_allowed(const char *url) {
  * Store separate named passbands, never pretend they form a tunable range.
  * Profiles without an explicit identifier are informational only; their
  * display name is NOT a valid OpenWebRX selectprofile ID. */
-static char *profile_summary(dict *json,const char *prefix,int *total) {
-   GString *summary=g_string_sized_new(192);
-   *total=0;
-   for(unsigned i=0;i<64;i++) {
-      char key[180],base[140];
-      g_snprintf(base,sizeof(base),"%s.profiles[%u]",prefix,i);
-      g_snprintf(key,sizeof(key),"%s.name",base);
-      if(dict_get_type(json,key)==VAL_END) { break; }
-      const char *name=dict_get(json,key,"Profile");
-      g_snprintf(key,sizeof(key),"%s.center_freq",base);
-      long long center=dict_get_llong(json,key,0);
-      g_snprintf(key,sizeof(key),"%s.sample_rate",base);
-      long long span=dict_get_llong(json,key,0);
-      if(span<=0) {
-         g_snprintf(key,sizeof(key),"%s.samp_rate",base);
-         span=dict_get_llong(json,key,0);
+static char *profile_summary(dict *json, const char *prefix, int *total) {
+   GString *summary = g_string_sized_new(192);
+   *total = 0;
+   for (unsigned i = 0; i < 64; i++) {
+      char key[180], base[140];
+      g_snprintf(base, sizeof(base), "%s.profiles[%u]", prefix, i);
+      g_snprintf(key, sizeof(key), "%s.name", base);
+      if (dict_get_type(json, key) == VAL_END) {
+         break;
       }
-      if(center<=0 || span<=0 || span>1000000000LL || center<span/2) {
+      const char *name = dict_get(json, key, "Profile");
+      g_snprintf(key, sizeof(key), "%s.center_freq", base);
+      long long center = dict_get_llong(json, key, 0);
+      g_snprintf(key, sizeof(key), "%s.sample_rate", base);
+      long long span = dict_get_llong(json, key, 0);
+      if (span <= 0) {
+         g_snprintf(key, sizeof(key), "%s.samp_rate", base);
+         span = dict_get_llong(json, key, 0);
+      }
+      if (center <= 0 || span <= 0 || span > 1000000000LL || center < span / 2) {
          continue;
       }
-      g_snprintf(key,sizeof(key),"%s.id",base);
-      const char *id=dict_get(json,key,"");
-      char *valid=g_utf8_make_valid(name,-1);
-      for(char *p=valid;*p;p++) {
-         if((unsigned char)*p<32 || *p==127) { *p=' '; }
+      g_snprintf(key, sizeof(key), "%s.id", base);
+      const char *id = dict_get(json, key, "");
+      char *valid = g_utf8_make_valid(name, -1);
+      for (char *p = valid; *p; p++) {
+         if ((unsigned char)*p < 32 || *p == 127) {
+            *p = ' ';
+         }
       }
-      if(summary->len) { g_string_append_c(summary,'\n'); }
-      g_string_append_printf(summary,"%.*s: %.6f–%.6f MHz",
-         70,valid,(double)(center-span/2)/1000000.0,
-         (double)(center+span/2)/1000000.0);
-      if(id && *id && strlen(id)<160 &&
-         strspn(id,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.")==strlen(id)) {
-         g_string_append_printf(summary," (profile %s)",id);
+      if (summary->len) {
+         g_string_append_c(summary, '\n');
+      }
+      g_string_append_printf(summary, "%.*s: %.6f–%.6f MHz", 70, valid, (double)(center - span / 2) / 1000000.0, (double)(center + span / 2) / 1000000.0);
+      if (id && *id && strlen(id) < 160 && strspn(id, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.") == strlen(id)) {
+         g_string_append_printf(summary, " (profile %s)", id);
       }
       g_free(valid);
       (*total)++;
    }
-   return g_string_free(summary,FALSE);
+   return g_string_free(summary, FALSE);
 }
 
 /* SpyServer endpoints are not HTTP streams. Keep their native scheme
  * intact; only verified listings can populate these unconnectable rows. */
 static bool spyserver_url_valid(const char *url) {
-   if (!url || strlen(url)>512 || !g_str_has_prefix(url,"spyserver://"))
+   if (!url || strlen(url) > 512 || !g_str_has_prefix(url, "spyserver://")) {
       return false;
-   GUri *uri=g_uri_parse(url,G_URI_FLAGS_NONE,NULL);
-   if(!uri)return false;
-   const char *host=g_uri_get_host(uri);
-   int port=g_uri_get_port(uri);
-   const char *path=g_uri_get_path(uri);
-   bool ok=host && *host && port>0 && port<=65535 &&
-      !g_uri_get_userinfo(uri) && !g_uri_get_query(uri) &&
-      !g_uri_get_fragment(uri) && (!path || !*path || !strcmp(path,"/"));
+   }
+   GUri *uri = g_uri_parse(url, G_URI_FLAGS_NONE, NULL);
+   if (!uri) {
+      return false;
+   }
+   const char *host = g_uri_get_host(uri);
+   int port = g_uri_get_port(uri);
+   const char *path = g_uri_get_path(uri);
+   bool ok = host && *host && port > 0 && port <= 65535 && !g_uri_get_userinfo(uri) && !g_uri_get_query(uri) && !g_uri_get_fragment(uri) &&
+             (!path || !*path || !strcmp(path, "/"));
    g_uri_unref(uri);
    return ok;
 }
 
 static bool rtl_tcp_url_valid(const char *url) {
-   if(!url || strlen(url)>512 || !g_str_has_prefix(url,"rtl_tcp://"))
+   if (!url || strlen(url) > 512 || !g_str_has_prefix(url, "rtl_tcp://")) {
       return false;
-   GUri *uri=receiver_native_uri(url);
-   if(!uri)return false;
-   const char *host=g_uri_get_host(uri);
-   const char *path=g_uri_get_path(uri);
-   int port=g_uri_get_port(uri);
-   bool ok=host && *host && strlen(host)<=253 &&
-      strspn(host,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")==strlen(host) &&
-      (port==-1 || (port>0 && port<=65535)) &&
-      !g_uri_get_userinfo(uri) && !g_uri_get_query(uri) &&
-      !g_uri_get_fragment(uri) && (!path || !*path || !strcmp(path,"/"));
+   }
+   GUri *uri = receiver_native_uri(url);
+   if (!uri) {
+      return false;
+   }
+   const char *host = g_uri_get_host(uri);
+   const char *path = g_uri_get_path(uri);
+   int port = g_uri_get_port(uri);
+   bool ok = host && *host && strlen(host) <= 253 && strspn(host, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-") == strlen(host) &&
+             (port == -1 || (port > 0 && port <= 65535)) && !g_uri_get_userinfo(uri) && !g_uri_get_query(uri) && !g_uri_get_fragment(uri) &&
+             (!path || !*path || !strcmp(path, "/"));
    g_uri_unref(uri);
    return ok;
 }
@@ -611,11 +524,9 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
       return NULL;
    }
 
-   const char *provider=dict_get(json,"provider","kiwi");
-   if (integer(json, "schema", -1) != 1 ||
-      (strcmp(provider,"kiwi") && strcmp(provider,"openwebrx") &&
-       strcmp(provider,"spyserver")) ||
-      !strstr(data, "\"receivers\"")) {
+   const char *provider = dict_get(json, "provider", "kiwi");
+   if (integer(json, "schema", -1) != 1 || (strcmp(provider, "kiwi") && strcmp(provider, "openwebrx") && strcmp(provider, "spyserver")) ||
+       !strstr(data, "\"receivers\"")) {
       dict_free(json);
 
       return NULL;
@@ -623,7 +534,7 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
    GPtrArray *list = g_ptr_array_new_with_free_func(receiver_free);
    size_t count = 0;
 
-   for ( ; count < DIRECTORY_MAX_ROWS ; count++) {
+   for (; count < DIRECTORY_MAX_ROWS; count++) {
       char prefix[64], urlkey[128];
       g_snprintf(prefix, sizeof(prefix), "receivers[%zu]", count);
       entry_key(urlkey, prefix, "url");
@@ -633,30 +544,31 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
       }
       receiver_directory_entry_t *r = g_new0(receiver_directory_entry_t, 1);
       char driver_key[128];
-      entry_key(driver_key,prefix,"driver");
-      const char *driver=dict_get(json,driver_key,provider);
-      if(strcmp(driver,"kiwi") && strcmp(driver,"openwebrx") &&
-         strcmp(driver,"spyserver") && strcmp(driver,"rtl_tcp")) {
+      entry_key(driver_key, prefix, "driver");
+      const char *driver = dict_get(json, driver_key, provider);
+      if (strcmp(driver, "kiwi") && strcmp(driver, "openwebrx") && strcmp(driver, "spyserver") && strcmp(driver, "rtl_tcp")) {
          g_free(r);
          continue;
       }
-      r->driver=!strcmp(driver,"openwebrx")?"openwebrx":
-         !strcmp(driver,"spyserver")?"spyserver":
-         !strcmp(driver,"rtl_tcp")?"rtl_tcp":"kiwi";
+      r->driver = !strcmp(driver, "openwebrx") ? "openwebrx" : !strcmp(driver, "spyserver") ? "spyserver" : !strcmp(driver, "rtl_tcp") ? "rtl_tcp" : "kiwi";
       r->url = entry_field(json, prefix, "url");
-      if(!strcmp(r->driver,"spyserver") ||
-         !strcmp(r->driver,"rtl_tcp")) {
-         if((!strcmp(r->driver,"spyserver") && !spyserver_url_valid(r->url)) ||
-            (!strcmp(r->driver,"rtl_tcp") && !rtl_tcp_url_valid(r->url))) {
-            g_free(r->url);g_free(r);continue;
+      if (!strcmp(r->driver, "spyserver") || !strcmp(r->driver, "rtl_tcp")) {
+         if ((!strcmp(r->driver, "spyserver") && !spyserver_url_valid(r->url)) || (!strcmp(r->driver, "rtl_tcp") && !rtl_tcp_url_valid(r->url))) {
+            g_free(r->url);
+            g_free(r);
+            continue;
          }
       } else {
-         GUri *uri=http_uri(r->url);
-         if(!uri) {g_free(r->url);g_free(r);continue;}
+         GUri *uri = http_uri(r->url);
+         if (!uri) {
+            g_free(r->url);
+            g_free(r);
+            continue;
+         }
          g_uri_unref(uri);
-         char *normalized=canonical_url(r->url);
+         char *normalized = canonical_url(r->url);
          g_free(r->url);
-         r->url=normalized;
+         r->url = normalized;
       }
       r->name = entry_field(json, prefix, "name");
       r->location = entry_field(json, prefix, "loc");
@@ -670,7 +582,7 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
       r->antenna = entry_field(json, prefix, "antenna");
       r->hardware = entry_field(json, prefix, "sdr_hw");
       r->grid = entry_field(json, prefix, "grid");
-      r->profile = entry_field(json,prefix,"profile");
+      r->profile = entry_field(json, prefix, "profile");
       r->users = CLAMP(entry_integer(json, prefix, "users", 0), 0, INT_MAX);
       r->users_max = CLAMP(entry_integer(json, prefix, "users_max", 0), 0, INT_MAX);
       /* API opt-in is provider policy, not a display field: reject a
@@ -678,12 +590,12 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
       char ext_api_key[128];
       entry_key(ext_api_key, prefix, "ext_api");
       val_type_t api_type = dict_get_type(json, ext_api_key);
-      bool numeric_api = api_type == VAL_INT || api_type == VAL_UINT ||
-         api_type == VAL_LONG || api_type == VAL_ULONG ||
-         api_type == VAL_LLONG || api_type == VAL_ULLONG;
+      bool numeric_api =
+         api_type == VAL_INT || api_type == VAL_UINT || api_type == VAL_LONG || api_type == VAL_ULONG || api_type == VAL_LLONG || api_type == VAL_ULLONG;
       r->ext_api = numeric_api ? CLAMP(entry_integer(json, prefix, "ext_api", -1), -1, INT_MAX) : -1;
-      if(!strcmp(r->driver,"spyserver") && !strcmp(provider,"spyserver"))
-         r->ext_api=0; /* Public listings do not confer connect permission. */
+      if (!strcmp(r->driver, "spyserver") && !strcmp(provider, "spyserver")) {
+         r->ext_api = 0; /* Public listings do not confer connect permission. */
+      }
       r->offline = entry_flag(json, prefix, "offline");
       r->flagged = entry_flag(json, prefix, "flagged");
       long long low = entry_integer(json, prefix, "bands[0]", -1), high = entry_integer(json, prefix, "bands[1]", -1);
@@ -693,12 +605,12 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
          r->high_hz = high;
       }
       r->properties = receiver_properties(json, prefix);
-      if(!strcmp(r->driver,"openwebrx")) {
-         r->profile_summary=profile_summary(json,prefix,&r->profile_count);
-         if(r->profile_count>1) {
+      if (!strcmp(r->driver, "openwebrx")) {
+         r->profile_summary = profile_summary(json, prefix, &r->profile_count);
+         if (r->profile_count > 1) {
             /* Do not advertise disjoint hardware profiles as one VFO range. */
-            r->low_hz=0;
-            r->high_hz=0;
+            r->low_hz = 0;
+            r->high_hz = 0;
          }
       }
       char *description = entry_field(json, prefix, "description");
@@ -734,86 +646,79 @@ static GPtrArray *parse(const char *data, size_t length) {
 }
 
 bool receiver_directory_entry_web_only(const receiver_directory_entry_t *r) {
-   return r && r->ext_api==0;
+   return r && r->ext_api == 0;
 }
 
 bool receiver_directory_entry_listed_available(const receiver_directory_entry_t *r) {
-   if(!r || !r->driver || receiver_directory_entry_web_only(r) ||
-      r->flagged || r->offline || r->deleted ||
-      (r->local_state && strcmp(r->local_state,"unknown") &&
-       strcmp(r->local_state,"good")))return false;
+   if (!r || !r->driver || receiver_directory_entry_web_only(r) || r->flagged || r->offline || r->deleted ||
+       (r->local_state && strcmp(r->local_state, "unknown") && strcmp(r->local_state, "good"))) {
+      return false;
+   }
    /* ext_api>0 authorizes third-party access even when only a subset
     * of channels is allocated to APIs. Limited != unavailable. The
     * connection layer still enforces operator opt-outs and restrictions. */
-   if(!strcmp(r->driver,"spyserver"))return true; /* Public metadata. */
+   if (!strcmp(r->driver, "spyserver")) {
+      return true; /* Public metadata. */
+   }
    return receiver_directory_entry_accessible(r);
 }
 
 bool receiver_directory_entry_can_retry(const receiver_directory_entry_t *r) {
-   return r && !receiver_directory_entry_web_only(r) &&
-      r->driver && (!strcmp(r->driver,"kiwi") ||
-          !strcmp(r->driver,"openwebrx") ||
-          ((!strcmp(r->driver,"rtl_tcp") || !strcmp(r->driver,"spyserver")) &&
-           r->manual)) && r->ext_api>0 && !r->flagged && !r->deleted &&
-          (!r->local_state || strcmp(r->local_state,"restricted"));
+   return r && !receiver_directory_entry_web_only(r) && r->driver &&
+          (!strcmp(r->driver, "kiwi") || !strcmp(r->driver, "openwebrx") ||
+           ((!strcmp(r->driver, "rtl_tcp") || !strcmp(r->driver, "spyserver")) && r->manual)) &&
+          r->ext_api > 0 && !r->flagged && !r->deleted && (!r->local_state || strcmp(r->local_state, "restricted"));
 }
 
 bool receiver_directory_entry_accessible(const receiver_directory_entry_t *r) {
-   return receiver_directory_entry_can_retry(r) && !r->offline &&
-          (!r->local_state || !strcmp(r->local_state,"unknown") ||
-           !strcmp(r->local_state,"good"));
+   return receiver_directory_entry_can_retry(r) && !r->offline && (!r->local_state || !strcmp(r->local_state, "unknown") || !strcmp(r->local_state, "good"));
 }
 
 char *receiver_directory_bridge_config(const receiver_directory_entry_t *r) {
    if (!receiver_directory_entry_accessible(r)) {
       return NULL;
    }
-   bool rtl=!strcmp(r->driver,"rtl_tcp");
-   bool spy=!strcmp(r->driver,"spyserver");
-   GUri *uri=((rtl && rtl_tcp_url_valid(r->url)) ||
-      (spy && spyserver_url_valid(r->url))) ?
-      receiver_native_uri(r->url) : http_uri(r->url);
+   bool rtl = !strcmp(r->driver, "rtl_tcp");
+   bool spy = !strcmp(r->driver, "spyserver");
+   GUri *uri = ((rtl && rtl_tcp_url_valid(r->url)) || (spy && spyserver_url_valid(r->url))) ? receiver_native_uri(r->url) : http_uri(r->url);
    if (!uri) {
       return NULL;
    }
    const char *host = g_uri_get_host(uri), *path = g_uri_get_path(uri);
    const char *scheme = g_uri_get_scheme(uri);
-   bool kiwi=!strcmp(r->driver,"kiwi");
-   bool secure=!g_ascii_strcasecmp(scheme,"https");
+   bool kiwi = !strcmp(r->driver, "kiwi");
+   bool secure = !g_ascii_strcasecmp(scheme, "https");
 
-   for (const char *p = host ; *p ; p++) {
+   for (const char *p = host; *p; p++) {
       if (!g_ascii_isalnum(*p) && *p != '.' && *p != '-') {
          g_uri_unref(uri);
          return NULL;
       }
    }
-   if((kiwi && secure) || strchr(host, ':') ||
-      (path && *path && strcmp(path, "/")) || g_uri_get_query(uri) ||
-      g_uri_get_fragment(uri)) {
+   if ((kiwi && secure) || strchr(host, ':') || (path && *path && strcmp(path, "/")) || g_uri_get_query(uri) || g_uri_get_fragment(uri)) {
       g_uri_unref(uri);
       return NULL;
    }
-   const char *profile=r->profile?r->profile:"";
-   if(*profile && (kiwi || strspn(profile,
-      "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.")!=strlen(profile))) {
+   const char *profile = r->profile ? r->profile : "";
+   if (*profile && (kiwi || strspn(profile, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.") != strlen(profile))) {
       g_uri_unref(uri);
       return NULL;
    }
    int port = g_uri_get_port(uri);
-   if(port<0) { port=rtl?1234:spy?5555:secure?443:80; }
+   if (port < 0) {
+      port = rtl ? 1234 : spy ? 5555 : secure ? 443 : 80;
+   }
    char *coverage =
-      r->high_hz ? g_strdup_printf("rx-min-hz = %" G_GUINT64_FORMAT
-         "\nrx-max-hz = %" G_GUINT64_FORMAT "\n", r->low_hz, r->high_hz)
-         : g_strdup("");
-   char *config =
-      g_strdup_printf("; Receiver-selected SDR; operator limits still apply.\n"
-      "[bridge:receiver-selected]\nenabled = true\ndriver = %s\n"
-      "host = %s\nport = %d\nsecure = %s\n"
-      "profile = %s\nrig = receiver-selected\n"
-      "%srx-modes = %s\nrx-audio = true\ntx-supported = false\n",
-      r->driver,host,port,secure?"true":"false",profile,coverage,
-      kiwi?"USB USN LSB LSN AM AMN AMW SAM SAL SAU SAS QAM CW CWN NBFM NNFM IQ":
-      (rtl || spy)?"AM NFM FM USB LSB CW":"USB LSB AM NFM WFM CW");
+      r->high_hz ? g_strdup_printf("rx-min-hz = %" G_GUINT64_FORMAT "\nrx-max-hz = %" G_GUINT64_FORMAT "\n", r->low_hz, r->high_hz) : g_strdup("");
+   char *config = g_strdup_printf("; Receiver-selected SDR; operator limits still apply.\n"
+                                  "[bridge:receiver-selected]\nenabled = true\ndriver = %s\n"
+                                  "host = %s\nport = %d\nsecure = %s\n"
+                                  "profile = %s\nrig = receiver-selected\n"
+                                  "%srx-modes = %s\nrx-audio = true\ntx-supported = false\n",
+                                  r->driver, host, port, secure ? "true" : "false", profile, coverage,
+                                  kiwi           ? "USB USN LSB LSN AM AMN AMW SAM SAL SAU SAS QAM CW CWN NBFM NNFM IQ"
+                                  : (rtl || spy) ? "AM NFM FM USB LSB CW"
+                                                 : "USB LSB AM NFM WFM CW");
    g_free(coverage);
    g_uri_unref(uri);
    return config;
@@ -823,8 +728,7 @@ static char *cache_path(void) {
    const char *configured = cfg_get("receiver-directory.cache");
 
    /* Cache paths are user-configurable. Never pass a literal ~/ prefix to mkdir/sqlite: GLib path helpers do not expand shell syntax. */
-   return configured && *configured ? expand_path(configured)
-      : g_build_filename(g_get_user_cache_dir(), "rustyrig", "receivers.sqlite3", NULL);
+   return configured && *configured ? expand_path(configured) : g_build_filename(g_get_user_cache_dir(), "rustyrig", "receivers.sqlite3", NULL);
 }
 
 /* Separate connection to client.db keeps directory transactions isolated
@@ -841,16 +745,10 @@ static bool migrate_preferences(void) {
    if (!cache_db || !preferences_db) {
       return false;
    }
-   const char *queries[] = {
-      "SELECT url FROM receiver_favorites",
-      "SELECT url,state,reason,updated_at FROM receiver_state",
-      "SELECT url,last_connected FROM receiver_connections"
-   };
-   const char *inserts[] = {
-      "INSERT OR IGNORE INTO receiver_favorites VALUES(?)",
-      "INSERT OR IGNORE INTO receiver_state VALUES(?,?,?,?)",
-      "INSERT OR IGNORE INTO receiver_connections VALUES(?,?)"
-   };
+   const char *queries[] = {"SELECT url FROM receiver_favorites", "SELECT url,state,reason,updated_at FROM receiver_state",
+                            "SELECT url,last_connected FROM receiver_connections"};
+   const char *inserts[] = {"INSERT OR IGNORE INTO receiver_favorites VALUES(?)", "INSERT OR IGNORE INTO receiver_state VALUES(?,?,?,?)",
+                            "INSERT OR IGNORE INTO receiver_connections VALUES(?,?)"};
    if (sqlite3_exec(preferences_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK) {
       return false;
    }
@@ -865,7 +763,7 @@ static bool migrate_preferences(void) {
    for (unsigned i = 0; ok && i < G_N_ELEMENTS(queries); i++) {
       sqlite3_stmt *read = NULL, *write = NULL;
       ok = sqlite3_prepare_v2(cache_db, queries[i], -1, &read, NULL) == SQLITE_OK &&
-         sqlite3_prepare_v2(preferences_db, inserts[i], -1, &write, NULL) == SQLITE_OK;
+           sqlite3_prepare_v2(preferences_db, inserts[i], -1, &write, NULL) == SQLITE_OK;
       int rc = SQLITE_DONE;
       while (ok && (rc = sqlite3_step(read)) == SQLITE_ROW) {
          for (int col = 0; ok && col < sqlite3_column_count(read); col++) {
@@ -898,11 +796,12 @@ static void open_preferences(void) {
       g_chmod(path, 0600);
       sqlite3_busy_timeout(preferences_db, 2000);
       if (sqlite3_exec(preferences_db,
-         "CREATE TABLE IF NOT EXISTS receiver_favorites(url TEXT PRIMARY KEY);"
-         "CREATE TABLE IF NOT EXISTS receiver_state(url TEXT PRIMARY KEY,state TEXT NOT NULL CHECK(state IN ('unknown','unreachable','restricted','good')),reason TEXT NOT NULL,updated_at INTEGER NOT NULL);"
-         "CREATE TABLE IF NOT EXISTS receiver_connections(url TEXT PRIMARY KEY,last_connected INTEGER NOT NULL);"
-         "CREATE TABLE IF NOT EXISTS receiver_preference_migration(id INTEGER PRIMARY KEY CHECK(id=1));",
-         NULL, NULL, NULL) == SQLITE_OK) {
+                       "CREATE TABLE IF NOT EXISTS receiver_favorites(url TEXT PRIMARY KEY);"
+                       "CREATE TABLE IF NOT EXISTS receiver_state(url TEXT PRIMARY KEY,state TEXT NOT NULL CHECK(state IN "
+                       "('unknown','unreachable','restricted','good')),reason TEXT NOT NULL,updated_at INTEGER NOT NULL);"
+                       "CREATE TABLE IF NOT EXISTS receiver_connections(url TEXT PRIMARY KEY,last_connected INTEGER NOT NULL);"
+                       "CREATE TABLE IF NOT EXISTS receiver_preference_migration(id INTEGER PRIMARY KEY CHECK(id=1));",
+                       NULL, NULL, NULL) == SQLITE_OK) {
          if (cache_db && !migrate_preferences()) {
             Log(LOG_WARN, "receiver.directory", "SDR preference migration failed; will retry on restart");
          } else {
@@ -925,69 +824,70 @@ static void open_preferences(void) {
  * prevents an OpenWebRX check from resetting the independent Kiwi deadline.
  * Persist the attempt BEFORE starting HTTP, including on failures/restarts. */
 static char *spyserver_directory_url(void) {
-   return rr_directory_source_url("spyserver","");
+   return rr_directory_source_url("spyserver", "");
 }
 static char *openwebrx_directory_url(void) {
-   const char *url=g_getenv("RRCLIENT_OPENWEBRX_DIRECTORY_URL");
-   return url && *url ? g_strdup(url) :
-      rr_directory_source_url("openwebrx",
-         cfg_get("receiver-directory.openwebrx-url"));
+   const char *url = g_getenv("RRCLIENT_OPENWEBRX_DIRECTORY_URL");
+   return url && *url ? g_strdup(url) : rr_directory_source_url("openwebrx", cfg_get("receiver-directory.openwebrx-url"));
 }
 static char *kiwi_directory_url(void) {
-   const char *url=g_getenv("RRCLIENT_RECEIVER_DIRECTORY_URL");
-   return url && *url ? g_strdup(url) :
-      rr_directory_source_url("kiwi",cfg_get("receiver-directory.url"));
+   const char *url = g_getenv("RRCLIENT_RECEIVER_DIRECTORY_URL");
+   return url && *url ? g_strdup(url) : rr_directory_source_url("kiwi", cfg_get("receiver-directory.url"));
 }
-static time_t provider_next_request(const char *provider,const char *url) {
+static time_t provider_next_request(const char *provider, const char *url) {
    (void)url;
-   if(!cache_db) { return LLONG_MAX; }
-   sqlite3_stmt *statement=NULL;
-   time_t due=0;
-   if(sqlite3_prepare_v2(cache_db,
-      "SELECT source,next_request FROM directory_provider_cache WHERE provider=?",
-      -1,&statement,NULL)==SQLITE_OK) {
-      sqlite3_bind_text(statement,1,provider,-1,SQLITE_TRANSIENT);
-      if(sqlite3_step(statement)==SQLITE_ROW) {
+   if (!cache_db) {
+      return LLONG_MAX;
+   }
+   sqlite3_stmt *statement = NULL;
+   time_t due = 0;
+   if (sqlite3_prepare_v2(cache_db, "SELECT source,next_request FROM directory_provider_cache WHERE provider=?", -1, &statement, NULL) == SQLITE_OK) {
+      sqlite3_bind_text(statement, 1, provider, -1, SQLITE_TRANSIENT);
+      if (sqlite3_step(statement) == SQLITE_ROW) {
          /* An automatic source URL change must not bypass the per-provider
           * 24-hour request limit. Force Refresh explicitly may do so. */
-         due=(time_t)sqlite3_column_int64(statement,1);
+         due = (time_t)sqlite3_column_int64(statement, 1);
       }
    }
    sqlite3_finalize(statement);
    return due;
 }
-static bool provider_record_attempt(const char *provider,const char *url,
-                                    time_t next) {
-   if(!cache_db) { return false; }
-   sqlite3_stmt *statement=NULL;
-   bool ok=sqlite3_prepare_v2(cache_db,
-      "INSERT INTO directory_provider_cache(provider,source,next_request,last_attempt)"
-      " VALUES(?,?,?,?) ON CONFLICT(provider) DO UPDATE SET "
-      "source=excluded.source,next_request=excluded.next_request,"
-      "last_attempt=excluded.last_attempt",-1,&statement,NULL)==SQLITE_OK;
-   if(ok) {
-      sqlite3_bind_text(statement,1,provider,-1,SQLITE_TRANSIENT);
-      sqlite3_bind_text(statement,2,url,-1,SQLITE_TRANSIENT);
-      sqlite3_bind_int64(statement,3,next);
-      sqlite3_bind_int64(statement,4,time(NULL));
-      ok=sqlite3_step(statement)==SQLITE_DONE;
+static bool provider_record_attempt(const char *provider, const char *url, time_t next) {
+   if (!cache_db) {
+      return false;
+   }
+   sqlite3_stmt *statement = NULL;
+   bool ok = sqlite3_prepare_v2(cache_db,
+                                "INSERT INTO directory_provider_cache(provider,source,next_request,last_attempt)"
+                                " VALUES(?,?,?,?) ON CONFLICT(provider) DO UPDATE SET "
+                                "source=excluded.source,next_request=excluded.next_request,"
+                                "last_attempt=excluded.last_attempt",
+                                -1, &statement, NULL) == SQLITE_OK;
+   if (ok) {
+      sqlite3_bind_text(statement, 1, provider, -1, SQLITE_TRANSIENT);
+      sqlite3_bind_text(statement, 2, url, -1, SQLITE_TRANSIENT);
+      sqlite3_bind_int64(statement, 3, next);
+      sqlite3_bind_int64(statement, 4, time(NULL));
+      ok = sqlite3_step(statement) == SQLITE_DONE;
    }
    sqlite3_finalize(statement);
    return ok;
 }
-static void provider_record_success(const char *provider,const char *url,
-                                    const char *json,size_t size) {
-   if(!cache_db) { return; }
-   sqlite3_stmt *statement=NULL;
-   if(sqlite3_prepare_v2(cache_db,
-      "UPDATE directory_provider_cache SET payload=?,last_success=?"
-      " WHERE provider=? AND source=?",-1,&statement,NULL)==SQLITE_OK) {
-      sqlite3_bind_text(statement,1,json,(int)size,SQLITE_TRANSIENT);
-      sqlite3_bind_int64(statement,2,time(NULL));
-      sqlite3_bind_text(statement,3,provider,-1,SQLITE_TRANSIENT);
-      sqlite3_bind_text(statement,4,url,-1,SQLITE_TRANSIENT);
-      if(sqlite3_step(statement)!=SQLITE_DONE) {
-         Log(LOG_WARN,"receiver.directory","Cannot persist %s directory payload",provider);
+static void provider_record_success(const char *provider, const char *url, const char *json, size_t size) {
+   if (!cache_db) {
+      return;
+   }
+   sqlite3_stmt *statement = NULL;
+   if (sqlite3_prepare_v2(cache_db,
+                          "UPDATE directory_provider_cache SET payload=?,last_success=?"
+                          " WHERE provider=? AND source=?",
+                          -1, &statement, NULL) == SQLITE_OK) {
+      sqlite3_bind_text(statement, 1, json, (int)size, SQLITE_TRANSIENT);
+      sqlite3_bind_int64(statement, 2, time(NULL));
+      sqlite3_bind_text(statement, 3, provider, -1, SQLITE_TRANSIENT);
+      sqlite3_bind_text(statement, 4, url, -1, SQLITE_TRANSIENT);
+      if (sqlite3_step(statement) != SQLITE_DONE) {
+         Log(LOG_WARN, "receiver.directory", "Cannot persist %s directory payload", provider);
       }
    }
    sqlite3_finalize(statement);
@@ -1012,9 +912,7 @@ static void cache_write(void) {
    sqlite3_finalize(statement);
 }
 
-static const char *detail_keys[] = {
-   "name", "location", "contact", "antenna", "hardware", "grid", "profile", "low_hz", "high_hz", "ext_api"
-};
+static const char *detail_keys[] = {"name", "location", "contact", "antenna", "hardware", "grid", "profile", "low_hz", "high_hz", "ext_api"};
 static bool detail_set(const char *url, const char *key, const char *value, bool live, time_t stamp) {
    if (!cache_db || !url || !key) {
       return false;
@@ -1025,16 +923,16 @@ static bool detail_set(const char *url, const char *key, const char *value, bool
    }
    sqlite3_stmt *statement = NULL;
    const char *sql = "INSERT INTO receiver_details VALUES(?,?,?,?,?) ON CONFLICT(url,key) DO UPDATE SET "
-      "value=excluded.value,origin=excluded.origin,updated_at=excluded.updated_at "
-      "WHERE (excluded.origin='live' AND (receiver_details.origin!='live' OR excluded.updated_at>=receiver_details.updated_at)) OR (excluded.origin='directory' AND receiver_details.origin!='live')";
+                     "value=excluded.value,origin=excluded.origin,updated_at=excluded.updated_at "
+                     "WHERE (excluded.origin='live' AND (receiver_details.origin!='live' OR excluded.updated_at>=receiver_details.updated_at)) OR "
+                     "(excluded.origin='directory' AND receiver_details.origin!='live')";
    bool ok = sqlite3_prepare_v2(cache_db, sql, -1, &statement, NULL) == SQLITE_OK;
 
    if (ok) {
-      ok = sqlite3_bind_text(statement, 1, url, -1, SQLITE_TRANSIENT) == SQLITE_OK &&
-         sqlite3_bind_text(statement, 2, key, -1, SQLITE_TRANSIENT) == SQLITE_OK &&
-         sqlite3_bind_text(statement, 3, value, -1, SQLITE_TRANSIENT) == SQLITE_OK &&
-         sqlite3_bind_text(statement, 4, live ? "live" : "directory", -1, SQLITE_STATIC) == SQLITE_OK &&
-         sqlite3_bind_int64(statement, 5, stamp) == SQLITE_OK && sqlite3_step(statement) == SQLITE_DONE;
+      ok = sqlite3_bind_text(statement, 1, url, -1, SQLITE_TRANSIENT) == SQLITE_OK && sqlite3_bind_text(statement, 2, key, -1, SQLITE_TRANSIENT) == SQLITE_OK &&
+           sqlite3_bind_text(statement, 3, value, -1, SQLITE_TRANSIENT) == SQLITE_OK &&
+           sqlite3_bind_text(statement, 4, live ? "live" : "directory", -1, SQLITE_STATIC) == SQLITE_OK &&
+           sqlite3_bind_int64(statement, 5, stamp) == SQLITE_OK && sqlite3_step(statement) == SQLITE_DONE;
    }
    sqlite3_finalize(statement);
 
@@ -1049,9 +947,14 @@ static void apply_details(receiver_directory_entry_t *r, sqlite3_stmt *statement
    while (sqlite3_step(statement) == SQLITE_ROW) {
       const char *key = (const char *)sqlite3_column_text(statement, 0);
       const char *value = (const char *)sqlite3_column_text(statement, 1);
-      char **field = !strcmp(key, "name") ? &r->name : !strcmp(key, "location") ? &r->location : !strcmp(key, "contact") ? &r->contact :
-         !strcmp(key, "antenna") ? &r->antenna : !strcmp(key, "hardware") ? &r->hardware :
-         !strcmp(key, "grid") ? &r->grid : !strcmp(key,"profile") ? &r->profile : NULL;
+      char **field = !strcmp(key, "name")       ? &r->name
+                     : !strcmp(key, "location") ? &r->location
+                     : !strcmp(key, "contact")  ? &r->contact
+                     : !strcmp(key, "antenna")  ? &r->antenna
+                     : !strcmp(key, "hardware") ? &r->hardware
+                     : !strcmp(key, "grid")     ? &r->grid
+                     : !strcmp(key, "profile")  ? &r->profile
+                                                : NULL;
 
       if (field) {
          g_free(*field);
@@ -1078,8 +981,9 @@ static void reload_records(void) {
    }
    sqlite3_stmt *statement = NULL;
 
-   if (sqlite3_prepare_v2(cache_db, "SELECT record,last_seen,deleted,offline,provider,missing_upstream FROM receiver_records ORDER BY deleted,last_seen DESC,url LIMIT 10000", -1
-      , &statement, NULL) != SQLITE_OK) {
+   if (sqlite3_prepare_v2(
+          cache_db, "SELECT record,last_seen,deleted,offline,provider,missing_upstream FROM receiver_records ORDER BY deleted,last_seen DESC,url LIMIT 10000",
+          -1, &statement, NULL) != SQLITE_OK) {
       return;
    }
    /* Reuse one detail query for all rows rather than preparing a new SQL statement for every receiver during initial cache load. */
@@ -1091,17 +995,18 @@ static void reload_records(void) {
    GPtrArray *list = g_ptr_array_new_with_free_func(receiver_free);
    while (sqlite3_step(statement) == SQLITE_ROW) {
       const char *record = (const char *)sqlite3_column_text(statement, 0);
-      char *wrapped = g_strdup_printf("{\"schema\":1,\"provider\":\"%s\",\"receivers\":[%s]}", !g_strcmp0((const char *)sqlite3_column_text(statement, 4),"manual")?
-         "kiwi":(const char *)sqlite3_column_text(statement, 4), record);
+      char *wrapped = g_strdup_printf(
+         "{\"schema\":1,\"provider\":\"%s\",\"receivers\":[%s]}",
+         !g_strcmp0((const char *)sqlite3_column_text(statement, 4), "manual") ? "kiwi" : (const char *)sqlite3_column_text(statement, 4), record);
       GPtrArray *entry = parse(wrapped, strlen(wrapped));
 
       if (entry && entry->len == 1) {
          receiver_directory_entry_t *r = g_ptr_array_steal_index(entry, 0);
-         r->manual = !g_strcmp0((const char *)sqlite3_column_text(statement,4),"manual");
+         r->manual = !g_strcmp0((const char *)sqlite3_column_text(statement, 4), "manual");
          r->last_seen = sqlite3_column_int64(statement, 1);
          r->deleted = sqlite3_column_int(statement, 2);
          r->offline = sqlite3_column_int(statement, 3);
-         r->missing_upstream = sqlite3_column_int(statement, 5)!=0;
+         r->missing_upstream = sqlite3_column_int(statement, 5) != 0;
          apply_details(r, details);
          infer_country(r, NULL);
          g_ptr_array_add(list, r);
@@ -1130,10 +1035,11 @@ static void merge_records(const char *refreshed_provider) {
       return;
    }
    sqlite3_stmt *statement = NULL;
-   const char *provider=refreshed_provider && *refreshed_provider ?
-      refreshed_provider:"kiwi";
+   const char *provider = refreshed_provider && *refreshed_provider ? refreshed_provider : "kiwi";
 
-   bool ok = sqlite3_prepare_v2(cache_db, "UPDATE receiver_records SET missing_upstream=1,deleted=CASE WHEN pinned=1 THEN 0 ELSE 1 END WHERE provider=? AND provider!='manual'", -1, &statement, NULL) == SQLITE_OK;
+   bool ok = sqlite3_prepare_v2(
+                cache_db, "UPDATE receiver_records SET missing_upstream=1,deleted=CASE WHEN pinned=1 THEN 0 ELSE 1 END WHERE provider=? AND provider!='manual'",
+                -1, &statement, NULL) == SQLITE_OK;
 
    if (ok) {
       ok = sqlite3_bind_text(statement, 1, provider, -1, SQLITE_TRANSIENT) == SQLITE_OK && sqlite3_step(statement) == SQLITE_DONE;
@@ -1141,44 +1047,47 @@ static void merge_records(const char *refreshed_provider) {
    sqlite3_finalize(statement);
    statement = NULL;
    if (ok) {
-      ok = sqlite3_prepare_v2(cache_db,
-         "INSERT INTO receiver_records(url,record,last_seen,deleted,offline,provider,missing_upstream) VALUES(?,?,?,0,?,?,0) ON CONFLICT(url) DO UPDATE SET record=excluded.record,last_seen=MAX(receiver_records.last_seen,excluded.last_seen),deleted=0,offline=excluded.offline,provider=excluded.provider,missing_upstream=0 WHERE receiver_records.provider!='manual'",
-         -1, &statement, NULL) == SQLITE_OK;
+      ok =
+         sqlite3_prepare_v2(
+            cache_db,
+            "INSERT INTO receiver_records(url,record,last_seen,deleted,offline,provider,missing_upstream) VALUES(?,?,?,0,?,?,0) ON CONFLICT(url) DO UPDATE SET "
+            "record=excluded.record,last_seen=MAX(receiver_records.last_seen,excluded.last_seen),deleted=0,offline=excluded.offline,provider=excluded.provider,"
+            "missing_upstream=0 WHERE receiver_records.provider!='manual'",
+            -1, &statement, NULL) == SQLITE_OK;
    }
 
    /* A public catalog must not replace a manually entered receiver's
     * operator-maintained name or details even when URLs collide. */
-   sqlite3_stmt *is_manual=NULL;
-   if(ok) {
-      ok=sqlite3_prepare_v2(cache_db,
-         "SELECT 1 FROM receiver_records WHERE url=? AND provider='manual'",
-         -1,&is_manual,NULL)==SQLITE_OK;
+   sqlite3_stmt *is_manual = NULL;
+   if (ok) {
+      ok = sqlite3_prepare_v2(cache_db, "SELECT 1 FROM receiver_records WHERE url=? AND provider='manual'", -1, &is_manual, NULL) == SQLITE_OK;
    }
-   for (guint i = 0 ; ok && i < receivers->len ; i++) {
+   for (guint i = 0; ok && i < receivers->len; i++) {
       receiver_directory_entry_t *r = g_ptr_array_index(receivers, i);
       ok = sqlite3_bind_text(statement, 1, r->url, -1, SQLITE_TRANSIENT) == SQLITE_OK &&
-         sqlite3_bind_text(statement, 2, r->properties, -1, SQLITE_TRANSIENT) == SQLITE_OK &&
-         sqlite3_bind_int64(statement, 3, now) == SQLITE_OK &&
-         sqlite3_bind_int(statement, 4, r->offline) == SQLITE_OK &&
-         sqlite3_bind_text(statement, 5, r->driver, -1, SQLITE_TRANSIENT) == SQLITE_OK && sqlite3_step(statement) == SQLITE_DONE;
+           sqlite3_bind_text(statement, 2, r->properties, -1, SQLITE_TRANSIENT) == SQLITE_OK && sqlite3_bind_int64(statement, 3, now) == SQLITE_OK &&
+           sqlite3_bind_int(statement, 4, r->offline) == SQLITE_OK && sqlite3_bind_text(statement, 5, r->driver, -1, SQLITE_TRANSIENT) == SQLITE_OK &&
+           sqlite3_step(statement) == SQLITE_DONE;
       sqlite3_reset(statement);
       sqlite3_clear_bindings(statement);
-      sqlite3_bind_text(is_manual,1,r->url,-1,SQLITE_TRANSIENT);
-      bool keep_local=sqlite3_step(is_manual)==SQLITE_ROW;
+      sqlite3_bind_text(is_manual, 1, r->url, -1, SQLITE_TRANSIENT);
+      bool keep_local = sqlite3_step(is_manual) == SQLITE_ROW;
       sqlite3_reset(is_manual);
       sqlite3_clear_bindings(is_manual);
       /* Provider API opt-out takes precedence over manually learned metadata.
        * Preserve the operator's name and other details, but permanently
        * carry forward explicit web-only policy even for older manual entries. */
-      if(receiver_directory_entry_web_only(r)) {
-         if(!detail_set(r->url,"ext_api","0",true,now))ok=false;
+      if (receiver_directory_entry_web_only(r)) {
+         if (!detail_set(r->url, "ext_api", "0", true, now)) {
+            ok = false;
+         }
       }
-      if(keep_local) { continue; }
-      const char *values[] = {
-         r->name, r->location, r->contact, r->antenna, r->hardware, r->grid
-      };
+      if (keep_local) {
+         continue;
+      }
+      const char *values[] = {r->name, r->location, r->contact, r->antenna, r->hardware, r->grid};
 
-      for (unsigned key = 0 ; key < G_N_ELEMENTS(values) ; key++) {
+      for (unsigned key = 0; key < G_N_ELEMENTS(values); key++) {
          if (!detail_set(r->url, detail_keys[key], values[key], false, now)) {
             ok = false;
          }
@@ -1209,8 +1118,10 @@ static void merge_records(const char *refreshed_provider) {
       return;
    }
    // Keep historical offline/missing entries until absent for ninety days.
-   char *purge = sqlite3_mprintf("DELETE FROM receiver_details WHERE url IN(SELECT url FROM receiver_records WHERE deleted=1 AND pinned=0 AND provider!='manual' AND last_seen<%lld);"
-      "DELETE FROM receiver_records WHERE deleted=1 AND pinned=0 AND provider!='manual' AND last_seen<%lld;COMMIT;", (long long)now - 90 * 86400, (long long)now - 90 * 86400);
+   char *purge = sqlite3_mprintf(
+      "DELETE FROM receiver_details WHERE url IN(SELECT url FROM receiver_records WHERE deleted=1 AND pinned=0 AND provider!='manual' AND last_seen<%lld);"
+      "DELETE FROM receiver_records WHERE deleted=1 AND pinned=0 AND provider!='manual' AND last_seen<%lld;COMMIT;",
+      (long long)now - 90 * 86400, (long long)now - 90 * 86400);
 
    if (!purge || sqlite3_exec(cache_db, purge, NULL, NULL, NULL) != SQLITE_OK) {
       Log(LOG_WARN, "receiver.directory", "Directory cache purge/commit failed: %s", sqlite3_errmsg(cache_db));
@@ -1225,18 +1136,20 @@ static void merge_records(const char *refreshed_provider) {
 
 /* Favorite protection lives with cached receiver records so a mirror
  * refresh cannot delete or age-purge entries selected by the operator. */
-static bool receiver_record_pin(const char *url,bool favorite) {
-   if(!cache_db || !url) { return false; }
-   sqlite3_stmt *stmt=NULL;
-   bool ok=sqlite3_prepare_v2(cache_db,
-      "UPDATE receiver_records SET pinned=CASE WHEN provider='manual' THEN 1 ELSE ? END,"
-      "deleted=CASE WHEN ? THEN 0 ELSE deleted END WHERE url=?",
-      -1,&stmt,NULL)==SQLITE_OK;
-   if(ok) {
-      sqlite3_bind_int(stmt,1,favorite?1:0);
-      sqlite3_bind_int(stmt,2,favorite?1:0);
-      sqlite3_bind_text(stmt,3,url,-1,SQLITE_TRANSIENT);
-      ok=sqlite3_step(stmt)==SQLITE_DONE;
+static bool receiver_record_pin(const char *url, bool favorite) {
+   if (!cache_db || !url) {
+      return false;
+   }
+   sqlite3_stmt *stmt = NULL;
+   bool ok = sqlite3_prepare_v2(cache_db,
+                                "UPDATE receiver_records SET pinned=CASE WHEN provider='manual' THEN 1 ELSE ? END,"
+                                "deleted=CASE WHEN ? THEN 0 ELSE deleted END WHERE url=?",
+                                -1, &stmt, NULL) == SQLITE_OK;
+   if (ok) {
+      sqlite3_bind_int(stmt, 1, favorite ? 1 : 0);
+      sqlite3_bind_int(stmt, 2, favorite ? 1 : 0);
+      sqlite3_bind_text(stmt, 3, url, -1, SQLITE_TRANSIENT);
+      ok = sqlite3_step(stmt) == SQLITE_DONE;
    }
    sqlite3_finalize(stmt);
    return ok;
@@ -1287,7 +1200,7 @@ static void restore_states(void) {
             r->favorite = true;
             r->deleted = false;
          }
-         receiver_record_pin((const char *)sqlite3_column_text(statement,0),true);
+         receiver_record_pin((const char *)sqlite3_column_text(statement, 0), true);
       }
    }
    sqlite3_finalize(statement);
@@ -1340,8 +1253,7 @@ static void ensure(void) {
    }
    gint64 loading_since = g_get_monotonic_time();
    initialized = true;
-   manual_add_token=event_on_message_domain_token(
-      RR_RECEIVER_MANUAL_ADD_EVENT,manual_add_request,NULL,"core");
+   manual_add_token = event_on_message_domain_token(RR_RECEIVER_MANUAL_ADD_EVENT, manual_add_request, NULL, "core");
    receivers = g_ptr_array_new_with_free_func(receiver_free);
    char *path = cache_path(), *parent = g_path_get_dirname(path);
 
@@ -1351,13 +1263,20 @@ static void ensure(void) {
       sqlite3_limit(cache_db, SQLITE_LIMIT_LENGTH, DIRECTORY_MAX_BODY + 8192);
 
       if (sqlite3_exec(cache_db,
-         "CREATE TABLE IF NOT EXISTS directory_cache(id INTEGER PRIMARY KEY CHECK(id=1),source TEXT,payload TEXT,etag TEXT,modified TEXT,next_request INTEGER);"
-         "CREATE TABLE IF NOT EXISTS receiver_records(url TEXT PRIMARY KEY,record TEXT NOT NULL,last_seen INTEGER NOT NULL,deleted INTEGER NOT NULL DEFAULT 0,offline INTEGER NOT NULL DEFAULT 0,provider TEXT NOT NULL DEFAULT 'kiwi',pinned INTEGER NOT NULL DEFAULT 0,missing_upstream INTEGER NOT NULL DEFAULT 0);"
-         "CREATE TABLE IF NOT EXISTS directory_provider_cache(provider TEXT PRIMARY KEY,source TEXT NOT NULL,next_request INTEGER NOT NULL DEFAULT 0,last_attempt INTEGER NOT NULL DEFAULT 0,last_success INTEGER NOT NULL DEFAULT 0,payload TEXT);"
-         "CREATE TABLE IF NOT EXISTS receiver_details(url TEXT,key TEXT,value TEXT NOT NULL,origin TEXT NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(url,key));"
-         "CREATE TABLE IF NOT EXISTS receiver_state(url TEXT PRIMARY KEY,state TEXT NOT NULL CHECK(state IN ('unknown','unreachable','restricted','good')),reason TEXT NOT NULL,updated_at INTEGER NOT NULL);"
-         "CREATE TABLE IF NOT EXISTS receiver_connections(url TEXT PRIMARY KEY,last_connected INTEGER NOT NULL);"
-         "CREATE TABLE IF NOT EXISTS receiver_favorites(url TEXT PRIMARY KEY);", NULL, NULL, NULL) != SQLITE_OK) {
+                       "CREATE TABLE IF NOT EXISTS directory_cache(id INTEGER PRIMARY KEY CHECK(id=1),source TEXT,payload TEXT,etag TEXT,modified "
+                       "TEXT,next_request INTEGER);"
+                       "CREATE TABLE IF NOT EXISTS receiver_records(url TEXT PRIMARY KEY,record TEXT NOT NULL,last_seen INTEGER NOT NULL,deleted INTEGER NOT "
+                       "NULL DEFAULT 0,offline INTEGER NOT NULL DEFAULT 0,provider TEXT NOT NULL DEFAULT 'kiwi',pinned INTEGER NOT NULL DEFAULT "
+                       "0,missing_upstream INTEGER NOT NULL DEFAULT 0);"
+                       "CREATE TABLE IF NOT EXISTS directory_provider_cache(provider TEXT PRIMARY KEY,source TEXT NOT NULL,next_request INTEGER NOT NULL "
+                       "DEFAULT 0,last_attempt INTEGER NOT NULL DEFAULT 0,last_success INTEGER NOT NULL DEFAULT 0,payload TEXT);"
+                       "CREATE TABLE IF NOT EXISTS receiver_details(url TEXT,key TEXT,value TEXT NOT NULL,origin TEXT NOT NULL,updated_at INTEGER NOT "
+                       "NULL,PRIMARY KEY(url,key));"
+                       "CREATE TABLE IF NOT EXISTS receiver_state(url TEXT PRIMARY KEY,state TEXT NOT NULL CHECK(state IN "
+                       "('unknown','unreachable','restricted','good')),reason TEXT NOT NULL,updated_at INTEGER NOT NULL);"
+                       "CREATE TABLE IF NOT EXISTS receiver_connections(url TEXT PRIMARY KEY,last_connected INTEGER NOT NULL);"
+                       "CREATE TABLE IF NOT EXISTS receiver_favorites(url TEXT PRIMARY KEY);",
+                       NULL, NULL, NULL) != SQLITE_OK) {
          sqlite3_close(cache_db);
          cache_db = NULL;
       }
@@ -1381,10 +1300,13 @@ static void ensure(void) {
          legacy = sql && !strstr(sql, "'good'");
       }
       sqlite3_finalize(schema);
-      if (legacy && sqlite3_exec(cache_db, "BEGIN IMMEDIATE;"
-          "CREATE TABLE receiver_state_new(url TEXT PRIMARY KEY,state TEXT NOT NULL CHECK(state IN ('unknown','unreachable','restricted','good')),reason TEXT NOT NULL,updated_at INTEGER NOT NULL);"
-          "INSERT INTO receiver_state_new SELECT * FROM receiver_state;"
-          "DROP TABLE receiver_state;ALTER TABLE receiver_state_new RENAME TO receiver_state;COMMIT;", NULL, NULL, NULL) != SQLITE_OK) {
+      if (legacy && sqlite3_exec(cache_db,
+                                 "BEGIN IMMEDIATE;"
+                                 "CREATE TABLE receiver_state_new(url TEXT PRIMARY KEY,state TEXT NOT NULL CHECK(state IN "
+                                 "('unknown','unreachable','restricted','good')),reason TEXT NOT NULL,updated_at INTEGER NOT NULL);"
+                                 "INSERT INTO receiver_state_new SELECT * FROM receiver_state;"
+                                 "DROP TABLE receiver_state;ALTER TABLE receiver_state_new RENAME TO receiver_state;COMMIT;",
+                                 NULL, NULL, NULL) != SQLITE_OK) {
          sqlite3_exec(cache_db, "ROLLBACK", NULL, NULL, NULL);
          Log(LOG_WARN, "receiver.directory", "Cannot migrate legacy receiver state table");
       }
@@ -1392,9 +1314,9 @@ static void ensure(void) {
    open_preferences();
    sqlite3_stmt *statement = NULL;
 
-   if (cache_db
-      && sqlite3_prepare_v2(cache_db, "SELECT source,payload,etag,modified,next_request FROM directory_cache WHERE id=1", -1, &statement, NULL) == SQLITE_OK
-      && sqlite3_step(statement) == SQLITE_ROW) {
+   if (cache_db &&
+       sqlite3_prepare_v2(cache_db, "SELECT source,payload,etag,modified,next_request FROM directory_cache WHERE id=1", -1, &statement, NULL) == SQLITE_OK &&
+       sqlite3_step(statement) == SQLITE_ROW) {
       source = g_strdup((const char *)sqlite3_column_text(statement, 0));
       payload = g_strdup((const char *)sqlite3_column_text(statement, 1));
       etag = g_strdup((const char *)sqlite3_column_text(statement, 2));
@@ -1425,8 +1347,8 @@ static void ensure(void) {
    }
    restore_states();
    (void)directory_published_at();
-   Log(LOG_INFO, "receiver.directory", "Loaded %u locally cached receivers from %s in %.1f ms; no directory HTTP request made", receivers->len, path, (
-      g_get_monotonic_time() - loading_since) / 1000.0);
+   Log(LOG_INFO, "receiver.directory", "Loaded %u locally cached receivers from %s in %.1f ms; no directory HTTP request made", receivers->len, path,
+       (g_get_monotonic_time() - loading_since) / 1000.0);
    g_free(path);
    g_free(parent);
 }
@@ -1436,14 +1358,12 @@ bool receiver_directory_learn(const char *endpoint, dict *fields) {
    char *url = canonical_url(endpoint);
    const char *driver = fields ? dict_get(fields, "driver", "kiwi") : "kiwi";
 
-   if (strcmp(driver, "kiwi") && strcmp(driver,"openwebrx") &&
-      strcmp(driver,"rtl_tcp") && strcmp(driver,"spyserver")) {
+   if (strcmp(driver, "kiwi") && strcmp(driver, "openwebrx") && strcmp(driver, "rtl_tcp") && strcmp(driver, "spyserver")) {
       g_free(url);
 
       return false;
-   }                            // Only registered receiver adapters are accepted.
-   GUri *uri=(rtl_tcp_url_valid(url) || spyserver_url_valid(url)) ?
-      receiver_native_uri(url) : http_uri(url);
+   } // Only registered receiver adapters are accepted.
+   GUri *uri = (rtl_tcp_url_valid(url) || spyserver_url_valid(url)) ? receiver_native_uri(url) : http_uri(url);
 
    if (!cache_db || !uri || !fields) {
       if (uri) {
@@ -1454,37 +1374,38 @@ bool receiver_directory_learn(const char *endpoint, dict *fields) {
       return false;
    }
    g_uri_unref(uri);
-   time_t stamp = (time_t) dict_get_llong(fields, "connected_at", now);
+   time_t stamp = (time_t)dict_get_llong(fields, "connected_at", now);
 
    if (stamp <= 0 || stamp > now) {
       stamp = now;
    }
-   bool manual=fields && !g_strcmp0(dict_get(fields,"manual",""),"1");
-   if(manual && receiver_directory_entry_web_only(receiver_directory_find_url(url))) {
-      Log(LOG_WARN,"receiver.directory",
-         "Refusing to overwrite web-only directory policy for %s",url);
+   bool manual = fields && !g_strcmp0(dict_get(fields, "manual", ""), "1");
+   if (manual && receiver_directory_entry_web_only(receiver_directory_find_url(url))) {
+      Log(LOG_WARN, "receiver.directory", "Refusing to overwrite web-only directory policy for %s", url);
       g_free(url);
       return false;
    }
    bool ok = sqlite3_exec(cache_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) == SQLITE_OK;
    sqlite3_stmt *statement = NULL;
    char *escaped = json_escape(url);
-   char *record = escaped ? (manual ?
-      g_strdup_printf("{\"url\":\"%s\",\"name\":\"Manual SDR\",\"driver\":\"%s\",\"ext_api\":1}",escaped,driver) :
-      g_strdup_printf("{\"url\":\"%s\",\"driver\":\"%s\"}",escaped,driver)) : NULL;
+   char *record = escaped ? (manual ? g_strdup_printf("{\"url\":\"%s\",\"name\":\"Manual SDR\",\"driver\":\"%s\",\"ext_api\":1}", escaped, driver)
+                                    : g_strdup_printf("{\"url\":\"%s\",\"driver\":\"%s\"}", escaped, driver))
+                          : NULL;
    free(escaped);
 
    if (ok && record) {
       ok = sqlite3_prepare_v2(cache_db,
-         manual ?
-         "INSERT INTO receiver_records(url,record,last_seen,deleted,offline,provider,pinned,missing_upstream) VALUES(?,?,?,0,0,'manual',1,0) ON CONFLICT(url) DO UPDATE SET record=excluded.record,deleted=0,offline=0,provider='manual',pinned=1,missing_upstream=0,last_seen=excluded.last_seen" :
-         "INSERT INTO receiver_records(url,record,last_seen,deleted,offline) VALUES(?,?,?,1,0) ON CONFLICT(url) DO UPDATE SET last_seen=MAX(receiver_records.last_seen,excluded.last_seen)",
-         -1, &statement, NULL) == SQLITE_OK;
+                              manual ? "INSERT INTO receiver_records(url,record,last_seen,deleted,offline,provider,pinned,missing_upstream) "
+                                       "VALUES(?,?,?,0,0,'manual',1,0) ON CONFLICT(url) DO UPDATE SET "
+                                       "record=excluded.record,deleted=0,offline=0,provider='manual',pinned=1,missing_upstream=0,last_seen=excluded.last_seen"
+                                     : "INSERT INTO receiver_records(url,record,last_seen,deleted,offline) VALUES(?,?,?,1,0) ON CONFLICT(url) DO UPDATE SET "
+                                       "last_seen=MAX(receiver_records.last_seen,excluded.last_seen)",
+                              -1, &statement, NULL) == SQLITE_OK;
 
       if (ok) {
          ok = sqlite3_bind_text(statement, 1, url, -1, SQLITE_TRANSIENT) == SQLITE_OK &&
-            sqlite3_bind_text(statement, 2, record, -1, SQLITE_TRANSIENT) == SQLITE_OK &&
-            sqlite3_bind_int64(statement, 3, stamp) == SQLITE_OK && sqlite3_step(statement) == SQLITE_DONE;
+              sqlite3_bind_text(statement, 2, record, -1, SQLITE_TRANSIENT) == SQLITE_OK && sqlite3_bind_int64(statement, 3, stamp) == SQLITE_OK &&
+              sqlite3_step(statement) == SQLITE_DONE;
       }
    } else {
       ok = false;
@@ -1492,7 +1413,7 @@ bool receiver_directory_learn(const char *endpoint, dict *fields) {
    sqlite3_finalize(statement);
    g_free(record);
 
-   for (unsigned i = 0 ; ok && i < G_N_ELEMENTS(detail_keys) ; i++) {
+   for (unsigned i = 0; ok && i < G_N_ELEMENTS(detail_keys); i++) {
       const char *value = dict_get(fields, detail_keys[i], NULL);
 
       if (value && strlen(value) <= 512) {
@@ -1520,100 +1441,94 @@ bool receiver_directory_learn(const char *endpoint, dict *fields) {
 }
 
 const char *receiver_directory_manual_password(const char *url) {
-   return manual_passwords && url ? g_hash_table_lookup(manual_passwords,url) : NULL;
+   return manual_passwords && url ? g_hash_table_lookup(manual_passwords, url) : NULL;
 }
 const char *receiver_directory_manual_username(const char *url) {
-   return manual_usernames && url ? g_hash_table_lookup(manual_usernames,url) : NULL;
+   return manual_usernames && url ? g_hash_table_lookup(manual_usernames, url) : NULL;
 }
 
 bool receiver_directory_add_manual(const rr_receiver_manual_add_t *request) {
-   if(!request || !memchr(request->url,0,sizeof(request->url)) ||
-      !memchr(request->name,0,sizeof(request->name)) ||
-      !memchr(request->driver,0,sizeof(request->driver)) ||
-      !memchr(request->profile,0,sizeof(request->profile)) ||
-      !memchr(request->username,0,sizeof(request->username)) ||
-      !memchr(request->password,0,sizeof(request->password)) ||
-      !memchr(request->proxy_profile,0,sizeof(request->proxy_profile))) { return false; }
-   const char *driver=request->driver[0]?request->driver:"kiwi";
-   bool owrx=!strcmp(driver,"openwebrx");
-   bool rtl=!strcmp(driver,"rtl_tcp");
-   bool spy=!strcmp(driver,"spyserver");
-   char *url=canonical_url(request->url);
-   if((strcmp(driver,"kiwi") && !owrx && !rtl && !spy) ||
-      !url || strlen(url)>511 || !*request->url ||
-      ((owrx || rtl || spy) && (request->username[0] || request->password[0])) ||
-      (request->profile[0] &&
-       (!owrx || strspn(request->profile,
-          "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.")!=strlen(request->profile))) ||
-      strlen(request->password)>128 ||
-      strpbrk(request->password," \r\n") ||
-      strpbrk(request->username,"\r\n") ||
-      (request->proxy && request->password[0])) {
+   if (!request || !memchr(request->url, 0, sizeof(request->url)) || !memchr(request->name, 0, sizeof(request->name)) ||
+       !memchr(request->driver, 0, sizeof(request->driver)) || !memchr(request->profile, 0, sizeof(request->profile)) ||
+       !memchr(request->username, 0, sizeof(request->username)) || !memchr(request->password, 0, sizeof(request->password)) ||
+       !memchr(request->proxy_profile, 0, sizeof(request->proxy_profile))) {
+      return false;
+   }
+   const char *driver = request->driver[0] ? request->driver : "kiwi";
+   bool owrx = !strcmp(driver, "openwebrx");
+   bool rtl = !strcmp(driver, "rtl_tcp");
+   bool spy = !strcmp(driver, "spyserver");
+   char *url = canonical_url(request->url);
+   if ((strcmp(driver, "kiwi") && !owrx && !rtl && !spy) || !url || strlen(url) > 511 || !*request->url ||
+       ((owrx || rtl || spy) && (request->username[0] || request->password[0])) ||
+       (request->profile[0] &&
+        (!owrx || strspn(request->profile, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.") != strlen(request->profile))) ||
+       strlen(request->password) > 128 || strpbrk(request->password, " \r\n") || strpbrk(request->username, "\r\n") ||
+       (request->proxy && request->password[0])) {
       g_free(url);
       return false;
    }
    /* A catalog's web-only declaration is a hard policy. Manual Add may
     * create new entries but may not rewrite an existing opt-out as ext_api=1. */
-   const receiver_directory_entry_t *existing=receiver_directory_find_url(url);
-   if(receiver_directory_entry_web_only(existing)) {
-      Log(LOG_WARN,"receiver.directory",
-         "Refusing manual SDR add for web-only receiver %s",url);
+   const receiver_directory_entry_t *existing = receiver_directory_find_url(url);
+   if (receiver_directory_entry_web_only(existing)) {
+      Log(LOG_WARN, "receiver.directory", "Refusing manual SDR add for web-only receiver %s", url);
       g_free(url);
       return false;
    }
    /* Kiwi supports a password for the local bridge. Its user name is an
     * informational label, not HTTP basic authentication. */
-   dict *fields=dict_new();
-   if(!fields) { g_free(url);return false; }
-   dict_add(fields,"driver",driver);
-   dict_add(fields,"manual","1");
-   if(request->profile[0]) {
-      dict_add(fields,"profile",request->profile);
+   dict *fields = dict_new();
+   if (!fields) {
+      g_free(url);
+      return false;
    }
-   dict_add(fields,"name",request->name[0]?request->name:url);
-   dict_add(fields,"ext_api","1");
-   bool ok=receiver_directory_learn(url,fields);
+   dict_add(fields, "driver", driver);
+   dict_add(fields, "manual", "1");
+   if (request->profile[0]) {
+      dict_add(fields, "profile", request->profile);
+   }
+   dict_add(fields, "name", request->name[0] ? request->name : url);
+   dict_add(fields, "ext_api", "1");
+   bool ok = receiver_directory_learn(url, fields);
    dict_free(fields);
-   if(ok) {
-      ok=receiver_directory_set_favorite(url,true);
+   if (ok) {
+      ok = receiver_directory_set_favorite(url, true);
    }
-   if(ok) {
-      if(!manual_passwords) {
-         manual_passwords=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
+   if (ok) {
+      if (!manual_passwords) {
+         manual_passwords = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
       }
-      g_hash_table_replace(manual_passwords,g_strdup(url),
-         g_strdup(request->password));
-      if(!manual_usernames) {
-         manual_usernames=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
+      g_hash_table_replace(manual_passwords, g_strdup(url), g_strdup(request->password));
+      if (!manual_usernames) {
+         manual_usernames = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
       }
-      g_hash_table_replace(manual_usernames,g_strdup(url),
-         g_strdup(request->username));
+      g_hash_table_replace(manual_usernames, g_strdup(url), g_strdup(request->username));
    }
    g_free(url);
    return ok;
 }
 
-static void manual_add_request(const rr_event_message_t *message,void *unused) {
+static void manual_add_request(const rr_event_message_t *message, void *unused) {
    (void)unused;
-   if(!message || !message->payload ||
-      message->length!=sizeof(rr_receiver_manual_add_t)) { return; }
-   const rr_receiver_manual_add_t *req=message->payload;
-   if(!receiver_directory_add_manual(req)) {
-      event_emit("client.receiver-directory.failed",NULL,
-         "Cannot add SDR: invalid endpoint/credentials, or this receiver is listed as web-only (API access forbidden).");
+   if (!message || !message->payload || message->length != sizeof(rr_receiver_manual_add_t)) {
       return;
    }
-   if(req->connect) {
-      if(req->proxy) {
-         if(req->proxy_profile[0] && !rrclient_connection_select(req->proxy_profile)) {
-            event_emit("client.receiver-directory.failed",NULL,
-               "Selected rrserver proxy is not available.");
+   const rr_receiver_manual_add_t *req = message->payload;
+   if (!receiver_directory_add_manual(req)) {
+      event_emit("client.receiver-directory.failed", NULL,
+                 "Cannot add SDR: invalid endpoint/credentials, or this receiver is listed as web-only (API access forbidden).");
+      return;
+   }
+   if (req->connect) {
+      if (req->proxy) {
+         if (req->proxy_profile[0] && !rrclient_connection_select(req->proxy_profile)) {
+            event_emit("client.receiver-directory.failed", NULL, "Selected rrserver proxy is not available.");
             return;
          }
-         rrclient_receiver_connect_room_ex(req->url,false,NULL,true);
+         rrclient_receiver_connect_room_ex(req->url, false, NULL, true);
       } else {
-         rrclient_local_bridge_connect_driver(req->url,
-            req->driver[0]?req->driver:"kiwi");
+         rrclient_local_bridge_connect_driver(req->url, req->driver[0] ? req->driver : "kiwi");
       }
    }
 }
@@ -1640,7 +1555,7 @@ void receiver_directory_queue_learn(const char *url, dict *fields) {
    }
 
    if (!pending_learn) {
-      pending_learn = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify) dict_free);
+      pending_learn = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify)dict_free);
    }
    dict *copy = g_hash_table_lookup(pending_learn, url);
 
@@ -1667,8 +1582,10 @@ bool receiver_directory_record_connection(const char *endpoint) {
       return false;
    }
    sqlite3_stmt *statement = NULL;
-   bool ok = sqlite3_prepare_v2(preferences_db, "INSERT INTO receiver_connections(url,last_connected) VALUES(?,?) "
-      "ON CONFLICT(url) DO UPDATE SET last_connected=excluded.last_connected", -1, &statement, NULL) == SQLITE_OK;
+   bool ok = sqlite3_prepare_v2(preferences_db,
+                                "INSERT INTO receiver_connections(url,last_connected) VALUES(?,?) "
+                                "ON CONFLICT(url) DO UPDATE SET last_connected=excluded.last_connected",
+                                -1, &statement, NULL) == SQLITE_OK;
    time_t stamp = time(NULL);
 
    if (ok) {
@@ -1679,7 +1596,7 @@ bool receiver_directory_record_connection(const char *endpoint) {
    sqlite3_finalize(statement);
 
    if (ok) {
-      for (guint i = 0 ; i < receivers->len ; i++) {
+      for (guint i = 0; i < receivers->len; i++) {
          receiver_directory_entry_t *r = g_ptr_array_index(receivers, i);
 
          if (!strcmp(r->url, url)) {
@@ -1705,8 +1622,9 @@ bool receiver_directory_set_favorite(const char *endpoint, bool favorite) {
       return false;
    }
    sqlite3_stmt *stmt = NULL;
-   bool ok = sqlite3_prepare_v2(preferences_db, favorite ?
-      "INSERT OR IGNORE INTO receiver_favorites(url) VALUES(?)" : "DELETE FROM receiver_favorites WHERE url=?", -1, &stmt, NULL) == SQLITE_OK;
+   bool ok =
+      sqlite3_prepare_v2(preferences_db, favorite ? "INSERT OR IGNORE INTO receiver_favorites(url) VALUES(?)" : "DELETE FROM receiver_favorites WHERE url=?",
+                         -1, &stmt, NULL) == SQLITE_OK;
 
    if (ok) {
       sqlite3_bind_text(stmt, 1, url, -1, SQLITE_TRANSIENT);
@@ -1716,17 +1634,19 @@ bool receiver_directory_set_favorite(const char *endpoint, bool favorite) {
       Log(LOG_WARN, "receiver.directory", "Cannot save favorite: %s", sqlite3_errmsg(preferences_db));
    }
    sqlite3_finalize(stmt);
-   if(ok) {
-      ok=receiver_record_pin(url,favorite);
+   if (ok) {
+      ok = receiver_record_pin(url, favorite);
    }
 
    if (ok) {
-      for (guint i = 0 ; i < receivers->len ; i++) {
+      for (guint i = 0; i < receivers->len; i++) {
          receiver_directory_entry_t *r = g_ptr_array_index(receivers, i);
 
          if (!strcmp(r->url, url)) {
             r->favorite = favorite;
-            if(favorite) { r->deleted=false; }
+            if (favorite) {
+               r->deleted = false;
+            }
          }
       }
 
@@ -1740,7 +1660,8 @@ bool receiver_directory_set_favorite(const char *endpoint, bool favorite) {
 bool receiver_directory_set_state(const char *endpoint, const char *state, const char *reason) {
    ensure();
 
-   if (!preferences_db || !endpoint || !state || (strcmp(state, "unknown") && strcmp(state, "unreachable") && strcmp(state, "restricted") && strcmp(state, "good"))) {
+   if (!preferences_db || !endpoint || !state ||
+       (strcmp(state, "unknown") && strcmp(state, "unreachable") && strcmp(state, "restricted") && strcmp(state, "good"))) {
       return false;
    }
    char *url = canonical_url(endpoint);
@@ -1750,8 +1671,8 @@ bool receiver_directory_set_state(const char *endpoint, const char *state, const
    }
    sqlite3_stmt *statement = NULL;
    bool clearing = !strcmp(state, "unknown");
-   bool ok = sqlite3_prepare_v2(preferences_db, clearing ?
-      "DELETE FROM receiver_state WHERE url=?" : "INSERT OR REPLACE INTO receiver_state VALUES(?,?,?,?)", -1, &statement, NULL) == SQLITE_OK;
+   bool ok = sqlite3_prepare_v2(preferences_db, clearing ? "DELETE FROM receiver_state WHERE url=?" : "INSERT OR REPLACE INTO receiver_state VALUES(?,?,?,?)",
+                                -1, &statement, NULL) == SQLITE_OK;
 
    if (ok) {
       sqlite3_bind_text(statement, 1, url, -1, SQLITE_TRANSIENT);
@@ -1817,9 +1738,11 @@ char *receiver_directory_info(void) {
    const char *published = directory_published_at();
    GDateTime *date = *published ? g_date_time_new_from_iso8601(published, NULL) : NULL;
    char *age = date ? g_strdup_printf("%lld minutes old", (long long)MAX(0, (now - g_date_time_to_unix(date)) / 60)) : g_strdup("age unknown");
-   char *info = g_strdup_printf("Refresh source: %s\nDirectory published: %s (%s)\n" "Next local mirror check: %s%s%s", source && *source ? source :
-      "Local import / unconfigured", *published ? published : "Not supplied", age, next_request > time(NULL) ? "scheduled" : "due", last_fetch_error[0] ?
-      "\nLast mirror error: " : "", last_fetch_error[0] ? last_fetch_error : "");
+   char *info = g_strdup_printf("Refresh source: %s\nDirectory published: %s (%s)\n"
+                                "Next local mirror check: %s%s%s",
+                                source && *source ? source : "Local import / unconfigured", *published ? published : "Not supplied", age,
+                                next_request > time(NULL) ? "scheduled" : "due", last_fetch_error[0] ? "\nLast mirror error: " : "",
+                                last_fetch_error[0] ? last_fetch_error : "");
 
    if (date) {
       g_date_time_unref(date);
@@ -1902,7 +1825,7 @@ static bool safe_validator(const char *value) {
       return false;
    }
 
-   for (const char *p = value ; *p ; p++) {
+   for (const char *p = value; *p; p++) {
       if ((unsigned char)*p < 32 || *p == 127) {
          return false;
       }
@@ -1916,54 +1839,70 @@ static bool safe_validator(const char *value) {
  * A listing is not consent to third-party streaming, nor a hardware profile. */
 #define RECEIVERBOOK_TEST_URL "https://www.receiverbook.de/map?type=openwebrx"
 static bool receiverbook_test_url(const char *url) {
-   return !g_strcmp0(url,RECEIVERBOOK_TEST_URL);
+   return !g_strcmp0(url, RECEIVERBOOK_TEST_URL);
 }
 
 static GString *receiverbook_normalize(const char *html) {
-   GRegex *regex=g_regex_new("\\bvar\\s+receivers\\s*=\\s*(\\[.*?\\])\\s*;",
-      G_REGEX_DOTALL,0,NULL);
-   GMatchInfo *match=NULL;
-   char *array=NULL;
-   if(regex && g_regex_match(regex,html,0,&match)) {
-      array=g_match_info_fetch(match,1);
+   GRegex *regex = g_regex_new("\\bvar\\s+receivers\\s*=\\s*(\\[.*?\\])\\s*;", G_REGEX_DOTALL, 0, NULL);
+   GMatchInfo *match = NULL;
+   char *array = NULL;
+   if (regex && g_regex_match(regex, html, 0, &match)) {
+      array = g_match_info_fetch(match, 1);
    }
-   if(match) { g_match_info_free(match); }
-   if(regex) { g_regex_unref(regex); }
-   if(!array) { return NULL; }
-   char *wrapped=g_strdup_printf("{\"sites\":%s}",array);
+   if (match) {
+      g_match_info_free(match);
+   }
+   if (regex) {
+      g_regex_unref(regex);
+   }
+   if (!array) {
+      return NULL;
+   }
+   char *wrapped = g_strdup_printf("{\"sites\":%s}", array);
    g_free(array);
-   dict *data=json2dict(wrapped);
+   dict *data = json2dict(wrapped);
    g_free(wrapped);
-   if(!data) { return NULL; }
-   GString *out=g_string_new("{\"schema\":1,\"provider\":\"openwebrx\",\"receivers\":[");
-   unsigned count=0;
-   for(unsigned i=0;i<DIRECTORY_MAX_ROWS && count<DIRECTORY_MAX_ROWS;i++) {
-      char site[64],key[128];
-      g_snprintf(site,sizeof(site),"sites[%u]",i);
-      entry_key(key,site,"label");
-      if(dict_get_type(data,key)==VAL_END) { break; }
-      char *location=entry_field(data,site,"label");
-      for(unsigned j=0;j<DIRECTORY_MAX_ROWS && count<DIRECTORY_MAX_ROWS;j++) {
+   if (!data) {
+      return NULL;
+   }
+   GString *out = g_string_new("{\"schema\":1,\"provider\":\"openwebrx\",\"receivers\":[");
+   unsigned count = 0;
+   for (unsigned i = 0; i < DIRECTORY_MAX_ROWS && count < DIRECTORY_MAX_ROWS; i++) {
+      char site[64], key[128];
+      g_snprintf(site, sizeof(site), "sites[%u]", i);
+      entry_key(key, site, "label");
+      if (dict_get_type(data, key) == VAL_END) {
+         break;
+      }
+      char *location = entry_field(data, site, "label");
+      for (unsigned j = 0; j < DIRECTORY_MAX_ROWS && count < DIRECTORY_MAX_ROWS; j++) {
          char rx[100];
-         g_snprintf(rx,sizeof(rx),"%s.receivers[%u]",site,j);
-         entry_key(key,rx,"url");
-         if(dict_get_type(data,key)==VAL_END) { break; }
-         char *url=entry_field(data,rx,"url");
-         GUri *uri=http_uri(url);
-         if(uri) {
-            char *label=entry_field(data,rx,"label");
-            char *version=entry_field(data,rx,"version");
-            char *u=json_escape(url);
-            char *n=json_escape(*label?label:location);
-            char *l=json_escape(location);
-            char *v=json_escape(version);
+         g_snprintf(rx, sizeof(rx), "%s.receivers[%u]", site, j);
+         entry_key(key, rx, "url");
+         if (dict_get_type(data, key) == VAL_END) {
+            break;
+         }
+         char *url = entry_field(data, rx, "url");
+         GUri *uri = http_uri(url);
+         if (uri) {
+            char *label = entry_field(data, rx, "label");
+            char *version = entry_field(data, rx, "version");
+            char *u = json_escape(url);
+            char *n = json_escape(*label ? label : location);
+            char *l = json_escape(location);
+            char *v = json_escape(version);
             g_string_append_printf(out,
-               "%s{\"url\":\"%s\",\"name\":\"%s\",\"loc\":\"%s\","
-               "\"description\":\"Receiverbook (experimental): %s\","
-               "\"driver\":\"openwebrx\"}",count?",":"",u,n,l,v);
+                                   "%s{\"url\":\"%s\",\"name\":\"%s\",\"loc\":\"%s\","
+                                   "\"description\":\"Receiverbook (experimental): %s\","
+                                   "\"driver\":\"openwebrx\"}",
+                                   count ? "," : "", u, n, l, v);
             count++;
-            g_free(u); g_free(n); g_free(l); g_free(v);
-            g_free(label); g_free(version);
+            g_free(u);
+            g_free(n);
+            g_free(l);
+            g_free(v);
+            g_free(label);
+            g_free(version);
             g_uri_unref(uri);
          }
          g_free(url);
@@ -1971,9 +1910,9 @@ static GString *receiverbook_normalize(const char *html) {
       g_free(location);
    }
    dict_free(data);
-   g_string_append(out,"]}");
-   if(!count || count>=DIRECTORY_MAX_ROWS || out->len>DIRECTORY_MAX_BODY) {
-      g_string_free(out,TRUE);
+   g_string_append(out, "]}");
+   if (!count || count >= DIRECTORY_MAX_ROWS || out->len > DIRECTORY_MAX_BODY) {
+      g_string_free(out, TRUE);
       return NULL;
    }
    return out;
@@ -1984,89 +1923,98 @@ static GString *receiverbook_normalize(const char *html) {
  * mistake fullControlAllowed for permission to open a receiver.
  * Conversion is bounded and skips malformed endpoints individually. */
 static GString *spyserver_normalize(const char *input) {
-   if(!input || strlen(input)>DIRECTORY_MAX_BODY)return NULL;
-   dict *src=json2dict(input);
-   if(!src)return NULL;
-   if(!strstr(input,"\"servers\"") ||
-      dict_get_type(src,"servers[0].streamingHost")==VAL_END) {
-      dict_free(src);return NULL;
+   if (!input || strlen(input) > DIRECTORY_MAX_BODY) {
+      return NULL;
    }
-   GString *out=g_string_new("{\"schema\":1,\"provider\":\"spyserver\",\"receivers\":[");
-   unsigned added=0;
-   for(unsigned i=0;i<DIRECTORY_MAX_ROWS;i++) {
-      char prefix[64],key[128];
-      g_snprintf(prefix,sizeof(prefix),"servers[%u]",i);
-      entry_key(key,prefix,"streamingHost");
-      if(dict_get_type(src,key)==VAL_END)break;
-      char *host=entry_field(src,prefix,"streamingHost");
-      entry_key(key,prefix,"streamingPort");
-      long long port=dict_get_llong(src,key,0);
+   dict *src = json2dict(input);
+   if (!src) {
+      return NULL;
+   }
+   if (!strstr(input, "\"servers\"") || dict_get_type(src, "servers[0].streamingHost") == VAL_END) {
+      dict_free(src);
+      return NULL;
+   }
+   GString *out = g_string_new("{\"schema\":1,\"provider\":\"spyserver\",\"receivers\":[");
+   unsigned added = 0;
+   for (unsigned i = 0; i < DIRECTORY_MAX_ROWS; i++) {
+      char prefix[64], key[128];
+      g_snprintf(prefix, sizeof(prefix), "servers[%u]", i);
+      entry_key(key, prefix, "streamingHost");
+      if (dict_get_type(src, key) == VAL_END) {
+         break;
+      }
+      char *host = entry_field(src, prefix, "streamingHost");
+      entry_key(key, prefix, "streamingPort");
+      long long port = dict_get_llong(src, key, 0);
       /* Hostnames and IPv4 addresses only for now; do not embed URLs,
        * IPv6 syntax, whitespace, path separators or credentials. */
-      bool valid=*host && strlen(host)<=253 && port>0 && port<=65535 &&
-         strspn(host,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")==strlen(host);
-      if(valid) {
-         char *name=entry_field(src,prefix,"generalDescription");
-         char *hw=entry_field(src,prefix,"deviceType");
-         char *antenna=entry_field(src,prefix,"antennaType");
-         entry_key(key,prefix,"currentClientCount");
-         long long users=dict_get_llong(src,key,0);
-         entry_key(key,prefix,"maxClients");
-         long long capacity=dict_get_llong(src,key,0);
-         entry_key(key,prefix,"minimumFrequency");
-         long long low=dict_get_llong(src,key,0);
-         entry_key(key,prefix,"maximumFrequency");
-         long long high=dict_get_llong(src,key,0);
+      bool valid = *host && strlen(host) <= 253 && port > 0 && port <= 65535 &&
+                   strspn(host, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-") == strlen(host);
+      if (valid) {
+         char *name = entry_field(src, prefix, "generalDescription");
+         char *hw = entry_field(src, prefix, "deviceType");
+         char *antenna = entry_field(src, prefix, "antennaType");
+         entry_key(key, prefix, "currentClientCount");
+         long long users = dict_get_llong(src, key, 0);
+         entry_key(key, prefix, "maxClients");
+         long long capacity = dict_get_llong(src, key, 0);
+         entry_key(key, prefix, "minimumFrequency");
+         long long low = dict_get_llong(src, key, 0);
+         entry_key(key, prefix, "maximumFrequency");
+         long long high = dict_get_llong(src, key, 0);
          /* Airspy publishes approximate antenna coordinates. Preserve them
           * as searchable location text, without reverse-geocoding guesses. */
-         entry_key(key,prefix,"antennaLocation.lat");
-         bool have_lat=dict_get_type(src,key)!=VAL_END;
-         double lat=dict_get_double(src,key,0);
-         entry_key(key,prefix,"antennaLocation.long");
-         bool have_lon=dict_get_type(src,key)!=VAL_END;
-         double lon=dict_get_double(src,key,0);
-         char lat_text[G_ASCII_DTOSTR_BUF_SIZE],lon_text[G_ASCII_DTOSTR_BUF_SIZE];
-         bool coords=have_lat && have_lon && lat>=-90 && lat<=90 &&
-            lon>=-180 && lon<=180;
-         if(coords) {
-            g_ascii_dtostr(lat_text,sizeof(lat_text),lat);
-            g_ascii_dtostr(lon_text,sizeof(lon_text),lon);
+         entry_key(key, prefix, "antennaLocation.lat");
+         bool have_lat = dict_get_type(src, key) != VAL_END;
+         double lat = dict_get_double(src, key, 0);
+         entry_key(key, prefix, "antennaLocation.long");
+         bool have_lon = dict_get_type(src, key) != VAL_END;
+         double lon = dict_get_double(src, key, 0);
+         char lat_text[G_ASCII_DTOSTR_BUF_SIZE], lon_text[G_ASCII_DTOSTR_BUF_SIZE];
+         bool coords = have_lat && have_lon && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+         if (coords) {
+            g_ascii_dtostr(lat_text, sizeof(lat_text), lat);
+            g_ascii_dtostr(lon_text, sizeof(lon_text), lon);
          }
-         entry_key(key,prefix,"online");
-         bool online=dict_get_type(src,key)==VAL_BOOL ?
-            dict_get_bool(src,key,false) : false;
-         entry_key(key,prefix,"fullControlAllowed");
-         bool control=dict_get_type(src,key)==VAL_BOOL ?
-            dict_get_bool(src,key,false) : false;
-         char *safe_name=json_escape(*name?name:host);
-         char *safe_hw=json_escape(hw);
-         char *safe_ant=json_escape(antenna);
+         entry_key(key, prefix, "online");
+         bool online = dict_get_type(src, key) == VAL_BOOL ? dict_get_bool(src, key, false) : false;
+         entry_key(key, prefix, "fullControlAllowed");
+         bool control = dict_get_type(src, key) == VAL_BOOL ? dict_get_bool(src, key, false) : false;
+         char *safe_name = json_escape(*name ? name : host);
+         char *safe_hw = json_escape(hw);
+         char *safe_ant = json_escape(antenna);
          g_string_append_printf(out,
-            "%s{\"url\":\"spyserver://%s:%lld\",\"driver\":\"spyserver\","
-            "\"name\":\"%s\",\"sdr_hw\":\"%s\",\"antenna\":\"%s\","
-            "\"users\":%lld,\"users_max\":%lld,\"offline\":%s,"
-            "\"ext_api\":0,\"full_control_allowed\":%s",
-            added?",":"",host,port,safe_name,safe_hw,safe_ant,
-            CLAMP(users,0,INT_MAX),CLAMP(capacity,0,INT_MAX),
-            online?"false":"true",control?"true":"false");
-         if(coords)
-            g_string_append_printf(out,
-               ",\"loc\":\"%s, %s\",\"latitude\":%s,\"longitude\":%s",
-               lat_text,lon_text,lat_text,lon_text);
-         if(low>=0 && high>low && high<=1000000000000LL)
-            g_string_append_printf(out,",\"bands\":[%lld,%lld]",low,high);
-         g_string_append_c(out,'}');
+                                "%s{\"url\":\"spyserver://%s:%lld\",\"driver\":\"spyserver\","
+                                "\"name\":\"%s\",\"sdr_hw\":\"%s\",\"antenna\":\"%s\","
+                                "\"users\":%lld,\"users_max\":%lld,\"offline\":%s,"
+                                "\"ext_api\":0,\"full_control_allowed\":%s",
+                                added ? "," : "", host, port, safe_name, safe_hw, safe_ant, CLAMP(users, 0, INT_MAX), CLAMP(capacity, 0, INT_MAX),
+                                online ? "false" : "true", control ? "true" : "false");
+         if (coords) {
+            g_string_append_printf(out, ",\"loc\":\"%s, %s\",\"latitude\":%s,\"longitude\":%s", lat_text, lon_text, lat_text, lon_text);
+         }
+         if (low >= 0 && high > low && high <= 1000000000000LL) {
+            g_string_append_printf(out, ",\"bands\":[%lld,%lld]", low, high);
+         }
+         g_string_append_c(out, '}');
          added++;
-         g_free(safe_name);g_free(safe_hw);g_free(safe_ant);
-         g_free(name);g_free(hw);g_free(antenna);
+         g_free(safe_name);
+         g_free(safe_hw);
+         g_free(safe_ant);
+         g_free(name);
+         g_free(hw);
+         g_free(antenna);
       }
       g_free(host);
-      if(out->len>DIRECTORY_MAX_BODY)break;
+      if (out->len > DIRECTORY_MAX_BODY) {
+         break;
+      }
    }
    dict_free(src);
-   g_string_append(out,"]}");
-   if(!added || out->len>DIRECTORY_MAX_BODY) {
-      g_string_free(out,TRUE);return NULL;
+   g_string_append(out, "]}");
+   if (!added || out->len > DIRECTORY_MAX_BODY) {
+      g_string_free(out, TRUE);
+      return NULL;
    }
    return out;
 }
@@ -2124,26 +2072,28 @@ static gpointer fetch(gpointer user) {
    }
 
    if (j->result == CURLE_OK && j->status == 200) {
-      if(!strcmp(j->provider,"spyserver")) {
-         GString *normalized=spyserver_normalize(j->body->str);
-         if(normalized) {
-            g_string_free(j->body,TRUE);
-            j->body=normalized;
+      if (!strcmp(j->provider, "spyserver")) {
+         GString *normalized = spyserver_normalize(j->body->str);
+         if (normalized) {
+            g_string_free(j->body, TRUE);
+            j->body = normalized;
          }
       }
-      if(receiverbook_test_url(j->url) && !strcmp(j->provider,"openwebrx")) {
-         GString *normalized=receiverbook_normalize(j->body->str);
-         if(normalized) {
-            g_string_free(j->body,TRUE);
-            j->body=normalized;
+      if (receiverbook_test_url(j->url) && !strcmp(j->provider, "openwebrx")) {
+         GString *normalized = receiverbook_normalize(j->body->str);
+         if (normalized) {
+            g_string_free(j->body, TRUE);
+            j->body = normalized;
          }
       }
-      dict *root=json2dict(j->body->str);
-      const char *provider=root?dict_get(root,"provider","kiwi"):NULL;
-      if(provider && !g_strcmp0(provider,j->provider)) {
-         j->parsed=parse(j->body->str,j->body->len);
+      dict *root = json2dict(j->body->str);
+      const char *provider = root ? dict_get(root, "provider", "kiwi") : NULL;
+      if (provider && !g_strcmp0(provider, j->provider)) {
+         j->parsed = parse(j->body->str, j->body->len);
       }
-      if(root) { dict_free(root); }
+      if (root) {
+         dict_free(root);
+      }
    }
    g_atomic_int_set(&j->done, 1);
 
@@ -2176,36 +2126,30 @@ static gboolean finish(gpointer unused) {
    }
    /* The OpenWebRX provider has a wholly separate cache and deadline. A
     * malformed/failed response cannot modify Kiwi rows or mark stale SDRs. */
-   if(job->provider && (!strcmp(job->provider,"openwebrx") ||
-      !strcmp(job->provider,"spyserver"))) {
-      GPtrArray *incoming=job->parsed;
-      job->parsed=NULL;
-      if(incoming) {
-         g_ptr_array_free(receivers,TRUE);
-         receivers=incoming;
+   if (job->provider && (!strcmp(job->provider, "openwebrx") || !strcmp(job->provider, "spyserver"))) {
+      GPtrArray *incoming = job->parsed;
+      job->parsed = NULL;
+      if (incoming) {
+         g_ptr_array_free(receivers, TRUE);
+         receivers = incoming;
          merge_records(job->provider);
          reload_records();
          restore_states();
-         provider_record_success(job->provider,job->url,
-                                 job->body->str,job->body->len);
-         last_fetch_error[0]=0;
-         g_snprintf(status_text,sizeof(status_text),
-            "%s directory updated; %u cached receivers across providers.",
-            job->provider,receivers->len);
+         provider_record_success(job->provider, job->url, job->body->str, job->body->len);
+         last_fetch_error[0] = 0;
+         g_snprintf(status_text, sizeof(status_text), "%s directory updated; %u cached receivers across providers.", job->provider, receivers->len);
       } else {
-         g_snprintf(last_fetch_error,sizeof(last_fetch_error),
-            "%s directory fetch/validation failed (HTTP %ld)",job->provider,job->status);
-         g_snprintf(status_text,sizeof(status_text),
-            "%s refresh failed; retaining %u cached SDRs.",job->provider,receivers->len);
+         g_snprintf(last_fetch_error, sizeof(last_fetch_error), "%s directory fetch/validation failed (HTTP %ld)", job->provider, job->status);
+         g_snprintf(status_text, sizeof(status_text), "%s refresh failed; retaining %u cached SDRs.", job->provider, receivers->len);
       }
       job_free();
-      completion_source=0;
+      completion_source = 0;
       changed();
       /* A forced refresh of multiple providers must not stop after the
        * first secondary feed, even if its upstream is unavailable. */
-      if(force_spyserver_after_kiwi) {
-         force_spyserver_after_kiwi=false;
-         force_spyserver_next=true;
+      if (force_spyserver_after_kiwi) {
+         force_spyserver_after_kiwi = false;
+         force_spyserver_next = true;
          receiver_directory_refresh_force(true);
       }
       return G_SOURCE_REMOVE;
@@ -2229,12 +2173,13 @@ static gboolean finish(gpointer unused) {
          modified = g_strdup(job->response_modified);
       }
       const char *published = directory_published_at();
-      g_snprintf(status_text, sizeof(status_text), "%u receivers; directory published %s. Availability is a cached hint.", receivers->len, *published ?
-         published : "at an unknown time");
+      g_snprintf(status_text, sizeof(status_text), "%u receivers; directory published %s. Availability is a cached hint.", receivers->len,
+                 *published ? published : "at an unknown time");
    } else {
-      const char *reason = job->result != CURLE_OK ? curl_easy_strerror(job->result) :
-         job->status == 200 ? "Invalid or unsupported directory JSON" :
-         job->status == 304 ? "Server returned Not Modified, but there is no cached directory" : "Unexpected HTTP response";
+      const char *reason = job->result != CURLE_OK ? curl_easy_strerror(job->result)
+                           : job->status == 200    ? "Invalid or unsupported directory JSON"
+                           : job->status == 304    ? "Server returned Not Modified, but there is no cached directory"
+                                                   : "Unexpected HTTP response";
       g_snprintf(last_fetch_error, sizeof(last_fetch_error), "%s (HTTP %ld)", reason, job->status);
       g_snprintf(status_text, sizeof(status_text), "Directory refresh failed: %s. Keeping %u cached receivers.", last_fetch_error, receivers->len);
    }
@@ -2242,7 +2187,7 @@ static gboolean finish(gpointer unused) {
    /* Every automatic HTTP attempt is at least 24 hours apart,
     * even after errors or invalid responses. Respect longer Retry-After. */
    if (!list && !unchanged) {
-      job->delay = MAX(DIRECTORY_INTERVAL,job->retry_after);
+      job->delay = MAX(DIRECTORY_INTERVAL, job->retry_after);
    }
    next_request = now + job->delay;
 
@@ -2262,13 +2207,13 @@ static gboolean finish(gpointer unused) {
    job_free();
    completion_source = 0;
    changed();
-   if(force_openwebrx_after_kiwi) {
-      force_openwebrx_after_kiwi=false;
-      force_openwebrx_next=true;
+   if (force_openwebrx_after_kiwi) {
+      force_openwebrx_after_kiwi = false;
+      force_openwebrx_next = true;
       receiver_directory_refresh_force(true);
-   } else if(force_spyserver_after_kiwi) {
-      force_spyserver_after_kiwi=false;
-      force_spyserver_next=true;
+   } else if (force_spyserver_after_kiwi) {
+      force_spyserver_after_kiwi = false;
+      force_spyserver_next = true;
       receiver_directory_refresh_force(true);
    }
    return G_SOURCE_REMOVE;
@@ -2282,54 +2227,49 @@ bool receiver_directory_refresh_force(bool force) {
    }
    rrclient_receiver_catalog_init();
 
-   g_autofree char *kiwi_url=kiwi_directory_url();
-   g_autofree char *open_url=openwebrx_directory_url();
-   g_autofree char *spy_url=spyserver_directory_url();
-   bool kiwi_enabled=kiwi_url && *kiwi_url && directory_url_allowed(kiwi_url);
-   bool open_enabled=open_url && *open_url && directory_url_allowed(open_url);
-   bool spy_enabled=spy_url && *spy_url && directory_url_allowed(spy_url) &&
-      !g_strcmp0(rr_directory_source_detect(spy_url,NULL),"spyserver");
-   time_t current=time(NULL);
-   bool kiwi_due=kiwi_enabled && current>=next_request;
-   bool open_due=open_enabled &&
-      current>=provider_next_request("openwebrx",open_url);
-   bool spy_due=spy_enabled &&
-      current>=provider_next_request("spyserver",spy_url);
+   g_autofree char *kiwi_url = kiwi_directory_url();
+   g_autofree char *open_url = openwebrx_directory_url();
+   g_autofree char *spy_url = spyserver_directory_url();
+   bool kiwi_enabled = kiwi_url && *kiwi_url && directory_url_allowed(kiwi_url);
+   bool open_enabled = open_url && *open_url && directory_url_allowed(open_url);
+   bool spy_enabled = spy_url && *spy_url && directory_url_allowed(spy_url) && !g_strcmp0(rr_directory_source_detect(spy_url, NULL), "spyserver");
+   time_t current = time(NULL);
+   bool kiwi_due = kiwi_enabled && current >= next_request;
+   bool open_due = open_enabled && current >= provider_next_request("openwebrx", open_url);
+   bool spy_due = spy_enabled && current >= provider_next_request("spyserver", spy_url);
    /* A Receiverbook test must never exceed one request per 24 hours,
     * including repeated Force Refresh clicks. */
-   if(receiverbook_test_url(open_url) && !open_due) {
-      open_enabled=false;
+   if (receiverbook_test_url(open_url) && !open_due) {
+      open_enabled = false;
    }
-   bool open_requested=force_openwebrx_next ||
-      (!kiwi_due && open_due && !force);
-   force_openwebrx_next=false;
-   bool open_provider=open_enabled && (open_requested || !kiwi_enabled);
-   bool spy_requested=force_spyserver_next ||
-      (!kiwi_due && !open_due && spy_due && !force);
-   force_spyserver_next=false;
-   bool spy_provider=spy_enabled && (spy_requested ||
-      (!kiwi_enabled && !open_enabled));
-   if(spy_provider)open_provider=false;
-   const char *url=spy_provider?spy_url:open_provider?open_url:kiwi_url;
-   if(!kiwi_enabled && !open_enabled && !spy_enabled) {
-      g_snprintf(status_text,sizeof(status_text),
-         "Showing %u cached SDRs. Configure independent HTTPS directory feeds.",
-         receivers?receivers->len:0);
+   bool open_requested = force_openwebrx_next || (!kiwi_due && open_due && !force);
+   force_openwebrx_next = false;
+   bool open_provider = open_enabled && (open_requested || !kiwi_enabled);
+   bool spy_requested = force_spyserver_next || (!kiwi_due && !open_due && spy_due && !force);
+   force_spyserver_next = false;
+   bool spy_provider = spy_enabled && (spy_requested || (!kiwi_enabled && !open_enabled));
+   if (spy_provider) {
+      open_provider = false;
+   }
+   const char *url = spy_provider ? spy_url : open_provider ? open_url : kiwi_url;
+   if (!kiwi_enabled && !open_enabled && !spy_enabled) {
+      g_snprintf(status_text, sizeof(status_text), "Showing %u cached SDRs. Configure independent HTTPS directory feeds.", receivers ? receivers->len : 0);
       changed();
       return false;
    }
-   if(!force && !kiwi_due && !open_due && !spy_due) {
+   if (!force && !kiwi_due && !open_due && !spy_due) {
       /* No HTTP requests at startup: the SQLite listing is authoritative
        * until its provider-specific 24-hour attempt deadline expires. */
       return false;
    }
-   if(force && kiwi_enabled && open_enabled && !open_provider)
-      force_openwebrx_after_kiwi=true;
-   if(force && spy_enabled && !spy_provider)
-      force_spyserver_after_kiwi=true;
-   if(!directory_url_allowed(url)) {
-      g_strlcpy(status_text,"Invalid directory HTTPS URL; no request sent.",
-                sizeof(status_text));
+   if (force && kiwi_enabled && open_enabled && !open_provider) {
+      force_openwebrx_after_kiwi = true;
+   }
+   if (force && spy_enabled && !spy_provider) {
+      force_spyserver_after_kiwi = true;
+   }
+   if (!directory_url_allowed(url)) {
+      g_strlcpy(status_text, "Invalid directory HTTPS URL; no request sent.", sizeof(status_text));
       changed();
       return false;
    }
@@ -2347,8 +2287,7 @@ bool receiver_directory_refresh_force(bool force) {
    job = g_new0(struct directory_job, 1);
    job->started = current;
    job->url = g_strdup(url);
-   job->provider=g_strdup(spy_provider?"spyserver":
-      open_provider?"openwebrx":"kiwi");
+   job->provider = g_strdup(spy_provider ? "spyserver" : open_provider ? "openwebrx" : "kiwi");
    /* Host-scoped HTTP download proxy. No effect on WebSocket server links, RTP/media, or a different HTTP origin. */
    GUri *uri = g_uri_parse(url, G_URI_FLAGS_NONE, NULL);
    const char *host = uri ? g_uri_get_host(uri) : NULL;
@@ -2388,26 +2327,26 @@ bool receiver_directory_refresh_force(bool force) {
       job->modified = g_strdup(modified);
    }
 
-   if(open_provider || spy_provider) {
-      if(!provider_record_attempt(job->provider,url,current+DIRECTORY_INTERVAL)) {
+   if (open_provider || spy_provider) {
+      if (!provider_record_attempt(job->provider, url, current + DIRECTORY_INTERVAL)) {
          g_free(job->url);
          g_free(job->provider);
          g_free(job->proxy);
-         g_string_free(job->body,TRUE);
+         g_string_free(job->body, TRUE);
          g_free(job);
-         job=NULL;
+         job = NULL;
          return false;
       }
    } else {
-      if(g_strcmp0(source,url)) {
+      if (g_strcmp0(source, url)) {
          directory_invalidate_published();
-         g_clear_pointer(&payload,g_free);
-         g_clear_pointer(&etag,g_free);
-         g_clear_pointer(&modified,g_free);
+         g_clear_pointer(&payload, g_free);
+         g_clear_pointer(&etag, g_free);
+         g_clear_pointer(&modified, g_free);
       }
       g_free(source);
-      source=g_strdup(url);
-      next_request=current+DIRECTORY_INTERVAL;
+      source = g_strdup(url);
+      next_request = current + DIRECTORY_INTERVAL;
       cache_write();
    }
    job->thread = g_thread_new("receiver-directory", fetch, job);
@@ -2423,14 +2362,14 @@ bool receiver_directory_refresh_force(bool force) {
 /* Called on the client core context by the passive daily scheduler. Do not emit UI change events or fetch anything while the cache is fresh. */
 bool receiver_directory_refresh_due(void) {
    ensure();
-   if(job) { return false; }
-   g_autofree char *kiwi_url=kiwi_directory_url();
-   g_autofree char *open_url=openwebrx_directory_url();
-   time_t current=time(NULL);
-   return (kiwi_url && *kiwi_url && directory_url_allowed(kiwi_url) &&
-           current>=next_request) ||
-          (open_url && *open_url && directory_url_allowed(open_url) &&
-           current>=provider_next_request("openwebrx",open_url));
+   if (job) {
+      return false;
+   }
+   g_autofree char *kiwi_url = kiwi_directory_url();
+   g_autofree char *open_url = openwebrx_directory_url();
+   time_t current = time(NULL);
+   return (kiwi_url && *kiwi_url && directory_url_allowed(kiwi_url) && current >= next_request) ||
+          (open_url && *open_url && directory_url_allowed(open_url) && current >= provider_next_request("openwebrx", open_url));
 }
 
 bool receiver_directory_refresh(void) {
@@ -2458,34 +2397,32 @@ bool receiver_directory_import_snapshot(const char *data, size_t length, const c
    if (!list) {
       return false;
    }
-   dict *meta=json2dict(data);
-   const char *provider=meta?dict_get(meta,"provider","kiwi"):"kiwi";
-   bool secondary=!strcmp(provider,"openwebrx") ||
-      !strcmp(provider,"spyserver");
-   if(secondary) {
+   dict *meta = json2dict(data);
+   const char *provider = meta ? dict_get(meta, "provider", "kiwi") : "kiwi";
+   bool secondary = !strcmp(provider, "openwebrx") || !strcmp(provider, "spyserver");
+   if (secondary) {
       /* Independent provider import: preserve Kiwi cache validators/deadline
        * and any unrelated manual/cluster receivers. */
-      g_ptr_array_free(receivers,TRUE);
-      receivers=list;
+      g_ptr_array_free(receivers, TRUE);
+      receivers = list;
       merge_records(provider);
       reload_records();
       restore_states();
       /* An imported catalog counts as fresh for the same provider; don't
        * immediately contact its upstream after a local import/restart. */
-      g_autofree char *feed=!strcmp(provider,"spyserver") ?
-         spyserver_directory_url():openwebrx_directory_url();
-      if(feed && *feed && directory_url_allowed(feed)) {
-         provider_record_attempt(provider,feed,
-                                 time(NULL)+DIRECTORY_INTERVAL);
-         provider_record_success(provider,feed,data,length);
+      g_autofree char *feed = !strcmp(provider, "spyserver") ? spyserver_directory_url() : openwebrx_directory_url();
+      if (feed && *feed && directory_url_allowed(feed)) {
+         provider_record_attempt(provider, feed, time(NULL) + DIRECTORY_INTERVAL);
+         provider_record_success(provider, feed, data, length);
       }
-      g_snprintf(status_text,sizeof(status_text),
-         "Imported %s provider: %u receivers cached.",provider,receivers->len);
+      g_snprintf(status_text, sizeof(status_text), "Imported %s provider: %u receivers cached.", provider, receivers->len);
       dict_free(meta);
       changed();
       return true;
    }
-   if(meta) { dict_free(meta); }
+   if (meta) {
+      dict_free(meta);
+   }
    /* A server may republish the same generation every few hours. Do not push the independent HTTPS revalidation deadline forward for identical data: otherwise
     * the daily check can be deferred forever. */
    gboolean unchanged = payload && strlen(payload) == length && !memcmp(payload, data, length);
@@ -2518,195 +2455,235 @@ bool receiver_directory_import_snapshot(const char *data, size_t length, const c
 
 /* Portable, selective settings bundle. Never copies SQLite pages, credentials
  * or provider snapshot state; favorites can be restored into a clean cache. */
-bool receiver_directory_settings_export(const char *path,unsigned sections) {
-   bool include_groups=(sections & RR_SETTINGS_FAVORITE_GROUPS)!=0;
+bool receiver_directory_settings_export(const char *path, unsigned sections) {
+   bool include_groups = (sections & RR_SETTINGS_FAVORITE_GROUPS) != 0;
    ensure();
-   if(!path || !*path || !receivers)return false;
-   GString *json=g_string_new("{\n  \"schema\":\"rustyrig-settings-1\",\n  \"favorites\":{\n");
-   unsigned count=0;
-   for(guint i=0;i<receivers->len;i++) {
-      const receiver_directory_entry_t *r=g_ptr_array_index(receivers,i);
-      if(!(sections & RR_SETTINGS_FAVORITES) || !r->favorite || !r->url || !*r->url)continue;
-      char *url=json_escape(r->url);
-      char *name=json_escape(r->name?r->name:"");
-      char *driver=json_escape(r->driver?r->driver:"kiwi");
-      char *group=include_groups?rr_receiver_favorite_group_of(r->url):NULL;
-      char *escaped_group=json_escape(group?group:"");
-      g_string_append_printf(json,"%s    \"%u\":{\"url\":%s,\"name\":%s,\"driver\":%s,\"group\":%s}",
-         count?",\n":"",count,url?url:"",name?name:"",driver?driver:"kiwi",escaped_group?escaped_group:"");
-      free(url);free(name);free(driver);free(escaped_group);g_free(group);
-      count++;
-   }
-   g_string_append_printf(json,"\n  },\n  \"favorite_count\":\"%u\"",count);
-   if(include_groups) {
-      GPtrArray *names=rr_receiver_favorite_groups();
-      g_string_append(json,",\n  \"favorite_groups\":{");
-      for(guint i=0;i<names->len;i++) {
-         char *name=json_escape(g_ptr_array_index(names,i));
-         g_string_append_printf(json,"%s\n    \"%u\":%s",
-            i?",":"",i,name?name:"");
-         free(name);
-      }
-      g_string_append_printf(json,"\n  },\n  \"favorite_group_count\":\"%u\"",
-         names->len);
-      g_ptr_array_unref(names);
-   }
-   static const char *audio_keys[]={
-      "audio.playback-rate","audio.capture-rate",
-      "audio.playback-device","audio.capture-device",
-      "audio.playback-devices","audio.capture-devices"
-   };
-   if(sections & RR_SETTINGS_AUDIO_DEVICES) {
-      g_string_append(json,",\n  \"audio\":{");
-      for(guint i=0;i<G_N_ELEMENTS(audio_keys);i++) {
-         const char *value=cfg_get(audio_keys[i]);
-         char *escaped=json_escape(value?value:"");
-         g_string_append_printf(json,"%s\n    \"%s\":%s",
-            i?",":"",audio_keys[i]+6,escaped?escaped:"");
-         free(escaped);
-      }
-      g_string_append(json,"\n  }");
-   }
-   if(sections & RR_SETTINGS_THEME) {
-      const char *value=cfg_get("theme");
-      char *escaped=json_escape(value?value:"");
-      g_string_append_printf(json,",\n  \"theme\":%s",
-         escaped?escaped:"");
-      free(escaped);
-   }
-   g_string_append(json,"\n}\n");
-   gboolean ok=g_file_set_contents(path,json->str,json->len,NULL);
-   if(ok)g_chmod(path,0600);
-   g_string_free(json,TRUE);
-   return ok;
-}
-bool receiver_directory_settings_import(const char *path,unsigned sections) {
-   bool include_groups=(sections & RR_SETTINGS_FAVORITE_GROUPS)!=0;
-   ensure();
-   if(!path || !*path)return false;
-   gchar *data=NULL;gsize length=0;
-   if(!g_file_get_contents(path,&data,&length,NULL))return false;
-   if(length>4*1024*1024 || !g_utf8_validate(data,length,NULL)) {
-      g_free(data);return false;
-   }
-   dict *doc=json2dict(data);
-   g_free(data);
-   if(!doc || g_strcmp0(dict_get(doc,"schema",""),"rustyrig-settings-1")) {
-      if(doc)dict_free(doc);
+   if (!path || !*path || !receivers) {
       return false;
    }
-   const char *count_text=dict_get(doc,"favorite_count","");
-   char *end=NULL;
-   guint64 count=g_ascii_strtoull(count_text,&end,10);
-   if(end==count_text || *end || count>10000) {dict_free(doc);return false;}
-   if(!(sections & RR_SETTINGS_FAVORITES))count=0;
-   if(include_groups) {
-      const char *groups_text=dict_get(doc,"favorite_group_count","0");
-      char *last=NULL;
-      guint64 groups=g_ascii_strtoull(groups_text,&last,10);
-      if(last==groups_text || *last || groups>64) {
-         dict_free(doc);return false;
+   GString *json = g_string_new("{\n  \"schema\":\"rustyrig-settings-1\",\n  \"favorites\":{\n");
+   unsigned count = 0;
+   for (guint i = 0; i < receivers->len; i++) {
+      const receiver_directory_entry_t *r = g_ptr_array_index(receivers, i);
+      if (!(sections & RR_SETTINGS_FAVORITES) || !r->favorite || !r->url || !*r->url) {
+         continue;
       }
-      for(guint64 i=0;i<groups;i++) {
-         char key[80];g_snprintf(key,sizeof(key),
-            "favorite_groups.%" G_GUINT64_FORMAT,i);
-         const char *name=dict_get(doc,key,"");
-         if(!*name || strlen(name)>80 || !g_utf8_validate(name,-1,NULL)) {
-            dict_free(doc);return false;
+      char *url = json_escape(r->url);
+      char *name = json_escape(r->name ? r->name : "");
+      char *driver = json_escape(r->driver ? r->driver : "kiwi");
+      char *group = include_groups ? rr_receiver_favorite_group_of(r->url) : NULL;
+      char *escaped_group = json_escape(group ? group : "");
+      g_string_append_printf(json, "%s    \"%u\":{\"url\":%s,\"name\":%s,\"driver\":%s,\"group\":%s}", count ? ",\n" : "", count, url ? url : "",
+                             name ? name : "", driver ? driver : "kiwi", escaped_group ? escaped_group : "");
+      free(url);
+      free(name);
+      free(driver);
+      free(escaped_group);
+      g_free(group);
+      count++;
+   }
+   g_string_append_printf(json, "\n  },\n  \"favorite_count\":\"%u\"", count);
+   if (include_groups) {
+      GPtrArray *names = rr_receiver_favorite_groups();
+      g_string_append(json, ",\n  \"favorite_groups\":{");
+      for (guint i = 0; i < names->len; i++) {
+         char *name = json_escape(g_ptr_array_index(names, i));
+         g_string_append_printf(json, "%s\n    \"%u\":%s", i ? "," : "", i, name ? name : "");
+         free(name);
+      }
+      g_string_append_printf(json, "\n  },\n  \"favorite_group_count\":\"%u\"", names->len);
+      g_ptr_array_unref(names);
+   }
+   static const char *audio_keys[] = {"audio.playback-rate",  "audio.capture-rate",     "audio.playback-device",
+                                      "audio.capture-device", "audio.playback-devices", "audio.capture-devices"};
+   if (sections & RR_SETTINGS_AUDIO_DEVICES) {
+      g_string_append(json, ",\n  \"audio\":{");
+      for (guint i = 0; i < G_N_ELEMENTS(audio_keys); i++) {
+         const char *value = cfg_get(audio_keys[i]);
+         char *escaped = json_escape(value ? value : "");
+         g_string_append_printf(json, "%s\n    \"%s\":%s", i ? "," : "", audio_keys[i] + 6, escaped ? escaped : "");
+         free(escaped);
+      }
+      g_string_append(json, "\n  }");
+   }
+   if (sections & RR_SETTINGS_THEME) {
+      const char *value = cfg_get("theme");
+      char *escaped = json_escape(value ? value : "");
+      g_string_append_printf(json, ",\n  \"theme\":%s", escaped ? escaped : "");
+      free(escaped);
+   }
+   g_string_append(json, "\n}\n");
+   gboolean ok = g_file_set_contents(path, json->str, json->len, NULL);
+   if (ok) {
+      g_chmod(path, 0600);
+   }
+   g_string_free(json, TRUE);
+   return ok;
+}
+bool receiver_directory_settings_import(const char *path, unsigned sections) {
+   bool include_groups = (sections & RR_SETTINGS_FAVORITE_GROUPS) != 0;
+   ensure();
+   if (!path || !*path) {
+      return false;
+   }
+   gchar *data = NULL;
+   gsize length = 0;
+   if (!g_file_get_contents(path, &data, &length, NULL)) {
+      return false;
+   }
+   if (length > 4 * 1024 * 1024 || !g_utf8_validate(data, length, NULL)) {
+      g_free(data);
+      return false;
+   }
+   dict *doc = json2dict(data);
+   g_free(data);
+   if (!doc || g_strcmp0(dict_get(doc, "schema", ""), "rustyrig-settings-1")) {
+      if (doc) {
+         dict_free(doc);
+      }
+      return false;
+   }
+   const char *count_text = dict_get(doc, "favorite_count", "");
+   char *end = NULL;
+   guint64 count = g_ascii_strtoull(count_text, &end, 10);
+   if (end == count_text || *end || count > 10000) {
+      dict_free(doc);
+      return false;
+   }
+   if (!(sections & RR_SETTINGS_FAVORITES)) {
+      count = 0;
+   }
+   if (include_groups) {
+      const char *groups_text = dict_get(doc, "favorite_group_count", "0");
+      char *last = NULL;
+      guint64 groups = g_ascii_strtoull(groups_text, &last, 10);
+      if (last == groups_text || *last || groups > 64) {
+         dict_free(doc);
+         return false;
+      }
+      for (guint64 i = 0; i < groups; i++) {
+         char key[80];
+         g_snprintf(key, sizeof(key), "favorite_groups.%" G_GUINT64_FORMAT, i);
+         const char *name = dict_get(doc, key, "");
+         if (!*name || strlen(name) > 80 || !g_utf8_validate(name, -1, NULL)) {
+            dict_free(doc);
+            return false;
          }
       }
-      for(guint64 i=0;i<groups;i++) {
-         char key[80];g_snprintf(key,sizeof(key),
-            "favorite_groups.%" G_GUINT64_FORMAT,i);
-         const char *name=dict_get(doc,key,"");
-         GPtrArray *existing=rr_receiver_favorite_groups();
-         gboolean found=FALSE;
-         for(guint k=0;k<existing->len;k++)
-            if(!g_strcmp0(g_ptr_array_index(existing,k),name))found=TRUE;
+      for (guint64 i = 0; i < groups; i++) {
+         char key[80];
+         g_snprintf(key, sizeof(key), "favorite_groups.%" G_GUINT64_FORMAT, i);
+         const char *name = dict_get(doc, key, "");
+         GPtrArray *existing = rr_receiver_favorite_groups();
+         gboolean found = FALSE;
+         for (guint k = 0; k < existing->len; k++) {
+            if (!g_strcmp0(g_ptr_array_index(existing, k), name)) {
+               found = TRUE;
+            }
+         }
          g_ptr_array_unref(existing);
-         if(!found && !rr_receiver_favorite_group_create(name)) {
-            dict_free(doc);return false;
+         if (!found && !rr_receiver_favorite_group_create(name)) {
+            dict_free(doc);
+            return false;
          }
       }
    }
    /* Validate every entry before modifying the local preferences. */
-   for(guint64 i=0;i<count;i++) {
-      char key[80];g_snprintf(key,sizeof(key),"favorites.%" G_GUINT64_FORMAT ".url",i);
-      const char *url=dict_get(doc,key,"");
-      char *canonical=canonical_url(url);
-      bool valid=*url && strlen(url)<=511 && canonical!=NULL;
+   for (guint64 i = 0; i < count; i++) {
+      char key[80];
+      g_snprintf(key, sizeof(key), "favorites.%" G_GUINT64_FORMAT ".url", i);
+      const char *url = dict_get(doc, key, "");
+      char *canonical = canonical_url(url);
+      bool valid = *url && strlen(url) <= 511 && canonical != NULL;
       g_free(canonical);
-      if(!valid) {dict_free(doc);return false;}
+      if (!valid) {
+         dict_free(doc);
+         return false;
+      }
    }
-   bool ok=true;
-   for(guint64 i=0;i<count;i++) {
-      char key[80];g_snprintf(key,sizeof(key),"favorites.%" G_GUINT64_FORMAT ".url",i);
-      const char *url=dict_get(doc,key,"");
-      g_snprintf(key,sizeof(key),"favorites.%" G_GUINT64_FORMAT ".driver",i);
-      const char *driver=dict_get(doc,key,"kiwi");
-      g_snprintf(key,sizeof(key),"favorites.%" G_GUINT64_FORMAT ".name",i);
-      const char *name=dict_get(doc,key,"");
-      g_snprintf(key,sizeof(key),"favorites.%" G_GUINT64_FORMAT ".group",i);
-      const char *group=dict_get(doc,key,"");
-      if(!receiver_directory_find_url(url)) {
-         dict *fields=dict_new();
-         dict_add(fields,"driver",driver);
-         dict_add(fields,"manual","1");
-         dict_add(fields,"name",*name?name:url);
-         ok=receiver_directory_learn(url,fields) && ok;
+   bool ok = true;
+   for (guint64 i = 0; i < count; i++) {
+      char key[80];
+      g_snprintf(key, sizeof(key), "favorites.%" G_GUINT64_FORMAT ".url", i);
+      const char *url = dict_get(doc, key, "");
+      g_snprintf(key, sizeof(key), "favorites.%" G_GUINT64_FORMAT ".driver", i);
+      const char *driver = dict_get(doc, key, "kiwi");
+      g_snprintf(key, sizeof(key), "favorites.%" G_GUINT64_FORMAT ".name", i);
+      const char *name = dict_get(doc, key, "");
+      g_snprintf(key, sizeof(key), "favorites.%" G_GUINT64_FORMAT ".group", i);
+      const char *group = dict_get(doc, key, "");
+      if (!receiver_directory_find_url(url)) {
+         dict *fields = dict_new();
+         dict_add(fields, "driver", driver);
+         dict_add(fields, "manual", "1");
+         dict_add(fields, "name", *name ? name : url);
+         ok = receiver_directory_learn(url, fields) && ok;
          dict_free(fields);
       }
-      ok=receiver_directory_set_favorite(url,true) && ok;
-      if(include_groups && *group) {
-         GPtrArray *groups=rr_receiver_favorite_groups();
-         gboolean exists=FALSE;
-         for(guint g=0;g<groups->len;g++)
-            if(!g_strcmp0(g_ptr_array_index(groups,g),group))exists=TRUE;
-         g_ptr_array_unref(groups);
-         if(exists || rr_receiver_favorite_group_create(group))
-            ok=rr_receiver_favorite_group_assign(url,group) && ok;
-         else ok=false;
-      }
-   }
-   static const char *audio_keys[]={
-      "audio.playback-rate","audio.capture-rate",
-      "audio.playback-device","audio.capture-device",
-      "audio.playback-devices","audio.capture-devices"
-   };
-   bool config_changed=false;
-   if(sections & RR_SETTINGS_AUDIO_DEVICES) {
-      for(guint i=0;i<G_N_ELEMENTS(audio_keys);i++) {
-         char field[80];
-         g_snprintf(field,sizeof(field),"audio.%s",audio_keys[i]+6);
-         const char *value=dict_get(doc,field,NULL);
-         if(!value)continue;
-         if(strlen(value)>2048 || strpbrk(value,"\r\n")) {ok=false;continue;}
-         if((i<2) && strcmp(value,"auto") &&
-            strcmp(value,"16000") && strcmp(value,"44100") && strcmp(value,"48000")) {
-            ok=false;continue;
+      ok = receiver_directory_set_favorite(url, true) && ok;
+      if (include_groups && *group) {
+         GPtrArray *groups = rr_receiver_favorite_groups();
+         gboolean exists = FALSE;
+         for (guint g = 0; g < groups->len; g++) {
+            if (!g_strcmp0(g_ptr_array_index(groups, g), group)) {
+               exists = TRUE;
+            }
          }
-         if(cfg_set_value(audio_keys[i],value))config_changed=true;
-         else ok=false;
+         g_ptr_array_unref(groups);
+         if (exists || rr_receiver_favorite_group_create(group)) {
+            ok = rr_receiver_favorite_group_assign(url, group) && ok;
+         } else {
+            ok = false;
+         }
       }
    }
-   if(sections & RR_SETTINGS_THEME) {
-      const char *theme=dict_get(doc,"theme",NULL);
-      if(theme && strlen(theme)<128 && !strpbrk(theme,"\r\n")) {
-         if(cfg_set_value("theme",theme))config_changed=true;
-         else ok=false;
+   static const char *audio_keys[] = {"audio.playback-rate",  "audio.capture-rate",     "audio.playback-device",
+                                      "audio.capture-device", "audio.playback-devices", "audio.capture-devices"};
+   bool config_changed = false;
+   if (sections & RR_SETTINGS_AUDIO_DEVICES) {
+      for (guint i = 0; i < G_N_ELEMENTS(audio_keys); i++) {
+         char field[80];
+         g_snprintf(field, sizeof(field), "audio.%s", audio_keys[i] + 6);
+         const char *value = dict_get(doc, field, NULL);
+         if (!value) {
+            continue;
+         }
+         if (strlen(value) > 2048 || strpbrk(value, "\r\n")) {
+            ok = false;
+            continue;
+         }
+         if ((i < 2) && strcmp(value, "auto") && strcmp(value, "16000") && strcmp(value, "44100") && strcmp(value, "48000")) {
+            ok = false;
+            continue;
+         }
+         if (cfg_set_value(audio_keys[i], value)) {
+            config_changed = true;
+         } else {
+            ok = false;
+         }
       }
    }
-   if(config_changed && !rrclient_config_save())ok=false;
+   if (sections & RR_SETTINGS_THEME) {
+      const char *theme = dict_get(doc, "theme", NULL);
+      if (theme && strlen(theme) < 128 && !strpbrk(theme, "\r\n")) {
+         if (cfg_set_value("theme", theme)) {
+            config_changed = true;
+         } else {
+            ok = false;
+         }
+      }
+   }
+   if (config_changed && !rrclient_config_save()) {
+      ok = false;
+   }
    dict_free(doc);
    return ok;
 }
-bool receiver_directory_favorites_export(const char *path,bool include_groups) {
-   return receiver_directory_settings_export(path,RR_SETTINGS_FAVORITES|
-      (include_groups?RR_SETTINGS_FAVORITE_GROUPS:0));
+bool receiver_directory_favorites_export(const char *path, bool include_groups) {
+   return receiver_directory_settings_export(path, RR_SETTINGS_FAVORITES | (include_groups ? RR_SETTINGS_FAVORITE_GROUPS : 0));
 }
-bool receiver_directory_favorites_import(const char *path,bool include_groups) {
-   return receiver_directory_settings_import(path,RR_SETTINGS_FAVORITES|
-      (include_groups?RR_SETTINGS_FAVORITE_GROUPS:0));
+bool receiver_directory_favorites_import(const char *path, bool include_groups) {
+   return receiver_directory_settings_import(path, RR_SETTINGS_FAVORITES | (include_groups ? RR_SETTINGS_FAVORITE_GROUPS : 0));
 }
 bool receiver_directory_import(const char *path) {
    ensure();
@@ -2733,9 +2710,18 @@ bool receiver_directory_import(const char *path) {
 
 void receiver_directory_shutdown(void) {
    rrclient_receiver_catalog_shutdown();
-   if(manual_add_token) { event_off_token(manual_add_token);manual_add_token=0; }
-   if(manual_passwords) { g_hash_table_destroy(manual_passwords);manual_passwords=NULL; }
-   if(manual_usernames) { g_hash_table_destroy(manual_usernames);manual_usernames=NULL; }
+   if (manual_add_token) {
+      event_off_token(manual_add_token);
+      manual_add_token = 0;
+   }
+   if (manual_passwords) {
+      g_hash_table_destroy(manual_passwords);
+      manual_passwords = NULL;
+   }
+   if (manual_usernames) {
+      g_hash_table_destroy(manual_usernames);
+      manual_usernames = NULL;
+   }
 
    if (learn_source) {
       rrclient_core_source_cancel(&learn_source);
@@ -2775,46 +2761,56 @@ void receiver_directory_shutdown(void) {
       preferences_db = NULL;
    }
    next_request = 0;
-   force_openwebrx_after_kiwi=false;
-   force_openwebrx_next=false;
+   force_openwebrx_after_kiwi = false;
+   force_openwebrx_next = false;
    initialized = false;
 }
 
 /* Catalog text is remote-supplied: strip formatting/control bytes before
  * putting metadata into chat or status messages. Limit each component. */
-static char *receiver_display_component(const char *s){
-   char *valid=g_utf8_make_valid(s?s:"",-1);
-   GString *out=g_string_new("");
-   unsigned count=0;
-   for(const char *p=valid;*p&&count<160;p=g_utf8_next_char(p),count++){
-      gunichar ch=g_utf8_get_char(p);
-      g_string_append_unichar(out,g_unichar_iscntrl(ch)||g_unichar_type(ch)==G_UNICODE_FORMAT||ch=='{'||ch=='}'?' ':ch);
+static char *receiver_display_component(const char *s) {
+   char *valid = g_utf8_make_valid(s ? s : "", -1);
+   GString *out = g_string_new("");
+   unsigned count = 0;
+   for (const char *p = valid; *p && count < 160; p = g_utf8_next_char(p), count++) {
+      gunichar ch = g_utf8_get_char(p);
+      g_string_append_unichar(out, g_unichar_iscntrl(ch) || g_unichar_type(ch) == G_UNICODE_FORMAT || ch == '{' || ch == '}' ? ' ' : ch);
    }
-   g_free(valid);return g_string_free(out,FALSE);
+   g_free(valid);
+   return g_string_free(out, FALSE);
 }
-char *receiver_directory_display(const char *url){
-   const receiver_directory_entry_t *r=receiver_directory_find_url(url);
-   char *name=receiver_display_component(r?r->name:NULL);
-   char *location=receiver_display_component(r?r->location:NULL);
-   char *country=receiver_display_component(r?r->country:NULL);
-   char *address=receiver_display_component(url);
-   GString *out=g_string_new(NULL);
-   if(r) {
-      g_string_append_printf(out,"[%s] ",rr_sdr_platform_label(r->driver));
+char *receiver_directory_display(const char *url) {
+   const receiver_directory_entry_t *r = receiver_directory_find_url(url);
+   char *name = receiver_display_component(r ? r->name : NULL);
+   char *location = receiver_display_component(r ? r->location : NULL);
+   char *country = receiver_display_component(r ? r->country : NULL);
+   char *address = receiver_display_component(url);
+   GString *out = g_string_new(NULL);
+   if (r) {
+      g_string_append_printf(out, "[%s] ", rr_sdr_platform_label(r->driver));
    }
-   g_string_append(out,*name?name:"SDR");
-   if(*location)g_string_append_printf(out," — %s",location);
-   if(*country&&g_ascii_strcasecmp(country,location)&&!strstr(location,country))g_string_append_printf(out,", %s",country);
-   if(*address)g_string_append_printf(out," (%s)",address);
-   g_free(name);g_free(location);g_free(country);g_free(address);
-   return g_string_free(out,FALSE);
+   g_string_append(out, *name ? name : "SDR");
+   if (*location) {
+      g_string_append_printf(out, " — %s", location);
+   }
+   if (*country && g_ascii_strcasecmp(country, location) && !strstr(location, country)) {
+      g_string_append_printf(out, ", %s", country);
+   }
+   if (*address) {
+      g_string_append_printf(out, " (%s)", address);
+   }
+   g_free(name);
+   g_free(location);
+   g_free(country);
+   g_free(address);
+   return g_string_free(out, FALSE);
 }
 const receiver_directory_entry_t *receiver_directory_find_url(const char *url) {
    ensure();
    char *normalized = canonical_url(url);
    const receiver_directory_entry_t *found = NULL;
 
-   for (size_t i = 0 ; normalized && i < receiver_directory_count() ; i++) {
+   for (size_t i = 0; normalized && i < receiver_directory_count(); i++) {
       const receiver_directory_entry_t *receiver = receiver_directory_receiver(i);
 
       if (!strcmp(receiver->url, normalized)) {

@@ -19,29 +19,29 @@
  * Kinds: G noise gate, S squelch, L limiter, V speech analyzer,
  * N comfort noise generator, C inline silence replacement, W A/B input switch, D A/B output switch.
  * Q: output B mixer route. M: mono mixer, T: stereo mixer.
- * E: listener mixer, 64 named stereo RX sources, L/R input pairs and L/R outputs.\n * K: checkbox source (source ID, value 0/1); Z: solo source (long press).\n * F: Auto-follow active RX (value 0/1), preserving manual checks.\n * R: explicit mono resampler (one input, 16 kHz or the active HQ clock).
- * R with value=0 follows the active HQ sink rate automatically.
- * For mixers I/J add a source to L/R; X/Y remove that exact source.
- * U: mute/unmute PCM output (value >= 0.5 means muted); control/PTT
- * logic remains live. Mute does not delete cables or modify routes.
+ * E: listener mixer, 64 named stereo RX sources, L/R input pairs and L/R outputs.\n * K: checkbox source (source ID, value 0/1); Z: solo source (long press).\n
+ * * F: Auto-follow active RX (value 0/1), preserving manual checks.\n * R: explicit mono resampler (one input, 16 kHz or the active HQ clock). R with value=0
+ * follows the active HQ sink rate automatically. For mixers I/J add a source to L/R; X/Y remove that exact source. U: mute/unmute PCM output (value >= 0.5
+ * means muted); control/PTT logic remains live. Mute does not delete cables or modify routes.
  */
 /* The same block pin capabilities are consumed by every front end. The
  * renderer chooses socket coordinates, never signal identity or direction. */
 enum {
-   RR_UTILITY_IN_A=1u<<0, RR_UTILITY_IN_B=1u<<1,
-   RR_UTILITY_OUT_A=1u<<2, RR_UTILITY_OUT_B=1u<<3,
-   RR_UTILITY_CONTROL=1u<<4, RR_UTILITY_COS=1u<<5,
-   RR_UTILITY_THRESHOLD=1u<<6,
-   RR_UTILITY_VALUE=1u<<7
+   RR_UTILITY_IN_A = 1u << 0,
+   RR_UTILITY_IN_B = 1u << 1,
+   RR_UTILITY_OUT_A = 1u << 2,
+   RR_UTILITY_OUT_B = 1u << 3,
+   RR_UTILITY_CONTROL = 1u << 4,
+   RR_UTILITY_COS = 1u << 5,
+   RR_UTILITY_THRESHOLD = 1u << 6,
+   RR_UTILITY_VALUE = 1u << 7
 };
 unsigned rr_audio_utility_port_mask(char kind);
 /* Backend-neutral immutable per-port descriptors. GTK, TUI, RustyScript and
  * future macro capture all use these stable names and capabilities.
  * PCM multiplicity is 64 on mixers, one on resamplers and switches.
  * State comes from the same utility instance that owns the DSP. */
-typedef enum {
-   RR_UTILITY_PCM=1,RR_UTILITY_NUMBER,RR_UTILITY_BOOLEAN
-} rr_utility_signal_t;
+typedef enum { RR_UTILITY_PCM = 1, RR_UTILITY_NUMBER, RR_UTILITY_BOOLEAN } rr_utility_signal_t;
 typedef struct {
    char name[16];
    rr_utility_signal_t signal;
@@ -49,52 +49,49 @@ typedef struct {
    unsigned multiplicity;
    char unit[16];
    bool has_range;
-   double minimum,maximum;
+   double minimum, maximum;
    bool valid;
    double current;
    unsigned rate_hz;
 } rr_audio_utility_port_t;
 #define RR_AUDIO_UTILITY_PORT_MAX 132
-size_t rr_audio_utility_describe(unsigned slot,rr_audio_utility_port_t *out,
-                                  size_t capacity);
+size_t rr_audio_utility_describe(unsigned slot, rr_audio_utility_port_t *out, size_t capacity);
 typedef struct {
-   char action,kind,route;
+   char action, kind, route;
    unsigned slot;
-   char source[64],property[32];
+   char source[64], property[32];
    float value;
 } rr_audio_utility_request_t;
 typedef struct {
    bool active;
-   char kind,route,route_b;
-   char source_a[64],source_b[64],control[64];
+   char kind, route, route_b;
+   char source_a[64], source_b[64], control[64];
    char selected_source[64]; /* E: effective stable source ID */
-   char manual_source[64]; /* E: remembered manual selection */
-   bool auto_follow; /* E: follow core active_rx, never PTT */
-   bool mixer_running; /* Core PCM clock currently active; useful for tests. */
+   char manual_source[64];   /* E: remembered manual selection */
+   bool auto_follow;         /* E: follow core active_rx, never PTT */
+   bool mixer_running;       /* Core PCM clock currently active; useful for tests. */
    unsigned rate_hz;
    bool rate_auto; /* Resampler follows active HQ clock across restarts. */
    bool muted_pcm; /* Mutes PCM only; Boolean/COS controls remain active. */
-   float value,threshold,offset,score;
+   float value, threshold, offset, score;
    bool speech_detected;
    unsigned limiter_mode;
-   bool comfort,adaptive;
+   bool comfort, adaptive;
 } rr_audio_utility_info_t;
 void rr_audio_utility_request(const rr_audio_utility_request_t *request);
 void rr_audio_utility_init(void);
 void rr_audio_utility_stop(void);
 void rr_audio_utility_publish(rr_audio_graph_t *graph);
-bool rr_audio_utility_get(unsigned slot,rr_audio_utility_info_t *out);
+bool rr_audio_utility_get(unsigned slot, rr_audio_utility_info_t *out);
 /* Read the first exact input source of a mixer/resampler for editor controls. */
-bool rr_audio_utility_input(unsigned slot,char *out,size_t size);
+bool rr_audio_utility_input(unsigned slot, char *out, size_t size);
 /* Inspect all physical mixer/resampler input cables by stable slot. */
-bool rr_audio_utility_mix_input(unsigned slot,unsigned index,
-                               char *source,size_t size,unsigned *mask);
+bool rr_audio_utility_mix_input(unsigned slot, unsigned index, char *source, size_t size, unsigned *mask);
 /* Per-source manual checkbox; Auto follow does not mutate these choices. */
-bool rr_audio_utility_listener_checked(unsigned slot,unsigned index);
-bool rr_audio_utility_score(const char *id,double *out);
+bool rr_audio_utility_listener_checked(unsigned slot, unsigned index);
+bool rr_audio_utility_score(const char *id, double *out);
 /* Core-only, accepts 16 kHz mono S16LE; returns number of processors fed. */
-unsigned rr_audio_utility_feed(const char *source,const int16_t *pcm,size_t frames);
-unsigned rr_audio_utility_feed_format(const char *source,const void *pcm,size_t frames,
-                                      const rr_pcm_stream_format_t *format);
+unsigned rr_audio_utility_feed(const char *source, const int16_t *pcm, size_t frames);
+unsigned rr_audio_utility_feed_format(const char *source, const void *pcm, size_t frames, const rr_pcm_stream_format_t *format);
 bool rr_audio_utility_wants(const char *source);
 #endif

@@ -35,7 +35,7 @@ static void typing_notify(void) {
 }
 
 bool rrclient_typing_prune(void) {
-   const uint64_t now_ms = (uint64_t) mono_ms();
+   const uint64_t now_ms = (uint64_t)mono_ms();
    bool changed = false;
    typing_lease_t **p = &typing_leases;
    while (*p) {
@@ -57,9 +57,9 @@ rr_typing_state_t rrclient_typing_get(const rrconn_t *connection, const char *ro
    if (!connection || !room || !name) {
       return RR_TYPING_IDLE;
    }
-   uint64_t at = (uint64_t) mono_ms();
+   uint64_t at = (uint64_t)mono_ms();
 
-   for (typing_lease_t *l = typing_leases ; l ; l = l->next) {
+   for (typing_lease_t *l = typing_leases; l; l = l->next) {
       if (l->connection == connection && !strcasecmp(l->room, room) && !strcasecmp(l->name, name) && at < l->expires_ms) {
          return l->state;
       }
@@ -112,12 +112,13 @@ void rrclient_typing_event(const char *event, const char *json, rrconn_t *connec
    const char *epoch = dict_get(d, "talk.epoch", "");
    unsigned long long seq = dict_get_ullong(d, "talk.seq", 0);
    unsigned ttl = (unsigned)dict_get_ulong(d, "talk.ttl", 0);
-   rr_typing_state_t kind = !strcmp(state, "started") ? RR_TYPING_STARTED :
-      !strcmp(state, "active") ? RR_TYPING_ACTIVE : !strcmp(state, "paused") ? RR_TYPING_PAUSED : RR_TYPING_IDLE;
+   rr_typing_state_t kind = !strcmp(state, "started")  ? RR_TYPING_STARTED
+                            : !strcmp(state, "active") ? RR_TYPING_ACTIVE
+                            : !strcmp(state, "paused") ? RR_TYPING_PAUSED
+                                                       : RR_TYPING_IDLE;
 
-   if (!*room || !*name || !*epoch || strlen(room) >= 128 ||
-      strlen(name) > HTTP_USER_LEN || strlen(epoch) >= 64 || !seq ||
-      (strcmp(state, "started") && strcmp(state, "active") && strcmp(state, "paused") && strcmp(state, "idle"))) {
+   if (!*room || !*name || !*epoch || strlen(room) >= 128 || strlen(name) > HTTP_USER_LEN || strlen(epoch) >= 64 || !seq ||
+       (strcmp(state, "started") && strcmp(state, "active") && strcmp(state, "paused") && strcmp(state, "idle"))) {
       dict_free(d);
 
       return;
@@ -173,7 +174,7 @@ void rrclient_typing_event(const char *event, const char *json, rrconn_t *connec
       lease->sequence = seq;
       lease->state = kind;
       const unsigned lease_ms = kind == RR_TYPING_IDLE || !ttl ? MAX_TYPING_TTL_MS : (ttl > MAX_TYPING_TTL_MS / 1000u ? MAX_TYPING_TTL_MS : ttl * 1000u);
-      lease->expires_ms = (uint64_t) mono_ms() + lease_ms;
+      lease->expires_ms = (uint64_t)mono_ms() + lease_ms;
    }
    dict_free(d);
 

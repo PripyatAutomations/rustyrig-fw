@@ -17,7 +17,7 @@ struct grant {
 };
 static struct grant *grants;
 void rrclient_supervision_clear(rrconn_t *client) {
-   for (struct grant **p = &grants ; *p ; ) {
+   for (struct grant **p = &grants; *p;) {
       struct grant *g = *p;
 
       if (g->client == client) {
@@ -34,7 +34,7 @@ void rrclient_supervision_clear(rrconn_t *client) {
 }
 
 bool rrclient_supervision_granted(rrconn_t *client, const char *room) {
-   for (struct grant *g = grants ; g ; g = g->next) {
+   for (struct grant *g = grants; g; g = g->next) {
       if (g->client == client && room && !strcmp(g->room, room)) {
          return true;
       }
@@ -64,7 +64,7 @@ void rrclient_supervision_result(const char *event, const char *data, rrconn_t *
          grants = g;
       }
    } else if (!strcmp(action, "revoked") || !strcmp(action, "pending")) {
-      for (struct grant **p = &grants ; *p ; ) {
+      for (struct grant **p = &grants; *p;) {
          struct grant *g = *p;
 
          if (g->client == client && !strcmp(g->room, room)) {
@@ -78,8 +78,8 @@ void rrclient_supervision_result(const char *event, const char *data, rrconn_t *
    ui_print(room, "SUPERVISION: %s — %s", dict_get(d, "talk.user", ""), dict_get(d, "talk.data", ""));
 
    if (!strcmp(action, "request")) {
-      ui_print(room, "Use /supervise accept %s %s to accept responsibility, or /supervise decline %s %s", dict_get(d, "talk.target", ""), room, dict_get(d,
-         "talk.target", ""), room);
+      ui_print(room, "Use /supervise accept %s %s to accept responsibility, or /supervise decline %s %s", dict_get(d, "talk.target", ""), room,
+               dict_get(d, "talk.target", ""), room);
    }
 
    if (frontend_ops() && frontend_ops()->supervision_result) {

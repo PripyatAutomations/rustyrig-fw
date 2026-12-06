@@ -58,11 +58,17 @@ int main(void) {
    assert(rr_identity_trust_verify(db, "testdomain", JOINER, join_pub, join_spki));
    /* An independent catalog pin cannot be displaced by enrollment. */
    const char *pinned_uuid = "00000000-0000-4000-8000-000000000003";
-   assert(sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS mesh_identity_pins("
-      "domain TEXT NOT NULL,owner_uuid TEXT NOT NULL,public_key TEXT NOT NULL,"
-      "first_seen INTEGER NOT NULL DEFAULT (unixepoch())," "PRIMARY KEY(domain,owner_uuid))", NULL, NULL, NULL) == SQLITE_OK);
+   assert(sqlite3_exec(db,
+                       "CREATE TABLE IF NOT EXISTS mesh_identity_pins("
+                       "domain TEXT NOT NULL,owner_uuid TEXT NOT NULL,public_key TEXT NOT NULL,"
+                       "first_seen INTEGER NOT NULL DEFAULT (unixepoch()),"
+                       "PRIMARY KEY(domain,owner_uuid))",
+                       NULL, NULL, NULL) == SQLITE_OK);
    sqlite3_stmt *pin = NULL;
-   assert(sqlite3_prepare_v2(db, "INSERT INTO mesh_identity_pins(domain,owner_uuid,public_key)" " VALUES(?1,?2,?3)", -1, &pin, NULL) == SQLITE_OK);
+   assert(sqlite3_prepare_v2(db,
+                             "INSERT INTO mesh_identity_pins(domain,owner_uuid,public_key)"
+                             " VALUES(?1,?2,?3)",
+                             -1, &pin, NULL) == SQLITE_OK);
    sqlite3_bind_text(pin, 1, "testdomain", -1, SQLITE_STATIC);
    sqlite3_bind_text(pin, 2, pinned_uuid, -1, SQLITE_STATIC);
    sqlite3_bind_text(pin, 3, join_pub, -1, SQLITE_TRANSIENT);

@@ -48,9 +48,7 @@ static bool invite_default_endpoint(rrconn_t *client, char *out, size_t capacity
    if (bind && inet_pton(AF_INET, bind, &configured) == 1 && configured.s_addr != INADDR_ANY && (ntohl(configured.s_addr) >> 24) != 127) {
       return snprintf(out, capacity, "%s:%d", bind, port) > 0;
    }
-   struct sockaddr_in target = {
-      .sin_family = AF_INET, .sin_port = htons(9)
-   };
+   struct sockaddr_in target = {.sin_family = AF_INET, .sin_port = htons(9)};
 
    if (!client || !client->user_ip[0] || inet_pton(AF_INET, client->user_ip, &target.sin_addr) != 1) {
       return false;
@@ -60,9 +58,7 @@ static bool invite_default_endpoint(rrconn_t *client, char *out, size_t capacity
    if (fd < 0) {
       return false;
    }
-   struct sockaddr_in local = {
-      0
-   };
+   struct sockaddr_in local = {0};
    socklen_t length = sizeof(local);
    bool ok = connect(fd, (struct sockaddr *)&target, sizeof(target)) == 0 && getsockname(fd, (struct sockaddr *)&local, &length) == 0;
    close(fd);
@@ -178,20 +174,27 @@ void link_command(const char *event, const char *data, rrconn_t *client, void *u
 
       if (opened) {
          /* Both explicit enrollments and independently authenticated catalog pins block silent substitution of a node's key. */
-         identity_query_ok = sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS mesh_explicit_trust("
-            "domain TEXT NOT NULL,owner_uuid TEXT NOT NULL,"
-            "catalog_pubkey TEXT NOT NULL,tls_spki_sha256 TEXT NOT NULL,"
-            "enrolled_at INTEGER NOT NULL DEFAULT (unixepoch()),"
-            "PRIMARY KEY(domain,owner_uuid));"
-            "CREATE TABLE IF NOT EXISTS mesh_identity_pins("
-            "domain TEXT NOT NULL,owner_uuid TEXT NOT NULL,"
-            "public_key TEXT NOT NULL," "first_seen INTEGER NOT NULL DEFAULT (unixepoch())," "PRIMARY KEY(domain,owner_uuid));", NULL, NULL, NULL) == SQLITE_OK;
+         identity_query_ok = sqlite3_exec(db,
+                                          "CREATE TABLE IF NOT EXISTS mesh_explicit_trust("
+                                          "domain TEXT NOT NULL,owner_uuid TEXT NOT NULL,"
+                                          "catalog_pubkey TEXT NOT NULL,tls_spki_sha256 TEXT NOT NULL,"
+                                          "enrolled_at INTEGER NOT NULL DEFAULT (unixepoch()),"
+                                          "PRIMARY KEY(domain,owner_uuid));"
+                                          "CREATE TABLE IF NOT EXISTS mesh_identity_pins("
+                                          "domain TEXT NOT NULL,owner_uuid TEXT NOT NULL,"
+                                          "public_key TEXT NOT NULL,"
+                                          "first_seen INTEGER NOT NULL DEFAULT (unixepoch()),"
+                                          "PRIMARY KEY(domain,owner_uuid));",
+                                          NULL, NULL, NULL) == SQLITE_OK;
          sqlite3_stmt *existing = NULL;
 
-         if (identity_query_ok && sqlite3_prepare_v2(db, "SELECT catalog_pubkey,tls_spki_sha256 FROM mesh_explicit_trust"
-            " WHERE domain=?1 COLLATE NOCASE AND owner_uuid=?2"
-            " UNION ALL SELECT public_key,'' FROM mesh_identity_pins"
-            " WHERE domain=?1 COLLATE NOCASE AND owner_uuid=?2" " LIMIT 1", -1, &existing, NULL) == SQLITE_OK) {
+         if (identity_query_ok && sqlite3_prepare_v2(db,
+                                                     "SELECT catalog_pubkey,tls_spki_sha256 FROM mesh_explicit_trust"
+                                                     " WHERE domain=?1 COLLATE NOCASE AND owner_uuid=?2"
+                                                     " UNION ALL SELECT public_key,'' FROM mesh_identity_pins"
+                                                     " WHERE domain=?1 COLLATE NOCASE AND owner_uuid=?2"
+                                                     " LIMIT 1",
+                                                     -1, &existing, NULL) == SQLITE_OK) {
             sqlite3_bind_text(existing, 1, links.domain, -1, SQLITE_TRANSIENT);
             sqlite3_bind_text(existing, 2, name, -1, SQLITE_TRANSIENT);
             int step = sqlite3_step(existing);
@@ -199,8 +202,10 @@ void link_command(const char *event, const char *data, rrconn_t *client, void *u
             if (step == SQLITE_ROW) {
                const char *old_key = (const char *)sqlite3_column_text(existing, 0);
                const char *old_spki = (const char *)sqlite3_column_text(existing, 1);
-               ws_send_notice(client, "Node %s already has a trusted signing key (%.16s...); TLS SPKI %.16s..."
-                  " Replacement requires revoking the old key with authenticated authority.", name, old_key ? old_key : "", old_spki ? old_spki : "");
+               ws_send_notice(client,
+                              "Node %s already has a trusted signing key (%.16s...); TLS SPKI %.16s..."
+                              " Replacement requires revoking the old key with authenticated authority.",
+                              name, old_key ? old_key : "", old_spki ? old_spki : "");
                existing_identity = true;
             } else if (step != SQLITE_DONE) {
                identity_query_ok = false;
@@ -241,11 +246,14 @@ void link_command(const char *event, const char *data, rrconn_t *client, void *u
 #endif
 
    if (argc <= 0 || (argc == 1 && !strcasecmp(action, "list"))) {
-      for (size_t i = 0 ; i < links.peer_count ; i++) {
+      for (size_t i = 0; i < links.peer_count; i++) {
          struct link_peer *peer = &links.peers[i];
-         ws_send_notice(client, "%s (%s): %s, retry=%us", peer->section, peer->site, peer->session
-            && peer->session->established ? "linked" : peer->policy_blocked ? "topology blocked" : peer->manually_closed ? "closed" : "offline", peer->
-            retry_seconds);
+         ws_send_notice(client, "%s (%s): %s, retry=%us", peer->section, peer->site,
+                        peer->session && peer->session->established ? "linked"
+                        : peer->policy_blocked                      ? "topology blocked"
+                        : peer->manually_closed                     ? "closed"
+                                                                    : "offline",
+                        peer->retry_seconds);
       }
 
       return;
@@ -258,7 +266,7 @@ void link_command(const char *event, const char *data, rrconn_t *client, void *u
    }
    struct link_peer *peer = NULL;
 
-   for (size_t i = 0 ; i < links.peer_count ; i++) {
+   for (size_t i = 0; i < links.peer_count; i++) {
       struct link_peer *entry = &links.peers[i];
       const char *shortname = !strncmp(entry->section, "peer:", 5) ? entry->section + 5 : entry->section;
 

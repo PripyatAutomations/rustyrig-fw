@@ -17,7 +17,7 @@ gboolean gtk_admin_filter_visible(GtkTreeModel *model, GtkTreeIter *iter, gpoint
    char *search = g_utf8_casefold(needle, -1);
    gboolean match = FALSE;
 
-   for (int c = 0 ; c < 10 && !match ; c++) {
+   for (int c = 0; c < 10 && !match; c++) {
       char *cell = NULL;
       gtk_tree_model_get(model, iter, c, &cell, -1);
 
@@ -73,7 +73,7 @@ void gtk_admin_action_selection(GtkTreeSelection *selection, gpointer user) {
       return;
    }
 
-   for (guint i = 0 ; i < buttons->len ; ++i) {
+   for (guint i = 0; i < buttons->len; ++i) {
       GtkWidget *button = g_ptr_array_index(buttons, i);
       const char *action = g_object_get_data(G_OBJECT(button), "action");
       gboolean enabled = selected;

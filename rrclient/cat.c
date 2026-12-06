@@ -94,7 +94,7 @@ bool cat_invoke_callbacks(const char *cmd, const char *args) {
       }
       c = c->next;
    }
-   return false;                // unknown command
+   return false; // unknown command
 }
 
 bool cat_register_builtin_array(const CATBuiltin *arr) {
@@ -102,7 +102,7 @@ bool cat_register_builtin_array(const CATBuiltin *arr) {
       return false;
    }
 
-   for (const CATBuiltin *p = arr ; p->cmd != NULL ; p++) {
+   for (const CATBuiltin *p = arr; p->cmd != NULL; p++) {
       if (p->cb) {
          if (!cat_register_callback(p->cmd, p->cb)) {
             return false;
@@ -117,18 +117,18 @@ bool cat_register_builtin_array(const CATBuiltin *arr) {
 int32_t rr_cat_init(void) {
    Log(LOG_INFO, "cat", "Initializing CAT interfaces");
 
-#if     defined(HOST_POSIX)
-// PTY interface ($HOME/dev/ttyCAT0): external software (hamlib, rigctl, etc)
-// opens the slave as a serial port and talks to our CAT parsers.
-// No-op unless cat.pty.enable is true in the config.
+#if defined(HOST_POSIX)
+   // PTY interface ($HOME/dev/ttyCAT0): external software (hamlib, rigctl, etc)
+   // opens the slave as a serial port and talks to our CAT parsers.
+   // No-op unless cat.pty.enable is true in the config.
    cat_pty_init();
 
-// XXX: Open the pipe(s)
+   // XXX: Open the pipe(s)
 
-#if     defined(CAT_YAESU)      // Yaesu-style rig control
+#if defined(CAT_YAESU) // Yaesu-style rig control
    rr_cat_yaesu_init();
 #endif
-#if     defined(CAT_KPA500)     // KPA500 amplifier control
+#if defined(CAT_KPA500) // KPA500 amplifier control
 
    rr_cat_kpa500_init();
 #endif
@@ -160,9 +160,7 @@ int32_t rr_cat_parse_line_real(char *line) {
       return -1;
    }
 
-   char verb[3] = {
-      line[0], line[1], 0
-   };
+   char verb[3] = {line[0], line[1], 0};
    char *args = line + 2;
 
    while (*args == ' ') {
@@ -174,9 +172,9 @@ int32_t rr_cat_parse_line_real(char *line) {
       return 0;
    }
 
-#if     defined(CAT_YAESU)
+#if defined(CAT_YAESU)
 
-   for (CATcmdTable *p = rr_cat_yaesu_commands ; p->command != NULL ; p++) {
+   for (CATcmdTable *p = rr_cat_yaesu_commands; p->command != NULL; p++) {
       if (strcmp(p->command, verb) == 0) {
          if (p->rr_cat_yaesu_r) {
             Log(LOG_CRAZY, "cat", "CAT cmd %s args: %s", verb, (args[0] ? args : "(none)"));
@@ -216,14 +214,14 @@ int32_t rr_cat_parse_line(char *line) {
       return -1;
    }
 
-#if     defined(CAT_KPA500)
+#if defined(CAT_KPA500)
 
    // is command for amp?
    if (*line == '^') {
       return rr_cat_parse_amp_line(line + 1);
    }
 #endif
-#if     defined(CAT_YAESU)
+#if defined(CAT_YAESU)
 
    return rr_cat_parse_line_real(line);
 #endif

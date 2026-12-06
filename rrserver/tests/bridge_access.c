@@ -28,8 +28,8 @@ const char *rr_server_rig_id(const rr_server_rig_t *radio) {
    return "12345678-1234-4234-8234-1234567890ab";
 }
 
-rr_resource_access_t db_resource_access(sqlite3 *db, const char *user, const char *site, const char *kind, const char *uuid, const char *privilege, time_t when)
-{
+rr_resource_access_t db_resource_access(sqlite3 *db, const char *user, const char *site, const char *kind, const char *uuid, const char *privilege,
+                                        time_t when) {
    (void)db;
    (void)user;
    (void)site;
@@ -41,8 +41,8 @@ rr_resource_access_t db_resource_access(sqlite3 *db, const char *user, const cha
    return RR_RESOURCE_UNSET;
 }
 
-rr_resource_access_t db_resource_access_named(sqlite3 *db, const char *user, const char *site, const char *kind, const char *uuid, const char *privilege, time_t
-   when, const char *name) {
+rr_resource_access_t db_resource_access_named(sqlite3 *db, const char *user, const char *site, const char *kind, const char *uuid, const char *privilege,
+                                              time_t when, const char *name) {
    (void)db;
    (void)user;
    (void)site;
@@ -55,25 +55,18 @@ rr_resource_access_t db_resource_access_named(sqlite3 *db, const char *user, con
    return RR_RESOURCE_UNSET;
 }
 
-static rr_server_rig_t *fixture_rig = (rr_server_rig_t *) 1;
-static const rr_backend_type_t bridge_type = {
-   .name = "bridge"
-};
+static rr_server_rig_t *fixture_rig = (rr_server_rig_t *)1;
+static const rr_backend_type_t bridge_type = {.name = "bridge"};
 
-static const rr_backend_type_t hardware_type = {
-   .name = "hamlib"
-};
+static const rr_backend_type_t hardware_type = {.name = "hamlib"};
 
-static rr_backend_t fixture_backend = {
-   .type = &bridge_type
-};
+static rr_backend_t fixture_backend = {.type = &bridge_type};
 bool has_priv(int uid, const char *privileges) {
    assert(uid == 1);
 
    return (strstr(privileges, "bridge.use") && use) || (strstr(privileges, "bridge.admin") && admin) ||
-          (strstr(privileges, "websdr.connect") && public_websdr) || (strstr(privileges, "websdr.listen") && listen_allowed) || (strstr(privileges,
-      "websdr.admin")
-             && websdr_admin) || (owner || station_admin);
+          (strstr(privileges, "websdr.connect") && public_websdr) || (strstr(privileges, "websdr.listen") && listen_allowed) ||
+          (strstr(privileges, "websdr.admin") && websdr_admin) || (owner || station_admin);
 }
 
 struct rr_backend *rr_server_rig_backend(const rr_server_rig_t *radio) {
@@ -91,12 +84,8 @@ bool ws_send_error(rrconn_t *client, const char *format, ...) {
 }
 
 int main(void) {
-   http_user_t account = {
-      .uid = 1
-   };
-   rrconn_t client = {
-      .authenticated = true, .user = &account
-   };
+   http_user_t account = {.uid = 1};
+   rrconn_t client = {.authenticated = true, .user = &account};
    assert(!rrserver_bridge_can_use(&client));
    use = true;
    assert(rrserver_bridge_can_use(&client));
@@ -110,18 +99,12 @@ int main(void) {
    assert(rrserver_bridge_can_use(&client) && rrserver_websdr_can_connect(&client));
    assert(!rrserver_bridge_can_admin(&client));
    public_websdr = false;
-   rr_room_join_check_t join = {
-      .room = "#station-bridge", .allowed = true
-   };
+   rr_room_join_check_t join = {.room = "#station-bridge", .allowed = true};
    room_access(NULL, &join, sizeof(join), &client, NULL);
    assert(!join.allowed);
-   struct rr_mediachan channel = {
-      0
-   };
+   struct rr_mediachan channel = {0};
    snprintf(channel.room, sizeof(channel.room), "#station-bridge");
-   rr_media_access_t access = {
-      .channel = &channel, .allowed = true
-   };
+   rr_media_access_t access = {.channel = &channel, .allowed = true};
    media_access(NULL, &access, sizeof(access), &client, NULL);
    assert(!access.allowed);
    use = true;
@@ -131,7 +114,7 @@ int main(void) {
    temporary = true;
    access.allowed = true;
    media_access(NULL, &access, sizeof(access), &client, NULL);
-   assert(!access.allowed);     // Configured-only grants cannot consume ad hoc rigs.
+   assert(!access.allowed); // Configured-only grants cannot consume ad hoc rigs.
    use = false;
    listen_allowed = true;
    temporary = false;
@@ -159,7 +142,7 @@ int main(void) {
    fixture_backend.type = &hardware_type;
    access.allowed = true;
    media_access(NULL, &access, sizeof(access), &client, NULL);
-   assert(access.allowed);      // Physical receivers retain their existing rules.
+   assert(access.allowed); // Physical receivers retain their existing rules.
    owner = true;
    assert(rrserver_bridge_can_use(&client) && rrserver_bridge_can_admin(&client) && rrserver_websdr_can_connect(&client));
    puts("PASS: bridge use/admin/WebSDR permissions are separate, fail closed, and leave physical rig access unchanged");

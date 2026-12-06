@@ -26,14 +26,14 @@
 #include <rrclient/audio.h>
 #include <rrclient/media.h>
 
-extern bool parse_chat_input(GtkButton *button, gpointer entry);  // chat.cmd.c
+extern bool parse_chat_input(GtkButton *button, gpointer entry); // chat.cmd.c
 extern dict *cfg;
 extern time_t now;
 extern bool ptt_active;
-extern const char *login_user;  // connman.c
+extern const char *login_user; // connman.c
 
 extern time_t poll_block_expire, poll_block_delay;
-extern bool dying;              // main.c
+extern bool dying; // main.c
 extern bool rrclient_ptt_allowed(void);
 extern void rrclient_send_ptt_command(rrconn_t *, const char *, bool, const char *);
 /* Do not send network commands from GTK's event loop. */
@@ -43,17 +43,11 @@ typedef struct {
    char on;
 } RrPttRequest;
 static void gtk_ptt_request(const char *room, char vfo, bool on) {
-   RrPttRequest request = {
-      0
-   };
+   RrPttRequest request = {0};
    snprintf(request.room, sizeof(request.room), "%s", room ? room : "");
    request.vfo = vfo;
    request.on = on ? 1 : 0;
-   rr_event_message_t message = {
-      .name = "client.ptt.request",
-      .payload = &request,
-      .length = sizeof(request)
-   };
+   rr_event_message_t message = {.name = "client.ptt.request", .payload = &request, .length = sizeof(request)};
    event_emit_message(&message);
 }
 
@@ -70,8 +64,8 @@ bool ptt_button_pending_state = false;
 // Quiet pending: filter contradictory echoes but DON'T show PENDING on the
 // button (used after sending PTT off, so a stale "on" ack can't bounce us)
 bool ptt_button_pending_quiet = false;
-extern int cfg_ui_ptt_ack_timeout;  // main.c
-extern int cfg_ui_ptt_hold_delay;   // main.c
+extern int cfg_ui_ptt_ack_timeout; // main.c
+extern int cfg_ui_ptt_hold_delay;  // main.c
 
 static void on_ptt_toggled(GtkToggleButton *button, gpointer user_data);
 static gulong ptt_toggled_handler = 0;
@@ -87,14 +81,13 @@ static bool ptt_btn_online = false;
 // TOT expired on the server: show orange TOT EXPIRE until acknowledged
 static bool ptt_btn_tot = false;
 
-
 #define PTT_LABEL_MAXLEN 16
 
 // Red while active for ANY user: find them in the cached userlist
 static struct rr_user *tx_user(void) {
    char active_vfo = vfo_state_get_active();
 
-   for (struct rr_user *c = global_userlist ; c ; c = c->next) {
+   for (struct rr_user *c = global_userlist; c; c = c->next) {
       if (c->room[0] && strcasecmp(c->room, rrclient_current_room()) != 0) {
          continue;
       }
@@ -146,7 +139,7 @@ static void ptt_sync_context(void) {
 
 // True if someone OTHER than us is transmitting
 static bool someone_else_transmitting(struct rr_user *talker) {
-   return(talker && (!login_user || strcasecmp(talker->name, login_user) != 0));
+   return (talker && (!login_user || strcasecmp(talker->name, login_user) != 0));
 }
 
 /* PARITY: librrprotocol/srv.rigctl.c:ws_ptt_can_override. This is a UI hint; the server checks current account flags. */
@@ -206,8 +199,8 @@ static void ptt_button_apply(void) {
       snprintf(namebuf, sizeof(namebuf), "%.*s", PTT_LABEL_MAXLEN, talker->name);
       label = namebuf;
       cls = "ptt-active";
-   } else if (!own_tx && rrclient_active_connection() && rrclient_active_connection()->is_ws && media_have_priv("noob")
-      && !rrclient_supervision_granted(rrclient_active_connection(), rrclient_current_room())) {
+   } else if (!own_tx && rrclient_active_connection() && rrclient_active_connection()->is_ws && media_have_priv("noob") &&
+              !rrclient_supervision_granted(rrclient_active_connection(), rrclient_current_room())) {
       label = "REQUEST";
       cls = "ptt-offline";
    } else if (ptt_button_pending && !ptt_button_pending_quiet) {
@@ -357,7 +350,7 @@ void update_ptt_button_ui(GtkToggleButton *button, int active) {
       ptt_active = (active == 1);
    }
 
-   (void)button;                // we always render onto the global ptt_button
+   (void)button; // we always render onto the global ptt_button
    ptt_button_apply();
 }
 
@@ -400,8 +393,8 @@ static void on_ptt_toggled(GtkToggleButton *button, gpointer user_data) {
    const char *target_room = ptt_target_room();
 
    if (!target_room && gtk_toggle_button_get_active(button)) {
-      Log(LOG_WARN, "ui.gtk", "PTT rejected locally: no TX-control room for selected rig (tab=%s, media=%s)", gtk_chat_current_room() ? gtk_chat_current_room()
-         : "(status)", rrclient_media_active_room() ? rrclient_media_active_room() : "(none)");
+      Log(LOG_WARN, "ui.gtk", "PTT rejected locally: no TX-control room for selected rig (tab=%s, media=%s)",
+          gtk_chat_current_room() ? gtk_chat_current_room() : "(status)", rrclient_media_active_room() ? rrclient_media_active_room() : "(none)");
       ui_print(NULL, "*** PTT requires an active rig TX-control room; select the rig before transmitting");
       ptt_button_set_state(false);
 
@@ -418,10 +411,8 @@ static void on_ptt_toggled(GtkToggleButton *button, gpointer user_data) {
    struct rr_user *talker = tx_user();
 
    if (!ptt_active && !someone_else_transmitting(talker) && rrclient_active_connection() && rrclient_active_connection()->is_ws && media_have_priv("noob") &&
-      !rrclient_supervision_granted(rrclient_active_connection(), rrclient_current_room())) {
-      char vfo[2] = {
-         vfo_state_get_active(), 0
-      };
+       !rrclient_supervision_granted(rrclient_active_connection(), rrclient_current_room())) {
+      char vfo[2] = {vfo_state_get_active(), 0};
       gtk_ptt_request(target_room, vfo[0], true);
       ptt_button_set_state(false);
 
@@ -463,9 +454,7 @@ static void on_ptt_toggled(GtkToggleButton *button, gpointer user_data) {
    poll_block_expire = now + poll_block_delay;
 
    // Send the new state to the server
-   char vfo[2] = {
-      vfo_state_get_active(), '\0'
-   };
+   char vfo[2] = {vfo_state_get_active(), '\0'};
 
    if (!ptt_active) {
       // Turning OFF needs no visible PENDING: off is the safe default, apply
@@ -565,7 +554,7 @@ bool ptt_button_hotkey_release(void) {
       return false;
    }
    gint64 elapsed = g_get_monotonic_time() - ptt_hotkey_pressed_at;
-   gint64 hold_delay = (gint64) cfg_ui_ptt_hold_delay * 1000;
+   gint64 hold_delay = (gint64)cfg_ui_ptt_hold_delay * 1000;
    bool quick_tap = elapsed >= 0 && elapsed < hold_delay;
    ptt_hotkey_held = false;
    ptt_hotkey_pressed_at = 0;
@@ -605,7 +594,7 @@ GtkWidget *ptt_button_create(void) {
    // The main window can be rebuilt during a reconnect or shutdown.  Let
    // GTK clear this borrowed pointer when the widget is finalized so event
    // callbacks cannot update a stale button.
-   g_object_add_weak_pointer(G_OBJECT(ptt_button), (gpointer *) &ptt_button);
+   g_object_add_weak_pointer(G_OBJECT(ptt_button), (gpointer *)&ptt_button);
    ptt_toggled_handler = g_signal_connect(ptt_button, "toggled", G_CALLBACK(on_ptt_toggled), NULL);
    // Start out dark grey until we're online with the server
    gtk_style_context_add_class(gtk_widget_get_style_context(ptt_button), "ptt-offline");

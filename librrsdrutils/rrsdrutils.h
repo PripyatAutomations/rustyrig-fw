@@ -10,9 +10,9 @@
 #include <stdint.h>
 
 typedef enum rr_iq_format {
-   RR_IQ_CU8 = 1,               /* interleaved unsigned I/Q, offset 128 */
-   RR_IQ_CS16 = 2,              /* interleaved signed I/Q */
-   RR_IQ_CF32 = 3               /* interleaved float I/Q */
+   RR_IQ_CU8 = 1,  /* interleaved unsigned I/Q, offset 128 */
+   RR_IQ_CS16 = 2, /* interleaved signed I/Q */
+   RR_IQ_CF32 = 3  /* interleaved float I/Q */
 } rr_iq_format_t;
 
 typedef struct rr_iq_stream_desc {
@@ -27,7 +27,7 @@ typedef struct rr_iq_buffer {
    const void *samples;
    size_t frames;
    rr_iq_stream_desc_t stream;
-   uint64_t first_sample;       /* position in the producer's sample clock */
+   uint64_t first_sample; /* position in the producer's sample clock */
    bool discontinuity;
 } rr_iq_buffer_t;
 
@@ -44,7 +44,7 @@ typedef enum rr_iq_lossless_codec {
    RR_IQ_CODEC_RAW = 0,
    RR_IQ_CODEC_LZ4 = 1,
    RR_IQ_CODEC_ZSTD = 2,
-   RR_IQ_CODEC_DELTA_ZSTD = 3   /* reversible integer delta + zstd; CS16 only */
+   RR_IQ_CODEC_DELTA_ZSTD = 3 /* reversible integer delta + zstd; CS16 only */
 } rr_iq_lossless_codec_t;
 
 typedef struct rr_iq_chunk_desc {
@@ -54,7 +54,7 @@ typedef struct rr_iq_chunk_desc {
    uint32_t raw_bytes;
    uint32_t encoded_bytes;
    rr_iq_lossless_codec_t codec;
-   bool discontinuity;          /* reset predictive state; never silently conceal dropped samples */
+   bool discontinuity; /* reset predictive state; never silently conceal dropped samples */
 } rr_iq_chunk_desc_t;
 
 #define RR_IQ_MAX_CHUNK_BYTES (4u * 1024u * 1024u)

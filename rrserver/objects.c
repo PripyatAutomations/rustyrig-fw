@@ -132,12 +132,10 @@ static void send_message(rrconn_t *client, dict *d) {
    if (client) {
       ws_send_dict(NULL, client, d, WEBSOCKET_OP_TEXT);
    } else {
-      rr_server_publish_t publish = {
-         .message = d
-      };
+      rr_server_publish_t publish = {.message = d};
       event_emit_binary(RR_SERVER_PUBLISH_EVENT, NULL, &publish, sizeof(publish));
 
-      for (subscriber_t *s = subscribers ; s ; s = s->next) {
+      for (subscriber_t *s = subscribers; s; s = s->next) {
          if (s->client->authenticated) {
             ws_send_dict(NULL, s->client, d, WEBSOCKET_OP_TEXT);
          }
@@ -262,8 +260,8 @@ typedef struct {
 } node_control_context_t;
 
 /* Platform knobs belong to the persistent node, not an invented rig. */
-static void send_node_control_state_to(rrconn_t *client, const char *request, const rr_platform_control_state_t *state, const char *command, GPtrArray *frames)
-{
+static void send_node_control_state_to(rrconn_t *client, const char *request, const rr_platform_control_state_t *state, const char *command,
+                                       GPtrArray *frames) {
    dict *d = message("property", command, request);
 
    if (!d) {
@@ -376,91 +374,71 @@ typedef struct {
 } rr_control_wire_state_t;
 static GHashTable *control_wire_states;
 static void rrserver_control_routing_poll(void) {
-   const size_t max_links=RR_AUDIO_ROUTE_MAX_RIGS*2u;
-   rrserver_vfo_control_link_t *links=
-      g_new0(rrserver_vfo_control_link_t,max_links);
-   size_t count=rrserver_audio_routing_control_links(links,max_links);
-   count=MIN(count,max_links);
-   if(!control_wire_states) {
-      control_wire_states=g_hash_table_new_full(
-         g_str_hash,g_str_equal,g_free,g_free);
+   const size_t max_links = RR_AUDIO_ROUTE_MAX_RIGS * 2u;
+   rrserver_vfo_control_link_t *links = g_new0(rrserver_vfo_control_link_t, max_links);
+   size_t count = rrserver_audio_routing_control_links(links, max_links);
+   count = MIN(count, max_links);
+   if (!control_wire_states) {
+      control_wire_states = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
    }
-   gint64 now_us=g_get_monotonic_time();
-   for(size_t i=0;i<count;i++) {
-      const rrserver_vfo_control_link_t *link=&links[i];
-      rr_server_rig_t *source=rr_rig_registry_find_uuid(
-         rig.rigs,link->source_rig);
-      rr_server_rig_t *target=rr_rig_registry_find_uuid(
-         rig.rigs,link->destination_rig);
-      if(!source || !target || source==target) { continue; }
-      rr_server_vfo_t *out=rr_server_vfo_find_alias(source,"A");
-      rr_server_vfo_t *in=rr_server_vfo_find_alias(target,"A");
-      const char *property=link->mode?RR_PROP_VFO_MODE:
-         RR_PROP_VFO_FREQUENCY;
-      rr_property_snapshot_t observed={0};
-      if(!out || !in ||
-         !rr_vfo_property_read(out,property,&observed) ||
-         !observed.known || !observed.available ||
-         (link->mode && (!observed.value.s ||
-                          observed.value_type!=VAL_STR)) ||
-         (!link->mode && observed.value_type!=VAL_LONG)) {
+   gint64 now_us = g_get_monotonic_time();
+   for (size_t i = 0; i < count; i++) {
+      const rrserver_vfo_control_link_t *link = &links[i];
+      rr_server_rig_t *source = rr_rig_registry_find_uuid(rig.rigs, link->source_rig);
+      rr_server_rig_t *target = rr_rig_registry_find_uuid(rig.rigs, link->destination_rig);
+      if (!source || !target || source == target) {
          continue;
       }
-      rr_property_snapshot_t current={0};
-      if(rr_vfo_property_read(in,property,&current) &&
-         current.known && current.available &&
-         current.value_type==observed.value_type) {
-         if((link->mode && current.value.s &&
-             !strcmp(current.value.s,observed.value.s)) ||
-            (!link->mode && current.value.l==observed.value.l)) {
+      rr_server_vfo_t *out = rr_server_vfo_find_alias(source, "A");
+      rr_server_vfo_t *in = rr_server_vfo_find_alias(target, "A");
+      const char *property = link->mode ? RR_PROP_VFO_MODE : RR_PROP_VFO_FREQUENCY;
+      rr_property_snapshot_t observed = {0};
+      if (!out || !in || !rr_vfo_property_read(out, property, &observed) || !observed.known || !observed.available ||
+          (link->mode && (!observed.value.s || observed.value_type != VAL_STR)) || (!link->mode && observed.value_type != VAL_LONG)) {
+         continue;
+      }
+      rr_property_snapshot_t current = {0};
+      if (rr_vfo_property_read(in, property, &current) && current.known && current.available && current.value_type == observed.value_type) {
+         if ((link->mode && current.value.s && !strcmp(current.value.s, observed.value.s)) || (!link->mode && current.value.l == observed.value.l)) {
             continue;
          }
       }
       char key[96];
-      g_snprintf(key,sizeof(key),"%s/%s",
-                 link->destination_rig,property);
-      rr_control_wire_state_t *last=
-         g_hash_table_lookup(control_wire_states,key);
-      if(last && !strcmp(last->source,link->source_rig) &&
-         last->version==observed.version &&
-         now_us-last->attempt_us<2*G_USEC_PER_SEC) {
+      g_snprintf(key, sizeof(key), "%s/%s", link->destination_rig, property);
+      rr_control_wire_state_t *last = g_hash_table_lookup(control_wire_states, key);
+      if (last && !strcmp(last->source, link->source_rig) && last->version == observed.version && now_us - last->attempt_us < 2 * G_USEC_PER_SEC) {
          continue;
       }
-      rr_control_request_t request={
-         .rig=target,.vfo=in,.property=property,
-         .value_type=observed.value_type,.value=observed.value,
-         .source="routing.patchbay"
-      };
-      rr_control_result_t result=rr_rig_control(&request);
-      if(result==RR_CONTROL_OK || result==RR_CONTROL_PENDING) {
-         if(!last) {
-            last=g_new0(rr_control_wire_state_t,1);
-            g_hash_table_insert(control_wire_states,g_strdup(key),last);
+      rr_control_request_t request = {
+         .rig = target, .vfo = in, .property = property, .value_type = observed.value_type, .value = observed.value, .source = "routing.patchbay"};
+      rr_control_result_t result = rr_rig_control(&request);
+      if (result == RR_CONTROL_OK || result == RR_CONTROL_PENDING) {
+         if (!last) {
+            last = g_new0(rr_control_wire_state_t, 1);
+            g_hash_table_insert(control_wire_states, g_strdup(key), last);
          }
-         g_strlcpy(last->source,link->source_rig,sizeof(last->source));
-         last->version=observed.version;
-         last->attempt_us=now_us;
+         g_strlcpy(last->source, link->source_rig, sizeof(last->source));
+         last->version = observed.version;
+         last->attempt_us = now_us;
       }
    }
    g_free(links);
 }
 void rrserver_objects_poll(void) {
    rrserver_control_routing_poll();
-   for (subscriber_t *s = subscribers ; s ; s = s->next) {
+   for (subscriber_t *s = subscribers; s; s = s->next) {
       if (!s->pending || !s->frames || !s->client->authenticated) {
          continue;
       }
 
-      for (unsigned sent = 0 ; sent < OBJECT_SNAPSHOT_FRAMES_PER_POLL ; ) {
+      for (unsigned sent = 0; sent < OBJECT_SNAPSHOT_FRAMES_PER_POLL;) {
          if (s->frame_cursor >= s->frames->len) {
             g_ptr_array_set_size(s->frames, 0);
             s->frame_cursor = 0;
 
             if (s->cursor < s->pending->len) {
                const char *uuid = g_ptr_array_index(s->pending, s->cursor);
-               object_send_t ctx = {
-                  .client = s->client, .request = s->request, .frames = s->frames
-               };
+               object_send_t ctx = {.client = s->client, .request = s->request, .frames = s->frames};
 
                if (resolve(uuid, &ctx)) {
                   send_object(&ctx, "descriptor");
@@ -469,7 +447,7 @@ void rrserver_objects_poll(void) {
             } else if (!s->relay_queued) {
                rrserver_relay_objects_collect(s->frames, s->request);
 
-               for (guint i = 0 ; i < s->frames->len ; i++) {
+               for (guint i = 0; i < s->frames->len; i++) {
                   dict *d = g_ptr_array_index(s->frames, i);
 
                   if (!epoch) {
@@ -516,7 +494,7 @@ void rrserver_objects_poll(void) {
          dict *d = g_ptr_array_index(s->frames, s->frame_cursor);
 
          if (!ws_send_dict(NULL, s->client, d, WEBSOCKET_OP_TEXT)) {
-            break;              /* Retry the same frame next poll. */
+            break; /* Retry the same frame next poll. */
          }
          s->frame_cursor++;
          sent++;
@@ -530,9 +508,8 @@ void rrserver_objects_poll(void) {
       while (delivery->cursor < delivery->frames->len && sent < OBJECT_SNAPSHOT_FRAMES_PER_POLL) {
          rrconn_t *client = delivery->client;
 
-         if (!client->authenticated || !client->native_transport ||
-            rr_transport_state(client->native_transport) != RR_TRANSPORT_OPEN ||
-            rr_transport_queued_bytes(client->native_transport) >= OBJECT_SNAPSHOT_QUEUE_HWM) {
+         if (!client->authenticated || !client->native_transport || rr_transport_state(client->native_transport) != RR_TRANSPORT_OPEN ||
+             rr_transport_queued_bytes(client->native_transport) >= OBJECT_SNAPSHOT_QUEUE_HWM) {
             break;
          }
          dict *frame = g_ptr_array_index(delivery->frames, delivery->cursor);
@@ -589,7 +566,7 @@ static void object_control_completed(rr_control_result_t status, void *user) {
 
 static void rr_object_close_client(const char *event, const char *data, rrconn_t *client, void *user) {
    if (event && !strcmp(event, RR_OBJECT_CLOSE_EVENT)) {
-      for (pending_control_t *pending = pending_controls ; pending ; pending = pending->next) {
+      for (pending_control_t *pending = pending_controls; pending; pending = pending->next) {
          if (pending->client == client) {
             pending->client = NULL;
          }
@@ -619,7 +596,7 @@ static void rr_object_close_client(const char *event, const char *data, rrconn_t
 }
 
 static void inventory_media(object_send_t *ctx, const char *owner, unsigned depth) {
-   for (unsigned i = 0 ; i < MAX_MEDIA_CHANNELS ; i++) {
+   for (unsigned i = 0; i < MAX_MEDIA_CHANNELS; i++) {
       struct rr_mediachan *ch = &media_channels[i];
 
       if (!ch->uuid[0]) {
@@ -640,8 +617,8 @@ static void inventory_media(object_send_t *ctx, const char *owner, unsigned dept
       dict_add(row, "inventory.direction", ch->direction == RR_BINFRAME_DIR_TX ? "TX" : "RX");
       dict_add_uint(row, "inventory.subsystem", ch->subsystem);
       bool joined = media_client_in_channel_room(ctx->client, ch);
-      bool subscribed = chan_id_in_array(ch->direction == RR_BINFRAME_DIR_TX ?
-         ctx->client->tx_channels : ctx->client->rx_channels, ch->direction == RR_BINFRAME_DIR_TX ? MAX_TX_CHANNELS : MAX_RX_CHANNELS, i + 1);
+      bool subscribed = chan_id_in_array(ch->direction == RR_BINFRAME_DIR_TX ? ctx->client->tx_channels : ctx->client->rx_channels,
+                                         ch->direction == RR_BINFRAME_DIR_TX ? MAX_TX_CHANNELS : MAX_RX_CHANNELS, i + 1);
       dict_add(row, "inventory.state", subscribed ? "subscribed" : joined ? "available" : "join-room-first");
       dict_add(row, "inventory.action", "/media subscribe|unsubscribe <uuid>");
       rr_inventory_send(ctx->client, row);
@@ -704,7 +681,7 @@ static void inventory_room_vfos(object_send_t *ctx, const char *room, const char
 #ifdef USE_SQLITE
    char *list = db_room_vfo_list(masterdb, room), *save = NULL;
 
-   for (char *id = list ? strtok_r(list, " \t\r\n", &save) : NULL ; id ; id = strtok_r(NULL, " \t\r\n", &save)) {
+   for (char *id = list ? strtok_r(list, " \t\r\n", &save) : NULL; id; id = strtok_r(NULL, " \t\r\n", &save)) {
       rr_server_vfo_t *vfo = rr_rig_registry_find_vfo_uuid(rig.rigs, id);
 
       if (!vfo) {
@@ -720,8 +697,8 @@ static void inventory_room_vfos(object_send_t *ctx, const char *room, const char
       dict_add(row, "inventory.parent", room_id);
       dict_add(row, "inventory.room", room);
       char provenance[256];
-      snprintf(provenance, sizeof(provenance), "Site: %s / %s: %s / Room: %s / VFO: %s / UUID: %s", cfg_get("station.name"), rrserver_bridge_rig(owner) ?
-         "SDR" : "Rig", rr_rig_registry_alias(rig.rigs, owner), room, alias ? alias : "A", id);
+      snprintf(provenance, sizeof(provenance), "Site: %s / %s: %s / Room: %s / VFO: %s / UUID: %s", cfg_get("station.name"),
+               rrserver_bridge_rig(owner) ? "SDR" : "Rig", rr_rig_registry_alias(rig.rigs, owner), room, alias ? alias : "A", id);
       dict_add(row, "inventory.description", provenance);
       rr_property_snapshot_t value;
 
@@ -761,12 +738,12 @@ static void inventory_rooms(object_send_t *ctx, const char *base) {
    }
    char *rooms = db_room_list(masterdb), *save = NULL;
 
-   for (char *room = rooms ? strtok_r(rooms, " ", &save) : NULL ; room ; room = strtok_r(NULL, " ", &save)) {
+   for (char *room = rooms ? strtok_r(rooms, " ", &save) : NULL; room; room = strtok_r(NULL, " ", &save)) {
       /* A transient #sdr room without its receiver is a stale tombstone,
        * not something the Cluster SDR chooser can successfully JOIN. */
-      if (!g_ascii_strncasecmp(room,"#sdr-",5) &&
-          !rrserver_media_sdr_room_active(room) &&
-          !rrserver_bridge_for_sdr_room(room))continue;
+      if (!g_ascii_strncasecmp(room, "#sdr-", 5) && !rrserver_media_sdr_room_active(room) && !rrserver_bridge_for_sdr_room(room)) {
+         continue;
+      }
       if (base ? !ws_room_same_rig(room, base) : ws_room_rig_namespace(room)) {
          continue;
       }
@@ -889,10 +866,8 @@ static void inventory_rig_menu_item(const char *id, const char *label, void *use
       return;
    }
    unsigned group = (unsigned)(id[0] - '0') * 10 + (unsigned)(id[1] - '0');
-   static const char *ft891_groups[] = {
-      "AGC", "DISPLAY", "DVS", "KEYER", "GENERAL", "MODE AM", "MODE CW", "MODE DAT", "MODE FM", "MODE RTY", "MODE SSB", "RX DSP", "SCOPE", "TUNING",
-      "TX AUDIO", "TX GNRL", "RESET", "VERSION"
-   };
+   static const char *ft891_groups[] = {"AGC",      "DISPLAY",  "DVS",    "KEYER", "GENERAL", "MODE AM",  "MODE CW", "MODE DAT", "MODE FM",
+                                        "MODE RTY", "MODE SSB", "RX DSP", "SCOPE", "TUNING",  "TX AUDIO", "TX GNRL", "RESET",    "VERSION"};
 
    if (!strcmp(menu->model, "FT-891") && group >= 1 && group <= sizeof(ft891_groups) / sizeof(ft891_groups[0])) {
       snprintf(group_id, sizeof(group_id), "%s.%02u", menu->parent, group);
@@ -955,9 +930,7 @@ static bool inventory_rig(rr_server_rig_t *radio, void *user) {
       dict_add(row, "inventory.action", "/join <room>");
    }
    rr_inventory_send(ctx->client, row);
-   rig_control_inventory_t controls = {
-      .ctx = ctx, .radio = radio
-   };
+   rig_control_inventory_t controls = {.ctx = ctx, .radio = radio};
    rr_rig_property_foreach(radio, inventory_rig_control, &controls);
    /* Generic backend-supplied menu catalog: does not touch the hardware. */
    rr_backend_t *menu_backend = rr_server_rig_backend(radio);
@@ -975,9 +948,7 @@ static bool inventory_rig(rr_server_rig_t *radio, void *user) {
             dict_add(menu_row, "inventory.description", model);
             rr_inventory_send(ctx->client, menu_row);
          }
-         rig_menu_inventory_t menu_ctx = {
-            .ctx = ctx, .parent = menu_id, .model = model
-         };
+         rig_menu_inventory_t menu_ctx = {.ctx = ctx, .parent = menu_id, .model = model};
          menu_backend->type->api->menu_foreach(menu_backend, inventory_rig_menu_item, &menu_ctx);
       }
    }
@@ -1021,235 +992,223 @@ typedef struct {
    object_send_t *ctx;
    const char *graph_id;
 } rr_audio_inventory_rig_ctx_t;
-static void inventory_audio_descriptor_pin(rr_audio_inventory_rig_ctx_t *ctx,
-                                          const char *parent,
-                                          const rr_audio_route_port_descriptor_t *port) {
+static void inventory_audio_descriptor_pin(rr_audio_inventory_rig_ctx_t *ctx, const char *parent, const rr_audio_route_port_descriptor_t *port) {
    char label[110];
-   g_snprintf(label,sizeof(label),"%s (%s %s)",
-      port->pin_id,port->output?"out":"in",
-      port->signal==RR_AUDIO_ROUTE_PORT_PCM?"PCM":
-      port->signal==RR_AUDIO_ROUTE_PORT_BOOLEAN?"Boolean":"Numeric");
-   dict *pin=rr_inventory_row(ctx->ctx->request,3,"audio-pin",label,NULL);
-   if(!pin) { return; }
-   dict_add(pin,"inventory.parent",parent);
-   dict_add(pin,"inventory.access","read-only");
-   dict_add(pin,"inventory.service",port->pin_id);
+   g_snprintf(label, sizeof(label), "%s (%s %s)", port->pin_id, port->output ? "out" : "in",
+              port->signal == RR_AUDIO_ROUTE_PORT_PCM       ? "PCM"
+              : port->signal == RR_AUDIO_ROUTE_PORT_BOOLEAN ? "Boolean"
+                                                            : "Numeric");
+   dict *pin = rr_inventory_row(ctx->ctx->request, 3, "audio-pin", label, NULL);
+   if (!pin) {
+      return;
+   }
+   dict_add(pin, "inventory.parent", parent);
+   dict_add(pin, "inventory.access", "read-only");
+   dict_add(pin, "inventory.service", port->pin_id);
    char description[120];
-   if(port->signal==RR_AUDIO_ROUTE_PORT_PCM) {
-      g_snprintf(description,sizeof(description),
-         "PCM %u Hz; processing and hardware authorization remain server-owned",
-         port->rate_hz);
+   if (port->signal == RR_AUDIO_ROUTE_PORT_PCM) {
+      g_snprintf(description, sizeof(description), "PCM %u Hz; processing and hardware authorization remain server-owned", port->rate_hz);
    } else {
-      g_strlcpy(description,
-         "Control capability; PTT arbitration is enforced separately",
-         sizeof(description));
+      g_strlcpy(description, "Control capability; PTT arbitration is enforced separately", sizeof(description));
    }
-   dict_add(pin,"inventory.description",description);
-   rr_inventory_send(ctx->ctx->client,pin);
+   dict_add(pin, "inventory.description", description);
+   rr_inventory_send(ctx->ctx->client, pin);
 }
-static void inventory_audio_endpoint(rr_audio_inventory_rig_ctx_t *ctx,
-                                     const rr_audio_route_port_descriptor_t *port,
-                                     const char *label,const char *state) {
+static void inventory_audio_endpoint(rr_audio_inventory_rig_ctx_t *ctx, const rr_audio_route_port_descriptor_t *port, const char *label, const char *state) {
    char block_id[384];
-   g_snprintf(block_id,sizeof(block_id),"%s:%s",ctx->graph_id,port->block_id);
-   dict *block=rr_inventory_row(ctx->ctx->request,2,"audio-block",
-                                label,block_id);
-   if(block) {
-      dict_add(block,"inventory.parent",ctx->graph_id);
-      dict_add(block,"inventory.service",port->block_id);
-      dict_add(block,"inventory.access","read-only");
-      dict_add(block,"inventory.state",state);
-      dict_add(block,"inventory.description",port->kind);
-      rr_inventory_send(ctx->ctx->client,block);
+   g_snprintf(block_id, sizeof(block_id), "%s:%s", ctx->graph_id, port->block_id);
+   dict *block = rr_inventory_row(ctx->ctx->request, 2, "audio-block", label, block_id);
+   if (block) {
+      dict_add(block, "inventory.parent", ctx->graph_id);
+      dict_add(block, "inventory.service", port->block_id);
+      dict_add(block, "inventory.access", "read-only");
+      dict_add(block, "inventory.state", state);
+      dict_add(block, "inventory.description", port->kind);
+      rr_inventory_send(ctx->ctx->client, block);
    }
-   inventory_audio_descriptor_pin(ctx,block_id,port);
+   inventory_audio_descriptor_pin(ctx, block_id, port);
 }
-static bool inventory_audio_rig(rr_server_rig_t *radio,void *userdata) {
-   rr_audio_inventory_rig_ctx_t *ctx=userdata;
-   const char *uuid=rr_server_rig_id(radio);
-   const char *alias=rr_rig_registry_alias(rig.rigs,radio);
-   if(!uuid || !*uuid || !alias) { return false; }
-   const char *rx=rr_rig_config_get(alias,"audio.source");
-   const char *tx=rr_rig_config_get(alias,"audio.sink");
-   bool rx_enabled=!rx || g_ascii_strcasecmp(rx,"none")!=0;
-   bool tx_enabled=!tx || g_ascii_strcasecmp(tx,"none")!=0;
-   int configured=rr_rig_config_get_int(alias,"audio.rate",
-       cfg_get_int("audio.device-rate",48000));
-   unsigned rate=(configured==44100 || configured==48000)?
-       (unsigned)configured:48000u;
-   char block_id[384],title[128];
-   g_snprintf(block_id,sizeof(block_id),"%s:rig:%s",ctx->graph_id,uuid);
-   g_snprintf(title,sizeof(title),"Rig %s",alias);
-   dict *block=rr_inventory_row(ctx->ctx->request,2,"audio-block",
-                                title,block_id);
-   if(block) {
-      dict_add(block,"inventory.parent",ctx->graph_id);
-      dict_add(block,"inventory.service",uuid);
-      dict_add(block,"inventory.access","read-only");
-      dict_add(block,"inventory.state","registered");
-      dict_add(block,"inventory.description",
-         "Server-owned rig endpoint; control pins are descriptive, not wired");
-      rr_inventory_send(ctx->ctx->client,block);
+static bool inventory_audio_rig(rr_server_rig_t *radio, void *userdata) {
+   rr_audio_inventory_rig_ctx_t *ctx = userdata;
+   const char *uuid = rr_server_rig_id(radio);
+   const char *alias = rr_rig_registry_alias(rig.rigs, radio);
+   if (!uuid || !*uuid || !alias) {
+      return false;
    }
-   for(unsigned i=0;i<rr_audio_route_rig_control_port_count();i++) {
+   const char *rx = rr_rig_config_get(alias, "audio.source");
+   const char *tx = rr_rig_config_get(alias, "audio.sink");
+   bool rx_enabled = !rx || g_ascii_strcasecmp(rx, "none") != 0;
+   bool tx_enabled = !tx || g_ascii_strcasecmp(tx, "none") != 0;
+   int configured = rr_rig_config_get_int(alias, "audio.rate", cfg_get_int("audio.device-rate", 48000));
+   unsigned rate = (configured == 44100 || configured == 48000) ? (unsigned)configured : 48000u;
+   char block_id[384], title[128];
+   g_snprintf(block_id, sizeof(block_id), "%s:rig:%s", ctx->graph_id, uuid);
+   g_snprintf(title, sizeof(title), "Rig %s", alias);
+   dict *block = rr_inventory_row(ctx->ctx->request, 2, "audio-block", title, block_id);
+   if (block) {
+      dict_add(block, "inventory.parent", ctx->graph_id);
+      dict_add(block, "inventory.service", uuid);
+      dict_add(block, "inventory.access", "read-only");
+      dict_add(block, "inventory.state", "registered");
+      dict_add(block, "inventory.description", "Server-owned rig endpoint; control pins are descriptive, not wired");
+      rr_inventory_send(ctx->ctx->client, block);
+   }
+   for (unsigned i = 0; i < rr_audio_route_rig_control_port_count(); i++) {
       rr_audio_route_port_descriptor_t port;
-      if(rr_audio_route_rig_port_at_rate(uuid,i,rx_enabled,tx_enabled,
-                                        rate,&port)) {
-         inventory_audio_descriptor_pin(ctx,block_id,&port);
+      if (rr_audio_route_rig_port_at_rate(uuid, i, rx_enabled, tx_enabled, rate, &port)) {
+         inventory_audio_descriptor_pin(ctx, block_id, &port);
       }
    }
-   for(unsigned codec=0;codec<2;codec++) {
-      const bool encode=codec==0;
-      char codec_id[128],label[128];
+   for (unsigned codec = 0; codec < 2; codec++) {
+      const bool encode = codec == 0;
+      char codec_id[128], label[128];
       rr_audio_route_port_descriptor_t port;
-      if(!rr_audio_route_codec_id(uuid,encode,codec_id,sizeof(codec_id)) ||
-         !rr_audio_route_codec_port_at(codec_id,encode,&port)) { continue; }
-      g_snprintf(label,sizeof(label),"%s %s",alias,
-                 encode?"fwdsp encoder fan-out":"fwdsp decoder input");
-      inventory_audio_endpoint(ctx,&port,label,"registered");
+      if (!rr_audio_route_codec_id(uuid, encode, codec_id, sizeof(codec_id)) || !rr_audio_route_codec_port_at(codec_id, encode, &port)) {
+         continue;
+      }
+      g_snprintf(label, sizeof(label), "%s %s", alias, encode ? "fwdsp encoder fan-out" : "fwdsp decoder input");
+      inventory_audio_endpoint(ctx, &port, label, "registered");
    }
-   for(unsigned device=0;device<2;device++) {
-      const bool capture=device==0;
-      char device_id[128],label[128];
+   for (unsigned device = 0; device < 2; device++) {
+      const bool capture = device == 0;
+      char device_id[128], label[128];
       rr_audio_route_port_descriptor_t port;
-      if(!rr_audio_route_device_id(uuid,capture,device_id,sizeof(device_id)) ||
-         !rr_audio_route_device_port_at(device_id,capture,rate,&port)) { continue; }
-      g_snprintf(label,sizeof(label),"%s audio %s",alias,
-                 capture?"capture":"playback");
-      inventory_audio_endpoint(ctx,&port,label,
-                               (capture?rx_enabled:tx_enabled)?"configured":"disabled");
+      if (!rr_audio_route_device_id(uuid, capture, device_id, sizeof(device_id)) || !rr_audio_route_device_port_at(device_id, capture, rate, &port)) {
+         continue;
+      }
+      g_snprintf(label, sizeof(label), "%s audio %s", alias, capture ? "capture" : "playback");
+      inventory_audio_endpoint(ctx, &port, label, (capture ? rx_enabled : tx_enabled) ? "configured" : "disabled");
    }
    return false;
 }
 static void inventory_audio_patchbay(object_send_t *ctx) {
-   const char *site=rr_rig_registry_node(rig.rigs);
-   if(!site || !*site) { return; }
-   char graph_id[256];
-   g_snprintf(graph_id,sizeof(graph_id),"%s:audio-routing",site);
-   dict *graph=rr_inventory_row(ctx->request,1,"audio-graph",
-                                "Server Audio Routing",graph_id);
-   if(graph) {
-      dict_add(graph,"inventory.parent",site);
-      dict_add(graph,"inventory.access","read-only");
-      dict_add(graph,"inventory.description",
-               "Server routing inventory; editing requires owner or superadmin");
-      rr_inventory_send(ctx->client,graph);
+   const char *site = rr_rig_registry_node(rig.rigs);
+   if (!site || !*site) {
+      return;
    }
-   rr_audio_inventory_rig_ctx_t rigs={.ctx=ctx,.graph_id=graph_id};
-   rr_rig_registry_foreach(rig.rigs,inventory_audio_rig,&rigs);
-   rrserver_audio_route_t state=rrserver_audio_routing_current();
+   char graph_id[256];
+   g_snprintf(graph_id, sizeof(graph_id), "%s:audio-routing", site);
+   dict *graph = rr_inventory_row(ctx->request, 1, "audio-graph", "Server Audio Routing", graph_id);
+   if (graph) {
+      dict_add(graph, "inventory.parent", site);
+      dict_add(graph, "inventory.access", "read-only");
+      dict_add(graph, "inventory.description", "Server routing inventory; editing requires owner or superadmin");
+      rr_inventory_send(ctx->client, graph);
+   }
+   rr_audio_inventory_rig_ctx_t rigs = {.ctx = ctx, .graph_id = graph_id};
+   rr_rig_registry_foreach(rig.rigs, inventory_audio_rig, &rigs);
+   rrserver_audio_route_t state = rrserver_audio_routing_current();
    rr_audio_route_topology_t topology;
-   if(!rr_audio_route_topology(&state,&topology)) { return; }
-   for(unsigned i=0;i<topology.node_count;i++) {
-      const rr_audio_route_node_t *block_state=&topology.nodes[i];
-      bool enabled=block_state->source;
-      for(unsigned e=0;e<topology.edge_count;e++) {
-         if(topology.edges[e].src==i || topology.edges[e].dst==i) {
-            enabled=true;
+   if (!rr_audio_route_topology(&state, &topology)) {
+      return;
+   }
+   for (unsigned i = 0; i < topology.node_count; i++) {
+      const rr_audio_route_node_t *block_state = &topology.nodes[i];
+      bool enabled = block_state->source;
+      for (unsigned e = 0; e < topology.edge_count; e++) {
+         if (topology.edges[e].src == i || topology.edges[e].dst == i) {
+            enabled = true;
             break;
          }
       }
       char block_id[320];
-      g_snprintf(block_id,sizeof(block_id),"%s:%s",graph_id,block_state->id);
-      dict *block=rr_inventory_row(ctx->request,2,"audio-block",
-                                   block_state->label,block_id);
-      if(!block) { continue; }
-      dict_add(block,"inventory.parent",graph_id);
-      dict_add(block,"inventory.service",block_state->id);
-      dict_add(block,"inventory.access","read-only");
-      dict_add(block,"inventory.state",enabled?"connected":"disconnected");
+      g_snprintf(block_id, sizeof(block_id), "%s:%s", graph_id, block_state->id);
+      dict *block = rr_inventory_row(ctx->request, 2, "audio-block", block_state->label, block_id);
+      if (!block) {
+         continue;
+      }
+      dict_add(block, "inventory.parent", graph_id);
+      dict_add(block, "inventory.service", block_state->id);
+      dict_add(block, "inventory.access", "read-only");
+      dict_add(block, "inventory.state", enabled ? "connected" : "disconnected");
       char description[120];
-      g_snprintf(description,sizeof(description),
-                 "RX PCM; gain %u%%; state is maintained on rrserver",block_state->gain_percent);
-      dict_add(block,"inventory.description",description);
-      rr_inventory_send(ctx->client,block);
-      for(unsigned p=0;p<rrserver_audio_routing_port_count();p++) {
+      g_snprintf(description, sizeof(description), "RX PCM; gain %u%%; state is maintained on rrserver", block_state->gain_percent);
+      dict_add(block, "inventory.description", description);
+      rr_inventory_send(ctx->client, block);
+      for (unsigned p = 0; p < rrserver_audio_routing_port_count(); p++) {
          rrserver_audio_port_descriptor_t descriptor;
-         if(!rrserver_audio_routing_port_at(p,&descriptor) ||
-            strcmp(descriptor.block_id,block_state->id)) { continue; }
+         if (!rrserver_audio_routing_port_at(p, &descriptor) || strcmp(descriptor.block_id, block_state->id)) {
+            continue;
+         }
          char name[128];
-         g_snprintf(name,sizeof(name),"%s (%s %s)",
-                    descriptor.pin_id,descriptor.output?"out":"in",
-                    descriptor.signal==RR_SRV_PORT_PCM?"PCM":
-                    descriptor.signal==RR_SRV_PORT_BOOLEAN?"Boolean":"Numeric");
-         dict *pin=rr_inventory_row(ctx->request,3,"audio-pin",name,NULL);
-         if(!pin) { continue; }
-         dict_add(pin,"inventory.parent",block_id);
-         dict_add(pin,"inventory.access","read-only");
-         dict_add(pin,"inventory.service",descriptor.pin_id);
-         g_snprintf(description,sizeof(description),
-                    "%s; fanout %u; %s",
-                    descriptor.unit,descriptor.multiplicity,
-                    descriptor.current_valid?"live value available":"not sampled");
-         dict_add(pin,"inventory.description",description);
-         rr_inventory_send(ctx->client,pin);
+         g_snprintf(name, sizeof(name), "%s (%s %s)", descriptor.pin_id, descriptor.output ? "out" : "in",
+                    descriptor.signal == RR_SRV_PORT_PCM       ? "PCM"
+                    : descriptor.signal == RR_SRV_PORT_BOOLEAN ? "Boolean"
+                                                               : "Numeric");
+         dict *pin = rr_inventory_row(ctx->request, 3, "audio-pin", name, NULL);
+         if (!pin) {
+            continue;
+         }
+         dict_add(pin, "inventory.parent", block_id);
+         dict_add(pin, "inventory.access", "read-only");
+         dict_add(pin, "inventory.service", descriptor.pin_id);
+         g_snprintf(description, sizeof(description), "%s; fanout %u; %s", descriptor.unit, descriptor.multiplicity,
+                    descriptor.current_valid ? "live value available" : "not sampled");
+         dict_add(pin, "inventory.description", description);
+         rr_inventory_send(ctx->client, pin);
       }
    }
    /* Cables are derived from the same executable graph as the GTK canvas.
     * Publish their stable endpoints, not a second hard-coded route list. */
-   for(unsigned e=0;e<topology.edge_count;e++) {
-      const rr_audio_route_edge_t *edge=&topology.edges[e];
-      if(edge->src>=topology.node_count || edge->dst>=topology.node_count) {
+   for (unsigned e = 0; e < topology.edge_count; e++) {
+      const rr_audio_route_edge_t *edge = &topology.edges[e];
+      if (edge->src >= topology.node_count || edge->dst >= topology.node_count) {
          continue;
       }
-      const char *source=topology.nodes[edge->src].id;
-      const char *sink=topology.nodes[edge->dst].id;
+      const char *source = topology.nodes[edge->src].id;
+      const char *sink = topology.nodes[edge->dst].id;
       char name[180];
-      g_snprintf(name,sizeof(name),"%s.OUT → %s.IN",source,sink);
-      dict *wire=rr_inventory_row(ctx->request,2,"audio-cable",name,NULL);
-      if(!wire) { continue; }
-      dict_add(wire,"inventory.parent",graph_id);
-      dict_add(wire,"inventory.access","read-only");
-      dict_add(wire,"inventory.service","PCM");
-      dict_add(wire,"inventory.state","connected");
-      dict_add(wire,"inventory.description",
-               "Live server-owned RX PCM cable");
-      rr_inventory_send(ctx->client,wire);
+      g_snprintf(name, sizeof(name), "%s.OUT → %s.IN", source, sink);
+      dict *wire = rr_inventory_row(ctx->request, 2, "audio-cable", name, NULL);
+      if (!wire) {
+         continue;
+      }
+      dict_add(wire, "inventory.parent", graph_id);
+      dict_add(wire, "inventory.access", "read-only");
+      dict_add(wire, "inventory.service", "PCM");
+      dict_add(wire, "inventory.state", "connected");
+      dict_add(wire, "inventory.description", "Live server-owned RX PCM cable");
+      rr_inventory_send(ctx->client, wire);
    }
 }
 static void inventory_pipeline_workers(object_send_t *ctx) {
-   const char *site=rr_rig_registry_node(rig.rigs);
-   if(!site || !*site) { return; }
-   fwdsp_worker_stats_t workers[128];
-   size_t count=fwdsp_stats_snapshot(workers,G_N_ELEMENTS(workers));
-   char folder[256];
-   g_snprintf(folder,sizeof(folder),"%s:pipelines",site);
-   dict *group=rr_inventory_row(ctx->request,1,"pipeline-group",
-                                "Server Pipelines",folder);
-   if(group) {
-      dict_add(group,"inventory.parent",site);
-      dict_add(group,"inventory.access","read-only");
-      dict_add(group,"inventory.description",
-               "Running server fwdsp processors; inventory does not start workers");
-      rr_inventory_send(ctx->client,group);
+   const char *site = rr_rig_registry_node(rig.rigs);
+   if (!site || !*site) {
+      return;
    }
-   for(size_t i=0;i<MIN(count,G_N_ELEMENTS(workers));i++) {
-      dict *row=rr_inventory_row(ctx->request,2,"pipeline",
-                                 workers[i].name,NULL);
-      if(!row) { continue; }
-      dict_add(row,"inventory.parent",folder);
-      dict_add(row,"inventory.access","read-only");
-      dict_add(row,"inventory.state","running");
+   fwdsp_worker_stats_t workers[128];
+   size_t count = fwdsp_stats_snapshot(workers, G_N_ELEMENTS(workers));
+   char folder[256];
+   g_snprintf(folder, sizeof(folder), "%s:pipelines", site);
+   dict *group = rr_inventory_row(ctx->request, 1, "pipeline-group", "Server Pipelines", folder);
+   if (group) {
+      dict_add(group, "inventory.parent", site);
+      dict_add(group, "inventory.access", "read-only");
+      dict_add(group, "inventory.description", "Running server fwdsp processors; inventory does not start workers");
+      rr_inventory_send(ctx->client, group);
+   }
+   for (size_t i = 0; i < MIN(count, G_N_ELEMENTS(workers)); i++) {
+      dict *row = rr_inventory_row(ctx->request, 2, "pipeline", workers[i].name, NULL);
+      if (!row) {
+         continue;
+      }
+      dict_add(row, "inventory.parent", folder);
+      dict_add(row, "inventory.access", "read-only");
+      dict_add(row, "inventory.state", "running");
       char details[256];
-      g_snprintf(details,sizeof(details),
-         "PID %d; RX %llu bytes; TX %llu bytes; %llu warnings; %llu errors",
-         workers[i].pid,
-         (unsigned long long)workers[i].counters.input_bytes,
-         (unsigned long long)workers[i].counters.output_bytes,
-         (unsigned long long)workers[i].counters.warnings,
-         (unsigned long long)workers[i].counters.errors);
-      dict_add(row,"inventory.description",details);
-      rr_inventory_send(ctx->client,row);
+      g_snprintf(details, sizeof(details), "PID %d; RX %llu bytes; TX %llu bytes; %llu warnings; %llu errors", workers[i].pid,
+                 (unsigned long long)workers[i].counters.input_bytes, (unsigned long long)workers[i].counters.output_bytes,
+                 (unsigned long long)workers[i].counters.warnings, (unsigned long long)workers[i].counters.errors);
+      dict_add(row, "inventory.description", details);
+      rr_inventory_send(ctx->client, row);
    }
 }
 static void inventory(rrconn_t *client, const char *id) {
    inventory_delivery_t *delivery = g_new0(inventory_delivery_t, 1);
    delivery->client = client;
-   delivery->frames = g_ptr_array_new_with_free_func((GDestroyNotify) dict_free);
+   delivery->frames = g_ptr_array_new_with_free_func((GDestroyNotify)dict_free);
    inventory_collecting = delivery;
-   object_send_t ctx = {
-      .client = client, .request = id
-   };
+   object_send_t ctx = {.client = client, .request = id};
    dict *row = rr_inventory_row(id, 0, "site", cfg_get("station.name"), rr_rig_registry_node(rig.rigs));
 
    if (row) {
@@ -1339,7 +1298,7 @@ static void rr_object_request(const char *event, const char *data, rrconn_t *cli
          subscribers = s;
          s->request = strdup(id);
          s->pending = g_ptr_array_new_with_free_func(g_free);
-         s->frames = g_ptr_array_new_with_free_func((GDestroyNotify) dict_free);
+         s->frames = g_ptr_array_new_with_free_func((GDestroyNotify)dict_free);
 
          if (!s->request || !s->pending || !s->frames) {
             rr_object_close_client(NULL, NULL, client, NULL);
@@ -1373,9 +1332,7 @@ static void rr_object_request(const char *event, const char *data, rrconn_t *cli
          dict_add(node, "object.location", cfg_get("station.location"));
          dict_add(node, "object.lifecycle", "persistent");
          g_ptr_array_add(s->frames, node);
-         node_control_context_t controls = {
-            .client = client, .request = id, .frames = s->frames
-         };
+         node_control_context_t controls = {.client = client, .request = id, .frames = s->frames};
          rrserver_platform_control_foreach(send_node_control, &controls);
          dict_free(d);
 
@@ -1394,9 +1351,7 @@ static void rr_object_request(const char *event, const char *data, rrconn_t *cli
       if (!uuid || !rr_object_uuid_valid(uuid) || !name || strncmp(name, "menu.", 5) || strlen(name) != 9 || !value || strlen(value) > 8) {
          goto done;
       }
-      object_send_t ctx = {
-         0
-      };
+      object_send_t ctx = {0};
 
       if (!resolve(uuid, &ctx) || ctx.vfo) {
          code = "unknown-object";
@@ -1416,9 +1371,7 @@ static void rr_object_request(const char *event, const char *data, rrconn_t *cli
       }
       char encoded[32];
       snprintf(encoded, sizeof(encoded), "%s:%s", name + 5, value);
-      dict_value_t command = {
-         .s = encoded
-      };
+      dict_value_t command = {.s = encoded};
       code = rr_backend_worker_submit(backend, vfo, RR_BACKEND_MENU_WRITE, command, NULL, NULL) ? "busy" : "ok";
    } else if (!strcmp(family, "property") && !strcmp(dict_get(d, "property.cmd", ""), "read")) {
       const char *uuid = dict_get(d, "target", NULL);
@@ -1427,9 +1380,7 @@ static void rr_object_request(const char *event, const char *data, rrconn_t *cli
       if (!uuid || !name || strncmp(name, "menu.", 5) || strlen(name) != 9 || !rr_object_uuid_valid(uuid)) {
          goto done;
       }
-      object_send_t ctx = {
-         0
-      };
+      object_send_t ctx = {0};
 
       if (!resolve(uuid, &ctx) || ctx.vfo) {
          code = "unknown-object";
@@ -1453,9 +1404,7 @@ static void rr_object_request(const char *event, const char *data, rrconn_t *cli
          code = "unavailable";
          goto done;
       }
-      dict_value_t value = {
-         .s = (char *)(name + 5)
-      };
+      dict_value_t value = {.s = (char *)(name + 5)};
       code = rr_backend_worker_submit(backend, vfo, RR_BACKEND_MENU_READ, value, NULL, NULL) ? "busy" : "ok";
    } else if (!strcmp(family, "property") && !strcmp(dict_get(d, "property.cmd", ""), "set")) {
       const char *uuid = dict_get(d, "target", NULL);
@@ -1464,9 +1413,7 @@ static void rr_object_request(const char *event, const char *data, rrconn_t *cli
       if (!rr_object_uuid_valid(uuid) || !rr_object_name_valid(name)) {
          goto done;
       }
-      object_send_t ctx = {
-         0
-      };
+      object_send_t ctx = {0};
 
       /* A node property may be writable without corresponding to any rig. Keep system controls owner/admin-only until scoped site privileges are included in
        * the unified authorization layer. */
@@ -1577,9 +1524,7 @@ static void rr_object_request(const char *event, const char *data, rrconn_t *cli
          goto done;
       }
       rr_control_request_t control = {
-         .rig = ctx.radio, .vfo = ctx.vfo,
-         .property = name, .value_type = schema.type, .source = "property.set", .context = client
-      };
+         .rig = ctx.radio, .vfo = ctx.vfo, .property = name, .value_type = schema.type, .source = "property.set", .context = client};
 
       if (!rr_object_value_get(d, "property.value", schema.type, &control.value)) {
          code = "invalid-value";
@@ -1587,8 +1532,8 @@ static void rr_object_request(const char *event, const char *data, rrconn_t *cli
       }
       bool releasing = !strcmp(name, RR_PROP_PTT) && !control.value.i && client->is_ptt;
 
-      if (!room_independent && !releasing && !ws_supervision_allowed(client, room ? room : rr_rig_registry_room(rig.rigs, ctx.radio), !strcmp(name, RR_PROP_PTT)
-         && control.value.i)) {
+      if (!room_independent && !releasing &&
+          !ws_supervision_allowed(client, room ? room : rr_rig_registry_room(rig.rigs, ctx.radio), !strcmp(name, RR_PROP_PTT) && control.value.i)) {
          code = "supervision-required";
          goto done;
       }
@@ -1666,9 +1611,7 @@ static void rr_object_changed(const char *event, const char *data, rrconn_t *cli
    if (!d) {
       return;
    }
-   object_send_t ctx = {
-      0
-   };
+   object_send_t ctx = {0};
    const char *name = dict_get(d, "property.name", NULL);
 
    if (name && resolve(dict_get(d, "target.id", NULL), &ctx)) {
@@ -1692,9 +1635,7 @@ static void rr_object_lifecycle(const char *event, const char *uuid, rrconn_t *c
       }
       send_message(NULL, d);
    } else {
-      object_send_t ctx = {
-         0
-      };
+      object_send_t ctx = {0};
 
       if (resolve(uuid, &ctx)) {
          send_object(&ctx, !strcmp(event, "object.model.added") ? "added" : "descriptor");
@@ -1718,7 +1659,7 @@ void rrserver_objects_fini(void) {
       inventory_delivery_free(delivery);
    }
 
-   for (pending_control_t *pending = pending_controls ; pending ; pending = pending->next) {
+   for (pending_control_t *pending = pending_controls; pending; pending = pending->next) {
       pending->client = NULL;
    }
 
@@ -1742,7 +1683,7 @@ void rrserver_objects_remote(rrconn_t *client, dict *d) {
    if (client) {
       ws_send_dict(NULL, client, d, WEBSOCKET_OP_TEXT);
    } else {
-      for (subscriber_t *s = subscribers ; s ; s = s->next) {
+      for (subscriber_t *s = subscribers; s; s = s->next) {
          if (s->client->authenticated) {
             ws_send_dict(NULL, s->client, d, WEBSOCKET_OP_TEXT);
          }
@@ -1751,9 +1692,7 @@ void rrserver_objects_remote(rrconn_t *client, dict *d) {
 }
 
 void rrserver_objects_room_state(rrconn_t *client, const char *room) {
-   object_send_t ctx = {
-      .client = client
-   };
+   object_send_t ctx = {.client = client};
    ctx.radio = rrserver_rig_for_room(room);
 
    if (!ctx.radio || !ws_room_vfo_mask(room)) {
@@ -1767,11 +1706,11 @@ void rrserver_objects_room_state(rrconn_t *client, const char *room) {
    }
    rr_server_vfo_foreach(ctx.radio, collect_vfo, ids);
 
-   for (unsigned i = 0 ; i < ids->len ; i++) {
+   for (unsigned i = 0; i < ids->len; i++) {
       rr_vfo_t index;
 
-      if (resolve(g_ptr_array_index(ids, i), &ctx) && rr_server_vfo_native_index(ctx.vfo, &index) &&
-         index >= 0 && index < 32 && (ws_room_vfo_mask(room) & (UINT32_C(1) << index))) {
+      if (resolve(g_ptr_array_index(ids, i), &ctx) && rr_server_vfo_native_index(ctx.vfo, &index) && index >= 0 && index < 32 &&
+          (ws_room_vfo_mask(room) & (UINT32_C(1) << index))) {
          rr_vfo_property_foreach(ctx.vfo, send_property, &ctx);
       }
    }

@@ -53,11 +53,11 @@ extern dict *cfg;
 typedef rr_url_transport_t server_proto_t;
 
 typedef struct serverlist {
-   char *name;                  // friendly name
-   char *host;                  // host from URL
-   int port;                    // parsed port
-   char *user;                  // optional user
-   char *pass;                  // optional pass
+   char *name; // friendly name
+   char *host; // host from URL
+   int port;   // parsed port
+   char *user; // optional user
+   char *pass; // optional pass
    server_proto_t proto;
    struct serverlist *next;
 } serverlist_t;
@@ -130,7 +130,7 @@ void serverlist_free(serverlist_t *sp) {
 // --- lookup helpers ---
 
 serverlist_t *serverlist_find_by_name(serverlist_t *head, const char *name) {
-   for (serverlist_t *sp = head ; sp ; sp = sp->next) {
+   for (serverlist_t *sp = head; sp; sp = sp->next) {
       if (strcmp(sp->name, name) == 0) {
          return sp;
       }
@@ -148,7 +148,7 @@ serverlist_t *serverlist_find_by_url(serverlist_t *head, const char *url) {
       return NULL;
    }
 
-   for (serverlist_t *sp = head ; sp ; sp = sp->next) {
+   for (serverlist_t *sp = head; sp; sp = sp->next) {
       if (sp->port == port && sp->proto == proto && strcmp(sp->host, host) == 0 && strcmp(sp->user, user) == 0 && strcmp(sp->pass, pass) == 0) {
          return sp;
       }
@@ -231,7 +231,7 @@ static void editor_refresh_networks(GtkServerEditor *editor) {
       if (!previous && !editor->creating && editor->profile) {
          gchar **members = g_strsplit_set(value ? value : "", ", \t\r\n", -1);
 
-         for (gsize i = 0 ; members[i] ; i++) {
+         for (gsize i = 0; members[i]; i++) {
             if (!strcmp(members[i], editor->profile)) {
                previous = g_strdup(group);
                break;
@@ -313,9 +313,7 @@ static void proxy_editor_clicked(GtkButton *button, gpointer data) {
    gtk_widget_destroy(dialog);
 }
 
-static const char *editor_keys[] = {
-   "server.url", "server.user", "server.pass", "server.proxy", "autojoin"
-};
+static const char *editor_keys[] = {"server.url", "server.user", "server.pass", "server.proxy", "autojoin"};
 
 /* Existing profiles may still contain the old editor's separate rig list. */
 static char *server_editor_rooms(const char *rooms, const char *rig_rooms) {
@@ -324,7 +322,7 @@ static char *server_editor_rooms(const char *rooms, const char *rig_rooms) {
    GString *result = g_string_new("");
    GHashTable *seen = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
 
-   for (unsigned i = 0 ; tokens[i] ; i++) {
+   for (unsigned i = 0; tokens[i]; i++) {
       if (!*tokens[i]) {
          continue;
       }
@@ -352,7 +350,7 @@ static char *server_editor_rooms(const char *rooms, const char *rig_rooms) {
 static void server_editor_free(gpointer data) {
    GtkServerEditor *editor = data;
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(editor_keys) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(editor_keys); i++) {
       g_free(editor->initial[i]);
    }
 
@@ -420,20 +418,20 @@ static void server_editor_save(GtkButton *button, gpointer data) {
    if (*node_name) {
       const char *dot = strchr(node_name, '.');
 
-      if (!dot || dot == node_name || !dot[1] || strlen(node_name) >= 254 ||
-         node_name[strlen(node_name) - 1] == '.' ||
-         strspn(node_name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-") != strlen(node_name)) {
+      if (!dot || dot == node_name || !dot[1] || strlen(node_name) >= 254 || node_name[strlen(node_name) - 1] == '.' ||
+          strspn(node_name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-") != strlen(node_name)) {
          gtk_label_set_text(GTK_LABEL(editor->error), "Node Name must be station.domain (e.g. dsmiia00.ham.example.net).");
 
          return;
       }
    }
-   bool node_changed = !editor->creating &&
+   bool node_changed =
+      !editor->creating &&
       g_ascii_strcasecmp(node_name, get_server_property(profile, "server.node-name") ? get_server_property(profile, "server.node-name") : "") != 0;
    bool ignore_hostname = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(editor->tls_hostname));
    bool tofu = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(editor->tls_tofu));
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(editor_keys) ; ++i) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(editor_keys); ++i) {
       const char *value = i == 3 ? gtk_combo_box_get_active_id(GTK_COMBO_BOX(editor->proxy)) : gtk_entry_get_text(GTK_ENTRY(editor->fields[i]));
 
       if (!value) {
@@ -461,12 +459,10 @@ static void server_editor_save(GtkButton *button, gpointer data) {
          return;
       }
    }
-   bool auto_connect=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(editor->auto_connect));
-   if (editor->creating || auto_connect!=editor->initial_auto_connect) {
-      if (!rrclient_database_server_set(profile,"server.auto-connect",
-                                        auto_connect?"true":"false")) {
-         gtk_label_set_text(GTK_LABEL(editor->error),
-            "Unable to save Auto-Connect preference.");
+   bool auto_connect = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(editor->auto_connect));
+   if (editor->creating || auto_connect != editor->initial_auto_connect) {
+      if (!rrclient_database_server_set(profile, "server.auto-connect", auto_connect ? "true" : "false")) {
+         gtk_label_set_text(GTK_LABEL(editor->error), "Unable to save Auto-Connect preference.");
          return;
       }
    }
@@ -576,11 +572,9 @@ GtkWidget *gtk_show_server_editor(const char *profile) {
    gtk_widget_set_sensitive(editor->profile_entry, editor->creating);
    gtk_grid_attach(GTK_GRID(grid), gtk_label_new("Profile name"), 0, 0, 1, 1);
    gtk_grid_attach(GTK_GRID(grid), editor->profile_entry, 1, 0, 1, 1);
-   const char *labels[] = {
-      "URL", "Username", "Password", "Proxy", "Rooms"
-   };
+   const char *labels[] = {"URL", "Username", "Password", "Proxy", "Rooms"};
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(editor_keys) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(editor_keys); i++) {
       const char *value = (profile ? get_server_property(profile, editor_keys[i]) : NULL);
       editor->initial[i] = i == 4 ? server_editor_rooms(value, profile ? get_server_property(profile, "autojoin.rig") : NULL) : g_strdup(value ? value : "");
       editor->fields[i] = gtk_entry_new();
@@ -589,7 +583,8 @@ GtkWidget *gtk_show_server_editor(const char *profile) {
       gtk_entry_set_visibility(GTK_ENTRY(editor->fields[i]), i != 2);
 
       if (i == 0) {
-         gtk_widget_set_tooltip_text(editor->fields[i], "RustyRig server: wss://server:4420/ws/\n" "IRC server: irc://server:port or ircs://server:port");
+         gtk_widget_set_tooltip_text(editor->fields[i], "RustyRig server: wss://server:4420/ws/\n"
+                                                        "IRC server: irc://server:port or ircs://server:port");
       }
 
       if (i == 4) {
@@ -647,41 +642,40 @@ GtkWidget *gtk_show_server_editor(const char *profile) {
    editor->initial_direct = profile ? rrclient_direct_preferred(profile) : false;
    editor->direct = gtk_check_button_new_with_label("Prefer direct RTP audio");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(editor->direct), editor->initial_direct);
-   gtk_widget_set_tooltip_text(editor->direct,
-      "If checked, try direct RTP audio, then RTP to the nearest server (proxy-rtp), before trying proxy-media. Unchecked tries proxy-media first. This is less desirable but can avoid firewall issues.");
+   gtk_widget_set_tooltip_text(editor->direct, "If checked, try direct RTP audio, then RTP to the nearest server (proxy-rtp), before trying proxy-media. "
+                                               "Unchecked tries proxy-media first. This is less desirable but can avoid firewall issues.");
    gtk_grid_attach(GTK_GRID(grid), editor->direct, 0, 8, 2, 1);
-   const char *auto_value=profile?get_server_property(profile,"server.auto-connect"):NULL;
-   editor->initial_auto_connect=auto_value&&(!g_ascii_strcasecmp(auto_value,"true")||
-      !g_ascii_strcasecmp(auto_value,"yes")||!strcmp(auto_value,"1"));
-   editor->auto_connect=gtk_check_button_new_with_label("Auto-Connect on startup");
-   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(editor->auto_connect),
-                                editor->initial_auto_connect);
-   gtk_widget_set_tooltip_text(editor->auto_connect,
-      "Automatically connect to this server on client startup. "
-      "Does not skip certificate trust, authentication, or transmit permissions.");
-   gtk_grid_attach(GTK_GRID(grid),editor->auto_connect,0,9,2,1);
+   const char *auto_value = profile ? get_server_property(profile, "server.auto-connect") : NULL;
+   editor->initial_auto_connect = auto_value && (!g_ascii_strcasecmp(auto_value, "true") || !g_ascii_strcasecmp(auto_value, "yes") || !strcmp(auto_value, "1"));
+   editor->auto_connect = gtk_check_button_new_with_label("Auto-Connect on startup");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(editor->auto_connect), editor->initial_auto_connect);
+   gtk_widget_set_tooltip_text(editor->auto_connect, "Automatically connect to this server on client startup. "
+                                                     "Does not skip certificate trust, authentication, or transmit permissions.");
+   gtk_grid_attach(GTK_GRID(grid), editor->auto_connect, 0, 9, 2, 1);
    editor->node_name = gtk_entry_new();
    const char *existing_node = profile ? get_server_property(profile, "server.node-name") : NULL;
    gtk_entry_set_text(GTK_ENTRY(editor->node_name), existing_node ? existing_node : "");
    gtk_entry_set_placeholder_text(GTK_ENTRY(editor->node_name), "dsmiia00.ham.example.net");
-   gtk_widget_set_tooltip_text(editor->node_name,
-      "Expected station and domain identity. Used for TLS certificate name matching and verified against the station's announced identity.");
+   gtk_widget_set_tooltip_text(
+      editor->node_name, "Expected station and domain identity. Used for TLS certificate name matching and verified against the station's announced identity.");
    gtk_grid_attach(GTK_GRID(grid), gtk_label_new("Node Name"), 0, 10, 1, 1);
    gtk_grid_attach(GTK_GRID(grid), editor->node_name, 1, 10, 1, 1);
    const char *hostname_value = profile ? get_server_property(profile, "server.tls-ignore-hostname") : NULL;
    editor->initial_tls_hostname = !profile || (hostname_value && (!g_ascii_strcasecmp(hostname_value, "true") || !strcmp(hostname_value, "1")));
    editor->tls_hostname = gtk_check_button_new_with_label("Ignore TLS hostname");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(editor->tls_hostname), editor->initial_tls_hostname);
-   gtk_widget_set_tooltip_text(editor->tls_hostname, "Use the expected Node Name as the certificate DNS name instead of the URL dial hostname/IP. "
-      "Does not disable TLS certificate trust checks or change the saved SPKI public-key pin. "
-      "If Node Name is not configured yet, RustyRig can learn it after approved trust and an authenticated station announcement.");
+   gtk_widget_set_tooltip_text(editor->tls_hostname,
+                               "Use the expected Node Name as the certificate DNS name instead of the URL dial hostname/IP. "
+                               "Does not disable TLS certificate trust checks or change the saved SPKI public-key pin. "
+                               "If Node Name is not configured yet, RustyRig can learn it after approved trust and an authenticated station announcement.");
    gtk_grid_attach(GTK_GRID(grid), editor->tls_hostname, 0, 11, 2, 1);
    const char *tofu_value = profile ? get_server_property(profile, "server.tls-trust-on-first-use") : NULL;
    editor->initial_tls_tofu = !profile || (tofu_value && (!g_ascii_strcasecmp(tofu_value, "true") || !strcmp(tofu_value, "1")));
    editor->tls_tofu = gtk_check_button_new_with_label("Allow self-signed certificates");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(editor->tls_tofu), editor->initial_tls_tofu);
    gtk_widget_set_tooltip_text(editor->tls_tofu, "Separately permit trust-on-first-use for self-signed certificates; "
-      "the first public key must be approved before any credentials are sent. " "Normal trusted-CA connections are verified and pinned automatically.");
+                                                 "the first public key must be approved before any credentials are sent. "
+                                                 "Normal trusted-CA connections are verified and pinned automatically.");
    gtk_grid_attach(GTK_GRID(grid), editor->tls_tofu, 0, 12, 2, 1);
    editor->error = gtk_label_new("");
    gtk_grid_attach(GTK_GRID(grid), editor->error, 0, 13, 2, 1);

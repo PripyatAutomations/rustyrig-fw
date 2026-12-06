@@ -9,13 +9,13 @@ typedef struct {
    rr_ag_input_policy_t input_policy;
    rr_ag_health_t health;
    char route;
-   guint32 pcm_input_rate_hz,pcm_output_rate_hz;
+   guint32 pcm_input_rate_hz, pcm_output_rate_hz;
 } rr_ag_node_t;
 typedef struct {
    guint src, dst;
    rr_ag_link_type_t type;
    guint8 channels; /* source mask for existing graph consumers */
-   guint8 src_channels,dst_channels,control_pin;
+   guint8 src_channels, dst_channels, control_pin;
 } rr_ag_edge_t;
 struct rr_audio_graph {
    GArray *nodes, *edges;
@@ -25,28 +25,28 @@ static gint lookup(const rr_audio_graph_t *g, const char *id) {
       return -1;
    }
 
-   for (guint i = 0 ; i < g->nodes->len ; i++) {
+   for (guint i = 0; i < g->nodes->len; i++) {
       const rr_ag_node_t *n = &g_array_index(g->nodes, rr_ag_node_t, i);
 
       if (!strcmp(n->id, id)) {
-         return (gint) i;
+         return (gint)i;
       }
    }
 
    return -1;
 }
 
-const char *rr_audio_graph_listen_bus(unsigned downstream_rate_hz,
-                                      const char *requested_mixer) {
-   if (!requested_mixer || !downstream_rate_hz ||
-       (downstream_rate_hz>16000 && downstream_rate_hz!=44100 &&
-        downstream_rate_hz!=48000)) { return NULL; }
+const char *rr_audio_graph_listen_bus(unsigned downstream_rate_hz, const char *requested_mixer) {
+   if (!requested_mixer || !downstream_rate_hz || (downstream_rate_hz > 16000 && downstream_rate_hz != 44100 && downstream_rate_hz != 48000)) {
+      return NULL;
+   }
    const gboolean hq = downstream_rate_hz > 16000;
-   if (hq)
+   if (hq) {
       return strcmp(requested_mixer, "hq.mix") ? NULL : "hq.mix";
-   if (!strcmp(requested_mixer, "rx.mix") ||
-       !strcmp(requested_mixer, "hq.mix"))
+   }
+   if (!strcmp(requested_mixer, "rx.mix") || !strcmp(requested_mixer, "hq.mix")) {
       return "rx.mix"; /* existing rx16.resample -> HQ output */
+   }
    return NULL;
 }
 
@@ -71,33 +71,31 @@ bool rr_audio_graph_add_node(rr_audio_graph_t *g, const char *id, rr_ag_node_typ
    if (!g || !id || !*id || strlen(id) >= 64 || type > RR_AG_SINK || lookup(g, id) >= 0 || g->nodes->len >= RR_AUDIO_GRAPH_MAX_NODES) {
       return false;
    }
-   rr_ag_node_t n = {
-      .type = type, .health = RR_AG_STOPPED,
-      .input_policy = type==RR_AG_MIXER?RR_AG_INPUT_MIX:RR_AG_INPUT_SINGLE
-   };
+   rr_ag_node_t n = {.type = type, .health = RR_AG_STOPPED, .input_policy = type == RR_AG_MIXER ? RR_AG_INPUT_MIX : RR_AG_INPUT_SINGLE};
    g_strlcpy(n.id, id, sizeof(n.id));
    g_array_append_val(g->nodes, n);
 
    return true;
 }
 
-bool rr_audio_graph_set_input_policy(rr_audio_graph_t *g,const char *id,
-                                     rr_ag_input_policy_t policy) {
-   gint index=lookup(g,id);
-   if(index<0 || policy<RR_AG_INPUT_SINGLE || policy>RR_AG_INPUT_MIX) { return false; }
-   /* Producers declare policy before publishing any incoming edges. */
-   for(guint i=0;i<g->edges->len;i++) {
-      if(g_array_index(g->edges,rr_ag_edge_t,i).dst==(guint)index) { return false; }
+bool rr_audio_graph_set_input_policy(rr_audio_graph_t *g, const char *id, rr_ag_input_policy_t policy) {
+   gint index = lookup(g, id);
+   if (index < 0 || policy < RR_AG_INPUT_SINGLE || policy > RR_AG_INPUT_MIX) {
+      return false;
    }
-   g_array_index(g->nodes,rr_ag_node_t,(guint)index).input_policy=policy;
+   /* Producers declare policy before publishing any incoming edges. */
+   for (guint i = 0; i < g->edges->len; i++) {
+      if (g_array_index(g->edges, rr_ag_edge_t, i).dst == (guint)index) {
+         return false;
+      }
+   }
+   g_array_index(g->nodes, rr_ag_node_t, (guint)index).input_policy = policy;
    return true;
 }
 
 /* A bypass edge is a conditional alternative, not a feedback connection. Refuse cycles in the union of normal and fallback edges. */
 static bool graph_reaches(const rr_audio_graph_t *g, guint start, guint target) {
-   bool visited[RR_AUDIO_GRAPH_MAX_NODES] = {
-      0
-   };
+   bool visited[RR_AUDIO_GRAPH_MAX_NODES] = {0};
    guint queue[RR_AUDIO_GRAPH_MAX_NODES], head = 0, tail = 0;
    queue[tail++] = start;
    visited[start] = true;
@@ -108,7 +106,7 @@ static bool graph_reaches(const rr_audio_graph_t *g, guint start, guint target) 
          return true;
       }
 
-      for (guint i = 0 ; i < g->edges->len ; i++) {
+      for (guint i = 0; i < g->edges->len; i++) {
          const rr_ag_edge_t *e = &g_array_index(g->edges, rr_ag_edge_t, i);
 
          if (e->src == current && !visited[e->dst]) {
@@ -123,120 +121,118 @@ static bool graph_reaches(const rr_audio_graph_t *g, guint start, guint target) 
 /* Only PCM edges participate in rate-domain validation: numeric,
  * boolean and PTT control edges never cause audio resampling. */
 static bool graph_pcm_edge(const rr_ag_edge_t *edge) {
-   return edge->type==RR_AG_NORMAL || edge->type==RR_AG_BYPASS;
+   return edge->type == RR_AG_NORMAL || edge->type == RR_AG_BYPASS;
 }
 static bool graph_pcm_rate_valid(const rr_audio_graph_t *g) {
-   guint count=g->nodes->len;
-   guint8 converters[RR_AUDIO_GRAPH_MAX_NODES]={0};
-   for(guint n=0;n<count;n++) {
-      const rr_ag_node_t *node=&g_array_index(g->nodes,rr_ag_node_t,n);
-      bool crossing=node->pcm_input_rate_hz && node->pcm_output_rate_hz &&
-         node->pcm_input_rate_hz!=node->pcm_output_rate_hz;
-      if(crossing && node->type!=RR_AG_PROCESSOR) { return false; }
-      converters[n]=crossing?1u:0u;
+   guint count = g->nodes->len;
+   guint8 converters[RR_AUDIO_GRAPH_MAX_NODES] = {0};
+   for (guint n = 0; n < count; n++) {
+      const rr_ag_node_t *node = &g_array_index(g->nodes, rr_ag_node_t, n);
+      bool crossing = node->pcm_input_rate_hz && node->pcm_output_rate_hz && node->pcm_input_rate_hz != node->pcm_output_rate_hz;
+      if (crossing && node->type != RR_AG_PROCESSOR) {
+         return false;
+      }
+      converters[n] = crossing ? 1u : 0u;
    }
-   for(guint i=0;i<g->edges->len;i++) {
-      const rr_ag_edge_t *edge=&g_array_index(g->edges,rr_ag_edge_t,i);
-      if(!graph_pcm_edge(edge)) { continue; }
-      const rr_ag_node_t *source=&g_array_index(g->nodes,rr_ag_node_t,edge->src);
-      const rr_ag_node_t *dest=&g_array_index(g->nodes,rr_ag_node_t,edge->dst);
-      if(source->pcm_output_rate_hz && dest->pcm_input_rate_hz &&
-         source->pcm_output_rate_hz!=dest->pcm_input_rate_hz) {
+   for (guint i = 0; i < g->edges->len; i++) {
+      const rr_ag_edge_t *edge = &g_array_index(g->edges, rr_ag_edge_t, i);
+      if (!graph_pcm_edge(edge)) {
+         continue;
+      }
+      const rr_ag_node_t *source = &g_array_index(g->nodes, rr_ag_node_t, edge->src);
+      const rr_ag_node_t *dest = &g_array_index(g->nodes, rr_ag_node_t, edge->dst);
+      if (source->pcm_output_rate_hz && dest->pcm_input_rate_hz && source->pcm_output_rate_hz != dest->pcm_input_rate_hz) {
          return false;
       }
    }
    /* The graph is already acyclic. Longest-path relaxation detects two
     * converters in series regardless of whether the link was added before
     * or after a node's PCM format was configured. */
-   for(guint pass=0;pass<count;pass++) {
-      bool changed=false;
-      for(guint i=0;i<g->edges->len;i++) {
-         const rr_ag_edge_t *edge=&g_array_index(g->edges,rr_ag_edge_t,i);
-         if(!graph_pcm_edge(edge)) { continue; }
-         const rr_ag_node_t *dest=&g_array_index(g->nodes,rr_ag_node_t,edge->dst);
-         guint increment=dest->pcm_input_rate_hz &&
-            dest->pcm_output_rate_hz &&
-            dest->pcm_input_rate_hz!=dest->pcm_output_rate_hz ? 1u:0u;
-         guint count_here=converters[edge->src]+increment;
-         if(count_here>1u) { return false; }
-         if(count_here>converters[edge->dst]) {
-            converters[edge->dst]=(guint8)count_here;
-            changed=true;
+   for (guint pass = 0; pass < count; pass++) {
+      bool changed = false;
+      for (guint i = 0; i < g->edges->len; i++) {
+         const rr_ag_edge_t *edge = &g_array_index(g->edges, rr_ag_edge_t, i);
+         if (!graph_pcm_edge(edge)) {
+            continue;
+         }
+         const rr_ag_node_t *dest = &g_array_index(g->nodes, rr_ag_node_t, edge->dst);
+         guint increment = dest->pcm_input_rate_hz && dest->pcm_output_rate_hz && dest->pcm_input_rate_hz != dest->pcm_output_rate_hz ? 1u : 0u;
+         guint count_here = converters[edge->src] + increment;
+         if (count_here > 1u) {
+            return false;
+         }
+         if (count_here > converters[edge->dst]) {
+            converters[edge->dst] = (guint8)count_here;
+            changed = true;
          }
       }
-      if(!changed) { break; }
+      if (!changed) {
+         break;
+      }
    }
    return true;
 }
-bool rr_audio_graph_set_pcm_rates(rr_audio_graph_t *g,const char *id,
-                                  guint32 input_rate_hz,guint32 output_rate_hz) {
-   gint index=lookup(g,id);
-   if(index<0 || input_rate_hz>192000u || output_rate_hz>192000u ||
-      (input_rate_hz && input_rate_hz<8000u) ||
-      (output_rate_hz && output_rate_hz<8000u)) { return false; }
-   rr_ag_node_t *node=&g_array_index(g->nodes,rr_ag_node_t,(guint)index);
-   if((node->type==RR_AG_SOURCE && input_rate_hz) ||
-      (node->type==RR_AG_SINK && output_rate_hz)) { return false; }
-   guint32 old_input=node->pcm_input_rate_hz;
-   guint32 old_output=node->pcm_output_rate_hz;
-   node->pcm_input_rate_hz=input_rate_hz;
-   node->pcm_output_rate_hz=output_rate_hz;
-   if(!graph_pcm_rate_valid(g)) {
-      node->pcm_input_rate_hz=old_input;
-      node->pcm_output_rate_hz=old_output;
+bool rr_audio_graph_set_pcm_rates(rr_audio_graph_t *g, const char *id, guint32 input_rate_hz, guint32 output_rate_hz) {
+   gint index = lookup(g, id);
+   if (index < 0 || input_rate_hz > 192000u || output_rate_hz > 192000u || (input_rate_hz && input_rate_hz < 8000u) ||
+       (output_rate_hz && output_rate_hz < 8000u)) {
+      return false;
+   }
+   rr_ag_node_t *node = &g_array_index(g->nodes, rr_ag_node_t, (guint)index);
+   if ((node->type == RR_AG_SOURCE && input_rate_hz) || (node->type == RR_AG_SINK && output_rate_hz)) {
+      return false;
+   }
+   guint32 old_input = node->pcm_input_rate_hz;
+   guint32 old_output = node->pcm_output_rate_hz;
+   node->pcm_input_rate_hz = input_rate_hz;
+   node->pcm_output_rate_hz = output_rate_hz;
+   if (!graph_pcm_rate_valid(g)) {
+      node->pcm_input_rate_hz = old_input;
+      node->pcm_output_rate_hz = old_output;
       return false;
    }
    return true;
 }
-bool rr_audio_graph_add_port_link(rr_audio_graph_t *g,const char *src,const char *dst,
-                                  rr_ag_link_type_t type,unsigned src_channels,
-                                  unsigned dst_channels) {
+bool rr_audio_graph_add_port_link(rr_audio_graph_t *g, const char *src, const char *dst, rr_ag_link_type_t type, unsigned src_channels, unsigned dst_channels) {
    gint a = lookup(g, src), b = lookup(g, dst);
 
-   if (a < 0 || b < 0 || a == b || type > RR_AG_CONTROL || !src_channels || !dst_channels ||
-      (src_channels & ~RR_AG_CHANNEL_STEREO) ||
-      (dst_channels & ~RR_AG_CHANNEL_STEREO) || g->edges->len >= RR_AUDIO_GRAPH_MAX_LINKS) {
+   if (a < 0 || b < 0 || a == b || type > RR_AG_CONTROL || !src_channels || !dst_channels || (src_channels & ~RR_AG_CHANNEL_STEREO) ||
+       (dst_channels & ~RR_AG_CHANNEL_STEREO) || g->edges->len >= RR_AUDIO_GRAPH_MAX_LINKS) {
       return false;
    }
-   const rr_ag_node_t *from = &g_array_index(g->nodes, rr_ag_node_t, (guint) a);
-   const rr_ag_node_t *to = &g_array_index(g->nodes, rr_ag_node_t, (guint) b);
+   const rr_ag_node_t *from = &g_array_index(g->nodes, rr_ag_node_t, (guint)a);
+   const rr_ag_node_t *to = &g_array_index(g->nodes, rr_ag_node_t, (guint)b);
 
-   if (from->type == RR_AG_SINK || to->type == RR_AG_SOURCE || graph_reaches(g, (guint) b, (guint) a)) {
+   if (from->type == RR_AG_SINK || to->type == RR_AG_SOURCE || graph_reaches(g, (guint)b, (guint)a)) {
       return false;
    }
 
    /* Stereo processors can take different L/R sources, but never two feeds to the same channel. Mixers remain the only freely mixed nodes. Coalesce disjoint
     * channel links from the same source for rendering. */
-   for (guint i = 0 ; i < g->edges->len ; i++) {
+   for (guint i = 0; i < g->edges->len; i++) {
       rr_ag_edge_t *e = &g_array_index(g->edges, rr_ag_edge_t, i);
 
-      if (e->dst != (guint) b || e->type != type) {
+      if (e->dst != (guint)b || e->type != type) {
          continue;
       }
-      gboolean stereo_processor = to->input_policy==RR_AG_INPUT_PER_CHANNEL;
+      gboolean stereo_processor = to->input_policy == RR_AG_INPUT_PER_CHANNEL;
       /* rig.sink exposes a logical modem audio patch alongside its real TX
        * transport feed. Both ultimately use the same encoder bus, so this
        * metadata edge is not a second physical audio input to the rig. */
-      gboolean direct_modem_tx = type == RR_AG_NORMAL && !strcmp(to->id,"rig.sink") &&
-         g_str_has_prefix(from->id,"modem") && g_str_has_suffix(from->id,".tx");
+      gboolean direct_modem_tx =
+         type == RR_AG_NORMAL && !strcmp(to->id, "rig.sink") && g_str_has_prefix(from->id, "modem") && g_str_has_suffix(from->id, ".tx");
 
       /* rig.sink is a *view* over the one selected TX encoder bus:
        * tx.transport is the real media feed, while modem audio represents
        * separate TX mixer ingress. Allow these distinct edges to coexist,
        * but never relax the single-feed rule for ordinary sinks. */
-      const rr_ag_node_t *prior =
-         &g_array_index(g->nodes, rr_ag_node_t, e->src);
-      gboolean transport_feed = type == RR_AG_NORMAL &&
-         !strcmp(to->id, "rig.sink") && !strcmp(from->id, "tx.transport");
+      const rr_ag_node_t *prior = &g_array_index(g->nodes, rr_ag_node_t, e->src);
+      gboolean transport_feed = type == RR_AG_NORMAL && !strcmp(to->id, "rig.sink") && !strcmp(from->id, "tx.transport");
       gboolean prior_transport = !strcmp(prior->id, "tx.transport");
-      gboolean prior_modem = g_str_has_prefix(prior->id, "modem") &&
-         g_str_has_suffix(prior->id, ".tx");
-      gboolean shared_tx_view = (direct_modem_tx &&
-         (prior_transport || prior_modem)) ||
-         (transport_feed && prior_modem);
+      gboolean prior_modem = g_str_has_prefix(prior->id, "modem") && g_str_has_suffix(prior->id, ".tx");
+      gboolean shared_tx_view = (direct_modem_tx && (prior_transport || prior_modem)) || (transport_feed && prior_modem);
 
-      if (to->input_policy != RR_AG_INPUT_MIX && !stereo_processor &&
-          !shared_tx_view) {
+      if (to->input_policy != RR_AG_INPUT_MIX && !stereo_processor && !shared_tx_view) {
          return false;
       }
 
@@ -244,73 +240,68 @@ bool rr_audio_graph_add_port_link(rr_audio_graph_t *g,const char *src,const char
          return false;
       }
 
-      if(e->src==(guint)a && e->src_channels==src_channels && e->dst_channels==dst_channels) { return false; }
-      if (!g_str_has_prefix(from->id,"soundboard.") && e->src == (guint) a && e->src_channels==e->dst_channels &&
-          src_channels==dst_channels) {
+      if (e->src == (guint)a && e->src_channels == src_channels && e->dst_channels == dst_channels) {
+         return false;
+      }
+      if (!g_str_has_prefix(from->id, "soundboard.") && e->src == (guint)a && e->src_channels == e->dst_channels && src_channels == dst_channels) {
          if (e->channels & src_channels) {
             return false;
          }
-         e->channels |= (guint8) src_channels;
-         e->src_channels |= (guint8) src_channels;
-         e->dst_channels |= (guint8) dst_channels;
+         e->channels |= (guint8)src_channels;
+         e->src_channels |= (guint8)src_channels;
+         e->dst_channels |= (guint8)dst_channels;
 
          return true;
       }
    }
 
-   rr_ag_edge_t e = {
-      .src = (guint) a, .dst = (guint) b, .type = type,
-      .channels = (guint8) src_channels,
-      .src_channels = (guint8) src_channels,
-      .dst_channels = (guint8) dst_channels
-   };
+   rr_ag_edge_t e = {.src = (guint)a,
+                     .dst = (guint)b,
+                     .type = type,
+                     .channels = (guint8)src_channels,
+                     .src_channels = (guint8)src_channels,
+                     .dst_channels = (guint8)dst_channels};
    g_array_append_val(g->edges, e);
-   if(!graph_pcm_rate_valid(g)) {
-      g_array_remove_index(g->edges,g->edges->len-1);
+   if (!graph_pcm_rate_valid(g)) {
+      g_array_remove_index(g->edges, g->edges->len - 1);
       return false;
    }
    return true;
 }
 
-bool rr_audio_graph_add_numeric_link(rr_audio_graph_t *g,const char *source,
-                                     const char *oscillator,unsigned input) {
-   gint a=lookup(g,source),b=lookup(g,oscillator);
-   if(a<0 || b<0 || a==b || input>2 || g->edges->len>=512 ||
-      !(g_str_has_prefix(source,"control.") ||
-        (g_str_has_prefix(source,"proc.utility.") &&
-         (g_str_has_prefix(oscillator,"proc.utility.") ||
-          g_str_has_prefix(oscillator,"meter.voltage.")))) ||
-      !(g_str_has_prefix(oscillator,"osc.") ||
-        (g_str_has_prefix(oscillator,"soundboard.") && input==0) ||
-        (g_str_has_prefix(oscillator,"proc.utility.") && input==0) ||
-        (g_str_has_prefix(oscillator,"meter.voltage.") && input==0)) ||
-      (g_array_index(g->nodes,rr_ag_node_t,(guint)a).type!=RR_AG_SOURCE &&
-       !(g_str_has_prefix(source,"proc.utility.") &&
-         g_array_index(g->nodes,rr_ag_node_t,(guint)a).type==RR_AG_PROCESSOR)) ||
-      (g_array_index(g->nodes,rr_ag_node_t,(guint)b).type!=RR_AG_SOURCE &&
-       !(g_str_has_prefix(oscillator,"proc.utility.") &&
-         g_array_index(g->nodes,rr_ag_node_t,(guint)b).type==RR_AG_PROCESSOR) &&
-       !(g_str_has_prefix(oscillator,"meter.voltage.") &&
-         g_array_index(g->nodes,rr_ag_node_t,(guint)b).type==RR_AG_SINK)))
+bool rr_audio_graph_add_numeric_link(rr_audio_graph_t *g, const char *source, const char *oscillator, unsigned input) {
+   gint a = lookup(g, source), b = lookup(g, oscillator);
+   if (a < 0 || b < 0 || a == b || input > 2 || g->edges->len >= 512 ||
+       !(g_str_has_prefix(source, "control.") ||
+         (g_str_has_prefix(source, "proc.utility.") && (g_str_has_prefix(oscillator, "proc.utility.") || g_str_has_prefix(oscillator, "meter.voltage.")))) ||
+       !(g_str_has_prefix(oscillator, "osc.") || (g_str_has_prefix(oscillator, "soundboard.") && input == 0) ||
+         (g_str_has_prefix(oscillator, "proc.utility.") && input == 0) || (g_str_has_prefix(oscillator, "meter.voltage.") && input == 0)) ||
+       (g_array_index(g->nodes, rr_ag_node_t, (guint)a).type != RR_AG_SOURCE &&
+        !(g_str_has_prefix(source, "proc.utility.") && g_array_index(g->nodes, rr_ag_node_t, (guint)a).type == RR_AG_PROCESSOR)) ||
+       (g_array_index(g->nodes, rr_ag_node_t, (guint)b).type != RR_AG_SOURCE &&
+        !(g_str_has_prefix(oscillator, "proc.utility.") && g_array_index(g->nodes, rr_ag_node_t, (guint)b).type == RR_AG_PROCESSOR) &&
+        !(g_str_has_prefix(oscillator, "meter.voltage.") && g_array_index(g->nodes, rr_ag_node_t, (guint)b).type == RR_AG_SINK))) {
       return false;
-   for(guint i=0;i<g->edges->len;i++) {
-      const rr_ag_edge_t *edge=&g_array_index(g->edges,rr_ag_edge_t,i);
-      if(edge->dst==(guint)b && edge->type==RR_AG_NUMBER &&
-         edge->control_pin==input)return false;
    }
-   rr_ag_edge_t edge={.src=(guint)a,.dst=(guint)b,.type=RR_AG_NUMBER,
-                       .control_pin=(guint8)input,
-                       .channels=RR_AG_CHANNEL_LEFT,
-                       .src_channels=RR_AG_CHANNEL_LEFT,
-                       .dst_channels=RR_AG_CHANNEL_LEFT};
-   g_array_append_val(g->edges,edge);
+   for (guint i = 0; i < g->edges->len; i++) {
+      const rr_ag_edge_t *edge = &g_array_index(g->edges, rr_ag_edge_t, i);
+      if (edge->dst == (guint)b && edge->type == RR_AG_NUMBER && edge->control_pin == input) {
+         return false;
+      }
+   }
+   rr_ag_edge_t edge = {.src = (guint)a,
+                        .dst = (guint)b,
+                        .type = RR_AG_NUMBER,
+                        .control_pin = (guint8)input,
+                        .channels = RR_AG_CHANNEL_LEFT,
+                        .src_channels = RR_AG_CHANNEL_LEFT,
+                        .dst_channels = RR_AG_CHANNEL_LEFT};
+   g_array_append_val(g->edges, edge);
    return true;
 }
 
-bool rr_audio_graph_add_channel_link(rr_audio_graph_t *g,const char *src,
-                                     const char *dst,rr_ag_link_type_t type,
-                                     unsigned channels) {
-   return rr_audio_graph_add_port_link(g,src,dst,type,channels,channels);
+bool rr_audio_graph_add_channel_link(rr_audio_graph_t *g, const char *src, const char *dst, rr_ag_link_type_t type, unsigned channels) {
+   return rr_audio_graph_add_port_link(g, src, dst, type, channels, channels);
 }
 
 bool rr_audio_graph_add_link(rr_audio_graph_t *g, const char *src, const char *dst, rr_ag_link_type_t type) {
@@ -323,7 +314,7 @@ bool rr_audio_graph_set_health(rr_audio_graph_t *g, const char *id, rr_ag_health
    if (index < 0 || health > RR_AG_FAILED) {
       return false;
    }
-   g_array_index(g->nodes, rr_ag_node_t, (guint) index).health = health;
+   g_array_index(g->nodes, rr_ag_node_t, (guint)index).health = health;
 
    return true;
 }
@@ -335,15 +326,15 @@ const char *rr_audio_graph_input(const rr_audio_graph_t *g, const char *dst) {
       return NULL;
    }
 
-   if (g_array_index(g->nodes, rr_ag_node_t, (guint) index).input_policy == RR_AG_INPUT_MIX) {
-      return NULL;              /* A mixer consumes multiple inputs; no single arbitration. */
+   if (g_array_index(g->nodes, rr_ag_node_t, (guint)index).input_policy == RR_AG_INPUT_MIX) {
+      return NULL; /* A mixer consumes multiple inputs; no single arbitration. */
    }
    const rr_ag_node_t *normal = NULL, *fallback = NULL;
 
-   for (guint i = 0 ; i < g->edges->len ; i++) {
+   for (guint i = 0; i < g->edges->len; i++) {
       const rr_ag_edge_t *e = &g_array_index(g->edges, rr_ag_edge_t, i);
 
-      if (e->dst != (guint) index) {
+      if (e->dst != (guint)index) {
          continue;
       }
       const rr_ag_node_t *source = &g_array_index(g->nodes, rr_ag_node_t, e->src);
@@ -377,76 +368,96 @@ guint rr_audio_graph_link_count(const rr_audio_graph_t *g) {
 /* One PCM-only origin collector shared by scripts, GTK archives and
  * clients of the public graph model. A root is a terminal producer in the
  * available snapshot, NOT necessarily the physical source of its samples. */
-bool rr_audio_graph_snapshot_origins(const rr_audio_graph_snapshot_t *snap,
-   const char *start,unsigned destination_channels,rr_ag_origins_t *out) {
-   if(!snap || !start || !*start || !out ||
-      !destination_channels ||
-      (destination_channels & ~RR_AG_CHANNEL_STEREO) ||
-      snap->node_count>RR_AUDIO_GRAPH_MAX_NODES ||
-      snap->link_count>RR_AUDIO_GRAPH_MAX_LINKS)return false;
-   memset(out,0,sizeof(*out));
-   unsigned first=snap->node_count;
-   for(unsigned i=0;i<snap->node_count;i++)
-      if(!strcmp(snap->nodes[i].id,start)){first=i;break;}
-   if(first==snap->node_count)return false;
-   bool seen[RR_AUDIO_GRAPH_MAX_NODES]={0};
-   unsigned queue[RR_AUDIO_GRAPH_MAX_NODES],head=0,tail=0;
-   queue[tail++]=first;seen[first]=true;
-   while(head<tail) {
-      unsigned at=queue[head++];
-      for(unsigned e=0;e<snap->link_count;e++) {
-         const rr_ag_view_link_t *link=&snap->links[e];
-         if((link->kind!=RR_AG_NORMAL && link->kind!=RR_AG_BYPASS) ||
-            link->dst!=at || link->src>=snap->node_count)continue;
-         if(at==first) {
-            unsigned mask=link->dst_channels?link->dst_channels:link->channels;
-            if(!(mask & destination_channels))continue;
+bool rr_audio_graph_snapshot_origins(const rr_audio_graph_snapshot_t *snap, const char *start, unsigned destination_channels, rr_ag_origins_t *out) {
+   if (!snap || !start || !*start || !out || !destination_channels || (destination_channels & ~RR_AG_CHANNEL_STEREO) ||
+       snap->node_count > RR_AUDIO_GRAPH_MAX_NODES || snap->link_count > RR_AUDIO_GRAPH_MAX_LINKS) {
+      return false;
+   }
+   memset(out, 0, sizeof(*out));
+   unsigned first = snap->node_count;
+   for (unsigned i = 0; i < snap->node_count; i++) {
+      if (!strcmp(snap->nodes[i].id, start)) {
+         first = i;
+         break;
+      }
+   }
+   if (first == snap->node_count) {
+      return false;
+   }
+   bool seen[RR_AUDIO_GRAPH_MAX_NODES] = {0};
+   unsigned queue[RR_AUDIO_GRAPH_MAX_NODES], head = 0, tail = 0;
+   queue[tail++] = first;
+   seen[first] = true;
+   while (head < tail) {
+      unsigned at = queue[head++];
+      for (unsigned e = 0; e < snap->link_count; e++) {
+         const rr_ag_view_link_t *link = &snap->links[e];
+         if ((link->kind != RR_AG_NORMAL && link->kind != RR_AG_BYPASS) || link->dst != at || link->src >= snap->node_count) {
+            continue;
          }
-         if(!seen[link->src]) {
-            seen[link->src]=true;
-            queue[tail++]=link->src; /* at most node_count unique indices */
+         if (at == first) {
+            unsigned mask = link->dst_channels ? link->dst_channels : link->channels;
+            if (!(mask & destination_channels)) {
+               continue;
+            }
+         }
+         if (!seen[link->src]) {
+            seen[link->src] = true;
+            queue[tail++] = link->src; /* at most node_count unique indices */
          }
       }
    }
-   out->visited_nodes=tail;
-   for(unsigned i=0;i<snap->node_count;i++) {
-      if(!seen[i])continue;
-      bool incoming=false;
-      for(unsigned e=0;e<snap->link_count;e++) {
-         const rr_ag_view_link_t *link=&snap->links[e];
-         if(link->dst!=i || link->src>=snap->node_count ||
-            (link->kind!=RR_AG_NORMAL && link->kind!=RR_AG_BYPASS))continue;
-         if(i==first) {
-            unsigned mask=link->dst_channels?link->dst_channels:link->channels;
-            if(!(mask & destination_channels))continue;
-         }
-         incoming=true;break;
+   out->visited_nodes = tail;
+   for (unsigned i = 0; i < snap->node_count; i++) {
+      if (!seen[i]) {
+         continue;
       }
-      if(incoming)continue;
-      if(snap->nodes[i].type!=RR_AG_SOURCE) {
-         out->unresolved_boundary=TRUE;
+      bool incoming = false;
+      for (unsigned e = 0; e < snap->link_count; e++) {
+         const rr_ag_view_link_t *link = &snap->links[e];
+         if (link->dst != i || link->src >= snap->node_count || (link->kind != RR_AG_NORMAL && link->kind != RR_AG_BYPASS)) {
+            continue;
+         }
+         if (i == first) {
+            unsigned mask = link->dst_channels ? link->dst_channels : link->channels;
+            if (!(mask & destination_channels)) {
+               continue;
+            }
+         }
+         incoming = true;
+         break;
+      }
+      if (incoming) {
+         continue;
+      }
+      if (snap->nodes[i].type != RR_AG_SOURCE) {
+         out->unresolved_boundary = TRUE;
          continue;
       }
       /* Some sources are numeric-only control blocks. A control socket
        * is never an audio origin, even though both share a graph node. */
-      bool has_pcm_output=false,has_control_output=false;
-      for(unsigned e=0;e<snap->link_count;e++) {
-         const rr_ag_view_link_t *link=&snap->links[e];
-         if(link->src!=i)continue;
-         if(link->kind==RR_AG_NORMAL || link->kind==RR_AG_BYPASS)
-            has_pcm_output=true;
-         else has_control_output=true;
+      bool has_pcm_output = false, has_control_output = false;
+      for (unsigned e = 0; e < snap->link_count; e++) {
+         const rr_ag_view_link_t *link = &snap->links[e];
+         if (link->src != i) {
+            continue;
+         }
+         if (link->kind == RR_AG_NORMAL || link->kind == RR_AG_BYPASS) {
+            has_pcm_output = true;
+         } else {
+            has_control_output = true;
+         }
       }
-      if(has_control_output && !has_pcm_output) {
-         out->unresolved_boundary=TRUE;
+      if (has_control_output && !has_pcm_output) {
+         out->unresolved_boundary = TRUE;
          continue;
       }
-      out->nodes[out->candidate_count++]=i;
+      out->nodes[out->candidate_count++] = i;
    }
-   out->status=out->unresolved_boundary?RR_AG_ORIGIN_UNKNOWN:
-      out->candidate_count>1?RR_AG_ORIGIN_AMBIGUOUS:
-      out->candidate_count==1?RR_AG_ORIGIN_SINGLE_CANDIDATE:
-      RR_AG_ORIGIN_UNKNOWN;
+   out->status = out->unresolved_boundary    ? RR_AG_ORIGIN_UNKNOWN
+                 : out->candidate_count > 1  ? RR_AG_ORIGIN_AMBIGUOUS
+                 : out->candidate_count == 1 ? RR_AG_ORIGIN_SINGLE_CANDIDATE
+                                             : RR_AG_ORIGIN_UNKNOWN;
    return true;
 }
 
@@ -458,7 +469,7 @@ bool rr_audio_graph_snapshot(const rr_audio_graph_t *g, rr_audio_graph_snapshot_
    out->node_count = g->nodes->len;
    out->link_count = g->edges->len;
 
-   for (guint i = 0 ; i < g->nodes->len ; i++) {
+   for (guint i = 0; i < g->nodes->len; i++) {
       const rr_ag_node_t *n = &g_array_index(g->nodes, rr_ag_node_t, i);
       rr_ag_view_node_t *view = &out->nodes[i];
       g_strlcpy(view->id, n->id, sizeof(view->id));
@@ -468,21 +479,21 @@ bool rr_audio_graph_snapshot(const rr_audio_graph_t *g, rr_audio_graph_snapshot_
       view->route = n->route;
       /* Keep the old view fields while exposing declared clock domains for
        * editors. Converters publish their input and downstream rate. */
-      view->rate_hz=n->pcm_input_rate_hz?n->pcm_input_rate_hz:
-                    n->pcm_output_rate_hz;
-      view->resampling=n->pcm_input_rate_hz && n->pcm_output_rate_hz &&
-         n->pcm_input_rate_hz!=n->pcm_output_rate_hz;
-      view->downstream_rate_hz=view->resampling?n->pcm_output_rate_hz:0;
-      view->rate_requested=view->rate_hz!=0;
+      view->rate_hz = n->pcm_input_rate_hz ? n->pcm_input_rate_hz : n->pcm_output_rate_hz;
+      view->resampling = n->pcm_input_rate_hz && n->pcm_output_rate_hz && n->pcm_input_rate_hz != n->pcm_output_rate_hz;
+      view->downstream_rate_hz = view->resampling ? n->pcm_output_rate_hz : 0;
+      view->rate_requested = view->rate_hz != 0;
    }
 
-   for (guint i = 0 ; i < g->edges->len ; i++) {
+   for (guint i = 0; i < g->edges->len; i++) {
       const rr_ag_edge_t *e = &g_array_index(g->edges, rr_ag_edge_t, i);
-      out->links[i] = (rr_ag_view_link_t) {
-         .src = e->src, .dst = e->dst, .kind = e->type,
-         .channels = e->src_channels, .src_channels=e->src_channels,
-         .dst_channels=e->dst_channels,.control_pin=e->control_pin
-      };
+      out->links[i] = (rr_ag_view_link_t){.src = e->src,
+                                          .dst = e->dst,
+                                          .kind = e->type,
+                                          .channels = e->src_channels,
+                                          .src_channels = e->src_channels,
+                                          .dst_channels = e->dst_channels,
+                                          .control_pin = e->control_pin};
    }
 
    return true;
@@ -494,7 +505,7 @@ bool rr_audio_graph_set_route(rr_audio_graph_t *g, const char *id, char route) {
    if (index < 0 || !strchr("LRSM", route)) {
       return false;
    }
-   g_array_index(g->nodes, rr_ag_node_t, (guint) index).route = route;
+   g_array_index(g->nodes, rr_ag_node_t, (guint)index).route = route;
 
    return true;
 }
@@ -502,35 +513,48 @@ bool rr_audio_graph_set_route(rr_audio_graph_t *g, const char *id, char route) {
 /* One canonical traversal for the client core, GTK provenance consumers and
  * RustyScript. Link types are explicit; no path implies transmit authority.
  * Results are value copies of indices in the supplied immutable snapshot. */
-size_t rr_audio_graph_snapshot_walk(const rr_audio_graph_snapshot_t *snapshot,
-   const char *start,bool upstream,unsigned max_depth,
-   unsigned link_kind_mask,rr_ag_trace_visit_t *out,size_t capacity) {
-   if(!snapshot || !start || !*start || !out || !capacity ||
-      snapshot->node_count>RR_AUDIO_GRAPH_MAX_NODES ||
-      snapshot->link_count>RR_AUDIO_GRAPH_MAX_LINKS)return 0;
-   unsigned first=snapshot->node_count;
-   for(unsigned i=0;i<snapshot->node_count;i++)
-      if(!strcmp(snapshot->nodes[i].id,start)){first=i;break;}
-   if(first==snapshot->node_count)return 0;
+size_t rr_audio_graph_snapshot_walk(const rr_audio_graph_snapshot_t *snapshot, const char *start, bool upstream, unsigned max_depth, unsigned link_kind_mask,
+                                    rr_ag_trace_visit_t *out, size_t capacity) {
+   if (!snapshot || !start || !*start || !out || !capacity || snapshot->node_count > RR_AUDIO_GRAPH_MAX_NODES ||
+       snapshot->link_count > RR_AUDIO_GRAPH_MAX_LINKS) {
+      return 0;
+   }
+   unsigned first = snapshot->node_count;
+   for (unsigned i = 0; i < snapshot->node_count; i++) {
+      if (!strcmp(snapshot->nodes[i].id, start)) {
+         first = i;
+         break;
+      }
+   }
+   if (first == snapshot->node_count) {
+      return 0;
+   }
    rr_ag_trace_visit_t queue[RR_AUDIO_GRAPH_MAX_NODES];
-   gboolean visited[RR_AUDIO_GRAPH_MAX_NODES]={0};
-   unsigned head=0,tail=0;
-   queue[tail++]=(rr_ag_trace_visit_t){first,0};
-   visited[first]=TRUE;
-   size_t written=0;
-   while(head<tail) {
-      rr_ag_trace_visit_t item=queue[head++];
-      if(written<capacity)out[written++]=item;
-      if(item.depth>=max_depth)continue;
-      for(unsigned e=0;e<snapshot->link_count;e++) {
-         const rr_ag_view_link_t *link=&snapshot->links[e];
-         if((unsigned)link->kind>RR_AG_NUMBER ||
-            !(link_kind_mask&(1u<<link->kind)))continue;
-         unsigned from=upstream?link->dst:link->src;
-         unsigned to=upstream?link->src:link->dst;
-         if(from!=item.node || to>=snapshot->node_count || visited[to])continue;
-         visited[to]=TRUE;
-         queue[tail++]=(rr_ag_trace_visit_t){to,item.depth+1};
+   gboolean visited[RR_AUDIO_GRAPH_MAX_NODES] = {0};
+   unsigned head = 0, tail = 0;
+   queue[tail++] = (rr_ag_trace_visit_t){first, 0};
+   visited[first] = TRUE;
+   size_t written = 0;
+   while (head < tail) {
+      rr_ag_trace_visit_t item = queue[head++];
+      if (written < capacity) {
+         out[written++] = item;
+      }
+      if (item.depth >= max_depth) {
+         continue;
+      }
+      for (unsigned e = 0; e < snapshot->link_count; e++) {
+         const rr_ag_view_link_t *link = &snapshot->links[e];
+         if ((unsigned)link->kind > RR_AG_NUMBER || !(link_kind_mask & (1u << link->kind))) {
+            continue;
+         }
+         unsigned from = upstream ? link->dst : link->src;
+         unsigned to = upstream ? link->src : link->dst;
+         if (from != item.node || to >= snapshot->node_count || visited[to]) {
+            continue;
+         }
+         visited[to] = TRUE;
+         queue[tail++] = (rr_ag_trace_visit_t){to, item.depth + 1};
       }
    }
    return written;

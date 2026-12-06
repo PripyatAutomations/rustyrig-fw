@@ -26,7 +26,7 @@
 #include <rrserver/i2c.h>
 
 // XXX: Integrate this ASAP
-#if     0
+#if 0
 /*
  * simple cli tool for controlling a chineze ad9959+stm32 DDS board over USB
  *
@@ -54,7 +54,7 @@
 #include <sys/select.h>
 
 #define VERSION "2024-02-19.02"
-#define BUFFER_SIZE 512         // this should be plenty
+#define BUFFER_SIZE 512 // this should be plenty
 
 #define DEFAULT_PORT "/dev/ttyACM0"
 
@@ -64,8 +64,8 @@
 //#define BAUD_RATE B115200
 
 // Configuration of things that shouldn't need changed unless using a different board...
-#define MAX_CHAN 4              // how many channels? ad9959 has 4...
-#define MAX_ARGS 5              // max arguments to a function...
+#define MAX_CHAN 4 // how many channels? ad9959 has 4...
+#define MAX_ARGS 5 // max arguments to a function...
 #define MAX_FREQ 200000000
 #define MIN_FREQ 1
 

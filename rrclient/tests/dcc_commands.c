@@ -34,7 +34,7 @@ bool ui_print(const char *window, const char *format, ...) {
    return false;
 }
 
-void rrclient_connection_dispatch(rrconn_t *client, void (*callback) (void *), void *data) {
+void rrclient_connection_dispatch(rrconn_t *client, void (*callback)(void *), void *data) {
    (void)client;
    callback(data);
 }
@@ -52,9 +52,7 @@ const char *rrclient_connection_name(const rrconn_t *client) {
 static void fresh_port(void) {
    int fd = socket(AF_INET, SOCK_STREAM, 0);
    assert(fd >= 0);
-   struct sockaddr_in address = {
-      .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)
-   };
+   struct sockaddr_in address = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
    assert(!bind(fd, (struct sockaddr *)&address, sizeof(address)));
    socklen_t length = sizeof(address);
    assert(!getsockname(fd, (struct sockaddr *)&address, &length));
@@ -77,7 +75,7 @@ static unsigned offer_to(rrconn_t *client, int fd, irc_dcc_type_t type) {
    assert(!irc_process_message(client, incoming));
    irc_dcc_session_t session;
 
-   for (unsigned i = 0 ; irc_dcc_session_get(i, &session) ; i++) {
+   for (unsigned i = 0; irc_dcc_session_get(i, &session); i++) {
       if (session.control == client && session.type == type && session.state == IRC_DCC_PENDING) {
          return session.id;
       }
@@ -91,18 +89,18 @@ static unsigned offer_to(rrconn_t *client, int fd, irc_dcc_type_t type) {
 int main(void) {
    /* Joining user-supplied DCC arguments must preserve spaces and quotes,
     * accept empty fields and reject malformed argument arrays. */
-   char *parts[] = { "dcc", "send", "bob", "file", "with spaces.bin" };
+   char *parts[] = {"dcc", "send", "bob", "file", "with spaces.bin"};
    char *joined = command_rest(5, parts, 3);
    assert(joined && !strcmp(joined, "file with spaces.bin"));
    free(joined);
    joined = command_rest(4, parts, 4);
    assert(joined && !strcmp(joined, ""));
    free(joined);
-   char *quoted[] = { "dcc", "\"quoted", "name\"" };
+   char *quoted[] = {"dcc", "\"quoted", "name\""};
    joined = command_rest(3, quoted, 1);
    assert(joined && !strcmp(joined, "quoted name"));
    free(joined);
-   char *malformed[] = { "dcc", NULL };
+   char *malformed[] = {"dcc", NULL};
    assert(!command_rest(2, malformed, 1));
 
    cfg = dict_new();
@@ -112,11 +110,7 @@ int main(void) {
    rrclient_dcc_register_events();
    int irc[2];
    assert(!socketpair(AF_UNIX, SOCK_STREAM, 0, irc));
-   rrconn_t alice = {
-      .fd = irc[0], .connected = true, .authenticated = true
-   }, bob = {
-      .fd = -1, .connected = true, .authenticated = true
-   };
+   rrconn_t alice = {.fd = irc[0], .connected = true, .authenticated = true}, bob = {.fd = -1, .connected = true, .authenticated = true};
    strcpy(alice.nick, "alice");
    strcpy(bob.nick, "bob");
    char directory[] = "/tmp/rr-dcc-cmd-XXXXXX";
@@ -142,17 +136,13 @@ int main(void) {
    char *space = strrchr(split, ' ');
    assert(space);
    *space++ = 0;
-   char *send[] = {
-      "dcc", "send", "bob", split, space
-   };
+   char *send[] = {"dcc", "send", "bob", split, space};
    assert(!cmd_dcc(5, send));
    unsigned id = offer_to(&bob, irc[1], IRC_DCC_SEND);
    char identifier[16];
    snprintf(identifier, sizeof(identifier), "%u", id);
    assert(strstr(output, "SEND offer") && strstr(output, "/dcc get ") && strstr(output, "[optional-filename]"));
-   char *accept[] = {
-      "dcc", "send", "accept", identifier, existing
-   };
+   char *accept[] = {"dcc", "send", "accept", identifier, existing};
    ws_conn = &bob;
    assert(cmd_dcc(5, accept));
    accept[4] = link;
@@ -163,12 +153,10 @@ int main(void) {
    ws_conn = &alice;
    assert(cmd_dcc(5, accept) && access(destination, F_OK));
    ws_conn = &bob;
-   char *get[] = {
-      "DCC", "GET", identifier, destination
-   };
+   char *get[] = {"DCC", "GET", identifier, destination};
    assert(!cmd_dcc(4, get));
 
-   for (unsigned i = 0 ; i < 1000 && irc_dcc_session_get(0, &session) ; i++) {
+   for (unsigned i = 0; i < 1000 && irc_dcc_session_get(0, &session); i++) {
       rrclient_dcc_poll();
       usleep(100);
    }
@@ -188,7 +176,7 @@ int main(void) {
    snprintf(downloaded, sizeof(downloaded), "%s/source file.bin", downloads);
    assert(access(downloads, F_OK));
 
-   for (unsigned attempt = 0 ; attempt < 3 ; attempt++) {
+   for (unsigned attempt = 0; attempt < 3; attempt++) {
       fresh_port();
       ws_conn = &alice;
       assert(!cmd_dcc(5, send));
@@ -203,7 +191,7 @@ int main(void) {
          }
          assert(!cmd_dcc(attempt == 0 ? 3 : 4, get));
 
-         for (unsigned i = 0 ; i < 1000 && irc_dcc_session_get(0, &session) ; i++) {
+         for (unsigned i = 0; i < 1000 && irc_dcc_session_get(0, &session); i++) {
             rrclient_dcc_poll();
             usleep(100);
          }
@@ -230,44 +218,34 @@ int main(void) {
    rmdir(downloads_parent);
    fresh_port();
    ws_conn = &alice;
-   char *chat[] = {
-      "dcc", "chat", "bob"
-   };
+   char *chat[] = {"dcc", "chat", "bob"};
    assert(!cmd_dcc(3, chat));
    id = offer_to(&bob, irc[1], IRC_DCC_CHAT);
    snprintf(identifier, sizeof(identifier), "%u", id);
    ws_conn = &bob;
-   char *accept_chat[] = {
-      "dcc", "chat", "accept", identifier
-   };
+   char *accept_chat[] = {"dcc", "chat", "accept", identifier};
    assert(!cmd_dcc(4, accept_chat));
 
-   for (unsigned i = 0 ; i < 4 ; i++) {
+   for (unsigned i = 0; i < 4; i++) {
       rrclient_dcc_poll();
    }
 
-   char *msg[] = {
-      "dcc", "chat", "msg", identifier, "message with spaces"
-   };
+   char *msg[] = {"dcc", "chat", "msg", identifier, "message with spaces"};
    assert(!cmd_dcc(5, msg));
    active_window = "another-tab";
 
-   for (unsigned i = 0 ; i < 4 ; i++) {
+   for (unsigned i = 0; i < 4; i++) {
       rrclient_dcc_poll();
    }
 
    assert(strstr(output, "<bob> message with spaces") && !strcmp(last_window, "commands"));
-   char *list[] = {
-      "dcc"
-   };
+   char *list[] = {"dcc"};
    output[0] = 0;
    assert(!cmd_dcc(1, list) && strstr(output, "CHAT") && !strstr(output, "No active"));
-   char *close_chat[] = {
-      "dcc", "chat", "close", identifier
-   };
+   char *close_chat[] = {"dcc", "chat", "close", identifier};
    assert(!cmd_dcc(4, close_chat));
 
-   for (unsigned i = 0 ; i < 3 ; i++) {
+   for (unsigned i = 0; i < 3; i++) {
       rrclient_dcc_poll();
    }
 

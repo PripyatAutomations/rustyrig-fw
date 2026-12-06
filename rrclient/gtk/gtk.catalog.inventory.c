@@ -26,7 +26,7 @@ gboolean resource_find_uuid(GtkTreeIter *root, const char *uuid, GtkTreeIter *fo
    GtkTreeModel *model = GTK_TREE_MODEL(browser->store);
    GtkTreeIter child;
 
-   for (gboolean ok = gtk_tree_model_iter_children(model, &child, root) ; ok ; ok = gtk_tree_model_iter_next(model, &child)) {
+   for (gboolean ok = gtk_tree_model_iter_children(model, &child, root); ok; ok = gtk_tree_model_iter_next(model, &child)) {
       char *id = NULL, *kind = NULL;
       gtk_tree_model_get(model, &child, KIND, &kind, -1);
       gboolean health = !g_strcmp0(kind, "cluster-health");
@@ -57,7 +57,7 @@ static gboolean resource_existing_child(GtkTreeIter *parent, const char *kind, c
    GtkTreeModel *model = GTK_TREE_MODEL(browser->store);
    GtkTreeIter child;
 
-   for (gboolean ok = gtk_tree_model_iter_children(model, &child, parent) ; ok ; ok = gtk_tree_model_iter_next(model, &child)) {
+   for (gboolean ok = gtk_tree_model_iter_children(model, &child, parent); ok; ok = gtk_tree_model_iter_next(model, &child)) {
       char *k = NULL, *u = NULL, *n = NULL;
       gtk_tree_model_get(model, &child, KIND, &k, UUID, &u, NAME, &n, -1);
       /* Multiple routes can report the same resource during one rebuild. */
@@ -121,7 +121,7 @@ void resource_row(const char *event, const char *text, rrconn_t *connection, voi
       const char *domain = NULL;
       g_clear_pointer(&branch->direct_uuid, g_free);
 
-      for (guint i = 0 ; branch->inventory && i < branch->inventory->len ; i++) {
+      for (guint i = 0; branch->inventory && i < branch->inventory->len; i++) {
          dict *entry = json2dict(g_ptr_array_index(branch->inventory, i));
 
          if (!entry) {
@@ -146,7 +146,7 @@ void resource_row(const char *event, const char *text, rrconn_t *connection, voi
       }
       resource_domain_rebuild(branch->domain);
       /* Notify cached SDR consumers without triggering any upstream fetch. */
-      event_emit("client.resources.inventory-updated",NULL,NULL);
+      event_emit("client.resources.inventory-updated", NULL, NULL);
       resource_schedule_restore_scroll();
       gtk_label_set_text(GTK_LABEL(browser->status), "All available resources are shown. Select a resource to manage your connection.");
    } else if (branch->pending_inventory && !strcmp(cmd, "inventory-entry")) {
@@ -175,7 +175,7 @@ void resource_render_row(resource_branch *branch, const char *text, gboolean dir
       return;
    }
 
-   for (unsigned i = depth ; i < G_N_ELEMENTS(branch->parents) ; i++) {
+   for (unsigned i = depth; i < G_N_ELEMENTS(branch->parents); i++) {
       branch->valid[i] = false;
    }
 
@@ -205,32 +205,31 @@ void resource_render_row(resource_branch *branch, const char *text, gboolean dir
       return;
    }
    /* Group direct children without changing their resource identity or wire parent. Existing explicit UUID ancestry always wins for nested objects. */
-   bool gps_stream = !strcmp(kind, "gps") ||
-      (!strcmp(kind, "media") &&
-         (!strcmp(dict_get(row, "inventory.codec", ""), "gpsp") ||
-            !strcmp(dict_get(row, "inventory.codec", ""), "nmea") || g_str_has_suffix(name, ".gps.rx") || g_str_has_suffix(name, ".nmea.rx")));
+   bool gps_stream = !strcmp(kind, "gps") || (!strcmp(kind, "media") &&
+                                              (!strcmp(dict_get(row, "inventory.codec", ""), "gpsp") || !strcmp(dict_get(row, "inventory.codec", ""), "nmea") ||
+                                               g_str_has_suffix(name, ".gps.rx") || g_str_has_suffix(name, ".nmea.rx")));
 
    if (gps_stream || !strcmp(kind, "performance-stat") || !strcmp(kind, "room") || !strcmp(kind, "control") || !strcmp(kind, "rig-control") ||
-      !strcmp(kind, "file") || !strcmp(kind, "share") || !strcmp(kind, "serial") || !strcmp(kind,"audio-graph") ||
-      !strcmp(kind,"sdr-device") || !strcmp(kind,"audio-card") ||
-      !strcmp(kind,"audio-source") || !strcmp(kind,"audio-sink")) {
+       !strcmp(kind, "file") || !strcmp(kind, "share") || !strcmp(kind, "serial") || !strcmp(kind, "audio-graph") || !strcmp(kind, "sdr-device") ||
+       !strcmp(kind, "audio-card") || !strcmp(kind, "audio-source") || !strcmp(kind, "audio-sink")) {
       char *parent_kind = NULL;
       gtk_tree_model_get(GTK_TREE_MODEL(browser->store), parent_iter, KIND, &parent_kind, -1);
-      const char *folder = !strcmp(kind, "performance-stat") ? "Statistics / Performance" :
-         gps_stream ? "GPS" : !strcmp(kind, "room") ? "Rooms" :
-         (!strcmp(kind, "control") || !strcmp(kind, "rig-control")) ? "Controls" :
-         !strcmp(kind, "serial") ? "Serial Ports" :
-         !strcmp(kind,"sdr-device") ? "SDR Devices" :
-         (!strcmp(kind,"audio-card") || !strcmp(kind,"audio-source") ||
-          !strcmp(kind,"audio-sink")) ? "Audio Devices" :
-         (!strcmp(parent_kind ? parent_kind : "", "site") || !strcmp(parent_kind ? parent_kind : "", "server")) ? "Shares" : NULL;
+      const char *folder = !strcmp(kind, "performance-stat")                                                                        ? "Statistics / Performance"
+                           : gps_stream                                                                                             ? "GPS"
+                           : !strcmp(kind, "room")                                                                                  ? "Rooms"
+                           : (!strcmp(kind, "control") || !strcmp(kind, "rig-control"))                                             ? "Controls"
+                           : !strcmp(kind, "serial")                                                                                ? "Serial Ports"
+                           : !strcmp(kind, "sdr-device")                                                                            ? "SDR Devices"
+                           : (!strcmp(kind, "audio-card") || !strcmp(kind, "audio-source") || !strcmp(kind, "audio-sink"))          ? "Audio Devices"
+                           : (!strcmp(parent_kind ? parent_kind : "", "site") || !strcmp(parent_kind ? parent_kind : "", "server")) ? "Shares"
+                                                                                                                                    : NULL;
 
       if (folder) {
          GtkTreeIter sibling, group;
          gboolean found = FALSE;
          GtkTreeModel *model = GTK_TREE_MODEL(browser->store);
 
-         for (gboolean ok = gtk_tree_model_iter_children(model, &sibling, parent_iter) ; ok ; ok = gtk_tree_model_iter_next(model, &sibling)) {
+         for (gboolean ok = gtk_tree_model_iter_children(model, &sibling, parent_iter); ok; ok = gtk_tree_model_iter_next(model, &sibling)) {
             char *sibling_kind = NULL, *sibling_name = NULL;
             gtk_tree_model_get(model, &sibling, KIND, &sibling_kind, NAME, &sibling_name, -1);
             found = !g_strcmp0(sibling_kind, "group") && !g_strcmp0(sibling_name, folder);
@@ -257,27 +256,23 @@ void resource_render_row(resource_branch *branch, const char *text, gboolean dir
 
    /* Yaesu FT-891 exposes four-digit EX menu IDs. The first two digits select the same 18 menu sections shown on the physical radio. Grouping is client-only:
     * the CAT ID, service and wire ancestry remain unchanged, so selection/read/write still address the original item. */
-   if (!strcmp(kind, "rig-menu-item") && owner_found &&
-      g_ascii_isdigit(name[0]) && g_ascii_isdigit(name[1]) && name[2] == '-' && g_ascii_isdigit(name[3]) && g_ascii_isdigit(name[4]) && name[5] == ' ') {
-      static const char *ft891_sections[] = {
-         "AGC", "DISPLAY", "DVS", "KEYER", "GENERAL", "MODE AM",
-         "MODE CW", "MODE DAT", "MODE FM", "MODE RTY", "MODE SSB",
-         "RX DSP", "SCOPE", "TUNING", "TX AUDIO", "TX GNRL",
-         "RESET", "VERSION"
-      };
+   if (!strcmp(kind, "rig-menu-item") && owner_found && g_ascii_isdigit(name[0]) && g_ascii_isdigit(name[1]) && name[2] == '-' && g_ascii_isdigit(name[3]) &&
+       g_ascii_isdigit(name[4]) && name[5] == ' ') {
+      static const char *ft891_sections[] = {"AGC",      "DISPLAY",  "DVS",    "KEYER", "GENERAL", "MODE AM",  "MODE CW", "MODE DAT", "MODE FM",
+                                             "MODE RTY", "MODE SSB", "RX DSP", "SCOPE", "TUNING",  "TX AUDIO", "TX GNRL", "RESET",    "VERSION"};
       char *parent_kind = NULL, *parent_details = NULL;
       gtk_tree_model_get(GTK_TREE_MODEL(browser->store), parent_iter, KIND, &parent_kind, DETAILS, &parent_details, -1);
       unsigned section = (unsigned)(name[0] - '0') * 10u + (unsigned)(name[1] - '0');
 
-      if (!g_strcmp0(parent_kind, "rig-menu") && parent_details && strstr(parent_details, "FT-891") && section >= 1 && section <= G_N_ELEMENTS(ft891_sections))
-      {
+      if (!g_strcmp0(parent_kind, "rig-menu") && parent_details && strstr(parent_details, "FT-891") && section >= 1 &&
+          section <= G_N_ELEMENTS(ft891_sections)) {
          char title[64];
          snprintf(title, sizeof(title), "%02u %s", section, ft891_sections[section - 1]);
          GtkTreeModel *model = GTK_TREE_MODEL(browser->store);
          GtkTreeIter sibling, group;
          gboolean found = FALSE;
 
-         for (gboolean ok = gtk_tree_model_iter_children(model, &sibling, parent_iter) ; ok ; ok = gtk_tree_model_iter_next(model, &sibling)) {
+         for (gboolean ok = gtk_tree_model_iter_children(model, &sibling, parent_iter); ok; ok = gtk_tree_model_iter_next(model, &sibling)) {
             char *sibling_kind = NULL, *sibling_name = NULL;
             gtk_tree_model_get(model, &sibling, KIND, &sibling_kind, NAME, &sibling_name, -1);
             found = !g_strcmp0(sibling_kind, "rig-menu-group") && !g_strcmp0(sibling_name, title);
@@ -328,8 +323,10 @@ void resource_render_row(resource_branch *branch, const char *text, gboolean dir
       room = inherited;
    }
    const char *state = dict_get(row, "inventory.state", "");
-   char *service = !strcmp(dict_get(row, "inventory.action", ""), "owner-server-only") ? NULL : !strcmp(kind, "cat") ? g_strdup(name) : !strcmp(kind, "serial")
-      && strcmp(state, "server-local") ? g_strconcat("host:", name, NULL) : NULL;
+   char *service = !strcmp(dict_get(row, "inventory.action", ""), "owner-server-only") ? NULL
+                   : !strcmp(kind, "cat")                                              ? g_strdup(name)
+                   : !strcmp(kind, "serial") && strcmp(state, "server-local")          ? g_strconcat("host:", name, NULL)
+                                                                                       : NULL;
 
    if (!service && strcmp(dict_get(row, "inventory.action", ""), "owner-server-only")) {
       if (!strcmp(kind, "gps") && g_str_has_suffix(name, ".gps-out")) {
@@ -353,14 +350,13 @@ void resource_render_row(resource_branch *branch, const char *text, gboolean dir
 
    /* SITE identity is the operator-provided metadata, not an anonymous inventory row. Show it prominently in the Details pane as well. */
    if (!strcmp(kind, "site")) {
-      g_string_append_printf(details, "Description: %s\nLocation: %s", dict_get(row, "inventory.description", "A misconfigured server"), dict_get(row,
-         "inventory.location", "Unknown City"));
+      g_string_append_printf(details, "Description: %s\nLocation: %s", dict_get(row, "inventory.description", "A misconfigured server"),
+                             dict_get(row, "inventory.location", "Unknown City"));
    }
-   const char *fields[] = {
-      "description", "location", "backend", "manufacturer", "model", "frequency", "mode", "width", "codec", "direction", "source", "service", "access"
-   };
+   const char *fields[] = {"description", "location", "backend",   "manufacturer", "model",   "frequency", "mode",
+                           "width",       "codec",    "direction", "source",       "service", "access"};
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(fields) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(fields); i++) {
       char key[64];
       snprintf(key, sizeof(key), "inventory.%s", fields[i]);
       const char *value = dict_get(row, key, "");
@@ -407,8 +403,8 @@ void resource_render_row(resource_branch *branch, const char *text, gboolean dir
       const char *rig_alias = dict_get(row, "inventory.rig", "");
       const char *owner = dict_get(row, "inventory.owner", "");
       const char *id = dict_get(row, "inventory.uuid", "");
-      g_string_append_printf(details, "%sPath: %s / %s / %s%s%s\nVFO UUID: %s", details->len ? "\n" : "", *site ? site : profile, *rig_alias ? rig_alias :
-         "unbound", room && *room ? room : "(no room)", *name ? " / " : "", name, id);
+      g_string_append_printf(details, "%sPath: %s / %s / %s%s%s\nVFO UUID: %s", details->len ? "\n" : "", *site ? site : profile,
+                             *rig_alias ? rig_alias : "unbound", room && *room ? room : "(no room)", *name ? " / " : "", name, id);
 
       if (*owner) {
          g_string_append_printf(details, "\nOwner resource: %s", owner);
@@ -429,8 +425,8 @@ void resource_render_row(resource_branch *branch, const char *text, gboolean dir
       }
       const char *identity = *model && strcmp(model, "NET rigctl") && strcmp(model, "NET rigctl (Hamlib)") ? model : name;
       /* Put the rig alias first, consistently with local rig labels. */
-      label = g_strdup_printf("%s%s%s%s%s%s%s", name, strcmp(identity, name) ? " [" : "", strcmp(identity, name) ? identity : "", strcmp(identity, name) ? "]" :
-         "", *location ? " (" : "", *location ? location : "", *location ? ")" : "");
+      label = g_strdup_printf("%s%s%s%s%s%s%s", name, strcmp(identity, name) ? " [" : "", strcmp(identity, name) ? identity : "",
+                              strcmp(identity, name) ? "]" : "", *location ? " (" : "", *location ? location : "", *location ? ")" : "");
 
       if (*position) {
          char *with_position = g_strconcat(label, " ", position, NULL);
@@ -453,11 +449,14 @@ void resource_render_row(resource_branch *branch, const char *text, gboolean dir
    if (!strcmp(kind, "vfo") && !label) {
       label = g_strdup_printf("VFO %s", name);
    }
-   gtk_tree_store_set(browser->store, &iter, NAME, label ? label : name, KIND, kind, STATE, *state ? state : "Discovered", SERVER_STATE, state, CLIENT_SNAPSHOT,
-      text, DETAILS, details->str, COORDINATES, dict_get(row, "inventory.coordinates", !strcmp(kind, "gps") ? "Unknown / no fix" : ""), UUID, dict_get(row,
-      "inventory.uuid", ""), ROOM, room, PROFILE, profile, SERVICE, !strcmp(kind, "rig-menu-item") ? dict_get(row, "inventory.service", "") : service ? service
-      : "", ACTION, (!strcmp(kind, "control")
-         || !strcmp(kind, "rig-control")) ? dict_get(row, "inventory.service", "") : dict_get(row, "inventory.action", ""), -1);
+   gtk_tree_store_set(
+      browser->store, &iter, NAME, label ? label : name, KIND, kind, STATE, *state ? state : "Discovered", SERVER_STATE, state, CLIENT_SNAPSHOT, text, DETAILS,
+      details->str, COORDINATES, dict_get(row, "inventory.coordinates", !strcmp(kind, "gps") ? "Unknown / no fix" : ""), UUID,
+      dict_get(row, "inventory.uuid", ""), ROOM, room, PROFILE, profile, SERVICE,
+      !strcmp(kind, "rig-menu-item") ? dict_get(row, "inventory.service", "")
+      : service                      ? service
+                                     : "",
+      ACTION, (!strcmp(kind, "control") || !strcmp(kind, "rig-control")) ? dict_get(row, "inventory.service", "") : dict_get(row, "inventory.action", ""), -1);
 
    if (branch->selection) {
       const char *uuid = dict_get(row, "inventory.uuid", "");
@@ -567,7 +566,7 @@ void resource_domain_rebuild(const char *domain) {
    }
 
    /* Union all reachable snapshots. Direct owners override relay metadata in the second pass, while peers supply resources they did not report. */
-   for (unsigned pass = 0 ; pass < 2 ; ++pass) {
+   for (unsigned pass = 0; pass < 2; ++pass) {
       g_hash_table_iter_init(&it, browser->branches);
       while (g_hash_table_iter_next(&it, NULL, &value)) {
          resource_branch *branch = value;
@@ -576,7 +575,7 @@ void resource_domain_rebuild(const char *domain) {
             continue;
          }
 
-         for (guint begin = 0 ; begin < branch->inventory->len ; ) {
+         for (guint begin = 0; begin < branch->inventory->len;) {
             dict *site = json2dict(g_ptr_array_index(branch->inventory, begin));
 
             if (!site) {
@@ -608,7 +607,7 @@ void resource_domain_rebuild(const char *domain) {
             if (direct == (pass == 1)) {
                memset(branch->valid, 0, sizeof(branch->valid));
 
-               for (guint i = begin ; i < end ; ++i) {
+               for (guint i = begin; i < end; ++i) {
                   resource_render_row(branch, g_ptr_array_index(branch->inventory, i), direct);
                }
             }

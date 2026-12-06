@@ -22,7 +22,7 @@
 #define DIR_CHUNK 12000u
 #define DIR_TTL (24 * 3600)
 #define DIR_RETRY (3600)
-#define DIR_STALE (48 * 3600)    /* Upstream publication warning threshold */
+#define DIR_STALE (48 * 3600) /* Upstream publication warning threshold */
 static sqlite3 *db;
 static char *snapshot, *source_url, *validator, *modified;
 static char digest[65];
@@ -51,8 +51,8 @@ static bool source_allowed(const char *url) {
       return false;
    }
    const char *host = g_uri_get_host(uri);
-   bool ok = host && *host && !g_str_has_suffix(host, "kiwisdr.com") &&
-      !g_str_has_suffix(host, ".kiwisdr.com") && !g_uri_get_userinfo(uri) && !g_uri_get_fragment(uri);
+   bool ok = host && *host && !g_str_has_suffix(host, "kiwisdr.com") && !g_str_has_suffix(host, ".kiwisdr.com") && !g_uri_get_userinfo(uri) &&
+             !g_uri_get_fragment(uri);
    g_uri_unref(uri);
 
    return ok;
@@ -81,7 +81,7 @@ static time_t publication_time(const char *data) {
    }
    const char *stamp = dict_get(doc, "fetched_at", "");
    GDateTime *date = *stamp ? g_date_time_new_from_iso8601(stamp, NULL) : NULL;
-   time_t value = date ? (time_t) g_date_time_to_unix(date) : 0;
+   time_t value = date ? (time_t)g_date_time_to_unix(date) : 0;
 
    if (date) {
       g_date_time_unref(date);
@@ -102,12 +102,12 @@ static void save_snapshot(void) {
    sqlite3_stmt *stmt = NULL;
 
    if (sqlite3_prepare_v2(db,
-      "INSERT OR REPLACE INTO snapshots(id,source,payload,digest,generation,fetched,next_fetch,etag,modified) VALUES(1,?,?,?,?,?,?,?,?)", -1, &stmt, NULL) ==
-      SQLITE_OK) {
+                          "INSERT OR REPLACE INTO snapshots(id,source,payload,digest,generation,fetched,next_fetch,etag,modified) VALUES(1,?,?,?,?,?,?,?,?)",
+                          -1, &stmt, NULL) == SQLITE_OK) {
       sqlite3_bind_text(stmt, 1, source_url ? source_url : "", -1, SQLITE_TRANSIENT);
       sqlite3_bind_text(stmt, 2, snapshot ? snapshot : "", -1, SQLITE_TRANSIENT);
       sqlite3_bind_text(stmt, 3, digest, -1, SQLITE_TRANSIENT);
-      sqlite3_bind_int64(stmt, 4, (sqlite3_int64) generation);
+      sqlite3_bind_int64(stmt, 4, (sqlite3_int64)generation);
       sqlite3_bind_int64(stmt, 5, fetched_at);
       sqlite3_bind_int64(stmt, 6, next_fetch);
       sqlite3_bind_text(stmt, 7, validator ? validator : "", -1, SQLITE_TRANSIENT);
@@ -229,85 +229,97 @@ static gpointer downloader(gpointer unused) {
  * Never contact individual hosts during import. Reject malformed endpoint
  * identities, cap output, and retain existing snapshots on a bad response. */
 static char *spyserver_normalize(const char *data) {
-   if(!data || strlen(data)>DIR_MAX_BODY)return NULL;
-   dict *src=json2dict(data);
-   if(!src)return NULL;
-   if(!strstr(data,"\"servers\"") ||
-      dict_get_type(src,"servers[0].streamingHost")==VAL_END) {
-      dict_free(src);return NULL;
+   if (!data || strlen(data) > DIR_MAX_BODY) {
+      return NULL;
    }
-   GString *out=g_string_new("{\"schema\":1,\"provider\":\"spyserver\",\"receivers\":[");
-   unsigned count=0;
-   for(unsigned i=0;i<10000;i++) {
-      char prefix[64],key[128];
-      g_snprintf(prefix,sizeof(prefix),"servers[%u]",i);
-      g_snprintf(key,sizeof(key),"%s.streamingHost",prefix);
-      if(dict_get_type(src,key)==VAL_END)break;
-      const char *host=dict_get(src,key,"");
-      g_snprintf(key,sizeof(key),"%s.streamingPort",prefix);
-      long long port=dict_get_llong(src,key,0);
-      if(!*host || strlen(host)>253 || port<1 || port>65535 ||
-         strspn(host,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")!=strlen(host))
-         continue;
-      g_snprintf(key,sizeof(key),"%s.generalDescription",prefix);
-      const char *name=dict_get(src,key,host);
-      g_snprintf(key,sizeof(key),"%s.deviceType",prefix);
-      const char *hw=dict_get(src,key,"");
-      g_snprintf(key,sizeof(key),"%s.antennaType",prefix);
-      const char *antenna=dict_get(src,key,"");
-      if(strlen(name)>512 || strlen(hw)>512 || strlen(antenna)>512)continue;
-      char *n=json_escape(name),*h=json_escape(hw),*a=json_escape(antenna);
-      g_snprintf(key,sizeof(key),"%s.currentClientCount",prefix);
-      long long clients=CLAMP(dict_get_llong(src,key,0),0,2147483647);
-      g_snprintf(key,sizeof(key),"%s.maxClients",prefix);
-      long long maximum=CLAMP(dict_get_llong(src,key,0),0,2147483647);
-      g_snprintf(key,sizeof(key),"%s.minimumFrequency",prefix);
-      long long low=dict_get_llong(src,key,0);
-      g_snprintf(key,sizeof(key),"%s.maximumFrequency",prefix);
-      long long high=dict_get_llong(src,key,0);
-      g_snprintf(key,sizeof(key),"%s.antennaLocation.lat",prefix);
-      bool have_lat=dict_get_type(src,key)!=VAL_END;
-      double lat=dict_get_double(src,key,0);
-      g_snprintf(key,sizeof(key),"%s.antennaLocation.long",prefix);
-      bool have_lon=dict_get_type(src,key)!=VAL_END;
-      double lon=dict_get_double(src,key,0);
-      char lat_text[G_ASCII_DTOSTR_BUF_SIZE],lon_text[G_ASCII_DTOSTR_BUF_SIZE];
-      bool coords=have_lat && have_lon && lat>=-90 && lat<=90 &&
-         lon>=-180 && lon<=180;
-      if(coords) {
-         g_ascii_dtostr(lat_text,sizeof(lat_text),lat);
-         g_ascii_dtostr(lon_text,sizeof(lon_text),lon);
+   dict *src = json2dict(data);
+   if (!src) {
+      return NULL;
+   }
+   if (!strstr(data, "\"servers\"") || dict_get_type(src, "servers[0].streamingHost") == VAL_END) {
+      dict_free(src);
+      return NULL;
+   }
+   GString *out = g_string_new("{\"schema\":1,\"provider\":\"spyserver\",\"receivers\":[");
+   unsigned count = 0;
+   for (unsigned i = 0; i < 10000; i++) {
+      char prefix[64], key[128];
+      g_snprintf(prefix, sizeof(prefix), "servers[%u]", i);
+      g_snprintf(key, sizeof(key), "%s.streamingHost", prefix);
+      if (dict_get_type(src, key) == VAL_END) {
+         break;
       }
-      g_snprintf(key,sizeof(key),"%s.online",prefix);
-      bool online=dict_get_type(src,key)==VAL_BOOL && dict_get_bool(src,key,false);
-      g_snprintf(key,sizeof(key),"%s.fullControlAllowed",prefix);
-      bool control=dict_get_type(src,key)==VAL_BOOL && dict_get_bool(src,key,false);
-      if(n && h && a) {
+      const char *host = dict_get(src, key, "");
+      g_snprintf(key, sizeof(key), "%s.streamingPort", prefix);
+      long long port = dict_get_llong(src, key, 0);
+      if (!*host || strlen(host) > 253 || port < 1 || port > 65535 ||
+          strspn(host, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-") != strlen(host)) {
+         continue;
+      }
+      g_snprintf(key, sizeof(key), "%s.generalDescription", prefix);
+      const char *name = dict_get(src, key, host);
+      g_snprintf(key, sizeof(key), "%s.deviceType", prefix);
+      const char *hw = dict_get(src, key, "");
+      g_snprintf(key, sizeof(key), "%s.antennaType", prefix);
+      const char *antenna = dict_get(src, key, "");
+      if (strlen(name) > 512 || strlen(hw) > 512 || strlen(antenna) > 512) {
+         continue;
+      }
+      char *n = json_escape(name), *h = json_escape(hw), *a = json_escape(antenna);
+      g_snprintf(key, sizeof(key), "%s.currentClientCount", prefix);
+      long long clients = CLAMP(dict_get_llong(src, key, 0), 0, 2147483647);
+      g_snprintf(key, sizeof(key), "%s.maxClients", prefix);
+      long long maximum = CLAMP(dict_get_llong(src, key, 0), 0, 2147483647);
+      g_snprintf(key, sizeof(key), "%s.minimumFrequency", prefix);
+      long long low = dict_get_llong(src, key, 0);
+      g_snprintf(key, sizeof(key), "%s.maximumFrequency", prefix);
+      long long high = dict_get_llong(src, key, 0);
+      g_snprintf(key, sizeof(key), "%s.antennaLocation.lat", prefix);
+      bool have_lat = dict_get_type(src, key) != VAL_END;
+      double lat = dict_get_double(src, key, 0);
+      g_snprintf(key, sizeof(key), "%s.antennaLocation.long", prefix);
+      bool have_lon = dict_get_type(src, key) != VAL_END;
+      double lon = dict_get_double(src, key, 0);
+      char lat_text[G_ASCII_DTOSTR_BUF_SIZE], lon_text[G_ASCII_DTOSTR_BUF_SIZE];
+      bool coords = have_lat && have_lon && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+      if (coords) {
+         g_ascii_dtostr(lat_text, sizeof(lat_text), lat);
+         g_ascii_dtostr(lon_text, sizeof(lon_text), lon);
+      }
+      g_snprintf(key, sizeof(key), "%s.online", prefix);
+      bool online = dict_get_type(src, key) == VAL_BOOL && dict_get_bool(src, key, false);
+      g_snprintf(key, sizeof(key), "%s.fullControlAllowed", prefix);
+      bool control = dict_get_type(src, key) == VAL_BOOL && dict_get_bool(src, key, false);
+      if (n && h && a) {
          g_string_append_printf(out,
-            "%s{\"url\":\"spyserver://%s:%lld\",\"driver\":\"spyserver\","
-            "\"name\":\"%s\",\"sdr_hw\":\"%s\",\"antenna\":\"%s\","
-            "\"users\":%lld,\"users_max\":%lld,\"offline\":%s,"
-            "\"ext_api\":0,\"full_control_allowed\":%s",
-            count?",":"",host,port,n,h,a,clients,maximum,
-            online?"false":"true",control?"true":"false");
-         if(coords)
-            g_string_append_printf(out,
-               ",\"loc\":\"%s, %s\",\"latitude\":%s,\"longitude\":%s",
-               lat_text,lon_text,lat_text,lon_text);
-         if(low>=0 && high>low && high<=1000000000000LL)
-            g_string_append_printf(out,",\"bands\":[%lld,%lld]",low,high);
-         g_string_append_c(out,'}');
+                                "%s{\"url\":\"spyserver://%s:%lld\",\"driver\":\"spyserver\","
+                                "\"name\":\"%s\",\"sdr_hw\":\"%s\",\"antenna\":\"%s\","
+                                "\"users\":%lld,\"users_max\":%lld,\"offline\":%s,"
+                                "\"ext_api\":0,\"full_control_allowed\":%s",
+                                count ? "," : "", host, port, n, h, a, clients, maximum, online ? "false" : "true", control ? "true" : "false");
+         if (coords) {
+            g_string_append_printf(out, ",\"loc\":\"%s, %s\",\"latitude\":%s,\"longitude\":%s", lat_text, lon_text, lat_text, lon_text);
+         }
+         if (low >= 0 && high > low && high <= 1000000000000LL) {
+            g_string_append_printf(out, ",\"bands\":[%lld,%lld]", low, high);
+         }
+         g_string_append_c(out, '}');
          count++;
       }
-      free(n);free(h);free(a);
-      if(out->len>DIR_MAX_BODY)break;
+      free(n);
+      free(h);
+      free(a);
+      if (out->len > DIR_MAX_BODY) {
+         break;
+      }
    }
    dict_free(src);
-   g_string_append(out,"]}");
-   if(!count || out->len>DIR_MAX_BODY) {
-      g_string_free(out,TRUE);return NULL;
+   g_string_append(out, "]}");
+   if (!count || out->len > DIR_MAX_BODY) {
+      g_string_free(out, TRUE);
+      return NULL;
    }
-   return g_string_free(out,FALSE);
+   return g_string_free(out, FALSE);
 }
 
 static void complete_download(void) {
@@ -321,12 +333,12 @@ static void complete_download(void) {
    last_http_status = request.http_status;
    last_curl_result = request.result;
 
-   if(request.result==CURLE_OK && request.http_status==200 && request.data) {
-      char *normalized=spyserver_normalize(request.data);
-      if(normalized) {
+   if (request.result == CURLE_OK && request.http_status == 200 && request.data) {
+      char *normalized = spyserver_normalize(request.data);
+      if (normalized) {
          g_free(request.data);
-         request.data=normalized;
-         request.length=strlen(normalized);
+         request.data = normalized;
+         request.length = strlen(normalized);
       }
    }
    bool accepted = request.result == CURLE_OK && request.http_status == 200 && body_valid(request.data, request.length);
@@ -341,11 +353,11 @@ static void complete_download(void) {
       generation++;
       make_digest();
       Log(LOG_INFO, "receiver.spyserver", "SDR directory generation %llu: %zu bytes, upstream publication %lld seconds old", (unsigned long long)generation,
-         strlen(snapshot), (long long)publication_age(current));
+          strlen(snapshot), (long long)publication_age(current));
    } else if (request.result == CURLE_OK && request.http_status == 304 && snapshot) {
-      fetched_at = current;     /* Revalidated cache, not newly published data. */
-      Log(LOG_INFO, "receiver.spyserver", "SDR directory HTTP 304: cached generation %llu revalidated, publication age %lld seconds", (unsigned long long)
-         generation, (long long)publication_age(current));
+      fetched_at = current; /* Revalidated cache, not newly published data. */
+      Log(LOG_INFO, "receiver.spyserver", "SDR directory HTTP 304: cached generation %llu revalidated, publication age %lld seconds",
+          (unsigned long long)generation, (long long)publication_age(current));
    } else if (request.result != CURLE_OK || request.http_status != 304) {
       Log(LOG_WARN, "receiver.spyserver", "Server directory update failed: curl=%d HTTP=%ld (retaining snapshot)", (int)request.result, request.http_status);
    }
@@ -355,10 +367,9 @@ static void complete_download(void) {
    bool stale = published_at > 0 && publication_age(current) > DIR_STALE;
 
    if (verified && stale) {
-      Log(LOG_WARN, "receiver.spyserver", "Upstream SpyServer directory published %lld minutes ago (source %s, HTTP %ld); retrying in one hour", (long long)(
-         publication_age(current) / 60), source_url ? source_url : "(unknown)", request.http_status);
+      Log(LOG_WARN, "receiver.spyserver", "Upstream SpyServer directory published %lld minutes ago (source %s, HTTP %ld); retrying in one hour",
+          (long long)(publication_age(current) / 60), source_url ? source_url : "(unknown)", request.http_status);
    }
-
 
    next_fetch = current + (verified && !stale ? DIR_TTL : DIR_RETRY);
    save_snapshot();
@@ -374,7 +385,7 @@ static void start_fetch(bool forced) {
       return;
    }
 
-   g_autofree char *directory_url=rr_directory_source_url("spyserver",cfg_get("receiver-directory.spyserver-url"));
+   g_autofree char *directory_url = rr_directory_source_url("spyserver", cfg_get("receiver-directory.spyserver-url"));
    if (!source_allowed(directory_url)) {
       /* Don't spin in server.poll when the operator disables the URL or supplies an invalid origin; keep existing cached data. */
       if (next_fetch <= time(NULL)) {
@@ -459,10 +470,9 @@ static void request_handler(const char *event, const void *data, size_t length, 
    if (!client || !client->authenticated || length != sizeof(rr_server_io_t)) {
       return;
    }
-   rr_server_io_t *io = (rr_server_io_t *) data;
+   rr_server_io_t *io = (rr_server_io_t *)data;
 
-   if (strcmp(dict_get(io->message, "msg.type", ""), "receiver-directory") ||
-       strcmp(dict_get(io->message, "directory.provider", "kiwi"), "spyserver")) {
+   if (strcmp(dict_get(io->message, "msg.type", ""), "receiver-directory") || strcmp(dict_get(io->message, "directory.provider", "kiwi"), "spyserver")) {
       return;
    }
    io->handled = true;
@@ -499,7 +509,7 @@ static void request_handler(const char *event, const void *data, size_t length, 
       size_t start = (size_t)page * 8;
       size_t stop = MIN(start + 8, chunks);
 
-      for (size_t i = start ; i < stop ; i++) {
+      for (size_t i = start; i < stop; i++) {
          size_t offset = i * DIR_CHUNK;
          size_t length = MIN(DIR_CHUNK, len - offset);
          char *encoded = g_base64_encode((const guchar *)snapshot + offset, length);
@@ -528,17 +538,15 @@ static void request_handler(const char *event, const void *data, size_t length, 
       /* Never trust the frontend for authorization. Cached list/status remain
        * readable to all authenticated clients; only designated operators can
        * bypass the upstream TTL. */
-      if (!client->user || !has_priv(client->user->uid,
-                                   "owner|admin|kiwi.dir.refresh")) {
-         dict *denied=dict_new();
+      if (!client->user || !has_priv(client->user->uid, "owner|admin|kiwi.dir.refresh")) {
+         dict *denied = dict_new();
          if (denied) {
-            dict_add(denied,"msg.type","receiver-directory");
-            dict_add(denied,"directory.cmd","denied");
-            dict_add(denied,"directory.provider","spyserver");
-            dict_add(denied,"directory.request",nonce);
-            dict_add(denied,"directory.error",
-                     "Owner, admin or kiwi.dir.refresh privilege required");
-            ws_send_dict(NULL,client,denied,WEBSOCKET_OP_TEXT);
+            dict_add(denied, "msg.type", "receiver-directory");
+            dict_add(denied, "directory.cmd", "denied");
+            dict_add(denied, "directory.provider", "spyserver");
+            dict_add(denied, "directory.request", nonce);
+            dict_add(denied, "directory.error", "Owner, admin or kiwi.dir.refresh privilege required");
+            ws_send_dict(NULL, client, denied, WEBSOCKET_OP_TEXT);
             dict_free(denied);
          }
          return;
@@ -548,7 +556,7 @@ static void request_handler(const char *event, const void *data, size_t length, 
       if (!request.thread && time(NULL) - last_attempt >= 60) {
          start_fetch(true);
       }
-      respond(client,"status",nonce);
+      respond(client, "status", nonce);
    }
 }
 
@@ -568,8 +576,7 @@ static void poll_dir(const char *event, const char *data, rrconn_t *client, void
 bool rrserver_receiver_spyserver_init(void) {
    const char *configured = cfg_get("receiver-directory.spyserver-cache");
    /* Expand configured paths before creating directories or opening SQLite. */
-   db_path = configured && *configured ? expand_path(configured)
-      : g_build_filename(g_get_user_cache_dir(), "rustyrig", "server-spyserver.sqlite3", NULL);
+   db_path = configured && *configured ? expand_path(configured) : g_build_filename(g_get_user_cache_dir(), "rustyrig", "server-spyserver.sqlite3", NULL);
 
    if (!db_path || !g_path_is_absolute(db_path)) {
       g_free(db_path);
@@ -590,14 +597,16 @@ bool rrserver_receiver_spyserver_init(void) {
    g_chmod(db_path, 0600);
 
    if (sqlite3_exec(db,
-      "CREATE TABLE IF NOT EXISTS snapshots(id INTEGER PRIMARY KEY CHECK(id=1),source TEXT,payload TEXT,digest TEXT,generation INTEGER,fetched INTEGER,next_fetch INTEGER,etag TEXT,modified TEXT)",
-      NULL, NULL, NULL) != SQLITE_OK) {
+                    "CREATE TABLE IF NOT EXISTS snapshots(id INTEGER PRIMARY KEY CHECK(id=1),source TEXT,payload TEXT,digest TEXT,generation INTEGER,fetched "
+                    "INTEGER,next_fetch INTEGER,etag TEXT,modified TEXT)",
+                    NULL, NULL, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_stmt *stmt = NULL;
 
    if (sqlite3_prepare_v2(db, "SELECT source,payload,digest,generation,fetched,next_fetch,etag,modified FROM snapshots WHERE id=1", -1, &stmt, NULL) ==
-      SQLITE_OK && sqlite3_step(stmt) == SQLITE_ROW) {
+          SQLITE_OK &&
+       sqlite3_step(stmt) == SQLITE_ROW) {
       source_url = g_strdup((const char *)sqlite3_column_text(stmt, 0));
       snapshot = g_strdup((const char *)sqlite3_column_text(stmt, 1));
       generation = sqlite3_column_int64(stmt, 3);
@@ -614,12 +623,11 @@ bool rrserver_receiver_spyserver_init(void) {
       }
       make_digest();
       published_at = publication_time(snapshot);
-      g_autofree char *configured_url=rr_directory_source_url("spyserver",cfg_get("receiver-directory.spyserver-url"));
+      g_autofree char *configured_url = rr_directory_source_url("spyserver", cfg_get("receiver-directory.spyserver-url"));
 
       if (snapshot && next_fetch > time(NULL) &&
-         ((!source_url || g_strcmp0(configured_url, source_url)) || (published_at && publication_age(time(NULL)) > DIR_STALE))) {
-         next_fetch = time(NULL);   /* Revalidate stale/unverifiable or changed origins. */
-
+          ((!source_url || g_strcmp0(configured_url, source_url)) || (published_at && publication_age(time(NULL)) > DIR_STALE))) {
+         next_fetch = time(NULL); /* Revalidate stale/unverifiable or changed origins. */
       }
 
       if (snapshot) {
@@ -628,8 +636,8 @@ bool rrserver_receiver_spyserver_init(void) {
    }
    sqlite3_finalize(stmt);
    Log(LOG_INFO, "receiver.spyserver", "SDR directory cache %s: generation=%llu, fetched=%lld, upstream-published=%lld (%lld minutes old), next-check=%lld",
-      db_path, (unsigned long long)generation, (long long)fetched_at, (long long)published_at, (long long)(publication_age(time(NULL)) / 60), (long long)
-      next_fetch);
+       db_path, (unsigned long long)generation, (long long)fetched_at, (long long)published_at, (long long)(publication_age(time(NULL)) / 60),
+       (long long)next_fetch);
    event_on_binary(RR_SERVER_ROUTE_EVENT, request_handler, NULL);
    event_on("server.poll", poll_dir, NULL);
 

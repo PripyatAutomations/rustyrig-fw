@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-only
 // Native IRC event adapter, shared by GTK and TUI.
-#include "build_config.h"       /* Application VERSION is profile-generated. */
+#include "build_config.h" /* Application VERSION is profile-generated. */
 #include <rrclient/irc.stats.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -78,7 +78,7 @@ bool irc_send_privmsg(rrconn_t *cptr, const char *window, int argc, char **args)
    }
    char message[IRC_MSGLEN] = "";
 
-   for (int i = 0 ; i < argc ; i++) {
+   for (int i = 0; i < argc; i++) {
       if ((i && strlcat(message, " ", sizeof(message)) >= sizeof(message)) || strlcat(message, args[i], sizeof(message)) >= sizeof(message)) {
          return true;
       }
@@ -128,7 +128,7 @@ static void rrclient_irc_connection(const char *event, const char *data, rrconn_
    if (copy) {
       char *save = NULL;
 
-      for (char *room = strtok_r(copy, ", \t", &save) ; room ; room = strtok_r(NULL, ", \t", &save)) {
+      for (char *room = strtok_r(copy, ", \t", &save); room; room = strtok_r(NULL, ", \t", &save)) {
          char *key = strchr(room, ':');
 
          if (key) {
@@ -170,8 +170,8 @@ static void rrclient_irc_send_event(const char *event, const char *data, rrconn_
    } else if (!strcmp(dict_get(d, "talk.cmd", ""), "msg")) {
       ui_print(ui_active_window_name(), "\00308Cannot send IRC message: invalid destination '%s'\017", dict_get(d, "talk.target", ""));
    } else {
-      ui_print(ui_active_window_name(), "\00308This IRC server does not support the requested %s command (%s)\017", dict_get(d, "msg.type", ""), dict_get(d,
-         "talk.cmd", ""));
+      ui_print(ui_active_window_name(), "\00308This IRC server does not support the requested %s command (%s)\017", dict_get(d, "msg.type", ""),
+               dict_get(d, "talk.cmd", ""));
    }
    dict_free(d);
 }
@@ -184,7 +184,7 @@ static bool irc_is_channel(const char *name) {
 static const char *irc_numeric_channel_window(dict *message, int argc, rrconn_t *connection) {
    /* Most channel replies put the channel at arg2; NAMES (353), WHO (352), and a few extensions use later arguments. Never interpret free-form trailing text as
     * a channel. */
-   for (int i = 2 ; i < argc && i <= 5 ; i++) {
+   for (int i = 2; i < argc && i <= 5; i++) {
       char key[20];
       snprintf(key, sizeof(key), "msg.arg%d", i);
       const char *value = dict_get(message, key, "");
@@ -209,362 +209,149 @@ typedef struct {
    bool subject;
 } irc_numeric_label_t;
 
-static const irc_numeric_label_t irc_numeric_labels[] = {
-   {
-      "002", "Your host", false
-   }, {
-      "003", "Server created", false
-   },
-   {
-      "004", "Server software", false
-   }, {
-      "005", "Server capabilities", false
-   },
-   {
-      "010", "Redirect", false
-   }, {
-      "020", "Server notice", false
-   },
-   {
-      "200", "Connection trace", false
-   }, {
-      "201", "Connection trace", false
-   },
-   {
-      "202", "Connection trace", false
-   }, {
-      "203", "Connection trace", false
-   },
-   {
-      "204", "Connection trace", false
-   }, {
-      "205", "Connection trace", false
-   },
-   {
-      "206", "Connection trace", false
-   }, {
-      "208", "Connection trace", false
-   },
-   {
-      "211", "Connection statistics", false
-   }, {
-      "212", "Command statistics", false
-   },
-   {
-      "213", "Configuration", false
-   }, {
-      "214", "Configuration", false
-   },
-   {
-      "215", "Configuration", false
-   }, {
-      "216", "Configuration", false
-   },
-   {
-      "217", "Configuration", false
-   }, {
-      "218", "Configuration", false
-   },
-   {
-      "219", "End of statistics", false
-   }, {
-      "221", "Your user modes", false
-   },
-   {
-      "234", "Service listing", false
-   }, {
-      "235", "End of services", false
-   },
-   {
-      "241", "Server configuration", false
-   }, {
-      "242", "Server uptime", false
-   },
-   {
-      "243", "Server configuration", false
-   }, {
-      "244", "Server configuration", false
-   },
-   {
-      "249", "Server statistics", false
-   }, {
-      "250", "Connection statistics", false
-   },
-   {
-      "251", "Users online", false
-   }, {
-      "252", "Operators online", false
-   },
-   {
-      "253", "Unknown connections", false
-   }, {
-      "254", "Channels formed", false
-   },
-   {
-      "255", "Network population", false
-   }, {
-      "256", "Administrative information", false
-   },
-   {
-      "257", "Administrator", false
-   }, {
-      "258", "Administrator", false
-   },
-   {
-      "259", "Administrator", false
-   }, {
-      "261", "Server log", false
-   },
-   {
-      "262", "End of trace", false
-   }, {
-      "263", "Server busy", false
-   },
-   {
-      "265", "Local users", false
-   }, {
-      "266", "Global users", false
-   },
-   {
-      "281", "Services", false
-   }, {
-      "282", "End of services", false
-   },
-   {
-      "300", "Away information", true
-   }, {
-      "302", "Userhost", false
-   },
-   {
-      "303", "Online users", false
-   }, {
-      "305", "You are no longer away", false
-   },
-   {
-      "306", "You are now away", false
-   }, {
-      "315", "End of WHO", true
-   },
-   {
-      "321", "Channel list", false
-   }, {
-      "322", "Channel", true
-   },
-   {
-      "323", "End of channel list", false
-   }, {
-      "324", "Channel modes", true
-   },
-   {
-      "325", "Channel modes", true
-   }, {
-      "326", "Channel information", true
-   },
-   {
-      "329", "Channel created", true
-   }, {
-      "331", "No topic set", true
-   },
-   {
-      "332", "Topic", true
-   }, {
-      "333", "Topic set by", true
-   },
-   {
-      "341", "Invitation sent", true
-   }, {
-      "346", "Invite exemption", true
-   },
-   {
-      "347", "End of invite exemptions", true
-   }, {
-      "348", "Ban exemption", true
-   },
-   {
-      "349", "End of ban exemptions", true
-   }, {
-      "351", "Server version", false
-   },
-   {
-      "352", "WHO", true
-   }, {
-      "353", "Names", true
-   },
-   {
-      "364", "Network links", false
-   }, {
-      "365", "End of links", false
-   },
-   {
-      "366", "End of names", true
-   }, {
-      "367", "Channel ban", true
-   },
-   {
-      "368", "End of channel bans", true
-   }, {
-      "369", "End of WHOWAS", true
-   },
-   {
-      "371", "Information", false
-   }, {
-      "372", "MOTD", false
-   },
-   {
-      "374", "End of information", false
-   }, {
-      "375", "MOTD begins", false
-   },
-   {
-      "376", "End of MOTD", false
-   }, {
-      "381", "IRC operator privileges granted", false
-   },
-   {
-      "382", "Rehash completed", false
-   }, {
-      "383", "Service information", false
-   },
-   {
-      "391", "Server time", false
-   }, {
-      "392", "Users", false
-   },
-   {
-      "393", "Users", false
-   }, {
-      "394", "End of users", false
-   },
-   {
-      "395", "No users", false
-   },
-   {
-      "401", "No such nick or channel", true
-   }, {
-      "402", "No such server", true
-   },
-   {
-      "404", "Cannot send to channel", true
-   }, {
-      "406", "No such WHOWAS nick", true
-   },
-   {
-      "407", "Too many targets", true
-   }, {
-      "408", "No such service", true
-   },
-   {
-      "409", "No origin specified", false
-   }, {
-      "411", "No recipient", false
-   },
-   {
-      "412", "No text to send", false
-   }, {
-      "413", "No top-level domain", false
-   },
-   {
-      "414", "Wildcard in top-level domain", false
-   }, {
-      "421", "Unknown command", true
-   },
-   {
-      "422", "MOTD unavailable", false
-   }, {
-      "423", "No administrative info", false
-   },
-   {
-      "424", "File error", false
-   }, {
-      "431", "No nickname given", false
-   },
-   {
-      "432", "Invalid nickname", true
-   }, {
-      "433", "Nickname in use", true
-   },
-   {
-      "436", "Nickname collision", true
-   }, {
-      "437", "Nickname unavailable", true
-   },
-   {
-      "441", "User not in channel", true
-   }, {
-      "442", "Not on channel", true
-   },
-   {
-      "443", "User already on channel", true
-   }, {
-      "444", "User not logged in", true
-   },
-   {
-      "445", "SUMMON disabled", false
-   }, {
-      "446", "USERS disabled", false
-   },
-   {
-      "451", "Not registered", false
-   }, {
-      "461", "Missing parameters", true
-   },
-   {
-      "462", "Already registered", false
-   }, {
-      "463", "Host not permitted", false
-   },
-   {
-      "465", "Banned from server", false
-   }, {
-      "466", "Server ban", false
-   },
-   {
-      "467", "Channel key already set", true
-   }, {
-      "472", "Unknown mode", true
-   },
-   {
-      "478", "Channel ban list full", true
-   }, {
-      "481", "Permission denied", false
-   },
-   {
-      "482", "Not channel operator", true
-   }, {
-      "483", "Server operator required", false
-   },
-   {
-      "484", "Restricted connection", false
-   }, {
-      "485", "Cannot kill server", false
-   },
-   {
-      "491", "No operator privileges", false
-   }, {
-      "501", "Unknown user mode", false
-   },
-   {
-      "502", "Cannot change another user's modes", false
-   },
-   {
-      "524", "Help unavailable", false
-   }, {
-      "525", "Invalid key", true
-   },
-   {
-      "696", "Invalid mode parameter", true
-   }, {
-      "704", "Help", false
-   },
-   {
-      "705", "Help", false
-   }, {
-      "706", "End of help", false
-   }
-};
+static const irc_numeric_label_t irc_numeric_labels[] = {{"002", "Your host", false},
+                                                         {"003", "Server created", false},
+                                                         {"004", "Server software", false},
+                                                         {"005", "Server capabilities", false},
+                                                         {"010", "Redirect", false},
+                                                         {"020", "Server notice", false},
+                                                         {"200", "Connection trace", false},
+                                                         {"201", "Connection trace", false},
+                                                         {"202", "Connection trace", false},
+                                                         {"203", "Connection trace", false},
+                                                         {"204", "Connection trace", false},
+                                                         {"205", "Connection trace", false},
+                                                         {"206", "Connection trace", false},
+                                                         {"208", "Connection trace", false},
+                                                         {"211", "Connection statistics", false},
+                                                         {"212", "Command statistics", false},
+                                                         {"213", "Configuration", false},
+                                                         {"214", "Configuration", false},
+                                                         {"215", "Configuration", false},
+                                                         {"216", "Configuration", false},
+                                                         {"217", "Configuration", false},
+                                                         {"218", "Configuration", false},
+                                                         {"219", "End of statistics", false},
+                                                         {"221", "Your user modes", false},
+                                                         {"234", "Service listing", false},
+                                                         {"235", "End of services", false},
+                                                         {"241", "Server configuration", false},
+                                                         {"242", "Server uptime", false},
+                                                         {"243", "Server configuration", false},
+                                                         {"244", "Server configuration", false},
+                                                         {"249", "Server statistics", false},
+                                                         {"250", "Connection statistics", false},
+                                                         {"251", "Users online", false},
+                                                         {"252", "Operators online", false},
+                                                         {"253", "Unknown connections", false},
+                                                         {"254", "Channels formed", false},
+                                                         {"255", "Network population", false},
+                                                         {"256", "Administrative information", false},
+                                                         {"257", "Administrator", false},
+                                                         {"258", "Administrator", false},
+                                                         {"259", "Administrator", false},
+                                                         {"261", "Server log", false},
+                                                         {"262", "End of trace", false},
+                                                         {"263", "Server busy", false},
+                                                         {"265", "Local users", false},
+                                                         {"266", "Global users", false},
+                                                         {"281", "Services", false},
+                                                         {"282", "End of services", false},
+                                                         {"300", "Away information", true},
+                                                         {"302", "Userhost", false},
+                                                         {"303", "Online users", false},
+                                                         {"305", "You are no longer away", false},
+                                                         {"306", "You are now away", false},
+                                                         {"315", "End of WHO", true},
+                                                         {"321", "Channel list", false},
+                                                         {"322", "Channel", true},
+                                                         {"323", "End of channel list", false},
+                                                         {"324", "Channel modes", true},
+                                                         {"325", "Channel modes", true},
+                                                         {"326", "Channel information", true},
+                                                         {"329", "Channel created", true},
+                                                         {"331", "No topic set", true},
+                                                         {"332", "Topic", true},
+                                                         {"333", "Topic set by", true},
+                                                         {"341", "Invitation sent", true},
+                                                         {"346", "Invite exemption", true},
+                                                         {"347", "End of invite exemptions", true},
+                                                         {"348", "Ban exemption", true},
+                                                         {"349", "End of ban exemptions", true},
+                                                         {"351", "Server version", false},
+                                                         {"352", "WHO", true},
+                                                         {"353", "Names", true},
+                                                         {"364", "Network links", false},
+                                                         {"365", "End of links", false},
+                                                         {"366", "End of names", true},
+                                                         {"367", "Channel ban", true},
+                                                         {"368", "End of channel bans", true},
+                                                         {"369", "End of WHOWAS", true},
+                                                         {"371", "Information", false},
+                                                         {"372", "MOTD", false},
+                                                         {"374", "End of information", false},
+                                                         {"375", "MOTD begins", false},
+                                                         {"376", "End of MOTD", false},
+                                                         {"381", "IRC operator privileges granted", false},
+                                                         {"382", "Rehash completed", false},
+                                                         {"383", "Service information", false},
+                                                         {"391", "Server time", false},
+                                                         {"392", "Users", false},
+                                                         {"393", "Users", false},
+                                                         {"394", "End of users", false},
+                                                         {"395", "No users", false},
+                                                         {"401", "No such nick or channel", true},
+                                                         {"402", "No such server", true},
+                                                         {"404", "Cannot send to channel", true},
+                                                         {"406", "No such WHOWAS nick", true},
+                                                         {"407", "Too many targets", true},
+                                                         {"408", "No such service", true},
+                                                         {"409", "No origin specified", false},
+                                                         {"411", "No recipient", false},
+                                                         {"412", "No text to send", false},
+                                                         {"413", "No top-level domain", false},
+                                                         {"414", "Wildcard in top-level domain", false},
+                                                         {"421", "Unknown command", true},
+                                                         {"422", "MOTD unavailable", false},
+                                                         {"423", "No administrative info", false},
+                                                         {"424", "File error", false},
+                                                         {"431", "No nickname given", false},
+                                                         {"432", "Invalid nickname", true},
+                                                         {"433", "Nickname in use", true},
+                                                         {"436", "Nickname collision", true},
+                                                         {"437", "Nickname unavailable", true},
+                                                         {"441", "User not in channel", true},
+                                                         {"442", "Not on channel", true},
+                                                         {"443", "User already on channel", true},
+                                                         {"444", "User not logged in", true},
+                                                         {"445", "SUMMON disabled", false},
+                                                         {"446", "USERS disabled", false},
+                                                         {"451", "Not registered", false},
+                                                         {"461", "Missing parameters", true},
+                                                         {"462", "Already registered", false},
+                                                         {"463", "Host not permitted", false},
+                                                         {"465", "Banned from server", false},
+                                                         {"466", "Server ban", false},
+                                                         {"467", "Channel key already set", true},
+                                                         {"472", "Unknown mode", true},
+                                                         {"478", "Channel ban list full", true},
+                                                         {"481", "Permission denied", false},
+                                                         {"482", "Not channel operator", true},
+                                                         {"483", "Server operator required", false},
+                                                         {"484", "Restricted connection", false},
+                                                         {"485", "Cannot kill server", false},
+                                                         {"491", "No operator privileges", false},
+                                                         {"501", "Unknown user mode", false},
+                                                         {"502", "Cannot change another user's modes", false},
+                                                         {"524", "Help unavailable", false},
+                                                         {"525", "Invalid key", true},
+                                                         {"696", "Invalid mode parameter", true},
+                                                         {"704", "Help", false},
+                                                         {"705", "Help", false},
+                                                         {"706", "End of help", false}};
 
 static const irc_numeric_label_t *irc_numeric_label(const char *code) {
-   for (size_t i = 0 ; i < sizeof(irc_numeric_labels) / sizeof(irc_numeric_labels[0]) ; i++) {
+   for (size_t i = 0; i < sizeof(irc_numeric_labels) / sizeof(irc_numeric_labels[0]); i++) {
       if (!strcmp(irc_numeric_labels[i].code, code)) {
          return &irc_numeric_labels[i];
       }
@@ -585,9 +372,9 @@ static void rrclient_irc_numeric(dict *message, const char *cmd, int argc, rrcon
    const char *arg3 = dict_get(message, "msg.arg3", "");
    const char *arg4 = dict_get(message, "msg.arg4", "");
 
-   if ((!strcmp(cmd, "405") || !strcmp(cmd, "403") || !strcmp(cmd, "471") ||
-      !strcmp(cmd, "473") || !strcmp(cmd, "474") || !strcmp(cmd, "475") ||
-      !strcmp(cmd, "476") || !strcmp(cmd, "477") || !strcmp(cmd, "489")) && argc >= 4 && irc_is_channel(nick)) {
+   if ((!strcmp(cmd, "405") || !strcmp(cmd, "403") || !strcmp(cmd, "471") || !strcmp(cmd, "473") || !strcmp(cmd, "474") || !strcmp(cmd, "475") ||
+        !strcmp(cmd, "476") || !strcmp(cmd, "477") || !strcmp(cmd, "489")) &&
+       argc >= 4 && irc_is_channel(nick)) {
       /* Rejected JOINs are reported in their existing tab, or status if no tab exists. Do not manufacture a dead channel tab. */
       ui_print(output, "%sCannot join %s: %s [%s]", get_chat_ts(now), nick, arg3, cmd);
    } else if (!strcmp(cmd, "332") && argc >= 4) {
@@ -651,7 +438,7 @@ static void rrclient_irc_numeric(dict *message, const char *cmd, int argc, rrcon
       char parameters[IRC_MSGLEN] = "";
 
       /* Skip only the numeric and recipient. This retains the queried nick, account, address, TLS/cert info and every extension's other fields. */
-      for (int i = 2 ; i < argc ; i++) {
+      for (int i = 2; i < argc; i++) {
          char key[32];
          snprintf(key, sizeof(key), "msg.arg%d", i);
 
@@ -691,8 +478,8 @@ static void rrclient_irc_ctcp(const char *event, const char *data, rrconn_t *cpt
    char nick[NICKLEN + 1], payload[IRC_MSGLEN];
    size_t nicklen = strcspn(prefix, "!");
 
-   if (strcasecmp(dict_get(message, "msg.cmd", ""), "PRIVMSG") ||
-      !nicklen || nicklen > NICKLEN || length < 2 || length >= sizeof(payload) || text[0] != '\001' || text[length - 1] != '\001') {
+   if (strcasecmp(dict_get(message, "msg.cmd", ""), "PRIVMSG") || !nicklen || nicklen > NICKLEN || length < 2 || length >= sizeof(payload) ||
+       text[0] != '\001' || text[length - 1] != '\001') {
       goto done;
    }
    memcpy(nick, prefix, nicklen);
@@ -843,8 +630,8 @@ static void rrclient_irc_message(const char *event, const char *data, rrconn_t *
       const char *userhost = dict_get(d, "talk.userhost", "");
 
       if (irc_activity_recent(cptr, arg1, from)) {
-         ui_print(arg1, "%s\00308*\017 %s%s%s%s left %s%s%s", get_chat_ts(now), from, *userhost ? " (" : "", userhost, *userhost ? ")" : "", arg1, argc >= 3 &&
-            *arg2 ? ": " : "", argc >= 3 ? arg2 : "");
+         ui_print(arg1, "%s\00308*\017 %s%s%s%s left %s%s%s", get_chat_ts(now), from, *userhost ? " (" : "", userhost, *userhost ? ")" : "", arg1,
+                  argc >= 3 && *arg2 ? ": " : "", argc >= 3 ? arg2 : "");
       }
       irc_activity_forget(cptr, arg1, from);
       event_emit_dict("part", cptr, d);
@@ -852,8 +639,8 @@ static void rrclient_irc_message(const char *event, const char *data, rrconn_t *
       dict_add(d, "talk.room", arg1);
       dict_add(d, "talk.user", arg2);
       const char *userhost = dict_get(d, "talk.userhost", "");
-      ui_print(arg1, "%s\00304*\017 %s%s%s%s kicked %s: %s", get_chat_ts(now), from, *userhost ? " (" : "", userhost, *userhost ? ")" : "", arg2, dict_get(
-         message, "msg.arg3", ""));
+      ui_print(arg1, "%s\00304*\017 %s%s%s%s kicked %s: %s", get_chat_ts(now), from, *userhost ? " (" : "", userhost, *userhost ? ")" : "", arg2,
+               dict_get(message, "msg.arg3", ""));
       irc_activity_forget(cptr, arg1, arg2);
       dict_add(d, "talk.kicked", "true");
       event_emit_dict("part", cptr, d);
@@ -865,7 +652,7 @@ static void rrclient_irc_message(const char *event, const char *data, rrconn_t *
       }
 
       /* Room and roster views belong to the connection dispatching this event. */
-      for (unsigned i = 0 ; rrclient_room_iter(i) ; i++) {
+      for (unsigned i = 0; rrclient_room_iter(i); i++) {
          const char *room = rrclient_room_iter(i);
 
          if (userlist_find_in_room(from, room) && irc_activity_recent(cptr, room, from)) {
@@ -891,7 +678,7 @@ static void rrclient_irc_message(const char *event, const char *data, rrconn_t *
          }
       }
 
-      for (unsigned i = 0 ; rrclient_room_iter(i) ; i++) {
+      for (unsigned i = 0; rrclient_room_iter(i); i++) {
          const char *room = rrclient_room_iter(i);
          struct rr_user *member = userlist_find_in_room(from, room);
 
@@ -925,7 +712,7 @@ static void rrclient_irc_message(const char *event, const char *data, rrconn_t *
       if (names) {
          char *save = NULL;
 
-         for (char *name = strtok_r(names, " ", &save) ; name ; name = strtok_r(NULL, " ", &save)) {
+         for (char *name = strtok_r(names, " ", &save); name; name = strtok_r(NULL, " ", &save)) {
             char modes[40] = "irc:";
             size_t length = 4;
             char mode;
@@ -958,7 +745,7 @@ static void rrclient_irc_message(const char *event, const char *data, rrconn_t *
    } else if (!strcasecmp(cmd, "MODE") && argc >= 3 && arg1[0] != '#' && arg1[0] != '&') {
       bool adding = true;
 
-      for (const char *mode = arg2 ; *mode ; mode++) {
+      for (const char *mode = arg2; *mode; mode++) {
          if (*mode == '+') {
             adding = true;
          } else if (*mode == '-') {
@@ -976,7 +763,7 @@ static void rrclient_irc_message(const char *event, const char *data, rrconn_t *
    } else if (!strcasecmp(cmd, "MODE") && argc >= 3 && (arg1[0] == '#' || arg1[0] == '&')) {
       GString *details = g_string_new(arg2);
 
-      for (int i = 3 ; i < argc ; ++i) {
+      for (int i = 3; i < argc; ++i) {
          char key[32];
          snprintf(key, sizeof(key), "msg.arg%d", i);
          const char *value = dict_get(message, key, "");
@@ -991,7 +778,7 @@ static void rrclient_irc_message(const char *event, const char *data, rrconn_t *
       bool adding = true;
       int parameter = 3;
 
-      for (const char *p = arg2 ; *p ; p++) {
+      for (const char *p = arg2; *p; p++) {
          if (*p == '+' || *p == '-') {
             adding = *p == '+';
             continue;
@@ -1007,9 +794,7 @@ static void rrclient_irc_message(const char *event, const char *data, rrconn_t *
          char key[32];
          snprintf(key, sizeof(key), "msg.arg%d", parameter++);
          const char *nick = dict_get(message, key, "");
-         char single[] = {
-            *p, '\0'
-         };
+         char single[] = {*p, '\0'};
          struct rr_user *member = *irc_modes_symbol(cptr, single) ? userlist_find_in_room(nick, arg1) : NULL;
 
          if (!member) {
@@ -1018,7 +803,7 @@ static void rrclient_irc_message(const char *event, const char *data, rrconn_t *
          char modes[200] = "irc:";
          size_t length = 4;
 
-         for (const char *m = !strncmp(member->privs, "irc:", 4) ? member->privs + 4 : "" ; *m ; m++) {
+         for (const char *m = !strncmp(member->privs, "irc:", 4) ? member->privs + 4 : ""; *m; m++) {
             if (*m != *p && length + 2 < sizeof(modes)) {
                modes[length++] = *m;
             }
@@ -1094,8 +879,8 @@ static void rrclient_irc_redirect(const char *event, const char *data, rrconn_t 
    if (frontend_ops() && frontend_ops()->chat_room_add) {
       frontend_ops()->chat_room_add(new_room);
    }
-   ui_print(new_room, "%s* %s redirects %s to %s: %s", get_chat_ts(now), dict_get(message, "msg.prefix", "server"), old_room, new_room, dict_get(message,
-      "msg.arg4", "Forwarding to another channel"));
+   ui_print(new_room, "%s* %s redirects %s to %s: %s", get_chat_ts(now), dict_get(message, "msg.prefix", "server"), old_room, new_room,
+            dict_get(message, "msg.arg4", "Forwarding to another channel"));
    dict_free(message);
 }
 

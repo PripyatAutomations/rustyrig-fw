@@ -66,14 +66,13 @@ struct rr_links {
    struct link_peer peers[MAX_PEERS];
    size_t peer_count, session_count;
    rr_link_tree_t *tree;
-   rr_mesh_t *mesh;             /* Shadow topology: authenticated direct peers only. */
+   rr_mesh_t *mesh; /* Shadow topology: authenticated direct peers only. */
    unsigned generation;
    long long autoconnect_after;
    char node[37], domain[254], site[128];
    bool stopping;
 };
 extern struct rr_links links;
-
 
 static inline bool session_closing(const struct link_session *s) {
    return s->closing;

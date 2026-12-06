@@ -8,14 +8,13 @@ static bool format_valid(rr_iq_format_t format) {
 }
 
 bool rr_iq_stream_valid(const rr_iq_stream_desc_t *stream) {
-   return stream && stream->sample_rate_hz && stream->channels &&
-          format_valid(stream->format) && stream->bandwidth_hz && stream->bandwidth_hz <= stream->sample_rate_hz;
+   return stream && stream->sample_rate_hz && stream->channels && format_valid(stream->format) && stream->bandwidth_hz &&
+          stream->bandwidth_hz <= stream->sample_rate_hz;
 }
 
 bool rr_slice_fits(const rr_iq_stream_desc_t *source, const rr_slice_request_t *slice) {
-   if (!rr_iq_stream_valid(source) || !slice ||
-      !format_valid(slice->output_format) || !slice->bandwidth_hz ||
-      !slice->output_rate_hz || slice->output_rate_hz < slice->bandwidth_hz || slice->bandwidth_hz > source->bandwidth_hz) {
+   if (!rr_iq_stream_valid(source) || !slice || !format_valid(slice->output_format) || !slice->bandwidth_hz || !slice->output_rate_hz ||
+       slice->output_rate_hz < slice->bandwidth_hz || slice->bandwidth_hz > source->bandwidth_hz) {
       return false;
    }
 
@@ -24,9 +23,8 @@ bool rr_slice_fits(const rr_iq_stream_desc_t *source, const rr_slice_request_t *
 }
 
 bool rr_slice_can_tune(const rr_iq_stream_desc_t *source, const rr_slice_request_t *slice, uint64_t target_hz) {
-   if (!rr_iq_stream_valid(source) || !slice || !target_hz ||
-      !format_valid(slice->output_format) || !slice->bandwidth_hz ||
-      !slice->output_rate_hz || slice->output_rate_hz < slice->bandwidth_hz || slice->bandwidth_hz > source->bandwidth_hz) {
+   if (!rr_iq_stream_valid(source) || !slice || !target_hz || !format_valid(slice->output_format) || !slice->bandwidth_hz || !slice->output_rate_hz ||
+       slice->output_rate_hz < slice->bandwidth_hz || slice->bandwidth_hz > source->bandwidth_hz) {
       return false;
    }
    /* Only the slice's digital center is tunable. The physical capture center and guard-band reservation are immutable in this operation. */
@@ -52,11 +50,9 @@ size_t rr_iq_bytes_per_frame(const rr_iq_stream_desc_t *stream) {
 bool rr_iq_chunk_valid(const rr_iq_stream_desc_t *stream, const rr_iq_chunk_desc_t *chunk) {
    size_t bpf = rr_iq_bytes_per_frame(stream);
 
-   if (!bpf || !chunk || !chunk->frames ||
-      !chunk->encoded_bytes || !chunk->raw_bytes ||
-      chunk->encoded_bytes > RR_IQ_MAX_CHUNK_BYTES ||
-      chunk->raw_bytes > RR_IQ_MAX_CHUNK_BYTES ||
-      chunk->frames > RR_IQ_MAX_CHUNK_BYTES / bpf || chunk->raw_bytes != chunk->frames * bpf || chunk->first_sample > UINT64_MAX - chunk->frames) {
+   if (!bpf || !chunk || !chunk->frames || !chunk->encoded_bytes || !chunk->raw_bytes || chunk->encoded_bytes > RR_IQ_MAX_CHUNK_BYTES ||
+       chunk->raw_bytes > RR_IQ_MAX_CHUNK_BYTES || chunk->frames > RR_IQ_MAX_CHUNK_BYTES / bpf || chunk->raw_bytes != chunk->frames * bpf ||
+       chunk->first_sample > UINT64_MAX - chunk->frames) {
       return false;
    }
 

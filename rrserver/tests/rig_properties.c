@@ -27,9 +27,7 @@ static long last_control_frequency;
 static int broadcasts;
 static int direct_sends;
 static dict *last_cat_state;
-static rrconn_t talker = {
-   .chatname = "W1TEST"
-};
+static rrconn_t talker = {.chatname = "W1TEST"};
 
 static bool count_vfo(rr_server_vfo_t *vfo, void *user) {
    assert(vfo);
@@ -149,9 +147,7 @@ static void define_fake_rig(rr_server_rig_t *rig) {
 }
 
 static rr_property_snapshot_t read_property(rr_server_rig_t *rig, const char *name) {
-   rr_property_snapshot_t snapshot = {
-      0
-   };
+   rr_property_snapshot_t snapshot = {0};
    assert(rr_rig_property_read(rig, name, &snapshot));
 
    return snapshot;
@@ -168,27 +164,27 @@ static void test_constraints(void) {
    rr_server_rig_t *r = rr_server_rig_new("constraints", "Constraints");
    assert(r);
    rr_server_rig_set_control_handler(r, accept_constraint, NULL);
-   rr_property_descriptor_t s = {
-      .name = "grid", .type = VAL_LONG,
-      .readable = true, .writable = true, .has_min = true, .has_max = true,
-      .has_step = true, .minimum.l = LONG_MIN, .maximum.l = LONG_MAX, .step.l = 2
-   };
+   rr_property_descriptor_t s = {.name = "grid",
+                                 .type = VAL_LONG,
+                                 .readable = true,
+                                 .writable = true,
+                                 .has_min = true,
+                                 .has_max = true,
+                                 .has_step = true,
+                                 .minimum.l = LONG_MIN,
+                                 .maximum.l = LONG_MAX,
+                                 .step.l = 2};
    assert(!rr_rig_property_define(r, &s));
-   rr_control_request_t request = {
-      .rig = r, .property = "grid",
-      .value_type = VAL_LONG, .value.l = LONG_MAX
-   };
+   rr_control_request_t request = {.rig = r, .property = "grid", .value_type = VAL_LONG, .value.l = LONG_MAX};
    assert(rr_rig_control(&request) == RR_CONTROL_INVALID);
    request.value.l--;
    assert(rr_rig_control(&request) == RR_CONTROL_OK);
    s.step.l = 3;
    assert(rr_rig_property_define(r, &s)); // Schema cannot silently change.
    char choices[] = "USB FM";
-   s = (rr_property_descriptor_t) {
-      .name = "choice", .type = VAL_STR, .readable = true, .writable = true, .enum_values = choices
-   };
+   s = (rr_property_descriptor_t){.name = "choice", .type = VAL_STR, .readable = true, .writable = true, .enum_values = choices};
    assert(!rr_rig_property_define(r, &s));
-   choices[0] = 'X';            // Descriptor owns its own copy.
+   choices[0] = 'X'; // Descriptor owns its own copy.
    request.property = "choice";
    request.value_type = VAL_STR;
    request.value.s = "USB";
@@ -242,13 +238,9 @@ int main(void) {
    assert(rr_property_vfo_name(b_mode, sizeof(b_mode), 'B', RR_PROP_VFO_MODE));
    assert(rr_property_vfo_name(b_width, sizeof(b_width), 'B', RR_PROP_VFO_WIDTH));
 
-   dict_value_t value = {
-      .l = 14074000
-   };
+   dict_value_t value = {.l = 14074000};
    assert(rr_rig_property_observe(rig0, a_freq, VAL_LONG, &value) == RR_PROPERTY_CHANGED);
-   rr_property_snapshot_t canonical = {
-      0
-   };
+   rr_property_snapshot_t canonical = {0};
    assert(rr_vfo_property_read(rig0_a, RR_PROP_VFO_FREQUENCY, &canonical));
    assert(canonical.known && canonical.value.l == 14074000);
    value.s = "USB";
@@ -285,9 +277,7 @@ int main(void) {
    assert(rr_vfo_property_observe(rig1_a, RR_PROP_VFO_FREQUENCY, VAL_LONG, &value) == RR_PROPERTY_CHANGED);
    canonical = read_property(rig1, a_freq);
    assert(canonical.value.l == 10137000);
-   rr_property_snapshot_t direct = {
-      0
-   };
+   rr_property_snapshot_t direct = {0};
    assert(rr_vfo_property_read(rig1_a, RR_PROP_VFO_FREQUENCY, &direct));
    assert(direct.version == canonical.version);
    snapshot = canonical;
@@ -437,11 +427,9 @@ int main(void) {
    assert(dict_get_bool(last_cat_state, "cat.state.freq-available", false));
    assert(dict_get_long(last_cat_state, "cat.state.freq", -1) == 0);
 
-   rrconn_t new_client = {
-      0
-   };
+   rrconn_t new_client = {0};
    assert(!rr_cat_compat_send_state(compat, &new_client));
-   assert(direct_sends == 2);   /* VFO A and B are both supported. */
+   assert(direct_sends == 2); /* VFO A and B are both supported. */
 
    rr_cat_compat_free(compat);
    dict_free(last_cat_state);

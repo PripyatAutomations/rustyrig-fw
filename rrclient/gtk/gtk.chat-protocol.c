@@ -221,12 +221,9 @@ static void gtk_chat_activity_core(const char *event, const char *data, rrconn_t
 
 void gtk_chat_protocol_register(GMainContext *context) {
    rr_module_token_add(event_on_domain_token("client.ui.chat.activity", gtk_chat_activity_core, NULL, "core"));
-   static const char *events[] = {
-      "join", "part", "room.deleted", "room.topic", "room.vfo",
-      "room.vfo-list", "room.state", "userinfo", "talk.msg"
-   };
+   static const char *events[] = {"join", "part", "room.deleted", "room.topic", "room.vfo", "room.vfo-list", "room.state", "userinfo", "talk.msg"};
 
-   for (size_t i = 0 ; i < G_N_ELEMENTS(events) ; i++) {
+   for (size_t i = 0; i < G_N_ELEMENTS(events); i++) {
       rr_event_token_t token = event_on_token(events[i], frontend_gtk_chat_protocol_capture, context);
 
       if (token) {

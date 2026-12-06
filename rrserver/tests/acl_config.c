@@ -13,11 +13,9 @@ int main(int argc, char **argv) {
    unsigned first, last;
    assert(rrserver_rtp_ports("1-65535", &first, &last) && first == 1 && last == 65535);
    assert(rrserver_rtp_ports("8422", &first, &last) && first == last && first == 8422);
-   const char *bad[] = {
-      "", "0", "65536", "8422-8421", "8422-", "-8422", "1-2-3", "1x", "1 -2", "9999999999999"
-   };
+   const char *bad[] = {"", "0", "65536", "8422-8421", "8422-", "-8422", "1-2-3", "1x", "1 -2", "9999999999999"};
 
-   for (unsigned i = 0 ; i < sizeof(bad) / sizeof(bad[0]) ; i++) {
+   for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
       assert(!rrserver_rtp_ports(bad[i], &first, &last));
    }
 
@@ -30,10 +28,7 @@ int main(int argc, char **argv) {
    assert(rrserver_acl_validate());
    /* No listener ACL is an implicit permit, even before authentication. */
    assert(rrserver_acl_check("listener:unconfigured", "127.0.0.1", NULL, NULL) == ACL_DENY);
-   assert(rrserver_acl_check("listener:unconfigured", "127.0.0.1", &((http_user_t) {
-      .enabled = true
-   }
-      ), "admin") == ACL_DENY);
+   assert(rrserver_acl_check("listener:unconfigured", "127.0.0.1", &((http_user_t){.enabled = true}), "admin") == ACL_DENY);
    assert(!cfg_get("peer.username"));
    assert(rrserver_acl_check("peer:branch", "10.1.2.3", NULL, "branch") == ACL_ALLOW);
    assert(rrserver_acl_check("peer:branch", "10.1.2.3", NULL, "other") == ACL_DENY);
@@ -42,9 +37,7 @@ int main(int argc, char **argv) {
    assert(rrserver_acl_check("listener:http", "10.201.1.2", NULL, "guest") == ACL_ALLOW);
    assert(rrserver_acl_check("listener:http", "192.0.2.1", NULL, "guest") == ACL_DENY);
    assert(rrserver_acl_check("listener:https", "10.201.1.2", NULL, "guest") == ACL_DENY);
-   http_user_t user = {
-      .enabled = true
-   };
+   http_user_t user = {.enabled = true};
    strcpy(user.name, "TEST");
    strcpy(user.privs, "view,chat,admin");
    assert(rrserver_acl_check("listener:link", "127.0.0.1", &user, user.name) == ACL_ALLOW);

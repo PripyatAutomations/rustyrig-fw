@@ -7,15 +7,30 @@
 /* Destination-side permissions are operation-specific. Unknown operations
  * must not accidentally inherit a generic read/write grant. */
 static inline const char *rr_files_remote_privilege(const char *operation) {
-   if (!operation) return NULL;
-   if (!strcmp(operation, "list")) return "file.browse";
-   if (!strcmp(operation, "read")) return "file.read";
-   if (!strcmp(operation, "begin-create") || !strcmp(operation, "mkdir")) return "file.create";
-   if (!strcmp(operation, "begin-overwrite") || !strcmp(operation, "chunk-write") ||
-       !strcmp(operation, "commit-write")) return "file.write";
-   if (!strcmp(operation, "chunk-create") || !strcmp(operation, "commit-create")) return "file.create";
-   if (!strcmp(operation, "delete")) return "file.delete";
-   if (!strcmp(operation, "rename")) return "file.rename";
+   if (!operation) {
+      return NULL;
+   }
+   if (!strcmp(operation, "list")) {
+      return "file.browse";
+   }
+   if (!strcmp(operation, "read")) {
+      return "file.read";
+   }
+   if (!strcmp(operation, "begin-create") || !strcmp(operation, "mkdir")) {
+      return "file.create";
+   }
+   if (!strcmp(operation, "begin-overwrite") || !strcmp(operation, "chunk-write") || !strcmp(operation, "commit-write")) {
+      return "file.write";
+   }
+   if (!strcmp(operation, "chunk-create") || !strcmp(operation, "commit-create")) {
+      return "file.create";
+   }
+   if (!strcmp(operation, "delete")) {
+      return "file.delete";
+   }
+   if (!strcmp(operation, "rename")) {
+      return "file.rename";
+   }
    return NULL;
 }
 

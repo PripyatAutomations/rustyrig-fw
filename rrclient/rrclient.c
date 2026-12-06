@@ -43,7 +43,7 @@ bool rrclient_disconnect(void) {
 void rrclient_poll_events(void) {
    rrclient_direct_poll();
    rrclient_dcc_poll();
-#ifdef  USE_MONGOOSE
+#ifdef USE_MONGOOSE
    mg_mgr_poll(&mgr, 0);
 #endif // USE_MONGOOSE
    /* Drain RTP again after transport dispatch, also on native-only builds. */

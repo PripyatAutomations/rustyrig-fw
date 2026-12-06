@@ -50,7 +50,7 @@ bool rrclient_identity_unlock(const char *path, const char *password) {
    }
 
    if (!unlocked) {
-      unlocked = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify) rr_crypto_key_free);
+      unlocked = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify)rr_crypto_key_free);
    }
    g_hash_table_replace(unlocked, g_strdup(path), key);
 
@@ -79,38 +79,45 @@ void rrclient_identity_shutdown(void) {
 /* A display label is metadata, not the filename (server profiles persist the
  * exact PEM path). The default client's identity name is immutable. */
 static char *identity_label_key(const char *path) {
-   char *sum=g_compute_checksum_for_string(G_CHECKSUM_SHA256,path,-1);
-   char *key=g_strconcat("identity.label.",sum,NULL);
+   char *sum = g_compute_checksum_for_string(G_CHECKSUM_SHA256, path, -1);
+   char *key = g_strconcat("identity.label.", sum, NULL);
    g_free(sum);
    return key;
 }
 char *rrclient_identity_display_name(const char *path) {
-   if(!path)return g_strdup("");
-   char *base=g_path_get_basename(path);
-   if(!strcmp(base,"client-ed25519.pem")) {
+   if (!path) {
+      return g_strdup("");
+   }
+   char *base = g_path_get_basename(path);
+   if (!strcmp(base, "client-ed25519.pem")) {
       g_free(base);
       return g_strdup("Default Client Identity");
    }
-   char *key=identity_label_key(path);
-   char *label=rrclient_database_setting_get(key);
+   char *key = identity_label_key(path);
+   char *label = rrclient_database_setting_get(key);
    g_free(key);
-   if(label && *label) {
+   if (label && *label) {
       g_free(base);
       return label;
    }
    g_free(label);
-   if(g_str_has_suffix(base,".pem"))base[strlen(base)-4]=0;
+   if (g_str_has_suffix(base, ".pem")) {
+      base[strlen(base) - 4] = 0;
+   }
    return base;
 }
-bool rrclient_identity_set_display_name(const char *path,const char *name) {
-   if(!path||!name||!g_utf8_validate(name,-1,NULL)||
-      g_utf8_strlen(name,-1)>80)return false;
-   char *base=g_path_get_basename(path);
-   bool allowed=strcmp(base,"client-ed25519.pem")!=0;
+bool rrclient_identity_set_display_name(const char *path, const char *name) {
+   if (!path || !name || !g_utf8_validate(name, -1, NULL) || g_utf8_strlen(name, -1) > 80) {
+      return false;
+   }
+   char *base = g_path_get_basename(path);
+   bool allowed = strcmp(base, "client-ed25519.pem") != 0;
    g_free(base);
-   if(!allowed)return false;
-   char *key=identity_label_key(path);
-   bool ok=rrclient_database_setting_set(key,name);
+   if (!allowed) {
+      return false;
+   }
+   char *key = identity_label_key(path);
+   bool ok = rrclient_database_setting_set(key, name);
    g_free(key);
    return ok;
 }
@@ -153,13 +160,21 @@ bool rrclient_identity_save_new(rr_crypto_key_t *key, const char *path) {
    return ok;
 }
 
-bool rrclient_identity_any(void){
-   char *dir=g_build_filename(g_get_user_config_dir(),"rustyrig","identity",NULL);
-   GDir *folder=g_dir_open(dir,0,NULL);const char *name;bool any=false;
-   while(folder&&(name=g_dir_read_name(folder))){
-      if(!g_str_has_suffix(name,".pem"))continue;
-      char *path=g_build_filename(dir,name,NULL);
-      any=identity_file_safe(path);g_free(path);if(any)break;
+bool rrclient_identity_any(void) {
+   char *dir = g_build_filename(g_get_user_config_dir(), "rustyrig", "identity", NULL);
+   GDir *folder = g_dir_open(dir, 0, NULL);
+   const char *name;
+   bool any = false;
+   while (folder && (name = g_dir_read_name(folder))) {
+      if (!g_str_has_suffix(name, ".pem")) {
+         continue;
+      }
+      char *path = g_build_filename(dir, name, NULL);
+      any = identity_file_safe(path);
+      g_free(path);
+      if (any) {
+         break;
+      }
    }
    if (folder) {
       g_dir_close(folder);

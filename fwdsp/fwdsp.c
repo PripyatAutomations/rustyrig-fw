@@ -35,7 +35,7 @@
 #include <math.h>
 #include <sys/stat.h>
 #include <pthread.h>
-#if     !defined(__FWDSP)
+#if !defined(__FWDSP)
 #define __FWDSP
 #endif
 #include <librustyaxe/core.h>
@@ -57,7 +57,7 @@ static int control_fd = -1;
 const char *logfile = NULL;
 bool codec_tx_mode = false;
 bool config_video = false;
-static bool pcm_hub_mode = false;   // is this audio or video stream?
+static bool pcm_hub_mode = false; // is this audio or video stream?
 enum pcm_processor_mode {
    PCM_PROCESSOR_MODE_AUTO = 0,
    PCM_PROCESSOR_MODE_BIDIRECTIONAL,
@@ -66,12 +66,11 @@ enum pcm_processor_mode {
    PCM_PROCESSOR_MODE_RESAMPLE
 };
 
-
 static bool processor_mode = false;
 static enum pcm_processor_mode processor_io_mode = PCM_PROCESSOR_MODE_AUTO;
 static unsigned processor_device_rate_hz; /* -R, restricted to capture/playback */
-static char processor_name[64]; // qualified pipeline name: proc.*, src.*, sink.*, or
-                                // recode.*
+static char processor_name[64];           // qualified pipeline name: proc.*, src.*, sink.*, or
+                                          // recode.*
 bool dying = false;
 bool restarting = false;
 bool empty_config = true;
@@ -87,23 +86,23 @@ static void metrics_publish(void) {
    }
    metrics_reported_us = now_us;
    char line[256];
-   int length = snprintf(line, sizeof(line), "RRSTAT1 in_bytes=%" PRIu64 " out_bytes=%" PRIu64 " in_frames=%" PRIu64 " out_frames=%" PRIu64 " warnings=%" PRIu64
-      " errors=%" PRIu64 "\n", metrics.input_bytes, metrics.output_bytes, metrics.input_frames, metrics.output_frames, metrics.warnings, metrics.errors);
+   int length =
+      snprintf(line, sizeof(line),
+               "RRSTAT1 in_bytes=%" PRIu64 " out_bytes=%" PRIu64 " in_frames=%" PRIu64 " out_frames=%" PRIu64 " warnings=%" PRIu64 " errors=%" PRIu64 "\n",
+               metrics.input_bytes, metrics.output_bytes, metrics.input_frames, metrics.output_frames, metrics.warnings, metrics.errors);
 
    if (length <= 0 || (size_t)length >= sizeof(line)) {
       return;
    }
-   struct pollfd fd = {
-      .fd = STDERR_FILENO, .events = POLLOUT
-   };
+   struct pollfd fd = {.fd = STDERR_FILENO, .events = POLLOUT};
 
    if (poll(&fd, 1, 0) > 0 && (fd.revents & POLLOUT)) {
       (void)write(STDERR_FILENO, line, (size_t)length);
    }
 }
 
-time_t now = -1;                // time() called once a second in main loop to
-                                // update
+time_t now = -1; // time() called once a second in main loop to
+                 // update
 
 // Use the same section callbacks as rrclient/rrserver.  The child receives
 // the parent application's config file with -f, so there is one source of
@@ -133,9 +132,7 @@ struct fwdsp_recorder {
    char filename[PATH_MAX];
 };
 
-static struct fwdsp_recorder recorder = {
-   0
-};
+static struct fwdsp_recorder recorder = {0};
 
 static bool record_requested = false;
 static char record_user[FWDSP_RECORD_USER_LEN] = "unknown";
@@ -185,7 +182,7 @@ static const char *recording_file_codec(const char *file) {
 static void recording_select_codec(const char *codec, bool stream_copy) {
    snprintf(recording_codec, sizeof(recording_codec), "%s", codec);
    recording_encoded = stream_copy && !codec_is_modem(config_codec) &&
-      ((!strcmp(codec, "ogg") && !strncmp(config_codec, "ogg", 3)) || (!strcmp(codec, "flac") && !strcasecmp(config_codec, "flac")));
+                       ((!strcmp(codec, "ogg") && !strncmp(config_codec, "ogg", 3)) || (!strcmp(codec, "flac") && !strcasecmp(config_codec, "flac")));
 }
 
 static void recorder_reset_ring(struct fwdsp_recorder *rec) {
@@ -201,13 +198,12 @@ static FILE *recorder_open_file(struct fwdsp_recorder *rec) {
    char base[PATH_MAX];
    snprintf(base, sizeof(base), "%s", rec->filename);
 
-   for (unsigned suffix = 0 ; suffix < 1000000 ; suffix++) {
+   for (unsigned suffix = 0; suffix < 1000000; suffix++) {
       const char *extension = strcmp(recording_codec, "ogg") == 0 ? "ogg" : "flac";
-      int len = record_file_explicit ?
-         (suffix ? snprintf(rec->filename, sizeof(rec->filename), "%s.%u", base, suffix) :
-            snprintf(rec->filename, sizeof(rec->filename), "%s", base)) :
-         (suffix ? snprintf(rec->filename, sizeof(rec->filename), "%s.%u.%s", base, suffix, extension) :
-            snprintf(rec->filename, sizeof(rec->filename), "%s.%s", base, extension));
+      int len = record_file_explicit ? (suffix ? snprintf(rec->filename, sizeof(rec->filename), "%s.%u", base, suffix)
+                                               : snprintf(rec->filename, sizeof(rec->filename), "%s", base))
+                                     : (suffix ? snprintf(rec->filename, sizeof(rec->filename), "%s.%u.%s", base, suffix, extension)
+                                               : snprintf(rec->filename, sizeof(rec->filename), "%s.%s", base, extension));
 
       if (len < 0 || (size_t)len >= sizeof(rec->filename)) {
          errno = ENAMETOOLONG;
@@ -275,11 +271,9 @@ static void *recorder_thread_main(void *arg) {
    }
    GstElement *record_src = gst_bin_get_by_name(GST_BIN(record_pipeline), "record-src");
    GstElement *record_file = gst_bin_get_by_name(GST_BIN(record_pipeline), "record-file");
-   GstCaps *record_caps = recording_encoded ?
-      gst_caps_new_empty_simple(strcmp(recording_codec, "ogg") == 0 ?
-      "application/ogg" : "audio/x-flac") :
-      gst_caps_new_simple("audio/x-raw", "format", G_TYPE_STRING, "S16LE", "rate", G_TYPE_INT, (gint) rec->sample_rate, "channels", G_TYPE_INT, (gint) rec->
-      channels, "layout", G_TYPE_STRING, "interleaved", NULL);
+   GstCaps *record_caps = recording_encoded ? gst_caps_new_empty_simple(strcmp(recording_codec, "ogg") == 0 ? "application/ogg" : "audio/x-flac")
+                                            : gst_caps_new_simple("audio/x-raw", "format", G_TYPE_STRING, "S16LE", "rate", G_TYPE_INT, (gint)rec->sample_rate,
+                                                                  "channels", G_TYPE_INT, (gint)rec->channels, "layout", G_TYPE_STRING, "interleaved", NULL);
    gst_app_src_set_caps(GST_APP_SRC(record_src), record_caps);
    gst_caps_unref(record_caps);
    g_object_set(G_OBJECT(record_file), "location", rec->filename, NULL);
@@ -298,7 +292,7 @@ static void *recorder_thread_main(void *arg) {
    uint64_t recorded_samples = 0;
    time_t recording_started = 0;
 
-   for ( ;; ) {
+   for (;;) {
       size_t got = 0;
 
       pthread_mutex_lock(&rec->lock);
@@ -380,7 +374,7 @@ static void *recorder_thread_main(void *arg) {
    time_t recording_seconds = recording_started > 0 && time(NULL) >= recording_started ? time(NULL) - recording_started : 0;
 
    if (!recording_encoded && rec->sample_rate > 0) {
-      recording_seconds = (time_t) (recorded_samples / rec->sample_rate);
+      recording_seconds = (time_t)(recorded_samples / rec->sample_rate);
    }
    Log(LOG_INFO, "record", "Closed recording %s after %ld seconds", rec->filename, (long)recording_seconds);
 
@@ -412,7 +406,7 @@ static bool recorder_start(unsigned sample_rate, unsigned channels, unsigned bit
    char safe_user[FWDSP_RECORD_USER_LEN];
    snprintf(safe_user, sizeof(safe_user), "%s", record_user);
 
-   for (char *p = safe_user ; *p ; p++) {
+   for (char *p = safe_user; *p; p++) {
       if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '-' || *p == '_')) {
          *p = '_';
       }
@@ -421,7 +415,7 @@ static bool recorder_start(unsigned sample_rate, unsigned channels, unsigned bit
    char safe_id[FWDSP_RECORD_ID_LEN];
    snprintf(safe_id, sizeof(safe_id), "%s", record_id);
 
-   for (char *p = safe_id ; *p ; p++) {
+   for (char *p = safe_id; *p; p++) {
       if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '-' || *p == '_')) {
          *p = '_';
       }
@@ -432,9 +426,9 @@ static bool recorder_start(unsigned sample_rate, unsigned channels, unsigned bit
    if (record_file_explicit && record_file[0]) {
       name_len = snprintf(recorder.filename, sizeof(recorder.filename), "%s", record_file);
    } else {
-      name_len = safe_id[0] ?
-         snprintf(recorder.filename, sizeof(recorder.filename), "%s/%s.%s.%s.%s", record_dir, stamp, safe_id, safe_user, record_tx ? "tx" : "rx") :
-         snprintf(recorder.filename, sizeof(recorder.filename), "%s/%s.%s.%s", record_dir, stamp, safe_user, record_tx ? "tx" : "rx");
+      name_len = safe_id[0]
+                    ? snprintf(recorder.filename, sizeof(recorder.filename), "%s/%s.%s.%s.%s", record_dir, stamp, safe_id, safe_user, record_tx ? "tx" : "rx")
+                    : snprintf(recorder.filename, sizeof(recorder.filename), "%s/%s.%s.%s", record_dir, stamp, safe_user, record_tx ? "tx" : "rx");
    }
 
    if (name_len < 0 || (size_t)name_len >= sizeof(recorder.filename)) {
@@ -592,14 +586,14 @@ static bool write_all(int fd, const uint8_t *data, size_t len) {
 #define FWDSP_FRAME_LENGTH_MASK 0x1FFFFFFFU
 
 static void frame_length_encode(uint8_t header[FWDSP_FRAME_HEADER_SIZE], uint32_t len) {
-   header[0] = (uint8_t) (len >> 24);
-   header[1] = (uint8_t) (len >> 16);
-   header[2] = (uint8_t) (len >> 8);
-   header[3] = (uint8_t) len;
+   header[0] = (uint8_t)(len >> 24);
+   header[1] = (uint8_t)(len >> 16);
+   header[2] = (uint8_t)(len >> 8);
+   header[3] = (uint8_t)len;
 }
 
 static uint32_t frame_length_decode(const uint8_t header[FWDSP_FRAME_HEADER_SIZE]) {
-   return ((uint32_t) header[0] << 24) | ((uint32_t) header[1] << 16) | ((uint32_t) header[2] << 8) | (uint32_t) header[3];
+   return ((uint32_t)header[0] << 24) | ((uint32_t)header[1] << 16) | ((uint32_t)header[2] << 8) | (uint32_t)header[3];
 }
 
 static bool write_frame(int fd, const uint8_t *data, size_t len, bool is_header) {
@@ -609,7 +603,7 @@ static bool write_frame(int fd, const uint8_t *data, size_t len, bool is_header)
       return false;
    }
 
-   frame_length_encode(header, (uint32_t) len | (is_header ? FWDSP_FRAME_STREAM_HEADER : 0));
+   frame_length_encode(header, (uint32_t)len | (is_header ? FWDSP_FRAME_STREAM_HEADER : 0));
 
    if (!write_all(fd, header, sizeof(header))) {
       return false;
@@ -624,7 +618,7 @@ static bool write_pcm_tap_frame(int fd, const uint8_t *data, size_t len) {
    if (!data || len == 0 || len > FWDSP_FRAME_LENGTH_MASK || len > FWDSP_MAX_FRAME_SIZE || (len & 1U) != 0) {
       return false;
    }
-   frame_length_encode(header, (uint32_t) len | FWDSP_FRAME_PCM_TAP);
+   frame_length_encode(header, (uint32_t)len | FWDSP_FRAME_PCM_TAP);
 
    return write_all(fd, header, sizeof(header)) && write_all(fd, data, len);
 }
@@ -742,7 +736,7 @@ static bool frame_reader_push_appsrc(struct fwdsp_frame_reader *reader, GstAppSr
       }
 
       if (raw_rate > 0 && raw_channels > 0) {
-         GstClockTime frame_duration = (GST_SECOND * (guint64) frame_len) / ((guint64) raw_rate * (guint64) raw_channels * 2U);
+         GstClockTime frame_duration = (GST_SECOND * (guint64)frame_len) / ((guint64)raw_rate * (guint64)raw_channels * 2U);
 
          if (frame_duration == 0) {
             frame_duration = 1;
@@ -806,13 +800,13 @@ static void configure_pipeline_buffers(GstElement *pipeline) {
             const gchar *name = factory ? gst_plugin_feature_get_name(GST_PLUGIN_FEATURE(factory)) : NULL;
 
             if (name && (!strcmp(name, "queue") || !strcmp(name, "queue2"))) {
-               g_object_set(G_OBJECT(element), "max-size-buffers", 8u, "max-size-time", (guint64) 100000000, NULL);
+               g_object_set(G_OBJECT(element), "max-size-buffers", 8u, "max-size-time", (guint64)100000000, NULL);
             } else if (element && GST_IS_APP_SINK(element)) {
                g_object_set(G_OBJECT(element), "max-buffers", 8u, NULL);
 
                /* max-time was added in GStreamer 1.24. */
                if (g_object_class_find_property(G_OBJECT_GET_CLASS(element), "max-time")) {
-                  g_object_set(G_OBJECT(element), "max-time", (guint64) 100000000, NULL);
+                  g_object_set(G_OBJECT(element), "max-time", (guint64)100000000, NULL);
                }
             }
             g_value_reset(&item);
@@ -842,12 +836,9 @@ static bool processor_pcm_caps_rate(GstCaps *caps, bool native_rate, bool stereo
    int rate = 0;
    int channels = 0;
 
-   return gst_structure_has_name(structure, "audio/x-raw") && format &&
-          strcmp(format, "S16LE") == 0 &&
-          (!layout || strcmp(layout, "interleaved") == 0) &&
+   return gst_structure_has_name(structure, "audio/x-raw") && format && strcmp(format, "S16LE") == 0 && (!layout || strcmp(layout, "interleaved") == 0) &&
           gst_structure_get_int(structure, "rate", &rate) &&
-          (native_rate ? rate >= 8000 && rate <= 192000 :
-             (rate == 16000 || (stereo && (rate == 44100 || rate == 48000)))) &&
+          (native_rate ? rate >= 8000 && rate <= 192000 : (rate == 16000 || (stereo && (rate == 44100 || rate == 48000)))) &&
           gst_structure_get_int(structure, "channels", &channels) && (channels == 1 || (stereo && channels == 2)) &&
           /* High-quality playback is stereo only; mono codec/rig endpoints retain their original 16 kHz framing contract. */
           (native_rate || rate == 16000 || channels == 2);
@@ -979,25 +970,19 @@ static bool processor_apply_device_rate(GstElement *pipe, GstElement *appsrc) {
        * appsrc with stereo here silently destroyed 4/6/8-channel recipes.
        * Only the clock rate is overridden by the -R device setting. */
       input = gst_app_src_get_caps(GST_APP_SRC(appsrc));
-      if (!input || gst_caps_is_empty(input) || gst_caps_is_any(input) ||
-          gst_caps_get_size(input) != 1) {
+      if (!input || gst_caps_is_empty(input) || gst_caps_is_any(input) || gst_caps_get_size(input) != 1) {
          if (input) {
             gst_caps_unref(input);
          }
-         input = gst_caps_new_simple("audio/x-raw",
-            "format", G_TYPE_STRING, "S16LE",
-            "channels", G_TYPE_INT, 2,
-            "layout", G_TYPE_STRING, "interleaved", NULL);
+         input = gst_caps_new_simple("audio/x-raw", "format", G_TYPE_STRING, "S16LE", "channels", G_TYPE_INT, 2, "layout", G_TYPE_STRING, "interleaved", NULL);
       }
       input = gst_caps_make_writable(input);
-      gst_structure_set(gst_caps_get_structure(input,0),"rate",
-         G_TYPE_INT,(gint)processor_device_rate_hz,NULL);
+      gst_structure_set(gst_caps_get_structure(input, 0), "rate", G_TYPE_INT, (gint)processor_device_rate_hz, NULL);
       device = gst_caps_copy(input);
-      gst_app_src_set_caps(GST_APP_SRC(appsrc),input);
+      gst_app_src_set_caps(GST_APP_SRC(appsrc), input);
       gst_caps_unref(input);
    } else {
-      device=gst_caps_new_simple("audio/x-raw", "rate",
-         G_TYPE_INT,(gint)processor_device_rate_hz,NULL);
+      device = gst_caps_new_simple("audio/x-raw", "rate", G_TYPE_INT, (gint)processor_device_rate_hz, NULL);
    }
    g_object_set(G_OBJECT(filter), "caps", device, NULL);
    gst_caps_unref(device);
@@ -1012,9 +997,8 @@ static bool processor_set_element_parameter(GstElement *pipe, struct fwdsp_contr
    double numeric;
    memcpy(&numeric, cmd->record_file, sizeof(numeric));
 
-   if (!pipe || !GST_IS_BIN(pipe) ||
-      !memchr(cmd->record_user, 0, sizeof(cmd->record_user)) ||
-      !memchr(cmd->record_id, 0, sizeof(cmd->record_id)) || !*cmd->record_user || !*cmd->record_id || !isfinite(numeric)) {
+   if (!pipe || !GST_IS_BIN(pipe) || !memchr(cmd->record_user, 0, sizeof(cmd->record_user)) || !memchr(cmd->record_id, 0, sizeof(cmd->record_id)) ||
+       !*cmd->record_user || !*cmd->record_id || !isfinite(numeric)) {
       return false;
    }
    GstElement *element = gst_bin_get_by_name(GST_BIN(pipe), cmd->record_user);
@@ -1069,17 +1053,19 @@ static bool processor_set_element_parameter(GstElement *pipe, struct fwdsp_contr
 /* String controls are independent of numeric controls. Limit targets to
  * writable GObject string properties of named pipeline elements. */
 static bool processor_set_element_string(GstElement *pipe, struct fwdsp_control_msg *cmd) {
-   if (!pipe || !GST_IS_BIN(pipe) ||
-       !memchr(cmd->record_user, 0, sizeof(cmd->record_user)) ||
-       !memchr(cmd->record_id, 0, sizeof(cmd->record_id)) ||
-       !memchr(cmd->record_file, 0, sizeof(cmd->record_file)) ||
-       !*cmd->record_user || !*cmd->record_id) return false;
+   if (!pipe || !GST_IS_BIN(pipe) || !memchr(cmd->record_user, 0, sizeof(cmd->record_user)) || !memchr(cmd->record_id, 0, sizeof(cmd->record_id)) ||
+       !memchr(cmd->record_file, 0, sizeof(cmd->record_file)) || !*cmd->record_user || !*cmd->record_id) {
+      return false;
+   }
    GstElement *element = gst_bin_get_by_name(GST_BIN(pipe), cmd->record_user);
-   if (!element) return false;
+   if (!element) {
+      return false;
+   }
    GParamSpec *spec = g_object_class_find_property(G_OBJECT_GET_CLASS(element), cmd->record_id);
-   bool ok = spec && G_IS_PARAM_SPEC_STRING(spec) && (spec->flags & G_PARAM_WRITABLE) &&
-      !(spec->flags & G_PARAM_CONSTRUCT_ONLY);
-   if (ok) g_object_set(G_OBJECT(element), cmd->record_id, cmd->record_file, NULL);
+   bool ok = spec && G_IS_PARAM_SPEC_STRING(spec) && (spec->flags & G_PARAM_WRITABLE) && !(spec->flags & G_PARAM_CONSTRUCT_ONLY);
+   if (ok) {
+      g_object_set(G_OBJECT(element), cmd->record_id, cmd->record_file, NULL);
+   }
    gst_object_unref(element);
    return ok;
 }
@@ -1189,8 +1175,9 @@ static void run_loop(struct audio_config *cfg) {
          exit(EXIT_FAILURE);
       }
       GstCaps *processor_input_caps = processor_mode && appsrc ? gst_app_src_get_caps(GST_APP_SRC(appsrc)) : NULL;
-      bool processor_input_ok = !appsrc || processor_pcm_caps_rate(processor_input_caps, processor_io_mode == PCM_PROCESSOR_MODE_RESAMPLE, processor_io_mode ==
-         PCM_PROCESSOR_MODE_PLAYBACK || processor_io_mode == PCM_PROCESSOR_MODE_BIDIRECTIONAL);
+      bool processor_input_ok =
+         !appsrc || processor_pcm_caps_rate(processor_input_caps, processor_io_mode == PCM_PROCESSOR_MODE_RESAMPLE,
+                                            processor_io_mode == PCM_PROCESSOR_MODE_PLAYBACK || processor_io_mode == PCM_PROCESSOR_MODE_BIDIRECTIONAL);
 
       if (processor_input_caps) {
          gst_caps_unref(processor_input_caps);
@@ -1291,9 +1278,7 @@ static void run_loop(struct audio_config *cfg) {
       }
 
       GstBus *bus = gst_element_get_bus(pipeline);
-      struct fwdsp_frame_reader input_reader = {
-         0
-      };
+      struct fwdsp_frame_reader input_reader = {0};
       memset(&metrics, 0, sizeof(metrics));
       metrics_reported_us = 0;
       struct fwdsp_control_msg control;
@@ -1315,7 +1300,8 @@ static void run_loop(struct audio_config *cfg) {
                   bool output_ok = true;
 
                   if (processor_mode && (!processor_pcm_caps_rate(gst_sample_get_caps(sample), processor_io_mode == PCM_PROCESSOR_MODE_RESAMPLE,
-                     processor_io_mode == PCM_PROCESSOR_MODE_BIDIRECTIONAL) || (map.size & 1U) != 0)) {
+                                                                  processor_io_mode == PCM_PROCESSOR_MODE_BIDIRECTIONAL) ||
+                                         (map.size & 1U) != 0)) {
                      Log(LOG_CRIT, "fwdsp", "Audio pipeline %s produced unsupported S16LE output", processor_name);
                      output_ok = false;
                      dying = true;
@@ -1338,9 +1324,7 @@ static void run_loop(struct audio_config *cfg) {
          }
 
          if (hub_sink) {
-            struct fwdsp_pcm_backlog pcm = {
-               0
-            };
+            struct fwdsp_pcm_backlog pcm = {0};
             GstSample *hub_sample;
             while ((hub_sample = gst_app_sink_try_pull_sample(GST_APP_SINK(hub_sink), 0))) {
                GstBuffer *hub_buffer = gst_sample_get_buffer(hub_sample);
@@ -1463,9 +1447,7 @@ static void run_loop(struct audio_config *cfg) {
          }
 
          if (appsrc && !input_eos) {
-            struct pollfd input_poll = {
-               .fd = STDIN_FD, .events = POLLIN
-            };
+            struct pollfd input_poll = {.fd = STDIN_FD, .events = POLLIN};
 
             if (poll(&input_poll, 1, 0) > 0 && (input_poll.revents & (POLLIN | POLLHUP))) {
                uint8_t input[4096];
@@ -1488,12 +1470,10 @@ static void run_loop(struct audio_config *cfg) {
          }
 
          if (control_fd >= 0) {
-            struct pollfd control_poll = {
-               .fd = control_fd, .events = POLLIN
-            };
+            struct pollfd control_poll = {.fd = control_fd, .events = POLLIN};
 
             if (poll(&control_poll, 1, 0) > 0) {
-               ssize_t got = read(control_fd, (uint8_t *) &control + control_used, sizeof(control) - control_used);
+               ssize_t got = read(control_fd, (uint8_t *)&control + control_used, sizeof(control) - control_used);
 
                if (got > 0) {
                   control_used += (size_t)got;
@@ -1550,8 +1530,8 @@ static void run_loop(struct audio_config *cfg) {
 
                         const char *format = recording_file_codec(file);
 
-                        if (recorder.running && (strcmp(recording_codec, format) || strcmp(record_user, who) != 0 ||
-                           strcmp(record_id, id) != 0 || strcmp(record_file, file) != 0 || record_tx != tx)) {
+                        if (recorder.running && (strcmp(recording_codec, format) || strcmp(record_user, who) != 0 || strcmp(record_id, id) != 0 ||
+                                                 strcmp(record_file, file) != 0 || record_tx != tx)) {
                            recorder_stop();
                         }
                         // Each per-transmission file needs fresh container headers.
@@ -1609,21 +1589,13 @@ static void run_loop(struct audio_config *cfg) {
          metrics_publish();
          // Service input/control promptly without sleeping once per audio packet.
          // Encoders may produce several packets from one capture buffer.
-         struct pollfd pending[2] = {
-            {
-               .fd = appsrc ? STDIN_FD : -1, .events = POLLIN
-            },
-            {
-               .fd = control_fd, .events = POLLIN
-            }
-         };
+         struct pollfd pending[2] = {{.fd = appsrc ? STDIN_FD : -1, .events = POLLIN}, {.fd = control_fd, .events = POLLIN}};
          int wait_ms = pipeline_paused ? 100 : 2;
          int poll_rc = poll(pending, 2, wait_ms);
 
          if (poll_rc > 0 && pending[1].revents & (POLLHUP | POLLERR | POLLNVAL)) {
             dying = true;
          }
-
       }
       gst_object_unref(bus);
 
@@ -1662,7 +1634,7 @@ static void run_loop(struct audio_config *cfg) {
 }
 
 static void gst_log_handler(GstDebugCategory *category, GstDebugLevel level, const gchar *file, const gchar *function, gint line, GObject *object,
-   GstDebugMessage *message, gpointer user_data) {
+                            GstDebugMessage *message, gpointer user_data) {
    g_printerr("GST %s: %s\n", gst_debug_level_get_name(level), gst_debug_message_get(message));
 }
 
@@ -1682,15 +1654,10 @@ int main(int argc, char *argv[]) {
    log_stdout = false;
 
 #ifdef USE_COREDUMPS_FWDSP
-   struct rlimit rl = {
-      .rlim_cur = RLIM_INFINITY,
-      .rlim_max = RLIM_INFINITY
-   };
+   struct rlimit rl = {.rlim_cur = RLIM_INFINITY, .rlim_max = RLIM_INFINITY};
    setrlimit(RLIMIT_CORE, &rl);
 #else
-   struct rlimit rl = {
-      0, 0
-   };
+   struct rlimit rl = {0, 0};
    setrlimit(RLIMIT_CORE, &rl);
 #endif // USE_COREDUMPS_FWDSP
 
@@ -1776,10 +1743,8 @@ int main(int argc, char *argv[]) {
                return 2;
             }
             size_t namespace_len = (size_t)(dot - optarg);
-            bool known_namespace =
-               (namespace_len == 4 && memcmp(optarg, "proc", 4) == 0) ||
-               (namespace_len == 3 && memcmp(optarg, "src", 3) == 0) ||
-               (namespace_len == 4 && memcmp(optarg, "sink", 4) == 0) || (namespace_len == 6 && memcmp(optarg, "recode", 6) == 0);
+            bool known_namespace = (namespace_len == 4 && memcmp(optarg, "proc", 4) == 0) || (namespace_len == 3 && memcmp(optarg, "src", 3) == 0) ||
+                                   (namespace_len == 4 && memcmp(optarg, "sink", 4) == 0) || (namespace_len == 6 && memcmp(optarg, "recode", 6) == 0);
 
             if (!known_namespace) {
                fprintf(stderr, "Unknown pipeline namespace in '%s'\n", optarg);
@@ -1800,8 +1765,8 @@ int main(int argc, char *argv[]) {
          case 'h':
          default: {
             fprintf(stderr,
-               "Usage: %s [-f config file] [-c codec-string] [-T [-M auto|process|capture|playback] [-P namespace.name] [-R 44100|48000]] [-H] [-t]\n", argv[0])
-            ;
+                    "Usage: %s [-f config file] [-c codec-string] [-T [-M auto|process|capture|playback] [-P namespace.name] [-R 44100|48000]] [-H] [-t]\n",
+                    argv[0]);
             fprintf(stderr, "  -c\t\t\tIs the codec id such as PCM16 or MU44\n");
             fprintf(stderr, "  -f\t\t\tFile name of config\n");
             fprintf(stderr, "  -p\t\t\tPipeline selected by the parent (overrides config/defaults)\n");
@@ -1881,7 +1846,7 @@ int main(int argc, char *argv[]) {
    if (recording_codec_valid(cfg_recording_codec)) {
       snprintf(recording_codec, sizeof(recording_codec), "%s", cfg_recording_codec);
 
-      for (char *p = recording_codec ; *p ; p++) {
+      for (char *p = recording_codec; *p; p++) {
          if (*p >= 'A' && *p <= 'Z') {
             *p = (char)(*p - 'A' + 'a');
          }
@@ -1930,13 +1895,7 @@ int main(int argc, char *argv[]) {
    }
    // codec_mapping_t *au_codec_find_by_magic(magic);
 
-   struct audio_config au_cfg = {
-      .pipeline = NULL,
-      .sample_rate = 16000,
-      .format = 0,
-      .tx_mode = codec_tx_mode,
-      .channel_id = -1
-   };
+   struct audio_config au_cfg = {.pipeline = NULL, .sample_rate = 16000, .format = 0, .tx_mode = codec_tx_mode, .channel_id = -1};
 
    // Default audio sockets live in the current account's HOME/dev, not cwd.
    const char *home = getenv("HOME");
@@ -1979,8 +1938,8 @@ int main(int argc, char *argv[]) {
       Log(LOG_DEBUG, "codec", "-> full pipeline:\t%s", cfg_pipeline);
       au_cfg.pipeline = cfg_pipeline;
    } else {
-      Log(LOG_CRIT, "fwdsp", processor_mode ?
-         "No pipeline configured for processor %s" : "No pipeline configured for codec id %s", processor_mode ? processor_name : config_codec);
+      Log(LOG_CRIT, "fwdsp", processor_mode ? "No pipeline configured for processor %s" : "No pipeline configured for codec id %s",
+          processor_mode ? processor_name : config_codec);
       exit(1);
    }
 

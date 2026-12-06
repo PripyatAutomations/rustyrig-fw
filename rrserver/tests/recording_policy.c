@@ -15,11 +15,9 @@ int main(void) {
    assert(rrserver_recording_enabled(true));
    assert(!strcmp(rrserver_recording_codec(MODE_USB), "ogg"));
    assert(!strcmp(rrserver_recording_codec(MODE_DMR), "ogg"));
-   const rr_mode_t data[] = {
-      MODE_DU, MODE_DL, MODE_FT4, MODE_FT8
-   };
+   const rr_mode_t data[] = {MODE_DU, MODE_DL, MODE_FT4, MODE_FT8};
 
-   for (unsigned i = 0 ; i < sizeof(data) / sizeof(data[0]) ; i++) {
+   for (unsigned i = 0; i < sizeof(data) / sizeof(data[0]); i++) {
       assert(!strcmp(rrserver_recording_codec(data[i]), "flac"));
    }
 

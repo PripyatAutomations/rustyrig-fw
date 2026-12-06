@@ -11,10 +11,7 @@
 #include <stddef.h>
 /* Explicit PCM format contract for future negotiated source rates. Validation accepts common rates; an individual mixer must still resample upstream or reject
  * a format it cannot consume without misclocking. */
-typedef enum {
-   RR_PCM_S16LE = 1,
-   RR_PCM_F32LE = 2
-} rr_pcm_sample_format_t;
+typedef enum { RR_PCM_S16LE = 1, RR_PCM_F32LE = 2 } rr_pcm_sample_format_t;
 typedef struct {
    uint32_t sample_rate_hz;
    uint8_t channels;
@@ -34,27 +31,21 @@ typedef struct {
    unsigned waveform;
    char route; /* reserved for future patch profiles; M=unconnected */
 } rr_audio_osc_config_t;
-bool rr_audio_engine_osc_set(rr_audio_engine_t *engine,unsigned slot,
-                             const rr_audio_osc_config_t *config);
-bool rr_audio_engine_osc_get(rr_audio_engine_t *engine,unsigned slot,
-                             rr_audio_osc_config_t *config);
+bool rr_audio_engine_osc_set(rr_audio_engine_t *engine, unsigned slot, const rr_audio_osc_config_t *config);
+bool rr_audio_engine_osc_get(rr_audio_engine_t *engine, unsigned slot, rr_audio_osc_config_t *config);
 /* The downstream consumer chooses the clock: 16/44.1/48 kHz.
  * Calling with a rate incompatible with the configured frequency fails
  * without advancing the oscillator's phase. One graph scheduler must render
  * once per time interval, then fan out the samples to multiple destinations.
  * Caller supplies frames*2 S16 output samples; no implicit routing.
  */
-bool rr_audio_engine_osc_render_rate(rr_audio_engine_t *engine,unsigned slot,
-                                     uint32_t sample_rate_hz,int16_t *iq,size_t frames);
+bool rr_audio_engine_osc_render_rate(rr_audio_engine_t *engine, unsigned slot, uint32_t sample_rate_hz, int16_t *iq, size_t frames);
 /* Render the same 20 ms instant at low and/or HQ clocks, advancing phase
  * only once even when both consumers are attached.  Pass NULL to omit a bus.
  * Caller supplies 320*2 low samples and (hq_rate/50)*2 high samples. */
-bool rr_audio_engine_osc_render_dual(rr_audio_engine_t *engine,unsigned slot,
-                                    int16_t *low_iq,int16_t *hq_iq,
-                                    uint32_t hq_rate_hz);
+bool rr_audio_engine_osc_render_dual(rr_audio_engine_t *engine, unsigned slot, int16_t *low_iq, int16_t *hq_iq, uint32_t hq_rate_hz);
 /* Compatibility: render at the engine's own clock. */
-bool rr_audio_engine_osc_render(rr_audio_engine_t *engine,unsigned slot,
-                                int16_t *iq,size_t frames);
+bool rr_audio_engine_osc_render(rr_audio_engine_t *engine, unsigned slot, int16_t *iq, size_t frames);
 
 /* Physical speaker fanout at the native HQ device clock. Each edge picks
  * one channel of an existing PCM source and one physical sink channel. The
@@ -73,15 +64,10 @@ typedef struct {
 /* Validates all edges before touching destination. Sums with saturation,
  * including multiple sources into one sink channel, and silences unconnected
  * channels. The output must not alias any source. Returns false on bad topology. */
-bool rr_audio_channels_mix_s16(int16_t *output,size_t frames,
-                               unsigned sink_channels,
-                               const rr_audio_channel_edge_t *edges,
-                               size_t edge_count);
+bool rr_audio_channels_mix_s16(int16_t *output, size_t frames, unsigned sink_channels, const rr_audio_channel_edge_t *edges, size_t edge_count);
 /* Extract one stereo capture lane into dual-mono HQ PCM for the existing
  * mixer. Returns false without changing output for invalid input. */
-bool rr_audio_channels_capture_lane_s16(int16_t *output,
-                                        const int16_t *stereo,
-                                        size_t frames,unsigned channel);
+bool rr_audio_channels_capture_lane_s16(int16_t *output, const int16_t *stereo, size_t frames, unsigned channel);
 typedef void (*rr_audio_output_fn)(const int16_t *stereo, size_t frames, void *user);
 typedef struct {
    uint64_t blocks, late_ticks, max_late_us, skipped_blocks;
@@ -98,7 +84,7 @@ uint32_t rr_audio_engine_sample_rate(const rr_audio_engine_t *engine);
 /* Default: idle mixers do not call their sink (important for fwdsp codecs).
  * Enable only for continuous-clock playback devices that need zero PCM
  * during silence. Does not change the pre-gain analysis tap. */
-void rr_audio_engine_set_idle_output(rr_audio_engine_t *engine,bool enabled);
+void rr_audio_engine_set_idle_output(rr_audio_engine_t *engine, bool enabled);
 void rr_audio_engine_set_pre_gain_tap(rr_audio_engine_t *engine, rr_audio_output_fn tap, void *user);
 bool rr_audio_engine_start(rr_audio_engine_t *engine);
 void rr_audio_engine_stop(rr_audio_engine_t *engine);
@@ -128,7 +114,7 @@ bool rr_audio_engine_push_pcm(rr_audio_engine_t *engine, const char *id, const v
 bool rr_audio_engine_route(rr_audio_engine_t *engine, const char *id, char route);
 void rr_audio_engine_gain(rr_audio_engine_t *engine, unsigned channel, int percent);
 /* Update both route gains under one lock to avoid mixed revisions. */
-void rr_audio_engine_gains(rr_audio_engine_t *engine,int left_percent,int right_percent);
+void rr_audio_engine_gains(rr_audio_engine_t *engine, int left_percent, int right_percent);
 /* Independent L/R trims at the mixer's output and the playback sink's input. These apply after source output trims, before listening volume. */
 bool rr_audio_engine_port_gain(rr_audio_engine_t *engine, bool sink_input, unsigned channel, double db);
 double rr_audio_engine_port_gain_get(rr_audio_engine_t *engine, bool sink_input, unsigned channel);

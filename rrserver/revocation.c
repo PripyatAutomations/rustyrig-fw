@@ -15,22 +15,24 @@
 #include <stdlib.h>
 #ifdef USE_SQLITE
 bool rr_revocation_schema(sqlite3 *db) {
-   return db && sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS mesh_revocation_log("
-      "domain TEXT NOT NULL,owner_uuid TEXT NOT NULL,public_key TEXT NOT NULL,"
-      "tls_spki TEXT NOT NULL, notice TEXT NOT NULL, issued_at INTEGER NOT NULL,"
-      "PRIMARY KEY(domain,owner_uuid,public_key));"
-      "CREATE TABLE IF NOT EXISTS mesh_revoked_identity_keys("
-      "domain TEXT NOT NULL,owner_uuid TEXT NOT NULL,public_key TEXT NOT NULL,"
-      "revoked_at INTEGER NOT NULL DEFAULT (unixepoch()),"
-      "PRIMARY KEY(domain,owner_uuid,public_key));"
-      "CREATE TABLE IF NOT EXISTS mesh_revoked_tls_spki("
-      "domain TEXT NOT NULL,spki TEXT NOT NULL,owner_uuid TEXT NOT NULL,"
-      "revoked_at INTEGER NOT NULL DEFAULT (unixepoch()),"
-      "PRIMARY KEY(domain,spki));"
-      "CREATE TABLE IF NOT EXISTS mesh_revocation_acks("
-      "domain TEXT NOT NULL,owner_uuid TEXT NOT NULL,public_key TEXT NOT NULL,"
-      "peer_uuid TEXT NOT NULL,acknowledged_at INTEGER NOT NULL DEFAULT (unixepoch()),"
-      "PRIMARY KEY(domain,owner_uuid,public_key,peer_uuid));", NULL, NULL, NULL) == SQLITE_OK;
+   return db && sqlite3_exec(db,
+                             "CREATE TABLE IF NOT EXISTS mesh_revocation_log("
+                             "domain TEXT NOT NULL,owner_uuid TEXT NOT NULL,public_key TEXT NOT NULL,"
+                             "tls_spki TEXT NOT NULL, notice TEXT NOT NULL, issued_at INTEGER NOT NULL,"
+                             "PRIMARY KEY(domain,owner_uuid,public_key));"
+                             "CREATE TABLE IF NOT EXISTS mesh_revoked_identity_keys("
+                             "domain TEXT NOT NULL,owner_uuid TEXT NOT NULL,public_key TEXT NOT NULL,"
+                             "revoked_at INTEGER NOT NULL DEFAULT (unixepoch()),"
+                             "PRIMARY KEY(domain,owner_uuid,public_key));"
+                             "CREATE TABLE IF NOT EXISTS mesh_revoked_tls_spki("
+                             "domain TEXT NOT NULL,spki TEXT NOT NULL,owner_uuid TEXT NOT NULL,"
+                             "revoked_at INTEGER NOT NULL DEFAULT (unixepoch()),"
+                             "PRIMARY KEY(domain,spki));"
+                             "CREATE TABLE IF NOT EXISTS mesh_revocation_acks("
+                             "domain TEXT NOT NULL,owner_uuid TEXT NOT NULL,public_key TEXT NOT NULL,"
+                             "peer_uuid TEXT NOT NULL,acknowledged_at INTEGER NOT NULL DEFAULT (unixepoch()),"
+                             "PRIMARY KEY(domain,owner_uuid,public_key,peer_uuid));",
+                             NULL, NULL, NULL) == SQLITE_OK;
 }
 
 static bool store(sqlite3 *db, dict *d, bool *fresh) {
@@ -40,21 +42,23 @@ static bool store(sqlite3 *db, dict *d, bool *fresh) {
    const char *spki = dict_get(d, "identity.tls-spki", "");
    const char *stamp = dict_get(d, "identity.timestamp", "");
 
-   if (!rr_revocation_schema(db) || !g_uuid_string_is_valid(uuid) ||
-      !domain[0] || strlen(key) != 44 || strlen(spki) != 44 ||
-      strcmp(dict_get(d, "identity.operation", ""), "identity-revoke") || !rr_identity_verify_catalog(d) || !stamp[0]) {
+   if (!rr_revocation_schema(db) || !g_uuid_string_is_valid(uuid) || !domain[0] || strlen(key) != 44 || strlen(spki) != 44 ||
+       strcmp(dict_get(d, "identity.operation", ""), "identity-revoke") || !rr_identity_verify_catalog(d) || !stamp[0]) {
       return false;
    }
    char *end = NULL;
    gint64 issued = g_ascii_strtoll(stamp, &end, 10);
 
-   if (!end || *end || issued <= 0 || issued > (gint64) time(NULL) + 300) {
+   if (!end || *end || issued <= 0 || issued > (gint64)time(NULL) + 300) {
       return false;
    }
    char *json = dict2json(d);
    sqlite3_stmt *stmt = NULL;
-   bool ok = json && sqlite3_prepare_v2(db, "INSERT OR IGNORE INTO mesh_revocation_log"
-      "(domain,owner_uuid,public_key,tls_spki,notice,issued_at)" " VALUES(?1,?2,?3,?4,?5,?6)", -1, &stmt, NULL) == SQLITE_OK;
+   bool ok = json && sqlite3_prepare_v2(db,
+                                        "INSERT OR IGNORE INTO mesh_revocation_log"
+                                        "(domain,owner_uuid,public_key,tls_spki,notice,issued_at)"
+                                        " VALUES(?1,?2,?3,?4,?5,?6)",
+                                        -1, &stmt, NULL) == SQLITE_OK;
 
    if (ok) {
       sqlite3_bind_text(stmt, 1, domain, -1, SQLITE_TRANSIENT);
@@ -77,7 +81,10 @@ static bool store(sqlite3 *db, dict *d, bool *fresh) {
 
 static bool record_tls_pin(sqlite3 *db, const char *domain, const char *uuid, const char *spki) {
    sqlite3_stmt *stmt = NULL;
-   bool ok = sqlite3_prepare_v2(db, "INSERT OR IGNORE INTO mesh_revoked_tls_spki(domain,spki,owner_uuid)" " VALUES(?1,?2,?3)", -1, &stmt, NULL) == SQLITE_OK;
+   bool ok = sqlite3_prepare_v2(db,
+                                "INSERT OR IGNORE INTO mesh_revoked_tls_spki(domain,spki,owner_uuid)"
+                                " VALUES(?1,?2,?3)",
+                                -1, &stmt, NULL) == SQLITE_OK;
 
    if (ok) {
       sqlite3_bind_text(stmt, 1, domain, -1, SQLITE_TRANSIENT);
@@ -135,19 +142,25 @@ bool rr_revocation_receive(sqlite3 *db, dict *d, bool *fresh) {
 
    /* Catalogs from indirectly reachable nodes have already established an immutable signing-key pin. Their self-revocations must reach every node, not only
     * servers with a direct enrollment relationship. */
-   if (sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS mesh_identity_pins("
-      "domain TEXT NOT NULL,owner_uuid TEXT NOT NULL,public_key TEXT NOT NULL,"
-      "first_seen INTEGER NOT NULL DEFAULT (unixepoch())," "PRIMARY KEY(domain,owner_uuid))", NULL, NULL, NULL) != SQLITE_OK) {
+   if (sqlite3_exec(db,
+                    "CREATE TABLE IF NOT EXISTS mesh_identity_pins("
+                    "domain TEXT NOT NULL,owner_uuid TEXT NOT NULL,public_key TEXT NOT NULL,"
+                    "first_seen INTEGER NOT NULL DEFAULT (unixepoch()),"
+                    "PRIMARY KEY(domain,owner_uuid))",
+                    NULL, NULL, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_stmt *stmt = NULL;
    bool known = false;
 
-   if (sqlite3_prepare_v2(db, "SELECT 1 FROM mesh_explicit_trust WHERE domain=?1 AND owner_uuid=?2"
-      " AND catalog_pubkey=?3 AND tls_spki_sha256=?4"
-      " UNION SELECT 1 FROM mesh_revocation_log WHERE domain=?1 AND owner_uuid=?2"
-      " AND public_key=?3 AND tls_spki=?4"
-      " UNION SELECT 1 FROM mesh_identity_pins WHERE domain=?1 AND owner_uuid=?2" " AND public_key=?3", -1, &stmt, NULL) == SQLITE_OK) {
+   if (sqlite3_prepare_v2(db,
+                          "SELECT 1 FROM mesh_explicit_trust WHERE domain=?1 AND owner_uuid=?2"
+                          " AND catalog_pubkey=?3 AND tls_spki_sha256=?4"
+                          " UNION SELECT 1 FROM mesh_revocation_log WHERE domain=?1 AND owner_uuid=?2"
+                          " AND public_key=?3 AND tls_spki=?4"
+                          " UNION SELECT 1 FROM mesh_identity_pins WHERE domain=?1 AND owner_uuid=?2"
+                          " AND public_key=?3",
+                          -1, &stmt, NULL) == SQLITE_OK) {
       sqlite3_bind_text(stmt, 1, domain, -1, SQLITE_TRANSIENT);
       sqlite3_bind_text(stmt, 2, uuid, -1, SQLITE_TRANSIENT);
       sqlite3_bind_text(stmt, 3, key, -1, SQLITE_TRANSIENT);
@@ -170,8 +183,10 @@ bool rr_revocation_receive(sqlite3 *db, dict *d, bool *fresh) {
    }
 
    if (ok) {
-      if (sqlite3_prepare_v2(db, "INSERT OR IGNORE INTO mesh_revoked_identity_keys(domain,owner_uuid,public_key)" " VALUES(?1,?2,?3)", -1, &stmt, NULL) !=
-         SQLITE_OK) {
+      if (sqlite3_prepare_v2(db,
+                             "INSERT OR IGNORE INTO mesh_revoked_identity_keys(domain,owner_uuid,public_key)"
+                             " VALUES(?1,?2,?3)",
+                             -1, &stmt, NULL) != SQLITE_OK) {
          ok = false;
       } else {
          sqlite3_bind_text(stmt, 1, domain, -1, SQLITE_TRANSIENT);
@@ -182,13 +197,11 @@ bool rr_revocation_receive(sqlite3 *db, dict *d, bool *fresh) {
       sqlite3_finalize(stmt);
       stmt = NULL;
    }
-   const char *queries[] = {
-      "DELETE FROM mesh_explicit_trust WHERE domain=?1 AND owner_uuid=?2 AND catalog_pubkey=?3 AND tls_spki_sha256=?4",
-      "DELETE FROM mesh_identity_pins WHERE domain=?1 AND owner_uuid=?2 AND public_key=?3",
-      "DELETE FROM mesh_bootstrap_peers WHERE domain=?1 AND node_uuid=?2 AND catalog_pubkey=?3 AND tls_spki_sha256=?4"
-   };
+   const char *queries[] = {"DELETE FROM mesh_explicit_trust WHERE domain=?1 AND owner_uuid=?2 AND catalog_pubkey=?3 AND tls_spki_sha256=?4",
+                            "DELETE FROM mesh_identity_pins WHERE domain=?1 AND owner_uuid=?2 AND public_key=?3",
+                            "DELETE FROM mesh_bootstrap_peers WHERE domain=?1 AND node_uuid=?2 AND catalog_pubkey=?3 AND tls_spki_sha256=?4"};
 
-   for (unsigned i = 0 ; ok && i < G_N_ELEMENTS(queries) ; i++) {
+   for (unsigned i = 0; ok && i < G_N_ELEMENTS(queries); i++) {
       if (sqlite3_prepare_v2(db, queries[i], -1, &stmt, NULL) != SQLITE_OK) {
          /* The pin/bootstrap tables are optional on new installations. */
          ok = i > 0 && sqlite3_errcode(db) == SQLITE_ERROR && strstr(sqlite3_errmsg(db), "no such table:") != NULL;
@@ -224,8 +237,11 @@ bool rr_revocation_ack(sqlite3 *db, const char *peer, const char *owner, const c
       return false;
    }
    sqlite3_stmt *stmt = NULL;
-   bool ok = sqlite3_prepare_v2(db, "INSERT OR IGNORE INTO mesh_revocation_acks(domain,owner_uuid,public_key,peer_uuid)"
-      " SELECT domain,owner_uuid,public_key,?4 FROM mesh_revocation_log" " WHERE domain=?1 AND owner_uuid=?2 AND public_key=?3", -1, &stmt, NULL) == SQLITE_OK;
+   bool ok = sqlite3_prepare_v2(db,
+                                "INSERT OR IGNORE INTO mesh_revocation_acks(domain,owner_uuid,public_key,peer_uuid)"
+                                " SELECT domain,owner_uuid,public_key,?4 FROM mesh_revocation_log"
+                                " WHERE domain=?1 AND owner_uuid=?2 AND public_key=?3",
+                                -1, &stmt, NULL) == SQLITE_OK;
 
    if (ok) {
       sqlite3_bind_text(stmt, 1, cfg_get("domain"), -1, SQLITE_TRANSIENT);

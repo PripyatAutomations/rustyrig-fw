@@ -39,8 +39,8 @@ rrconn_t *http_find_client_by_token(const char *token) {
       }
 
       if (memcmp(cptr->token, token, strlen(cptr->token)) == 0) {
-         Log(LOG_CRAZY, "http.client", "find_client_by_token |%s| returning index %i: %p |%s|", token, i, cptr, (*cptr->chatname ? cptr->chatname :
-            "<UNAUTHENTICATED>"));
+         Log(LOG_CRAZY, "http.client", "find_client_by_token |%s| returning index %i: %p |%s|", token, i, cptr,
+             (*cptr->chatname ? cptr->chatname : "<UNAUTHENTICATED>"));
 
          return cptr;
       }
@@ -102,8 +102,8 @@ rrconn_t *http_find_client_by_name(const char *name) {
 
       // match?
       if (strcasecmp(cptr->chatname, nm) == 0) {
-         Log(LOG_CRAZY, "http.client", "find client by name |%s| found match at index %d: <%p> |%s|", name, i, cptr, (*cptr->chatname ? cptr->chatname :
-            "<UNAUTHENTICATED>"));
+         Log(LOG_CRAZY, "http.client", "find client by name |%s| found match at index %d: <%p> |%s|", name, i, cptr,
+             (*cptr->chatname ? cptr->chatname : "<UNAUTHENTICATED>"));
 
          return cptr;
       }
@@ -149,8 +149,8 @@ void http_dump_clients(void) {
    int i = 0;
 
    while (cptr) {
-      Log(LOG_DEBUG, "http", " => %d at <%p> %sactive %swebsocket, transport: <%p>, next: <%p>", i, cptr, cptr->active ? "" : "in", cptr->is_ws ? "" : "NOT ", (
-         void *)cptr->native_transport, (void *)cptr->next);
+      Log(LOG_DEBUG, "http", " => %d at <%p> %sactive %swebsocket, transport: <%p>, next: <%p>", i, cptr, cptr->active ? "" : "in", cptr->is_ws ? "" : "NOT ",
+          (void *)cptr->native_transport, (void *)cptr->next);
       i++;
       cptr = cptr->next;
    }
@@ -204,9 +204,9 @@ void http_remove_native_client(rrconn_t *client) {
    free(client);
 }
 
-#ifdef  USE_MONGOOSE
+#ifdef USE_MONGOOSE
 rrconn_t *http_add_client(struct mg_connection *c, bool is_ws) {
-   rrconn_t *cptr = (rrconn_t *) malloc(sizeof(rrconn_t));
+   rrconn_t *cptr = (rrconn_t *)malloc(sizeof(rrconn_t));
 
    if (!cptr) {
       fprintf(stderr, "OOM in http_add_client\n");
@@ -225,7 +225,7 @@ rrconn_t *http_add_client(struct mg_connection *c, bool is_ws) {
    cptr->conn = c;
    cptr->is_ws = is_ws;
 
-#ifdef  USE_MONGOOSE
+#ifdef USE_MONGOOSE
    char ip[INET6_ADDRSTRLEN];
    int port = c->rem.port;
 
@@ -258,15 +258,15 @@ rrconn_t *http_find_client_by_c(struct mg_connection *c) {
 
    while (cptr) {
       if (cptr->conn == c) {
-//         Log( LOG_CRAZY, "http.client", "find_client_by_c <%p> returning index %i: %p
-// |%s|",
-//              c, i, cptr, (*cptr->chatname ? cptr->chatname : "<UNAUTHENTICATED>") );
+         //         Log( LOG_CRAZY, "http.client", "find_client_by_c <%p> returning index %i: %p
+         // |%s|",
+         //              c, i, cptr, (*cptr->chatname ? cptr->chatname : "<UNAUTHENTICATED>") );
          return cptr;
       }
       i++;
       cptr = cptr->next;
    }
-//   Log(LOG_CRAZY, "http.client", "find_client_by_c <%p> no matches!", c);
+   //   Log(LOG_CRAZY, "http.client", "find_client_by_c <%p> no matches!", c);
    return NULL;
 }
 
@@ -312,8 +312,8 @@ static void http_release_client(struct mg_connection *c, bool close_socket) {
                current->user->sessions = 0;
             }
          }
-         Log(LOG_CRAZY, "http", "Removed client at cptr:<%p> with mgconn:<%p> (%d connections / %d users remain)", current, c, conns - 1, (current->user &&
-            current->authenticated ? users - 1 : users));
+         Log(LOG_CRAZY, "http", "Removed client at cptr:<%p> with mgconn:<%p> (%d connections / %d users remain)", current, c, conns - 1,
+             (current->user && current->authenticated ? users - 1 : users));
          http_client_free_resources(current);
          memset(current, 0, sizeof(rrconn_t));
          free(current);
@@ -364,9 +364,7 @@ rrconn_t *whos_talking(void) {
       }
       cptr = cptr->next;
    }
-   rr_server_talker_t query = {
-      0
-   };
+   rr_server_talker_t query = {0};
    event_emit_binary(RR_SERVER_TALKER_EVENT, NULL, &query, sizeof(query));
 
    return query.client;
@@ -390,15 +388,13 @@ bool ws_supervision_allowed(rrconn_t *client, const char *room, bool request) {
       return false;
    }
 
-   Log(LOG_DEBUG, "auth", "Supervision check: user=%s uid=%d room=%s noob=%d", client->user->name, client->user->uid, room ? room : "-", has_priv(client->user->
-      uid, "noob"));
+   Log(LOG_DEBUG, "auth", "Supervision check: user=%s uid=%d room=%s noob=%d", client->user->name, client->user->uid, room ? room : "-",
+       has_priv(client->user->uid, "noob"));
 
    if (!has_priv(client->user->uid, "noob")) {
       return true;
    }
-   rr_server_supervision_t query = {
-      .room = room, .request = request
-   };
+   rr_server_supervision_t query = {.room = room, .request = request};
    event_emit_binary(RR_SERVER_SUPERVISION_EVENT, client, &query, sizeof(query));
 
    return query.allowed;

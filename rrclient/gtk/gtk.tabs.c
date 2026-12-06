@@ -95,7 +95,7 @@ void gtk_tabs_page_set_topic(GtkNotebook *notebook, GtkWidget *page, const char 
    }
    GList *children = gtk_container_get_children(GTK_CONTAINER(flow));
 
-   for (GList *item = children ; item ; item = item->next) {
+   for (GList *item = children; item; item = item->next) {
       GtkWidget *button = gtk_bin_get_child(GTK_BIN(item->data));
 
       if (g_object_get_data(G_OBJECT(button), "rr-tab-page") == page) {
@@ -133,7 +133,7 @@ void gtk_tabs_page_activity(GtkNotebook *notebook, GtkWidget *page, gboolean men
 
    if (!title) {
       title = g_strdup(gtk_label_get_text(GTK_LABEL(label)));
-      g_object_set_data_full(G_OBJECT(page), "rr-tab-base-title", (gpointer) title, g_free);
+      g_object_set_data_full(G_OBJECT(page), "rr-tab-base-title", (gpointer)title, g_free);
    }
    int unread = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(page), "rr-tab-unread"));
    int next = mention || unread == 2 ? 2 : 1;
@@ -157,7 +157,7 @@ typedef struct tab_color {
 static guint32 tab_hash(const char *name) {
    guint32 hash = 2166136261u;
 
-   for (const unsigned char *p = (const unsigned char *)name ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)name; *p; p++) {
       hash = (hash ^ *p) * 16777619u;
    }
 
@@ -180,9 +180,7 @@ static tab_color_t tab_color_candidate(guint32 hash, unsigned attempt) {
    unsigned low = value * (100 - saturation) / 100;
    unsigned rising = low + (value - low) * (hue % 60) / 60;
    unsigned falling = value - (value - low) * (hue % 60) / 60;
-   tab_color_t color = {
-      .light = light
-   };
+   tab_color_t color = {.light = light};
 
    switch (hue / 60) {
       case 0: {
@@ -231,7 +229,7 @@ static const tab_color_t *tab_server_color(GtkNotebook *notebook, const char *se
 
    if (!palette) {
       palette = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
-      g_object_set_data_full(G_OBJECT(notebook), "rr-tab-palette", palette, (GDestroyNotify) g_hash_table_destroy);
+      g_object_set_data_full(G_OBJECT(notebook), "rr-tab-palette", palette, (GDestroyNotify)g_hash_table_destroy);
    }
    tab_color_t *stored = g_hash_table_lookup(palette, server);
 
@@ -240,11 +238,9 @@ static const tab_color_t *tab_server_color(GtkNotebook *notebook, const char *se
    }
    guint32 hash = tab_hash(server);
    unsigned best_distance = 0;
-   tab_color_t best = {
-      0
-   };
+   tab_color_t best = {0};
 
-   for (unsigned attempt = 0 ; attempt < 32 ; attempt++) {
+   for (unsigned attempt = 0; attempt < 32; attempt++) {
       tab_color_t candidate = tab_color_candidate(hash, attempt);
       unsigned nearest = G_MAXUINT;
       GHashTableIter iter;
@@ -285,9 +281,11 @@ static void tab_apply_color(GtkNotebook *notebook, GtkWidget *page, GtkWidget *w
    const tab_color_t *color = tab_server_color(notebook, server);
    const char *foreground = color->light ? "#000000" : "#ffffff";
    char css[1024];
-   g_snprintf(css, sizeof(css), "* {background-image:none; background-color:rgb(%u,%u,%u); color:%s;}"
-      "button:checked {box-shadow:inset 0 -3px %s; border-color:%s;}"
-      "button:hover {border-color:%s;} button label {color:%s;}", color->r, color->g, color->b, foreground, foreground, foreground, foreground, foreground);
+   g_snprintf(css, sizeof(css),
+              "* {background-image:none; background-color:rgb(%u,%u,%u); color:%s;}"
+              "button:checked {box-shadow:inset 0 -3px %s; border-color:%s;}"
+              "button:hover {border-color:%s;} button label {color:%s;}",
+              color->r, color->g, color->b, foreground, foreground, foreground, foreground, foreground);
    GtkCssProvider *provider = gtk_css_provider_new();
    gtk_css_provider_load_from_data(provider, css, -1, NULL);
    gtk_style_context_add_provider(gtk_widget_get_style_context(widget), GTK_STYLE_PROVIDER(provider), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
@@ -348,7 +346,7 @@ static void tabs_selected(GtkNotebook *notebook, GtkWidget *page, guint number, 
    (void)number;
    GList *children = gtk_container_get_children(GTK_CONTAINER(flow));
 
-   for (GList *item = children ; item ; item = item->next) {
+   for (GList *item = children; item; item = item->next) {
       GtkWidget *button = gtk_bin_get_child(GTK_BIN(item->data));
 
       if (g_object_get_data(G_OBJECT(button), "rr-panel-restore")) {
@@ -425,7 +423,7 @@ static void tabs_reordered(GtkNotebook *notebook, GtkWidget *page, guint number,
    gtk_flow_box_invalidate_sort(GTK_FLOW_BOX(flow));
    GList *children = gtk_container_get_children(GTK_CONTAINER(flow));
 
-   for (GList *item = children ; item ; item = item->next) {
+   for (GList *item = children; item; item = item->next) {
       GtkWidget *button = gtk_bin_get_child(GTK_BIN(item->data));
 
       if (g_object_get_data(G_OBJECT(button), "rr-panel-restore")) {
@@ -434,7 +432,7 @@ static void tabs_reordered(GtkNotebook *notebook, GtkWidget *page, guint number,
       GtkWidget *target = g_object_get_data(G_OBJECT(button), "rr-tab-page");
       int index = 0;
 
-      for (int i = 0 ; i < gtk_notebook_get_n_pages(notebook) ; i++) {
+      for (int i = 0; i < gtk_notebook_get_n_pages(notebook); i++) {
          GtkWidget *candidate = gtk_notebook_get_nth_page(notebook, i);
 
          if (g_object_get_data(G_OBJECT(candidate), "rr-tab-hidden")) {
@@ -462,9 +460,7 @@ static void tabs_reordered(GtkNotebook *notebook, GtkWidget *page, guint number,
 }
 
 static char tab_target_name[] = "application/x-rustyrig-tab";
-static const GtkTargetEntry tab_target = {
-   tab_target_name, GTK_TARGET_SAME_APP, 0
-};
+static const GtkTargetEntry tab_target = {tab_target_name, GTK_TARGET_SAME_APP, 0};
 
 static void tab_drag_data_get(GtkWidget *widget, GdkDragContext *context, GtkSelectionData *selection, guint info, guint time, gpointer data) {
    (void)widget;
@@ -496,8 +492,8 @@ static gboolean tab_move(GtkNotebook *notebook, GtkWidget *page, GtkWidget *targ
    return TRUE;
 }
 
-static void tab_drag_received(GtkWidget *widget, GdkDragContext *context, gint x, gint y, GtkSelectionData *selection, guint info, guint time, GtkNotebook *
-   notebook) {
+static void tab_drag_received(GtkWidget *widget, GdkDragContext *context, gint x, gint y, GtkSelectionData *selection, guint info, guint time,
+                              GtkNotebook *notebook) {
    (void)info;
    GtkWidget *source = gtk_drag_get_source_widget(context);
    gboolean success = FALSE;
@@ -526,7 +522,7 @@ static void tabs_rebuild(GtkNotebook *notebook, GtkWidget *page, guint number, G
    (void)number;
    GList *children = gtk_container_get_children(GTK_CONTAINER(flow));
 
-   for (GList *item = children ; item ; item = item->next) {
+   for (GList *item = children; item; item = item->next) {
       GtkWidget *button = gtk_bin_get_child(GTK_BIN(item->data));
 
       if (!g_object_get_data(G_OBJECT(button), "rr-panel-restore")) {
@@ -536,7 +532,7 @@ static void tabs_rebuild(GtkNotebook *notebook, GtkWidget *page, guint number, G
 
    g_list_free(children);
 
-   for (int i = 0 ; i < gtk_notebook_get_n_pages(notebook) ; i++) {
+   for (int i = 0; i < gtk_notebook_get_n_pages(notebook); i++) {
       GtkWidget *child = gtk_notebook_get_nth_page(notebook, i);
 
       if (g_object_get_data(G_OBJECT(child), "rr-tab-hidden")) {
@@ -615,7 +611,7 @@ static void tabs_viewport_allocate(GtkWidget *container, GdkRectangle *allocatio
 /* Log the actual page and widget requisition causing width pressure. GtkNotebook computes its minimum across *all* pages, including inactive Admin, Explorer
  * and SDR Directory tabs. A wide child can therefore break a narrow chat page without ever being visible. Keep diagnostics bounded. */
 static void tabs_width_pressure_chain(GtkWidget *widget, GString *out) {
-   for (guint depth = 0 ; widget && depth < 7 ; depth++) {
+   for (guint depth = 0; widget && depth < 7; depth++) {
       gint minimum = 0, natural = 0;
       gtk_widget_get_preferred_width(widget, &minimum, &natural);
       const char *name = gtk_widget_get_name(widget);
@@ -632,7 +628,7 @@ static void tabs_width_pressure_chain(GtkWidget *widget, GString *out) {
       GtkWidget *widest = NULL;
       gint largest = 0;
 
-      for (GList *it = children ; it ; it = it->next) {
+      for (GList *it = children; it; it = it->next) {
          GtkWidget *child = it->data;
 
          if (!gtk_widget_get_visible(child)) {
@@ -672,7 +668,7 @@ static void tabs_page_width_diagnostic(GtkWidget *widget, GtkAllocation *allocat
    gint page_count = gtk_notebook_get_n_pages(book);
    gint culprit = -1, maximum = 0;
 
-   for (gint i = 0 ; i < page_count ; i++) {
+   for (gint i = 0; i < page_count; i++) {
       GtkWidget *page = gtk_notebook_get_nth_page(book, i);
 
       if (!gtk_widget_get_visible(page)) {
@@ -722,7 +718,7 @@ GtkWidget *gtk_wrapping_tabs_new(GtkNotebook *notebook, GtkPositionType position
    if (position == GTK_POS_LEFT || position == GTK_POS_RIGHT) {
       g_signal_connect(notebook, "page-added", G_CALLBACK(tab_native_color), NULL);
 
-      for (int i = 0 ; i < gtk_notebook_get_n_pages(notebook) ; i++) {
+      for (int i = 0; i < gtk_notebook_get_n_pages(notebook); i++) {
          tab_native_color(notebook, gtk_notebook_get_nth_page(notebook, i), i, NULL);
       }
 
@@ -808,7 +804,7 @@ gboolean gtk_tabs_select(GtkNotebook *notebook, int number) {
       return FALSE;
    }
 
-   for (int i = 0 ; i < gtk_notebook_get_n_pages(notebook) ; i++) {
+   for (int i = 0; i < gtk_notebook_get_n_pages(notebook); i++) {
       GtkWidget *page = gtk_notebook_get_nth_page(notebook, i);
 
       if (g_object_get_data(G_OBJECT(page), "rr-tab-hidden")) {
@@ -832,7 +828,7 @@ gboolean gtk_tabs_step(GtkNotebook *notebook, int direction) {
    GArray *visible = g_array_new(FALSE, FALSE, sizeof(int));
    int current = gtk_notebook_get_current_page(notebook), selected = -1;
 
-   for (int i = 0 ; i < gtk_notebook_get_n_pages(notebook) ; i++) {
+   for (int i = 0; i < gtk_notebook_get_n_pages(notebook); i++) {
       GtkWidget *page = gtk_notebook_get_nth_page(notebook, i);
 
       if (g_object_get_data(G_OBJECT(page), "rr-tab-hidden")) {

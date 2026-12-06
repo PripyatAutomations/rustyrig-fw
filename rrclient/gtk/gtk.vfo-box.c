@@ -29,7 +29,7 @@ extern GtkWidget *freq_entry;
 extern int ws_connected;
 
 typedef struct {
-   GtkWidget *fe;               /* the GtkFreqEntry container */
+   GtkWidget *fe; /* the GtkFreqEntry container */
    GtkWidget *chat_entry;
    GtkWidget *mode_combo;
 } VfoKeyData;
@@ -50,14 +50,16 @@ static void vfo_sdr_button_update(void) {
    if (!GTK_IS_BUTTON(vfo_sdr_button)) {
       return;
    }
-   const char *label = !g_ascii_strcasecmp(vfo_sdr_driver, "kiwi") ? "KiwiSDR" :
-      !g_ascii_strcasecmp(vfo_sdr_driver, "rtl_tcp") ? "RTL-SDR" : !g_ascii_strcasecmp(vfo_sdr_driver, "sdrplay") ? "SDRplay" : NULL;
+   const char *label = !g_ascii_strcasecmp(vfo_sdr_driver, "kiwi")      ? "KiwiSDR"
+                       : !g_ascii_strcasecmp(vfo_sdr_driver, "rtl_tcp") ? "RTL-SDR"
+                       : !g_ascii_strcasecmp(vfo_sdr_driver, "sdrplay") ? "SDRplay"
+                                                                        : NULL;
    char *generic = NULL;
 
    if (!label && vfo_sdr_driver[0]) {
       generic = g_strdup(vfo_sdr_driver);
 
-      for (char *p = generic ; *p ; p++) {
+      for (char *p = generic; *p; p++) {
          if (*p == '_' || *p == '-') {
             *p = ' ';
          }
@@ -78,11 +80,11 @@ static void vfo_sdr_button_update(void) {
 void vfo_controls_set_rx_only(bool rx_only) {
    vfo_rx_only = rx_only;
 
-   const char *room=gtk_chat_controls_room();
-   gboolean sdr=rrclient_media_sdr_vfo(room,NULL,0,NULL,NULL,NULL);
+   const char *room = gtk_chat_controls_room();
+   gboolean sdr = rrclient_media_sdr_vfo(room, NULL, 0, NULL, NULL, NULL);
    if (width_combo) {
       /* RTL-SDR demodulators have AM/NFM, not a rig IF-width control. */
-      gtk_widget_set_visible(width_combo,!sdr);
+      gtk_widget_set_visible(width_combo, !sdr);
    }
    if (vfo_ptt_box) {
       gtk_widget_set_visible(vfo_ptt_box, !rx_only);
@@ -115,9 +117,7 @@ void vfo_controls_set_local_sdr(bool local) {
    vfo_sdr_button_update();
 
    if (local) {
-      rr_event_message_t request = {
-         .name = RRCLIENT_LOCAL_BRIDGE_ACTIVE_REQUEST
-      };
+      rr_event_message_t request = {.name = RRCLIENT_LOCAL_BRIDGE_ACTIVE_REQUEST};
       event_emit_message(&request);
    }
 }
@@ -133,9 +133,7 @@ void vfo_controls_set_sdr_driver(const rrclient_local_bridge_active_t *active) {
 
 // Should we pause the VFO widget being updated until after the server has sent response?
 bool vfo_muted = false;
-struct timeval vfo_muted_since = {
-   0
-};
+struct timeval vfo_muted_since = {0};
 
 void vfo_controls_set_ptt_state(bool any_tx, bool own_tx) {
    bool offline = rrclient_room_offline(rrclient_current_room());
@@ -177,7 +175,7 @@ static gboolean on_vfo_key_press(GtkWidget *widget, GdkEventKey *event, gpointer
    }
 
    if (!is_widget_or_descendant_focused(d->fe)) {
-      return FALSE;             /* ignore keys unless focus is somewhere inside fe */
+      return FALSE; /* ignore keys unless focus is somewhere inside fe */
    }
 
    if ((event->keyval == GDK_KEY_Tab || event->keyval == GDK_KEY_ISO_Left_Tab) && (event->state & GDK_SHIFT_MASK)) {
@@ -190,7 +188,7 @@ static gboolean on_vfo_key_press(GtkWidget *widget, GdkEventKey *event, gpointer
       return TRUE;
    }
 
-   return FALSE;                /* let other keys be handled normally */
+   return FALSE; /* let other keys be handled normally */
 }
 
 static void vfo_layout_save(void);
@@ -200,9 +198,15 @@ static guint vfo_bucket_for_width(gint width, guint previous) {
    /* The former 730/1250px thresholds forced a one-column layout in
     * practically every side panel. Let GtkFlowBox wrap according to each
     * widget's real requisition, with small hysteresis for stable ordering. */
-   if (previous == 1 && width < 290) return 1;
-   if (previous == 2 && width >= 250 && width < 560) return 2;
-   if (previous == 3 && width >= 520) return 3;
+   if (previous == 1 && width < 290) {
+      return 1;
+   }
+   if (previous == 2 && width >= 250 && width < 560) {
+      return 2;
+   }
+   if (previous == 3 && width >= 520) {
+      return 3;
+   }
    return width < 270 ? 1 : width < 540 ? 2 : 3;
 }
 
@@ -273,17 +277,19 @@ static void local_sdr_controls_clicked(GtkButton *button, gpointer unused) {
 }
 
 void vfo_controls_local_spectrum_tuned(char vfo, uint64_t hz) {
-   const char *room=gtk_chat_controls_room();
-   if(!freq_entry || !GTK_IS_FREQ_ENTRY(freq_entry) ||
-      !room || g_ascii_strcasecmp(room,"&local-sdr") ||
-      rrclient_room_active_vfo("&local-sdr")!=vfo ||
-      !hz || hz>G_MAXULONG)return;
-   rr_local_bridge_ui_state_t state={0};
-   if(!rrclient_local_bridge_ui_state_vfo(vfo,&state))return;
+   const char *room = gtk_chat_controls_room();
+   if (!freq_entry || !GTK_IS_FREQ_ENTRY(freq_entry) || !room || g_ascii_strcasecmp(room, "&local-sdr") || rrclient_room_active_vfo("&local-sdr") != vfo ||
+       !hz || hz > G_MAXULONG) {
+      return;
+   }
+   rr_local_bridge_ui_state_t state = {0};
+   if (!rrclient_local_bridge_ui_state_vfo(vfo, &state)) {
+      return;
+   }
    /* An RF click is a new user tuning action, not a CAT poll. It may
     * supersede a stale digit-edit flag. The receiver's subsequent state
     * notification remains authoritative if the requested tune is rejected. */
-   gtk_freq_entry_set_frequency(GTK_FREQ_ENTRY(freq_entry),(unsigned long)hz);
+   gtk_freq_entry_set_frequency(GTK_FREQ_ENTRY(freq_entry), (unsigned long)hz);
 }
 
 static void local_vfo_refresh(const char *event, const char *data, rrconn_t *connection, void *unused) {
@@ -296,9 +302,7 @@ static void local_vfo_refresh(const char *event, const char *data, rrconn_t *con
    if (!freq_entry || !room || g_ascii_strcasecmp(room, "&local-sdr")) {
       return;
    }
-   rr_local_bridge_ui_state_t state = {
-      0
-   };
+   rr_local_bridge_ui_state_t state = {0};
 
    if (!rrclient_local_bridge_ui_state(&state) || !state.frequency_hz) {
       return;
@@ -352,7 +356,7 @@ static void vfo_layout_save(void) {
    GString *order = g_string_new(NULL);
    GList *children = gtk_container_get_children(GTK_CONTAINER(vfo_controls_row));
 
-   for (GList *it = children ; it ; it = it->next) {
+   for (GList *it = children; it; it = it->next) {
       const char *id = g_object_get_data(G_OBJECT(it->data), "rr-vfo-id");
 
       if (id) {
@@ -389,11 +393,11 @@ static void vfo_layout_restore(void) {
    gchar **ids = g_strsplit(stored, ",", -1);
    guint index = 0;
 
-   for (guint i = 0 ; ids[i] ; i++) {
+   for (guint i = 0; ids[i]; i++) {
       GList *children = gtk_container_get_children(GTK_CONTAINER(vfo_controls_row));
       GtkWidget *found = NULL;
 
-      for (GList *it = children ; it ; it = it->next) {
+      for (GList *it = children; it; it = it->next) {
          if (!g_strcmp0(g_object_get_data(G_OBJECT(it->data), "rr-vfo-id"), ids[i])) {
             found = it->data;
             break;
@@ -415,11 +419,7 @@ static void vfo_layout_restore(void) {
 }
 
 static gchar vfo_drag_target_name[] = "application/x-rustyrig-vfo-control";
-static GtkTargetEntry vfo_drag_target[] = {
-   {
-      vfo_drag_target_name, GTK_TARGET_SAME_APP, 0
-   }
-};
+static GtkTargetEntry vfo_drag_target[] = {{vfo_drag_target_name, GTK_TARGET_SAME_APP, 0}};
 
 static GtkCssProvider *vfo_dock_css;
 
@@ -428,14 +428,16 @@ static void vfo_dock_style(void) {
       return;
    }
    vfo_dock_css = gtk_css_provider_new();
-   gtk_css_provider_load_from_data(vfo_dock_css, ".rr-vfo-group { border: 1px solid alpha(currentColor, .26); border-radius: 3px; padding: 2px; }"
-      ".rr-vfo-group.rr-vfo-compact-group { border: 0; border-radius: 0; padding: 0; }"
-      ".rr-vfo-control-child { padding: 0; margin: 0; border: 0; }"
-      ".rr-vfo-group.rr-vfo-moving { border-color: #66caff; background-color: rgba(80,180,255,.17); }"
-      ".rr-vfo-group.rr-vfo-before { border-left: 4px solid #48c5ff; }"
-      ".rr-vfo-group.rr-vfo-after { border-right: 4px solid #48c5ff; }"
-      ".rr-vfo-grip { background-color: alpha(currentColor, .09); border-radius: 2px; min-height: 5px; }"
-      ".rr-vfo-sdr-settings { padding: 0 3px; min-height: 22px; min-width: 22px; }", -1, NULL);
+   gtk_css_provider_load_from_data(vfo_dock_css,
+                                   ".rr-vfo-group { border: 1px solid alpha(currentColor, .26); border-radius: 3px; padding: 2px; }"
+                                   ".rr-vfo-group.rr-vfo-compact-group { border: 0; border-radius: 0; padding: 0; }"
+                                   ".rr-vfo-control-child { padding: 0; margin: 0; border: 0; }"
+                                   ".rr-vfo-group.rr-vfo-moving { border-color: #66caff; background-color: rgba(80,180,255,.17); }"
+                                   ".rr-vfo-group.rr-vfo-before { border-left: 4px solid #48c5ff; }"
+                                   ".rr-vfo-group.rr-vfo-after { border-right: 4px solid #48c5ff; }"
+                                   ".rr-vfo-grip { background-color: alpha(currentColor, .09); border-radius: 2px; min-height: 5px; }"
+                                   ".rr-vfo-sdr-settings { padding: 0 3px; min-height: 22px; min-width: 22px; }",
+                                   -1, NULL);
 }
 
 static void vfo_clear_drop(GtkWidget *child) {
@@ -473,7 +475,7 @@ static void vfo_drag_end(GtkWidget *handle, GdkDragContext *context, gpointer un
    }
    GList *children = gtk_container_get_children(GTK_CONTAINER(vfo_controls_row));
 
-   for (GList *it = children ; it ; it = it->next) {
+   for (GList *it = children; it; it = it->next) {
       vfo_clear_drop(it->data);
    }
 
@@ -526,8 +528,8 @@ static void vfo_drag_received(GtkWidget *child, GdkDragContext *context, gint x,
    gboolean ok = FALSE;
    GtkWidget *source = vfo_dragging_child;
 
-   if (source && source != child && GTK_IS_FLOW_BOX(vfo_controls_row) &&
-      gtk_selection_data_get_length(selection) == 3 && memcmp(gtk_selection_data_get_data(selection), "vfo", 3) == 0) {
+   if (source && source != child && GTK_IS_FLOW_BOX(vfo_controls_row) && gtk_selection_data_get_length(selection) == 3 &&
+       memcmp(gtk_selection_data_get_data(selection), "vfo", 3) == 0) {
       GList *siblings = gtk_container_get_children(GTK_CONTAINER(vfo_controls_row));
       gint source_pos = g_list_index(siblings, source);
       gint target_pos = g_list_index(siblings, child);
@@ -586,10 +588,13 @@ static void vfo_control_add(GtkWidget *control, const char *name) {
    gtk_container_add(GTK_CONTAINER(vfo_controls_row), group);
    GtkWidget *child = gtk_widget_get_parent(group);
    g_object_set_data(G_OBJECT(child), "rr-vfo-content", control);
-   const char *id = !strcmp(name, "⋮⋮ Frequency") ? "frequency" :
-      !strcmp(name, "⋮⋮ Mode") ? "mode" :
-      !strcmp(name, "⋮⋮ Codecs") ? "codecs" : !strcmp(name, "⋮⋮ TX Power") ? "txpower" : !strcmp(name, "⋮⋮ SDR") ? "sdr" : "ptt";
-   g_object_set_data(G_OBJECT(child), "rr-vfo-id", (gpointer) id);
+   const char *id = !strcmp(name, "⋮⋮ Frequency")  ? "frequency"
+                    : !strcmp(name, "⋮⋮ Mode")     ? "mode"
+                    : !strcmp(name, "⋮⋮ Codecs")   ? "codecs"
+                    : !strcmp(name, "⋮⋮ TX Power") ? "txpower"
+                    : !strcmp(name, "⋮⋮ SDR")      ? "sdr"
+                                                   : "ptt";
+   g_object_set_data(G_OBJECT(child), "rr-vfo-id", (gpointer)id);
    g_object_set_data(G_OBJECT(handle), "rr-vfo-child", child);
    gtk_style_context_add_class(gtk_widget_get_style_context(child), "rr-vfo-group");
    gtk_style_context_add_class(gtk_widget_get_style_context(child), "rr-vfo-control-child");
@@ -620,14 +625,13 @@ GtkWidget *create_vfo_box(void) {
    // Create the control box
    GtkWidget *control_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
    vfo_layout_box = control_box;
-   g_object_add_weak_pointer(G_OBJECT(control_box), (gpointer *) &vfo_layout_box);
+   g_object_add_weak_pointer(G_OBJECT(control_box), (gpointer *)&vfo_layout_box);
 
    vfo_tunable_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
    vfo_controls_row = gtk_flow_box_new();
    gtk_style_context_add_class(gtk_widget_get_style_context(vfo_controls_row), "rr-vfo-controls");
    vfo_dock_style();
-   gtk_style_context_add_provider(gtk_widget_get_style_context(vfo_controls_row),
-      GTK_STYLE_PROVIDER(vfo_dock_css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+   gtk_style_context_add_provider(gtk_widget_get_style_context(vfo_controls_row), GTK_STYLE_PROVIDER(vfo_dock_css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
    gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(vfo_controls_row), GTK_SELECTION_NONE);
    gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(vfo_controls_row), 1);
    /* The viewport's actual width selects the maximum number of columns.
@@ -672,12 +676,11 @@ GtkWidget *create_vfo_box(void) {
    gtk_widget_set_no_show_all(vfo_sdr_button, TRUE);
    gtk_style_context_add_class(gtk_widget_get_style_context(vfo_sdr_button), "rr-vfo-sdr-settings");
    vfo_dock_style();
-   gtk_style_context_add_provider(gtk_widget_get_style_context(vfo_sdr_button),
-      GTK_STYLE_PROVIDER(vfo_dock_css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+   gtk_style_context_add_provider(gtk_widget_get_style_context(vfo_sdr_button), GTK_STYLE_PROVIDER(vfo_dock_css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
    gtk_widget_set_tooltip_text(vfo_sdr_button, "Remote SDR settings");
    g_signal_connect(vfo_sdr_button, "clicked", G_CALLBACK(local_sdr_controls_clicked), NULL);
    gtk_box_pack_start(GTK_BOX(mode_box), vfo_sdr_button, FALSE, FALSE, 0);
-   g_object_add_weak_pointer(G_OBJECT(vfo_sdr_button), (gpointer *) &vfo_sdr_button);
+   g_object_add_weak_pointer(G_OBJECT(vfo_sdr_button), (gpointer *)&vfo_sdr_button);
    gtk_widget_show(mode_box);
    vfo_control_add(mode_box, "⋮⋮ Mode");
 
@@ -687,7 +690,7 @@ GtkWidget *create_vfo_box(void) {
    // TX power for transceivers.
    GtkWidget *tx_power_vbox = create_txpower_box();
    vfo_tx_power_box = tx_power_vbox;
-   g_object_add_weak_pointer(G_OBJECT(tx_power_vbox), (gpointer *) &vfo_tx_power_box);
+   g_object_add_weak_pointer(G_OBJECT(tx_power_vbox), (gpointer *)&vfo_tx_power_box);
    gtk_widget_show(tx_power_vbox);
    vfo_control_add(tx_power_vbox, "⋮⋮ TX Power");
 
@@ -703,49 +706,49 @@ GtkWidget *create_vfo_box(void) {
    // These globals are borrowed widget references used by protocol/event
    // callbacks.  Clear them automatically if the VFO window is destroyed.
    if (vfo_tunable_box) {
-      g_object_add_weak_pointer(G_OBJECT(vfo_tunable_box), (gpointer *) &vfo_tunable_box);
+      g_object_add_weak_pointer(G_OBJECT(vfo_tunable_box), (gpointer *)&vfo_tunable_box);
    }
 
-   g_object_add_weak_pointer(G_OBJECT(vfo_controls_row), (gpointer *) &vfo_controls_row);
-   g_object_add_weak_pointer(G_OBJECT(vfo_mode_box), (gpointer *) &vfo_mode_box);
+   g_object_add_weak_pointer(G_OBJECT(vfo_controls_row), (gpointer *)&vfo_controls_row);
+   g_object_add_weak_pointer(G_OBJECT(vfo_mode_box), (gpointer *)&vfo_mode_box);
 
    if (vfo_codec_box) {
-      g_object_add_weak_pointer(G_OBJECT(vfo_codec_box), (gpointer *) &vfo_codec_box);
+      g_object_add_weak_pointer(G_OBJECT(vfo_codec_box), (gpointer *)&vfo_codec_box);
    }
 
    if (freq_entry) {
-      g_object_add_weak_pointer(G_OBJECT(freq_entry), (gpointer *) &freq_entry);
+      g_object_add_weak_pointer(G_OBJECT(freq_entry), (gpointer *)&freq_entry);
    }
 
    if (mode_combo) {
-      g_object_add_weak_pointer(G_OBJECT(mode_combo), (gpointer *) &mode_combo);
+      g_object_add_weak_pointer(G_OBJECT(mode_combo), (gpointer *)&mode_combo);
    }
 
    if (width_combo) {
-      g_object_add_weak_pointer(G_OBJECT(width_combo), (gpointer *) &width_combo);
+      g_object_add_weak_pointer(G_OBJECT(width_combo), (gpointer *)&width_combo);
    }
 
    if (tx_codec_combo) {
-      g_object_add_weak_pointer(G_OBJECT(tx_codec_combo), (gpointer *) &tx_codec_combo);
+      g_object_add_weak_pointer(G_OBJECT(tx_codec_combo), (gpointer *)&tx_codec_combo);
    }
 
    if (rx_codec_combo) {
-      g_object_add_weak_pointer(G_OBJECT(rx_codec_combo), (gpointer *) &rx_codec_combo);
+      g_object_add_weak_pointer(G_OBJECT(rx_codec_combo), (gpointer *)&rx_codec_combo);
    }
 
    if (rx_vol_slider) {
-      g_object_add_weak_pointer(G_OBJECT(rx_vol_slider), (gpointer *) &rx_vol_slider);
+      g_object_add_weak_pointer(G_OBJECT(rx_vol_slider), (gpointer *)&rx_vol_slider);
    }
 
    if (rx_rig_vol_slider) {
-      g_object_add_weak_pointer(G_OBJECT(rx_rig_vol_slider), (gpointer *) &rx_rig_vol_slider);
+      g_object_add_weak_pointer(G_OBJECT(rx_rig_vol_slider), (gpointer *)&rx_rig_vol_slider);
    }
    // Create PTT button widget; pack at the far right edge. NB: must be
    // packed FALSE/FALSE - with expand=TRUE the box stretches but the button
    // inside sits at its left, leaving it shy of the window edge.
    GtkWidget *ptt_box = ptt_button_create();
    vfo_ptt_box = ptt_box;
-   g_object_add_weak_pointer(G_OBJECT(ptt_box), (gpointer *) &vfo_ptt_box);
+   g_object_add_weak_pointer(G_OBJECT(ptt_box), (gpointer *)&vfo_ptt_box);
    gtk_widget_show(ptt_box);
    vfo_control_add(ptt_box, "⋮⋮ PTT");
    vfo_layout_restore();

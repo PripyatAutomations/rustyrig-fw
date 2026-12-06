@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-only
 //
-#if     !defined(__rrserver_console_h)
+#if !defined(__rrserver_console_h)
 #define __rrserver_console_h
 
 #include "build_config.h"

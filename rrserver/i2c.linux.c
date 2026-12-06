@@ -19,7 +19,7 @@
 #include <rrserver/i2c.h>
 #include <rrserver/eeprom.h>
 #include <rrserver/i2c.hal.h>
-#if     defined(HOST_POSIX)
+#if defined(HOST_POSIX)
 #include <sys/ioctl.h>
 #include <linux/i2c-dev.h>
 

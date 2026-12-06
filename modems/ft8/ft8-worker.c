@@ -37,7 +37,7 @@ static size_t command_used;
 static bool hash_lookup(ftx_callsign_hash_type_t type, uint32_t hash, char *call) {
    (void)type;
    (void)hash;
-   call[0] = 0;                 // Unknown hashed calls stay unresolved until a hash cache exists.
+   call[0] = 0; // Unknown hashed calls stay unresolved until a hash cache exists.
 
    return false;
 }
@@ -47,15 +47,13 @@ static void hash_save(const char *call, uint32_t hash) {
    (void)hash;
 }
 
-static ftx_callsign_hash_interface_t hash_interface = {
-   .lookup_hash = hash_lookup, .save_hash = hash_save
-};
+static ftx_callsign_hash_interface_t hash_interface = {.lookup_hash = hash_lookup, .save_hash = hash_save};
 
 /* Escape protocol content: always emit precisely one JSON object per line. */
 static void json_string(const char *value) {
    putchar('"');
 
-   for (const unsigned char *p = (const unsigned char *)value ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)value; *p; p++) {
       if (*p == '"' || *p == '\\') {
          putchar('\\');
          putchar(*p);
@@ -73,7 +71,9 @@ static void emit_decode(int64_t slot_ms, float audio_hz, float dt, int score, co
    if (raw_output) {
       puts(message);
    } else {
-      printf("{\"type\":\"%s.decode\",\"slot\":%lld,\"slot_ms\":%lld," "\"audio_hz\":%.1f,\"dt\":%.2f,\"sync_score\":%d,\"text\":", ft4_mode?"ft4":"ft8",(long long)(slot_ms/1000),(long long)slot_ms,audio_hz,dt,score);
+      printf("{\"type\":\"%s.decode\",\"slot\":%lld,\"slot_ms\":%lld,"
+             "\"audio_hz\":%.1f,\"dt\":%.2f,\"sync_score\":%d,\"text\":",
+             ft4_mode ? "ft4" : "ft8", (long long)(slot_ms / 1000), (long long)slot_ms, audio_hz, dt, score);
       json_string(message);
       puts("}");
    }
@@ -87,7 +87,7 @@ static void decode_slot(const monitor_t *monitor, int64_t slot_ms) {
    uint16_t seen[MAX_DECODES];
    unsigned nseen = 0;
 
-   for (int i = 0 ; i < count ; i++) {
+   for (int i = 0; i < count; i++) {
       const ftx_candidate_t *candidate = &candidates[i];
       ftx_message_t message;
       ftx_decode_status_t status;
@@ -97,7 +97,7 @@ static void decode_slot(const monitor_t *monitor, int64_t slot_ms) {
       }
       bool duplicate = false;
 
-      for (unsigned k = 0 ; k < nseen ; k++) {
+      for (unsigned k = 0; k < nseen; k++) {
          if (seen[k] == message.hash) {
             duplicate = true;
          }
@@ -135,7 +135,7 @@ static void handle_command(const char *line) {
       long v = strtol(line + 10, &end, 10);
       if (!errno && end != line + 10 && *end == 0 && v >= -30000 && v <= 30000) {
          digimode_offset_ms = v;
-         fprintf(stderr, "%s digimode offset set to %ld ms\n",ft4_mode?"FT4":"FT8",v);
+         fprintf(stderr, "%s digimode offset set to %ld ms\n", ft4_mode ? "FT4" : "FT8", v);
       } else {
          fputs("OFFSET_MS requires an integer between -30000 and 30000\n", stderr);
       }
@@ -152,7 +152,7 @@ static void read_commands(void) {
       return;
    }
 
-   for (ssize_t i = 0 ; i < length ; i++) {
+   for (ssize_t i = 0; i < length; i++) {
       if (input[i] == '\n' || input[i] == '\r') {
          command[command_used] = 0;
          handle_command(command);
@@ -165,29 +165,27 @@ static void read_commands(void) {
    }
 }
 
-int main(int argc,char **argv) {
+int main(int argc, char **argv) {
    (void)argc;
-   const char *name=strrchr(argv[0],'/');
-   name=name?name+1:argv[0];
-   ft4_mode=!strcmp(name,"rrmodem-ft4");
+   const char *name = strrchr(argv[0], '/');
+   name = name ? name + 1 : argv[0];
+   ft4_mode = !strcmp(name, "rrmodem-ft4");
    // Process-local application scheduling offset: do not change system UTC.
    const char *offset_env = getenv("RR_DIGIMODE_OFFSET_MS");
    if (offset_env && *offset_env) {
       char *end = NULL;
       errno = 0;
       long v = strtol(offset_env, &end, 10);
-      if (!errno && end != offset_env && *end == 0 && v >= -30000 && v <= 30000)
+      if (!errno && end != offset_env && *end == 0 && v >= -30000 && v <= 30000) {
          digimode_offset_ms = v;
+      }
    }
    // The server currently feeds raw mono S16LE at 16 kHz to FD 4.
    // The FT8 monitor runs at 12 kHz. Rational 3:4 resampling is kept
    // local until negotiated PCM sources become available.
    monitor_t monitor;
    monitor_config_t config = {
-      .f_min = 200, .f_max = 3000, .sample_rate = FT8_PCM_RATE,
-      .time_osr = 2, .freq_osr = 2,
-      .protocol = ft4_mode?FTX_PROTOCOL_FT4:FTX_PROTOCOL_FT8
-   };
+      .f_min = 200, .f_max = 3000, .sample_rate = FT8_PCM_RATE, .time_osr = 2, .freq_osr = 2, .protocol = ft4_mode ? FTX_PROTOCOL_FT4 : FTX_PROTOCOL_FT8};
    monitor_init(&monitor, &config);
    float *block = calloc((size_t)monitor.block_size, sizeof(float));
 
@@ -202,16 +200,9 @@ int main(int argc,char **argv) {
    uint8_t partial = 0;
    bool have_partial = false;
    int64_t slot_ms = -1;
-   struct pollfd fds[2] = {
-      {
-         .fd = RADIO_PCM_FD, .events = POLLIN
-      },
-      {
-         .fd = STDIN_FILENO, .events = POLLIN
-      }
-   };
+   struct pollfd fds[2] = {{.fd = RADIO_PCM_FD, .events = POLLIN}, {.fd = STDIN_FILENO, .events = POLLIN}};
 
-   for ( ;; ) {
+   for (;;) {
       int ready = poll(fds, 2, 250);
 
       if (ready < 0) {
@@ -241,8 +232,7 @@ int main(int argc,char **argv) {
       struct timespec now;
       clock_gettime(CLOCK_REALTIME, &now);
       int64_t corrected_ms = (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000 + digimode_offset_ms;
-      int64_t this_slot = rr_ftx_slot_utc_ms(corrected_ms,
-         ft4_mode?FT4_SLOT_MS:FT8_SLOT_MS);
+      int64_t this_slot = rr_ftx_slot_utc_ms(corrected_ms, ft4_mode ? FT4_SLOT_MS : FT8_SLOT_MS);
 
       if (slot_ms != this_slot) {
          if (slot_ms >= 0 && used) {
@@ -254,13 +244,13 @@ int main(int argc,char **argv) {
          slot_ms = this_slot;
       }
 
-      for (ssize_t i = 0 ; i < got ; i++) {
+      for (ssize_t i = 0; i < got; i++) {
          if (!have_partial) {
             partial = bytes[i];
             have_partial = true;
             continue;
          }
-         int16_t value = (int16_t) ((uint16_t) partial | ((uint16_t) bytes[i] << 8));
+         int16_t value = (int16_t)((uint16_t)partial | ((uint16_t)bytes[i] << 8));
          have_partial = false;
          float sample = value / 32768.0f;
          // At input sample j, produce at output times j, j+4/3, j+8/3.

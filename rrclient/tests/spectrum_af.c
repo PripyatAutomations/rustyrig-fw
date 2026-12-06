@@ -12,8 +12,8 @@
 static void inject(const char *name, double frequency) {
    int16_t pcm[RR_AF_FFT_N];
 
-   for (unsigned i = 0 ; i < RR_AF_FFT_N ; i++) {
-      pcm[i] = (int16_t) (14000.0 * sin(2.0 * G_PI * frequency * i / RR_AF_SAMPLE_RATE));
+   for (unsigned i = 0; i < RR_AF_FFT_N; i++) {
+      pcm[i] = (int16_t)(14000.0 * sin(2.0 * G_PI * frequency * i / RR_AF_SAMPLE_RATE));
    }
 
    rr_af_spectrum_push(name, pcm, RR_AF_FFT_N);
@@ -22,7 +22,7 @@ static void inject(const char *name, double frequency) {
 static unsigned strongest(const float bins[RR_AF_BINS]) {
    unsigned peak = 0;
 
-   for (unsigned i = 1 ; i < RR_AF_BINS ; i++) {
+   for (unsigned i = 1; i < RR_AF_BINS; i++) {
       if (bins[i] > bins[peak]) {
          peak = i;
       }
@@ -32,7 +32,7 @@ static unsigned strongest(const float bins[RR_AF_BINS]) {
 }
 
 static bool await_spectrum(const char *name, float bins[RR_AF_BINS]) {
-   for (unsigned retry = 0 ; retry < 50 ; retry++) {
+   for (unsigned retry = 0; retry < 50; retry++) {
       if (rr_af_spectrum_read(name, bins)) {
          return true;
       }

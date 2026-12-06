@@ -21,7 +21,7 @@ static gint rr_scale_dim(gint base, double scale) {
       return base;
    }
 
-   return (gint) CLAMP(round(base * scale), 0.0, (double)G_MAXINT);
+   return (gint)CLAMP(round(base * scale), 0.0, (double)G_MAXINT);
 }
 
 static void rr_scale_widget(GtkWidget *widget, double scale, GtkCssProvider *css) {
@@ -40,9 +40,7 @@ static void rr_scale_widget(GtkWidget *widget, double scale, GtkCssProvider *css
       g_object_set_data_full(G_OBJECT(widget), "rr-scale-styled", g_object_ref(css), g_object_unref);
    }
    RRScaleGeometry *g = g_object_get_data(G_OBJECT(widget), "rr-scale-geometry");
-   gint raw[11] = {
-      0
-   };
+   gint raw[11] = {0};
    gtk_widget_get_size_request(widget, &raw[0], &raw[1]);
    raw[2] = gtk_widget_get_margin_start(widget);
    raw[3] = gtk_widget_get_margin_end(widget);
@@ -77,7 +75,7 @@ static void rr_scale_widget(GtkWidget *widget, double scale, GtkCssProvider *css
    if (GTK_IS_BOX(parent)) {
       guint padding = 0;
       gtk_box_query_child_packing(GTK_BOX(parent), widget, &expand, &fill, &padding, &pack);
-      raw[10] = (gint) padding;
+      raw[10] = (gint)padding;
    }
 
    if (!g) {
@@ -87,7 +85,7 @@ static void rr_scale_widget(GtkWidget *widget, double scale, GtkCssProvider *css
       g_object_set_data_full(G_OBJECT(widget), "rr-scale-geometry", g, g_free);
    }
 
-   for (guint i = 0 ; i < G_N_ELEMENTS(raw) ; ++i) {
+   for (guint i = 0; i < G_N_ELEMENTS(raw); ++i) {
       if (raw[i] != g->applied[i]) {
          g->base[i] = raw[i];
       }
@@ -114,13 +112,13 @@ static void rr_scale_widget(GtkWidget *widget, double scale, GtkCssProvider *css
    }
 
    if (GTK_IS_BOX(parent)) {
-      gtk_box_set_child_packing(GTK_BOX(parent), widget, expand, fill, (guint) MAX(0, g->applied[10]), pack);
+      gtk_box_set_child_packing(GTK_BOX(parent), widget, expand, fill, (guint)MAX(0, g->applied[10]), pack);
    }
 
    if (GTK_IS_CONTAINER(widget)) {
       GList *children = gtk_container_get_children(GTK_CONTAINER(widget));
 
-      for (GList *i = children ; i ; i = i->next) {
+      for (GList *i = children; i; i = i->next) {
          rr_scale_widget(GTK_WIDGET(i->data), scale, css);
       }
 
@@ -156,7 +154,7 @@ static void rr_scale_install(GtkWidget *widget, GtkWidget *wrapper) {
    }
    GList *children = gtk_container_get_children(GTK_CONTAINER(widget));
 
-   for (GList *i = children ; i ; i = i->next) {
+   for (GList *i = children; i; i = i->next) {
       rr_scale_install(GTK_WIDGET(i->data), wrapper);
    }
 
@@ -196,10 +194,11 @@ void rr_scale_container_set_zoom(GtkWidget *wrapper, double scale) {
     * font made floating controls microscopic on HiDPI/4K displays and
     * cancelled the user's GTK font DPI and global UI zoom. em is relative
     * to the parent font; only the panel-local zoom changes that ratio. */
-   g_snprintf(css, sizeof(css), ".rr-scale-container { font-size: %.3fem; } "
-      ".rr-scale-container button, .rr-scale-container entry, "
-      ".rr-scale-container combobox { min-height: %.2fem; padding: %.2fem; }",
-      ctx->scale, 1.55, .31);
+   g_snprintf(css, sizeof(css),
+              ".rr-scale-container { font-size: %.3fem; } "
+              ".rr-scale-container button, .rr-scale-container entry, "
+              ".rr-scale-container combobox { min-height: %.2fem; padding: %.2fem; }",
+              ctx->scale, 1.55, .31);
    gtk_css_provider_load_from_data(ctx->css, css, -1, NULL);
    rr_scale_widget(ctx->content, ctx->scale, ctx->css);
    rr_scale_install(ctx->content, wrapper);

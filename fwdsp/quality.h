@@ -35,11 +35,9 @@ static inline gboolean fwdsp_quality_init(GstElement *pipeline, fwdsp_quality_t 
    if (!encoder) {
       return FALSE;
    }
-   const char *properties[] = {
-      "quality", "bitrate"
-   };
+   const char *properties[] = {"quality", "bitrate"};
 
-   for (unsigned i = 0 ; i < 2 ; i++) {
+   for (unsigned i = 0; i < 2; i++) {
       GParamSpec *spec = g_object_class_find_property(G_OBJECT_GET_CLASS(encoder), properties[i]);
 
       if (!spec || !(spec->flags & G_PARAM_READABLE) || !(spec->flags & G_PARAM_WRITABLE) || !(spec->flags & GST_PARAM_MUTABLE_PLAYING)) {
@@ -99,11 +97,11 @@ static inline gboolean fwdsp_quality_apply(GstElement *pipeline, const fwdsp_qua
       double target = state->worst + (state->baseline - state->worst) * percent / 100;
 
       if (G_VALUE_HOLDS_INT(&value)) {
-         g_value_set_int(&value, (gint) CLAMP(target, G_MININT, G_MAXINT));
+         g_value_set_int(&value, (gint)CLAMP(target, G_MININT, G_MAXINT));
       } else if (G_VALUE_HOLDS_UINT(&value)) {
-         g_value_set_uint(&value, (guint) CLAMP(target, 0, G_MAXUINT));
+         g_value_set_uint(&value, (guint)CLAMP(target, 0, G_MAXUINT));
       } else if (G_VALUE_HOLDS_FLOAT(&value)) {
-         g_value_set_float(&value, (gfloat) target);
+         g_value_set_float(&value, (gfloat)target);
       } else if (G_VALUE_HOLDS_DOUBLE(&value)) {
          g_value_set_double(&value, target);
       }

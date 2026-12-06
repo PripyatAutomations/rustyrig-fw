@@ -32,13 +32,7 @@
 // XXX: This needs moved to
 // config/${profile}.fwdsp.json:fwdsp.channels.name['rx'].path
 
-rr_au_backend_interface_t au_backend_null = {
-   .backend_type = AU_BACKEND_NULL_SINK,
-   .init = NULL,
-   .write_samples = NULL,
-   .read_samples = NULL,
-   .cleanup = NULL
-};
+rr_au_backend_interface_t au_backend_null = {.backend_type = AU_BACKEND_NULL_SINK, .init = NULL, .write_samples = NULL, .read_samples = NULL, .cleanup = NULL};
 
 bool rr_au_init(void) {
    rr_au_backend_interface_t *be = &au_backend_null;

@@ -12,7 +12,6 @@ typedef struct {
    char profile[128], next[32];
 } admin_table_t;
 
-
 void admin_uuid_cell(GtkTreeViewColumn *, GtkCellRenderer *, GtkTreeModel *, GtkTreeIter *, gpointer);
 gboolean admin_uuid_menu(GtkWidget *, GdkEventButton *, gpointer);
 void admin_column_wrap_width(GObject *, GParamSpec *, gpointer);

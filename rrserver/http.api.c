@@ -23,8 +23,8 @@
 #include <librrprotocol/wire.h>
 
 // This defines a hard-coded fallback path for httpd root, if not set in config
-#if     defined(HOST_POSIX)
-#if     !defined(INSTALL_PREFIX)
+#if defined(HOST_POSIX)
+#if !defined(INSTALL_PREFIX)
 #define WWW_ROOT_FALLBACK "./www"
 #define WWW_404_FALLBACK "./www/404.html"
 #endif // !defined(INSTALL_PREFIX)
@@ -37,12 +37,8 @@
 // Deal with HTTP API requests here //
 //////////////////////////////////////
 
-#ifdef  USE_MONGOOSE
-const struct mg_http_serve_opts http_opts = {
-   .extra_headers = www_headers,
-   .page404 = www_404_path,
-   .root_dir = www_root
-};
+#ifdef USE_MONGOOSE
+const struct mg_http_serve_opts http_opts = {.extra_headers = www_headers, .page404 = www_404_path, .root_dir = www_root};
 
 static bool http_help(struct mg_http_message *msg, rrconn_t *cptr) {
    size_t h_sz = PATH_MAX;
@@ -100,7 +96,7 @@ static bool http_api_ws(struct mg_http_message *msg, rrconn_t *cptr) {
 
    if (!protocol || protocol->len != strlen(RR_WS_SUBPROTOCOL) || memcmp(protocol->buf, RR_WS_SUBPROTOCOL, protocol->len)) {
       mg_http_reply(cptr->conn, 426, "Connection: close\r\nSec-WebSocket-Protocol: " RR_WS_SUBPROTOCOL "\r\n", "RustyRig requires WebSocket subprotocol %s\n",
-         RR_WS_SUBPROTOCOL);
+                    RR_WS_SUBPROTOCOL);
       cptr->conn->is_draining = 1;
 
       return false;
@@ -129,38 +125,27 @@ static bool http_api_stats(struct mg_http_message *msg, rrconn_t *cptr) {
    mg_printf(cptr->conn, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n");
    mg_http_printf_chunk(cptr->conn, "ID PROTO TYPE      LOCAL           REMOTE\n");
 
-   for (t = cptr->conn->mgr->conns ; t ; t = t->next) {
-      mg_http_printf_chunk(cptr->conn, "%-3lu %4s %s %M %M\n", t->id, t->is_udp ? "UDP" : "TCP", t->is_listening ? "LISTENING" : t->is_accepted ? "ACCEPTED " :
-         "CONNECTED", mg_print_ip, &t->loc, mg_print_ip, &t->rem);
+   for (t = cptr->conn->mgr->conns; t; t = t->next) {
+      mg_http_printf_chunk(cptr->conn, "%-3lu %4s %s %M %M\n", t->id, t->is_udp ? "UDP" : "TCP",
+                           t->is_listening  ? "LISTENING"
+                           : t->is_accepted ? "ACCEPTED "
+                                            : "CONNECTED",
+                           mg_print_ip, &t->loc, mg_print_ip, &t->rem);
    }
 
-   mg_http_printf_chunk(cptr->conn, "");  // Don't forget the last empty chunk
+   mg_http_printf_chunk(cptr->conn, ""); // Don't forget the last empty chunk
 
    return true;
 }
 
-static http_route_t http_routes[HTTP_MAX_ROUTES] = {
-   {
-      "/api/ping", http_api_ping, false
-   },
-   {
-      "/api/stats", http_api_stats, false
-   },
-   {
-      "/api/time", http_api_time, false
-   },
-   {
-      "/api/version", http_api_version, false
-   },
-//    { "/help",     http_help,  false }  ,     // Help API
-   {
-      "/ws", http_api_ws, true
-   },
-//    { "/tx",    http_api_tx_ws, true },       //
-   {
-      NULL, NULL, false
-   }
-};
+static http_route_t http_routes[HTTP_MAX_ROUTES] = {{"/api/ping", http_api_ping, false},
+                                                    {"/api/stats", http_api_stats, false},
+                                                    {"/api/time", http_api_time, false},
+                                                    {"/api/version", http_api_version, false},
+                                                    //    { "/help",     http_help,  false }  ,     // Help API
+                                                    {"/ws", http_api_ws, true},
+                                                    //    { "/tx",    http_api_tx_ws, true },       //
+                                                    {NULL, NULL, false}};
 
 ////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////
@@ -179,7 +164,7 @@ bool http_dispatch_route(struct mg_http_message *msg, rrconn_t *cptr) {
    }
    int items = (sizeof(http_routes) / sizeof(http_route_t)) - 1;
 
-   for (int i = 0 ; i < items ; i++) {
+   for (int i = 0; i < items; i++) {
       int rv = 0;
 
       // end of table marker
@@ -192,13 +177,13 @@ bool http_dispatch_route(struct mg_http_message *msg, rrconn_t *cptr) {
       }
       size_t match_len = strlen(http_routes[i].match);
 
-/*
- *     if (match_len < HTTP_ROUTE_MIN_MATCHLEN) {
- *        continue;
- *     }
- */
-      if ((msg->uri.len == match_len ||
-         (msg->uri.len == match_len + 1 && msg->uri.buf[match_len] == '/')) && !memcmp(msg->uri.buf, http_routes[i].match, match_len)) {
+      /*
+       *     if (match_len < HTTP_ROUTE_MIN_MATCHLEN) {
+       *        continue;
+       *     }
+       */
+      if ((msg->uri.len == match_len || (msg->uri.len == match_len + 1 && msg->uri.buf[match_len] == '/')) &&
+          !memcmp(msg->uri.buf, http_routes[i].match, match_len)) {
          Log(LOG_CRAZY, "http.req", "Matched %s with request URI %.*s [length: %d]", http_routes[i].match, (int)msg->uri.len, msg->uri.buf, match_len);
 
          // Strip trailing slash if it's there
@@ -213,7 +198,7 @@ bool http_dispatch_route(struct mg_http_message *msg, rrconn_t *cptr) {
       }
    }
 
-   return false;                // No match found, let static handler take over
+   return false; // No match found, let static handler take over
 }
 
 #endif // USE_MONGOOSE

@@ -35,7 +35,7 @@ bool ws_chat_err_noprivs(rrconn_t *cptr, const char *action) {
       return false;
    }
    Log(LOG_CRAZY, "core", "Unprivileged user %s (uid: %d with privs %s) requested to do %s and was denied", cptr->chatname, cptr->user->uid, cptr->user->privs,
-      action);
+       action);
    char msgbuf[HTTP_WS_MAX_MSG + 1];
    prepare_msg(msgbuf, sizeof(msgbuf), "You do not have enough privileges to use '%s' command", action);
    dict *err_msg = dict_new();

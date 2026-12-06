@@ -31,7 +31,9 @@ bool restarting;
 struct GlobalState rig;
 
 /* A registry-only fixture has no active PTT session. */
-rrconn_t *whos_talking(void) { return NULL; }
+rrconn_t *whos_talking(void) {
+   return NULL;
+}
 
 void rr_backend_register_builtin_types(void) {
 }
@@ -48,8 +50,9 @@ char *db_rig_uuid_get_or_create(sqlite3 *db, const char *identity_namespace, con
       return NULL;
    }
 
-   return strdup(!strcmp(alias, "@node") ? "00000000-0000-4000-8000-000000000001" :
-      !strcmp(alias, "first") ? "00000000-0000-4000-8000-000000000002" : "00000000-0000-4000-8000-000000000003");
+   return strdup(!strcmp(alias, "@node")   ? "00000000-0000-4000-8000-000000000001"
+                 : !strcmp(alias, "first") ? "00000000-0000-4000-8000-000000000002"
+                                           : "00000000-0000-4000-8000-000000000003");
 }
 
 char *db_vfo_uuid_get_or_create(sqlite3 *db, const char *rig_uuid, const char *alias) {
@@ -184,9 +187,7 @@ static rr_vfo_data_t *fake_poll(rr_backend_t *backend, rr_server_vfo_t *vfo) {
    }
    char property[RR_PROPERTY_NAME_MAX];
    assert(rr_property_vfo_name(property, sizeof(property), 'A', RR_PROP_VFO_FREQUENCY));
-   dict_value_t value = {
-      .l = data->observed_frequency
-   };
+   dict_value_t value = {.l = data->observed_frequency};
    assert(rr_backend_property_observe(backend, vfo, RR_PROP_VFO_FREQUENCY, VAL_LONG, &value) != RR_PROPERTY_ERROR);
    value.s = "USB";
    assert(rr_property_vfo_name(property, sizeof(property), 'A', RR_PROP_VFO_MODE));
@@ -234,7 +235,6 @@ static const rr_backend_type_t isolated_hamlib_fixture = {
    .uses_property_state = true,
    .api = &fake_api,
 };
-
 
 #ifdef USE_HAMLIB
 const rr_backend_type_t rr_backend_hamlib = {
@@ -288,9 +288,7 @@ static void define_properties(rr_server_rig_t *radio) {
 
 static long read_frequency(rr_server_rig_t *radio) {
    char property[RR_PROPERTY_NAME_MAX];
-   rr_property_snapshot_t snapshot = {
-      0
-   };
+   rr_property_snapshot_t snapshot = {0};
    assert(rr_property_vfo_name(property, sizeof(property), 'A', RR_PROP_VFO_FREQUENCY));
    assert(rr_rig_property_read(radio, property, &snapshot));
    assert(snapshot.known);
@@ -355,12 +353,18 @@ int main(void) {
    char frequency[RR_PROPERTY_NAME_MAX];
    assert(rr_property_vfo_name(frequency, sizeof(frequency), 'A', RR_PROP_VFO_FREQUENCY));
    rr_control_request_t request_a = {
-      .rig = radio_a, .property = frequency, .value_type = VAL_LONG,
-      .value.l = 14200000, .source = "test",
+      .rig = radio_a,
+      .property = frequency,
+      .value_type = VAL_LONG,
+      .value.l = 14200000,
+      .source = "test",
    };
    rr_control_request_t request_b = {
-      .rig = radio_b, .property = frequency, .value_type = VAL_LONG,
-      .value.l = 7100000, .source = "test",
+      .rig = radio_b,
+      .property = frequency,
+      .value_type = VAL_LONG,
+      .value.l = 7100000,
+      .source = "test",
    };
    assert(rr_rig_control(&request_a) == RR_CONTROL_OK);
    assert(fake_data(rr_server_rig_backend(radio_a))->controls == 1);
@@ -402,7 +406,7 @@ int main(void) {
    dict_add(cfg, "station.name", "test-node");
    /* The runtime config layer now queries SQLite for optional rig
     * overrides. Keep identity helpers mocked, but use a real memory DB. */
-   assert(sqlite3_open(":memory:",&masterdb)==SQLITE_OK);
+   assert(sqlite3_open(":memory:", &masterdb) == SQLITE_OK);
    dict_add(cfg, "rig.instances", "first second");
    dict_add(cfg, "rig.default", "second");
    dict_add(cfg, "rig:first.backend", "fake");
@@ -433,39 +437,39 @@ int main(void) {
    assert(!rr_rig_halted(first));
 #ifdef USE_SQLITE
    assert(rr_backend_type_register(&isolated_hamlib_fixture));
-   const char *test_uuid="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-   rr_server_rig_t *test_radio=rr_rig_registry_add(rig.rigs,
-      test_uuid,"hamtest","Hamlib restart fixture",&isolated_hamlib_fixture);
+   const char *test_uuid = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+   rr_server_rig_t *test_radio = rr_rig_registry_add(rig.rigs, test_uuid, "hamtest", "Hamlib restart fixture", &isolated_hamlib_fixture);
    assert(test_radio);
-   rr_backend_t *test_backend=rr_server_rig_backend(test_radio);
-   assert(test_backend && !strcmp(fake_data(test_backend)->config_token,"hamtest"));
-   assert(!rr_backend_worker_start(test_backend,NULL));
+   rr_backend_t *test_backend = rr_server_rig_backend(test_radio);
+   assert(test_backend && !strcmp(fake_data(test_backend)->config_token, "hamtest"));
+   assert(!rr_backend_worker_start(test_backend, NULL));
    assert(sqlite3_exec(masterdb,
-      "CREATE TABLE IF NOT EXISTS server_rig_backend_settings("
-      "alias TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,"
-      "PRIMARY KEY(alias,key))",NULL,NULL,NULL)==SQLITE_OK);
+                       "CREATE TABLE IF NOT EXISTS server_rig_backend_settings("
+                       "alias TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,"
+                       "PRIMARY KEY(alias,key))",
+                       NULL, NULL, NULL) == SQLITE_OK);
    assert(sqlite3_exec(masterdb,
-      "INSERT INTO server_rig_backend_settings(alias,key,value) "
-      "VALUES('hamtest','test-token','after-restart')",
-      NULL,NULL,NULL)==SQLITE_OK);
+                       "INSERT INTO server_rig_backend_settings(alias,key,value) "
+                       "VALUES('hamtest','test-token','after-restart')",
+                       NULL, NULL, NULL) == SQLITE_OK);
    assert(rr_backend_restart_hamlib("hamtest"));
    assert(!rr_rig_halted(test_radio));
    assert(test_backend->worker);
    assert(fake_data(test_backend));
-   assert(!strcmp(fake_data(test_backend)->config_token,"after-restart"));
-   assert(rr_rig_registry_find_alias(rig.rigs,"hamtest")==test_radio);
-   assert(!strcmp(rr_server_rig_id(test_radio),test_uuid));
+   assert(!strcmp(fake_data(test_backend)->config_token, "after-restart"));
+   assert(rr_rig_registry_find_alias(rig.rigs, "hamtest") == test_radio);
+   assert(!strcmp(rr_server_rig_id(test_radio), test_uuid));
    /* A failed replacement constructor must never rearm the rig or leave
     * an invalid worker pointer after the previous worker was stopped. */
    assert(sqlite3_exec(masterdb,
-      "INSERT INTO server_rig_backend_settings(alias,key,value) "
-      "VALUES('hamtest','fail-create','true')",
-      NULL,NULL,NULL)==SQLITE_OK);
+                       "INSERT INTO server_rig_backend_settings(alias,key,value) "
+                       "VALUES('hamtest','fail-create','true')",
+                       NULL, NULL, NULL) == SQLITE_OK);
    assert(!rr_backend_restart_hamlib("hamtest"));
    assert(rr_rig_halted(test_radio));
    assert(!test_backend->worker);
    assert(!fake_data(test_backend));
-   assert(!rr_rig_registry_remove(rig.rigs,test_uuid));
+   assert(!rr_rig_registry_remove(rig.rigs, test_uuid));
 #endif
    assert(strcmp(rr_server_rig_id(first), rr_server_rig_id(second)));
    rr_server_vfo_t *first_a = rr_server_vfo_find_alias(first, "A");
@@ -517,7 +521,7 @@ int main(void) {
    assert(rr_backend_init());
    assert(!rig.rigs && !rig.default_cat && live_backends == 0);
    vfo_identity_failure = false;
-   assert(sqlite3_close(masterdb)==SQLITE_OK);
+   assert(sqlite3_close(masterdb) == SQLITE_OK);
    masterdb = NULL;
    assert(rr_backend_init());
    assert(!rig.rigs && live_backends == 0);

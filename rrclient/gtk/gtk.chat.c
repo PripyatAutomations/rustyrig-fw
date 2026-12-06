@@ -50,8 +50,8 @@
 #include <rrclient/irc.audio.session.h>
 #include <rrclient/voice.h>
 
-extern dict *cfg;               // main.c
-extern time_t now;              // main.c
+extern dict *cfg;  // main.c
+extern time_t now; // main.c
 extern GtkWidget *main_notebook, *status_tab, *rr_main_toolbar;
 extern bool cfg_ui_gtk_vfo_on_top;
 
@@ -152,7 +152,6 @@ static void gtk_chat_server_selected(const char *event, const char *data, rrconn
 
 int next_chat_tab = 5;
 
-
 /* Tab cycling is navigation, not an instruction to retarget CAT/GPS. */
 static bool navigation_only;
 void gtk_chat_set_navigation_only(bool value) {
@@ -186,8 +185,9 @@ static void gtk_chat_select_tab(GtkNotebook *notebook, GtkWidget *page, guint pa
       text_buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(tab->view));
       /* Hidden pages may receive text and resize while unmapped. Preserve
        * the viewer's scroll intent rather than the stale adjustment. */
-      if(g_object_get_data(G_OBJECT(tab->view),"rr-follow-bottom"))
+      if (g_object_get_data(G_OBJECT(tab->view), "rr-follow-bottom")) {
          gtk_chat_view_schedule_follow(tab->view);
+      }
       /* The shared user list follows the selected room, including when it is detached in its own window. */
       userlist_redraw_gtk();
       rrclient_media_room_selected(tab->room);
@@ -218,7 +218,7 @@ static bool gtk_chat_copy_widgets(GtkWidget *view, GtkWidget *entry) {
    /* GTK can retain selections in both widgets. Prefer the focused one. */
    if (input_selected && (!transcript_selected || !gtk_widget_has_focus(view))) {
       char *raw = gtk_chat_serialize_entry(entry);
-      char *part = g_utf8_substring(raw, MIN(first,last), MAX(first,last));
+      char *part = g_utf8_substring(raw, MIN(first, last), MAX(first, last));
       gtk_clipboard_set_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD), part, -1);
       g_free(part);
       g_free(raw);
@@ -227,8 +227,8 @@ static bool gtk_chat_copy_widgets(GtkWidget *view, GtkWidget *entry) {
    }
 
    if (transcript_selected) {
-      char *raw = gtk_chat_copy_formatted(start,&end);
-      gtk_clipboard_set_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD),raw,-1);
+      char *raw = gtk_chat_copy_formatted(start, &end);
+      gtk_clipboard_set_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD), raw, -1);
       g_free(raw);
 
       return true;
@@ -237,14 +237,14 @@ static bool gtk_chat_copy_widgets(GtkWidget *view, GtkWidget *entry) {
    return false;
 }
 
-static void gtk_chat_view_copy(GtkTextView *view,gpointer unused) {
+static void gtk_chat_view_copy(GtkTextView *view, gpointer unused) {
    (void)unused;
-   GtkTextIter a,b;
-   GtkTextBuffer *buffer=gtk_text_view_get_buffer(view);
-   if (gtk_text_buffer_get_selection_bounds(buffer,&a,&b)) {
-      g_signal_stop_emission_by_name(view,"copy-clipboard");
-      char *raw=gtk_chat_copy_formatted(a,&b);
-      gtk_clipboard_set_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD),raw,-1);
+   GtkTextIter a, b;
+   GtkTextBuffer *buffer = gtk_text_view_get_buffer(view);
+   if (gtk_text_buffer_get_selection_bounds(buffer, &a, &b)) {
+      g_signal_stop_emission_by_name(view, "copy-clipboard");
+      char *raw = gtk_chat_copy_formatted(a, &b);
+      gtk_clipboard_set_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD), raw, -1);
       g_free(raw);
    }
 }
@@ -331,66 +331,79 @@ const char *gtk_chat_current_room(void) {
 /* GTK may change adjustments during hidden-page reflow without a user
  * scrolling. Only mapped adjustments reflect fresh user intent. */
 static gboolean gtk_chat_view_at_end(GtkWidget *view) {
-   if(!GTK_IS_TEXT_VIEW(view))return FALSE;
-   GtkAdjustment *adj=gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(view));
-   if(!adj)return TRUE;
-   return gtk_adjustment_get_value(adj)+gtk_adjustment_get_page_size(adj)
-      >=gtk_adjustment_get_upper(adj)-3.0;
+   if (!GTK_IS_TEXT_VIEW(view)) {
+      return FALSE;
+   }
+   GtkAdjustment *adj = gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(view));
+   if (!adj) {
+      return TRUE;
+   }
+   return gtk_adjustment_get_value(adj) + gtk_adjustment_get_page_size(adj) >= gtk_adjustment_get_upper(adj) - 3.0;
 }
 bool gtk_chat_view_should_follow(GtkWidget *view) {
-   if(!GTK_IS_TEXT_VIEW(view))return false;
+   if (!GTK_IS_TEXT_VIEW(view)) {
+      return false;
+   }
    /* A reflow may temporarily displace even a mapped adjustment.
     * Only user scrolling is allowed to change this remembered intent. */
-   return g_object_get_data(G_OBJECT(view),"rr-follow-bottom")!=NULL;
+   return g_object_get_data(G_OBJECT(view), "rr-follow-bottom") != NULL;
 }
 static gboolean gtk_chat_follow_user_idle(gpointer data) {
-   GtkWidget *view=GTK_WIDGET(data);
-   if(gtk_widget_get_mapped(view)) {
-      g_object_set_data(G_OBJECT(view),"rr-follow-bottom",
-         GINT_TO_POINTER(gtk_chat_view_at_end(view)));
+   GtkWidget *view = GTK_WIDGET(data);
+   if (gtk_widget_get_mapped(view)) {
+      g_object_set_data(G_OBJECT(view), "rr-follow-bottom", GINT_TO_POINTER(gtk_chat_view_at_end(view)));
    }
    return G_SOURCE_REMOVE;
 }
 /* Wheel, touch/trackpad, keyboard and scrollbar input are user intent.
  * Ordinary adjustment changes during page switches and text reflow are not. */
 static void gtk_chat_follow_user_update(GtkWidget *view) {
-   g_idle_add_full(G_PRIORITY_DEFAULT_IDLE,gtk_chat_follow_user_idle,
-      g_object_ref(view),g_object_unref);
+   g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, gtk_chat_follow_user_idle, g_object_ref(view), g_object_unref);
 }
-static gboolean gtk_chat_follow_scroll(GtkWidget *widget,GdkEventScroll *event,gpointer data) {
-   (void)widget;(void)event;
-   gtk_chat_follow_user_update(GTK_WIDGET(data));
-   return FALSE;
-}
-static gboolean gtk_chat_follow_scrollbar_release(GtkWidget *widget,GdkEventButton *event,gpointer data) {
-   (void)widget;(void)event;
-   gtk_chat_follow_user_update(GTK_WIDGET(data));
-   return FALSE;
-}
-static gboolean gtk_chat_follow_key_release(GtkWidget *widget,GdkEventKey *event,gpointer data) {
+static gboolean gtk_chat_follow_scroll(GtkWidget *widget, GdkEventScroll *event, gpointer data) {
    (void)widget;
-   switch(event->keyval) {
-      case GDK_KEY_Page_Up: case GDK_KEY_Page_Down:
-      case GDK_KEY_Up: case GDK_KEY_Down:
-      case GDK_KEY_Home: case GDK_KEY_End:
+   (void)event;
+   gtk_chat_follow_user_update(GTK_WIDGET(data));
+   return FALSE;
+}
+static gboolean gtk_chat_follow_scrollbar_release(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+   (void)widget;
+   (void)event;
+   gtk_chat_follow_user_update(GTK_WIDGET(data));
+   return FALSE;
+}
+static gboolean gtk_chat_follow_key_release(GtkWidget *widget, GdkEventKey *event, gpointer data) {
+   (void)widget;
+   switch (event->keyval) {
+      case GDK_KEY_Page_Up:
+      case GDK_KEY_Page_Down:
+      case GDK_KEY_Up:
+      case GDK_KEY_Down:
+      case GDK_KEY_Home:
+      case GDK_KEY_End:
          gtk_chat_follow_user_update(GTK_WIDGET(data));
          break;
    }
    return FALSE;
 }
 static gboolean gtk_chat_follow_idle(gpointer data) {
-   GtkWidget *view=GTK_WIDGET(data);
-   if(gtk_widget_get_mapped(view))ui_scroll_to_end(view);
-   g_object_set_data(G_OBJECT(view),"rr-follow-pending",NULL);
+   GtkWidget *view = GTK_WIDGET(data);
+   if (gtk_widget_get_mapped(view)) {
+      ui_scroll_to_end(view);
+   }
+   g_object_set_data(G_OBJECT(view), "rr-follow-pending", NULL);
    return G_SOURCE_REMOVE;
 }
 void gtk_chat_view_schedule_follow(GtkWidget *view) {
-   if(!GTK_IS_TEXT_VIEW(view))return;
-   g_object_set_data(G_OBJECT(view),"rr-follow-bottom",GINT_TO_POINTER(1));
-   if(g_object_get_data(G_OBJECT(view),"rr-follow-pending"))return;
-   g_object_set_data(G_OBJECT(view),"rr-follow-pending",GINT_TO_POINTER(1));
-   g_idle_add_full(G_PRIORITY_DEFAULT_IDLE,gtk_chat_follow_idle,
-      g_object_ref(view),g_object_unref);
+   if (!GTK_IS_TEXT_VIEW(view)) {
+      return;
+   }
+   g_object_set_data(G_OBJECT(view), "rr-follow-bottom", GINT_TO_POINTER(1));
+   if (g_object_get_data(G_OBJECT(view), "rr-follow-pending")) {
+      return;
+   }
+   g_object_set_data(G_OBJECT(view), "rr-follow-pending", GINT_TO_POINTER(1));
+   g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, gtk_chat_follow_idle, g_object_ref(view), g_object_unref);
 }
 
 // XXX: Move this to gtk.core.c
@@ -491,7 +504,7 @@ static bool gtk_chat_do_completion(GtkEntry *entry) {
    // Longest common prefix
    size_t plen = strlen(matches[0]);
 
-   for (int i = 1 ; i < nmatch ; i++) {
+   for (int i = 1; i < nmatch; i++) {
       size_t j = 0;
 
       while (j < plen && matches[i][j] && matches[0][j] == matches[i][j]) {
@@ -511,11 +524,10 @@ static bool gtk_chat_do_completion(GtkEntry *entry) {
 
       /* Compute the output from its actual components, avoiding subtraction
        * from the input length and preserving space for the trailing NUL. */
-      size_t prefix_len = (size_t) start;
+      size_t prefix_len = (size_t)start;
       size_t suffix_len = strlen(line + tui_cursor_pos);
 
-      if (prefix_len > SIZE_MAX - replace_len - 1 ||
-         suffix_len > SIZE_MAX - prefix_len - replace_len - 1) {
+      if (prefix_len > SIZE_MAX - replace_len - 1 || suffix_len > SIZE_MAX - prefix_len - replace_len - 1) {
          completion_free(matches);
 
          return false;
@@ -563,7 +575,7 @@ static bool gtk_chat_do_completion(GtkEntry *entry) {
       int maxlen = 0;
       int nshown = nmatch > TUI_MAX_COMPLETIONS_SHOWN ? TUI_MAX_COMPLETIONS_SHOWN : nmatch;
 
-      for (int i = 0 ; i < nshown ; i++) {
+      for (int i = 0; i < nshown; i++) {
          completion_describe(gtk_entry_get_text(entry), matches[i], labels[i], sizeof(labels[i]));
          int l = (int)strlen(labels[i]);
 
@@ -581,13 +593,13 @@ static bool gtk_chat_do_completion(GtkEntry *entry) {
 
       int rows = (nshown + cols - 1) / cols;
 
-      for (int r = 0 ; r < rows ; r++) {
+      for (int r = 0; r < rows; r++) {
          char line[1024];
          size_t pos = 0;
 
          pos += snprintf(line + pos, sizeof(line) - pos, "  ");
 
-         for (int c = 0 ; c < cols ; c++) {
+         for (int c = 0; c < cols; c++) {
             int idx = c * rows + r; // column-major so matches read down each column
 
             if (idx >= nshown) {
@@ -678,7 +690,7 @@ static void gtk_chat_apply_format_attributes(GtkWidget *entry, GtkFormatState *s
    const char *p = state->snapshot;
    guint previous = 0;
 
-   for (guint i = 0 ; i < state->positions->len ; i++) {
+   for (guint i = 0; i < state->positions->len; i++) {
       guint position = g_array_index(state->positions, guint, i);
       p = g_utf8_offset_to_pointer(p, position - previous);
       previous = position;
@@ -686,8 +698,8 @@ static void gtk_chat_apply_format_attributes(GtkWidget *entry, GtkFormatState *s
       if (!*p) {
          continue;
       }
-      guint start = (guint) (p - state->snapshot);
-      guint end = (guint) (g_utf8_next_char(p) - state->snapshot);
+      guint start = (guint)(p - state->snapshot);
+      guint end = (guint)(g_utf8_next_char(p) - state->snapshot);
       PangoAttribute *foreground = pango_attr_foreground_new(0xffff, 0xffff, 0xffff);
       PangoAttribute *background = pango_attr_background_new(0x3030, 0x6060, 0xb0b0);
       PangoAttribute *weight = pango_attr_weight_new(PANGO_WEIGHT_BOLD);
@@ -707,37 +719,37 @@ static void gtk_chat_set_serialized_entry(GtkWidget *entry, const char *serializ
 
 static void gtk_chat_entry_paste(GtkEntry *widget, gpointer unused) {
    (void)unused;
-   GtkWidget *entry=GTK_WIDGET(widget);
-   char *paste=gtk_clipboard_wait_for_text(gtk_widget_get_clipboard(entry,GDK_SELECTION_CLIPBOARD));
+   GtkWidget *entry = GTK_WIDGET(widget);
+   char *paste = gtk_clipboard_wait_for_text(gtk_widget_get_clipboard(entry, GDK_SELECTION_CLIPBOARD));
    if (!paste) {
       return;
    }
-   if (!strpbrk(paste,"\002\003\004\017\021\026\035\036\037")) {
+   if (!strpbrk(paste, "\002\003\004\017\021\026\035\036\037")) {
       g_free(paste);
       return;
    }
-   g_signal_stop_emission_by_name(entry,"paste-clipboard");
-   gint a,b;
-   if (!gtk_editable_get_selection_bounds(GTK_EDITABLE(entry),&a,&b)) {
-      a=b=gtk_editable_get_position(GTK_EDITABLE(entry));
+   g_signal_stop_emission_by_name(entry, "paste-clipboard");
+   gint a, b;
+   if (!gtk_editable_get_selection_bounds(GTK_EDITABLE(entry), &a, &b)) {
+      a = b = gtk_editable_get_position(GTK_EDITABLE(entry));
    }
-   char *raw=gtk_chat_serialize_entry(entry);
-   char *left=g_utf8_substring(raw,0,MIN(a,b));
-   char *right=g_strdup(g_utf8_offset_to_pointer(raw,MAX(a,b)));
-   for (char *p=paste;*p;p++) {
-      if (*p=='\r'||*p=='\n') {
-         *p=' ';
+   char *raw = gtk_chat_serialize_entry(entry);
+   char *left = g_utf8_substring(raw, 0, MIN(a, b));
+   char *right = g_strdup(g_utf8_offset_to_pointer(raw, MAX(a, b)));
+   for (char *p = paste; *p; p++) {
+      if (*p == '\r' || *p == '\n') {
+         *p = ' ';
       }
    }
-   char *combined=g_strconcat(left,paste,right,NULL);
-   GtkFormatState *state=gtk_chat_format_state(entry);
-   if (state->undo->len>=100) {
-      g_ptr_array_remove_index(state->undo,0);
+   char *combined = g_strconcat(left, paste, right, NULL);
+   GtkFormatState *state = gtk_chat_format_state(entry);
+   if (state->undo->len >= 100) {
+      g_ptr_array_remove_index(state->undo, 0);
    }
-   g_ptr_array_add(state->undo,raw);
-   g_ptr_array_set_size(state->redo,0);
-   gtk_chat_set_serialized_entry(entry,combined);
-   gtk_editable_set_position(GTK_EDITABLE(entry),MIN(a,b)+g_utf8_strlen(paste,-1));
+   g_ptr_array_add(state->undo, raw);
+   g_ptr_array_set_size(state->redo, 0);
+   gtk_chat_set_serialized_entry(entry, combined);
+   gtk_editable_set_position(GTK_EDITABLE(entry), MIN(a, b) + g_utf8_strlen(paste, -1));
    g_free(left);
    g_free(right);
    g_free(combined);
@@ -746,12 +758,12 @@ static void gtk_chat_entry_paste(GtkEntry *widget, gpointer unused) {
 
 static void gtk_chat_entry_copy(GtkEntry *widget, gpointer unused) {
    (void)unused;
-   gint a,b;
-   if (gtk_editable_get_selection_bounds(GTK_EDITABLE(widget),&a,&b)) {
-      g_signal_stop_emission_by_name(widget,"copy-clipboard");
-      char *raw=gtk_chat_serialize_entry(GTK_WIDGET(widget));
-      char *part=g_utf8_substring(raw,MIN(a,b),MAX(a,b));
-      gtk_clipboard_set_text(gtk_widget_get_clipboard(GTK_WIDGET(widget),GDK_SELECTION_CLIPBOARD),part,-1);
+   gint a, b;
+   if (gtk_editable_get_selection_bounds(GTK_EDITABLE(widget), &a, &b)) {
+      g_signal_stop_emission_by_name(widget, "copy-clipboard");
+      char *raw = gtk_chat_serialize_entry(GTK_WIDGET(widget));
+      char *part = g_utf8_substring(raw, MIN(a, b), MAX(a, b));
+      gtk_clipboard_set_text(gtk_widget_get_clipboard(GTK_WIDGET(widget), GDK_SELECTION_CLIPBOARD), part, -1);
       g_free(part);
       g_free(raw);
    }
@@ -770,7 +782,7 @@ static void gtk_chat_color_popover_fill(GtkWidget *entry, bool backgrounds, unsi
    gtk_grid_set_row_spacing(GTK_GRID(grid), 3);
    gtk_grid_set_column_spacing(GTK_GRID(grid), 3);
 
-   for (unsigned int color = 0 ; color < 100 ; color++) {
+   for (unsigned int color = 0; color < 100; color++) {
       char sample[32];
 
       if (backgrounds) {
@@ -788,8 +800,7 @@ static void gtk_chat_color_popover_fill(GtkWidget *entry, bool backgrounds, unsi
       GtkWidget *choice = gtk_button_new();
       gtk_container_add(GTK_CONTAINER(choice), label);
       const char *name = gtk_mirc_color_name(color);
-      char *tip = backgrounds ? g_strdup_printf("%s on %s", gtk_mirc_color_name(foreground), name)
-         : g_strdup_printf("%s (%u)", name, color);
+      char *tip = backgrounds ? g_strdup_printf("%s on %s", gtk_mirc_color_name(foreground), name) : g_strdup_printf("%s (%u)", name, color);
       gtk_widget_set_tooltip_text(choice, tip);
       g_free(tip);
       g_object_set_data(G_OBJECT(choice), "rr-color-entry", entry);
@@ -809,7 +820,7 @@ static char *gtk_chat_serialize_entry(GtkWidget *entry) {
    GString *serialized = g_string_new(NULL);
    guint position = 0;
 
-   for (const char *p = text ; *p ; p = g_utf8_next_char(p), position++) {
+   for (const char *p = text; *p; p = g_utf8_next_char(p), position++) {
       if (gtk_chat_position_is_token(state, position)) {
          guint8 control = gtk_formatting_control(g_utf8_get_char(p));
 
@@ -832,8 +843,8 @@ static void gtk_chat_set_serialized_entry(GtkWidget *entry, const char *serializ
    GArray *positions = g_array_new(FALSE, FALSE, sizeof(guint));
    guint position = 0;
 
-   for (const char *p = serialized ; *p ; ) {
-      const char *token = gtk_formatting_token((guint8) * p);
+   for (const char *p = serialized; *p;) {
+      const char *token = gtk_formatting_token((guint8)*p);
 
       if (token) {
          g_array_append_val(positions, position);
@@ -884,7 +895,7 @@ static gboolean gtk_chat_update_color_popup(gpointer data) {
    }
    const char *p = g_utf8_offset_to_pointer(text, start);
 
-   if (!gtk_chat_position_is_token(state, (guint) start) || gtk_formatting_control(g_utf8_get_char(p)) != 0x03) {
+   if (!gtk_chat_position_is_token(state, (guint)start) || gtk_formatting_control(g_utf8_get_char(p)) != 0x03) {
       goto hide_color_popup;
    }
    p = g_utf8_next_char(p);
@@ -892,7 +903,7 @@ static gboolean gtk_chat_update_color_popup(gpointer data) {
    int foreground = -1;
    bool comma = false;
 
-   for ( ; p < end ; p++) {
+   for (; p < end; p++) {
       if (*p == ',') {
          if (comma || foreground < 0) {
             goto hide_color_popup;
@@ -969,9 +980,7 @@ static gboolean gtk_typing_emit(GtkWidget *entry, const char *status) {
    /* &local-sdr is a client-owned synthetic room, never joined on
     * rrserver. Its only participant is this client: no typing presence
     * exists to broadcast, regardless of which server tab is focused. */
-   if (!room || !g_ascii_strcasecmp(room,"&local-sdr") ||
-       (*room != '#' && *room != '&') || !profile || !*profile ||
-       rrclient_connection_state(profile) != 1) {
+   if (!room || !g_ascii_strcasecmp(room, "&local-sdr") || (*room != '#' && *room != '&') || !profile || !*profile || rrclient_connection_state(profile) != 1) {
       return FALSE;
    }
    rrconn_t *connection = rrclient_connection_find(profile);
@@ -1098,7 +1107,7 @@ static void gtk_chat_entry_changed(GtkEditable *editable, gpointer data) {
       GString *prior = g_string_new(NULL);
       guint token = 0, offset = 0;
 
-      for (const char *p = state->snapshot ; *p ; p = g_utf8_next_char(p), offset++) {
+      for (const char *p = state->snapshot; *p; p = g_utf8_next_char(p), offset++) {
          bool formatted = token < state->positions->len && g_array_index(state->positions, guint, token) == offset;
          guint8 control = formatted ? gtk_formatting_control(g_utf8_get_char(p)) : 0;
 
@@ -1141,18 +1150,18 @@ static void gtk_chat_entry_changed(GtkEditable *editable, gpointer data) {
          new_suffix = prev_new;
          suffix++;
       }
-      guint old_count = (guint) g_utf8_strlen(old, -1);
-      guint new_count = (guint) g_utf8_strlen(text, -1);
+      guint old_count = (guint)g_utf8_strlen(old, -1);
+      guint new_count = (guint)g_utf8_strlen(text, -1);
       guint old_after = old_count - suffix;
-      gint delta = (gint) new_count - (gint) old_count;
+      gint delta = (gint)new_count - (gint)old_count;
 
       guint kept = 0;
 
-      for (guint i = 0 ; i < state->positions->len ; i++) {
+      for (guint i = 0; i < state->positions->len; i++) {
          guint position = g_array_index(state->positions, guint, i);
 
          if (position >= old_after) {
-            position = (guint) ((gint) position + delta);
+            position = (guint)((gint)position + delta);
          } else if (position >= prefix) {
             continue;
          }
@@ -1162,10 +1171,10 @@ static void gtk_chat_entry_changed(GtkEditable *editable, gpointer data) {
       g_array_set_size(state->positions, kept);
 
       if (state->pending_position >= 0) {
-         guint pending = (guint) state->pending_position;
+         guint pending = (guint)state->pending_position;
          g_array_append_val(state->positions, pending);
          state->pending_position = -1;
-         g_array_sort(state->positions, (GCompareFunc) gtk_chat_uint_compare);
+         g_array_sort(state->positions, (GCompareFunc)gtk_chat_uint_compare);
       }
       g_free(state->snapshot);
       state->snapshot = g_strdup(text);
@@ -1249,7 +1258,7 @@ static gboolean on_chat_entry_keypress(GtkWidget *entry, GdkEventKey *event, gpo
    GdkModifierType modifiers = event->state & gtk_accelerator_get_default_mod_mask();
 
    if ((modifiers & GDK_CONTROL_MASK) && !(modifiers & GDK_MOD1_MASK) &&
-      (event->keyval == GDK_KEY_z || event->keyval == GDK_KEY_Z || event->keyval == GDK_KEY_y || event->keyval == GDK_KEY_Y)) {
+       (event->keyval == GDK_KEY_z || event->keyval == GDK_KEY_Z || event->keyval == GDK_KEY_y || event->keyval == GDK_KEY_Y)) {
       GtkFormatState *state = gtk_chat_format_state(entry);
       bool redo = (modifiers & GDK_SHIFT_MASK) || event->keyval == GDK_KEY_y || event->keyval == GDK_KEY_Y;
       GPtrArray *from = redo ? state->redo : state->undo;
@@ -1266,7 +1275,7 @@ static gboolean on_chat_entry_keypress(GtkWidget *entry, GdkEventKey *event, gpo
    }
 
    if (event->type == GDK_KEY_PRESS && (event->keyval == GDK_KEY_c || event->keyval == GDK_KEY_C) &&
-      (modifiers & (GDK_CONTROL_MASK | GDK_SHIFT_MASK)) == (GDK_CONTROL_MASK | GDK_SHIFT_MASK) && !(modifiers & GDK_MOD1_MASK)) {
+       (modifiers & (GDK_CONTROL_MASK | GDK_SHIFT_MASK)) == (GDK_CONTROL_MASK | GDK_SHIFT_MASK) && !(modifiers & GDK_MOD1_MASK)) {
       return gtk_chat_copy_selection();
    }
 
@@ -1305,33 +1314,33 @@ static gboolean on_chat_entry_keypress(GtkWidget *entry, GdkEventKey *event, gpo
          case GDK_KEY_b:
          case GDK_KEY_B: {
             control_code = 0x02;
-            break;              // Bold
+            break; // Bold
          }
          case GDK_KEY_k:
          case GDK_KEY_K: {
             control_code = 0x03;
-            break;              // Color
+            break; // Color
          }
          case GDK_KEY_i:
          case GDK_KEY_I: {
             control_code = 0x1d;
-            break;              // Italic
+            break; // Italic
          }
          case GDK_KEY_o:
          case GDK_KEY_O: {
             control_code = 0x0f;
-            break;              // Reset
+            break; // Reset
          }
          case GDK_KEY_u:
          case GDK_KEY_U: {
             gtk_entry_set_text(GTK_ENTRY(entry), "");
 
-            return TRUE;        // Ctrl-U clears input, matching the TUI
+            return TRUE; // Ctrl-U clears input, matching the TUI
          }
          case GDK_KEY_r:
          case GDK_KEY_R: {
             control_code = 0x16;
-            break;              // Reverse
+            break; // Reverse
          }
       }
 
@@ -1489,10 +1498,8 @@ static gboolean room_vfo_tab_has_controls(const GtkRoomTab *tab) {
    gboolean ephemeral = !g_ascii_strncasecmp(tab->room, "#sdr-", 5) && strlen(tab->room) == 13;
    const char *vfos = rrclient_room_vfos(tab->room);
 
-   return rrclient_media_sdr_vfo(tab->room,NULL,0,NULL,NULL,NULL) ||
-      rrclient_room_tx_control(tab->room) ||
-      (((vfos && *vfos) || rrclient_room_vfo_mask(tab->room)) &&
-       (rrclient_room_rx_tunable(tab->room) || ephemeral));
+   return rrclient_media_sdr_vfo(tab->room, NULL, 0, NULL, NULL, NULL) || rrclient_room_tx_control(tab->room) ||
+          (((vfos && *vfos) || rrclient_room_vfo_mask(tab->room)) && (rrclient_room_rx_tunable(tab->room) || ephemeral));
 }
 
 static uint32_t room_vfo_available_mask(const char *room) {
@@ -1503,7 +1510,7 @@ static uint32_t room_vfo_available_mask(const char *room) {
       char *copy = g_strdup(bindings ? bindings : "");
       char *save = NULL;
 
-      for (char *part = strtok_r(copy, " \t", &save) ; part ; part = strtok_r(NULL, " \t", &save)) {
+      for (char *part = strtok_r(copy, " \t", &save); part; part = strtok_r(NULL, " \t", &save)) {
          const char *dot = strrchr(part, '.');
 
          if (dot && !g_ascii_strncasecmp(dot + 1, "vfo_", 4) && strlen(dot + 1) >= 5) {
@@ -1540,7 +1547,7 @@ static void room_vfo_title_menu_activate(GtkMenuItem *item, gpointer unused) {
    /* Resolve the page at activation time; tabs may have been closed while the menu was open, and their GtkRoomTab pointers must not be retained. */
    GtkNotebook *notebook = GTK_NOTEBOOK(main_notebook);
 
-   for (gint i = 0, count = gtk_notebook_get_n_pages(notebook) ; i < count ; i++) {
+   for (gint i = 0, count = gtk_notebook_get_n_pages(notebook); i < count; i++) {
       GtkWidget *page = gtk_notebook_get_nth_page(notebook, i);
       GtkRoomTab *tab = page ? g_object_get_data(G_OBJECT(page), "rr-room-tab") : NULL;
 
@@ -1585,7 +1592,7 @@ static gboolean room_vfo_title_clicked(GtkWidget *widget, GdkEventButton *event,
    GtkNotebook *notebook = GTK_NOTEBOOK(main_notebook);
    guint entries = 0;
 
-   for (gint page_idx = 0, count = gtk_notebook_get_n_pages(notebook) ; page_idx < count ; page_idx++) {
+   for (gint page_idx = 0, count = gtk_notebook_get_n_pages(notebook); page_idx < count; page_idx++) {
       GtkWidget *page = gtk_notebook_get_nth_page(notebook, page_idx);
       GtkRoomTab *tab = page ? g_object_get_data(G_OBJECT(page), "rr-room-tab") : NULL;
 
@@ -1595,7 +1602,7 @@ static gboolean room_vfo_title_clicked(GtkWidget *widget, GdkEventButton *event,
       uint32_t mask = room_vfo_available_mask(tab->room);
       char active = rrclient_room_active_vfo(tab->room);
 
-      for (unsigned i = 0 ; i < 26 ; i++) {
+      for (unsigned i = 0; i < 26; i++) {
          if (!(mask & (UINT32_C(1) << i))) {
             continue;
          }
@@ -1604,18 +1611,14 @@ static gboolean room_vfo_title_clicked(GtkWidget *widget, GdkEventButton *event,
          const char *uuid = rrclient_media_vfo_uuid(tab->room, vfo);
          const dict *freq_property = uuid ? rrclient_object_property(uuid, "frequency") : NULL;
          const dict *mode_property = uuid ? rrclient_object_property(uuid, "mode") : NULL;
-         long freq = freq_property && dict_get_bool((dict *) freq_property, "property.known", false)
-            ? dict_get_long((dict *) freq_property, "property.value", 0) : 0;
-         const char *mode = mode_property && dict_get_bool((dict *) mode_property, "property.known", false)
-            ? dict_get((dict *) mode_property, "property.value", "---") : "---";
-         char local_mode[16] = {
-            0
-         };
+         long freq =
+            freq_property && dict_get_bool((dict *)freq_property, "property.known", false) ? dict_get_long((dict *)freq_property, "property.value", 0) : 0;
+         const char *mode =
+            mode_property && dict_get_bool((dict *)mode_property, "property.known", false) ? dict_get((dict *)mode_property, "property.value", "---") : "---";
+         char local_mode[16] = {0};
 
          if (!g_ascii_strcasecmp(tab->room, "&local-sdr")) {
-            rr_local_bridge_ui_state_t local = {
-               0
-            };
+            rr_local_bridge_ui_state_t local = {0};
 
             if (rrclient_local_bridge_ui_state_vfo(vfo, &local)) {
                freq = (long)local.frequency_hz;
@@ -1623,10 +1626,9 @@ static gboolean room_vfo_title_clicked(GtkWidget *widget, GdkEventButton *event,
                mode = local_mode;
             }
          }
-         gchar *label =
-            freq > 0 ? g_strdup_printf("%s%s / %s — VFO %c — %ld.%03ld kHz — %s", selected ? "● " : "", tab->server[0] ? tab->server : "Local", tab->room, vfo,
-            freq / 1000, freq % 1000, mode ? mode : "---")
-            : g_strdup_printf("%s%s / %s — VFO %c", selected ? "● " : "", tab->server[0] ? tab->server : "Local", tab->room, vfo);
+         gchar *label = freq > 0 ? g_strdup_printf("%s%s / %s — VFO %c — %ld.%03ld kHz — %s", selected ? "● " : "", tab->server[0] ? tab->server : "Local",
+                                                   tab->room, vfo, freq / 1000, freq % 1000, mode ? mode : "---")
+                                 : g_strdup_printf("%s%s / %s — VFO %c", selected ? "● " : "", tab->server[0] ? tab->server : "Local", tab->room, vfo);
          GtkWidget *entry = gtk_menu_item_new_with_label(label);
          g_free(label);
          VfoMenuTarget *target = g_new0(VfoMenuTarget, 1);
@@ -1656,9 +1658,7 @@ static gboolean room_vfo_title_clicked(GtkWidget *widget, GdkEventButton *event,
    GdkWindow *window = gtk_widget_get_window(widget);
 
    if (window) {
-      GdkRectangle at = {
-         (int)event->x, (int)event->y, 1, 1
-      };
+      GdkRectangle at = {(int)event->x, (int)event->y, 1, 1};
       gtk_menu_popup_at_rect(GTK_MENU(menu), window, &at, GDK_GRAVITY_SOUTH, GDK_GRAVITY_NORTH, NULL);
    } else {
       gtk_menu_popup_at_widget(GTK_MENU(menu), widget, GDK_GRAVITY_SOUTH, GDK_GRAVITY_NORTH, NULL);
@@ -1680,25 +1680,24 @@ static gboolean room_vfo_title_tick(gpointer unused) {
       return G_SOURCE_CONTINUE;
    }
    char active = rrclient_room_active_vfo(room_vfo_title_room);
-   if (room_vfo_last_active != active || g_strcmp0(room_vfo_last_room,room_vfo_title_room)) {
+   if (room_vfo_last_active != active || g_strcmp0(room_vfo_last_room, room_vfo_title_room)) {
       room_vfo_last_active = active;
-      g_strlcpy(room_vfo_last_room,room_vfo_title_room,sizeof(room_vfo_last_room));
+      g_strlcpy(room_vfo_last_room, room_vfo_title_room, sizeof(room_vfo_last_room));
       /* A VFO switch must not inherit an edit-in-progress delay from the
        * previous VFO's mode/width control. */
       modebox_vfo_switched();
-      if (g_ascii_strcasecmp(room_vfo_title_room,"&local-sdr"))
+      if (g_ascii_strcasecmp(room_vfo_title_room, "&local-sdr")) {
          vfo_update_ui();
+      }
    }
    char *title = !g_ascii_strcasecmp(room_vfo_title_room, "&local-sdr")
-      ? g_strdup_printf("&local-sdr — local.sdr.%c", active >= 'A' && active <= 'Z' ? active : '?')
-      : g_strdup_printf("%s — VFO %c", room_vfo_title_room, active >= 'A' && active <= 'Z' ? active : '?');
+                    ? g_strdup_printf("&local-sdr — local.sdr.%c", active >= 'A' && active <= 'Z' ? active : '?')
+                    : g_strdup_printf("%s — VFO %c", room_vfo_title_room, active >= 'A' && active <= 'Z' ? active : '?');
    rr_floating_panel_set_title(room_vfo_panel, title);
    g_free(title);
 
    if (!g_ascii_strcasecmp(room_vfo_title_room, "&local-sdr")) {
-      rr_local_bridge_ui_state_t local = {
-         0
-      };
+      rr_local_bridge_ui_state_t local = {0};
       uint64_t hz = 0;
 
       if (rrclient_local_bridge_ui_state_vfo(active, &local)) {
@@ -1720,9 +1719,11 @@ static gboolean room_vfo_title_tick(gpointer unused) {
 
 /* The core posts client.vfo.changed on the GTK domain immediately after
  * acknowledging selection; refresh without waiting for the title timer. */
-static void room_vfo_selection_event(const char *event, const char *data,
-   rrconn_t *connection, void *unused) {
-   (void)event; (void)data; (void)connection; (void)unused;
+static void room_vfo_selection_event(const char *event, const char *data, rrconn_t *connection, void *unused) {
+   (void)event;
+   (void)data;
+   (void)connection;
+   (void)unused;
    room_vfo_title_tick(NULL);
 }
 
@@ -1760,10 +1761,8 @@ static void room_af_panel_show(void) {
 static void room_rf_panel_refresh(void) {
    gboolean available = FALSE;
 
-   for (char vfo = 'A' ; vfo <= 'Z' ; vfo++) {
-      rr_local_bridge_ui_state_t candidate = {
-         0
-      };
+   for (char vfo = 'A'; vfo <= 'Z'; vfo++) {
+      rr_local_bridge_ui_state_t candidate = {0};
 
       if (rrclient_local_bridge_ui_state_vfo(vfo, &candidate) && candidate.waterfall) {
          available = TRUE;
@@ -1771,13 +1770,11 @@ static void room_rf_panel_refresh(void) {
       }
    }
 
-   rr_remote_rf_source_t remote[RR_REMOTE_RF_SOURCES_MAX] = {
-      0
-   };
+   rr_remote_rf_source_t remote[RR_REMOTE_RF_SOURCES_MAX] = {0};
    size_t remote_count = rrclient_media_remote_rf_snapshot(remote, G_N_ELEMENTS(remote));
    gboolean remote_available = FALSE;
 
-   for (size_t i = 0 ; i < remote_count && i < G_N_ELEMENTS(remote) ; i++) {
+   for (size_t i = 0; i < remote_count && i < G_N_ELEMENTS(remote); i++) {
       if (remote[i].joined) {
          remote_available = TRUE;
          break;
@@ -1805,22 +1802,23 @@ static void room_rf_panel_refresh(void) {
       }
       /* A saved RF panel from a larger monitor can otherwise cover the
        * entire workspace and leave its drag header out of reach. */
-      rr_floating_panel_cap_restored_size(room_rf_panel,80);
-      rr_floating_panel_set_default_dimensions(room_rf_panel,680,320);
+      rr_floating_panel_cap_restored_size(room_rf_panel, 80);
+      rr_floating_panel_set_default_dimensions(room_rf_panel, 680, 320);
       rr_floating_panel_set_resizable(room_rf_panel, TRUE);
       rr_floating_panel_set_minimizable(room_rf_panel, TRUE);
       rr_floating_panel_set_closable(room_rf_panel, FALSE);
       room_rf_strip = rr_gtk_rf_spectrum_new();
-      g_object_add_weak_pointer(G_OBJECT(room_rf_strip), (gpointer *) &room_rf_strip);
+      g_object_add_weak_pointer(G_OBJECT(room_rf_strip), (gpointer *)&room_rf_strip);
       /* The spectrum grows with its floating panel; 420x190 is a default,
-        * not a permanent minimum that blocks user resizing. */
-       gtk_widget_set_size_request(room_rf_strip, 180, 100);
+       * not a permanent minimum that blocks user resizing. */
+      gtk_widget_set_size_request(room_rf_strip, 180, 100);
       gtk_widget_set_hexpand(room_rf_strip, TRUE);
       gtk_widget_set_vexpand(room_rf_strip, TRUE);
       gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(room_rf_panel)), room_rf_strip, TRUE, TRUE, 0);
    }
-   char *title = g_strdup(available && remote_available ?
-      "RF Spectrum — Local and Remote Receivers" : remote_available ? "RF Spectrum — Remote Receivers" : "RF Spectrum — Local Receivers");
+   char *title = g_strdup(available && remote_available ? "RF Spectrum — Local and Remote Receivers"
+                          : remote_available            ? "RF Spectrum — Remote Receivers"
+                                                        : "RF Spectrum — Local Receivers");
    rr_floating_panel_set_title(room_rf_panel, title);
    g_free(title);
 
@@ -1847,10 +1845,8 @@ static void room_vfo_show(const char *name) {
       GtkWidget *vfo_frame = rr_floating_panel_widget(room_vfo_panel);
       gtk_style_context_add_class(gtk_widget_get_style_context(vfo_frame), "rr-vfo-compact-panel");
       GtkCssProvider *vfo_padding = gtk_css_provider_new();
-      gtk_css_provider_load_from_data(vfo_padding,
-         ".rr-floating-panel.rr-vfo-compact-panel { padding: 3px; }", -1, NULL);
-      gtk_style_context_add_provider(gtk_widget_get_style_context(vfo_frame),
-         GTK_STYLE_PROVIDER(vfo_padding), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+      gtk_css_provider_load_from_data(vfo_padding, ".rr-floating-panel.rr-vfo-compact-panel { padding: 3px; }", -1, NULL);
+      gtk_style_context_add_provider(gtk_widget_get_style_context(vfo_frame), GTK_STYLE_PROVIDER(vfo_padding), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
       g_object_unref(vfo_padding);
       rr_floating_panel_set_closable(room_vfo_panel, FALSE);
       /* VFO is a compact control palette, not a resizable canvas.
@@ -1859,15 +1855,15 @@ static void room_vfo_show(const char *name) {
       rr_floating_panel_set_title_click(room_vfo_panel, G_CALLBACK(room_vfo_title_clicked), NULL);
       room_vfo_box = create_vfo_box();
       rr_floating_panel_set_min_width_widget(room_vfo_panel, freq_entry);
-      g_object_add_weak_pointer(G_OBJECT(room_vfo_box), (gpointer *) &room_vfo_box);
+      g_object_add_weak_pointer(G_OBJECT(room_vfo_box), (gpointer *)&room_vfo_box);
       gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(room_vfo_panel)), room_vfo_box, FALSE, FALSE, 0);
    }
    g_strlcpy(room_vfo_title_room, name ? name : "", sizeof(room_vfo_title_room));
 
    char active = rrclient_room_active_vfo(room_vfo_title_room);
    char *title = name && !g_ascii_strcasecmp(name, "&local-sdr")
-      ? g_strdup_printf("&local-sdr — local.sdr.%c", active >= 'A' && active <= 'Z' ? active : '?')
-      : g_strdup_printf("%s — VFO %c", name && *name ? name : "Rig", active >= 'A' && active <= 'Z' ? active : '?');
+                    ? g_strdup_printf("&local-sdr — local.sdr.%c", active >= 'A' && active <= 'Z' ? active : '?')
+                    : g_strdup_printf("%s — VFO %c", name && *name ? name : "Rig", active >= 'A' && active <= 'Z' ? active : '?');
    rr_floating_panel_set_title(room_vfo_panel, title);
    g_free(title);
    vfo_controls_set_local_sdr(name && !g_ascii_strcasecmp(name, "&local-sdr"));
@@ -1905,7 +1901,7 @@ static void room_vfo_reconcile(const char *changed_room) {
    GtkRoomTab *current = NULL, *bound = NULL, *fallback = NULL;
    gint selected = gtk_notebook_get_current_page(notebook);
 
-   for (gint i = 0, n = gtk_notebook_get_n_pages(notebook) ; i < n ; ++i) {
+   for (gint i = 0, n = gtk_notebook_get_n_pages(notebook); i < n; ++i) {
       GtkWidget *page = gtk_notebook_get_nth_page(notebook, i);
       GtkRoomTab *tab = page ? g_object_get_data(G_OBJECT(page), "rr-room-tab") : NULL;
 
@@ -2010,7 +2006,7 @@ static bool gtk_chat_room_has_waterfall(const char *room) {
       return false;
    }
 
-   for (const char *p = rig + 4 ; *p ; ++p) {
+   for (const char *p = rig + 4; *p; ++p) {
       if (!g_ascii_isdigit(*p)) {
          return false;
       }
@@ -2035,7 +2031,7 @@ static GtkWidget *create_chat_box_for_room(bool is_rig, const char *room, bool i
       gtk_box_pack_start(GTK_BOX(tools), rr_connect_button_new(), FALSE, FALSE, 0);
       gtk_box_pack_start(GTK_BOX(rr_main_toolbar), tools, FALSE, FALSE, 0);
    }
-   (void)is_rig;                /* Historical hint is not room-type authority. */
+   (void)is_rig; /* Historical hint is not room-type authority. */
 
    if (!is_query && gtk_chat_room_has_waterfall(room)) {
       room_af_panel_show();
@@ -2054,7 +2050,6 @@ static GtkWidget *create_chat_box_for_room(bool is_rig, const char *room, bool i
    gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(scrolled), FALSE);
    g_signal_connect(gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(scrolled)), "value-changed", G_CALLBACK(chat_horizontal_keep_left), NULL);
 
-
    // Chat view. Font (monospace) comes from the #chat-view CSS rule in [gtk-css]
    chat_textview = g_object_new(rr_wrapping_chat_view_get_type(), NULL);
    gtk_widget_set_name(chat_textview, "chat-view");
@@ -2062,17 +2057,15 @@ static GtkWidget *create_chat_box_for_room(bool is_rig, const char *room, bool i
    g_signal_connect(chat_textview, "key-press-event", G_CALLBACK(gtk_chat_view_keypress), NULL);
    g_signal_connect(chat_textview, "copy-clipboard", G_CALLBACK(gtk_chat_view_copy), NULL);
    text_buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(chat_textview));
-   g_object_set_data(G_OBJECT(chat_textview),"rr-follow-bottom",GINT_TO_POINTER(1));
-   gtk_widget_add_events(scrolled,GDK_SCROLL_MASK|GDK_SMOOTH_SCROLL_MASK);
-   g_signal_connect(scrolled,"scroll-event",G_CALLBACK(gtk_chat_follow_scroll),chat_textview);
+   g_object_set_data(G_OBJECT(chat_textview), "rr-follow-bottom", GINT_TO_POINTER(1));
+   gtk_widget_add_events(scrolled, GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK);
+   g_signal_connect(scrolled, "scroll-event", G_CALLBACK(gtk_chat_follow_scroll), chat_textview);
    /* TextView can consume wheel events before they reach the scroller. */
-   gtk_widget_add_events(chat_textview,GDK_SCROLL_MASK|GDK_SMOOTH_SCROLL_MASK);
-   g_signal_connect(chat_textview,"scroll-event",G_CALLBACK(gtk_chat_follow_scroll),chat_textview);
-   GtkWidget *scrollbar=gtk_scrolled_window_get_vscrollbar(GTK_SCROLLED_WINDOW(scrolled));
-   g_signal_connect(scrollbar,"button-release-event",
-      G_CALLBACK(gtk_chat_follow_scrollbar_release),chat_textview);
-   g_signal_connect(chat_textview,"key-release-event",
-      G_CALLBACK(gtk_chat_follow_key_release),chat_textview);
+   gtk_widget_add_events(chat_textview, GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK);
+   g_signal_connect(chat_textview, "scroll-event", G_CALLBACK(gtk_chat_follow_scroll), chat_textview);
+   GtkWidget *scrollbar = gtk_scrolled_window_get_vscrollbar(GTK_SCROLLED_WINDOW(scrolled));
+   g_signal_connect(scrollbar, "button-release-event", G_CALLBACK(gtk_chat_follow_scrollbar_release), chat_textview);
+   g_signal_connect(chat_textview, "key-release-event", G_CALLBACK(gtk_chat_follow_key_release), chat_textview);
    g_object_set_data_full(G_OBJECT(chat_textview), "rr-server-name", room ? g_strdup(gtk_chat_profile()) : NULL, g_free);
    gtk_chat_links_attach(chat_textview);
    gtk_text_view_set_editable(GTK_TEXT_VIEW(chat_textview), FALSE);
@@ -2317,9 +2310,9 @@ void gtk_chat_incoming(const char *room, bool query, const char *text, const cha
    bool mention = false;
    size_t length = nickname ? strlen(nickname) : 0;
 
-   for (const char *p = text ; p && *p && length ; p++) {
-      if ((p == text || !gtk_chat_nick_character((unsigned char)p[-1])) &&
-         !g_ascii_strncasecmp(p, nickname, length) && !gtk_chat_nick_character((unsigned char)p[length])) {
+   for (const char *p = text; p && *p && length; p++) {
+      if ((p == text || !gtk_chat_nick_character((unsigned char)p[-1])) && !g_ascii_strncasecmp(p, nickname, length) &&
+          !gtk_chat_nick_character((unsigned char)p[length])) {
          mention = true;
          break;
       }
@@ -2595,8 +2588,10 @@ static void estop_request_event(const char *event, const char *action, rrconn_t 
       gtk_box_pack_start(GTK_BOX(container), estop_status, FALSE, FALSE, 0);
       GtkCssProvider *css = gtk_css_provider_new();
       gtk_css_provider_load_from_data(css,
-         "#rr-emergency-stop { background: #ba101b; color: white; font-size: 2.5em; font-weight: bold; border: 5px solid #ff515b; border-radius: 105px; min-width: 190px; min-height: 190px; }"
-         "#rr-emergency-stop:hover { background: #e01826; }", -1, NULL);
+                                      "#rr-emergency-stop { background: #ba101b; color: white; font-size: 2.5em; font-weight: bold; border: 5px solid #ff515b; "
+                                      "border-radius: 105px; min-width: 190px; min-height: 190px; }"
+                                      "#rr-emergency-stop:hover { background: #e01826; }",
+                                      -1, NULL);
       gtk_style_context_add_provider_for_screen(gtk_widget_get_screen(estop_window), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
       g_object_unref(css);
    }
@@ -2620,15 +2615,13 @@ static gint locator_opacity = 100;
 static gboolean locator_on_top = TRUE;
 
 static void vfo_locator_settings_save(void) {
-   rrclient_window_state_t state = {
-      .opacity = locator_opacity, .pinned = locator_on_top
-   };
+   rrclient_window_state_t state = {.opacity = locator_opacity, .pinned = locator_on_top};
    rrclient_database_window_save("vfo-locator", &state);
 }
 
 static void vfo_locator_opacity_changed(GtkRange *scale, gpointer unused) {
    (void)unused;
-   locator_opacity = (gint) gtk_range_get_value(scale);
+   locator_opacity = (gint)gtk_range_get_value(scale);
 
    if (vfo_locator_window) {
       gtk_widget_set_opacity(vfo_locator_window, locator_opacity / 100.0);
@@ -2692,7 +2685,7 @@ static void vfo_locator_popup(GdkEventButton *event) {
 
    GtkWidget *popup = gtk_window_new(GTK_WINDOW_TOPLEVEL);
    vfo_locator_settings_window = popup;
-   g_object_add_weak_pointer(G_OBJECT(popup), (gpointer *) &vfo_locator_settings_window);
+   g_object_add_weak_pointer(G_OBJECT(popup), (gpointer *)&vfo_locator_settings_window);
    gtk_window_set_title(GTK_WINDOW(popup), "VFO status settings");
    gtk_window_set_decorated(GTK_WINDOW(popup), FALSE);
    gtk_window_set_type_hint(GTK_WINDOW(popup), GDK_WINDOW_TYPE_HINT_UTILITY);
@@ -2732,7 +2725,7 @@ static void vfo_locator_popup(GdkEventButton *event) {
    gtk_widget_show_all(box);
    gtk_widget_get_preferred_size(box, &minimum, &natural);
    gtk_window_resize(GTK_WINDOW(popup), MAX(1, natural.width), MAX(1, natural.height));
-   gint x = (gint) event->x_root, y = (gint) event->y_root + 8;
+   gint x = (gint)event->x_root, y = (gint)event->y_root + 8;
    GdkDisplay *display = gtk_widget_get_display(vfo_locator_window);
    GdkMonitor *monitor = gdk_display_get_monitor_at_point(display, x, y);
 
@@ -2742,7 +2735,7 @@ static void vfo_locator_popup(GdkEventButton *event) {
       x = CLAMP(x, work.x, MAX(work.x, work.x + work.width - natural.width));
 
       if (y + natural.height > work.y + work.height) {
-         y = (gint) event->y_root - natural.height - 8;
+         y = (gint)event->y_root - natural.height - 8;
       }
       y = CLAMP(y, work.y, MAX(work.y, work.y + work.height - natural.height));
    }
@@ -2780,7 +2773,7 @@ static gboolean vfo_locator_drag(GtkWidget *widget, GdkEventButton *event, gpoin
    if (event->type != GDK_BUTTON_PRESS) {
       return FALSE;
    }
-   gtk_window_begin_move_drag(GTK_WINDOW(vfo_locator_window), event->button, (gint) event->x_root, (gint) event->y_root, event->time);
+   gtk_window_begin_move_drag(GTK_WINDOW(vfo_locator_window), event->button, (gint)event->x_root, (gint)event->y_root, event->time);
 
    return TRUE;
 }
@@ -2798,9 +2791,8 @@ static void vfo_locator_snapshot_event(const char *event, const void *data, size
    }
    const rrclient_locator_snapshot_t *snap = data;
 
-   if (!memchr(snap->profile, 0, sizeof(snap->profile)) ||
-      !memchr(snap->room, 0, sizeof(snap->room)) ||
-      !memchr(snap->grid, 0, sizeof(snap->grid)) || !memchr(snap->mode, 0, sizeof(snap->mode)) || !memchr(snap->holder, 0, sizeof(snap->holder))) {
+   if (!memchr(snap->profile, 0, sizeof(snap->profile)) || !memchr(snap->room, 0, sizeof(snap->room)) || !memchr(snap->grid, 0, sizeof(snap->grid)) ||
+       !memchr(snap->mode, 0, sizeof(snap->mode)) || !memchr(snap->holder, 0, sizeof(snap->holder))) {
       return;
    }
 
@@ -2817,9 +2809,7 @@ static void vfo_locator_snapshot_event(const char *event, const void *data, size
    g_strlcpy(vfo_locator_profile, snap->profile, sizeof(vfo_locator_profile));
 
    if (!vfo_locator_window) {
-      rrclient_window_state_t saved = {
-         0
-      };
+      rrclient_window_state_t saved = {0};
 
       if (rrclient_database_window_load("vfo-locator", &saved)) {
          locator_opacity = CLAMP(saved.opacity, 30, 100);
@@ -2864,15 +2854,16 @@ static void vfo_locator_snapshot_event(const char *event, const void *data, size
       gtk_container_add(GTK_CONTAINER(vfo_locator_window), vfo_locator_frame);
       GtkCssProvider *provider = gtk_css_provider_new();
       gtk_css_provider_load_from_data(provider,
-         "#rr-vfo-locator { background-color: #20252b; border: 1px solid #687480; border-radius: 7px; padding: 8px 12px; } "
-         "#rr-vfo-locator label { color: #f0f2f4; } "
-         "#rr-vfo-locator.rr-vfo-ptt { background-color: #b00020; border-color: #ff6677; } " "#rr-vfo-locator.rr-vfo-ptt label { color: white; }", -1, NULL);
-      gtk_style_context_add_provider_for_screen(gtk_widget_get_screen(vfo_locator_window), GTK_STYLE_PROVIDER(provider), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION
-         );
+                                      "#rr-vfo-locator { background-color: #20252b; border: 1px solid #687480; border-radius: 7px; padding: 8px 12px; } "
+                                      "#rr-vfo-locator label { color: #f0f2f4; } "
+                                      "#rr-vfo-locator.rr-vfo-ptt { background-color: #b00020; border-color: #ff6677; } "
+                                      "#rr-vfo-locator.rr-vfo-ptt label { color: white; }",
+                                      -1, NULL);
+      gtk_style_context_add_provider_for_screen(gtk_widget_get_screen(vfo_locator_window), GTK_STYLE_PROVIDER(provider),
+                                                GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
       g_object_unref(provider);
       g_signal_connect(vfo_locator_window, "delete-event", G_CALLBACK(gtk_widget_hide_on_delete), NULL);
    }
-
 
    char path[256], label[360];
    const char *rig = strstr(snap->room, "-rig");
@@ -2918,8 +2909,8 @@ static void vfo_locator_snapshot_event(const char *event, const void *data, size
    }
 
    if (snap->transmitting && snap->holder[0]) {
-      g_snprintf(tx, sizeof(tx), "TX: %.150s (%lu s)%s", snap->holder, locator_tx_started && now >= locator_tx_started ? (unsigned long)((now -
-         locator_tx_started) / G_USEC_PER_SEC) : 0, power);
+      g_snprintf(tx, sizeof(tx), "TX: %.150s (%lu s)%s", snap->holder,
+                 locator_tx_started && now >= locator_tx_started ? (unsigned long)((now - locator_tx_started) / G_USEC_PER_SEC) : 0, power);
    } else {
       g_snprintf(tx, sizeof(tx), "%s%s", snap->transmitting ? "PTT On (holder unknown)" : "PTT Off", power);
    }
@@ -2993,9 +2984,8 @@ static gboolean status_network_tick(gpointer unused) {
       rtp_active = FALSE;
    }
 
-   if (!previous_time || strcmp(previous_server, server ? server : "") ||
-      now_us <= previous_time || rx < previous_rx || tx < previous_tx || rtp_rx < previous_rtp_rx || rtp_tx < previous_rtp_tx ||
-      kiwi_rx < previous_kiwi_rx || kiwi_tx < previous_kiwi_tx) {
+   if (!previous_time || strcmp(previous_server, server ? server : "") || now_us <= previous_time || rx < previous_rx || tx < previous_tx ||
+       rtp_rx < previous_rtp_rx || rtp_tx < previous_rtp_tx || kiwi_rx < previous_kiwi_rx || kiwi_tx < previous_kiwi_tx) {
       g_strlcpy(previous_server, server ? server : "", sizeof(previous_server));
       previous_rx = rx;
       previous_tx = tx;
@@ -3012,11 +3002,11 @@ static gboolean status_network_tick(gpointer unused) {
    char label[160];
 
    if (rtp_active) {
-      g_snprintf(label, sizeof(label), "RX %.1f (%.1f)  TX %.1f (%.1f) kb/s", ((rx - previous_rx) + (kiwi_rx - previous_kiwi_rx)) * scale, (rtp_rx -
-         previous_rtp_rx) * scale, ((tx - previous_tx) + (kiwi_tx - previous_kiwi_tx)) * scale, (rtp_tx - previous_rtp_tx) * scale);
+      g_snprintf(label, sizeof(label), "RX %.1f (%.1f)  TX %.1f (%.1f) kb/s", ((rx - previous_rx) + (kiwi_rx - previous_kiwi_rx)) * scale,
+                 (rtp_rx - previous_rtp_rx) * scale, ((tx - previous_tx) + (kiwi_tx - previous_kiwi_tx)) * scale, (rtp_tx - previous_rtp_tx) * scale);
    } else {
-      g_snprintf(label, sizeof(label), "RX %.1f  TX %.1f kb/s", ((rx - previous_rx) + (kiwi_rx - previous_kiwi_rx)) * scale, ((tx - previous_tx) + (kiwi_tx -
-         previous_kiwi_tx)) * scale);
+      g_snprintf(label, sizeof(label), "RX %.1f  TX %.1f kb/s", ((rx - previous_rx) + (kiwi_rx - previous_kiwi_rx)) * scale,
+                 ((tx - previous_tx) + (kiwi_tx - previous_kiwi_tx)) * scale);
    }
    gtk_label_set_text(GTK_LABEL(status_network_label), label);
    previous_rx = rx;
@@ -3046,94 +3036,100 @@ static void status_volume_clicked(GtkButton *button, gpointer unused) {
 /* Core->GTK voice invitation notifications: one prompt per peer/call,
  * never automatic microphone activation. Both rrprotocol and IRC supported. */
 typedef struct {
-   char *nick,*profile,*id;
+   char *nick, *profile, *id;
    gboolean rrprotocol;
 } GtkVoiceOffer;
 static GHashTable *voice_pending;
 static guint voice_prompt_source;
 static void voice_offer_free(gpointer data) {
-   GtkVoiceOffer *o=data;
-   if(!o)return;
-   g_free(o->nick);g_free(o->profile);g_free(o->id);g_free(o);
+   GtkVoiceOffer *o = data;
+   if (!o) {
+      return;
+   }
+   g_free(o->nick);
+   g_free(o->profile);
+   g_free(o->id);
+   g_free(o);
 }
 static void voice_accept_core(void *data) {
    parse_chat_input_real((const char *)data);
 }
 static gboolean voice_prompt_idle(gpointer user) {
    (void)user;
-   voice_prompt_source=0;
-   if(!voice_pending)return G_SOURCE_REMOVE;
-   GHashTableIter it;gpointer key,value;
-   GPtrArray *pending=g_ptr_array_new_with_free_func(voice_offer_free);
-   g_hash_table_iter_init(&it,voice_pending);
-   while(g_hash_table_iter_next(&it,&key,&value)) {
-      GtkVoiceOffer *o=value;
-      GtkVoiceOffer *copy=g_new0(GtkVoiceOffer,1);
-      copy->nick=g_strdup(o->nick);copy->profile=g_strdup(o->profile);
-      copy->id=g_strdup(o->id);copy->rrprotocol=o->rrprotocol;
-      g_ptr_array_add(pending,copy);
+   voice_prompt_source = 0;
+   if (!voice_pending) {
+      return G_SOURCE_REMOVE;
+   }
+   GHashTableIter it;
+   gpointer key, value;
+   GPtrArray *pending = g_ptr_array_new_with_free_func(voice_offer_free);
+   g_hash_table_iter_init(&it, voice_pending);
+   while (g_hash_table_iter_next(&it, &key, &value)) {
+      GtkVoiceOffer *o = value;
+      GtkVoiceOffer *copy = g_new0(GtkVoiceOffer, 1);
+      copy->nick = g_strdup(o->nick);
+      copy->profile = g_strdup(o->profile);
+      copy->id = g_strdup(o->id);
+      copy->rrprotocol = o->rrprotocol;
+      g_ptr_array_add(pending, copy);
    }
    g_hash_table_remove_all(voice_pending);
-   for(guint i=0;i<pending->len;i++) {
-      GtkVoiceOffer *o=g_ptr_array_index(pending,i);
-      GtkWidget *dialog=gtk_message_dialog_new(NULL,
-         GTK_DIALOG_MODAL,GTK_MESSAGE_QUESTION,GTK_BUTTONS_NONE,
-         "%s wants to start a voice call",o->nick);
+   for (guint i = 0; i < pending->len; i++) {
+      GtkVoiceOffer *o = g_ptr_array_index(pending, i);
+      GtkWidget *dialog = gtk_message_dialog_new(NULL, GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "%s wants to start a voice call", o->nick);
       gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
-         "Server: %s\nAccepting enables microphone audio. "
-         "You can hang up from the user's context menu.",o->profile);
-      gtk_dialog_add_buttons(GTK_DIALOG(dialog),"_Decline",
-         GTK_RESPONSE_REJECT,"_Accept",GTK_RESPONSE_ACCEPT,NULL);
-      gtk_window_set_title(GTK_WINDOW(dialog),"Incoming voice call");
+                                               "Server: %s\nAccepting enables microphone audio. "
+                                               "You can hang up from the user's context menu.",
+                                               o->profile);
+      gtk_dialog_add_buttons(GTK_DIALOG(dialog), "_Decline", GTK_RESPONSE_REJECT, "_Accept", GTK_RESPONSE_ACCEPT, NULL);
+      gtk_window_set_title(GTK_WINDOW(dialog), "Incoming voice call");
       gtk_widget_show_all(dialog);
-      gint choice=gtk_dialog_run(GTK_DIALOG(dialog));
+      gint choice = gtk_dialog_run(GTK_DIALOG(dialog));
       gtk_widget_destroy(dialog);
-      rrconn_t *conn=rrclient_connection_find(o->profile);
-      if(conn && conn->authenticated &&
-         conn->is_ws==o->rrprotocol) {
-         char *cmd=o->rrprotocol?
-            g_strdup_printf("/voice %s %s",
-               choice==GTK_RESPONSE_ACCEPT?"accept":"decline",o->id):
-            g_strdup_printf("/dcc audio %s %s",
-               choice==GTK_RESPONSE_ACCEPT?"accept":"close",o->nick);
-         rrclient_input_dispatch(conn,NULL,voice_accept_core,cmd);
+      rrconn_t *conn = rrclient_connection_find(o->profile);
+      if (conn && conn->authenticated && conn->is_ws == o->rrprotocol) {
+         char *cmd = o->rrprotocol ? g_strdup_printf("/voice %s %s", choice == GTK_RESPONSE_ACCEPT ? "accept" : "decline", o->id)
+                                   : g_strdup_printf("/dcc audio %s %s", choice == GTK_RESPONSE_ACCEPT ? "accept" : "close", o->nick);
+         rrclient_input_dispatch(conn, NULL, voice_accept_core, cmd);
          g_free(cmd);
       }
    }
    g_ptr_array_unref(pending);
    return G_SOURCE_REMOVE;
 }
-static void voice_offer_gtk(const rr_event_message_t *message,void *user) {
+static void voice_offer_gtk(const rr_event_message_t *message, void *user) {
    (void)user;
-   if(!message || !message->payload ||
-      message->length!=sizeof(rr_voice_offer_ui_t))return;
-   const rr_voice_offer_ui_t *offer=message->payload;
-   if(!memchr(offer->profile,0,sizeof(offer->profile)) ||
-      !memchr(offer->peer,0,sizeof(offer->peer)) ||
-      !memchr(offer->id,0,sizeof(offer->id)) ||
-      !offer->profile[0] || !offer->peer[0])return;
-   if(!voice_pending)
-      voice_pending=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,
-         voice_offer_free);
-   char *key=g_strdup_printf("%s:%s:%s",offer->profile,offer->peer,
-      offer->rrprotocol?offer->id:"dcc");
-   if(!g_hash_table_contains(voice_pending,key)) {
-      GtkVoiceOffer *o=g_new0(GtkVoiceOffer,1);
-      o->nick=g_strdup(offer->peer);
-      o->profile=g_strdup(offer->profile);
-      o->id=g_strdup(offer->id);
-      o->rrprotocol=offer->rrprotocol;
-      g_hash_table_insert(voice_pending,key,o);
-   } else g_free(key);
-   if(!voice_prompt_source)
-      voice_prompt_source=g_timeout_add(200,voice_prompt_idle,NULL);
+   if (!message || !message->payload || message->length != sizeof(rr_voice_offer_ui_t)) {
+      return;
+   }
+   const rr_voice_offer_ui_t *offer = message->payload;
+   if (!memchr(offer->profile, 0, sizeof(offer->profile)) || !memchr(offer->peer, 0, sizeof(offer->peer)) || !memchr(offer->id, 0, sizeof(offer->id)) ||
+       !offer->profile[0] || !offer->peer[0]) {
+      return;
+   }
+   if (!voice_pending) {
+      voice_pending = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, voice_offer_free);
+   }
+   char *key = g_strdup_printf("%s:%s:%s", offer->profile, offer->peer, offer->rrprotocol ? offer->id : "dcc");
+   if (!g_hash_table_contains(voice_pending, key)) {
+      GtkVoiceOffer *o = g_new0(GtkVoiceOffer, 1);
+      o->nick = g_strdup(offer->peer);
+      o->profile = g_strdup(offer->profile);
+      o->id = g_strdup(offer->id);
+      o->rrprotocol = offer->rrprotocol;
+      g_hash_table_insert(voice_pending, key, o);
+   } else {
+      g_free(key);
+   }
+   if (!voice_prompt_source) {
+      voice_prompt_source = g_timeout_add(200, voice_prompt_idle, NULL);
+   }
 }
 bool chat_init(void) {
    typing_shutting_down = FALSE;
    extern bool rr_module_token_add(rr_event_token_t token);
    rr_module_token_add(event_on_domain_token("client.server.selected", gtk_chat_server_selected, NULL, "gtk"));
-   rr_module_token_add(event_on_message_domain_token(RR_VOICE_OFFER_UI_EVENT,
-      voice_offer_gtk,NULL,"gtk"));
+   rr_module_token_add(event_on_message_domain_token(RR_VOICE_OFFER_UI_EVENT, voice_offer_gtk, NULL, "gtk"));
    rr_module_token_add(event_on_domain_token("client.vfo.changed", room_vfo_selection_event, NULL, "gtk"));
    rr_module_token_add(event_on_domain_token("client.local-bridge.vfo", room_rf_source_changed, NULL, "gtk"));
    /* Capabilities may arrive after the VFO goes online; do not wait for another room/VFO switch before displaying the RF spectrum panel. */
@@ -3153,7 +3149,7 @@ bool chat_init(void) {
    gtk_label_set_markup(GTK_LABEL(status_tab_label), tab_desc);
    gtk_notebook_append_page(GTK_NOTEBOOK(main_notebook), status_tab, status_tab_label);
    input_history = g_ptr_array_new_with_free_func(g_free);
-   g_object_set_data_full(G_OBJECT(main_notebook), "rr-shared-input-history", input_history, (GDestroyNotify) g_ptr_array_unref);
+   g_object_set_data_full(G_OBJECT(main_notebook), "rr-shared-input-history", input_history, (GDestroyNotify)g_ptr_array_unref);
 
    status_room_tab = g_new0(GtkRoomTab, 1);
    status_room_tab->page = status_tab;
@@ -3175,7 +3171,8 @@ bool chat_init(void) {
     * visible window by the server name. */
    gtk_box_pack_start(GTK_BOX(rr_main_toolbar), status_server_label, FALSE, FALSE, 2);
    status_network_label = gtk_label_new("RX —  TX —");
-   gtk_widget_set_tooltip_text(status_network_label,
+   gtk_widget_set_tooltip_text(
+      status_network_label,
       "RX/TX kb/s: selected server IRC/WebSocket plus local KiwiSDR audio/waterfall socket traffic. Parenthesized values show RTP separately.");
    gtk_widget_set_halign(status_network_label, GTK_ALIGN_START);
    gtk_box_pack_start(GTK_BOX(network_row), status_network_label, FALSE, FALSE, 0);
@@ -3219,9 +3216,8 @@ bool chat_init(void) {
       if (status_clock) {
          gtk_box_pack_end(GTK_BOX(rr_main_toolbar), status_clock, FALSE, FALSE, 0);
       }
-
    }
-   g_object_add_weak_pointer(G_OBJECT(status_network_label), (gpointer *) &status_network_label);
+   g_object_add_weak_pointer(G_OBJECT(status_network_label), (gpointer *)&status_network_label);
    g_timeout_add_seconds(1, status_network_tick, NULL);
    status_network_tick(NULL);
    g_timeout_add_seconds(1, vfo_locator_tick, NULL);
@@ -3248,7 +3244,9 @@ static void gtk_chat_check_origin(void *data) {
 
 bool parse_chat_input_gtk(GtkButton *button, gpointer entry) {
    const char *profile = g_object_get_data(G_OBJECT(entry), "rr-server-name");
-   if (!profile || !*profile) profile = rrclient_selected_server();
+   if (!profile || !*profile) {
+      profile = rrclient_selected_server();
+   }
    const gchar *text = gtk_entry_get_text(GTK_ENTRY(entry));
    const char *entry_room = g_object_get_data(G_OBJECT(entry), "rr-room-name");
    rrconn_t *connection = profile && *profile ? rrclient_connection_find(profile) : NULL;
@@ -3256,9 +3254,7 @@ bool parse_chat_input_gtk(GtkButton *button, gpointer entry) {
       ui_print("status", "Selected server is disconnected; draft retained");
       return true;
    }
-   struct gtk_chat_input_check check = {
-      .text = text
-   };
+   struct gtk_chat_input_check check = {.text = text};
 
    if (entry_room) {
       rrclient_input_dispatch(connection, *entry_room ? entry_room : NULL, gtk_chat_check_origin, &check);

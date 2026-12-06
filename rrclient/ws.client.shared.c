@@ -19,7 +19,7 @@ bool ws_room_name_valid(const char *room) {
       return false;
    }
 
-   for (const unsigned char *p = (const unsigned char *)room ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)room; *p; p++) {
       if (isspace(*p) || *p == ',' || *p < 32 || *p == 127) {
          return false;
       }

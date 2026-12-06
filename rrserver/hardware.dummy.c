@@ -30,9 +30,7 @@ static bool release(void *data) {
    return true;
 }
 
-static const rr_hardware_driver_t api = {
-   claim, release, g_free
-};
+static const rr_hardware_driver_t api = {claim, release, g_free};
 
 bool rr_dummy_register(rr_hardware_t *r, const char *id, const char *kind, bool fail_claim, bool fail_write) {
    if (!kind || (strcmp(kind, "oscillator") && strcmp(kind, "gpio") && strcmp(kind, "filter") && strcmp(kind, "tuner") && strcmp(kind, "amplifier"))) {
@@ -44,9 +42,7 @@ bool rr_dummy_register(rr_hardware_t *r, const char *id, const char *kind, bool 
    d->fail_claim = fail_claim;
    d->fail_write = fail_write;
    d->gpio = !strcmp(kind, "gpio");
-   rr_hardware_spec_t s = {
-      .id = id, .kind = kind, .driver = "dummy", .api = &api, .data = d
-   };
+   rr_hardware_spec_t s = {.id = id, .kind = kind, .driver = "dummy", .api = &api, .data = d};
 
    if (rr_hardware_add(r, &s)) {
       return true;

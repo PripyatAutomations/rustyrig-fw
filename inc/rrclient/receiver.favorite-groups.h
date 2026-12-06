@@ -4,11 +4,11 @@
 #include <glib.h>
 #include <stdbool.h>
 /* Local operator organization, independent of upstream/rrserver metadata. */
-GPtrArray *rr_receiver_favorite_groups(void); /* char* names, free with g_ptr_array_unref */
+GPtrArray *rr_receiver_favorite_groups(void);         /* char* names, free with g_ptr_array_unref */
 char *rr_receiver_favorite_group_of(const char *url); /* caller g_free */
 bool rr_receiver_favorite_group_create(const char *name);
 bool rr_receiver_favorite_group_delete(const char *name);
 /* Rename a group and update all existing receiver memberships atomically. */
-bool rr_receiver_favorite_group_rename(const char *old_name,const char *new_name);
-bool rr_receiver_favorite_group_assign(const char *url,const char *name);
+bool rr_receiver_favorite_group_rename(const char *old_name, const char *new_name);
+bool rr_receiver_favorite_group_assign(const char *url, const char *name);
 #endif

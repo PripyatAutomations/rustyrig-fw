@@ -82,12 +82,11 @@ static bool cmd_set_matches(const char *pattern, const char *key) {
       return true;
    }
 
-   return (strchr(pattern, '*') || strchr(pattern, '?'))
-      ? fnmatch(pattern, key, 0) == 0 : strcmp(pattern, key) == 0;
+   return (strchr(pattern, '*') || strchr(pattern, '?')) ? fnmatch(pattern, key, 0) == 0 : strcmp(pattern, key) == 0;
 }
 
 static bool cmd_set_has_key(char **keys, size_t count, const char *key) {
-   for (size_t i = 0 ; i < count ; i++) {
+   for (size_t i = 0; i < count; i++) {
       if (strcmp(keys[i], key) == 0) {
          return true;
       }
@@ -115,8 +114,8 @@ static void cmd_set_print_key(const char *key) {
       value = "(unset)";
    }
 
-   ui_print(ui_active_window_name(), "%s%s = %s \00314[%s%s]\017", def ? "" : "* ", key, value, def ? cmd_set_type_name(def->type) : "custom", def && def->help
-      ? "; " : "", def && def->help ? def->help : "");
+   ui_print(ui_active_window_name(), "%s%s = %s \00314[%s%s]\017", def ? "" : "* ", key, value, def ? cmd_set_type_name(def->type) : "custom",
+            def && def->help ? "; " : "", def && def->help ? def->help : "");
 }
 
 static bool cmd_set_list(const char *pattern) {
@@ -149,7 +148,7 @@ static bool cmd_set_list(const char *pattern) {
    }
 
    /* Include effective defaults not copied into cfg by the loader. */
-   for (size_t i = 0 ; defcfg[i].key ; i++) {
+   for (size_t i = 0; defcfg[i].key; i++) {
       const char *defkey = defcfg[i].key;
       const char *defvalue = default_cfg ? dict_get(default_cfg, defkey, NULL) : NULL;
 
@@ -176,7 +175,7 @@ static bool cmd_set_list(const char *pattern) {
       qsort(keys, count, sizeof(*keys), cmd_set_key_cmp);
    }
 
-   for (size_t i = 0 ; i < count ; i++) {
+   for (size_t i = 0; i < count; i++) {
       cmd_set_print_key(keys[i]);
    }
 
@@ -205,7 +204,7 @@ bool cmd_set(int argc, char **args) {
    }
    char value[512] = "";
 
-   for (int i = 2 ; i < argc ; i++) {
+   for (int i = 2; i < argc; i++) {
       if (i > 2) {
          strlcat(value, " ", sizeof(value));
       }
@@ -234,11 +233,13 @@ bool cmd_set(int argc, char **args) {
  * Do not feed the helper an unrelated rrclient.cfg or rrserver.cfg: it
  * contains sections that the standalone helper cannot parse. */
 static const char *lookup_config_path(void) {
-   const char *shared="/etc/rustyrig/callsign-lookup.cfg";
-   if(access(shared,R_OK)==0)return shared;
+   const char *shared = "/etc/rustyrig/callsign-lookup.cfg";
+   if (access(shared, R_OK) == 0) {
+      return shared;
+   }
    /* Developer builds run straight from the source tree. */
-   const char *source="config/callsign-lookup.cfg";
-   return access(source,R_OK)==0?source:NULL;
+   const char *source = "config/callsign-lookup.cfg";
+   return access(source, R_OK) == 0 ? source : NULL;
 }
 
 /* Run the local callsign helper without invoking a shell.  Callsign and grid input is user supplied, so constructing a command string for popen() would turn an
@@ -314,22 +315,19 @@ static bool run_local_lookup(const char *program, const char *config, const char
    while (fgets(line, sizeof(line), output)) {
       line[strcspn(line, "\r\n")] = '\0';
 
-      if (*line && strncmp(line, "+NOTICE ", 8) != 0 &&
-         strncmp(line, "+OK ", 4) != 0 &&
-         strncmp(line, "+PROTO ", 7) != 0 &&
-         strncmp(line, "+GOODBYE", 8) != 0 && strcmp(line, "+EOR") != 0 && line[0] != '[' && line[0] != '<' && strncmp(line, "==", 2) != 0) {
+      if (*line && strncmp(line, "+NOTICE ", 8) != 0 && strncmp(line, "+OK ", 4) != 0 && strncmp(line, "+PROTO ", 7) != 0 &&
+          strncmp(line, "+GOODBYE", 8) != 0 && strcmp(line, "+EOR") != 0 && line[0] != '[' && line[0] != '<' && strncmp(line, "==", 2) != 0) {
          rrclient_print_callsign_line(line);
       }
    }
    fclose(output);
-   int status=0;
-   bool success=waitpid(child,&status,0)>=0 &&
-      WIFEXITED(status) && WEXITSTATUS(status)==0;
-   dict *completed=dict_new();
-   if(completed) {
-      dict_add_bool(completed,"done",true);
-      dict_add_bool(completed,"success",success);
-      event_emit_dict("client.lookup.line",NULL,completed);
+   int status = 0;
+   bool success = waitpid(child, &status, 0) >= 0 && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+   dict *completed = dict_new();
+   if (completed) {
+      dict_add_bool(completed, "done", true);
+      dict_add_bool(completed, "success", success);
+      event_emit_dict("client.lookup.line", NULL, completed);
       dict_free(completed);
    }
    return success;
@@ -344,7 +342,7 @@ bool cmd_qrz(int argc, char **args) {
       return true;
    }
 
-   for (const unsigned char *p = (const unsigned char *)args[1] ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)args[1]; *p; p++) {
       if (!isalnum(*p) && *p != '-' && *p != '/' && *p != '.') {
          ui_print(ui_active_window_name(), "Invalid callsign: %s", args[1]);
 
@@ -377,7 +375,7 @@ bool cmd_qrz(int argc, char **args) {
       return false;
    }
 
-   const char *lookup_config=lookup_config_path();
+   const char *lookup_config = lookup_config_path();
    if (!program || !*program || !lookup_config) {
       ui_print(ui_active_window_name(), "Callsign lookup is not configured locally");
       free(program);
@@ -404,7 +402,7 @@ bool cmd_grid(int argc, char **args) {
       return true;
    }
 
-   for (const unsigned char *p = (const unsigned char *)args[1] ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)args[1]; *p; p++) {
       if (!isalnum(*p) && *p != '-' && *p != '.' && *p != ',' && *p != '+' && *p != ' ') {
          ui_print(ui_active_window_name(), "Invalid grid or coordinates: %s", args[1]);
 
@@ -415,29 +413,23 @@ bool cmd_grid(int argc, char **args) {
    /* Coordinate/grid conversion is a librustyaxe utility, not a QRZ
     * request. It must work offline even with no helper installed. */
    rr_location_t location;
-   if(strchr(args[1],',')) {
-      if(!rr_location_resolve(args[1],NULL,&location)) {
-         ui_print(ui_active_window_name(),"Invalid latitude,longitude: %s",args[1]);
+   if (strchr(args[1], ',')) {
+      if (!rr_location_resolve(args[1], NULL, &location)) {
+         ui_print(ui_active_window_name(), "Invalid latitude,longitude: %s", args[1]);
          return true;
       }
-      ui_print(ui_active_window_name(),
-         "Grid square: %s (%.6f, %.6f)",
-         location.locator,location.latitude,location.longitude);
+      ui_print(ui_active_window_name(), "Grid square: %s (%.6f, %.6f)", location.locator, location.latitude, location.longitude);
       return false;
    }
 
    /* Maidenhead locators represent an area, so the WGS-84 decimal
     * coordinates refer to its approximate center, not a GPS fix.
     * Do the conversion offline using librustyaxe; no QRZ helper needed. */
-   if (!rr_location_resolve(NULL,args[1],&location)) {
-      ui_print(ui_active_window_name(),
-         "Invalid Maidenhead grid square: %s (expected 4, 6, 8 or 10 characters)",
-         args[1]);
+   if (!rr_location_resolve(NULL, args[1], &location)) {
+      ui_print(ui_active_window_name(), "Invalid Maidenhead grid square: %s (expected 4, 6, 8 or 10 characters)", args[1]);
       return true;
    }
-   ui_print(ui_active_window_name(),
-      "Grid %s: approximate WGS-84 center latitude %.6f, longitude %.6f",
-      args[1],location.latitude,location.longitude);
+   ui_print(ui_active_window_name(), "Grid %s: approximate WGS-84 center latitude %.6f, longitude %.6f", args[1], location.latitude, location.longitude);
    return false;
 }
 
@@ -449,37 +441,38 @@ void rrclient_print_callsign_line(const char *line) {
    /* One toolkit-independent event per rendered line. This is shared by
     * server and local helper replies, so scripts do not scrape chat text
     * or depend on where lookup credentials are configured. */
-   dict *result=dict_new();
-   if(result) {
-      dict_add(result,"text",line);
-      if(!strncmp(line,"200 OK ",7) || !strncmp(line,"404 NOT FOUND ",14)) {
-         const char *call=!strncmp(line,"200 OK ",7)?line+7:line+14;
-         size_t length=strcspn(call," \t\r\n");
-         if(length && length<=32) {
+   dict *result = dict_new();
+   if (result) {
+      dict_add(result, "text", line);
+      if (!strncmp(line, "200 OK ", 7) || !strncmp(line, "404 NOT FOUND ", 14)) {
+         const char *call = !strncmp(line, "200 OK ", 7) ? line + 7 : line + 14;
+         size_t length = strcspn(call, " \t\r\n");
+         if (length && length <= 32) {
             char name[33];
-            memcpy(name,call,length);name[length]=0;
-            dict_add(result,"callsign",name);
+            memcpy(name, call, length);
+            name[length] = 0;
+            dict_add(result, "callsign", name);
          }
-         dict_add(result,"status",!strncmp(line,"200 OK ",7)?"ok":"not-found");
+         dict_add(result, "status", !strncmp(line, "200 OK ", 7) ? "ok" : "not-found");
       } else {
-         const char *colon=strchr(line,':');
-         if(colon && colon>line && colon-line<64) {
+         const char *colon = strchr(line, ':');
+         if (colon && colon > line && colon - line < 64) {
             char name[64];
-            memcpy(name,line,(size_t)(colon-line));
-            name[colon-line]=0;
-            char *lower=g_ascii_strdown(name,-1);
-            if(lower) {
-               dict_add(result,"field",lower);
-               char *trimmed=g_strdup(colon+1);
-               if(trimmed) {
-                  dict_add(result,"value",g_strstrip(trimmed));
+            memcpy(name, line, (size_t)(colon - line));
+            name[colon - line] = 0;
+            char *lower = g_ascii_strdown(name, -1);
+            if (lower) {
+               dict_add(result, "field", lower);
+               char *trimmed = g_strdup(colon + 1);
+               if (trimmed) {
+                  dict_add(result, "value", g_strstrip(trimmed));
                   g_free(trimmed);
                }
                g_free(lower);
             }
          }
       }
-      event_emit_dict("client.lookup.line",NULL,result);
+      event_emit_dict("client.lookup.line", NULL, result);
       dict_free(result);
    }
 
@@ -545,7 +538,7 @@ bool cmd_disconnect(int argc, char **args) {
 bool cmd_save(int argc, char **args) {
    bool confirmed = false;
 
-   for (int i = 1 ; i < argc ; i++) {
+   for (int i = 1; i < argc; i++) {
       if (args[i] && (!strcasecmp(args[i], "-y") || !strcasecmp(args[i], "yes") || !strcasecmp(args[i], "y"))) {
          confirmed = true;
       }
@@ -576,7 +569,7 @@ bool cmd_save(int argc, char **args) {
 bool cmd_quit(int argc, char **args) {
    char reason[IRC_MSGLEN - 8] = "";
 
-   for (int i = 1 ; args && i < argc && args[i] ; i++) {
+   for (int i = 1; args && i < argc && args[i]; i++) {
       if (*reason) {
          strlcat(reason, " ", sizeof(reason));
       }
@@ -586,9 +579,8 @@ bool cmd_quit(int argc, char **args) {
    /* The parser preserves the whole tail. Only its first word is a force flag. */
    char *message = reason;
    size_t token = strcspn(message, " \t");
-   bool confirmed = (token == 1 && !strncasecmp(message, "y", token)) ||
-      (token == 3 && !strncasecmp(message, "yes", token)) ||
-      (token == 2 && !strncasecmp(message, "-y", token)) || (token == 4 && !strncasecmp(message, "-yes", token));
+   bool confirmed = (token == 1 && !strncasecmp(message, "y", token)) || (token == 3 && !strncasecmp(message, "yes", token)) ||
+                    (token == 2 && !strncasecmp(message, "-y", token)) || (token == 4 && !strncasecmp(message, "-yes", token));
 
    if (confirmed) {
       message += token;
@@ -668,7 +660,7 @@ bool cmd_server(int argc, char **args) {
 
    const char *server = NULL, *proxy = NULL;
 
-   for (int i = 1 ; i < argc ; i++) {
+   for (int i = 1; i < argc; i++) {
       if (!strcmp(args[i], "-proxy")) {
          if (proxy || i + 1 >= argc || !args[i + 1] || !*args[i + 1]) {
             ui_print(NULL, "Usage: /server [-proxy socks5h://host[:port]] <name|URL>");
@@ -721,7 +713,7 @@ bool cmd_receivers(int argc, char **args) {
    } else {
       ui_print(ui_active_window_name(), "%s", receiver_directory_status());
 
-      for (size_t i = 0 ; i < receiver_directory_count() ; i++) {
+      for (size_t i = 0; i < receiver_directory_count(); i++) {
          const receiver_directory_entry_t *r = receiver_directory_receiver(i);
 
          if (receiver_directory_entry_accessible(r)) {

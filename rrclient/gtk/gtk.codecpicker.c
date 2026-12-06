@@ -25,13 +25,11 @@
 #include <rrclient/media.h>
 #include <rrclient/connman.h>
 
-extern rrconn_t *ws_tx_conn;    // rrclient/rrclient.c
+extern rrconn_t *ws_tx_conn; // rrclient/rrclient.c
 GtkWidget *tx_combo = NULL;
 GtkWidget *rx_combo = NULL;
 static bool updating_codecs = false;
-static char picker_codec_list[256] = {
-   0
-};
+static char picker_codec_list[256] = {0};
 
 static bool picker_list_initialized = false;
 void codec_pickers_refresh(void);
@@ -58,16 +56,10 @@ static void codec_changed_cb(GtkComboBoxText *combo, gpointer user_data) {
       const char *profile = rrclient_selected_server();
 
       if (profile && *profile) {
-         rrclient_media_codec_select_request_t request = {
-            .is_tx = ctx->is_tx
-         };
+         rrclient_media_codec_select_request_t request = {.is_tx = ctx->is_tx};
          g_strlcpy(request.profile, profile, sizeof(request.profile));
          g_strlcpy(request.codec, codec, sizeof(request.codec));
-         rr_event_message_t message = {
-            .name = RRCLIENT_MEDIA_CODEC_SELECT_REQUEST,
-            .payload = &request,
-            .length = sizeof(request)
-         };
+         rr_event_message_t message = {.name = RRCLIENT_MEDIA_CODEC_SELECT_REQUEST, .payload = &request, .length = sizeof(request)};
          event_emit_message(&message);
       }
    }
@@ -84,7 +76,7 @@ void populate_codec_combo(GtkComboBoxText *combo, const char *codec_list, const 
    gtk_combo_box_text_remove_all(combo);
    gtk_combo_box_text_append(combo, "none", "NONE");
 
-   for (char *tok = strtok_r(list, " ", &saveptr) ; tok ; tok = strtok_r(NULL, " ", &saveptr)) {
+   for (char *tok = strtok_r(list, " ", &saveptr); tok; tok = strtok_r(NULL, " ", &saveptr)) {
       gtk_combo_box_text_append(combo, tok, tok);
 
       if (default_id && strcmp(tok, default_id) == 0) {
@@ -111,9 +103,7 @@ void codec_pickers_refresh(void) {
    const char *negotiated = media_get_common_codecs();
    const char *default_rx = rrclient_media_current_codec(false);
    const char *default_tx = rrclient_media_current_codec(true);
-   char available[sizeof(picker_codec_list)] = {
-      0
-   };
+   char available[sizeof(picker_codec_list)] = {0};
    char *configured = NULL;
 
    if (negotiated) {
@@ -173,28 +163,26 @@ GtkWidget *create_codec_selector_vbox(GtkWidget **out_tx, GtkWidget **out_rx) {
    GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 3);
 
    tx_combo = gtk_combo_box_text_new();
-   g_object_add_weak_pointer(G_OBJECT(tx_combo), (gpointer *) &tx_combo);
+   g_object_add_weak_pointer(G_OBJECT(tx_combo), (gpointer *)&tx_combo);
    ui_speech_set(tx_combo, "TX Codec", // name
-      "Transmit Codec",         // description
-      UI_ROLE_COMBOBOX,         // role
-      true);                    // focusable
+                 "Transmit Codec",     // description
+                 UI_ROLE_COMBOBOX,     // role
+                 true);                // focusable
    gtk_widget_set_tooltip_text(tx_combo, "Transmit codec");
    rx_combo = gtk_combo_box_text_new();
-   g_object_add_weak_pointer(G_OBJECT(rx_combo), (gpointer *) &rx_combo);
-   ui_speech_set(rx_combo, "Receive Codec",  // name
-      "Receiver Codec",         // description
-      UI_ROLE_COMBOBOX,         // role
-      true);                    // focusable
+   g_object_add_weak_pointer(G_OBJECT(rx_combo), (gpointer *)&rx_combo);
+   ui_speech_set(rx_combo, "Receive Codec", // name
+                 "Receiver Codec",          // description
+                 UI_ROLE_COMBOBOX,          // role
+                 true);                     // focusable
    gtk_widget_set_tooltip_text(rx_combo, "Receive codec");
    /* The VFO's dockable codec group should use the width of a short codec name, not the longest negotiated codec string. */
-   GtkWidget *combos[] = {
-      tx_combo, rx_combo
-   };
+   GtkWidget *combos[] = {tx_combo, rx_combo};
 
-   for (guint i = 0 ; i < G_N_ELEMENTS(combos) ; i++) {
+   for (guint i = 0; i < G_N_ELEMENTS(combos); i++) {
       GList *cells = gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(combos[i]));
 
-      for (GList *it = cells ; it ; it = it->next) {
+      for (GList *it = cells; it; it = it->next) {
          if (GTK_IS_CELL_RENDERER_TEXT(it->data)) {
             g_object_set(it->data, "width-chars", 6, "ellipsize", PANGO_ELLIPSIZE_END, NULL);
          }

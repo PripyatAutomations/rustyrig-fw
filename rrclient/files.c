@@ -132,20 +132,15 @@ static bool next(struct transfer *t, rrconn_t *c) {
          uint8_t packet[RR_FILE_FRAME_PREFIX + CHUNK];
          size_t payload_len = 0;
          uint8_t *frame = NULL;
-         if (!rr_file_chunk_pack(packet, sizeof(packet), t->id, t->offset,
-                                 buffer, n, false, &payload_len)) {
+         if (!rr_file_chunk_pack(packet, sizeof(packet), t->id, t->offset, buffer, n, false, &payload_len)) {
             dict_free(d);
             finish(t, "Invalid binary upload chunk", c);
             return false;
          }
-         int size = rr_binframe_frame(&frame, RR_BINFRAME_SUBSYS_FILE,
-             RR_FILE_FRAME_CODEC, RR_BINFRAME_DIR_TX, RR_BINFRAME_VFO_NA,
-             RR_BINFRAME_RIG_NA, RR_BINFRAME_STREAM_NONE, 0, 0,
-             packet, payload_len);
+         int size = rr_binframe_frame(&frame, RR_BINFRAME_SUBSYS_FILE, RR_FILE_FRAME_CODEC, RR_BINFRAME_DIR_TX, RR_BINFRAME_VFO_NA, RR_BINFRAME_RIG_NA,
+                                      RR_BINFRAME_STREAM_NONE, 0, 0, packet, payload_len);
          dict_free(d);
-         if (size < 0 || !frame ||
-             (size_t)size > 1048576u ||
-             rr_transport_queued_bytes(c->native_transport) > 1048576u - (size_t)size ||
+         if (size < 0 || !frame || (size_t)size > 1048576u || rr_transport_queued_bytes(c->native_transport) > 1048576u - (size_t)size ||
              rr_transport_send_binary_message(c->native_transport, frame, (size_t)size) != RR_TRANSPORT_OK) {
             free(frame);
             finish(t, "Binary upload transport unavailable or congested", c);
@@ -184,7 +179,7 @@ bool rrclient_files_transfer(rrconn_t *c, const char *remote, const char *local,
       return false;
    }
 
-   for (struct transfer *old = transfers ; old ; old = old->next) {
+   for (struct transfer *old = transfers; old; old = old->next) {
       if (!strcmp(old->profile, profile)) {
          return false;
       }
@@ -199,8 +194,7 @@ bool rrclient_files_transfer(rrconn_t *c, const char *remote, const char *local,
    t->overwrite = overwrite;
    /* Relayed shares retain text/base64 until authenticated mesh binary
     * routing exists. Direct native TLS connections use binary frames. */
-   t->binary = c->native_transport && (rr_transport_capabilities(c->native_transport) & RR_TRANSPORT_BINARY_MESSAGES) &&
-      strncmp(remote, "/@", 2) != 0;
+   t->binary = c->native_transport && (rr_transport_capabilities(c->native_transport) & RR_TRANSPORT_BINARY_MESSAGES) && strncmp(remote, "/@", 2) != 0;
 
    if (upload) {
       t->file = fopen(local, "rb");
@@ -247,7 +241,9 @@ bool rrclient_files_transfer(rrconn_t *c, const char *remote, const char *local,
    if (upload) {
       dict *d = message("begin", remote, t->id);
       dict_add_bool(d, "file.overwrite", overwrite);
-      if (t->binary) dict_add_bool(d, "file.binary", true);
+      if (t->binary) {
+         dict_add_bool(d, "file.binary", true);
+      }
 
       if (!send_request(c, d)) {
          finish(t, "Disconnected", c);
@@ -301,8 +297,8 @@ static void received(const char *event, const char *data, rrconn_t *c, void *con
          if (*error) {
             ui_print(NULL, "Files: %s", error);
          } else if (!strcmp(command, "entry")) {
-            ui_print(NULL, "%s/%s%s", dict_get(d, "file.path", "/"), dict_get(d, "file.name", ""), !strcmp(dict_get(d, "file.kind", ""), "directory") ? "/" :
-               "");
+            ui_print(NULL, "%s/%s%s", dict_get(d, "file.path", "/"), dict_get(d, "file.name", ""),
+                     !strcmp(dict_get(d, "file.kind", ""), "directory") ? "/" : "");
          }
       }
       dict_add(d, "client.profile", c ? rrclient_connection_name(c) : "");
@@ -355,23 +351,27 @@ static void received(const char *event, const char *data, rrconn_t *c, void *con
 /* The transport's FILE dispatcher hands over only the borrowed payload.
  * A response is bound to the exact authenticated connection and transfer
  * UUID. Never interpret received filenames or filesystem destinations. */
-static void binary_received(const char *event, const void *data, size_t length,
-                            rrconn_t *c, void *context) {
+static void binary_received(const char *event, const void *data, size_t length, rrconn_t *c, void *context) {
    (void)event;
    (void)context;
-   if (!c || !c->authenticated || !c->native_transport) return;
+   if (!c || !c->authenticated || !c->native_transport) {
+      return;
+   }
    rr_file_chunk_t chunk;
 
-   if (!rr_file_chunk_unpack(&chunk, data, length)) return;
+   if (!rr_file_chunk_unpack(&chunk, data, length)) {
+      return;
+   }
    const char *profile = rrclient_connection_name(c);
    struct transfer *t = transfers;
 
    while (t && (strcmp(t->id, chunk.id) || !profile || strcmp(t->profile, profile))) {
       t = t->next;
    }
-   if (!t || t->upload || !t->binary || !t->file) return;
-   if (chunk.offset != t->offset ||
-       (chunk.length && fwrite(chunk.bytes, 1, chunk.length, t->file) != chunk.length)) {
+   if (!t || t->upload || !t->binary || !t->file) {
+      return;
+   }
+   if (chunk.offset != t->offset || (chunk.length && fwrite(chunk.bytes, 1, chunk.length, t->file) != chunk.length)) {
       finish(t, "Binary download offset or local write failed", c);
       return;
    }
@@ -430,12 +430,12 @@ static void files_command_request(const char *event, const char *payload, rrconn
    bool accepted = false;
 
    if (!strcmp(operation, "request")) {
-      accepted = rrclient_files_request_id(connection, dict_get(request, "command", ""), dict_get(request, "path", "/"), dict_get(request, "dest", NULL),
-         request_id);
+      accepted =
+         rrclient_files_request_id(connection, dict_get(request, "command", ""), dict_get(request, "path", "/"), dict_get(request, "dest", NULL), request_id);
    } else if (!strcmp(operation, "transfer")) {
       bool upload = dict_get_bool(request, "upload", false);
-      accepted = rrclient_files_transfer(connection, dict_get(request, "path", ""), dict_get(request, "local", ""), upload, dict_get_bool(request, "overwrite",
-         false));
+      accepted =
+         rrclient_files_transfer(connection, dict_get(request, "path", ""), dict_get(request, "local", ""), upload, dict_get_bool(request, "overwrite", false));
    }
    dict *reply = dict_new();
 
@@ -465,7 +465,7 @@ static void files_sites_request(const char *event, const char *payload, rrconn_t
    (void)unused_connection;
    (void)unused;
 
-   for (unsigned i = 0 ;; i++) {
+   for (unsigned i = 0;; i++) {
       const char *profile = rrclient_connection_iter(i);
 
       if (!profile) {

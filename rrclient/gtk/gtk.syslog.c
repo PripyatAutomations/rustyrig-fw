@@ -28,31 +28,26 @@ typedef struct {
 } GtkQueuedLog;
 /* Prevent an unresponsive GTK thread from accumulating unbounded log rows. */
 #define GTK_LOG_QUEUE_LIMIT 2048
-static volatile gint gtk_log_pending,gtk_log_dropped;
+static volatile gint gtk_log_pending, gtk_log_dropped;
 static gint64 gtk_log_last_report;
 static GThread *gtk_log_owner;
 static gboolean gtk_queued_log_deliver(gpointer data) {
    GtkQueuedLog *entry = data;
-   if(entry->counted)g_atomic_int_add(&gtk_log_pending,-1);
-   if(!dying && shared_log) {
-      gtk_logview_append(shared_log,entry->host,entry->source,
-         entry->level,entry->subsys,entry->message);
-      gint64 now=g_get_monotonic_time();
-      gint dropped=g_atomic_int_get(&gtk_log_dropped);
-      if((dropped || (entry->queued_us &&
-          now-entry->queued_us>250000)) &&
-          now-gtk_log_last_report>5000000) {
-         dropped=g_atomic_int_exchange(&gtk_log_dropped,0);
+   if (entry->counted) {
+      g_atomic_int_add(&gtk_log_pending, -1);
+   }
+   if (!dying && shared_log) {
+      gtk_logview_append(shared_log, entry->host, entry->source, entry->level, entry->subsys, entry->message);
+      gint64 now = g_get_monotonic_time();
+      gint dropped = g_atomic_int_get(&gtk_log_dropped);
+      if ((dropped || (entry->queued_us && now - entry->queued_us > 250000)) && now - gtk_log_last_report > 5000000) {
+         dropped = g_atomic_int_exchange(&gtk_log_dropped, 0);
          char diagnostic[256];
-         g_snprintf(diagnostic,sizeof(diagnostic),
-            "GTK log delivery delay=%" G_GINT64_FORMAT
-            "ms pending=%d dropped=%d (queue limit=%d)",
-            entry->queued_us?(now-entry->queued_us)/1000:0,
-            g_atomic_int_get(&gtk_log_pending),dropped,GTK_LOG_QUEUE_LIMIT);
+         g_snprintf(diagnostic, sizeof(diagnostic), "GTK log delivery delay=%" G_GINT64_FORMAT "ms pending=%d dropped=%d (queue limit=%d)",
+                    entry->queued_us ? (now - entry->queued_us) / 1000 : 0, g_atomic_int_get(&gtk_log_pending), dropped, GTK_LOG_QUEUE_LIMIT);
          /* Direct append avoids logging recursively into this same queue. */
-         gtk_logview_append(shared_log,FALSE,"Client",dropped?
-            LOG_WARN:LOG_INFO,"gtk.log.queue",diagnostic);
-         gtk_log_last_report=now;
+         gtk_logview_append(shared_log, FALSE, "Client", dropped ? LOG_WARN : LOG_INFO, "gtk.log.queue", diagnostic);
+         gtk_log_last_report = now;
       }
    }
    return G_SOURCE_REMOVE;
@@ -79,15 +74,15 @@ static void gtk_log_submit(gboolean host, const char *source, logpriority_t leve
       gtk_queued_log_free(entry);
       return;
    }
-   gint pending=g_atomic_int_add(&gtk_log_pending,1)+1;
-   if(pending>GTK_LOG_QUEUE_LIMIT) {
-      g_atomic_int_add(&gtk_log_pending,-1);
+   gint pending = g_atomic_int_add(&gtk_log_pending, 1) + 1;
+   if (pending > GTK_LOG_QUEUE_LIMIT) {
+      g_atomic_int_add(&gtk_log_pending, -1);
       g_atomic_int_inc(&gtk_log_dropped);
       gtk_queued_log_free(entry);
       return;
    }
-   entry->counted=TRUE;
-   entry->queued_us=g_get_monotonic_time();
+   entry->counted = TRUE;
+   entry->queued_us = g_get_monotonic_time();
    GSource *source_idle = g_idle_source_new();
    g_source_set_callback(source_idle, gtk_queued_log_deliver, entry, gtk_queued_log_free);
    g_source_attach(source_idle, g_main_context_default());
@@ -102,7 +97,7 @@ static void host_log_frame_handler(const char *event, const void *data, size_t l
       return;
    }
    const uint8_t *bytes = data;
-   logpriority_t level = (logpriority_t) bytes[0];
+   logpriority_t level = (logpriority_t)bytes[0];
    char subsys[17];
    memcpy(subsys, bytes + 1, 16);
    subsys[16] = '\0';
@@ -111,8 +106,9 @@ static void host_log_frame_handler(const char *event, const void *data, size_t l
    const char *payload = (const char *)bytes + RR_LOGFRAME_HDR_LEN;
    size_t max = len - RR_LOGFRAME_HDR_LEN;
    gchar *message = g_strndup(payload, strnlen(payload, max));
-   const char *source = connection && connection->server && connection->server->network[0] ?
-      connection->server->network : connection && connection->hostname[0] ? connection->hostname : "host";
+   const char *source = connection && connection->server && connection->server->network[0] ? connection->server->network
+                        : connection && connection->hostname[0]                            ? connection->hostname
+                                                                                           : "host";
    gtk_log_submit(TRUE, source, level, subsys, message);
    g_free(message);
 }
@@ -132,9 +128,9 @@ bool log_print_va(logpriority_t priority, const char *subsys, const char *fmt, v
       return true;
    }
    /* Avoid multi-megabyte log payloads while the GUI is busy. */
-   size_t capacity=MIN((size_t)length,(size_t)16384);
-   char *message = g_malloc(capacity+1);
-   vsnprintf(message,capacity+1,fmt,ap);
+   size_t capacity = MIN((size_t)length, (size_t)16384);
+   char *message = g_malloc(capacity + 1);
+   vsnprintf(message, capacity + 1, fmt, ap);
    gtk_log_submit(FALSE, "Client", priority, subsys, message);
    g_free(message);
 

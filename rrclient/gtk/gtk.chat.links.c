@@ -141,11 +141,9 @@ static gboolean chat_link_context(GtkWidget *view, GdkEventButton *event) {
       return FALSE;
    }
    GtkWidget *menu = gtk_menu_new();
-   const char *labels[] = {
-      "Copy Link", "Open Link"
-   };
+   const char *labels[] = {"Copy Link", "Open Link"};
 
-   for (unsigned i = 0 ; i < 2 ; i++) {
+   for (unsigned i = 0; i < 2; i++) {
       GtkWidget *item = gtk_menu_item_new_with_label(labels[i]);
       g_object_set_data_full(G_OBJECT(item), "rr-external-link", g_strdup(link), g_free);
       g_object_set_data(G_OBJECT(item), "rr-link-view", view);
@@ -155,7 +153,7 @@ static gboolean chat_link_context(GtkWidget *view, GdkEventButton *event) {
 
    gtk_widget_show_all(menu);
    g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
-   gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *) event);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
    g_free(link);
 
    return TRUE;
@@ -221,9 +219,7 @@ static gboolean chat_link_event(GtkWidget *view, GdkEvent *event, gpointer data)
       const char *server = g_object_get_data(G_OBJECT(view), "rr-server-name");
 
       /* GTK must not invoke connection selection or JOIN processing. Copy the link and server identity into an owned core command. */
-      rrclient_ui_chat_link_t request = {
-         0
-      };
+      rrclient_ui_chat_link_t request = {0};
       g_strlcpy(request.room, link, sizeof(request.room));
 
       if (server) {
@@ -231,9 +227,7 @@ static gboolean chat_link_event(GtkWidget *view, GdkEvent *event, gpointer data)
       }
 
       if (strlen(link) < sizeof(request.room) && (!server || strlen(server) < sizeof(request.server))) {
-         event_emit_message(&(rr_event_message_t) {
-            .name = RRCLIENT_UI_CHAT_LINK_EVENT, .sender = "gtk", .payload = &request, .length = sizeof(request)
-         });
+         event_emit_message(&(rr_event_message_t){.name = RRCLIENT_UI_CHAT_LINK_EVENT, .sender = "gtk", .payload = &request, .length = sizeof(request)});
       } else {
          Log(LOG_WARN, "gtk.chat", "Room link or server name too long");
       }
@@ -248,7 +242,7 @@ void gtk_chat_links_attach(GtkWidget *view) {
    gtk_text_buffer_create_tag(buffer, "rr-url-link", "underline", PANGO_UNDERLINE_SINGLE, NULL);
    gtk_text_buffer_create_tag(buffer, "rr-room-link", "underline", PANGO_UNDERLINE_SINGLE, NULL);
    GRegex *pattern = g_regex_new("(?i:https?://)[^\\s<>\"']+|(?<![A-Za-z0-9_/#])#[A-Za-z0-9_][A-Za-z0-9_.+-]*", G_REGEX_OPTIMIZE, 0, NULL);
-   g_object_set_data_full(G_OBJECT(buffer), "rr-link-pattern", pattern, (GDestroyNotify) g_regex_unref);
+   g_object_set_data_full(G_OBJECT(buffer), "rr-link-pattern", pattern, (GDestroyNotify)g_regex_unref);
    g_signal_connect(buffer, "insert-text", G_CALLBACK(chat_links_insert), NULL);
    gtk_widget_add_events(view, GDK_POINTER_MOTION_MASK | GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK);
    g_signal_connect(view, "motion-notify-event", G_CALLBACK(chat_link_event), NULL);

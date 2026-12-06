@@ -9,6 +9,5 @@ void gtk_receiver_directory_shutdown(void);
  * that owns the directory widget. */
 #include <glib.h>
 #include <librustyaxe/dict.h>
-gboolean gtk_receiver_directory_sdr_result(const char *table,
-   const char *action,dict *row,const char *profile);
+gboolean gtk_receiver_directory_sdr_result(const char *table, const char *action, dict *row, const char *profile);
 #endif

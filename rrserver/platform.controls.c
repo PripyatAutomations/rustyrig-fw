@@ -18,7 +18,7 @@ static bool valid_name(const char *name) {
       return false;
    }
 
-   for (const unsigned char *p = (const unsigned char *)name ; *p ; ++p) {
+   for (const unsigned char *p = (const unsigned char *)name; *p; ++p) {
       if (!(isalnum(*p) || *p == '.' || *p == '_' || *p == '-')) {
          return false;
       }
@@ -28,13 +28,12 @@ static bool valid_name(const char *name) {
 }
 
 bool rrserver_platform_control_register(const rr_platform_control_t *definition) {
-   if (!definition || !valid_name(definition->name) || !definition->label ||
-      !definition->read || controls_count >= MAX_PLATFORM_CONTROLS ||
-      (definition->step < 0) || (definition->minimum > definition->maximum && definition->maximum != 0)) {
+   if (!definition || !valid_name(definition->name) || !definition->label || !definition->read || controls_count >= MAX_PLATFORM_CONTROLS ||
+       (definition->step < 0) || (definition->minimum > definition->maximum && definition->maximum != 0)) {
       return false;
    }
 
-   for (size_t i = 0 ; i < controls_count ; ++i) {
+   for (size_t i = 0; i < controls_count; ++i) {
       if (!strcmp(controls[i].name, definition->name)) {
          return false;
       }
@@ -72,11 +71,13 @@ static void register_defaults(void) {
       return;
    }
    defaults_registered = true;
-   static const rr_platform_control_t backlight = {
-      .name = "display.brightness", .label = "LCD Brightness", .unit = "level",
-      .privilege = "platform.display.write", .step = 1,
-      .read = backlight_read, .write = backlight_write
-   };
+   static const rr_platform_control_t backlight = {.name = "display.brightness",
+                                                   .label = "LCD Brightness",
+                                                   .unit = "level",
+                                                   .privilege = "platform.display.write",
+                                                   .step = 1,
+                                                   .read = backlight_read,
+                                                   .write = backlight_write};
    rrserver_platform_control_register(&backlight);
 }
 
@@ -86,7 +87,7 @@ static const rr_platform_control_t *find(const char *name) {
    }
    register_defaults();
 
-   for (size_t i = 0 ; i < controls_count ; ++i) {
+   for (size_t i = 0; i < controls_count; ++i) {
       if (!strcmp(name, controls[i].name)) {
          return &controls[i];
       }
@@ -126,8 +127,8 @@ bool rrserver_platform_control_set(const char *name, int value, rr_platform_cont
    const rr_platform_control_t *control = find(name);
    rr_platform_control_state_t current;
 
-   if (!control || !control->write || !snapshot(control, &current) ||
-      value < current.minimum || value > current.maximum || (value - current.minimum) % current.step != 0) {
+   if (!control || !control->write || !snapshot(control, &current) || value < current.minimum || value > current.maximum ||
+       (value - current.minimum) % current.step != 0) {
       return false;
    }
 
@@ -144,7 +145,7 @@ void rrserver_platform_control_foreach(rr_platform_control_visit_fn visit, void 
    }
    register_defaults();
 
-   for (size_t i = 0 ; i < controls_count ; ++i) {
+   for (size_t i = 0; i < controls_count; ++i) {
       rr_platform_control_state_t state;
 
       if (snapshot(&controls[i], &state) && visit(&state, user)) {

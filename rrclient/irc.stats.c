@@ -66,10 +66,10 @@ static struct rrclient_irc_channel_stats *channel_get(rrconn_t *connection, cons
 }
 
 const struct rrclient_irc_channel_stats *rrclient_irc_stats_next(const char *profile, const struct rrclient_irc_channel_stats *previous) {
-   const struct channel_stats *start = previous ?
-      ((const struct channel_stats *)((const char *)previous - offsetof(struct channel_stats, value)))->next : channels;
+   const struct channel_stats *start =
+      previous ? ((const struct channel_stats *)((const char *)previous - offsetof(struct channel_stats, value)))->next : channels;
 
-   for (const struct channel_stats *row = start ; row ; row = row->next) {
+   for (const struct channel_stats *row = start; row; row = row->next) {
       if (!strcmp(row->profile, profile)) {
          return &row->value;
       }
@@ -99,7 +99,7 @@ static void stats_event(const char *event, const char *data, rrconn_t *connectio
    if (!strcmp(event, "irc.disconnected") || !strcmp(event, "irc.connected")) {
       const char *profile = rrclient_connection_name(connection);
 
-      for (struct channel_stats *row = channels ; profile && row ; row = row->next) {
+      for (struct channel_stats *row = channels; profile && row; row = row->next) {
          if (strcmp(row->profile, profile)) {
             continue;
          }
@@ -136,7 +136,7 @@ static void stats_event(const char *event, const char *data, rrconn_t *connectio
    if (!strcmp(cmd, "321")) {
       const char *profile = rrclient_connection_name(connection);
 
-      for (struct channel_stats *row = channels ; profile && row ; row = row->next) {
+      for (struct channel_stats *row = channels; profile && row; row = row->next) {
          if (!strcmp(row->profile, profile)) {
             row->value.listed = false;
          }

@@ -38,8 +38,8 @@ typedef struct hamlib_backend {
    bool vfo_mode_ok[MAX_VFOS];
    bool strength_untargetable[MAX_VFOS];
    bool ptt_read_unavailable[MAX_VFOS];
-   bool vfo_selection_unavailable;  // rig_set_vfo unsupported by this Hamlib backend
-   bool vfo_exchanged;          // logical VFO A/B mapped to opposite physical banks
+   bool vfo_selection_unavailable; // rig_set_vfo unsupported by this Hamlib backend
+   bool vfo_exchanged;             // logical VFO A/B mapped to opposite physical banks
    bool vfo_exchange_fallback;
    rr_vfo_t last_active_vfo;
    bool connected;
@@ -59,9 +59,7 @@ typedef struct hamlib_backend {
 } hamlib_backend_t;
 
 /* Driver support is different from independent VFO targeting, and neither implies that we have a successfully observed value. */
-typedef enum {
-   HL_PROP_FREQ, HL_PROP_MODE, HL_PROP_PTT, HL_PROP_STRENGTH
-} hl_property_kind_t;
+typedef enum { HL_PROP_FREQ, HL_PROP_MODE, HL_PROP_PTT, HL_PROP_STRENGTH } hl_property_kind_t;
 
 static bool hl_property_queryable(const hamlib_backend_t *data, rr_vfo_t index, rr_vfo_t active, hl_property_kind_t kind) {
    if (!data || !data->rig || !data->rig->caps) {
@@ -81,8 +79,7 @@ static bool hl_property_queryable(const hamlib_backend_t *data, rr_vfo_t index, 
          return !data->ptt_read_unavailable[index] && (active_bank || (targeting & RIG_TARGETABLE_PTT));
       }
       case HL_PROP_STRENGTH: {
-         return !data->strength_untargetable[index] && rig_has_get_level(data->rig, RIG_LEVEL_STRENGTH) && (active_bank
-            || (targeting & RIG_TARGETABLE_LEVEL));
+         return !data->strength_untargetable[index] && rig_has_get_level(data->rig, RIG_LEVEL_STRENGTH) && (active_bank || (targeting & RIG_TARGETABLE_LEVEL));
       }
    }
 
@@ -116,8 +113,11 @@ static int hamlib_log_callback(enum rig_debug_level_e level, rig_ptr_t arg, cons
 
    char subsystem[128];
    snprintf(subsystem, sizeof(subsystem), "hamlib.%s", backend ? rr_backend_instance_alias(backend) : "global");
-   logpriority_t priority = level <= RIG_DEBUG_ERR ? LOG_CRIT :
-      level == RIG_DEBUG_WARN ? LOG_WARN : level == RIG_DEBUG_VERBOSE ? LOG_DEBUG : level == RIG_DEBUG_TRACE ? LOG_CRAZY : LOG_BLITZKREIG;
+   logpriority_t priority = level <= RIG_DEBUG_ERR       ? LOG_CRIT
+                            : level == RIG_DEBUG_WARN    ? LOG_WARN
+                            : level == RIG_DEBUG_VERBOSE ? LOG_DEBUG
+                            : level == RIG_DEBUG_TRACE   ? LOG_CRAZY
+                                                         : LOG_BLITZKREIG;
 
    if (backend) {
       rr_backend_log(backend, priority, subsystem, "%s", msg);
@@ -198,8 +198,8 @@ static bool hl_select_active(rr_backend_t *backend, hamlib_backend_t *data) {
    }
 
    if (result != -RIG_ENAVAIL && result != -RIG_ENIMPL) {
-      rr_backend_log(backend, LOG_WARN, "backend.hamlib", "%s: cannot select VFO %s: %s", rr_backend_instance_alias(backend), vfo_name(desired), rigerror(result
-         ));
+      rr_backend_log(backend, LOG_WARN, "backend.hamlib", "%s: cannot select VFO %s: %s", rr_backend_instance_alias(backend), vfo_name(desired),
+                     rigerror(result));
 
       return false;
    }
@@ -213,8 +213,8 @@ static bool hl_select_active(rr_backend_t *backend, hamlib_backend_t *data) {
    result = rig_vfo_op(data->rig, RIG_VFO_A, RIG_OP_XCHG);
 
    if (result != RIG_OK) {
-      rr_backend_log(backend, LOG_WARN, "backend.hamlib", "%s: cannot exchange VFO A/B to activate %s: %s", rr_backend_instance_alias(backend), vfo_name(desired
-         ), rigerror(result));
+      rr_backend_log(backend, LOG_WARN, "backend.hamlib", "%s: cannot exchange VFO A/B to activate %s: %s", rr_backend_instance_alias(backend),
+                     vfo_name(desired), rigerror(result));
 
       return false;
    }
@@ -222,7 +222,7 @@ static bool hl_select_active(rr_backend_t *backend, hamlib_backend_t *data) {
    data->last_active_vfo = desired;
    memset(data->vfo_probed, 0, sizeof(data->vfo_probed));
    rr_backend_log(backend, LOG_INFO, "backend.hamlib", "%s: activated logical VFO %s using A/B exchange (physical VFO A remains selected)",
-      rr_backend_instance_alias(backend), vfo_name(desired));
+                  rr_backend_instance_alias(backend), vfo_name(desired));
 
    return true;
 }
@@ -303,9 +303,7 @@ static void hl_property_unavailable(rr_backend_t *backend, rr_server_vfo_t *vfo,
 }
 
 static void hl_property_observe_long(rr_backend_t *backend, rr_server_vfo_t *vfo, const char *field, long value) {
-   dict_value_t observed = {
-      .l = value
-   };
+   dict_value_t observed = {.l = value};
 
    if (backend && vfo && rr_server_vfo_owner(vfo) == backend->owner) {
       rr_backend_property_observe(backend, vfo, field, VAL_LONG, &observed);
@@ -313,9 +311,7 @@ static void hl_property_observe_long(rr_backend_t *backend, rr_server_vfo_t *vfo
 }
 
 static void hl_property_observe_int(rr_backend_t *backend, rr_server_vfo_t *vfo, const char *field, int value) {
-   dict_value_t observed = {
-      .i = value
-   };
+   dict_value_t observed = {.i = value};
 
    if (backend && vfo && rr_server_vfo_owner(vfo) == backend->owner) {
       rr_backend_property_observe(backend, vfo, field, VAL_INT, &observed);
@@ -323,9 +319,7 @@ static void hl_property_observe_int(rr_backend_t *backend, rr_server_vfo_t *vfo,
 }
 
 static void hl_property_observe_string(rr_backend_t *backend, rr_server_vfo_t *vfo, const char *field, const char *value) {
-   dict_value_t observed = {
-      .s = value
-   };
+   dict_value_t observed = {.s = value};
 
    if (backend && vfo && rr_server_vfo_owner(vfo) == backend->owner) {
       rr_backend_property_observe(backend, vfo, field, VAL_STR, &observed);
@@ -393,11 +387,17 @@ static void hl_define_percentage(rr_backend_t *backend, const char *name, bool r
    if (!readable && !writable) {
       return;
    }
-   rr_property_descriptor_t d = {
-      .name = name, .type = VAL_INT, .readable = readable, .writable = writable,
-      .unit = "%", .has_min = true, .has_max = true, .has_step = true,
-      .minimum.i = 0, .maximum.i = 100, .step.i = 1
-   };
+   rr_property_descriptor_t d = {.name = name,
+                                 .type = VAL_INT,
+                                 .readable = readable,
+                                 .writable = writable,
+                                 .unit = "%",
+                                 .has_min = true,
+                                 .has_max = true,
+                                 .has_step = true,
+                                 .minimum.i = 0,
+                                 .maximum.i = 100,
+                                 .step.i = 1};
    rr_rig_property_define(backend->owner, &d);
 }
 
@@ -411,22 +411,13 @@ static void hl_poll_rig_controls(rr_backend_t *backend) {
       const char *name;
       bool readable;
       bool parm;
-   } controls[] = {
-      {
-         RR_PROP_DISPLAY_BRIGHTNESS, data->backlight_readable, true
-      },
-      {
-         RR_PROP_SPEAKER_VOLUME, data->speaker_readable, false
-      }
-   };
+   } controls[] = {{RR_PROP_DISPLAY_BRIGHTNESS, data->backlight_readable, true}, {RR_PROP_SPEAKER_VOLUME, data->speaker_readable, false}};
 
-   for (unsigned i = 0 ; i < sizeof(controls) / sizeof(controls[0]) ; i++) {
+   for (unsigned i = 0; i < sizeof(controls) / sizeof(controls[0]); i++) {
       if (!controls[i].readable) {
          continue;
       }
-      value_t value = {
-         0
-      };
+      value_t value = {0};
       int rc = controls[i].parm ? rig_get_parm(data->rig, RIG_PARM_BACKLIGHT, &value) : rig_get_level(data->rig, RIG_VFO_CURR, RIG_LEVEL_AF, &value);
 
       if (rc == RIG_OK) {
@@ -439,9 +430,7 @@ static void hl_poll_rig_controls(rr_backend_t *backend) {
          if (percent > 100) {
             percent = 100;
          }
-         dict_value_t observed = {
-            .i = percent
-         };
+         dict_value_t observed = {.i = percent};
          rr_backend_property_observe(backend, NULL, controls[i].name, VAL_INT, &observed);
       } else {
          rr_backend_property_unavailable(backend, NULL, controls[i].name);
@@ -460,9 +449,7 @@ static bool hl_rig_control_set(rr_backend_t *backend, const char *name, int perc
    if (brightness ? !data->backlight_writable : strcmp(name, RR_PROP_SPEAKER_VOLUME) || !data->speaker_writable) {
       return true;
    }
-   value_t value = {
-      .f = (float)percent / 100.0f
-   };
+   value_t value = {.f = (float)percent / 100.0f};
    int rc = brightness ? rig_set_parm(data->rig, RIG_PARM_BACKLIGHT, value) : rig_set_level(data->rig, RIG_VFO_CURR, RIG_LEVEL_AF, value);
 
    if (rc != RIG_OK) {
@@ -487,7 +474,7 @@ static bool hl_connect(rr_backend_t *backend) {
    snprintf(serial_speed, sizeof(serial_speed), "%d", data->baud);
 
    rr_backend_log(backend, LOG_INFO, "backend.hamlib", "%s: connecting to %s (model=%d, baud=%d, reconnect-interval=%d)", rr_backend_instance_alias(backend),
-      data->device, data->model, data->baud, data->reconnect_interval);
+                  data->device, data->model, data->baud, data->reconnect_interval);
    data->rig = rig_init(data->model);
 
    if (!data->rig) {
@@ -495,8 +482,8 @@ static bool hl_connect(rr_backend_t *backend) {
 
       if (data->reconnect_interval > 0) {
          data->retry_at = mono_ms() / 1000 + data->reconnect_interval;
-         rr_backend_log(backend, LOG_WARN, "backend.hamlib", "%s: retrying rig_init in %d seconds", rr_backend_instance_alias(backend), data->reconnect_interval
-            );
+         rr_backend_log(backend, LOG_WARN, "backend.hamlib", "%s: retrying rig_init in %d seconds", rr_backend_instance_alias(backend),
+                        data->reconnect_interval);
       } else {
          hl_reconnect_disabled(backend);
       }
@@ -515,16 +502,16 @@ static bool hl_connect(rr_backend_t *backend) {
    int result = rig_open(data->rig);
 
    if (result != RIG_OK) {
-      rr_backend_log(backend, LOG_CRIT, "backend.hamlib", "%s: connection to %s failed: %s", rr_backend_instance_alias(backend), data->device, rigerror(result))
-      ;
+      rr_backend_log(backend, LOG_CRIT, "backend.hamlib", "%s: connection to %s failed: %s", rr_backend_instance_alias(backend), data->device,
+                     rigerror(result));
       rig_cleanup(data->rig);
       data->rig = NULL;
       data->connected = false;
 
       if (data->reconnect_interval > 0) {
          data->retry_at = mono_ms() / 1000 + data->reconnect_interval;
-         rr_backend_log(backend, LOG_WARN, "backend.hamlib", "%s: retrying connection in %d seconds", rr_backend_instance_alias(backend), data->
-            reconnect_interval);
+         rr_backend_log(backend, LOG_WARN, "backend.hamlib", "%s: retrying connection in %d seconds", rr_backend_instance_alias(backend),
+                        data->reconnect_interval);
 
          return false;
       }
@@ -544,14 +531,14 @@ static bool hl_connect(rr_backend_t *backend) {
       data->backlight_readable = data->backlight_writable = true;
       data->speaker_readable = data->speaker_writable = true;
    }
-   rr_backend_log(backend, LOG_INFO, "backend.hamlib", "%s: rig controls brightness=%s/%s AF=%s/%s%s", rr_backend_instance_alias(backend), data->
-      backlight_readable ? "read" : "-", data->backlight_writable ? "write" : "-", data->speaker_readable ? "read" : "-", data->speaker_writable ? "write" :
-      "-", data->model == 2 ? " (rigctld proxy; verify against radio)" : "");
+   rr_backend_log(backend, LOG_INFO, "backend.hamlib", "%s: rig controls brightness=%s/%s AF=%s/%s%s", rr_backend_instance_alias(backend),
+                  data->backlight_readable ? "read" : "-", data->backlight_writable ? "write" : "-", data->speaker_readable ? "read" : "-",
+                  data->speaker_writable ? "write" : "-", data->model == 2 ? " (rigctld proxy; verify against radio)" : "");
    hl_define_percentage(backend, RR_PROP_DISPLAY_BRIGHTNESS, data->backlight_readable, data->backlight_writable);
    hl_define_percentage(backend, RR_PROP_SPEAKER_VOLUME, data->speaker_readable, data->speaker_writable);
 
-   rr_backend_log(backend, LOG_INFO, "backend.hamlib", "%s: display backlight read=%s write=%s", rr_backend_instance_alias(backend), data->backlight_readable ?
-      "yes" : "no", data->backlight_writable ? "yes" : "no");
+   rr_backend_log(backend, LOG_INFO, "backend.hamlib", "%s: display backlight read=%s write=%s", rr_backend_instance_alias(backend),
+                  data->backlight_readable ? "yes" : "no", data->backlight_writable ? "yes" : "no");
    data->retry_at = 0;
    memset(data->vfo_probed, 0, sizeof(data->vfo_probed));
    memset(data->vfo_mode_ok, 0, sizeof(data->vfo_mode_ok));
@@ -563,9 +550,9 @@ static bool hl_connect(rr_backend_t *backend) {
    /* The capability table describes the driver, not a guarantee that each operation succeeds. Keep runtime negative-result handling as well. */
    const struct rig_caps *caps = data->rig->caps;
    rr_backend_log(backend, LOG_INFO, "backend.hamlib", "%s: capabilities model=%s, VFO targetable=0x%x (frequency=%d mode=%d PTT=%d level=%d), strength=%d",
-      rr_backend_instance_alias(backend), caps->model_name ? caps->model_name : "?", caps->targetable_vfo, !!(caps->targetable_vfo & RIG_TARGETABLE_FREQ), !!(
-         caps->targetable_vfo & RIG_TARGETABLE_MODE), !!(caps->targetable_vfo & RIG_TARGETABLE_PTT), !!(caps->targetable_vfo & RIG_TARGETABLE_LEVEL), !!
-      rig_has_get_level(data->rig, RIG_LEVEL_STRENGTH));
+                  rr_backend_instance_alias(backend), caps->model_name ? caps->model_name : "?", caps->targetable_vfo,
+                  !!(caps->targetable_vfo & RIG_TARGETABLE_FREQ), !!(caps->targetable_vfo & RIG_TARGETABLE_MODE), !!(caps->targetable_vfo & RIG_TARGETABLE_PTT),
+                  !!(caps->targetable_vfo & RIG_TARGETABLE_LEVEL), !!rig_has_get_level(data->rig, RIG_LEVEL_STRENGTH));
    /* VFO selection is optional. Polling determines whether the backend supports it. */
    rr_backend_log(backend, LOG_INFO, "backend.hamlib", "%s: connected to %s", rr_backend_instance_alias(backend), data->device);
 
@@ -670,8 +657,8 @@ static rr_mode_t hl_mode_get(rr_backend_t *backend, rr_server_vfo_t *vfo) {
    rr_mode_t physical = hl_mode_to_rr(state->mode);
    rr_mode_t logical = data->logical_mode[index];
 
-   if ((physical == MODE_FM && (logical == MODE_DFM || logical == MODE_MFM)) ||
-      (physical == MODE_USB && logical == MODE_MU) || (physical == MODE_LSB && logical == MODE_ML)) {
+   if ((physical == MODE_FM && (logical == MODE_DFM || logical == MODE_MFM)) || (physical == MODE_USB && logical == MODE_MU) ||
+       (physical == MODE_LSB && logical == MODE_ML)) {
       return logical;
    }
    data->logical_mode[index] = MODE_NONE;
@@ -716,13 +703,13 @@ static bool hl_ptt_set(rr_backend_t *backend, rr_server_vfo_t *vfo, bool state) 
 
          if (query != RIG_OK || current != hl_target(data, index)) {
             rr_backend_log(backend, LOG_WARN, "backend.hamlib", "%s: Cannot safely transmit on VFO %s: Hamlib cannot select it or confirm it is active",
-               rr_backend_instance_alias(backend), vfo_name(index));
+                           rr_backend_instance_alias(backend), vfo_name(index));
 
             return true;
          }
       } else if (selected != RIG_OK) {
-         rr_backend_log(backend, LOG_WARN, "backend.hamlib", "%s: Cannot select TX VFO %s: %s", rr_backend_instance_alias(backend), vfo_name(index), rigerror(
-            selected));
+         rr_backend_log(backend, LOG_WARN, "backend.hamlib", "%s: Cannot select TX VFO %s: %s", rr_backend_instance_alias(backend), vfo_name(index),
+                        rigerror(selected));
 
          return true;
       }
@@ -835,14 +822,12 @@ static bool hl_power_set(rr_backend_t *backend, rr_server_vfo_t *vfo, float powe
    float maximum = hl_power_max(backend, vfo);
 
    if (maximum <= 0 || power > maximum) {
-      rr_backend_log(backend, LOG_WARN, "backend.hamlib", "%s: cannot set %.3f W: TX power maximum is unknown or exceeded (%.3f W)", rr_backend_instance_alias(
-         backend), (double)power, (double)maximum);
+      rr_backend_log(backend, LOG_WARN, "backend.hamlib", "%s: cannot set %.3f W: TX power maximum is unknown or exceeded (%.3f W)",
+                     rr_backend_instance_alias(backend), (double)power, (double)maximum);
 
       return true;
    }
-   value_t level = {
-      .f = power / maximum
-   };
+   value_t level = {.f = power / maximum};
    int rc = rig_set_level(data->rig, hl_target(data, index), RIG_LEVEL_RFPOWER, level);
 
    if (rc != RIG_OK) {
@@ -866,9 +851,7 @@ static float hl_power_get(rr_backend_t *backend, rr_server_vfo_t *vfo) {
    if (maximum <= 0) {
       return 0;
    }
-   value_t level = {
-      0
-   };
+   value_t level = {0};
 
    if (rig_get_level(data->rig, hl_target(data, index), RIG_LEVEL_RFPOWER, &level) != RIG_OK) {
       return 0;
@@ -886,7 +869,7 @@ static uint16_t hl_width_get(rr_backend_t *backend, rr_server_vfo_t *vfo) {
    }
    hl_mode_get(backend, vfo);
 
-   return (uint16_t) data->state[index].width;
+   return (uint16_t)data->state[index].width;
 }
 
 static bool hl_width_set(rr_backend_t *backend, rr_server_vfo_t *vfo, const char *width) {
@@ -918,7 +901,7 @@ static bool hl_width_set(rr_backend_t *backend, rr_server_vfo_t *vfo, const char
 
          return true;
       }
-      target = (pbwidth_t) hz;
+      target = (pbwidth_t)hz;
    }
 
    return rig_set_mode(data->rig, hl_target(data, index), state->mode, target) != RIG_OK;
@@ -999,9 +982,7 @@ static rr_vfo_data_t *hl_poll(rr_backend_t *backend, rr_server_vfo_t *vfo) {
       vfo_t tx_vfo = RIG_VFO_NONE;
 
       if (rig_get_split_vfo(data->rig, hl_target(data, index), &split, &tx_vfo) == RIG_OK) {
-         dict_value_t observed = {
-            .i = split == RIG_SPLIT_ON ? 1 : 0
-         };
+         dict_value_t observed = {.i = split == RIG_SPLIT_ON ? 1 : 0};
          rr_backend_property_observe(backend, vfo, "split", VAL_INT, &observed);
       }
    }
@@ -1016,10 +997,10 @@ static rr_vfo_data_t *hl_poll(rr_backend_t *backend, rr_server_vfo_t *vfo) {
       if (result == -RIG_ENAVAIL || result == -RIG_ENIMPL) {
          data->vfo_selection_unavailable = true;
          rr_backend_log(backend, LOG_WARN, "backend.hamlib", "%s: Hamlib cannot explicitly select VFOs; using VFO-targeted CAT operations where supported",
-            rr_backend_instance_alias(backend));
+                        rr_backend_instance_alias(backend));
       } else if (result != RIG_OK) {
-         rr_backend_log(backend, LOG_WARN, "backend.hamlib", "%s: Cannot select VFO %s: %s", rr_backend_instance_alias(backend), vfo_name(index), rigerror(
-            result));
+         rr_backend_log(backend, LOG_WARN, "backend.hamlib", "%s: Cannot select VFO %s: %s", rr_backend_instance_alias(backend), vfo_name(index),
+                        rigerror(result));
 
          /* Unsupported VFO selection is handled above. A transport I/O
           * failure is different: the peer is gone, so invalidate ALL VFO
@@ -1047,8 +1028,8 @@ static rr_vfo_data_t *hl_poll(rr_backend_t *backend, rr_server_vfo_t *vfo) {
    result = rig_get_freq(data->rig, hamlib_vfo, &state->freq);
 
    if (result != RIG_OK) {
-      rr_backend_log(backend, LOG_WARN, "backend.hamlib", "%s: GET VFO %s frequency failed: %s", rr_backend_instance_alias(backend), vfo_name(index), rigerror(
-         result));
+      rr_backend_log(backend, LOG_WARN, "backend.hamlib", "%s: GET VFO %s frequency failed: %s", rr_backend_instance_alias(backend), vfo_name(index),
+                     rigerror(result));
 
       if (index == backend->active_vfo && result != -RIG_ENAVAIL && result != -RIG_ENIMPL) {
          hl_schedule_retry(backend, "rig_get_freq failed");
@@ -1068,10 +1049,9 @@ static rr_vfo_data_t *hl_poll(rr_backend_t *backend, rr_server_vfo_t *vfo) {
       result = rig_get_mode(data->rig, hamlib_vfo, &state->mode, &state->width);
 
       if (result != RIG_OK) {
-         rr_backend_log(backend, index != backend->active_vfo &&
-            (result == -RIG_ENAVAIL || result == -RIG_ENIMPL || result == -RIG_ENTARGET) ?
-            LOG_DEBUG : LOG_WARN, "backend.hamlib", "%s: GET VFO %s mode failed (Hamlib error %d)", rr_backend_instance_alias(backend), vfo_name(index), result)
-         ;
+         rr_backend_log(backend,
+                        index != backend->active_vfo && (result == -RIG_ENAVAIL || result == -RIG_ENIMPL || result == -RIG_ENTARGET) ? LOG_DEBUG : LOG_WARN,
+                        "backend.hamlib", "%s: GET VFO %s mode failed (Hamlib error %d)", rr_backend_instance_alias(backend), vfo_name(index), result);
          state->mode = RIG_MODE_NONE;
          state->width = 0;
 
@@ -1115,10 +1095,10 @@ static rr_vfo_data_t *hl_poll(rr_backend_t *backend, rr_server_vfo_t *vfo) {
       if (result == -RIG_ENAVAIL || result == -RIG_ENIMPL || result == -RIG_ENTARGET) {
          data->ptt_read_unavailable[index] = true;
          rr_backend_log(backend, LOG_DEBUG, "backend.hamlib", "%s: VFO %s PTT read unsupported (Hamlib error %d); skipping future reads",
-            rr_backend_instance_alias(backend), vfo_name(index), result);
+                        rr_backend_instance_alias(backend), vfo_name(index), result);
       } else if (result != RIG_OK) {
          rr_backend_log(backend, LOG_WARN, "backend.hamlib", "%s: GET VFO %s PTT failed (Hamlib error %d)", rr_backend_instance_alias(backend), vfo_name(index),
-            result);
+                        result);
       }
    }
 
@@ -1133,11 +1113,11 @@ static rr_vfo_data_t *hl_poll(rr_backend_t *backend, rr_server_vfo_t *vfo) {
 
       if (result == -RIG_ENTARGET) {
          data->strength_untargetable[index] = true;
-         rr_backend_log(backend, LOG_DEBUG, "backend.hamlib", "%s: VFO %s strength is not targetable; skipping future queries", rr_backend_instance_alias(
-            backend), vfo_name(index));
+         rr_backend_log(backend, LOG_DEBUG, "backend.hamlib", "%s: VFO %s strength is not targetable; skipping future queries",
+                        rr_backend_instance_alias(backend), vfo_name(index));
       } else if (result != RIG_OK && result != -RIG_ENAVAIL && result != -RIG_ENIMPL) {
-         rr_backend_log(backend, LOG_WARN, "backend.hamlib", "%s: GET VFO %s strength failed (Hamlib error %d)", rr_backend_instance_alias(backend), vfo_name(
-            index), result);
+         rr_backend_log(backend, LOG_WARN, "backend.hamlib", "%s: GET VFO %s strength failed (Hamlib error %d)", rr_backend_instance_alias(backend),
+                        vfo_name(index), result);
       }
    }
 
@@ -1181,13 +1161,11 @@ static bool hl_split_mode(rr_backend_t *backend, rr_server_vfo_t *vfo, const cha
 
    if (result != RIG_OK) {
       rr_backend_log(backend, LOG_WARN, "backend.hamlib", "%s: split %s failed (Hamlib error %d)", rr_backend_instance_alias(backend), enabled ? "ON" : "OFF",
-         result);
+                     result);
 
       return true;
    }
-   dict_value_t observed = {
-      .i = enabled ? 1 : 0
-   };
+   dict_value_t observed = {.i = enabled ? 1 : 0};
    rr_backend_property_observe(backend, vfo, "split", VAL_INT, &observed);
    rr_backend_log(backend, LOG_INFO, "backend.hamlib", "%s: split %s (RX %s)", rr_backend_instance_alias(backend), enabled ? "ON" : "OFF", vfo_name(index));
 

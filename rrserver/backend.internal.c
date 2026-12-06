@@ -86,7 +86,7 @@ static bool be_internal_create(rr_backend_t *backend) {
       return true;
    }
 
-   for (int i = VFO_A ; i < MAX_VFOS ; i++) {
+   for (int i = VFO_A; i < MAX_VFOS; i++) {
       int narr = 0, norm = 0, wide = 0;
       char key[64];
       snprintf(key, sizeof(key), "vfo.%c.frequency-hz", 'A' + i);
@@ -200,7 +200,7 @@ static uint16_t be_internal_width_get(rr_backend_t *backend, rr_server_vfo_t *vf
    internal_backend_t *data = be_data(backend);
    rr_vfo_t index = VFO_NONE;
 
-   return (!data || !be_index(vfo, &index)) ? 0 : (uint16_t) data->vfos[index].width;
+   return (!data || !be_index(vfo, &index)) ? 0 : (uint16_t)data->vfos[index].width;
 }
 
 static bool be_internal_width_set(rr_backend_t *backend, rr_server_vfo_t *vfo, const char *width) {
@@ -276,9 +276,7 @@ static rr_vfo_data_t *be_internal_poll(rr_backend_t *backend, rr_server_vfo_t *v
    }
 
    internal_vfo_state_t *state = &data->vfos[index];
-   dict_value_t value = {
-      .l = state->freq
-   };
+   dict_value_t value = {.l = state->freq};
    be_observe(backend, vfo, RR_PROP_VFO_FREQUENCY, VAL_LONG, value);
    value.s = vfo_mode_name(state->mode);
    be_observe(backend, vfo, RR_PROP_VFO_MODE, VAL_STR, value);

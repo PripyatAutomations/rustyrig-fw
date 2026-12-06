@@ -68,7 +68,7 @@ WEAK const char *rrclient_connection_url(const char *profile) {
    return NULL;
 }
 
-WEAK void rrclient_connection_dispatch(rrconn_t *connection, void (*callback) (void *), void *data) {
+WEAK void rrclient_connection_dispatch(rrconn_t *connection, void (*callback)(void *), void *data) {
    (void)connection;
    callback(data);
 }
@@ -109,7 +109,7 @@ WEAK void userlist_mark_oper(const char *name, bool oper) {
 }
 
 WEAK struct rr_user *userlist_find_in_room(const char *name, const char *room) {
-   for (struct rr_user *user = global_userlist ; user ; user = user->next) {
+   for (struct rr_user *user = global_userlist; user; user = user->next) {
       if (!strcasecmp(user->name, name) && (!room || !strcasecmp(user->room, room))) {
          return user;
       }
@@ -157,21 +157,36 @@ WEAK const char *rrclient_window_find_for_connection(const rrconn_t *connection,
  * server-owned room state. Strong test definitions override these. */
 WEAK const char *server_name = "test";
 WEAK rr_typing_state_t rrclient_typing_get(const rrconn_t *connection, const char *room, const char *name) {
-   (void)connection; (void)room; (void)name;
+   (void)connection;
+   (void)room;
+   (void)name;
    return RR_TYPING_IDLE;
 }
-WEAK bool rrclient_typing_prune(void) { return false; }
-WEAK bool rrclient_room_offline(const char *room) { (void)room; return false; }
-WEAK const char *ws_authoritative_room(void) { return "#test"; }
+WEAK bool rrclient_typing_prune(void) {
+   return false;
+}
+WEAK bool rrclient_room_offline(const char *room) {
+   (void)room;
+   return false;
+}
+WEAK const char *ws_authoritative_room(void) {
+   return "#test";
+}
 
 /* Native room comparison retained by client-only tests without ws.client.
  * Exact rig room or a dot-delimited subroom, never a prefix sibling. */
 WEAK bool ws_room_same_rig(const char *room, const char *base) {
-   if (!room || !base) return false;
+   if (!room || !base) {
+      return false;
+   }
    const char *rig = strrchr(base, '-');
-   if (!rig || strncasecmp(rig, "-rig", 4) || rig[4] < '0' || rig[4] > '9') return false;
+   if (!rig || strncasecmp(rig, "-rig", 4) || rig[4] < '0' || rig[4] > '9') {
+      return false;
+   }
    for (const char *p = rig + 4; *p; ++p) {
-      if (*p < '0' || *p > '9') return false;
+      if (*p < '0' || *p > '9') {
+         return false;
+      }
    }
    size_t n = strlen(base);
    return !strncasecmp(room, base, n) && (!room[n] || (room[n] == '.' && room[n + 1]));

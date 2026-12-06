@@ -10,7 +10,7 @@
 #include <rrclient/irc.h>
 #include <rrclient/connman.h>
 #include <rrclient/frontend.h>
-extern rrconn_t *ws_conn;       /* legacy test fixture, not client API */
+extern rrconn_t *ws_conn; /* legacy test fixture, not client API */
 bool rrclient_direct_traffic(rrconn_t *client, uint64_t *rx, uint64_t *tx) {
    (void)client;
 
@@ -85,11 +85,10 @@ int main(int argc, char **argv) {
    mg_log_set(MG_LL_ERROR);
    tls_ca_path = "*";
    tls_ca_path_str = mg_str("*");
-   const char *urls[] = {
-      "irc://target.invalid", "ircs://target.invalid", "ws://alice:p%40ss@target.invalid/path?test=1", "wss://bob:@target.invalid/path?test=1"
-   };
+   const char *urls[] = {"irc://target.invalid", "ircs://target.invalid", "ws://alice:p%40ss@target.invalid/path?test=1",
+                         "wss://bob:@target.invalid/path?test=1"};
 
-   for (unsigned i = 0 ; i < 4 ; i++) {
+   for (unsigned i = 0; i < 4; i++) {
       char name[32], key[128];
       snprintf(name, sizeof(name), "proxy%u", i);
       snprintf(key, sizeof(key), "server:%s.server.proxy", name);
@@ -111,9 +110,7 @@ int main(int argc, char **argv) {
       char failure_url[128];
 
       if (fail_closed) {
-         const char *schemes[] = {
-            "irc", "ircs", "ws", "wss"
-         };
+         const char *schemes[] = {"irc", "ircs", "ws", "wss"};
          snprintf(failure_url, sizeof(failure_url), "%s://127.0.0.1:%s/", schemes[i], argv[2]);
       }
       assert(!rrclient_connect_url(name, fail_closed ? failure_url : urls[i]));
@@ -129,7 +126,7 @@ int main(int argc, char **argv) {
       }
    }
 
-   for (unsigned i = 0 ; i < (fail_closed ? 150 : 1000) && ready < 4 ; i++) {
+   for (unsigned i = 0; i < (fail_closed ? 150 : 1000) && ready < 4; i++) {
       now = time(NULL);
       mg_mgr_poll(&mgr, 10);
    }

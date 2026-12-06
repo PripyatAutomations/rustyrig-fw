@@ -31,9 +31,7 @@ void ws_release_ptt_on_disconnect(rrconn_t *cptr) {
    }
 
    if (cptr->ptt_vfo) {
-      char vfo_buf[2] = {
-         cptr->ptt_vfo, '\0'
-      };
+      char vfo_buf[2] = {cptr->ptt_vfo, '\0'};
       dict_add(rig_msg, "cat.vfo", vfo_buf);
    }
    cptr->is_ptt = false;

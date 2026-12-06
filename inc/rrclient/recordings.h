@@ -7,9 +7,7 @@
 #include <glib.h>
 #include <stdint.h>
 #include <stddef.h>
-typedef enum {
-   RR_RECORD_OGG = 0, RR_RECORD_FLAC = 1, RR_RECORD_BOTH = 2
-} rr_recording_format;
+typedef enum { RR_RECORD_OGG = 0, RR_RECORD_FLAC = 1, RR_RECORD_BOTH = 2 } rr_recording_format;
 typedef struct {
    const char *title, *user, *start_time, *site, *server, *rig, *vfo;
    const char *frequency, *mode, *grid, *latitude, *longitude, *location_source, *sources;
@@ -33,8 +31,8 @@ char *rr_recordings_directory(void);
 gboolean rr_recordings_start(rr_recording_format format, const rr_recording_tags *tags);
 /* Source is auto (primary HQ), rx.mix or a stable playback endpoint ID.
  * Channel mode S/L/R/M selects stereo, left, right or downmix. */
-gboolean rr_recordings_start_source(rr_recording_format format,const rr_recording_tags *tags,const char *source,unsigned rate,char channel);
-void rr_recordings_push_source(const char *source,unsigned rate,const int16_t *stereo,size_t frames);
+gboolean rr_recordings_start_source(rr_recording_format format, const rr_recording_tags *tags, const char *source, unsigned rate, char channel);
+void rr_recordings_push_source(const char *source, unsigned rate, const int16_t *stereo, size_t frames);
 void rr_recordings_push(const int16_t *stereo, size_t frames);
 void rr_recordings_stop(void);
 /* Finalize the current file when its routing or audio device is reconfigured. */

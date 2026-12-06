@@ -38,7 +38,7 @@ void http_expire_sessions(void) {
             expired++;
             time_t last_heard = now - cptr->last_heard;
             Log(LOG_AUDIT, "http.auth", "Kicking expired session on cptr:<%p> (%lu sec old, last heard %lu sec ago) for user %s", cptr, HTTP_SESSION_LIFETIME,
-               last_heard, cptr->chatname);
+                last_heard, cptr->chatname);
             ws_kick_client(cptr, "Login session expired!");
             continue;
          }

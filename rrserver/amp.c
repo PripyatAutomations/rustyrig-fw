@@ -55,7 +55,7 @@ bool rr_amp_init_all(void) {
    if (amps > 0) {
       Log(LOG_INFO, "amp", "Initializing all amplifiers");
 
-      for (int i = 0 ; i < amps ; i++) {
+      for (int i = 0; i < amps; i++) {
          rr_amp_init(i);
       }
 
@@ -70,7 +70,7 @@ bool rr_amp_init_all(void) {
 // Called to free memory allocated by the amp subsystem
 // This will be called before reloading
 bool rr_amp_fini(void) {
-   for (int index = 0 ; index < (RR_MAX_AMPS - 1) ; index++) {
+   for (int index = 0; index < (RR_MAX_AMPS - 1); index++) {
       if (amp_data[index]) {
          free(amp_data[index]);
          amp_data[index] = NULL;

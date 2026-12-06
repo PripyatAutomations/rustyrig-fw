@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-only
 //
-#if     !defined(__RR_I2C_HAL_H)
+#if !defined(__RR_I2C_HAL_H)
 #define __RR_I2C_HAL_H
 
 #include <stdint.h>

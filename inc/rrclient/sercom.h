@@ -54,8 +54,8 @@ typedef struct {
 typedef struct {
    unsigned slot;
    char profile[128];
-   char rig[32];                /* rig0, rig1, ... */
-   unsigned pins;              /* zero = both (legacy manager), otherwise mask */
+   char rig[32];  /* rig0, rig1, ... */
+   unsigned pins; /* zero = both (legacy manager), otherwise mask */
 } rr_sercom_vrig_bind_t;
 typedef struct {
    unsigned slot;
@@ -72,7 +72,7 @@ bool rr_sercom_select_modem(const char *port);
 #define RR_SERCOM_MODEM_REQUEST "client.modem.remote.request"
 #define RR_SERCOM_MODEM_SNAPSHOT "client.modem.remote.snapshot"
 typedef struct {
-   char target[64];             /* Empty = query; ttyMODEMN = change active modem */
+   char target[64]; /* Empty = query; ttyMODEMN = change active modem */
 } rr_sercom_modem_request_t;
 typedef struct {
    bool attached, success;

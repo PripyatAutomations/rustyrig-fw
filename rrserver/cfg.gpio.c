@@ -11,9 +11,7 @@
 #include <rrserver/cfg.rig.h>
 #include <rrserver/gpio.private.h>
 
-static const char *keys[] = {
-   "chip", "offset", "direction", "active-low", "safe-value", NULL
-};
+static const char *keys[] = {"chip", "offset", "direction", "active-low", "safe-value", NULL};
 
 static bool section(const char *path, int line, const char *name, const char *input) {
    char *copy = g_strdup(input), *value = strchr(copy, '=');
@@ -25,7 +23,7 @@ static bool section(const char *path, int line, const char *name, const char *in
       value = g_strstrip(value);
       ok = false;
 
-      for (unsigned i = 0 ; keys[i] ; i++) {
+      for (unsigned i = 0; keys[i]; i++) {
          if (!strcmp(keys[i], key)) {
             ok = true;
          }
@@ -63,7 +61,7 @@ bool rr_gpio_configure(rr_hardware_t *registry) {
    char **names = g_strsplit_set(list ? list : "", " ,\t", -1);
    bool ok = true;
 
-   for (unsigned i = 0 ; names[i] && ok ; i++) {
+   for (unsigned i = 0; names[i] && ok; i++) {
       const char *name = names[i];
 
       if (!*name) {
@@ -77,16 +75,15 @@ bool rr_gpio_configure(rr_hardware_t *registry) {
       char *end = NULL;
       errno = 0;
       unsigned long number = strtoul(offset, &end, 10);
-      ok = rr_rig_config_alias_valid(name) && *chip && *offset &&
-         g_ascii_isdigit(*offset) && end && !*end && !errno && number <= UINT_MAX &&
-         (!strcmp(direction, "input") || !strcmp(direction, "output")) &&
-         (!strcmp(polarity, "true") || !strcmp(polarity, "false")) && (!strcmp(safe, "0") || !strcmp(safe, "1"));
+      ok = rr_rig_config_alias_valid(name) && *chip && *offset && g_ascii_isdigit(*offset) && end && !*end && !errno && number <= UINT_MAX &&
+           (!strcmp(direction, "input") || !strcmp(direction, "output")) && (!strcmp(polarity, "true") || !strcmp(polarity, "false")) &&
+           (!strcmp(safe, "0") || !strcmp(safe, "1"));
 
       if (ok) {
          char *canonical = realpath(chip, NULL);
          char *id = g_strdup_printf("gpio:%s", name);
-         ok = canonical && rr_gpio_add_line(registry, id, canonical, (unsigned)number, !strcmp(direction, "output"), !strcmp(polarity, "true"), !strcmp(safe,
-            "1"));
+         ok = canonical &&
+              rr_gpio_add_line(registry, id, canonical, (unsigned)number, !strcmp(direction, "output"), !strcmp(polarity, "true"), !strcmp(safe, "1"));
 
          if (!ok) {
             Log(LOG_CRIT, "hardware.gpio", "%s (%s:%s): %s", id, chip, offset, strerror(errno));

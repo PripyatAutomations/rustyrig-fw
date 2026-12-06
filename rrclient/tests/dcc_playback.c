@@ -100,12 +100,8 @@ int main(void) {
    cfg = dict_new();
    dict_add(cfg, "pipeline:sink.client.dsp0", "configured speaker");
    audio_enabled = true;
-   uint8_t samples[640] = {
-      0
-   };
-   irc_audio_pcm_t pcm = {
-      .attachment = "peer-one", .samples = samples, .length = sizeof(samples)
-   };
+   uint8_t samples[640] = {0};
+   irc_audio_pcm_t pcm = {.attachment = "peer-one", .samples = samples, .length = sizeof(samples)};
    dcc_pcm(NULL, &pcm, sizeof(pcm), NULL, NULL);
    pcm.attachment = "peer-two";
    dcc_pcm(NULL, &pcm, sizeof(pcm), NULL, NULL);

@@ -4,13 +4,12 @@
 #include <gtk/gtk.h>
 #include <librustyaxe/core.h>
 /* Shared safe patchbay snapshot file transport for GTK client/server editors. */
-gchar *rr_gtk_patchbay_script_export(const char *kind,const char *snapshot);
-gchar *rr_gtk_patchbay_script_import(const char *kind,const char *source);
-gboolean rr_gtk_patchbay_file_dialog(gboolean save,const char *kind,gchar **contents);
+gchar *rr_gtk_patchbay_script_export(const char *kind, const char *snapshot);
+gchar *rr_gtk_patchbay_script_import(const char *kind, const char *source);
+gboolean rr_gtk_patchbay_file_dialog(gboolean save, const char *kind, gchar **contents);
 void gtk_server_routing_auto_highlight_sync(gboolean enabled);
 GtkWidget *gtk_server_routing_page(void);
 GtkWidget *gtk_server_pipelines_page(void);
 GtkWidget *gtk_server_routing_server_selector(void);
-gboolean gtk_server_routing_result(const char *table,const char *action,
-                                   dict *row,const char *profile);
+gboolean gtk_server_routing_result(const char *table, const char *action, dict *row, const char *profile);
 #endif

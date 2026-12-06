@@ -31,9 +31,7 @@ static void destroy(void *instance) {
 
 static bool capabilities(void *instance, rrp_sdr_capabilities_t *caps) {
    (void)instance;
-   *caps = (rrp_sdr_capabilities_t) {
-      .rx = true, .rx_min_hz = 100000, .rx_max_hz = 30000000, .rx_modes = "USB AM CW"
-   };
+   *caps = (rrp_sdr_capabilities_t){.rx = true, .rx_min_hz = 100000, .rx_max_hz = 30000000, .rx_modes = "USB AM CW"};
 
    return true;
 }
@@ -82,14 +80,16 @@ static void poll_receiver(void *instance) {
    r->request = 0;
 }
 
-static const rrp_sdr_driver_t driver = {
-   .abi_version = RRP_SDR_ABI_VERSION, .name = "mock", .create = create, .destroy = destroy,
-   .capabilities = capabilities, .start = start, .poll = poll_receiver, .set_receiver = set_receiver
-};
+static const rrp_sdr_driver_t driver = {.abi_version = RRP_SDR_ABI_VERSION,
+                                        .name = "mock",
+                                        .create = create,
+                                        .destroy = destroy,
+                                        .capabilities = capabilities,
+                                        .start = start,
+                                        .poll = poll_receiver,
+                                        .set_receiver = set_receiver};
 
-rr_module_event_t modexports[] = { {
-                                      0
-                                   } };
+rr_module_event_t modexports[] = {{0}};
 bool rr_module_init(void) {
    return rrp_sdr_register(&driver);
 }

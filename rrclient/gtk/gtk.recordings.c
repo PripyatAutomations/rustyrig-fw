@@ -36,9 +36,7 @@ static struct {
    gboolean waiting_locator;
    rr_recording_format requested_format;
 } ui;
-enum {
-   COL_NAME, COL_SIZE, COL_DATE, COL_DIR, COL_PATH, N_COLS
-};
+enum { COL_NAME, COL_SIZE, COL_DATE, COL_DIR, COL_PATH, N_COLS };
 
 static void show_error(const char *message) {
    GtkWidget *dialog = gtk_message_dialog_new(GTK_WINDOW(main_window), GTK_DIALOG_MODAL, GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, "%s", message);
@@ -48,7 +46,7 @@ static void show_error(const char *message) {
 
 static char *ask_name(const char *title, const char *original) {
    GtkWidget *dialog = gtk_dialog_new_with_buttons(title, GTK_WINDOW(main_window), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "_Cancel",
-      GTK_RESPONSE_CANCEL, "_OK", GTK_RESPONSE_ACCEPT, NULL);
+                                                   GTK_RESPONSE_CANCEL, "_OK", GTK_RESPONSE_ACCEPT, NULL);
    GtkWidget *entry = gtk_entry_new();
    gtk_entry_set_text(GTK_ENTRY(entry), original ? original : "");
    gtk_entry_set_activates_default(GTK_ENTRY(entry), TRUE);
@@ -81,8 +79,8 @@ static gboolean move_folder_allowed(const char *folder) {
    }
    char *canonical = g_canonicalize_filename(folder, NULL);
    char *root = g_canonicalize_filename(ui.root, NULL);
-   gboolean allowed = g_str_has_prefix(canonical, root) &&
-      (canonical[strlen(root)] == '/' || canonical[strlen(root)] == 0) && g_file_test(canonical, G_FILE_TEST_IS_DIR);
+   gboolean allowed =
+      g_str_has_prefix(canonical, root) && (canonical[strlen(root)] == '/' || canonical[strlen(root)] == 0) && g_file_test(canonical, G_FILE_TEST_IS_DIR);
 
    if (allowed) {
       char *part = g_strdup(root);
@@ -157,7 +155,7 @@ static char *choose_move_destination(const char *source) {
    char *basename = g_path_get_basename(source);
    char *parent = g_path_get_dirname(source);
    GtkWidget *dialog = gtk_dialog_new_with_buttons("Move / Rename Recording", GTK_WINDOW(main_window), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-      "_Cancel", GTK_RESPONSE_CANCEL, "_Move / Rename", GTK_RESPONSE_ACCEPT, NULL);
+                                                   "_Cancel", GTK_RESPONSE_CANCEL, "_Move / Rename", GTK_RESPONSE_ACCEPT, NULL);
    GtkWidget *area = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    GtkWidget *grid = gtk_grid_new();
    gtk_grid_set_row_spacing(GTK_GRID(grid), 8);
@@ -174,7 +172,7 @@ static char *choose_move_destination(const char *source) {
    move_folder_collect(available, ui.root, 0);
    g_ptr_array_sort(available, move_folder_sort);
 
-   for (guint i = 0 ; i < available->len ; i++) {
+   for (guint i = 0; i < available->len; i++) {
       const char *dir = g_ptr_array_index(available, i);
       const char *relative = dir + strlen(ui.root);
       while (*relative == G_DIR_SEPARATOR) {
@@ -245,8 +243,8 @@ static void append_directory(GtkTreeIter *parent, const char *directory, unsigne
       }
       char *path = g_build_filename(directory, name, NULL);
       GFile *file = g_file_new_for_path(path);
-      GFileInfo *info = g_file_query_info(file, "standard::type,standard::size,time::modified,standard::is-symlink", G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, NULL,
-         NULL);
+      GFileInfo *info =
+         g_file_query_info(file, "standard::type,standard::size,time::modified,standard::is-symlink", G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, NULL, NULL);
       gboolean folder = info && g_file_info_get_file_type(info) == G_FILE_TYPE_DIRECTORY;
       gboolean symlink = !info || g_file_info_get_is_symlink(info);
       gboolean audio = g_str_has_suffix(name, ".ogg") || g_str_has_suffix(name, ".flac") || g_str_has_suffix(name, ".wav") || g_str_has_suffix(name, ".WAV");
@@ -254,7 +252,7 @@ static void append_directory(GtkTreeIter *parent, const char *directory, unsigne
       if (!symlink && (folder || audio)) {
          char *size = folder ? g_strdup("<DIR>") : g_format_size(g_file_info_get_size(info));
          guint64 modified = g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_MODIFIED);
-         GDateTime *date = modified ? g_date_time_new_from_unix_local((gint64) modified) : NULL;
+         GDateTime *date = modified ? g_date_time_new_from_unix_local((gint64)modified) : NULL;
          char *stamp = date ? g_date_time_format(date, "%Y-%m-%d %H:%M") : g_strdup("");
          GtkTreeIter row;
          gtk_tree_store_append(ui.store, &row, parent);
@@ -315,19 +313,21 @@ static void navigate(const char *path) {
 /* Change libraries, not filesystem permissions: installed fixtures remain
  * visible and playable, but are never managed as user recordings. */
 static void switch_library(gboolean testdata) {
-   if(testdata && !g_file_test(RR_TEST_RECORDINGS,G_FILE_TEST_IS_DIR)) {
+   if (testdata && !g_file_test(RR_TEST_RECORDINGS, G_FILE_TEST_IS_DIR)) {
       show_error("Install rustyrig-testdata to use the sample recordings.");
       return;
    }
-   char *next=testdata?g_strdup(RR_TEST_RECORDINGS):rr_recordings_directory();
+   char *next = testdata ? g_strdup(RR_TEST_RECORDINGS) : rr_recordings_directory();
    g_free(ui.root);
    g_free(ui.directory);
-   ui.root=next;
-   ui.directory=g_strdup(next);
-   ui.readonly=testdata;
-   for(guint i=0;i<G_N_ELEMENTS(ui.write_buttons);i++)
-      if(ui.write_buttons[i])
-         gtk_widget_set_sensitive(ui.write_buttons[i],!testdata);
+   ui.root = next;
+   ui.directory = g_strdup(next);
+   ui.readonly = testdata;
+   for (guint i = 0; i < G_N_ELEMENTS(ui.write_buttons); i++) {
+      if (ui.write_buttons[i]) {
+         gtk_widget_set_sensitive(ui.write_buttons[i], !testdata);
+      }
+   }
    refresh();
 }
 static void do_play(void) {
@@ -365,11 +365,9 @@ static void rename_pair(const char *ogg, const char *flac) {
    char *name = ask_name("Save recording as (optional)", basename);
 
    if (valid_name(name)) {
-      const char *paths[] = {
-         ogg, flac
-      };
+      const char *paths[] = {ogg, flac};
 
-      for (unsigned i = 0 ; i < 2 ; i++) {
+      for (unsigned i = 0; i < 2; i++) {
          if (!paths[i] || !*paths[i] || !g_file_test(paths[i], G_FILE_TEST_EXISTS)) {
             continue;
          }
@@ -413,9 +411,9 @@ static void recording_finished(const char *event, const char *payload, rrconn_t 
       guint64 dropped = fields[3] ? g_ascii_strtoull(fields[3], NULL, 10) : 0;
 
       if (ui.status) {
-         if(fields[4] && *fields[4]) {
-            char *message=g_strdup_printf("Recording finalized: %s",fields[4]);
-            gtk_label_set_text(GTK_LABEL(ui.status),message);
+         if (fields[4] && *fields[4]) {
+            char *message = g_strdup_printf("Recording finalized: %s", fields[4]);
+            gtk_label_set_text(GTK_LABEL(ui.status), message);
             g_free(message);
          } else if (dropped) {
             char *message = g_strdup_printf("Recording saved with %" G_GUINT64_FORMAT " dropped PCM frames", dropped);
@@ -499,28 +497,43 @@ static gboolean grid_center(const char *grid, double *lat, double *lon) {
    return TRUE;
 }
 
-static void recording_graph_received(const rr_event_message_t *event,void *unused) {
+static void recording_graph_received(const rr_event_message_t *event, void *unused) {
    (void)unused;
-   if(!event || !event->payload || event->length!=sizeof(rr_audio_graph_snapshot_t))return;
-   const rr_audio_graph_snapshot_t *g=event->payload;
-   if(g->node_count>RR_AUDIO_GRAPH_MAX_NODES || g->link_count>RR_AUDIO_GRAPH_MAX_LINKS)return;
-   if(!ui.graph)ui.graph=g_new(rr_audio_graph_snapshot_t,1);
-   *ui.graph=*g;
-   if(!ui.source || ui.waiting_locator || rr_recordings_active())return;
-   GtkComboBox *combo=GTK_COMBO_BOX(ui.source);
-   char *selected=g_strdup(gtk_combo_box_get_active_id(combo));
-   gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(combo));
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo),"auto","AUTO (primary ears)");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo),"rx.mix","RX Mix (16 kHz)");
-   for(guint i=0;i<g->link_count;i++) {
-      const rr_ag_view_link_t *edge=&g->links[i];
-      if(edge->src>=g->node_count || edge->dst>=g->node_count)continue;
-      const rr_ag_view_node_t *src=&g->nodes[edge->src],*dst=&g->nodes[edge->dst];
-      if(dst->type!=RR_AG_SINK || !g_str_has_prefix(src->id,"mix.") || strcmp(src->id+4,dst->id))continue;
-      char *label=g_strdup_printf("%s (%u Hz)",dst->id,src->rate_hz);
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo),dst->id,label);g_free(label);
+   if (!event || !event->payload || event->length != sizeof(rr_audio_graph_snapshot_t)) {
+      return;
    }
-   if(!selected || !gtk_combo_box_set_active_id(combo,selected))gtk_combo_box_set_active_id(combo,"auto");
+   const rr_audio_graph_snapshot_t *g = event->payload;
+   if (g->node_count > RR_AUDIO_GRAPH_MAX_NODES || g->link_count > RR_AUDIO_GRAPH_MAX_LINKS) {
+      return;
+   }
+   if (!ui.graph) {
+      ui.graph = g_new(rr_audio_graph_snapshot_t, 1);
+   }
+   *ui.graph = *g;
+   if (!ui.source || ui.waiting_locator || rr_recordings_active()) {
+      return;
+   }
+   GtkComboBox *combo = GTK_COMBO_BOX(ui.source);
+   char *selected = g_strdup(gtk_combo_box_get_active_id(combo));
+   gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(combo));
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo), "auto", "AUTO (primary ears)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo), "rx.mix", "RX Mix (16 kHz)");
+   for (guint i = 0; i < g->link_count; i++) {
+      const rr_ag_view_link_t *edge = &g->links[i];
+      if (edge->src >= g->node_count || edge->dst >= g->node_count) {
+         continue;
+      }
+      const rr_ag_view_node_t *src = &g->nodes[edge->src], *dst = &g->nodes[edge->dst];
+      if (dst->type != RR_AG_SINK || !g_str_has_prefix(src->id, "mix.") || strcmp(src->id + 4, dst->id)) {
+         continue;
+      }
+      char *label = g_strdup_printf("%s (%u Hz)", dst->id, src->rate_hz);
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo), dst->id, label);
+      g_free(label);
+   }
+   if (!selected || !gtk_combo_box_set_active_id(combo, selected)) {
+      gtk_combo_box_set_active_id(combo, "auto");
+   }
    g_free(selected);
 }
 static void locator_record_start(const char *event, const void *data, size_t size, rrconn_t *conn, void *unused) {
@@ -538,11 +551,9 @@ static void locator_record_start(const char *event, const void *data, size_t siz
    }
    const rrclient_locator_snapshot_t *snap = data && size == sizeof(rrclient_locator_snapshot_t) ? data : NULL;
 
-   if (snap && (!memchr(snap->profile, 0, sizeof(snap->profile)) ||
-      !memchr(snap->room, 0, sizeof(snap->room)) ||
-      !memchr(snap->mode, 0, sizeof(snap->mode)) ||
-      !memchr(snap->grid, 0, sizeof(snap->grid)) ||
-      !memchr(snap->recording_user, 0, sizeof(snap->recording_user)) || !memchr(snap->recording_sources, 0, sizeof(snap->recording_sources)))) {
+   if (snap && (!memchr(snap->profile, 0, sizeof(snap->profile)) || !memchr(snap->room, 0, sizeof(snap->room)) || !memchr(snap->mode, 0, sizeof(snap->mode)) ||
+                !memchr(snap->grid, 0, sizeof(snap->grid)) || !memchr(snap->recording_user, 0, sizeof(snap->recording_user)) ||
+                !memchr(snap->recording_sources, 0, sizeof(snap->recording_sources)))) {
       snap = NULL;
    }
    char freq[32] = "unknown", vfo[4] = "A";
@@ -583,23 +594,33 @@ static void locator_record_start(const char *event, const void *data, size_t siz
    }
    GDateTime *now = g_date_time_new_now_utc();
    char *start = g_date_time_format(now, "%Y-%m-%dT%H:%M:%SZ");
-   rr_recording_tags tags = {
-      .title = ui.requested_channel=='S'?"RustyRig stereo RX monitor":"RustyRig mono RX monitor",
-      .user = snap && snap->recording_user[0] ? snap->recording_user : g_get_user_name(),
-      .start_time = start, .site = site, .server = server,
-      .rig = rig, .vfo = vfo, .frequency = freq, .mode = mode,
-      .grid = grid, .latitude = latitude, .longitude = longitude,
-      .location_source = location_source,
-      .sources = snap ? snap->recording_sources : ""
-   };
+   rr_recording_tags tags = {.title = ui.requested_channel == 'S' ? "RustyRig stereo RX monitor" : "RustyRig mono RX monitor",
+                             .user = snap && snap->recording_user[0] ? snap->recording_user : g_get_user_name(),
+                             .start_time = start,
+                             .site = site,
+                             .server = server,
+                             .rig = rig,
+                             .vfo = vfo,
+                             .frequency = freq,
+                             .mode = mode,
+                             .grid = grid,
+                             .latitude = latitude,
+                             .longitude = longitude,
+                             .location_source = location_source,
+                             .sources = snap ? snap->recording_sources : ""};
 
-   if(strcmp(ui.requested_source,"rx.mix")) {
+   if (strcmp(ui.requested_source, "rx.mix")) {
       /* The selected rig is not necessarily the source of an output mix. */
-      tags.site="local";tags.rig="receiver";tags.frequency="";tags.mode="";tags.server="";tags.grid="";
-      tags.latitude=tags.longitude=tags.location_source=tags.vfo="";
-      tags.sources=ui.requested_source;
+      tags.site = "local";
+      tags.rig = "receiver";
+      tags.frequency = "";
+      tags.mode = "";
+      tags.server = "";
+      tags.grid = "";
+      tags.latitude = tags.longitude = tags.location_source = tags.vfo = "";
+      tags.sources = ui.requested_source;
    }
-   if (rr_recordings_start_source(ui.requested_format,&tags,ui.requested_source,ui.requested_rate,ui.requested_channel)) {
+   if (rr_recordings_start_source(ui.requested_format, &tags, ui.requested_source, ui.requested_rate, ui.requested_channel)) {
       gtk_button_set_label(GTK_BUTTON(ui.record_button), "STOP");
       gtk_label_set_text(GTK_LABEL(ui.status), "Recording selected output...");
    } else {
@@ -614,19 +635,25 @@ static void locator_record_start(const char *event, const void *data, size_t siz
 
 static gboolean record_status_tick(gpointer unused) {
    (void)unused;
-   if(!ui.record_status)return G_SOURCE_REMOVE;
+   if (!ui.record_status) {
+      return G_SOURCE_REMOVE;
+   }
    rr_recording_status st;
    rr_recordings_status(&st);
-   guint64 seconds=st.elapsed_us/G_USEC_PER_SEC;
-   char *label=g_strdup_printf("%s  %02" G_GUINT64_FORMAT ":%02" G_GUINT64_FORMAT ":%02" G_GUINT64_FORMAT "  |  %s / %u Hz  |  %.1f s PCM  |  %" G_GUINT64_FORMAT " dropped frames",
-      st.recording?"Recording":st.finalizing?"Finalizing":ui.waiting_locator?"Preparing":"Idle",
-      seconds/3600,(seconds/60)%60,seconds%60,st.source[0]?st.source:"—",st.rate,st.rate?st.frames/(double)st.rate:0.,st.dropped);
-   gtk_label_set_text(GTK_LABEL(ui.record_status),label);
+   guint64 seconds = st.elapsed_us / G_USEC_PER_SEC;
+   char *label = g_strdup_printf(
+      "%s  %02" G_GUINT64_FORMAT ":%02" G_GUINT64_FORMAT ":%02" G_GUINT64_FORMAT "  |  %s / %u Hz  |  %.1f s PCM  |  %" G_GUINT64_FORMAT " dropped frames",
+      st.recording         ? "Recording"
+      : st.finalizing      ? "Finalizing"
+      : ui.waiting_locator ? "Preparing"
+                           : "Idle",
+      seconds / 3600, (seconds / 60) % 60, seconds % 60, st.source[0] ? st.source : "—", st.rate, st.rate ? st.frames / (double)st.rate : 0., st.dropped);
+   gtk_label_set_text(GTK_LABEL(ui.record_status), label);
    g_free(label);
-   gboolean editable=!st.recording && !st.finalizing && !ui.waiting_locator;
-   gtk_widget_set_sensitive(ui.format,editable);
-   gtk_widget_set_sensitive(ui.source,editable);
-   gtk_widget_set_sensitive(ui.channels,editable);
+   gboolean editable = !st.recording && !st.finalizing && !ui.waiting_locator;
+   gtk_widget_set_sensitive(ui.format, editable);
+   gtk_widget_set_sensitive(ui.source, editable);
+   gtk_widget_set_sensitive(ui.channels, editable);
    return G_SOURCE_CONTINUE;
 }
 
@@ -644,20 +671,30 @@ static void record_clicked(GtkButton *button, gpointer data) {
    if (ui.waiting_locator || !gtk_widget_get_sensitive(GTK_WIDGET(button))) {
       return;
    }
-   const char *source=gtk_combo_box_get_active_id(GTK_COMBO_BOX(ui.source));
-   if(!source)return;
-   g_strlcpy(ui.requested_source,source,sizeof(ui.requested_source));
-   ui.requested_rate=0;
-   if(!strcmp(source,"rx.mix"))ui.requested_rate=16000;
-   else if(ui.graph)for(guint i=0;i<ui.graph->node_count;i++) {
-      const rr_ag_view_node_t *n=&ui.graph->nodes[i];
-      if((!strcmp(source,"auto") && !strcmp(n->id,"hq.mix")) ||
-         (g_str_has_prefix(n->id,"mix.") && !strcmp(n->id+4,source))) {ui.requested_rate=n->rate_hz;break;}
+   const char *source = gtk_combo_box_get_active_id(GTK_COMBO_BOX(ui.source));
+   if (!source) {
+      return;
    }
-   if(!ui.requested_rate){show_error("Recording output unavailable; refresh or select RX Mix.");return;}
-   const char *channel=gtk_combo_box_get_active_id(GTK_COMBO_BOX(ui.channels));
-   ui.requested_channel=channel?channel[0]:'S';
-   ui.requested_format = (rr_recording_format) gtk_combo_box_get_active(GTK_COMBO_BOX(ui.format));
+   g_strlcpy(ui.requested_source, source, sizeof(ui.requested_source));
+   ui.requested_rate = 0;
+   if (!strcmp(source, "rx.mix")) {
+      ui.requested_rate = 16000;
+   } else if (ui.graph) {
+      for (guint i = 0; i < ui.graph->node_count; i++) {
+         const rr_ag_view_node_t *n = &ui.graph->nodes[i];
+         if ((!strcmp(source, "auto") && !strcmp(n->id, "hq.mix")) || (g_str_has_prefix(n->id, "mix.") && !strcmp(n->id + 4, source))) {
+            ui.requested_rate = n->rate_hz;
+            break;
+         }
+      }
+   }
+   if (!ui.requested_rate) {
+      show_error("Recording output unavailable; refresh or select RX Mix.");
+      return;
+   }
+   const char *channel = gtk_combo_box_get_active_id(GTK_COMBO_BOX(ui.channels));
+   ui.requested_channel = channel ? channel[0] : 'S';
+   ui.requested_format = (rr_recording_format)gtk_combo_box_get_active(GTK_COMBO_BOX(ui.format));
    ui.waiting_locator = TRUE;
    gtk_button_set_label(button, "Preparing...");
    gtk_widget_set_sensitive(GTK_WIDGET(button), FALSE);
@@ -676,8 +713,8 @@ static gboolean move_recording_pair(const char *source, const char *destination)
    char *sibling = g_strconcat(stem, sibling_ext, NULL);
    g_free(stem);
    const char *dest_ext = strrchr(destination, '.');
-   char *dest_stem = dest_ext && (!strcmp(dest_ext, ".ogg") || !strcmp(dest_ext, ".flac")) ?
-      g_strndup(destination, dest_ext - destination) : g_strdup(destination);
+   char *dest_stem =
+      dest_ext && (!strcmp(dest_ext, ".ogg") || !strcmp(dest_ext, ".flac")) ? g_strndup(destination, dest_ext - destination) : g_strdup(destination);
    char *other_dest = g_strconcat(dest_stem, sibling_ext, NULL);
    g_free(dest_stem);
    gboolean have_other = g_file_test(sibling, G_FILE_TEST_IS_REGULAR);
@@ -685,7 +722,7 @@ static gboolean move_recording_pair(const char *source, const char *destination)
 
    if (valid && g_rename(source, destination) == 0) {
       if (have_other && g_rename(sibling, other_dest) != 0) {
-         g_rename(destination, source);   // roll back if partner cannot move
+         g_rename(destination, source); // roll back if partner cannot move
          valid = FALSE;
       }
    } else {
@@ -710,9 +747,7 @@ static void drag_file_get(GtkWidget *widget, GdkDragContext *context, GtkSelecti
    if (path && !folder && !ui.readonly && in_root(path)) {
       GFile *file = g_file_new_for_path(path);
       gchar *uri = g_file_get_uri(file);
-      gchar *uris[] = {
-         uri, NULL
-      };
+      gchar *uris[] = {uri, NULL};
       gtk_selection_data_set_uris(selection, uris);
       g_free(uri);
       g_object_unref(file);
@@ -720,12 +755,12 @@ static void drag_file_get(GtkWidget *widget, GdkDragContext *context, GtkSelecti
    g_free(path);
 }
 
-static void drag_file_received(GtkWidget *widget, GdkDragContext *context, gint x, gint y, GtkSelectionData *selection, guint info, guint time, gpointer unused)
-{
+static void drag_file_received(GtkWidget *widget, GdkDragContext *context, gint x, gint y, GtkSelectionData *selection, guint info, guint time,
+                               gpointer unused) {
    (void)info;
    (void)unused;
-   if(ui.readonly) {
-      gtk_drag_finish(context,FALSE,FALSE,time);
+   if (ui.readonly) {
+      gtk_drag_finish(context, FALSE, FALSE, time);
       return;
    }
    gboolean success = FALSE;
@@ -783,9 +818,7 @@ static void action(GtkButton *button, gpointer data) {
       gtk_tree_model_get(sel_model, &sel_iter, COL_NAME, &sel_name, -1);
    }
 
-   if (!g_strcmp0(sel_name, "..") && strcmp(op, "play") &&
-       strcmp(op, "up") && strcmp(op, "refresh") &&
-       strcmp(op, "home") && strcmp(op, "testdata")) {
+   if (!g_strcmp0(sel_name, "..") && strcmp(op, "play") && strcmp(op, "up") && strcmp(op, "refresh") && strcmp(op, "home") && strcmp(op, "testdata")) {
       g_free(path);
       g_free(sel_name);
 
@@ -793,8 +826,7 @@ static void action(GtkButton *button, gpointer data) {
    }
    g_free(sel_name);
 
-   if(ui.readonly && (!strcmp(op,"rename") || !strcmp(op,"mkdir") ||
-                      !strcmp(op,"delete"))) {
+   if (ui.readonly && (!strcmp(op, "rename") || !strcmp(op, "mkdir") || !strcmp(op, "delete"))) {
       g_free(path);
       return;
    }
@@ -848,7 +880,7 @@ static void action(GtkButton *button, gpointer data) {
       g_free(dest);
    } else if (path && !folder && !strcmp(op, "download")) {
       GtkWidget *dialog = gtk_file_chooser_dialog_new("Save Copy", GTK_WINDOW(main_window), GTK_FILE_CHOOSER_ACTION_SAVE, "_Cancel", GTK_RESPONSE_CANCEL,
-         "_Save", GTK_RESPONSE_ACCEPT, NULL);
+                                                      "_Save", GTK_RESPONSE_ACCEPT, NULL);
       char *base = g_path_get_basename(path);
       gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(dialog), base);
       gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(dialog), TRUE);
@@ -896,13 +928,16 @@ static void closed(gpointer unused) {
 static void destroyed(GtkWidget *widget, gpointer unused) {
    (void)widget;
    (void)unused;
-   if(ui.record_timer){g_source_remove(ui.record_timer);ui.record_timer=0;}
-   ui.record_status=NULL;
-   ui.source=ui.channels=NULL;
-   ui.waiting_locator=FALSE;
+   if (ui.record_timer) {
+      g_source_remove(ui.record_timer);
+      ui.record_timer = 0;
+   }
+   ui.record_status = NULL;
+   ui.source = ui.channels = NULL;
+   ui.waiting_locator = FALSE;
    ui.panel = NULL;
    ui.tree = ui.status = ui.format = ui.record_button = NULL;
-   memset(ui.write_buttons,0,sizeof(ui.write_buttons));
+   memset(ui.write_buttons, 0, sizeof(ui.write_buttons));
 
    if (ui.store) {
       g_object_unref(ui.store);
@@ -954,38 +989,36 @@ static void open_browser(const char *event, const char *payload, rrconn_t *conne
    ui.record_button = gtk_button_new_with_label(rr_recordings_active() ? "STOP" : "RECORD");
    g_signal_connect(ui.record_button, "clicked", G_CALLBACK(record_clicked), NULL);
    gtk_box_pack_end(GTK_BOX(top), ui.record_button, FALSE, FALSE, 0);
-   GtkWidget *source_row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
-   gtk_box_pack_start(GTK_BOX(body),source_row,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(source_row),gtk_label_new("Source:"),FALSE,FALSE,0);
-   ui.source=gtk_combo_box_text_new();
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.source),"auto","AUTO (primary ears)");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.source),"rx.mix","RX Mix (16 kHz)");
-   gtk_combo_box_set_active(GTK_COMBO_BOX(ui.source),0);
-   gtk_box_pack_start(GTK_BOX(source_row),ui.source,TRUE,TRUE,0);
-   ui.channels=gtk_combo_box_text_new();
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.channels),"S","Stereo");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.channels),"L","Left (mono)");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.channels),"R","Right (mono)");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.channels),"M","Mono mix");
-   gtk_combo_box_set_active(GTK_COMBO_BOX(ui.channels),0);
-   gtk_box_pack_start(GTK_BOX(source_row),ui.channels,FALSE,FALSE,0);
-   rr_event_message_t request={.name=RRCLIENT_AUDIO_SNAPSHOT_REQUEST};
+   GtkWidget *source_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+   gtk_box_pack_start(GTK_BOX(body), source_row, FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(source_row), gtk_label_new("Source:"), FALSE, FALSE, 0);
+   ui.source = gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.source), "auto", "AUTO (primary ears)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.source), "rx.mix", "RX Mix (16 kHz)");
+   gtk_combo_box_set_active(GTK_COMBO_BOX(ui.source), 0);
+   gtk_box_pack_start(GTK_BOX(source_row), ui.source, TRUE, TRUE, 0);
+   ui.channels = gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.channels), "S", "Stereo");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.channels), "L", "Left (mono)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.channels), "R", "Right (mono)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(ui.channels), "M", "Mono mix");
+   gtk_combo_box_set_active(GTK_COMBO_BOX(ui.channels), 0);
+   gtk_box_pack_start(GTK_BOX(source_row), ui.channels, FALSE, FALSE, 0);
+   rr_event_message_t request = {.name = RRCLIENT_AUDIO_SNAPSHOT_REQUEST};
    event_emit_message(&request);
-   ui.record_status=gtk_label_new("");
-   gtk_label_set_xalign(GTK_LABEL(ui.record_status),0);
-   gtk_label_set_ellipsize(GTK_LABEL(ui.record_status),PANGO_ELLIPSIZE_END);
-   gtk_box_pack_start(GTK_BOX(body),ui.record_status,FALSE,FALSE,0);
+   ui.record_status = gtk_label_new("");
+   gtk_label_set_xalign(GTK_LABEL(ui.record_status), 0);
+   gtk_label_set_ellipsize(GTK_LABEL(ui.record_status), PANGO_ELLIPSIZE_END);
+   gtk_box_pack_start(GTK_BOX(body), ui.record_status, FALSE, FALSE, 0);
    record_status_tick(NULL);
-   ui.record_timer=g_timeout_add(250,record_status_tick,NULL);
+   ui.record_timer = g_timeout_add(250, record_status_tick, NULL);
    ui.store = gtk_tree_store_new(N_COLS, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_BOOLEAN, G_TYPE_STRING);
    gtk_tree_sortable_set_sort_column_id(GTK_TREE_SORTABLE(ui.store), COL_NAME, GTK_SORT_ASCENDING);
    ui.tree = gtk_tree_view_new_with_model(GTK_TREE_MODEL(ui.store));
    rr_gtk_tree_style(ui.tree);
-   const char *columns[] = {
-      "Name", "Size", "Modified"
-   };
+   const char *columns[] = {"Name", "Size", "Modified"};
 
-   for (unsigned i = 0 ; i < 3 ; i++) {
+   for (unsigned i = 0; i < 3; i++) {
       GtkCellRenderer *cell = gtk_cell_renderer_text_new();
       GtkTreeViewColumn *col = gtk_tree_view_column_new_with_attributes(columns[i], cell, "text", i, NULL);
       gtk_tree_view_column_set_cell_data_func(col, cell, rr_gtk_tree_stripe_cell, ui.tree, NULL);
@@ -999,9 +1032,7 @@ static void open_browser(const char *event, const char *payload, rrconn_t *conne
    }
 
    g_signal_connect(ui.tree, "row-activated", G_CALLBACK(row_activated), NULL);
-   GtkTargetEntry drag_targets[] = { {
-                                        (gchar *) "text/uri-list", 0, 0
-                                     } };
+   GtkTargetEntry drag_targets[] = {{(gchar *)"text/uri-list", 0, 0}};
    gtk_drag_source_set(ui.tree, GDK_BUTTON1_MASK, drag_targets, 1, GDK_ACTION_MOVE);
    gtk_drag_dest_set(ui.tree, GTK_DEST_DEFAULT_ALL, drag_targets, 1, GDK_ACTION_MOVE);
    g_signal_connect(ui.tree, "drag-data-get", G_CALLBACK(drag_file_get), NULL);
@@ -1012,22 +1043,20 @@ static void open_browser(const char *event, const char *payload, rrconn_t *conne
    gtk_box_pack_start(GTK_BOX(body), scroll, TRUE, TRUE, 0);
    GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
    gtk_box_pack_start(GTK_BOX(body), buttons, FALSE, FALSE, 0);
-   const char *names[] = {
-      "Home", "Test WAVs", "Up", "Refresh", "Play", "Stop Playback",
-      "Rename / Move", "Download", "New Folder", "Delete"
-   };
-   const char *ops[] = {
-      "home", "testdata", "up", "refresh", "play", "stop",
-      "rename", "download", "mkdir", "delete"
-   };
+   const char *names[] = {"Home", "Test WAVs", "Up", "Refresh", "Play", "Stop Playback", "Rename / Move", "Download", "New Folder", "Delete"};
+   const char *ops[] = {"home", "testdata", "up", "refresh", "play", "stop", "rename", "download", "mkdir", "delete"};
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(names) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(names); i++) {
       GtkWidget *btn = gtk_button_new_with_label(names[i]);
       gtk_box_pack_start(GTK_BOX(buttons), btn, FALSE, FALSE, 0);
-      g_signal_connect(btn, "clicked", G_CALLBACK(action), (gpointer) ops[i]);
-      if(!strcmp(ops[i],"rename"))ui.write_buttons[0]=btn;
-      else if(!strcmp(ops[i],"mkdir"))ui.write_buttons[1]=btn;
-      else if(!strcmp(ops[i],"delete"))ui.write_buttons[2]=btn;
+      g_signal_connect(btn, "clicked", G_CALLBACK(action), (gpointer)ops[i]);
+      if (!strcmp(ops[i], "rename")) {
+         ui.write_buttons[0] = btn;
+      } else if (!strcmp(ops[i], "mkdir")) {
+         ui.write_buttons[1] = btn;
+      } else if (!strcmp(ops[i], "delete")) {
+         ui.write_buttons[2] = btn;
+      }
    }
 
    ui.status = gtk_label_new("");
@@ -1036,22 +1065,23 @@ static void open_browser(const char *event, const char *payload, rrconn_t *conne
    g_signal_connect(rr_floating_panel_widget(ui.panel), "destroy", G_CALLBACK(destroyed), NULL);
    ui.root = rr_recordings_directory();
    ui.directory = g_strdup(ui.root);
-   ui.readonly=FALSE;
+   ui.readonly = FALSE;
    refresh();
    gtk_widget_show_all(body);
    rr_floating_panel_show(ui.panel);
 }
 
-static void open_test_browser(const char *event,const char *payload,
-                              rrconn_t *connection,void *user) {
-   open_browser(event,payload,connection,user);
-   if(ui.panel)switch_library(TRUE);
+static void open_test_browser(const char *event, const char *payload, rrconn_t *connection, void *user) {
+   open_browser(event, payload, connection, user);
+   if (ui.panel) {
+      switch_library(TRUE);
+   }
 }
 
 void gtk_recordings_init(void) {
-   ui.graph_token=event_on_message_domain_token(RRCLIENT_AUDIO_GRAPH_RESULT,recording_graph_received,NULL,"gtk");
+   ui.graph_token = event_on_message_domain_token(RRCLIENT_AUDIO_GRAPH_RESULT, recording_graph_received, NULL, "gtk");
    ui.open_token = event_on_domain_token("client.recordings.open", open_browser, NULL, "gtk");
-   ui.test_token=event_on_domain_token("client.recordings.open-testdata",open_test_browser,NULL,"gtk");
+   ui.test_token = event_on_domain_token("client.recordings.open-testdata", open_test_browser, NULL, "gtk");
    ui.finished_token = event_on_domain_token("client.recordings.finished", recording_finished, NULL, "gtk");
    ui.playback_token = event_on_domain_token("client.recordings.playback-finished", playback_finished, NULL, "gtk");
    ui.locator_token = event_on_binary_domain_token(RRCLIENT_LOCATOR_SNAPSHOT_EVENT, locator_record_start, NULL, "gtk");
@@ -1060,7 +1090,7 @@ void gtk_recordings_init(void) {
 
 void gtk_recordings_shutdown(void) {
    event_off_token(ui.graph_token);
-   g_clear_pointer(&ui.graph,g_free);
+   g_clear_pointer(&ui.graph, g_free);
    event_off_token(ui.open_token);
    event_off_token(ui.test_token);
    event_off_token(ui.finished_token);

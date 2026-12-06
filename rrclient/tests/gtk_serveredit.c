@@ -13,7 +13,9 @@ struct rr_floating_panel {
    GtkWidget *frame, *body;
 };
 RRFloatPanel *rr_floating_panel_new(GtkOverlay *overlay, GtkNotebook *tabs, const char *id, const char *title) {
-   (void)tabs; (void)id; (void)title;
+   (void)tabs;
+   (void)id;
+   (void)title;
    RRFloatPanel *panel = g_new0(RRFloatPanel, 1);
    panel->frame = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
    panel->body = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
@@ -21,25 +23,43 @@ RRFloatPanel *rr_floating_panel_new(GtkOverlay *overlay, GtkNotebook *tabs, cons
    gtk_overlay_add_overlay(overlay, panel->frame);
    return panel;
 }
-GtkWidget *rr_floating_panel_widget(RRFloatPanel *p) { return p->frame; }
-GtkWidget *rr_floating_panel_body(RRFloatPanel *p) { return p->body; }
-void rr_floating_panel_set_floating_only(RRFloatPanel *p) { (void)p; }
-void rr_floating_panel_present(RRFloatPanel *p) { gtk_widget_show_all(p->frame); }
+GtkWidget *rr_floating_panel_widget(RRFloatPanel *p) {
+   return p->frame;
+}
+GtkWidget *rr_floating_panel_body(RRFloatPanel *p) {
+   return p->body;
+}
+void rr_floating_panel_set_floating_only(RRFloatPanel *p) {
+   (void)p;
+}
+void rr_floating_panel_present(RRFloatPanel *p) {
+   gtk_widget_show_all(p->frame);
+}
 void rr_floating_panel_set_close_callback(RRFloatPanel *p, void (*callback)(gpointer), gpointer data) {
-   (void)p; (void)callback; (void)data;
+   (void)p;
+   (void)callback;
+   (void)data;
 }
 void rr_floating_panel_destroy(RRFloatPanel *p) {
    gtk_widget_destroy(p->frame);
    g_free(p);
 }
-void rrclient_gtk_open_key_manager(void) {}
-void gtk_server_picker_edit_network(GtkButton *button, gpointer data) {
-   (void)button; (void)data;
+void rrclient_gtk_open_key_manager(void) {
 }
-void gtk_server_picker_reload(void) { reloaded++; }
-void gtk_server_picker_refresh_profile(const char *profile) { (void)profile; }
+void gtk_server_picker_edit_network(GtkButton *button, gpointer data) {
+   (void)button;
+   (void)data;
+}
+void gtk_server_picker_reload(void) {
+   reloaded++;
+}
+void gtk_server_picker_refresh_profile(const char *profile) {
+   (void)profile;
+}
 
-char *rrclient_database_normalize_url(const char *url) { return g_strdup(url); }
+char *rrclient_database_normalize_url(const char *url) {
+   return g_strdup(url);
+}
 bool rrclient_database_server_set(const char *name, const char *property, const char *value) {
    assert(name && property && value);
    snprintf(stored_key, sizeof(stored_key), "server:%s.%s", name, property);
@@ -53,20 +73,26 @@ bool rrclient_database_server_move(const char *name, const char *network) {
    return true;
 }
 void rrclient_database_proxy_foreach(void (*cb)(const char *, const char *, void *), void *data) {
-   (void)cb; (void)data;
+   (void)cb;
+   (void)data;
 }
 bool rrclient_database_proxy_set(const char *name, const char *url) {
-   (void)name; (void)url; return true;
+   (void)name;
+   (void)url;
+   return true;
 }
 bool rrclient_database_proxy_delete(const char *name) {
-   (void)name; return true;
+   (void)name;
+   return true;
 }
 bool rrclient_direct_preferred(const char *profile) {
    char key[256];
    snprintf(key, sizeof(key), "server:%s.media.direct.prefer", profile);
    return cfg_get_bool(key, cfg_get_bool("media.direct.prefer", true));
 }
-void rrclient_direct_apply_preferences(void) { preference_applied++; }
+void rrclient_direct_apply_preferences(void) {
+   preference_applied++;
+}
 
 int main(void) {
    if (!gtk_init_check(NULL, NULL)) {

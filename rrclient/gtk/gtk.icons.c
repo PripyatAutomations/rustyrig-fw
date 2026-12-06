@@ -27,16 +27,14 @@ bool set_window_icon(GtkWidget *window, const char *icon_name) {
    } else {
       /* Source-tree builds use ./res, while packages install the icon in the standard hicolor theme. Try both, plus the common local prefix. */
       gchar *local_icon = g_strdup_printf("./%s.png", path);
-      const gchar *candidates[] = {
-         local_icon,
-         "./rustyrig.png",
-         "/usr/local/share/icons/hicolor/48x48/apps/rustyrig.png",
-         "/usr/share/icons/hicolor/48x48/apps/rustyrig.png",
-         "/usr/share/pixmaps/rustyrig.png",
-         NULL
-      };
+      const gchar *candidates[] = {local_icon,
+                                   "./rustyrig.png",
+                                   "/usr/local/share/icons/hicolor/48x48/apps/rustyrig.png",
+                                   "/usr/share/icons/hicolor/48x48/apps/rustyrig.png",
+                                   "/usr/share/pixmaps/rustyrig.png",
+                                   NULL};
 
-      for (int i = 0 ; candidates[i] && !success ; i++) {
+      for (int i = 0; candidates[i] && !success; i++) {
          if (!g_file_test(candidates[i], G_FILE_TEST_IS_REGULAR)) {
             continue;
          }
@@ -64,6 +62,6 @@ bool set_window_icon(GtkWidget *window, const char *icon_name) {
    (void)window;
    (void)icon_name;
 
-   return true;                 // Assume embedded icon is fine
+   return true; // Assume embedded icon is fine
 #endif
 }

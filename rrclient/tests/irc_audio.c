@@ -41,14 +41,10 @@ int main(void) {
    dict_free(copy);
    int sockets[2];
    assert(!socketpair(AF_UNIX, SOCK_STREAM, 0, sockets));
-   rrconn_t client = {
-      .fd = sockets[0], .connected = 1
-   };
+   rrconn_t client = {.fd = sockets[0], .connected = 1};
    strcpy(client.nick, "me");
    assert(irc_send_dcc_audio(&client, "me", "parent-session", grant));
-   struct timeval timeout = {
-      .tv_sec = 2
-   };
+   struct timeval timeout = {.tv_sec = 2};
    setsockopt(sockets[1], SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
    char wire[1024];
    ssize_t length = recv(sockets[1], wire, sizeof(wire) - 1, 0);
@@ -95,18 +91,14 @@ int main(void) {
       "DCC AUDIO 1 127.0.0.1 8422 key parent uuid 42 128 1 0 null-sha1-80",
    };
 
-   for (unsigned i = 0 ; i < sizeof(bad) / sizeof(bad[0]) ; i++) {
+   for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
       assert(!irc_dcc_audio_decode(bad[i]));
    }
 
-   const char *invalid_keys[] = {
-      "media.direct-key", "media.direct-ssrc", "media.stream", "media.owner-stream", "media.dir", "media.direct-security"
-   };
-   const char *invalid_values[] = {
-      "zz", "2147483648", "256", "0", "2", "unknown"
-   };
+   const char *invalid_keys[] = {"media.direct-key", "media.direct-ssrc", "media.stream", "media.owner-stream", "media.dir", "media.direct-security"};
+   const char *invalid_values[] = {"zz", "2147483648", "256", "0", "2", "unknown"};
 
-   for (unsigned i = 0 ; i < 6 ; i++) {
+   for (unsigned i = 0; i < 6; i++) {
       const char *old = dict_get(grant, invalid_keys[i], "");
       char *saved = strdup(old);
       dict_add(grant, invalid_keys[i], invalid_values[i]);

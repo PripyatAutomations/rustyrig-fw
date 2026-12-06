@@ -6,11 +6,11 @@
 #include <stdarg.h>
 #include "rrclient/gtk/gtk.codecpicker.c"
 static rrconn_t connection;
-const char *rrclient_selected_server(void) { return "test"; }
+const char *rrclient_selected_server(void) {
+   return "test";
+}
 rrconn_t *ws_conn = &connection, *ws_tx_conn;
-static struct rr_client_media_chan channel = {
-   .uuid = "stream-rx", .room = "#rplywv00-rig0"
-};
+static struct rr_client_media_chan channel = {.uuid = "stream-rx", .room = "#rplywv00-rig0"};
 
 static bool fail_select, selected_context = true;
 static unsigned selections;
@@ -66,9 +66,7 @@ int main(int argc, char **argv) {
    g_object_ref_sink(combo);
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo), "pc1P", "pc1P");
    gtk_combo_box_set_active(GTK_COMBO_BOX(combo), 0);
-   CodecSelectorCtx ctx = {
-      .is_tx = false
-   };
+   CodecSelectorCtx ctx = {.is_tx = false};
    codec_changed_cb(GTK_COMBO_BOX_TEXT(combo), &ctx);
    assert(!strcmp(reply_room, "#rplywv00-rig0"));
    assert(strstr(reply, "Requested RX codec pc1P for rplywv00.rig0.rx"));
@@ -82,9 +80,7 @@ int main(int argc, char **argv) {
    tx_combo = gtk_combo_box_text_new();
    g_object_ref_sink(rx_combo);
    g_object_ref_sink(tx_combo);
-   CodecSelectorCtx tx_ctx = {
-      .is_tx = true
-   };
+   CodecSelectorCtx tx_ctx = {.is_tx = true};
    g_signal_connect(rx_combo, "changed", G_CALLBACK(codec_changed_cb), &ctx);
    g_signal_connect(tx_combo, "changed", G_CALLBACK(codec_changed_cb), &tx_ctx);
    unsigned before = selections;
@@ -117,7 +113,7 @@ int main(int argc, char **argv) {
    assert(!strcmp(gtk_combo_box_get_active_id(GTK_COMBO_BOX(tx_combo)), "opus"));
    updating_codecs = true;
    codec_picker_set_active(false, "opus");
-   assert(updating_codecs);     // Nested programmatic updates preserve the guard.
+   assert(updating_codecs); // Nested programmatic updates preserve the guard.
    updating_codecs = false;
    assert(selections == before); // Refreshing displays never sends codec commands.
    g_object_unref(rx_combo);

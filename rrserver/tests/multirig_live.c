@@ -49,8 +49,11 @@ bool restarting;
 struct GlobalState rig;
 
 /* Control/identity fixture has no PTT client or built-in Yaesu device. */
-rrconn_t *whos_talking(void) { return NULL; }
-void rr_backend_yaesu_register(void) { }
+rrconn_t *whos_talking(void) {
+   return NULL;
+}
+void rr_backend_yaesu_register(void) {
+}
 
 /* Standalone Hamlib rig/identity diagnostic: register only the backend under
  * test and the built-in reference rig. Bridge, Yaesu and WebSDR have their
@@ -65,10 +68,15 @@ void rr_backend_register_builtin_types(void) {
 /* The database helper carries optional session/chat functionality, but this
  * rig registry fixture has no authenticated users, rooms or transports. */
 http_user_t http_users[HTTP_MAX_USERS];
-void http_reconcile_users(const http_user_t *previous) { (void)previous; }
-const char *ws_authoritative_room(void) { return "#live-validation"; }
+void http_reconcile_users(const http_user_t *previous) {
+   (void)previous;
+}
+const char *ws_authoritative_room(void) {
+   return "#live-validation";
+}
 bool ws_client_in_room(const rrconn_t *client, const char *room) {
-   (void)client; (void)room;
+   (void)client;
+   (void)room;
    return false;
 }
 static atomic_llong worker_clock;
@@ -138,9 +146,7 @@ static void property_event(const char *event, const char *data, rrconn_t *client
 }
 
 static rr_property_snapshot_t snapshot(rr_server_vfo_t *vfo, const char *property) {
-   rr_property_snapshot_t value = {
-      0
-   };
+   rr_property_snapshot_t value = {0};
    assert(rr_vfo_property_read(vfo, property, &value));
 
    return value;
@@ -168,8 +174,8 @@ static bool dump_vfo(rr_server_vfo_t *vfo, void *user) {
    assert(g_uuid_string_is_valid(rr_server_vfo_id(vfo)));
    rr_property_snapshot_t freq = snapshot(vfo, RR_PROP_VFO_FREQUENCY);
    rr_property_snapshot_t mode = snapshot(vfo, RR_PROP_VFO_MODE);
-   printf("VFO %s %s %s frequency=%ld known=%d available=%d mode=%s mode-available=%d\n", alias, rr_server_vfo_alias(vfo), rr_server_vfo_id(vfo), freq.known ?
-      freq.value.l : 0, freq.known, freq.available, mode.known ? mode.value.s : "unknown", mode.available);
+   printf("VFO %s %s %s frequency=%ld known=%d available=%d mode=%s mode-available=%d\n", alias, rr_server_vfo_alias(vfo), rr_server_vfo_id(vfo),
+          freq.known ? freq.value.l : 0, freq.known, freq.available, mode.known ? mode.value.s : "unknown", mode.available);
 
    return false;
 }
@@ -185,7 +191,7 @@ static bool dump_rig(rr_server_rig_t *radio, void *user) {
 }
 
 int main(int argc, char **argv) {
-   assert(argc == 3);           // config and a disposable diagnostic database
+   assert(argc == 3); // config and a disposable diagnostic database
    setvbuf(stdout, NULL, _IOLBF, 0);
    now = time(NULL);
    atomic_store(&worker_clock, (long long)now * 1000);
@@ -239,12 +245,13 @@ int main(int argc, char **argv) {
 #elif defined(RR_TEST_HAMLIB_MODULE)
    assert(!strcmp(hamlib->type->name, "hamlib-legacy"));
    assert(rr_find_loaded_module("rrserver-hamlib"));
-   assert(!rr_unload_module("rrserver-hamlib"));   // Active backend callbacks pin the module.
+   assert(!rr_unload_module("rrserver-hamlib")); // Active backend callbacks pin the module.
 #else
    assert(hamlib->type == &rr_backend_hamlib);
 #endif
-   printf("CONFIG rig1 model=%d device=%s baud=%d reconnect=%d\n", rr_backend_config_get_int(hamlib, "hamlib.model", 2), rr_backend_config_get(hamlib,
-      "hamlib.device"), rr_backend_config_get_int(hamlib, "hamlib.baud", 38400), rr_backend_config_get_int(hamlib, "reconnect-interval", 30));
+   printf("CONFIG rig1 model=%d device=%s baud=%d reconnect=%d\n", rr_backend_config_get_int(hamlib, "hamlib.model", 2),
+          rr_backend_config_get(hamlib, "hamlib.device"), rr_backend_config_get_int(hamlib, "hamlib.baud", 38400),
+          rr_backend_config_get_int(hamlib, "reconnect-interval", 30));
    rr_server_vfo_t *a0 = rr_server_vfo_find_alias(r0, "A");
    rr_server_vfo_t *a1 = rr_server_vfo_find_alias(r1, "A");
    assert(a0 && a1 && strcmp(rr_server_vfo_id(a0), rr_server_vfo_id(a1)));
@@ -281,20 +288,23 @@ int main(int argc, char **argv) {
          do {
             recovered = true;
             for (const char *alias = "AB"; *alias; ++alias) {
-               char name[] = { *alias, 0 };
+               char name[] = {*alias, 0};
                rr_server_vfo_t *vfo = rr_server_vfo_find_alias(r1, name);
-               if (!vfo) { recovered = false; break; }
+               if (!vfo) {
+                  recovered = false;
+                  break;
+               }
                rr_property_snapshot_t freq = snapshot(vfo, RR_PROP_VFO_FREQUENCY);
                rr_property_snapshot_t mode = snapshot(vfo, RR_PROP_VFO_MODE);
                rr_property_snapshot_t width = snapshot(vfo, RR_PROP_VFO_WIDTH);
-               if (!freq.known || !freq.available || freq.value.l <= 0 ||
-                   !mode.known || !mode.available ||
-                   !width.known || !width.available) {
+               if (!freq.known || !freq.available || freq.value.l <= 0 || !mode.known || !mode.available || !width.known || !width.available) {
                   recovered = false;
                   break;
                }
             }
-            if (recovered) break;
+            if (recovered) {
+               break;
+            }
             g_usleep(100000);
             rr_backend_poll_all();
             wait_workers();
@@ -318,10 +328,8 @@ int main(int argc, char **argv) {
          assert(m1.known && m1.available && *m1.value.s);
       }
 
-      for (const char *alias = "AB" ; *alias ; alias++) {
-         char name[2] = {
-            *alias, 0
-         };
+      for (const char *alias = "AB"; *alias; alias++) {
+         char name[2] = {*alias, 0};
          rr_server_vfo_t *vfo = rr_server_vfo_find_alias(r1, name);
          assert(vfo && rr_server_vfo_owner(vfo) == r1);
          rr_property_snapshot_t freq = snapshot(vfo, RR_PROP_VFO_FREQUENCY);

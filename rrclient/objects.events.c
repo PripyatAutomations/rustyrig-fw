@@ -39,7 +39,7 @@ static const struct rr_client_media_chan *inventory_media_channel(const char *uu
       return NULL;
    }
 
-   for (int i = 0 ;; i++) {
+   for (int i = 0;; i++) {
       const struct rr_client_media_chan *channel = rrclient_media_chan_iter(i, NULL);
 
       if (!channel) {
@@ -89,19 +89,16 @@ static void inventory_emit_graphical(dict *d, bool entry) {
       const dict *online = *uuid ? rrclient_object_property(uuid, "online") : NULL;
       const dict *frequency = *uuid ? rrclient_object_property(uuid, "frequency") : NULL;
       dict_add_bool(d, "client.object.frequency.present", frequency != NULL);
-      dict_add_bool(d, "client.object.online.known", online && dict_get_bool((dict *) online, "property.known", false));
-      dict_add_bool(d, "client.object.online.value", online && dict_get_bool((dict *) online, "property.value", false));
-      dict_add_bool(d, "client.object.frequency.available", frequency && dict_get_bool((dict *) frequency, "property.available", false));
+      dict_add_bool(d, "client.object.online.known", online && dict_get_bool((dict *)online, "property.known", false));
+      dict_add_bool(d, "client.object.online.value", online && dict_get_bool((dict *)online, "property.value", false));
+      dict_add_bool(d, "client.object.frequency.available", frequency && dict_get_bool((dict *)frequency, "property.available", false));
 
       const struct rr_client_media_chan *channel = inventory_media_channel(uuid);
       dict_add_bool(d, "client.media.present", channel != NULL);
       dict_add_bool(d, "client.media.subscribed", channel && channel->subscribed);
       dict_add(d, "client.media.coordinates", channel && channel->gps_coordinates[0] ? channel->gps_coordinates : "");
 
-      inventory_attachment_t attachment = {
-         .profile = profile,
-         .service = dict_get(d, "inventory.service", "")
-      };
+      inventory_attachment_t attachment = {.profile = profile, .service = dict_get(d, "inventory.service", "")};
 
       if ((!strcmp(kind, "cat") || !strcmp(kind, "serial")) && *attachment.service) {
          rr_serial_foreach(inventory_find_attachment, &attachment);
@@ -122,7 +119,7 @@ static bool inventory_message(dict *d) {
    struct inventory_request *request = NULL;
    const char *id = dict_get(d, "request.id", "");
 
-   for (unsigned i = 0 ; i < INVENTORY_REQUESTS_MAX ; i++) {
+   for (unsigned i = 0; i < INVENTORY_REQUESTS_MAX; i++) {
       if (inventory_requests[i].id[0] && !strcmp(inventory_requests[i].id, id)) {
          request = &inventory_requests[i];
          break;
@@ -164,7 +161,8 @@ static bool inventory_message(dict *d) {
    }
    const char *kind = dict_get(d, "inventory.kind", "");
    bool parent = !strcmp(kind, "site") || !strcmp(kind, "rig");
-   bool matches_kind = parent || !strcmp(request->kind, "object") ||
+   bool matches_kind =
+      parent || !strcmp(request->kind, "object") ||
       (!strcmp(request->kind, "gps") ? !strcmp(kind, "gps") : !strcmp(kind, "vfo") || !strcmp(kind, "media") || !strcmp(kind, "room") || !strcmp(kind, "cat"));
 
    if (!matches_kind) {
@@ -181,12 +179,10 @@ static bool inventory_message(dict *d) {
    }
 
    char details[1536] = "";
-   const char *keys[] = {
-      "uuid", "room", "backend", "frequency", "codec", "direction", "subsystem", "coordinates", "source", "service",
-      "state", "access", "action"
-   };
+   const char *keys[] = {"uuid",        "room",   "backend", "frequency", "codec",  "direction", "subsystem",
+                         "coordinates", "source", "service", "state",     "access", "action"};
 
-   for (unsigned i = 0 ; i < sizeof(keys) / sizeof(keys[0]) ; i++) {
+   for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
       char key[64];
       snprintf(key, sizeof(key), "inventory.%s", keys[i]);
       const char *value = dict_get(d, key, NULL);
@@ -199,8 +195,8 @@ static bool inventory_message(dict *d) {
    if (!strcmp(kind, "gps") && !*dict_get(d, "inventory.coordinates", "")) {
       strlcat(details, "  coordinates=unknown/no-fix", sizeof(details));
    }
-   ui_print(window, "%*s%s%s %s%s", depth ? (int)(depth - 1) * 3 : 0, "", depth ? "+- " : "", dict_get(d, "inventory.kind", "resource"), dict_get(d,
-      "inventory.name", ""), details);
+   ui_print(window, "%*s%s%s %s%s", depth ? (int)(depth - 1) * 3 : 0, "", depth ? "+- " : "", dict_get(d, "inventory.kind", "resource"),
+            dict_get(d, "inventory.name", ""), details);
 
    return true;
 }
@@ -215,24 +211,22 @@ static void learn_receiver_metadata(dict *message) {
    const dict *url = rrclient_object_property(target, "receiver.url");
    const dict *connected = rrclient_object_property(target, "receiver.connected_at");
 
-   if (!url || !connected || !dict_get_bool((dict *) url, "property.known", false) || !dict_get_bool((dict *) connected, "property.known", false)) {
+   if (!url || !connected || !dict_get_bool((dict *)url, "property.known", false) || !dict_get_bool((dict *)connected, "property.known", false)) {
       return;
    }
-   const char *endpoint = dict_get((dict *) url, "property.value", "");
+   const char *endpoint = dict_get((dict *)url, "property.value", "");
 
    if (!*endpoint) {
       return;
    }
    dict *fields = dict_new();
-   const char *keys[] = {
-      "driver", "name", "location", "contact", "antenna", "hardware", "grid", "low_hz", "high_hz", "ext_api", "connected_at"
-   };
+   const char *keys[] = {"driver", "name", "location", "contact", "antenna", "hardware", "grid", "low_hz", "high_hz", "ext_api", "connected_at"};
 
-   for (unsigned i = 0 ; i < (sizeof(keys) / sizeof(keys[0])) ; i++) {
+   for (unsigned i = 0; i < (sizeof(keys) / sizeof(keys[0])); i++) {
       char name[64];
       snprintf(name, sizeof(name), "receiver.%s", keys[i]);
       const dict *state = rrclient_object_property(target, name);
-      const char *value = state && dict_get_bool((dict *) state, "property.known", false) ? dict_get((dict *) state, "property.value", NULL) : NULL;
+      const char *value = state && dict_get_bool((dict *)state, "property.known", false) ? dict_get((dict *)state, "property.value", NULL) : NULL;
 
       if (value && *value) {
          dict_add(fields, keys[i], value);
@@ -286,8 +280,7 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
                rrclient_connect_progress(rrclient_connection_name(rrclient_connection_context()), RR_CONNECT_PHASE_COMPLETE);
             }
          } else if (!strcmp(cmd, "result") && subscription_request[0] && !strcmp(dict_get(d, "request.id", ""), subscription_request)) {
-            object_subscription = !strcmp(dict_get(d, "result.code", ""), "ok")
-               ? subscription_stopping ? "Not subscribed" : "Subscribed" : "Request failed";
+            object_subscription = !strcmp(dict_get(d, "result.code", ""), "ok") ? subscription_stopping ? "Not subscribed" : "Subscribed" : "Request failed";
             subscription_request[0] = 0;
          }
          learn_receiver_metadata(d);
@@ -300,8 +293,9 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
 static void connection(const char *event, const char *data, rrconn_t *client, void *user) {
    (void)data;
    (void)user;
-   const char *profile =
-      client ? rrclient_connection_name(client) : rrclient_connection_context() ? rrclient_connection_name(rrclient_connection_context()) : NULL;
+   const char *profile = client                          ? rrclient_connection_name(client)
+                         : rrclient_connection_context() ? rrclient_connection_name(rrclient_connection_context())
+                                                         : NULL;
 
    if (profile) {
       char *notice = g_strdup_printf("%s|%s", profile, event);
@@ -351,9 +345,7 @@ bool cmd_object(int argc, char **args) {
 
    if (argc == 1) {
       char command[] = "object";
-      char *inventory_args[] = {
-         command
-      };
+      char *inventory_args[] = {command};
 
       return cmd_rig(1, inventory_args);
    }
@@ -371,8 +363,10 @@ bool cmd_object(int argc, char **args) {
 
 bool cmd_rig(int argc, char **args) {
    const char *window = ui_active_window_name();
-   const char *cmd = argc == 1 || (argc == 2 && !strcasecmp(args[1], "list")) ? "inventory" :
-      argc == 2 && !strcasecmp(args[1], "subscribe") ? "snapshot" : argc == 2 && !strcasecmp(args[1], "unsubscribe") ? "unsubscribe" : NULL;
+   const char *cmd = argc == 1 || (argc == 2 && !strcasecmp(args[1], "list")) ? "inventory"
+                     : argc == 2 && !strcasecmp(args[1], "subscribe")         ? "snapshot"
+                     : argc == 2 && !strcasecmp(args[1], "unsubscribe")       ? "unsubscribe"
+                                                                              : NULL;
 
    if (!cmd) {
       ui_print(window, "Usage: /rig list|subscribe|unsubscribe");
@@ -395,7 +389,7 @@ bool cmd_rig(int argc, char **args) {
    struct inventory_request *pending = NULL;
 
    if (!strcmp(cmd, "inventory")) {
-      for (unsigned i = 0 ; i < INVENTORY_REQUESTS_MAX ; i++) {
+      for (unsigned i = 0; i < INVENTORY_REQUESTS_MAX; i++) {
          if (!inventory_requests[i].id[0]) {
             pending = &inventory_requests[i];
             break;
@@ -416,9 +410,7 @@ bool cmd_rig(int argc, char **args) {
       pending->graphical = explorer_inventory_request || (frontend && frontend->name && !strcmp(frontend->name, "gtk"));
 
       if (pending->graphical) {
-         rrclient_resource_view_t view = {
-            .online = rrclient_connection_context()->authenticated && rrclient_connection_context()->is_ws
-         };
+         rrclient_resource_view_t view = {.online = rrclient_connection_context()->authenticated && rrclient_connection_context()->is_ws};
          snprintf(view.kind, sizeof(view.kind), "%s", pending->kind);
          snprintf(view.request, sizeof(view.request), "%s", id);
          snprintf(view.profile, sizeof(view.profile), "%s", rrclient_connection_name(rrclient_connection_context()));
@@ -426,7 +418,7 @@ bool cmd_rig(int argc, char **args) {
       }
 
       if (pending->graphical) {
-         pending->kind = "object";  // GTK's unified browser always receives the complete tree.
+         pending->kind = "object"; // GTK's unified browser always receives the complete tree.
       }
    }
    dict_add(d, "msg.type", "object");
@@ -476,7 +468,7 @@ bool cmd_gps(int argc, char **args) {
    char name[96];
    snprintf(name, sizeof(name), "%s.gps.rx", args[2]);
 
-   for (int i = 0 ; i < RR_CLIENT_MEDIA_MAX_CHANS ; i++) {
+   for (int i = 0; i < RR_CLIENT_MEDIA_MAX_CHANS; i++) {
       const struct rr_client_media_chan *ch = rrclient_media_chan_iter(i, NULL);
 
       if (!ch || strcmp(ch->name, name) || strcmp(ch->codec, "gpsp")) {
@@ -484,9 +476,7 @@ bool cmd_gps(int argc, char **args) {
       }
       char command[] = "media", action[12];
       snprintf(action, sizeof(action), "%s", unsub ? "unsubscribe" : "subscribe");
-      char *media_args[] = {
-         command, action, (char *)ch->uuid
-      };
+      char *media_args[] = {command, action, (char *)ch->uuid};
 
       return cmd_media(3, media_args);
    }
@@ -519,9 +509,7 @@ static void resource_refresh_request(const char *event, const char *profile, rrc
 
 static void resource_refresh_core(void *data) {
    const char *profile = data;
-   char *args[] = {
-      (char *)"object"
-   };
+   char *args[] = {(char *)"object"};
    bool previous = explorer_inventory_request;
    explorer_inventory_request = true;
    bool failed = cmd_object(1, args);
@@ -543,7 +531,7 @@ typedef struct {
    GString *output;
 } explorer_detail_request;
 static void explorer_detail_line(const char *line, void *arg) {
-   g_string_append_printf((GString *) arg, "%s\n", line);
+   g_string_append_printf((GString *)arg, "%s\n", line);
 }
 
 static void explorer_detail_run(void *arg) {
@@ -558,14 +546,10 @@ static void explorer_action_run(void *arg) {
    bool failed = true;
 
    if (!strcmp(action, "join") || !strcmp(action, "part")) {
-      char *argv[] = {
-         (char *)action, (char *)value
-      };
+      char *argv[] = {(char *)action, (char *)value};
       failed = !strcmp(action, "join") ? cmd_join(2, argv) : cmd_part(2, argv);
    } else if (!strcmp(action, "objects-subscribe") || !strcmp(action, "objects-unsubscribe")) {
-      char *argv[] = {
-         (char *)"rig", (char *)(!strcmp(action, "objects-subscribe") ? "subscribe" : "unsubscribe")
-      };
+      char *argv[] = {(char *)"rig", (char *)(!strcmp(action, "objects-subscribe") ? "subscribe" : "unsubscribe")};
       failed = cmd_rig(2, argv);
    } else if (!strcmp(action, "attach")) {
       failed = !rr_sercom_attach(dict_get(d, "name", ""), value, dict_get(d, "device", ""));
@@ -584,9 +568,7 @@ static void explorer_action_run(void *arg) {
       }
       dict_free(wire);
    } else {
-      char *argv[] = {
-         (char *)"media", (char *)action, (char *)value
-      };
+      char *argv[] = {(char *)"media", (char *)action, (char *)value};
       failed = cmd_media(3, argv);
    }
    dict_add(d, "failed", failed ? "true" : "false");
@@ -611,9 +593,7 @@ static void explorer_core_request(const char *event, const char *payload, rrconn
 
       if (conn && conn->authenticated && *uuid) {
          GString *out = g_string_new("");
-         explorer_detail_request args = {
-            uuid, out
-         };
+         explorer_detail_request args = {uuid, out};
          rrclient_connection_dispatch(conn, explorer_detail_run, &args);
          dict_add(reply, "details", out->str);
          g_string_free(out, TRUE);
@@ -644,10 +624,10 @@ static void explorer_property_snapshot_run(void *data) {
    dict_add_bool(snapshot->reply, "found", state != NULL);
 
    if (state) {
-      dict_add_bool(snapshot->reply, "known", dict_get_bool((dict *) state, "property.known", false));
-      dict_add_bool(snapshot->reply, "available", dict_get_bool((dict *) state, "property.available", true));
-      dict_add(snapshot->reply, "value", dict_get((dict *) state, "property.value", ""));
-      dict_add(snapshot->reply, "version", dict_get((dict *) state, "property.version", ""));
+      dict_add_bool(snapshot->reply, "known", dict_get_bool((dict *)state, "property.known", false));
+      dict_add_bool(snapshot->reply, "available", dict_get_bool((dict *)state, "property.available", true));
+      dict_add(snapshot->reply, "value", dict_get((dict *)state, "property.value", ""));
+      dict_add(snapshot->reply, "version", dict_get((dict *)state, "property.version", ""));
    }
 }
 
@@ -677,9 +657,7 @@ static void explorer_property_request(const char *event, const char *payload, rr
    rrconn_t *target = rrclient_connection_find(profile);
 
    if (target && target->authenticated && *uuid && *property) {
-      explorer_property_snapshot snapshot = {
-         uuid, property, reply
-      };
+      explorer_property_snapshot snapshot = {uuid, property, reply};
       rrclient_connection_dispatch(target, explorer_property_snapshot_run, &snapshot);
    }
    event_emit_dict("client.resources.property-result", NULL, reply);
@@ -697,7 +675,7 @@ static void resource_irc_snapshot_core(void *data) {
       unsigned users = 0, opers = 0, ops = 0, voices = 0, regular = 0;
 
       if (joined) {
-         for (struct rr_user *user = global_userlist ; user ; user = user->next) {
+         for (struct rr_user *user = global_userlist; user; user = user->next) {
             if (strcasecmp(user->room, stats->name)) {
                continue;
             }
@@ -777,7 +755,7 @@ static void resource_status_request(const char *event, const char *ignored, rrco
    (void)conn;
    (void)user;
 
-   for (unsigned i = 0 ;; ++i) {
+   for (unsigned i = 0;; ++i) {
       const char *profile = rrclient_connection_iter(i);
 
       if (!profile) {
@@ -840,7 +818,7 @@ static void explorer_control_set(const char *event, const char *payload, rrconn_
          dict_add(wire, "property.value", dict_get(request, "value", ""));
          dict_add(wire, "request.room", dict_get(request, "room", ""));
          char id[64];
-         snprintf(id, sizeof(id), "explorer-control-%" PRIu64, (uint64_t) mono_us());
+         snprintf(id, sizeof(id), "explorer-control-%" PRIu64, (uint64_t)mono_us());
          dict_add(wire, "request.id", id);
          sent = ws_send_dict(NULL, conn, wire, WEBSOCKET_OP_TEXT);
          dict_free(wire);
@@ -885,14 +863,14 @@ const dict *rrclient_object_ref_iter(int index, char *reference, size_t capacity
       return NULL;
    }
 
-   for (int i = 0 ;; i++) {
+   for (int i = 0;; i++) {
       const dict *object = rr_object_cache_ref_iter(cache, i, reference, capacity);
 
       if (!object) {
          return NULL;
       }
 
-      if (!rr_object_cache_in_context(cache, dict_get((dict *) object, "object.uuid", ""), ui_active_window_name())) {
+      if (!rr_object_cache_in_context(cache, dict_get((dict *)object, "object.uuid", ""), ui_active_window_name())) {
          continue;
       }
 

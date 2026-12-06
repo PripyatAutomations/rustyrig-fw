@@ -51,9 +51,7 @@ static rr_server_vfo_t *rr_radio_vfo(rr_server_rig_t *radio, rr_vfo_t native_ind
    if (!radio || native_index < VFO_A || native_index >= MAX_VFOS) {
       return NULL;
    }
-   char alias[2] = {
-      (char)('A' + native_index), '\0'
-   };
+   char alias[2] = {(char)('A' + native_index), '\0'};
 
    return rr_server_vfo_find_alias(radio, alias);
 }
@@ -139,7 +137,7 @@ static char *rr_runtime_vfo_uuid(const char *rig_uuid, const char *config_id) {
 }
 
 static bool rr_token_seen(char **tokens, size_t before, const char *token) {
-   for (size_t i = 0 ; i < before ; i++) {
+   for (size_t i = 0; i < before; i++) {
       if (tokens[i] && strcmp(tokens[i], token) == 0) {
          return true;
       }
@@ -165,7 +163,7 @@ static bool rr_configure_vfos(rr_server_rig_t *radio, const char *alias) {
    size_t added = 0;
    bool failed = false;
 
-   for (size_t i = 0 ; tokens[i] ; i++) {
+   for (size_t i = 0; tokens[i]; i++) {
       if (!*tokens[i]) {
          continue;
       }
@@ -191,8 +189,8 @@ static bool rr_configure_vfos(rr_server_rig_t *radio, const char *alias) {
          break;
       }
       added++;
-      Log(LOG_INFO, "backend", "rig %s: VFO %s (%s), native %s, persistent", alias, rr_server_vfo_alias(vfo), rr_server_vfo_id(vfo), rr_server_vfo_native_id(vfo
-         ));
+      Log(LOG_INFO, "backend", "rig %s: VFO %s (%s), native %s, persistent", alias, rr_server_vfo_alias(vfo), rr_server_vfo_id(vfo),
+          rr_server_vfo_native_id(vfo));
    }
 
    g_strfreev(tokens);
@@ -257,7 +255,7 @@ bool rr_backend_init(void) {
    size_t created = 0;
    bool failed = false;
 
-   for (size_t i = 0 ; aliases[i] ; i++) {
+   for (size_t i = 0; aliases[i]; i++) {
       const char *alias = aliases[i];
 
       if (!*alias) {
@@ -274,7 +272,8 @@ bool rr_backend_init(void) {
 
       if (!type && backend_name && !strcasecmp(backend_name, "hamlib-legacy")) {
          if (!rr_load_module("rrserver-hamlib")) {
-            Log(LOG_CRIT, "backend", "Rig %s requires the explicitly loaded hamlib-legacy module; install rustyrig-server-hamlib and check path.modules", alias);
+            Log(LOG_CRIT, "backend", "Rig %s requires the explicitly loaded hamlib-legacy module; install rustyrig-server-hamlib and check path.modules",
+                alias);
          }
          type = rr_backend_type_find(backend_name);
       }
@@ -326,7 +325,7 @@ bool rr_backend_init(void) {
    } else if (created == 1) {
       char **single = g_strsplit_set(configured_rigs, " ,\t\r\n", -1);
 
-      for (size_t i = 0 ; single && single[i] ; i++) {
+      for (size_t i = 0; single && single[i]; i++) {
          if (*single[i]) {
             radio = rr_rig_registry_find_alias(rig.rigs, single[i]);
             break;
@@ -384,45 +383,43 @@ bool rr_backend_init(void) {
  * recycled. Halt the rig first: key-down requests are rejected while the
  * worker queue drains and physical PTT is released. */
 bool rr_backend_restart_hamlib(const char *alias) {
-   if(!alias || !*alias || !rig.rigs) { return false; }
-   rr_server_rig_t *radio=rr_rig_registry_find_alias(rig.rigs,alias);
-   rr_backend_t *backend=radio?rr_server_rig_backend(radio):NULL;
-   if(!backend || !backend->type || !backend->type->name ||
-      strcmp(backend->type->name,"hamlib") || !backend->worker ||
-      rr_rig_halted(radio)) {
+   if (!alias || !*alias || !rig.rigs) {
       return false;
    }
-   rr_rig_set_halted(radio,true);
+   rr_server_rig_t *radio = rr_rig_registry_find_alias(rig.rigs, alias);
+   rr_backend_t *backend = radio ? rr_server_rig_backend(radio) : NULL;
+   if (!backend || !backend->type || !backend->type->name || strcmp(backend->type->name, "hamlib") || !backend->worker || rr_rig_halted(radio)) {
+      return false;
+   }
+   rr_rig_set_halted(radio, true);
    /* Close the race between the admin's initial idle check and a new
     * talker arriving: never tear down hardware with active PTT intent. */
-   if(whos_talking()) {
-      rr_rig_set_halted(radio,false);
+   if (whos_talking()) {
+      rr_rig_set_halted(radio, false);
       return false;
    }
    rr_backend_worker_stop(backend);
-   if(!rr_rig_config_refresh_alias(alias)) {
-      Log(LOG_CRIT,"backend","Rig %s: backend config refresh failed; TX remains halted",alias);
+   if (!rr_rig_config_refresh_alias(alias)) {
+      Log(LOG_CRIT, "backend", "Rig %s: backend config refresh failed; TX remains halted", alias);
       return false;
    }
    /* worker_stop() destroys worker->io.data and clears backend->data.
     * A fresh instance must run create() again BEFORE worker_start()
     * snapshots backend into its new worker. Without this step the
     * replacement Hamlib worker has a NULL proxy and never reconnects. */
-   if(!backend->type->api->create ||
-      backend->type->api->create(backend)) {
-      Log(LOG_CRIT,"backend",
-          "Rig %s: Hamlib instance recreation failed; TX remains halted",alias);
+   if (!backend->type->api->create || backend->type->api->create(backend)) {
+      Log(LOG_CRIT, "backend", "Rig %s: Hamlib instance recreation failed; TX remains halted", alias);
       return false;
    }
-   if(rr_backend_worker_start(backend,rr_backend_publish_worker)) {
-      if(backend->type->api->destroy) {
+   if (rr_backend_worker_start(backend, rr_backend_publish_worker)) {
+      if (backend->type->api->destroy) {
          backend->type->api->destroy(backend);
       }
-      Log(LOG_CRIT,"backend","Rig %s: Hamlib worker restart failed; TX remains halted",alias);
+      Log(LOG_CRIT, "backend", "Rig %s: Hamlib worker restart failed; TX remains halted", alias);
       return false;
    }
-   rr_rig_set_halted(radio,false);
-   Log(LOG_AUDIT,"backend","Rig %s: isolated Hamlib worker recreated from updated config; PTT lease reset",alias);
+   rr_rig_set_halted(radio, false);
+   Log(LOG_AUDIT, "backend", "Rig %s: isolated Hamlib worker recreated from updated config; PTT lease reset", alias);
    return true;
 }
 bool rr_backend_fini(void) {
@@ -552,8 +549,8 @@ float rr_get_power(rr_vfo_t vfo) {
 bool rr_backend_power_set_rig(rr_server_rig_t *radio, rr_server_vfo_t *object, float power) {
    rr_backend_t *backend = radio ? rr_server_rig_backend(radio) : NULL;
 
-   if (rr_rig_halted(radio) || !isfinite(power) || power <= 0 || !object || rr_server_vfo_owner(object) != radio || !backend || !backend->type
-      || !backend->type->api || !rr_backend_api(backend)->power_set) {
+   if (rr_rig_halted(radio) || !isfinite(power) || power <= 0 || !object || rr_server_vfo_owner(object) != radio || !backend || !backend->type ||
+       !backend->type->api || !rr_backend_api(backend)->power_set) {
       return true;
    }
 
@@ -591,7 +588,7 @@ bool rr_set_width(rr_vfo_t vfo, const char *width) {
          while (*p == ' ' || *p == '\t') {
             p++;
          }
-         result = (uint16_t) atol(p);
+         result = (uint16_t)atol(p);
       }
 
       if (result) {
@@ -716,10 +713,7 @@ bool rr_backend_poll_rig(rr_server_rig_t *radio, rr_server_vfo_t *vfo) {
          backend->active_vfo = active_vfo;
       }
 
-      return rr_backend_worker_submit(backend, vfo, RR_BACKEND_POLL, (dict_value_t) {
-         0
-      }
-         , NULL, NULL);
+      return rr_backend_worker_submit(backend, vfo, RR_BACKEND_POLL, (dict_value_t){0}, NULL, NULL);
    }
 
    if (radio == rr_default_radio()) {
@@ -765,9 +759,7 @@ static bool rr_backend_poll_vfo(rr_server_vfo_t *vfo, void *user) {
 }
 
 static bool rr_backend_poll_one(rr_server_rig_t *radio, void *user) {
-   rr_poll_vfo_context_t context = {
-      .radio = radio
-   };
+   rr_poll_vfo_context_t context = {.radio = radio};
    rr_server_vfo_foreach(radio, rr_backend_poll_vfo, &context);
 
    return context.failed;

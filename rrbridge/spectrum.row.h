@@ -26,8 +26,8 @@ typedef struct {
 } rr_bridge_spectrum_event;
 #define RR_BRIDGE_SPECTRUM_MAGIC UINT32_C(0x52525350)
 static inline bool rr_bridge_spectrum_valid(const rr_bridge_spectrum_row *r) {
-   return r && r->magic == RR_BRIDGE_SPECTRUM_MAGIC && r->version == 1 &&
-          r->bins == RR_BRIDGE_SPECTRUM_BINS && r->high_hz > r->low_hz && r->high_hz <= UINT64_C(10000000000);
+   return r && r->magic == RR_BRIDGE_SPECTRUM_MAGIC && r->version == 1 && r->bins == RR_BRIDGE_SPECTRUM_BINS && r->high_hz > r->low_hz &&
+          r->high_hz <= UINT64_C(10000000000);
 }
 
 /* Native fixed-layout IPC is same-build, same-host only. Never send over a network; remote spectrum publication requires an independently versioned

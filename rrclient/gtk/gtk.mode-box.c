@@ -24,7 +24,7 @@
 #include <rrclient/ui.h>
 
 extern time_t now;
-extern int cfg_ui_edit_delay;   // main.c
+extern int cfg_ui_edit_delay; // main.c
 GtkWidget *mode_combo = NULL;
 GtkWidget *width_combo = NULL;
 
@@ -56,18 +56,15 @@ static void on_width_changed(GtkComboBoxText *combo, gpointer user_data) {
    if (text) {
       // Send width command over websocket: the server accepts both the
       // canned NARR/NORM/WIDE labels and numeric "<hz> Hz" entries.
-      char vfo[2] = {
-         vfo_state_get_active(), '\0'
-      };
+      char vfo[2] = {vfo_state_get_active(), '\0'};
       const char *room = gtk_chat_controls_room();
-      bool sent = room && !g_ascii_strcasecmp(room, "&local-sdr")
-         ? rrclient_local_bridge_request_tune(RR_LOCAL_TUNE_WIDTH, 0, 0, text)
-         : ws_send_width_cmd_in_room(rrclient_active_connection(), vfo, text, room);
+      bool sent = room && !g_ascii_strcasecmp(room, "&local-sdr") ? rrclient_local_bridge_request_tune(RR_LOCAL_TUNE_WIDTH, 0, 0, text)
+                                                                  : ws_send_width_cmd_in_room(rrclient_active_connection(), vfo, text, room);
 
       if (sent) {
          widthbox_last_send = now;
       }
-      g_free((gchar *) text);
+      g_free((gchar *)text);
    }
 }
 
@@ -78,16 +75,14 @@ static void on_mode_changed(GtkComboBoxText *combo, gpointer user_data) {
       const char *room = gtk_chat_controls_room();
       bool sent = false;
 
-      if (rrclient_media_sdr_vfo(room,NULL,0,NULL,NULL,NULL)) {
-         uint32_t frequency=0;
-         rrclient_media_sdr_vfo(room,NULL,0,&frequency,NULL,NULL);
-         sent=rrclient_media_sdr_tune(room,frequency,text);
+      if (rrclient_media_sdr_vfo(room, NULL, 0, NULL, NULL, NULL)) {
+         uint32_t frequency = 0;
+         rrclient_media_sdr_vfo(room, NULL, 0, &frequency, NULL, NULL);
+         sent = rrclient_media_sdr_tune(room, frequency, text);
       } else if (room && !g_ascii_strcasecmp(room, "&local-sdr")) {
          sent = rrclient_local_bridge_request_tune(RR_LOCAL_TUNE_MODE, 0, 0, text);
       } else {
-         char vfo[2] = {
-            vfo_state_get_active(), '\0'
-         };
+         char vfo[2] = {vfo_state_get_active(), '\0'};
          sent = ws_send_mode_cmd_in_room(rrclient_active_connection(), vfo, text, room);
       }
 
@@ -98,14 +93,13 @@ static void on_mode_changed(GtkComboBoxText *combo, gpointer user_data) {
       }
 
       // Show/hide repeater dialog locally based on FM mode
-      if (g_str_equal(text, "FM") &&
-          !rrclient_media_sdr_vfo(room,NULL,0,NULL,NULL,NULL)) {
+      if (g_str_equal(text, "FM") && !rrclient_media_sdr_vfo(room, NULL, 0, NULL, NULL, NULL)) {
          /* Only physical rigs use repeater controls; SDR NFM is RX-only. */
          fm_dialog_show();
       } else {
          fm_dialog_hide();
       }
-      g_free((gchar *) text);
+      g_free((gchar *)text);
    }
 }
 
@@ -120,7 +114,7 @@ static gboolean on_mode_keypress(GtkWidget *widget, GdkEventKey *event, gpointer
    int count = gtk_tree_model_iter_n_children(model, NULL);
    int active = gtk_combo_box_get_active(combo);
 
-   for (int step = 1 ; step <= count ; step++) {
+   for (int step = 1; step <= count; step++) {
       int index = (active + step) % count;
       GtkTreeIter iter;
       gchar *text = NULL;
@@ -184,7 +178,7 @@ static gboolean on_selector_keypress(GtkWidget *widget, GdkEventKey *event, gpoi
 }
 
 static gboolean on_selector_event(GtkWidget *widget, GdkEvent *event, gpointer combo) {
-   return event && event->type == GDK_KEY_PRESS ? on_selector_keypress(widget, (GdkEventKey *) event, combo) : FALSE;
+   return event && event->type == GDK_KEY_PRESS ? on_selector_keypress(widget, (GdkEventKey *)event, combo) : FALSE;
 }
 
 // Handle the popup's generic event before GTK's own combo key handler consumes it.
@@ -292,17 +286,11 @@ GtkWidget *create_mode_box(void) {
    gtk_widget_set_tooltip_text(mode_combo, "Modulation Mode (type a first letter to cycle matching modes)");
    /* Keep related demodulators adjacent, alphabetized within each family.
     * The selected string is still the exact wire/CAT mode identifier. */
-   static const char *const modes[]={
-      "AM","AMN","AMW","QAM","SAL","SAM","SAS","SAU",
-      "CW","CWN",
-      "D-L","D-U",
-      "DFM","FM","MFM","NBFM","NNFM",
-      "IQ",
-      "LSB","LSN","M-L",
-      "M-U","USB","USN"
-   };
-   for(guint i=0;i<G_N_ELEMENTS(modes);i++)
-      gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_combo),modes[i]);
+   static const char *const modes[] = {"AM",  "AMN", "AMW", "QAM",  "SAL",  "SAM", "SAS", "SAU", "CW",  "CWN", "D-L", "D-U",
+                                       "DFM", "FM",  "MFM", "NBFM", "NNFM", "IQ",  "LSB", "LSN", "M-L", "M-U", "USB", "USN"};
+   for (guint i = 0; i < G_N_ELEMENTS(modes); i++) {
+      gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_combo), modes[i]);
+   }
    gtk_combo_box_set_active(GTK_COMBO_BOX(mode_combo), 0);
 
    gtk_widget_set_can_focus(mode_combo_wrapper, TRUE);
@@ -327,14 +315,12 @@ GtkWidget *create_mode_box(void) {
    gtk_box_pack_start(GTK_BOX(mode_box), width_combo, FALSE, FALSE, 0);
 
    /* Seven character columns for both mode and numeric width (e.g. 2400 Hz). */
-   GtkWidget *selectors[] = {
-      mode_combo, width_combo
-   };
+   GtkWidget *selectors[] = {mode_combo, width_combo};
 
-   for (guint i = 0 ; i < G_N_ELEMENTS(selectors) ; ++i) {
+   for (guint i = 0; i < G_N_ELEMENTS(selectors); ++i) {
       GList *cells = gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(selectors[i]));
 
-      for (GList *cell = cells ; cell ; cell = cell->next) {
+      for (GList *cell = cells; cell; cell = cell->next) {
          if (GTK_IS_CELL_RENDERER_TEXT(cell->data)) {
             g_object_set(cell->data, "width-chars", 5, "ellipsize", PANGO_ELLIPSIZE_END, NULL);
          }

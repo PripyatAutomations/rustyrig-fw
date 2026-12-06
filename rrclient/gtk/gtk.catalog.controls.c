@@ -57,7 +57,7 @@ const dict *resource_property_cached(const char *profile, const char *uuid, cons
    const dict *snapshot = g_hash_table_lookup(browser->property_snapshots, key);
    g_free(key);
 
-   return snapshot && !g_strcmp0(dict_get((dict *) snapshot, "request.id", ""), request_id) ? snapshot : NULL;
+   return snapshot && !g_strcmp0(dict_get((dict *)snapshot, "request.id", ""), request_id) ? snapshot : NULL;
 }
 
 char *resource_property_request(const char *profile, const char *uuid, const char *property) {
@@ -156,21 +156,21 @@ static gboolean resource_control_snapshot_poll(gpointer data) {
       return G_SOURCE_CONTINUE;
    }
 
-   if (!dict_get_bool((dict *) snapshot, "found", false) || !dict_get_bool((dict *) snapshot, "known", false)) {
+   if (!dict_get_bool((dict *)snapshot, "found", false) || !dict_get_bool((dict *)snapshot, "known", false)) {
       gtk_label_set_text(GTK_LABEL(edit->label), "The current value is not available from this rig.");
       edit->timer = 0;
 
       return G_SOURCE_REMOVE;
    }
-   edit->original = CLAMP(atoi(dict_get((dict *) snapshot, "value", "50")), 0, 100);
+   edit->original = CLAMP(atoi(dict_get((dict *)snapshot, "value", "50")), 0, 100);
    edit->known = true;
    edit->suppress = TRUE;
    gtk_range_set_value(GTK_RANGE(edit->scale), edit->original);
    edit->suppress = FALSE;
    gtk_widget_set_sensitive(edit->scale, !edit->read_only);
    gtk_widget_set_sensitive(edit->revert, !edit->read_only);
-   gtk_label_set_text(GTK_LABEL(edit->label), edit->read_only ? "This rig reports the control as read-only." :
-      "Changes apply immediately. Revert restores the original value.");
+   gtk_label_set_text(GTK_LABEL(edit->label),
+                      edit->read_only ? "This rig reports the control as read-only." : "Changes apply immediately. Revert restores the original value.");
    edit->timer = 0;
 
    return G_SOURCE_REMOVE;
@@ -281,8 +281,8 @@ static gboolean resource_menu_value_poll(gpointer data) {
    resource_menu_read_t *read = data;
 
    if (++read->attempts > 50) {
-      gtk_label_set_text(GTK_LABEL(read->label), read->waiting_for_change ?
-         "No CAT readback received. Check the server and rig CAT logs." : "No CAT value received. Check the server and rig CAT logs.");
+      gtk_label_set_text(GTK_LABEL(read->label), read->waiting_for_change ? "No CAT readback received. Check the server and rig CAT logs."
+                                                                          : "No CAT value received. Check the server and rig CAT logs.");
       read->timer = 0;
 
       return G_SOURCE_REMOVE;
@@ -293,10 +293,10 @@ static gboolean resource_menu_value_poll(gpointer data) {
       return G_SOURCE_CONTINUE;
    }
 
-   if (snapshot && dict_get_bool((dict *) snapshot, "found", false) &&
-      dict_get_bool((dict *) snapshot, "known", false) && dict_get_bool((dict *) snapshot, "available", true)) {
-      const char *version = dict_get((dict *) snapshot, "version", "");
-      const char *value = dict_get((dict *) snapshot, "value", "");
+   if (snapshot && dict_get_bool((dict *)snapshot, "found", false) && dict_get_bool((dict *)snapshot, "known", false) &&
+       dict_get_bool((dict *)snapshot, "available", true)) {
+      const char *version = dict_get((dict *)snapshot, "version", "");
+      const char *value = dict_get((dict *)snapshot, "value", "");
       gboolean changed = !read->waiting_for_change || !read->initial_version || strcmp(version, read->initial_version);
 
       if (changed && *value) {
@@ -355,7 +355,7 @@ static void resource_menu_apply(GtkButton *button, gpointer data) {
       return;
    }
    const dict *cached = resource_property_cached(read->profile, read->uuid, read->property, read->request_id);
-   const char *version = cached ? dict_get((dict *) cached, "version", NULL) : NULL;
+   const char *version = cached ? dict_get((dict *)cached, "version", NULL) : NULL;
    g_free(read->initial_version);
    read->initial_version = version ? g_strdup(version) : NULL;
 

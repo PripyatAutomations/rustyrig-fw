@@ -31,7 +31,7 @@
 #include <rrclient/rooms.h>
 #include <rrclient/sercom.h>
 
-#if     defined(CAT_YAESU)
+#if defined(CAT_YAESU)
 // The rig-control commands are applied by the SERVER's selected backend
 // (rrserver/backend.internal or backend.hamlib); we send cat.cmd messages
 // over the websocket and the server's rigctl handler does the work.
@@ -59,7 +59,7 @@ static int cat_mode_digit(void) {
    const char *mode = rr_cat_property("A", "mode", NULL);
 
    if (!mode) {
-      return 2;                 // USB is a sane default for HF digital
+      return 2; // USB is a sane default for HF digital
    }
 
    if (strcmp(mode, "LSB") == 0) {
@@ -161,15 +161,15 @@ static void cat_copy_vfo(const char *source, const char *destination) {
 // Function stubs for Yaesu New CAT commands
 void rr_cat_yaesu_vfo_a_to_b(const char *args) {
    cat_copy_vfo("A", "B");
-}                               // VFO A to VFO B
+} // VFO A to VFO B
 
 void rr_cat_yaesu_tuner_control(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_tuner_control: args='%s' (no reply/action)", args ? args : "");
-}                               // Antenna Tuner Control
+} // Antenna Tuner Control
 
 void rr_cat_yaesu_af_gain(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_af_gain: args='%s' (no reply/action)", args ? args : "");
-}                               // Read/Set AF gain
+} // Read/Set AF gain
 
 // Auto Information mode: hamlib queries "AI;" during connect and expects a
 // reply; we always report it off (we don't push unsolicited CAT frames).
@@ -181,34 +181,31 @@ void rr_cat_yaesu_auto_info(const char *args) {
       return;
    }
    Log(LOG_CRAZY, "cat.yaesu", "Set AI to %c", args[0]);
-}                               // Enable/Disable Auto Information mode
+} // Enable/Disable Auto Information mode
 
 void rr_cat_yaesu_vfo_a_to_mem(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_vfo_a_to_mem: args='%s' (no reply/action)", args ? args : "");
-}                               // Store VFO A to memory channel
+} // Store VFO A to memory channel
 
 void rr_cat_yaesu_vfo_b_to_a(const char *args) {
    cat_copy_vfo("B", "A");
-}                               // VFO B to VFO A
+} // VFO B to VFO A
 
 void rr_cat_yaesu_ant_select(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_ant_select: args='%s' (no reply/action)", args ? args : "");
-}                               // Read/Set Antenna selection
+} // Read/Set Antenna selection
 
 void rr_cat_yaesu_auto_notch(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_auto_notch: args='%s' (no reply/action)", args ? args : "");
-}                               // Read/Set Auto Notch
+} // Read/Set Auto Notch
 
 void rr_cat_yaesu_band_down(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_band_down: args='%s' (no reply/action)", args ? args : "");
-}                               // Band Down
+} // Band Down
 
 void rr_cat_yaesu_band_select(const char *args) {
    /* BS selects a band, not an exact dial frequency. Hamlib/WSJT-X subsequently uses FA to tune; do not invent a frequency here. */
-   static const char *bands[] = {
-      "1.8", "3.5", "5", "7", "10", "14", "18", "21",
-      "24.5", "28", "50", "GEN", "MW", NULL, "AIR", "144", "430"
-   };
+   static const char *bands[] = {"1.8", "3.5", "5", "7", "10", "14", "18", "21", "24.5", "28", "50", "GEN", "MW", NULL, "AIR", "144", "430"};
 
    if (!args || strlen(args) != 2 || args[0] < '0' || args[0] > '1' || args[1] < '0' || args[1] > '9') {
       Log(LOG_WARN, "cat.yaesu", "Invalid FT-991A BS band code '%s'", args ? args : "");
@@ -223,67 +220,67 @@ void rr_cat_yaesu_band_select(const char *args) {
       return;
    }
    Log(LOG_DEBUG, "cat.yaesu", "FT-991A band select %s MHz (%s): waiting for explicit FA tune", bands[index], args);
-}                               // Band Select
+} // Band Select
 
 void rr_cat_yaesu_band_up(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_band_up: args='%s' (no reply/action)", args ? args : "");
-}                               // band up
+} // band up
 
 void rr_cat_yaesu_break_in(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_break_in: args='%s' (no reply/action)", args ? args : "");
-}                               // Break-in
+} // Break-in
 
 void rr_cat_yaesu_manual_notch(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_manual_notch: args='%s' (no reply/action)", args ? args : "");
-}                               // Manual Notch
+} // Manual Notch
 
 void rr_cat_yaesu_busy(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_busy: args='%s' (no reply/action)", args ? args : "");
-}                               // Busy
+} // Busy
 
 void rr_cat_yaesu_clarifier(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_clarifier: args='%s' (no reply/action)", args ? args : "");
-}                               // Clarifier
+} // Clarifier
 
 void rr_cat_yaesu_channel(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_channel: args='%s' (no reply/action)", args ? args : "");
-}                               // Channel
+} // Channel
 
 void rr_cat_yaesu_ctcss_number(const char *arg) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_ctcss_number: args='%s' (no reply/action)", arg ? arg : "");
-}                               // CTCSS Number
+} // CTCSS Number
 
 void rr_cat_yaesu_contour(const char *arg) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_contour: args='%s' (no reply/action)", arg ? arg : "");
-}                               // Contour
+} // Contour
 
 void rr_cat_yaesu_cw_spot(const char *arg) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_cw_spot: args='%s' (no reply/action)", arg ? arg : "");
-}                               // CW Spot
+} // CW Spot
 
 void rr_cat_yaesu_ctcss(const char *arg) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_ctcss: args='%s' (no reply/action)", arg ? arg : "");
-}                               // CTCSS
+} // CTCSS
 
 void rr_cat_yaesu_dimmer(const char *arg) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_dimmer: args='%s' (no reply/action)", arg ? arg : "");
-}                               // Dimmer
+} // Dimmer
 
 void rr_cat_yaesu_down(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_down: args='%s' (no reply/action)", args ? args : "");
-}                               // Down
+} // Down
 
 void rr_cat_yaesu_encoder_down(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_encoder_down: args='%s' (no reply/action)", args ? args : "");
-}                               // Encoder Down
+} // Encoder Down
 
 void rr_cat_yaesu_enter(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_enter: args='%s' (no reply/action)", args ? args : "");
-}                               // Enter key
+} // Enter key
 
 void rr_cat_yaesu_encoder_up(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_encoder_up: args='%s' (no reply/action)", args ? args : "");
-}                               // Encoder Up
+} // Encoder Up
 
 /* FT-991A EX032 is CAT TOT (CAT input timeout); values 0..3 denote 10, 100, 1000 and 3000 ms. This is a virtual serial port, so retain the setting solely for
  * CAT readback, not as a backend timeout. */
@@ -302,7 +299,7 @@ void rr_cat_yaesu_menu(const char *args) {
       return;
    }
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A EX menu: args='%s' (no reply/action)", args ? args : "");
-}                               // Extended menu commands
+} // Extended menu commands
 
 void rr_cat_yaesu_set_vfo_a(const char *args) {
    // Read ("FA;") replies with the current frequency; set applies via backend
@@ -316,7 +313,7 @@ void rr_cat_yaesu_set_vfo_a(const char *args) {
       return;
    }
 
-   for (const unsigned char *p = (const unsigned char *)args ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)args; *p; p++) {
       if (!isdigit(*p)) {
          return;
       }
@@ -332,7 +329,7 @@ void rr_cat_yaesu_set_vfo_a(const char *args) {
 
    Log(LOG_CRAZY, "cat.yaesu", "Set VFO A freq to %ld", freq);
    ws_send_freq_cmd_in_room(rr_cat_connection(), cat_vfo_str('A'), freq, rr_cat_room());
-}                               // Read/Set VFO A frequency
+} // Read/Set VFO A frequency
 
 void rr_cat_yaesu_set_vfo_b(const char *args) {
    if (!args || !args[0]) {
@@ -343,7 +340,7 @@ void rr_cat_yaesu_set_vfo_b(const char *args) {
       return;
    }
 
-   for (const unsigned char *p = (const unsigned char *)args ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)args; *p; p++) {
       if (!isdigit(*p)) {
          return;
       }
@@ -359,15 +356,15 @@ void rr_cat_yaesu_set_vfo_b(const char *args) {
 
    Log(LOG_CRAZY, "cat.yaesu", "Set VFO B freq to %ld", freq);
    ws_send_freq_cmd_in_room(rr_cat_connection(), cat_vfo_str('B'), freq, rr_cat_room());
-}                               // Read/Set VFO B frequency
+} // Read/Set VFO B frequency
 
 void rr_cat_yaesu_fast_step(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_fast_step: args='%s' (no reply/action)", args ? args : "");
-}                               // Fast Step
+} // Fast Step
 
 void rr_cat_yaesu_agc_func(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_agc_func: args='%s' (no reply/action)", args ? args : "");
-}                               // AGC Function
+} // AGC Function
 
 void rr_cat_yaesu_id(const char *args) {
    /* Advertise the model configured for this CAT endpoint. */
@@ -379,13 +376,13 @@ void rr_cat_yaesu_id(const char *args) {
       rr_cat_printf("ID0670;");
    }
    Log(LOG_CRAZY, "cat.yaesu", "ID query -> %s", model);
-}                               // IDentification
+} // IDentification
 
 void rr_cat_yaesu_info(const char *args) {
    /* FT-991A IF answer: 3-digit channel, 9-digit VFO-A frequency, clarifier sign/offset, CLAR flag, fixed zero, mode, VFO/memory, CTCSS, two fixed digits and
     * simplex/shift. 28 bytes in total. */
    if (args && *args) {
-      return;                   /* IF is read-only. */
+      return; /* IF is read-only. */
    }
    long freq = rr_cat_property_long("A", "frequency", 0);
 
@@ -395,31 +392,31 @@ void rr_cat_yaesu_info(const char *args) {
    int mode = cat_mode_digit();
    rr_cat_printf("IF%03d%09ld+%04d%c%c%c%c%c%02d%c;", 0, freq, 0, '0', '0', "0123456789ABCD"[mode >= 0 && mode <= 13 ? mode : 2], '0', '0', 0, '0');
    Log(LOG_CRAZY, "cat.yaesu", "IF status: VFO A=%ld mode=%d", freq, mode);
-}                               // Get receiver status
+} // Get receiver status
 
 void rr_cat_yaesu_if_shift(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_if_shift: args='%s' (no reply/action)", args ? args : "");
-}                               // IF shift
+} // IF shift
 
 void rr_cat_yaesu_cw_key(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_cw_key: args='%s' (no reply/action)", args ? args : "");
-}                               // Send CW Keying
+} // Send CW Keying
 
 void rr_cat_yaesu_lock(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_lock: args='%s' (no reply/action)", args ? args : "");
-}                               // Read/Set lock status
+} // Read/Set lock status
 
 void rr_cat_yaesu_mem_to_vfo_a(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_mem_to_vfo_a: args='%s' (no reply/action)", args ? args : "");
-}                               // Memory to VFO A
+} // Memory to VFO A
 
 void rr_cat_yaesu_mem_channel(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_mem_channel: args='%s' (no reply/action)", args ? args : "");
-}                               // Read/Set Memory Channel data
+} // Read/Set Memory Channel data
 
 void rr_cat_yaesu_mic_gain(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_mic_gain: args='%s' (no reply/action)", args ? args : "");
-}                               // Mic Gain
+} // Mic Gain
 
 void rr_cat_yaesu_mode(const char *args) {
    // Yaesu newcat (FT-991A-family, which hamlib drives FT-891 as) sends
@@ -451,43 +448,39 @@ void rr_cat_yaesu_mode(const char *args) {
          return;
       }
       // "MD0<n>;" -- set mode <n> on the main band
-      char digit[2] = {
-         args[1], 0
-      };
+      char digit[2] = {args[1], 0};
       cat_mode_set(digit);
 
       return;
    }
    // Legacy set form: "MD<n>;"
-   char digit[2] = {
-      args[0], 0
-   };
+   char digit[2] = {args[0], 0};
    cat_mode_set(digit);
-}                               // Read/Set operating mode
+} // Read/Set operating mode
 
 void rr_cat_yaesu_monitor_level(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_monitor_level: args='%s' (no reply/action)", args ? args : "");
-}                               // Monitor Level
+} // Monitor Level
 
 void rr_cat_yaesu_memory_read(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_memory_read: args='%s' (no reply/action)", args ? args : "");
-}                               // Memory Read
+} // Memory Read
 
 void rr_cat_yaesu_meter_switch(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_meter_switch: args='%s' (no reply/action)", args ? args : "");
-}                               // Meter Switch
+} // Meter Switch
 
 void rr_cat_yaesu_mem_write_tag(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_mem_write_tag: args='%s' (no reply/action)", args ? args : "");
-}                               // Memory write & tag
+} // Memory write & tag
 
 void rr_cat_yaesu_mem_write(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_mem_write: args='%s' (no reply/action)", args ? args : "");
-}                               // Memory write
+} // Memory write
 
 void rr_cat_yaesu_mox(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_mox: args='%s' (no reply/action)", args ? args : "");
-}                               // MOX
+} // MOX
 
 void rr_cat_yaesu_narrow(const char *args) {
    // FT-891: NA0<x> where x is 0 (off) or 1 (narrow IF filter).
@@ -516,48 +509,48 @@ void rr_cat_yaesu_narrow(const char *args) {
    // server applies a real filter change.
    Log(LOG_CRAZY, "cat.yaesu", "Set NARROW to %c", args[0]);
    ws_send_width_cmd_in_room(rr_cat_connection(), cat_vfo_str(0), (args[0] == '1' ? "narrow" : "normal"), rr_cat_room());
-}                               // Narrow
+} // Narrow
 
 void rr_cat_yaesu_noise_blanker(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_noise_blanker: args='%s' (no reply/action)", args ? args : "");
-}                               // Read/Set Noise Blanker
+} // Read/Set Noise Blanker
 
 void rr_cat_yaesu_nb_level(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_nb_level: args='%s' (no reply/action)", args ? args : "");
-}                               // NB Level
+} // NB Level
 
 void rr_cat_yaesu_noise_reduction(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_noise_reduction: args='%s' (no reply/action)", args ? args : "");
-}                               // Noise Reduction
+} // Noise Reduction
 
 void rr_cat_yaesu_obi(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_obi: args='%s' (no reply/action)", args ? args : "");
-}                               // Opposite Band Info??
+} // Opposite Band Info??
 
 void rr_cat_yaesu_offset(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_offset: args='%s' (no reply/action)", args ? args : "");
-}                               // Offset
+} // Offset
 
 void rr_cat_yaesu_preamp(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_preamp: args='%s' (no reply/action)", args ? args : "");
-}                               // Preamp
+} // Preamp
 
 void rr_cat_yaesu_playback(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_playback: args='%s' (no reply/action)", args ? args : "");
-}                               // Playback
+} // Playback
 
 void rr_cat_yaesu_preproc(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_preproc: args='%s' (no reply/action)", args ? args : "");
-}                               // Preprocessor
+} // Preprocessor
 
 void rr_cat_yaesu_preproc_level(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_preproc_level: args='%s' (no reply/action)", args ? args : "");
-}                               // Preprocessor level
+} // Preprocessor level
 
 void rr_cat_yaesu_tx_power(const char *args) {
    // FT-891: PC0xxx sets power, PC0; queries. We have no server protocol
    // command for TX power, so keep a local value and echo it back.
-   static int32_t pwr = 100;    // default 100W
+   static int32_t pwr = 100; // default 100W
 
    if (args && args[0] == '0' && args[1]) {
       // PC0xxx - set
@@ -576,11 +569,11 @@ void rr_cat_yaesu_power(const char *args) {
       return;
    }
    Log(LOG_CRAZY, "cat.yaesu", "Set PS to %c", args[0]);
-}                               // Read/Toggle power
+} // Read/Toggle power
 
 void rr_cat_yaesu_qmb_store(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_qmb_store: args='%s' (no reply/action)", args ? args : "");
-}                               // QMB Store
+} // QMB Store
 
 void rr_cat_yaesu_width(const char *args) {
    // Newcat band-qualified form, like MD: "SH0;" queries the main band
@@ -614,15 +607,15 @@ void rr_cat_yaesu_width(const char *args) {
    // Legacy "SH<nnnn>;" set form
    Log(LOG_CRAZY, "cat.yaesu", "Set WIDTH to %s", args);
    ws_send_width_cmd_in_room(rr_cat_connection(), cat_vfo_str(0), args, rr_cat_room());
-}                               // Width
+} // Width
 
 void rr_cat_yaesu_s_meter(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_s_meter: args='%s' (no reply/action)", args ? args : "");
-}                               // Read S-meter/SWR/ALC/COMP
+} // Read S-meter/SWR/ALC/COMP
 
 void rr_cat_yaesu_squelch(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_squelch: args='%s' (no reply/action)", args ? args : "");
-}                               // Read/Set squelch
+} // Read/Set squelch
 
 void rr_cat_yaesu_split(const char *args) {
    const char *room = rr_cat_room();
@@ -661,7 +654,7 @@ void rr_cat_yaesu_split(const char *args) {
    dict_add_bool(d, "cat.split", args[0] == '1');
    ws_send_dict(NULL, rr_cat_connection(), d, WEBSOCKET_OP_TEXT);
    dict_free(d);
-}                               // Split
+} // Split
 
 void rr_cat_yaesu_swap_vfo(const char *args) {
    /* FT-891 SV; is an A/B exchange. In RustyRig the server's active-VFO transition handles it through Hamlib's XCHG fallback, preserving the logical VFO bank
@@ -693,11 +686,11 @@ void rr_cat_yaesu_swap_vfo(const char *args) {
       Log(LOG_WARN, "cat.yaesu", "SV unable to request VFO %c in %s", target, room);
    }
    dict_free(d);
-}                               // Swap VFOs
+} // Swap VFOs
 
 void rr_cat_yaesu_txw(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_txw: args='%s' (no reply/action)", args ? args : "");
-}                               // Read/Set Tuning step
+} // Read/Set Tuning step
 
 // PTT set/query: "TX;" (no args) is a read -- hamlib polls TX state to sync;
 // report from the server-echoed cat.state.ptt.
@@ -719,23 +712,23 @@ void rr_cat_yaesu_ptt(const char *args) {
 
 void rr_cat_yaesu_unlock(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_unlock: args='%s' (no reply/action)", args ? args : "");
-}                               // Unlock
+} // Unlock
 
 void rr_cat_yaesu_up(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_up: args='%s' (no reply/action)", args ? args : "");
-}                               // UP
+} // UP
 
 void rr_cat_yaesu_vfo_mem(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_vfo_mem: args='%s' (no reply/action)", args ? args : "");
-}                               // VFO/Memory button
+} // VFO/Memory button
 
 void rr_cat_yaesu_vox_gain(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_vox_gain: args='%s' (no reply/action)", args ? args : "");
-}                               // VOX Gain
+} // VOX Gain
 
 void rr_cat_yaesu_vox(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_vox: args='%s' (no reply/action)", args ? args : "");
-}                               // VOX
+} // VOX
 
 // Keying speed (CW WPM): hamlib's FT-891 backend queries "KS;" at connect;
 // report a sane default and store whatever the client sets.
@@ -754,7 +747,7 @@ void rr_cat_yaesu_key_speed(const char *args) {
 
 void rr_cat_yaesu_zero_in(const char *args) {
    Log(LOG_WARN, "cat.yaesu", "UNSUPPORTED FT-991A CAT handler rr_cat_yaesu_zero_in: args='%s' (no reply/action)", args ? args : "");
-}                               // Zero In
+} // Zero In
 
 /* FT reports/selects the transmit VFO. The virtual interface tracks the requested selector for Hamlib readback; this does not key a transmitter. */
 static void rr_cat_yaesu_tx_vfo(const char *args) {
@@ -776,230 +769,82 @@ static void rr_cat_yaesu_tx_vfo(const char *args) {
 
 CATcmdTable rr_cat_yaesu_commands[] = {
    // cmd, min, max, callback
-   {
-      "AB", 0, 0, rr_cat_yaesu_vfo_a_to_b
-   },                                        // VFO A to VFO B
-   {
-      "AC", 1, 1, rr_cat_yaesu_tuner_control
-   },                                           // Antenna Tuner Control
-   {
-      "AG", 1, 1, rr_cat_yaesu_af_gain
-   },                                     // AF gain
-   {
-      "AI", 1, 1, rr_cat_yaesu_auto_info
-   },                                        // Auto Information
-   {
-      "AM", 1, 1, rr_cat_yaesu_vfo_a_to_mem
-   },                                           // Store VFO A to memory
-   {
-      "AN", 1, 1, rr_cat_yaesu_ant_select
-   },                                        // ANtenna selection
+   {"AB", 0, 0, rr_cat_yaesu_vfo_a_to_b},    // VFO A to VFO B
+   {"AC", 1, 1, rr_cat_yaesu_tuner_control}, // Antenna Tuner Control
+   {"AG", 1, 1, rr_cat_yaesu_af_gain},       // AF gain
+   {"AI", 1, 1, rr_cat_yaesu_auto_info},     // Auto Information
+   {"AM", 1, 1, rr_cat_yaesu_vfo_a_to_mem},  // Store VFO A to memory
+   {"AN", 1, 1, rr_cat_yaesu_ant_select},    // ANtenna selection
    // (not on ft891)
-   {
-      "BA", 0, 0, rr_cat_yaesu_vfo_b_to_a
-   },                                        // VFO B to VFO A
-   {
-      "BC", 1, 1, rr_cat_yaesu_auto_notch
-   },                                        // Auto Notch
-   {
-      "BI", 1, 1, rr_cat_yaesu_break_in
-   },                                        // Break-in
-   {
-      "BD", 1, 1, rr_cat_yaesu_band_down
-   },                                        // Band Down
-   {
-      "BP", 1, 1, rr_cat_yaesu_manual_notch
-   },                                           // Manual notch
-   {
-      "BS", 1, 1, rr_cat_yaesu_band_select
-   },                                           // Band Select
-   {
-      "BU", 1, 1, rr_cat_yaesu_band_up
-   },                                     // Band up
-   {
-      "BY", 1, 1, rr_cat_yaesu_busy
-   },                                  // Busy
-   {
-      "CF", 1, 1, rr_cat_yaesu_clarifier
-   },                                        // Clarifier
-   {
-      "CH", 0, 1, rr_cat_yaesu_channel
-   },                                     // Channel Up/Down
-   {
-      "CN", 0, 1, rr_cat_yaesu_ctcss_number
-   },                                           // CTCSS Number
-   {
-      "CO", 0, 1, rr_cat_yaesu_contour
-   },                                     // Contour
-   {
-      "CS", 0, 1, rr_cat_yaesu_cw_spot
-   },                                     // CW Spot
-   {
-      "CT", 0, 1, rr_cat_yaesu_ctcss
-   },                                     // CTCSS
-   {
-      "DA", 0, 1, rr_cat_yaesu_dimmer
-   },                                     // Dimmer
-   {
-      "DN", 0, 0, rr_cat_yaesu_down
-   },                                  // DOWN
-   {
-      "ED", 0, 1, rr_cat_yaesu_encoder_down
-   },                                           // Encoder Down
-   {
-      "EK", 0, 1, rr_cat_yaesu_enter
-   },                                     // Enter key
-   {
-      "EU", 0, 1, rr_cat_yaesu_encoder_up
-   },                                        // Encoder Up
-   {
-      "EX", 1, 1, rr_cat_yaesu_menu
-   },                                  // Menu
-   {
-      "FA", 1, 1, rr_cat_yaesu_set_vfo_a
-   },                                        // Set VFO A freq
-   {
-      "FB", 1, 1, rr_cat_yaesu_set_vfo_b
-   },                                        // Set VFO B freq
-   {
-      "FS", 0, 1, rr_cat_yaesu_fast_step
-   },                                        // Fast Step
-   {
-      "GT", 0, 1, rr_cat_yaesu_agc_func
-   },                                        // AGC Function
-   {
-      "FT", 0, 1, rr_cat_yaesu_tx_vfo
-   },                                     // Transmit VFO
-   {
-      "ID", 0, 1, rr_cat_yaesu_id
-   },                                  // IDentification
-   {
-      "IF", 0, 0, rr_cat_yaesu_info
-   },                                  // Information
-   {
-      "IS", 1, 1, rr_cat_yaesu_if_shift
-   },                                        // IF shift
-   {
-      "KY", 1, 1, rr_cat_yaesu_cw_key
-   },                                     // CW keying
-   {
-      "LK", 1, 1, rr_cat_yaesu_lock
-   },                                  // Lock
-   {
-      "MA", 1, 1, rr_cat_yaesu_mem_to_vfo_a
-   },                                           // Memory to VFO A
-   {
-      "MC", 1, 1, rr_cat_yaesu_mem_channel
-   },                                           // Memory Channel
-   {
-      "MD", 1, 1, rr_cat_yaesu_mode
-   },                                  // Mode
-   {
-      "MG", 0, 1, rr_cat_yaesu_mic_gain
-   },                                        // Mic Gain
-   {
-      "ML", 0, 1, rr_cat_yaesu_monitor_level
-   },                                           // Monitor Level
-   {
-      "MR", 0, 1, rr_cat_yaesu_memory_read
-   },                                           // Memory Read
-   {
-      "MS", 0, 1, rr_cat_yaesu_meter_switch
-   },                                           // Meter Switch
-   {
-      "MT", 0, 1, rr_cat_yaesu_mem_write_tag
-   },                                           // Memory Write and Tag
-   {
-      "MW", 0, 1, rr_cat_yaesu_mem_write
-   },                                        // Memory Write
-   {
-      "MX", 0, 1, rr_cat_yaesu_mox
-   },                                  // MOX
-   {
-      "NA", 0, 1, rr_cat_yaesu_narrow
-   },                                     // Narrow
-   {
-      "NB", 0, 1, rr_cat_yaesu_noise_blanker
-   },                                           // Noise Blanker
-   {
-      "NL", 0, 1, rr_cat_yaesu_nb_level
-   },                                        // NB Level
-   {
-      "NR", 1, 1, rr_cat_yaesu_noise_reduction
-   },                                              // Noise Reduction
-   {
-      "OI", 0, 1, rr_cat_yaesu_obi
-   },                                  // Other Band Info?
-   {
-      "OS", 0, 1, rr_cat_yaesu_offset
-   },                                     // Offset
-   {
-      "PA", 0, 1, rr_cat_yaesu_preamp
-   },                                     // Preamp
-   {
-      "PB", 0, 1, rr_cat_yaesu_playback
-   },                                        // Playback
-   {
-      "PC", 1, 1, rr_cat_yaesu_tx_power
-   },                                        // TX power level
-   {
-      "PL", 0, 1, rr_cat_yaesu_preproc_level
-   },                                           // Speech preprocessor
+   {"BA", 0, 0, rr_cat_yaesu_vfo_b_to_a},      // VFO B to VFO A
+   {"BC", 1, 1, rr_cat_yaesu_auto_notch},      // Auto Notch
+   {"BI", 1, 1, rr_cat_yaesu_break_in},        // Break-in
+   {"BD", 1, 1, rr_cat_yaesu_band_down},       // Band Down
+   {"BP", 1, 1, rr_cat_yaesu_manual_notch},    // Manual notch
+   {"BS", 1, 1, rr_cat_yaesu_band_select},     // Band Select
+   {"BU", 1, 1, rr_cat_yaesu_band_up},         // Band up
+   {"BY", 1, 1, rr_cat_yaesu_busy},            // Busy
+   {"CF", 1, 1, rr_cat_yaesu_clarifier},       // Clarifier
+   {"CH", 0, 1, rr_cat_yaesu_channel},         // Channel Up/Down
+   {"CN", 0, 1, rr_cat_yaesu_ctcss_number},    // CTCSS Number
+   {"CO", 0, 1, rr_cat_yaesu_contour},         // Contour
+   {"CS", 0, 1, rr_cat_yaesu_cw_spot},         // CW Spot
+   {"CT", 0, 1, rr_cat_yaesu_ctcss},           // CTCSS
+   {"DA", 0, 1, rr_cat_yaesu_dimmer},          // Dimmer
+   {"DN", 0, 0, rr_cat_yaesu_down},            // DOWN
+   {"ED", 0, 1, rr_cat_yaesu_encoder_down},    // Encoder Down
+   {"EK", 0, 1, rr_cat_yaesu_enter},           // Enter key
+   {"EU", 0, 1, rr_cat_yaesu_encoder_up},      // Encoder Up
+   {"EX", 1, 1, rr_cat_yaesu_menu},            // Menu
+   {"FA", 1, 1, rr_cat_yaesu_set_vfo_a},       // Set VFO A freq
+   {"FB", 1, 1, rr_cat_yaesu_set_vfo_b},       // Set VFO B freq
+   {"FS", 0, 1, rr_cat_yaesu_fast_step},       // Fast Step
+   {"GT", 0, 1, rr_cat_yaesu_agc_func},        // AGC Function
+   {"FT", 0, 1, rr_cat_yaesu_tx_vfo},          // Transmit VFO
+   {"ID", 0, 1, rr_cat_yaesu_id},              // IDentification
+   {"IF", 0, 0, rr_cat_yaesu_info},            // Information
+   {"IS", 1, 1, rr_cat_yaesu_if_shift},        // IF shift
+   {"KY", 1, 1, rr_cat_yaesu_cw_key},          // CW keying
+   {"LK", 1, 1, rr_cat_yaesu_lock},            // Lock
+   {"MA", 1, 1, rr_cat_yaesu_mem_to_vfo_a},    // Memory to VFO A
+   {"MC", 1, 1, rr_cat_yaesu_mem_channel},     // Memory Channel
+   {"MD", 1, 1, rr_cat_yaesu_mode},            // Mode
+   {"MG", 0, 1, rr_cat_yaesu_mic_gain},        // Mic Gain
+   {"ML", 0, 1, rr_cat_yaesu_monitor_level},   // Monitor Level
+   {"MR", 0, 1, rr_cat_yaesu_memory_read},     // Memory Read
+   {"MS", 0, 1, rr_cat_yaesu_meter_switch},    // Meter Switch
+   {"MT", 0, 1, rr_cat_yaesu_mem_write_tag},   // Memory Write and Tag
+   {"MW", 0, 1, rr_cat_yaesu_mem_write},       // Memory Write
+   {"MX", 0, 1, rr_cat_yaesu_mox},             // MOX
+   {"NA", 0, 1, rr_cat_yaesu_narrow},          // Narrow
+   {"NB", 0, 1, rr_cat_yaesu_noise_blanker},   // Noise Blanker
+   {"NL", 0, 1, rr_cat_yaesu_nb_level},        // NB Level
+   {"NR", 1, 1, rr_cat_yaesu_noise_reduction}, // Noise Reduction
+   {"OI", 0, 1, rr_cat_yaesu_obi},             // Other Band Info?
+   {"OS", 0, 1, rr_cat_yaesu_offset},          // Offset
+   {"PA", 0, 1, rr_cat_yaesu_preamp},          // Preamp
+   {"PB", 0, 1, rr_cat_yaesu_playback},        // Playback
+   {"PC", 1, 1, rr_cat_yaesu_tx_power},        // TX power level
+   {"PL", 0, 1, rr_cat_yaesu_preproc_level},   // Speech preprocessor
    // level
-   {
-      "PR", 0, 1, rr_cat_yaesu_preproc
-   },                                     // Speech preprocessor
-   {
-      "PS", 0, 0, rr_cat_yaesu_power
-   },                                     // Power Switch
-   {
-      "QI", 0, 1, rr_cat_yaesu_qmb_store
-   },                                        // QMB Store
-   {
-      "SH", 0, 1, rr_cat_yaesu_width
-   },                                     // Width
-   {
-      "SM", 1, 1, rr_cat_yaesu_s_meter
-   },                                     // S-Meter
-   {
-      "SQ", 1, 1, rr_cat_yaesu_squelch
-   },                                     // Squelch
-   {
-      "ST", 0, 1, rr_cat_yaesu_split
-   },                                     // Split
-   {
-      "SV", 0, 0, rr_cat_yaesu_swap_vfo
-   },                                        // Swap VFO
-   {
-      "TS", 1, 1, rr_cat_yaesu_txw
-   },                                  // TXW?
-   {
-      "TX", 0, 1, rr_cat_yaesu_ptt
-   },                                  // TX Set (PTT)
-   {
-      "UP", 0, 0, rr_cat_yaesu_down
-   },                                  // UP
-   {
-      "UL", 0, 1, rr_cat_yaesu_unlock
-   },                                     // Unlock
-   {
-      "VG", 0, 1, rr_cat_yaesu_vox_gain
-   },                                        // VOX Gain
-   {
-      "VM", 0, 1, rr_cat_yaesu_vfo_mem
-   },                                     // VFO/Memory button
-   {
-      "VX", 0, 1, rr_cat_yaesu_vox
-   },                                  // VOX
-   {
-      "KS", 0, 1, rr_cat_yaesu_key_speed
-   },                                        // Keying Speed
-   {
-      "ZI", 0, 1, rr_cat_yaesu_zero_in
-   },                                     // Zero in
-   {
-      NULL, -1, -1, NULL
-   }                            // Terminator
+   {"PR", 0, 1, rr_cat_yaesu_preproc},   // Speech preprocessor
+   {"PS", 0, 0, rr_cat_yaesu_power},     // Power Switch
+   {"QI", 0, 1, rr_cat_yaesu_qmb_store}, // QMB Store
+   {"SH", 0, 1, rr_cat_yaesu_width},     // Width
+   {"SM", 1, 1, rr_cat_yaesu_s_meter},   // S-Meter
+   {"SQ", 1, 1, rr_cat_yaesu_squelch},   // Squelch
+   {"ST", 0, 1, rr_cat_yaesu_split},     // Split
+   {"SV", 0, 0, rr_cat_yaesu_swap_vfo},  // Swap VFO
+   {"TS", 1, 1, rr_cat_yaesu_txw},       // TXW?
+   {"TX", 0, 1, rr_cat_yaesu_ptt},       // TX Set (PTT)
+   {"UP", 0, 0, rr_cat_yaesu_down},      // UP
+   {"UL", 0, 1, rr_cat_yaesu_unlock},    // Unlock
+   {"VG", 0, 1, rr_cat_yaesu_vox_gain},  // VOX Gain
+   {"VM", 0, 1, rr_cat_yaesu_vfo_mem},   // VFO/Memory button
+   {"VX", 0, 1, rr_cat_yaesu_vox},       // VOX
+   {"KS", 0, 1, rr_cat_yaesu_key_speed}, // Keying Speed
+   {"ZI", 0, 1, rr_cat_yaesu_zero_in},   // Zero in
+   {NULL, -1, -1, NULL} // Terminator
 };
 
 bool rr_cat_yaesu_init(void) {

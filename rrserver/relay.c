@@ -49,9 +49,7 @@ typedef struct {
 } mesh_verify_peer_t;
 static GHashTable *mesh_verify_peers;
 static guint64 mesh_verify_totals[6];
-static const char *const mesh_verify_names[] = {
-   "valid", "unsigned", "invalid", "untrusted", "replay", "bad-route"
-};
+static const char *const mesh_verify_names[] = {"valid", "unsigned", "invalid", "untrusted", "replay", "bad-route"};
 
 void rr_mesh_verify_record(const char *ingress, enum rr_mesh_verify_result result) {
    if ((unsigned)result >= G_N_ELEMENTS(mesh_verify_totals)) {
@@ -94,8 +92,8 @@ void rr_mesh_verify_record(const char *ingress, enum rr_mesh_verify_result resul
    /* Warn on 10+ rejected packets per minute, once per minute per ingress. Do not automatically disconnect based on potentially induced failures. */
    if (peer->failures_window >= 10 && (!peer->last_alert || now - peer->last_alert >= 60 * G_USEC_PER_SEC)) {
       peer->last_alert = now;
-      Log(LOG_WARN, "mesh.security", "ALERT: excessive signature/identity failures from authenticated ingress %s: %u in last 60s (last=%s)", ingress, peer->
-         failures_window, mesh_verify_names[result]);
+      Log(LOG_WARN, "mesh.security", "ALERT: excessive signature/identity failures from authenticated ingress %s: %u in last 60s (last=%s)", ingress,
+          peer->failures_window, mesh_verify_names[result]);
    }
 }
 
@@ -105,7 +103,7 @@ void rr_mesh_verify_profile_append(GString *report) {
    }
    g_string_append(report, "\n  mesh signature verification (cumulative, local):");
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(mesh_verify_totals) ; ++i) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(mesh_verify_totals); ++i) {
       g_string_append_printf(report, " %s=%llu", mesh_verify_names[i], (unsigned long long)mesh_verify_totals[i]);
    }
 
@@ -119,16 +117,16 @@ void rr_mesh_verify_profile_append(GString *report) {
       const mesh_verify_peer_t *peer = value;
       guint64 failed = 0;
 
-      for (unsigned i = 1 ; i < G_N_ELEMENTS(peer->totals) ; ++i) {
+      for (unsigned i = 1; i < G_N_ELEMENTS(peer->totals); ++i) {
          failed += peer->totals[i];
       }
 
       if (!failed) {
          continue;
       }
-      g_string_append_printf(report, "\n    ingress=%s valid=%llu unsigned=%llu invalid=%llu untrusted=%llu replay=%llu bad-route=%llu", (const char *)key, (
-         unsigned long long)peer->totals[0], (unsigned long long)peer->totals[1], (unsigned long long)peer->totals[2], (unsigned long long)peer->totals[3], (
-            unsigned long long)peer->totals[4], (unsigned long long)peer->totals[5]);
+      g_string_append_printf(report, "\n    ingress=%s valid=%llu unsigned=%llu invalid=%llu untrusted=%llu replay=%llu bad-route=%llu", (const char *)key,
+                             (unsigned long long)peer->totals[0], (unsigned long long)peer->totals[1], (unsigned long long)peer->totals[2],
+                             (unsigned long long)peer->totals[3], (unsigned long long)peer->totals[4], (unsigned long long)peer->totals[5]);
    }
 }
 
@@ -144,7 +142,7 @@ static bool catalog_mutation_fresh(dict *d, const char *owner) {
    }
    char *end = NULL;
    gint64 timestamp = g_ascii_strtoll(stamp, &end, 10);
-   gint64 current = (gint64) time(NULL);
+   gint64 current = (gint64)time(NULL);
 
    if (!end || *end || timestamp < current - 300 || timestamp > current + 300) {
       return false;
@@ -153,13 +151,17 @@ static bool catalog_mutation_fresh(dict *d, const char *owner) {
 
    /* A durable replay journal survives restarts. An INSERT is atomic and a duplicate nonce can never authorize a second mutation. Fail closed on read-only,
     * unavailable, or otherwise broken storage. */
-   if (!masterdb || sqlite3_exec(masterdb, "CREATE TABLE IF NOT EXISTS mesh_catalog_mutations ("
-      "domain TEXT NOT NULL, owner_uuid TEXT NOT NULL, nonce TEXT NOT NULL,"
-      "issued_at INTEGER NOT NULL," "PRIMARY KEY(domain,owner_uuid,nonce))", NULL, NULL, NULL) != SQLITE_OK) {
+   if (!masterdb || sqlite3_exec(masterdb,
+                                 "CREATE TABLE IF NOT EXISTS mesh_catalog_mutations ("
+                                 "domain TEXT NOT NULL, owner_uuid TEXT NOT NULL, nonce TEXT NOT NULL,"
+                                 "issued_at INTEGER NOT NULL,"
+                                 "PRIMARY KEY(domain,owner_uuid,nonce))",
+                                 NULL, NULL, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_stmt *insert = NULL;
-   const char *sql = "INSERT INTO mesh_catalog_mutations (domain,owner_uuid,nonce,issued_at)" " VALUES(?1,?2,?3,?4)";
+   const char *sql = "INSERT INTO mesh_catalog_mutations (domain,owner_uuid,nonce,issued_at)"
+                     " VALUES(?1,?2,?3,?4)";
 
    if (sqlite3_prepare_v2(masterdb, sql, -1, &insert, NULL) != SQLITE_OK) {
       return false;
@@ -226,7 +228,7 @@ bool rr_relay_packet(const char *dest, const char *kind, const char *session, co
          }
       }
 
-      for (guint i = 0 ; i < injected->len ; i++) {
+      for (guint i = 0; i < injected->len; i++) {
          dict_del(payload, g_ptr_array_index(injected, i));
       }
 
@@ -234,7 +236,7 @@ bool rr_relay_packet(const char *dest, const char *kind, const char *session, co
       /* Referral hint supplied by the authenticated origin, never by client JSON. */
       dict_del(payload, "relay.ip");
 
-      for (struct relay_client *c = rr_relay_clients ; c ; c = c->next) {
+      for (struct relay_client *c = rr_relay_clients; c; c = c->next) {
          if (session && !strcmp(c->id, session)) {
             if (*c->client->user_ip) {
                dict_add(payload, "relay.ip", c->client->user_ip);
@@ -246,9 +248,8 @@ bool rr_relay_packet(const char *dest, const char *kind, const char *session, co
    /* Sign all commands and replies end-to-end. Relays cannot change their content, destination, identity, authenticated user or session token. */
    dict *signed_reply = NULL;
 
-   if (!strcmp(kind, "request") || !strcmp(kind, "reply") ||
-      !strcmp(kind, "subscribe") || !strcmp(kind, "unsubscribe") ||
-      !strcmp(kind, "state") || !strcmp(kind, "close") || !strcmp(kind, "identity-revocation-ack")) {
+   if (!strcmp(kind, "request") || !strcmp(kind, "reply") || !strcmp(kind, "subscribe") || !strcmp(kind, "unsubscribe") || !strcmp(kind, "state") ||
+       !strcmp(kind, "close") || !strcmp(kind, "identity-revocation-ack")) {
       signed_reply = dict_clone(payload);
 
       if (!signed_reply || !rr_identity_public_base64()) {
@@ -404,8 +405,8 @@ bool rr_relay_permitted_message(dict *d) {
    if (!strcmp(family, "file")) {
       const char *op = dict_get(d, "file.cmd", "");
 
-      return !strcmp(op, "list") || !strcmp(op, "read") || !strcmp(op, "begin") ||
-             !strcmp(op, "chunk") || !strcmp(op, "commit") || !strcmp(op, "cancel") || !strcmp(op, "mkdir") || !strcmp(op, "delete") || !strcmp(op, "rename");
+      return !strcmp(op, "list") || !strcmp(op, "read") || !strcmp(op, "begin") || !strcmp(op, "chunk") || !strcmp(op, "commit") || !strcmp(op, "cancel") ||
+             !strcmp(op, "mkdir") || !strcmp(op, "delete") || !strcmp(op, "rename");
    }
 
    if (!strcmp(family, "cat")) {
@@ -413,9 +414,8 @@ bool rr_relay_permitted_message(dict *d) {
    }
 
    if (!strcmp(family, "sdr")) {
-      const char *op=dict_get(d,"sdr.cmd","");
-      return !strcmp(op,"slices-list") || !strcmp(op,"request-slice") ||
-             !strcmp(op,"tune");
+      const char *op = dict_get(d, "sdr.cmd", "");
+      return !strcmp(op, "slices-list") || !strcmp(op, "request-slice") || !strcmp(op, "tune");
    }
 
    if (!strcmp(family, "media")) {
@@ -425,12 +425,12 @@ bool rr_relay_permitted_message(dict *d) {
    }
 
    if (!strcmp(family, "property")) {
-      return !strcmp(dict_get(d, "property.cmd", ""), "set") ||
-             !strcmp(dict_get(d, "property.cmd", ""), "read") || !strcmp(dict_get(d, "property.cmd", ""), "menu-set");
+      return !strcmp(dict_get(d, "property.cmd", ""), "set") || !strcmp(dict_get(d, "property.cmd", ""), "read") ||
+             !strcmp(dict_get(d, "property.cmd", ""), "menu-set");
    }
 
-   return !strcmp(family, "talk") && (!strcmp(cmd, "join") || !strcmp(cmd, "part") || !strcmp(cmd, "msg") ||
-      !strcmp(cmd, "typing") || !strcmp(cmd, "topic") || !strcmp(cmd, "supervise"));
+   return !strcmp(family, "talk") &&
+          (!strcmp(cmd, "join") || !strcmp(cmd, "part") || !strcmp(cmd, "msg") || !strcmp(cmd, "typing") || !strcmp(cmd, "topic") || !strcmp(cmd, "supervise"));
 }
 
 /* Intercept commands for remote rooms and route through their catalog owner. */
@@ -441,7 +441,7 @@ static void route_request(const char *event, const void *data, size_t length, rr
    if (length != sizeof(rr_server_io_t) || !client || rr_relay_applying || rr_relay_remote_for(client)) {
       return;
    }
-   rr_server_io_t *io = (rr_server_io_t *) data;
+   rr_server_io_t *io = (rr_server_io_t *)data;
 
    /* RR_SERVER_SEND_EVENT runs for server-to-client replies as well as client-originated relay commands. Property descriptor/state/changed and media
     * discovery/subscription replies can reference a remote room, but must be delivered locally, never interpreted as outbound relay requests. Previously these
@@ -454,75 +454,73 @@ static void route_request(const char *event, const void *data, size_t length, rr
 
    /* Cluster SDR commands target the node owning the signed USB service,
     * not whichever relay happens to display the hardware in its inventory. */
-   if (!strcmp(family,"sdr")) {
-      const char *dest=dict_get(io->message,"sdr.owner","");
-      const char *sdr_room=dict_get(io->message,"sdr.room","");
-      struct catalog *sdr_catalog=*sdr_room?
-         rr_relay_room_catalog(sdr_room):NULL;
-      if(!*dest && sdr_catalog)dest=sdr_catalog->owner;
-      if(!*dest)return;
-      if(rr_relay_local_owner(dest))return;
-      io->handled=true;
-      struct catalog *node=rr_relay_find_catalog(dest);
-      bool allowed=client->authenticated && client->user &&
-         rr_relay_permitted_message(io->message) &&
-         has_priv(client->user->uid,
-            "websdr.connect|websdr.admin|admin|owner|superadmin") &&
-         rr_object_uuid_valid(dest) && node &&
-         !strcmp(node->owner,dest) &&
-         !strcmp(dict_get(node->descriptor,"object.type",""),"node") &&
-         rrserver_links_route(dest);
-      const char *serial=NULL;
-      const char *op=dict_get(io->message,"sdr.cmd","");
-      GKeyFile *kf=NULL;
-      if(!strcmp(op,"slices-list")) {
-         serial=dict_get(io->message,"sdr.data","");
-      } else if(!strcmp(op,"request-slice")) {
-         kf=g_key_file_new();
-         if(g_key_file_load_from_data(kf,
-            dict_get(io->message,"sdr.data",""),-1,G_KEY_FILE_NONE,NULL))
-            serial=g_key_file_get_value(kf,"sdr","serial",NULL);
+   if (!strcmp(family, "sdr")) {
+      const char *dest = dict_get(io->message, "sdr.owner", "");
+      const char *sdr_room = dict_get(io->message, "sdr.room", "");
+      struct catalog *sdr_catalog = *sdr_room ? rr_relay_room_catalog(sdr_room) : NULL;
+      if (!*dest && sdr_catalog) {
+         dest = sdr_catalog->owner;
       }
-      if(serial) {
-         bool found=false;
-         for(struct catalog *c=rr_relay_catalogs;c;c=c->next) {
-            if(!strcmp(c->owner,dest) &&
-               !strcmp(dict_get(c->descriptor,"inventory.kind",""),
-                       "sdr-device") &&
-               !strcmp(dict_get(c->descriptor,"inventory.serial",""),
-                       serial)) {
-               found=true;
+      if (!*dest) {
+         return;
+      }
+      if (rr_relay_local_owner(dest)) {
+         return;
+      }
+      io->handled = true;
+      struct catalog *node = rr_relay_find_catalog(dest);
+      bool allowed = client->authenticated && client->user && rr_relay_permitted_message(io->message) &&
+                     has_priv(client->user->uid, "websdr.connect|websdr.admin|admin|owner|superadmin") && rr_object_uuid_valid(dest) && node &&
+                     !strcmp(node->owner, dest) && !strcmp(dict_get(node->descriptor, "object.type", ""), "node") && rrserver_links_route(dest);
+      const char *serial = NULL;
+      const char *op = dict_get(io->message, "sdr.cmd", "");
+      GKeyFile *kf = NULL;
+      if (!strcmp(op, "slices-list")) {
+         serial = dict_get(io->message, "sdr.data", "");
+      } else if (!strcmp(op, "request-slice")) {
+         kf = g_key_file_new();
+         if (g_key_file_load_from_data(kf, dict_get(io->message, "sdr.data", ""), -1, G_KEY_FILE_NONE, NULL)) {
+            serial = g_key_file_get_value(kf, "sdr", "serial", NULL);
+         }
+      }
+      if (serial) {
+         bool found = false;
+         for (struct catalog *c = rr_relay_catalogs; c; c = c->next) {
+            if (!strcmp(c->owner, dest) && !strcmp(dict_get(c->descriptor, "inventory.kind", ""), "sdr-device") &&
+                !strcmp(dict_get(c->descriptor, "inventory.serial", ""), serial)) {
+               found = true;
                break;
             }
          }
-         allowed=allowed && found;
+         allowed = allowed && found;
       }
-      if(!strcmp(op,"slices-list") || !strcmp(op,"request-slice"))
-         allowed=allowed && serial && *serial;
-      if(!strcmp(op,"tune") && *sdr_room)
-         allowed=allowed && sdr_catalog &&
-            !strcmp(sdr_catalog->owner,dest) &&
-            ws_client_in_room(client,sdr_room);
-      if(kf) {
-         if(serial && !strcmp(op,"request-slice"))g_free((void *)serial);
+      if (!strcmp(op, "slices-list") || !strcmp(op, "request-slice")) {
+         allowed = allowed && serial && *serial;
+      }
+      if (!strcmp(op, "tune") && *sdr_room) {
+         allowed = allowed && sdr_catalog && !strcmp(sdr_catalog->owner, dest) && ws_client_in_room(client, sdr_room);
+      }
+      if (kf) {
+         if (serial && !strcmp(op, "request-slice")) {
+            g_free((void *)serial);
+         }
          g_key_file_unref(kf);
       }
-      if(!allowed) {
-         ws_send_error(client,
-            "Cluster SDR owner unavailable, untrusted or operation denied");
+      if (!allowed) {
+         ws_send_error(client, "Cluster SDR owner unavailable, untrusted or operation denied");
          return;
       }
-      struct relay_client *origin=rr_relay_client_for(client,true);
-      dict *request=origin?dict_clone(io->message):NULL;
-      if(request) {
-         dict_add(request,"sdr.owner",dest);
-         dict_add_ulong(request,"relay.deadline",time(NULL)+30);
+      struct relay_client *origin = rr_relay_client_for(client, true);
+      dict *request = origin ? dict_clone(io->message) : NULL;
+      if (request) {
+         dict_add(request, "sdr.owner", dest);
+         dict_add_ulong(request, "relay.deadline", time(NULL) + 30);
       }
-      io->result=request && rr_relay_packet(dest,"request",origin->id,
-                                             client->user->name,request);
+      io->result = request && rr_relay_packet(dest, "request", origin->id, client->user->name, request);
       dict_free(request);
-      if(!io->result)ws_send_error(client,
-         "Unable to reach owning Cluster SDR server");
+      if (!io->result) {
+         ws_send_error(client, "Unable to reach owning Cluster SDR server");
+      }
       return;
    }
 
@@ -543,7 +541,7 @@ static void route_request(const char *event, const void *data, size_t length, rr
       const char *path = dict_get(io->message, "file.path", "");
 
       if (strncmp(path, "/@", 2)) {
-         return;                /* Local shares stay local. */
+         return; /* Local shares stay local. */
       }
       const char *end = strchr(path + 2, '/');
       size_t n = end ? (size_t)(end - path - 2) : strlen(path + 2);
@@ -560,9 +558,8 @@ static void route_request(const char *event, const void *data, size_t length, rr
       struct catalog *node = rr_relay_find_catalog(owner);
       io->handled = true;
 
-      if (!client->authenticated || !client->user || !node ||
-         strcmp(dict_get(node->descriptor, "object.type", ""), "node") ||
-         strcmp(node->owner, owner) || rr_relay_local_owner(owner) || !rrserver_links_route(owner) || !rr_relay_permitted_message(io->message)) {
+      if (!client->authenticated || !client->user || !node || strcmp(dict_get(node->descriptor, "object.type", ""), "node") || strcmp(node->owner, owner) ||
+          rr_relay_local_owner(owner) || !rrserver_links_route(owner) || !rr_relay_permitted_message(io->message)) {
          linked_file_error(client, io->message, "Linked file owner unavailable or operation denied");
 
          return;
@@ -611,13 +608,13 @@ static void route_request(const char *event, const void *data, size_t length, rr
    }
 
    /* Admin commands target exactly one node; '*' belongs to grant subject_host matching, never to command routing. */
-   if (!strcmp(dict_get(io->message, "msg.type", ""), "talk") &&
-      !strcmp(dict_get(io->message, "talk.cmd", ""), "admin") && *dict_get(io->message, "talk.server", "")) {
+   if (!strcmp(dict_get(io->message, "msg.type", ""), "talk") && !strcmp(dict_get(io->message, "talk.cmd", ""), "admin") &&
+       *dict_get(io->message, "talk.server", "")) {
       const char *dest = dict_get(io->message, "talk.server", "");
       io->handled = true;
 
-      if (!client->authenticated || !client->user ||
-         !has_priv(client->user->uid, "admin|owner") || !rr_object_uuid_valid(dest) || rr_relay_local_owner(dest) || !rrserver_links_route(dest)) {
+      if (!client->authenticated || !client->user || !has_priv(client->user->uid, "admin|owner") || !rr_object_uuid_valid(dest) || rr_relay_local_owner(dest) ||
+          !rrserver_links_route(dest)) {
          ws_send_error(client, "Remote administration destination unavailable or denied");
 
          return;
@@ -644,7 +641,7 @@ static void route_request(const char *event, const void *data, size_t length, rr
    if (!media && !strcmp(dict_get(io->message, "media.cmd", ""), "feedback")) {
       unsigned stream = dict_get_ulong(io->message, "media.stream", 0);
 
-      for (struct relay_media *m = rr_relay_media_maps ; m ; m = m->next) {
+      for (struct relay_media *m = rr_relay_media_maps; m; m = m->next) {
          if (m->client == client && m->stream == stream && m->subscribed) {
             media = m;
             break;
@@ -702,14 +699,13 @@ static void route_request(const char *event, const void *data, size_t length, rr
 
    if (!client->authenticated || !client->user || !rr_relay_permitted_message(io->message)) {
       const char *family = dict_get(io->message, "msg.type", "unknown");
-      const char *command = !strcmp(family, "property") ?
-         dict_get(io->message, "property.cmd", "unknown") :
-         !strcmp(family, "media") ? dict_get(io->message, "media.cmd", "unknown") :
-         !strcmp(family, "talk") ? dict_get(io->message, "talk.cmd", "unknown") :
-         !strcmp(family, "file") ? dict_get(io->message, "file.cmd", "unknown") : "unknown";
-      ws_send_error(client, "Cannot relay %.32s.%.32s to %.64s: %s", family, command, c->owner, !client->authenticated || !client->user ?
-         "authentication required" : "operation is not supported by the relay");
-
+      const char *command = !strcmp(family, "property") ? dict_get(io->message, "property.cmd", "unknown")
+                            : !strcmp(family, "media")  ? dict_get(io->message, "media.cmd", "unknown")
+                            : !strcmp(family, "talk")   ? dict_get(io->message, "talk.cmd", "unknown")
+                            : !strcmp(family, "file")   ? dict_get(io->message, "file.cmd", "unknown")
+                                                        : "unknown";
+      ws_send_error(client, "Cannot relay %.32s.%.32s to %.64s: %s", family, command, c->owner,
+                    !client->authenticated || !client->user ? "authentication required" : "operation is not supported by the relay");
 
       return;
    }
@@ -784,8 +780,8 @@ void rr_relay_sync_status(const char *node, bool inbound, bool complete) {
 
    if (p->inbound_ok && p->outbound_ok && !p->announced) {
       char label[192];
-      Log(LOG_INFO, "relay.health", "Peer synchronized and healthy: node=%s bidirectional_catalog=complete elapsed=%.3f s", rrserver_links_format_node(node,
-         label, sizeof(label)), (double)(g_get_monotonic_time() - p->linked_at) / G_USEC_PER_SEC);
+      Log(LOG_INFO, "relay.health", "Peer synchronized and healthy: node=%s bidirectional_catalog=complete elapsed=%.3f s",
+          rrserver_links_format_node(node, label, sizeof(label)), (double)(g_get_monotonic_time() - p->linked_at) / G_USEC_PER_SEC);
       p->announced = TRUE;
       /* This reports local direct-neighbor convergence, not network-wide reachability or an application-health quorum. */
       GHashTableIter peers;
@@ -808,12 +804,12 @@ void rr_relay_sync_status(const char *node, bool inbound, bool complete) {
             size_t gained = current > last_healthy_catalog_count ? current - last_healthy_catalog_count : 0;
             size_t lost = current < last_healthy_catalog_count ? last_healthy_catalog_count - current : 0;
             Log(LOG_INFO, "relay.health",
-               "Neighbor catalog sync healthy: %u/%u direct peers synchronized in both directions; local catalog=%zu (net change: +%zu/-%zu)", healthy, total,
-               current, gained, lost);
+                "Neighbor catalog sync healthy: %u/%u direct peers synchronized in both directions; local catalog=%zu (net change: +%zu/-%zu)", healthy, total,
+                current, gained, lost);
          } else {
             Log(LOG_INFO, "relay.health",
-               "Neighbor catalog sync healthy: %u/%u direct peers synchronized in both directions; local catalog=%zu (first healthy sync)", healthy, total,
-               current);
+                "Neighbor catalog sync healthy: %u/%u direct peers synchronized in both directions; local catalog=%zu (first healthy sync)", healthy, total,
+                current);
          }
          last_healthy_catalog_count = current;
          have_healthy_catalog_count = true;
@@ -857,9 +853,7 @@ static void revocation_send_neighbor(const char *peer, void *arg) {
 }
 
 static void revocation_forward(const char *from, const char *owner, dict *notice, int ttl) {
-   revocation_fanout_t fanout = {
-      from, owner, notice, ttl
-   };
+   revocation_fanout_t fanout = {from, owner, notice, ttl};
    rrserver_links_each_neighbor(revocation_send_neighbor, &fanout);
 }
 
@@ -891,8 +885,8 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
    g_strlcpy(ingress, dict_get(envelope, "_ingress", ""), sizeof(ingress));
    /* The authenticated ingress is local routing metadata, never a wire field. Forwarding it would violate the strict link.wire schema. */
    dict_del(envelope, "_ingress");
-   const char *origin = dict_get(envelope, "node", ""), *dest = dict_get(envelope, "dest", ""),
-      *kind = dict_get(envelope, "kind", ""), *id = dict_get(envelope, "session", "");
+   const char *origin = dict_get(envelope, "node", ""), *dest = dict_get(envelope, "dest", ""), *kind = dict_get(envelope, "kind", ""),
+              *id = dict_get(envelope, "session", "");
    dict *d = json2dict(dict_get(envelope, "payload", ""));
 
    if (!d) {
@@ -901,21 +895,18 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
 
    /* Control-plane operations other than object catalogs and signed revocation notices must also have end-to-end origin authenticity. No intermediary may forge
     * state, subscriptions, close or ACK traffic. */
-   bool signed_control = !strcmp(kind, "subscribe") ||
-      !strcmp(kind, "unsubscribe") || !strcmp(kind, "state") || !strcmp(kind, "close") || !strcmp(kind, "identity-revocation-ack");
+   bool signed_control = !strcmp(kind, "subscribe") || !strcmp(kind, "unsubscribe") || !strcmp(kind, "state") || !strcmp(kind, "close") ||
+                         !strcmp(kind, "identity-revocation-ack");
 
    if (signed_control) {
       char operation[96];
       snprintf(operation, sizeof(operation), "relay-%s", kind);
-      bool verified = !strcmp(dict_get(d, "identity.owner", ""), origin) &&
-         !g_ascii_strcasecmp(dict_get(d, "identity.domain", ""), cfg_get("domain")) &&
-         !strcmp(dict_get(d, "identity.operation", ""), operation) &&
-         !strcmp(dict_get(d, "identity.scheme", ""), "ed25519-catalog-v1") &&
-         (!strcmp(kind, "state") ?
-            !strcmp(dict_get(d, "identity.destination", ""), "*") :
-            !strcmp(dict_get(d, "identity.destination", ""), dest)) &&
-         !strcmp(dict_get(d, "identity.session", ""), id) &&
-         !strcmp(dict_get(d, "identity.username", ""), dict_get(envelope, "username", "")) && rr_identity_verify_catalog(d);
+      bool verified =
+         !strcmp(dict_get(d, "identity.owner", ""), origin) && !g_ascii_strcasecmp(dict_get(d, "identity.domain", ""), cfg_get("domain")) &&
+         !strcmp(dict_get(d, "identity.operation", ""), operation) && !strcmp(dict_get(d, "identity.scheme", ""), "ed25519-catalog-v1") &&
+         (!strcmp(kind, "state") ? !strcmp(dict_get(d, "identity.destination", ""), "*") : !strcmp(dict_get(d, "identity.destination", ""), dest)) &&
+         !strcmp(dict_get(d, "identity.session", ""), id) && !strcmp(dict_get(d, "identity.username", ""), dict_get(envelope, "username", "")) &&
+         rr_identity_verify_catalog(d);
 #ifdef USE_SQLITE
 
       if (verified) {
@@ -1005,8 +996,8 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
             if (now - old->started > 60 * G_USEC_PER_SEC) {
                char origin_label[192];
                Log(LOG_WARN, "relay.catalog", "RX timeout: sync=%s source=%s received=%u/%u accepted=%u rejected=%u bytes=%llu elapsed=%.1f s", (char *)key,
-                  rrserver_links_format_node(old->origin, origin_label, sizeof(origin_label)), old->received, old->expected, old->accepted, old->rejected, (
-                     unsigned long long)old->bytes, (double)(now - old->started) / G_USEC_PER_SEC);
+                   rrserver_links_format_node(old->origin, origin_label, sizeof(origin_label)), old->received, old->expected, old->accepted, old->rejected,
+                   (unsigned long long)old->bytes, (double)(now - old->started) / G_USEC_PER_SEC);
                g_hash_table_iter_remove(&iter);
             }
          }
@@ -1017,14 +1008,14 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
          catalog_receive_t *r = g_new0(catalog_receive_t, 1);
          r->started = now;
          r->origin = g_strdup(origin);
-         r->expected = (guint) dict_get_ulong(d, "catalog.expected", 0);
+         r->expected = (guint)dict_get_ulong(d, "catalog.expected", 0);
          r->last_progress = now;
          /* A new inbound snapshot invalidates previous convergence until its end marker confirms all descriptors. */
          rr_relay_sync_status(origin, true, false);
          g_hash_table_replace(catalog_receives, g_strdup(id), r);
          char source_label[192];
-         Log(LOG_INFO, "relay.catalog", "RX begin: sync=%s source=%s expected=%u", id, rrserver_links_format_node(origin, source_label, sizeof(source_label)), r
-            ->expected);
+         Log(LOG_INFO, "relay.catalog", "RX begin: sync=%s source=%s expected=%u", id, rrserver_links_format_node(origin, source_label, sizeof(source_label)),
+             r->expected);
       }
       goto done;
    }
@@ -1052,20 +1043,22 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
             double elapsed_ms = (double)(finished - r->started) / 1000.0;
             char finished_source[192];
             Log(r->received == r->expected && !r->rejected ? LOG_INFO : LOG_WARN, "relay.catalog",
-               "RX finished: sync=%s via=%s status=%s synchronized=%u/%u (%.1f%%) missing=%u rejected=%u accepted=%u bytes=%llu elapsed=%.1f ms rate=%.1f entries/s apply=%.1f ms apply_max=%.1f ms",
-               id, rrserver_links_format_node(origin, finished_source, sizeof(finished_source)), r->received != r->expected ? "incomplete" : r->rejected ?
-               "partial" : "complete", r->received, r->expected, r->expected ? 100.0 * r->received / r->expected : 100.0, r->expected > r->received ? r->
-               expected - r->received : 0, r->rejected, r->accepted, (unsigned long long)r->bytes, elapsed_ms, elapsed_ms > 0 ? r->received * 1000.0 /
-               elapsed_ms : 0.0, (double)r->apply_us / 1000.0, (double)r->apply_max_us / 1000.0);
+                "RX finished: sync=%s via=%s status=%s synchronized=%u/%u (%.1f%%) missing=%u rejected=%u accepted=%u bytes=%llu elapsed=%.1f ms rate=%.1f "
+                "entries/s apply=%.1f ms apply_max=%.1f ms",
+                id, rrserver_links_format_node(origin, finished_source, sizeof(finished_source)),
+                r->received != r->expected ? "incomplete"
+                : r->rejected              ? "partial"
+                                           : "complete",
+                r->received, r->expected, r->expected ? 100.0 * r->received / r->expected : 100.0, r->expected > r->received ? r->expected - r->received : 0,
+                r->rejected, r->accepted, (unsigned long long)r->bytes, elapsed_ms, elapsed_ms > 0 ? r->received * 1000.0 / elapsed_ms : 0.0,
+                (double)r->apply_us / 1000.0, (double)r->apply_max_us / 1000.0);
 
             if (r->rejected) {
                static const char *classes[] = {
-                  "ok", "wrong owner", "missing parent", "invalid service",
-                  "signature/identity", "room authority", "out of memory", "catalog full"
-               };
+                  "ok", "wrong owner", "missing parent", "invalid service", "signature/identity", "room authority", "out of memory", "catalog full"};
                GString *why = g_string_new("");
 
-               for (unsigned n = RR_CAT_OWNER ; n < RR_CAT_REJECT_COUNT ; ++n) {
+               for (unsigned n = RR_CAT_OWNER; n < RR_CAT_REJECT_COUNT; ++n) {
                   if (!r->rejection_reasons[n]) {
                      continue;
                   }
@@ -1077,7 +1070,7 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
                }
 
                Log(LOG_WARN, "relay.catalog", "Catalog from %s: accepted %u/%u, rejected %u (%s); see first %u rejection examples above (sync %s)",
-                  finished_source, r->accepted, r->received, r->rejected, why->len ? why->str : "unspecified", r->rejection_examples, id);
+                   finished_source, r->accepted, r->received, r->rejected, why->len ? why->str : "unspecified", r->rejection_examples, id);
                g_string_free(why, TRUE);
             }
             rr_relay_sync_status(origin, true, r->received == r->expected && r->rejected == 0);
@@ -1085,9 +1078,10 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
             if (r->received != r->expected) {
                char origin_label[192];
                Log(LOG_WARN, "relay.catalog",
-                  "Catalog sync incomplete: peer=%s sync=%s missing=%u descriptors (%u/%u received); check relay routing, dropped/filtered catalog packets and peer logs for this sync ID",
-                  rrserver_links_format_node(origin, origin_label, sizeof(origin_label)), id, r->expected > r->received ? r->expected - r->received : 0, r->
-                  received, r->expected);
+                   "Catalog sync incomplete: peer=%s sync=%s missing=%u descriptors (%u/%u received); check relay routing, dropped/filtered catalog packets "
+                   "and peer logs for this sync ID",
+                   rrserver_links_format_node(origin, origin_label, sizeof(origin_label)), id, r->expected > r->received ? r->expected - r->received : 0,
+                   r->received, r->expected);
             }
             char *json = dict2json(stats);
             dict_free(stats);
@@ -1103,8 +1097,8 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
 
    if (!strcmp(kind, "catalog-ack") && rr_relay_local_owner(dest)) {
       if (rrserver_links_route(origin) && !strcmp(rrserver_links_route(origin), origin)) {
-         rr_relay_catalog_ack(origin, id, (guint) dict_get_ulong(d, "catalog.received", 0), (guint) dict_get_ulong(d, "catalog.accepted", 0), (guint)
-            dict_get_ulong(d, "catalog.rejected", 0));
+         rr_relay_catalog_ack(origin, id, (guint)dict_get_ulong(d, "catalog.received", 0), (guint)dict_get_ulong(d, "catalog.accepted", 0),
+                              (guint)dict_get_ulong(d, "catalog.rejected", 0));
       }
       goto done;
    }
@@ -1124,22 +1118,26 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
 
          if (error) {
             const char *family = dict_get(d, "msg.type", "unknown");
-            const char *operation = !strcmp(family, "talk") ? dict_get(d, "talk.cmd", "unknown") :
-               !strcmp(family, "file") ? dict_get(d, "file.cmd", "unknown") :
-               !strcmp(family, "object") ? dict_get(d, "object.cmd", "unknown") : !strcmp(family, "media") ? dict_get(d, "media.cmd", "unknown") : "request";
+            const char *operation = !strcmp(family, "talk")     ? dict_get(d, "talk.cmd", "unknown")
+                                    : !strcmp(family, "file")   ? dict_get(d, "file.cmd", "unknown")
+                                    : !strcmp(family, "object") ? dict_get(d, "object.cmd", "unknown")
+                                    : !strcmp(family, "media")  ? dict_get(d, "media.cmd", "unknown")
+                                                                : "request";
             const char *target = !strcmp(family, "talk") ? dict_get(d, "talk.target", "") : !strcmp(family, "file") ? dict_get(d, "file.path", "") : "";
             /* Client-facing failure identifies the action and destination;
              * no request body, passwords or authentication tokens. */
             char reason[512], dest_label[192];
             snprintf(reason, sizeof(reason),
-               "Remote %.24s.%.24s%s%.160s to node %s rejected: %s (deadline=%lld, receiver=%lld; check linked-server clocks and relay latency)", family,
-               operation, *target ? " for " : "", *target ? target : "", rrserver_links_format_node(dest, dest_label, sizeof(dest_label)), !deadline ?
-               "missing request deadline" :
-               adjusted_deadline < (long long)received_at - 5 ? "request deadline passed" : "request deadline too far in the future", (long long)deadline, (long
-                  long)received_at);
+                     "Remote %.24s.%.24s%s%.160s to node %s rejected: %s (deadline=%lld, receiver=%lld; check linked-server clocks and relay latency)", family,
+                     operation, *target ? " for " : "", *target ? target : "", rrserver_links_format_node(dest, dest_label, sizeof(dest_label)),
+                     !deadline                                        ? "missing request deadline"
+                     : adjusted_deadline < (long long)received_at - 5 ? "request deadline passed"
+                                                                      : "request deadline too far in the future",
+                     (long long)deadline, (long long)received_at);
             char origin_label[192];
-            Log(LOG_WARN, "relay", "%s; origin %s; clock_compensation=%s offset=%+llds adjusted_deadline=%lld", reason, rrserver_links_format_node(origin,
-               origin_label, sizeof(origin_label)), compensated ? "yes" : "no", compensated ? clock_offset : 0, adjusted_deadline);
+            Log(LOG_WARN, "relay", "%s; origin %s; clock_compensation=%s offset=%+llds adjusted_deadline=%lld", reason,
+                rrserver_links_format_node(origin, origin_label, sizeof(origin_label)), compensated ? "yes" : "no", compensated ? clock_offset : 0,
+                adjusted_deadline);
             dict_add(error, "msg.type", "error");
             dict_add(error, "error.msg", reason);
             rr_relay_packet(origin, "reply", id, NULL, error);
@@ -1181,7 +1179,7 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
          rr_relay_subscription_count--;
          char owner_label[192], branch_label[192];
          Log(LOG_DEBUG, "relay", "Subscription removed owner %s room %s branch %s", rrserver_links_format_node(dest, owner_label, sizeof(owner_label)), room,
-            rrserver_links_format_node(origin, branch_label, sizeof(branch_label)));
+             rrserver_links_format_node(origin, branch_label, sizeof(branch_label)));
       }
       bool after = rr_relay_demand(dest, room);
 
@@ -1210,7 +1208,7 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
          }
          enum rr_catalog_reject reject_reason = RR_CAT_OK;
          bool accepted = rr_relay_catalog_put_reason(origin, d, &reject_reason);
-         guint64 apply_us = (guint64) (g_get_monotonic_time() - apply_started);
+         guint64 apply_us = (guint64)(g_get_monotonic_time() - apply_started);
 
          if (sync) {
             sync->apply_us += apply_us;
@@ -1228,8 +1226,8 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
 
             if (at - sync->last_progress >= 5 * G_USEC_PER_SEC) {
                Log(LOG_INFO, "relay.catalog", "RX progress: sync=%s source=%s received=%u/%u accepted=%u rejected=%u bytes=%llu elapsed=%.1f s", id, origin,
-                  sync->received, sync->expected, sync->accepted, sync->rejected, (unsigned long long)sync->bytes, (double)(at - sync->started) / G_USEC_PER_SEC
-                  );
+                   sync->received, sync->expected, sync->accepted, sync->rejected, (unsigned long long)sync->bytes,
+                   (double)(at - sync->started) / G_USEC_PER_SEC);
                sync->last_progress = at;
             }
 
@@ -1244,14 +1242,12 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
 
                if (sync->rejection_examples < 5) {
                   static const char *classes[] = {
-                     "ok", "wrong owner", "missing parent", "invalid service",
-                     "signature/identity", "room authority", "out of memory", "catalog full"
-                  };
+                     "ok", "wrong owner", "missing parent", "invalid service", "signature/identity", "room authority", "out of memory", "catalog full"};
                   const char *why = reject_reason < RR_CAT_REJECT_COUNT ? classes[reject_reason] : "unknown";
                   char owner_label[192];
-                  Log(LOG_WARN, "relay.catalog", "Rejected %s from %s (sync %s): type=%s uuid=%s service=%s parent=%s room=%s", why, rrserver_links_format_node(
-                     origin, owner_label, sizeof(owner_label)), id, dict_get(d, "object.type", ""), dict_get(d, "object.uuid", ""), dict_get(d,
-                     "catalog.service", ""), dict_get(d, "catalog.parent", ""), dict_get(d, "catalog.room", ""));
+                  Log(LOG_WARN, "relay.catalog", "Rejected %s from %s (sync %s): type=%s uuid=%s service=%s parent=%s room=%s", why,
+                      rrserver_links_format_node(origin, owner_label, sizeof(owner_label)), id, dict_get(d, "object.type", ""), dict_get(d, "object.uuid", ""),
+                      dict_get(d, "catalog.service", ""), dict_get(d, "catalog.parent", ""), dict_get(d, "catalog.room", ""));
                   sync->rejection_examples++;
                }
             }
@@ -1266,8 +1262,8 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
                if (!last_warning || now_warning - last_warning > 5 * G_USEC_PER_SEC) {
                   char label[192];
                   Log(LOG_WARN, "mesh.identity", "Rejected catalog delta from %s (reason=%u type=%s uuid=%s service=%s, suppressed=%u)",
-                     rrserver_links_format_node(origin, label, sizeof(label)), (unsigned)reject_reason, dict_get(d, "object.type", ""), dict_get(d,
-                     "object.uuid", ""), dict_get(d, "catalog.service", ""), suppressed);
+                      rrserver_links_format_node(origin, label, sizeof(label)), (unsigned)reject_reason, dict_get(d, "object.type", ""),
+                      dict_get(d, "object.uuid", ""), dict_get(d, "catalog.service", ""), suppressed);
                   last_warning = now_warning;
                   suppressed = 0;
                } else {
@@ -1288,10 +1284,9 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
             }
          }
       } else if (!strcmp(kind, "users")) {
-         bool valid = !strcmp(dict_get(d, "identity.owner", ""), origin) &&
-            !g_ascii_strcasecmp(dict_get(d, "identity.domain", ""), cfg_get("domain")) &&
-            !strcmp(dict_get(d, "identity.operation", ""), "users-snapshot") &&
-            !strcmp(dict_get(d, "identity.scheme", ""), "ed25519-catalog-v1") && rr_identity_verify_catalog(d);
+         bool valid = !strcmp(dict_get(d, "identity.owner", ""), origin) && !g_ascii_strcasecmp(dict_get(d, "identity.domain", ""), cfg_get("domain")) &&
+                      !strcmp(dict_get(d, "identity.operation", ""), "users-snapshot") && !strcmp(dict_get(d, "identity.scheme", ""), "ed25519-catalog-v1") &&
+                      rr_identity_verify_catalog(d);
 #ifdef USE_SQLITE
 
          if (valid) {
@@ -1321,9 +1316,7 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
 #endif
          rr_relay_directory_put(origin, d);
          /* The link layer has already consumed one hop from this packet. */
-         relay_user_fanout_t fanout = {
-            ingress, origin, d, atoi(dict_get(envelope, "ttl", "0"))
-         };
+         relay_user_fanout_t fanout = {ingress, origin, d, atoi(dict_get(envelope, "ttl", "0"))};
          rrserver_links_each_neighbor(relay_forward_users_to_neighbor, &fanout);
       } else {
          /* Removal descriptors are catalog records too. Prevent unsigned or forged removals from bypassing normal catalog admission. */
@@ -1332,9 +1325,8 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
          if (!signature || !*signature) {
             Log(LOG_WARN, "mesh.identity", "Rejected unsigned catalog removal from %s", origin);
             goto done;
-         } else if (strcmp(dict_get(d, "identity.owner", ""), origin) ||
-            g_ascii_strcasecmp(dict_get(d, "identity.domain", ""), cfg_get("domain")) ||
-            !rr_identity_verify_catalog(d) || strcmp(dict_get(d, "identity.operation", ""), "catalog-remove")) {
+         } else if (strcmp(dict_get(d, "identity.owner", ""), origin) || g_ascii_strcasecmp(dict_get(d, "identity.domain", ""), cfg_get("domain")) ||
+                    !rr_identity_verify_catalog(d) || strcmp(dict_get(d, "identity.operation", ""), "catalog-remove")) {
             char label[192];
             Log(LOG_WARN, "mesh.identity", "Rejected invalid signed catalog removal from %s", rrserver_links_format_node(origin, label, sizeof(label)));
             goto done;
@@ -1343,8 +1335,8 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
 
          if (signature && *signature && !rr_identity_check_pin(masterdb, dict_get(d, "identity.domain", ""), origin, dict_get(d, "identity.public-key", ""))) {
             char label[192];
-            Log(LOG_WARN, "mesh.identity", "Rejected catalog removal from %s: signing key differs from pinned identity", rrserver_links_format_node(origin,
-               label, sizeof(label)));
+            Log(LOG_WARN, "mesh.identity", "Rejected catalog removal from %s: signing key differs from pinned identity",
+                rrserver_links_format_node(origin, label, sizeof(label)));
             goto done;
          }
 #endif
@@ -1386,7 +1378,7 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
       }
 
       // Each receiving branch forwards discovery to the other direct branches.
-      for (struct catalog *c = rr_relay_catalogs ; c ; c = c->next) {
+      for (struct catalog *c = rr_relay_catalogs; c; c = c->next) {
          if (strcmp(dict_get(c->descriptor, "object.type", ""), "node")) {
             continue;
          }
@@ -1399,13 +1391,10 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
       }
    } else if (!strcmp(kind, "request")) {
       const char *username = dict_get(envelope, "username", "");
-      bool valid = !strcmp(dict_get(d, "identity.owner", ""), origin) &&
-         !g_ascii_strcasecmp(dict_get(d, "identity.domain", ""), cfg_get("domain")) &&
-         !strcmp(dict_get(d, "identity.operation", ""), "relay-request") &&
-         !strcmp(dict_get(d, "identity.session", ""), id) &&
-         !strcmp(dict_get(d, "identity.destination", ""), dest) &&
-         !strcmp(dict_get(d, "identity.username", ""), username) &&
-         !strcmp(dict_get(d, "identity.scheme", ""), "ed25519-catalog-v1") && rr_identity_verify_catalog(d);
+      bool valid = !strcmp(dict_get(d, "identity.owner", ""), origin) && !g_ascii_strcasecmp(dict_get(d, "identity.domain", ""), cfg_get("domain")) &&
+                   !strcmp(dict_get(d, "identity.operation", ""), "relay-request") && !strcmp(dict_get(d, "identity.session", ""), id) &&
+                   !strcmp(dict_get(d, "identity.destination", ""), dest) && !strcmp(dict_get(d, "identity.username", ""), username) &&
+                   !strcmp(dict_get(d, "identity.scheme", ""), "ed25519-catalog-v1") && rr_identity_verify_catalog(d);
 #ifdef USE_SQLITE
 
       if (valid) {
@@ -1433,13 +1422,11 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
       rr_relay_execute(origin, id, username, d);
    } else if (!strcmp(kind, "reply")) {
       {
-         bool valid = !strcmp(dict_get(d, "identity.owner", ""), origin) &&
-            !g_ascii_strcasecmp(dict_get(d, "identity.domain", ""), cfg_get("domain")) &&
-            !strcmp(dict_get(d, "identity.operation", ""), "relay-reply") &&
-            !strcmp(dict_get(d, "identity.session", ""), id) &&
-            !strcmp(dict_get(d, "identity.destination", ""), dest) &&
-            !strcmp(dict_get(d, "identity.username", ""), dict_get(envelope, "username", "")) &&
-            !strcmp(dict_get(d, "identity.scheme", ""), "ed25519-catalog-v1") && rr_identity_verify_catalog(d);
+         bool valid = !strcmp(dict_get(d, "identity.owner", ""), origin) && !g_ascii_strcasecmp(dict_get(d, "identity.domain", ""), cfg_get("domain")) &&
+                      !strcmp(dict_get(d, "identity.operation", ""), "relay-reply") && !strcmp(dict_get(d, "identity.session", ""), id) &&
+                      !strcmp(dict_get(d, "identity.destination", ""), dest) &&
+                      !strcmp(dict_get(d, "identity.username", ""), dict_get(envelope, "username", "")) &&
+                      !strcmp(dict_get(d, "identity.scheme", ""), "ed25519-catalog-v1") && rr_identity_verify_catalog(d);
 #ifdef USE_SQLITE
 
          if (valid) {
@@ -1457,8 +1444,8 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
 
          if (!valid) {
             char label[192];
-            Log(LOG_WARN, "mesh.control", "Rejected unsigned or forged relay reply from %s (session=%s type=%s)", rrserver_links_format_node(origin, label,
-               sizeof(label)), id, dict_get(d, "msg.type", ""));
+            Log(LOG_WARN, "mesh.control", "Rejected unsigned or forged relay reply from %s (session=%s type=%s)",
+                rrserver_links_format_node(origin, label, sizeof(label)), id, dict_get(d, "msg.type", ""));
             goto done;
          }
          rr_relay_strip_catalog_identity(d);
@@ -1466,7 +1453,7 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
          dict_del(d, "identity.username");
       }
 
-      for (struct relay_client *c = rr_relay_clients ; c ; c = c->next) {
+      for (struct relay_client *c = rr_relay_clients; c; c = c->next) {
          if (!strcmp(c->id, id)) {
             const char *cmd = dict_get(d, "talk.cmd", ""), *room = dict_get(d, "talk.room", NULL);
 
@@ -1529,8 +1516,8 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
                      dict_add(d, "media.transport", "ws");
 
                      if (!rrserver_direct_relay_grant(c->client, d, m->stream, m->direction)) {
-                        Log(LOG_WARN, "relay.media", "Home RTP referral unavailable: room=%s channel=%s direction=%u stream=%u (client will use proxy)", m->room
-                           , m->uuid, m->direction, m->stream);
+                        Log(LOG_WARN, "relay.media", "Home RTP referral unavailable: room=%s channel=%s direction=%u stream=%u (client will use proxy)",
+                            m->room, m->uuid, m->direction, m->stream);
                      }
                   }
                } else if (!strcmp(media_cmd, "unsubscribed") || !strcmp(media_cmd, "chan-remove")) {
@@ -1587,7 +1574,7 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
          dict_del(client_state, "identity.destination");
          dict_del(client_state, "identity.username");
 
-         for (struct relay_client *local = rr_relay_clients ; local ; local = local->next) {
+         for (struct relay_client *local = rr_relay_clients; local; local = local->next) {
             if (rr_relay_client_interested(local->client, room, client_state)) {
                rr_relay_deliver(local->client, client_state);
             }
@@ -1622,8 +1609,8 @@ static void ready(const char *event, const char *node, rrconn_t *client, void *u
       g_hash_table_remove(relay_sync_health ? relay_sync_health : (relay_sync_health = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free)), node);
       relay_sync_peer(node);
       char label[192];
-      Log(LOG_INFO, "relay.health", "Link connected: peer=%s; exchanging catalogs (not yet synchronized)", rrserver_links_format_node(node, label, sizeof(label)
-         ));
+      Log(LOG_INFO, "relay.health", "Link connected: peer=%s; exchanging catalogs (not yet synchronized)",
+          rrserver_links_format_node(node, label, sizeof(label)));
    }
    rr_relay_collect_local();
    rr_relay_users_poll(true);
@@ -1632,7 +1619,7 @@ static void ready(const char *event, const char *node, rrconn_t *client, void *u
    rr_relay_send_catalogs(node);
    rrserver_relay_poll();
 
-   for (struct directory *entry = rr_relay_directories ; entry ; entry = entry->next) {
+   for (struct directory *entry = rr_relay_directories; entry; entry = entry->next) {
       const char *route = rrserver_links_route(entry->node);
 
       if (!route || strcmp(route, node)) {
@@ -1657,7 +1644,7 @@ static void close_client(const char *event, const char *data, rrconn_t *client, 
       *p = c->next;
       rr_relay_client_count--;
 
-      for (struct catalog *entry = rr_relay_catalogs ; entry ; entry = entry->next) {
+      for (struct catalog *entry = rr_relay_catalogs; entry; entry = entry->next) {
          if (!strcmp(dict_get(entry->descriptor, "object.type", ""), "node") && !rr_relay_local_owner(entry->owner)) {
             dict *d = dict_new();
 
@@ -1670,7 +1657,7 @@ static void close_client(const char *event, const char *data, rrconn_t *client, 
 
       char *save = NULL;
 
-      for (char *room = strtok_r(rooms, ",", &save) ; room ; room = strtok_r(NULL, ",", &save)) {
+      for (char *room = strtok_r(rooms, ",", &save); room; room = strtok_r(NULL, ",", &save)) {
          struct catalog *entry = rr_relay_room_catalog(room);
 
          if (entry && !rr_relay_demand(entry->owner, room)) {
@@ -1706,8 +1693,8 @@ static void lost(const char *event, const char *node, rrconn_t *client, void *us
             if (strcmp(r->origin, node)) {
                continue;
             }
-            Log(LOG_WARN, "relay.catalog", "RX interrupted by link loss: sync=%s received=%u/%u missing=%u; discarded partial snapshot", (char *)key, r->
-               received, r->expected, r->expected > r->received ? r->expected - r->received : 0);
+            Log(LOG_WARN, "relay.catalog", "RX interrupted by link loss: sync=%s received=%u/%u missing=%u; discarded partial snapshot", (char *)key,
+                r->received, r->expected, r->expected > r->received ? r->expected - r->received : 0);
             g_hash_table_iter_remove(&iter);
          }
       }
@@ -1715,16 +1702,16 @@ static void lost(const char *event, const char *node, rrconn_t *client, void *us
       if (direct_peer) {
          g_hash_table_remove(relay_sync_health, node);
          char label[192];
-         Log(LOG_WARN, "relay.health", "Direct link lost: peer=%s; catalog synchronization no longer healthy", rrserver_links_format_node(node, label, sizeof(
-            label)));
+         Log(LOG_WARN, "relay.health", "Direct link lost: peer=%s; catalog synchronization no longer healthy",
+             rrserver_links_format_node(node, label, sizeof(label)));
       } else {
          char label[192];
          Log(LOG_INFO, "relay.health", "Remote node withdrawn: node=%s; direct peer links unaffected", rrserver_links_format_node(node, label, sizeof(label)));
       }
    }
 
-   for (struct relay_client *local = rr_relay_clients ; local ; local = local->next) {
-      for (struct wanted_room *w = local->wanted ; w ; w = w->next) {
+   for (struct relay_client *local = rr_relay_clients; local; local = local->next) {
+      for (struct wanted_room *w = local->wanted; w; w = w->next) {
          if (!rrserver_links_route(w->owner)) {
             w->pending = true;
          }
@@ -1794,7 +1781,7 @@ static void lost(const char *event, const char *node, rrconn_t *client, void *us
       const char *room = dict_get(c->descriptor, "catalog.room", NULL);
 
       if (room) {
-         for (struct relay_client *local = rr_relay_clients ; local ; local = local->next) {
+         for (struct relay_client *local = rr_relay_clients; local; local = local->next) {
             if (ws_client_in_room(local->client, room)) {
                dict *state = dict_new();
 
@@ -1808,7 +1795,8 @@ static void lost(const char *event, const char *node, rrconn_t *client, void *us
                }
                rr_relay_update_membership(local->client, room, false);
                ws_send_error(local->client,
-                  "Owner of room %s disconnected; remote subscriptions are unavailable until the owner reconnects and synchronization completes", room);
+                             "Owner of room %s disconnected; remote subscriptions are unavailable until the owner reconnects and synchronization completes",
+                             room);
             }
          }
       }
@@ -1835,8 +1823,9 @@ static void lost(const char *event, const char *node, rrconn_t *client, void *us
    if (removed_catalogs) {
       char label[192];
       Log(LOG_INFO, "relay.catalog",
-         "Topology withdrawal %s: purged %u unreachable catalog descriptors; %zu remain (%zu total before withdrawal); unaffected branches retained, no full resync",
-         rrserver_links_format_node(node, label, sizeof(label)), removed_catalogs, rr_relay_catalog_count, rr_relay_catalog_count + removed_catalogs);
+          "Topology withdrawal %s: purged %u unreachable catalog descriptors; %zu remain (%zu total before withdrawal); unaffected branches retained, no full "
+          "resync",
+          rrserver_links_format_node(node, label, sizeof(label)), removed_catalogs, rr_relay_catalog_count, rr_relay_catalog_count + removed_catalogs);
    }
 }
 
@@ -1852,9 +1841,11 @@ static void retry_remote_ptt(struct remote_session *r, uint64_t at) {
       return;
    }
    Log(LOG_WARN, "relay.ptt",
-      "Releasing remote PTT: user=%s room=%s direct_tx=unavailable proxy_subscribed=%s proxy_audio_age_ms=%lld proxy_started_age_ms=%lld (3s audio liveness limit)",
-      r->client.chatname, r->client.ptt_room, rr_relay_proxy_tx_subscribed(r, r->client.ptt_room) ? "yes" : "no", r->proxy_frame && at >= r->proxy_frame ? (long
-         long)((at - r->proxy_frame) / 1000) : -1LL, r->proxy_started && at >= r->proxy_started ? (long long)((at - r->proxy_started) / 1000) : -1LL);
+       "Releasing remote PTT: user=%s room=%s direct_tx=unavailable proxy_subscribed=%s proxy_audio_age_ms=%lld proxy_started_age_ms=%lld (3s audio liveness "
+       "limit)",
+       r->client.chatname, r->client.ptt_room, rr_relay_proxy_tx_subscribed(r, r->client.ptt_room) ? "yes" : "no",
+       r->proxy_frame && at >= r->proxy_frame ? (long long)((at - r->proxy_frame) / 1000) : -1LL,
+       r->proxy_started && at >= r->proxy_started ? (long long)((at - r->proxy_started) / 1000) : -1LL);
    ws_release_ptt_on_disconnect(&r->client);
    r->release_retry = r->client.is_ptt ? at + UINT64_C(1000000) : 0;
 }
@@ -1878,16 +1869,16 @@ void rrserver_relay_poll(void) {
          }
          char label[192];
          Log(LOG_WARN, "relay.catalog",
-            "RX expired: sync=%s source=%s synchronized=%u/%u missing=%u accepted=%u rejected=%u elapsed=%.1f s; no end marker received", (char *)key,
-            rrserver_links_format_node(r->origin, label, sizeof(label)), r->received, r->expected, r->expected > r->received ? r->expected - r->received : 0, r
-            ->accepted, r->rejected, (double)(at - r->started) / G_USEC_PER_SEC);
+             "RX expired: sync=%s source=%s synchronized=%u/%u missing=%u accepted=%u rejected=%u elapsed=%.1f s; no end marker received", (char *)key,
+             rrserver_links_format_node(r->origin, label, sizeof(label)), r->received, r->expected, r->expected > r->received ? r->expected - r->received : 0,
+             r->accepted, r->rejected, (double)(at - r->started) / G_USEC_PER_SEC);
          rr_relay_sync_status(r->origin, true, false);
          g_hash_table_iter_remove(&iter);
       }
    }
 
-   for (struct relay_media *m = rr_relay_media_maps ; m ; m = m->next) {
-      if (m->frame && (uint64_t) mono_us() - m->started > (m->setup ? 1000000 : 100000)) {
+   for (struct relay_media *m = rr_relay_media_maps; m; m = m->next) {
+      if (m->frame && (uint64_t)mono_us() - m->started > (m->setup ? 1000000 : 100000)) {
          free(m->frame);
          m->frame = NULL;
       }
@@ -1897,8 +1888,8 @@ void rrserver_relay_poll(void) {
    while (*pending) {
       struct remote_session *r = *pending;
 
-      if (!r->client.authenticated || !r->client.user || !r->client.user->enabled ||
-         r->client.user->password_change_required || (r->client.user->password_expires && r->client.user->password_expires <= now)) {
+      if (!r->client.authenticated || !r->client.user || !r->client.user->enabled || r->client.user->password_change_required ||
+          (r->client.user->password_expires && r->client.user->password_expires <= now)) {
          if (!rr_relay_remove_remote(pending)) {
             pending = &r->next;
          }
@@ -1924,12 +1915,12 @@ void rrserver_relay_poll(void) {
       rr_relay_refresh_catalog();
    }
 
-   for (struct relay_client *client = rr_relay_clients ; client ; client = client->next) {
+   for (struct relay_client *client = rr_relay_clients; client; client = client->next) {
       if (!client->client->authenticated || !client->client->user || client->retry_at > mono_ms()) {
          continue;
       }
 
-      for (struct wanted_room *w = client->wanted ; w ; w = w->next) {
+      for (struct wanted_room *w = client->wanted; w; w = w->next) {
          if (!w->pending) {
             continue;
          }
@@ -2029,12 +2020,12 @@ void rrserver_relay_fini(void) {
 }
 
 /* Visit borrowed remote sessions synchronously on the server thread. */
-void rrserver_relay_visit_sessions(void (*visit) (rrconn_t *, void *), void *data) {
+void rrserver_relay_visit_sessions(void (*visit)(rrconn_t *, void *), void *data) {
    if (!visit) {
       return;
    }
 
-   for (struct remote_session *r = rr_relay_remotes ; r ; r = r->next) {
+   for (struct remote_session *r = rr_relay_remotes; r; r = r->next) {
       visit(&r->client, data);
    }
 }

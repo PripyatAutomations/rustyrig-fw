@@ -29,7 +29,7 @@ bool rr_backend_type_register(const rr_backend_type_t *type) {
       return false;
    }
 
-   for (int i = 0 ; i < RR_BACKEND_TYPE_MAX ; i++) {
+   for (int i = 0; i < RR_BACKEND_TYPE_MAX; i++) {
       if (registered_types[i] && !strcasecmp(registered_types[i]->name, type->name)) {
          return registered_types[i] == type;
       }
@@ -49,12 +49,12 @@ bool rr_backend_type_unregister(const rr_backend_type_t *type) {
       return false;
    }
 
-   for (unsigned i = 0 ; i < RR_BACKEND_TYPE_MAX ; i++) {
+   for (unsigned i = 0; i < RR_BACKEND_TYPE_MAX; i++) {
       if (registered_types[i] != type) {
          continue;
       }
 
-      for (unsigned j = i ; j + 1 < RR_BACKEND_TYPE_MAX ; j++) {
+      for (unsigned j = i; j + 1 < RR_BACKEND_TYPE_MAX; j++) {
          registered_types[j] = registered_types[j + 1];
       }
 
@@ -71,7 +71,7 @@ const rr_backend_type_t *rr_backend_type_find(const char *name) {
       return NULL;
    }
 
-   for (int i = 0 ; i < RR_BACKEND_TYPE_MAX && registered_types[i] ; i++) {
+   for (int i = 0; i < RR_BACKEND_TYPE_MAX && registered_types[i]; i++) {
       if (!strcasecmp(registered_types[i]->name, name)) {
          return registered_types[i];
       }
@@ -91,8 +91,8 @@ static void backend_control_done(rr_backend_t *backend, rr_server_vfo_t *vfo, bo
    free(completion);
 }
 
-static rr_control_result_t backend_queue_control(rr_backend_t *backend, const rr_control_request_t *request, rr_backend_operation_t operation, dict_value_t
-   value) {
+static rr_control_result_t backend_queue_control(rr_backend_t *backend, const rr_control_request_t *request, rr_backend_operation_t operation,
+                                                 dict_value_t value) {
    backend_control_completion_t *completion = calloc(1, sizeof(*completion));
 
    if (!completion) {
@@ -113,9 +113,8 @@ static rr_control_result_t backend_queue_control(rr_backend_t *backend, const rr
 static rr_control_result_t rr_backend_property_control(const rr_control_request_t *request, void *user) {
    rr_backend_t *backend = user;
 
-   if (!request || !backend || request->rig != backend->owner ||
-      rr_server_rig_backend(request->rig) != backend || !backend->type ||
-      !backend->type->api || (request->vfo && rr_server_vfo_owner(request->vfo) != request->rig)) {
+   if (!request || !backend || request->rig != backend->owner || rr_server_rig_backend(request->rig) != backend || !backend->type || !backend->type->api ||
+       (request->vfo && rr_server_vfo_owner(request->vfo) != request->rig)) {
       return RR_CONTROL_INVALID;
    }
 
@@ -137,14 +136,12 @@ static rr_control_result_t rr_backend_property_control(const rr_control_request_
             return RR_CONTROL_UNSUPPORTED;
          }
          rr_control_request_t queued = *request;
-         queued.vfo = vfo;      /* queue indexing only; the control is rig-owned */
+         queued.vfo = vfo; /* queue indexing only; the control is rig-owned */
 
          char encoded[RR_PROPERTY_NAME_MAX + 16];
          snprintf(encoded, sizeof(encoded), "%s:%d", request->property, request->value.i);
 
-         return backend_queue_control(backend, &queued, RR_BACKEND_RIG_CONTROL, (dict_value_t) {
-            .s = encoded
-         });
+         return backend_queue_control(backend, &queued, RR_BACKEND_RIG_CONTROL, (dict_value_t){.s = encoded});
       }
 
       return backend->type->api->rig_control_set(backend, request->property, request->value.i) ? RR_CONTROL_BACKEND_FAILED : RR_CONTROL_OK;
@@ -160,9 +157,7 @@ static rr_control_result_t rr_backend_property_control(const rr_control_request_
       }
 
       if (backend->worker) {
-         return backend_queue_control(backend, request, RR_BACKEND_FREQ, (dict_value_t) {
-            .i = request->value.l
-         });
+         return backend_queue_control(backend, request, RR_BACKEND_FREQ, (dict_value_t){.i = request->value.l});
       }
 
       return rr_backend_api(backend)->freq_set(backend, request->vfo, (int)request->value.l) ? RR_CONTROL_BACKEND_FAILED : RR_CONTROL_OK;
@@ -179,9 +174,7 @@ static rr_control_result_t rr_backend_property_control(const rr_control_request_
       }
 
       if (backend->worker) {
-         return backend_queue_control(backend, request, RR_BACKEND_MODE, (dict_value_t) {
-            .i = mode
-         });
+         return backend_queue_control(backend, request, RR_BACKEND_MODE, (dict_value_t){.i = mode});
       }
 
       return rr_backend_api(backend)->mode_set(backend, request->vfo, mode) ? RR_CONTROL_BACKEND_FAILED : RR_CONTROL_OK;

@@ -27,7 +27,7 @@ static inline double rr_gaussian(rr_noise_t *g) {
 static inline double rr_signal_power_f32(const float *x, size_t n) {
    double sum = 0;
 
-   for (size_t i = 0 ; i < n ; i++) {
+   for (size_t i = 0; i < n; i++) {
       sum += (double)x[i] * x[i];
    }
 
@@ -37,7 +37,7 @@ static inline double rr_signal_power_f32(const float *x, size_t n) {
 static inline double rr_signal_power_f64(const double *x, size_t n) {
    double sum = 0;
 
-   for (size_t i = 0 ; i < n ; i++) {
+   for (size_t i = 0; i < n; i++) {
       sum += x[i] * x[i];
    }
 

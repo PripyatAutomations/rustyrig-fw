@@ -79,10 +79,8 @@ typedef struct {
 } rr_hamlib_ipc_header_t;
 
 static inline bool rr_hamlib_ipc_valid(const rr_hamlib_ipc_header_t *h) {
-   return h && h->magic == RR_HAMLIB_IPC_MAGIC &&
-      h->version == RR_HAMLIB_IPC_VERSION &&
-      h->type >= RR_HAMLIB_IPC_HELLO && h->type <= RR_HAMLIB_IPC_PONG &&
-      h->payload_size <= RR_HAMLIB_IPC_MAX_PAYLOAD && h->flags == 0;
+   return h && h->magic == RR_HAMLIB_IPC_MAGIC && h->version == RR_HAMLIB_IPC_VERSION && h->type >= RR_HAMLIB_IPC_HELLO && h->type <= RR_HAMLIB_IPC_PONG &&
+          h->payload_size <= RR_HAMLIB_IPC_MAX_PAYLOAD && h->flags == 0;
 }
 
 static inline void rr_hamlib_ipc_put16(uint8_t *p, uint16_t v) {
@@ -99,13 +97,12 @@ static inline uint16_t rr_hamlib_ipc_get16(const uint8_t *p) {
    return (uint16_t)((uint16_t)p[0] << 8 | p[1]);
 }
 static inline uint32_t rr_hamlib_ipc_get32(const uint8_t *p) {
-   return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
-      ((uint32_t)p[2] << 8) | p[3];
+   return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
 }
-static inline bool rr_hamlib_ipc_encode(uint8_t *dst, size_t size,
-   const rr_hamlib_ipc_header_t *h) {
-   if (!dst || size < RR_HAMLIB_IPC_HEADER_SIZE || !rr_hamlib_ipc_valid(h))
+static inline bool rr_hamlib_ipc_encode(uint8_t *dst, size_t size, const rr_hamlib_ipc_header_t *h) {
+   if (!dst || size < RR_HAMLIB_IPC_HEADER_SIZE || !rr_hamlib_ipc_valid(h)) {
       return false;
+   }
    rr_hamlib_ipc_put32(dst, h->magic);
    rr_hamlib_ipc_put16(dst + 4, h->version);
    rr_hamlib_ipc_put16(dst + 6, h->type);
@@ -114,10 +111,10 @@ static inline bool rr_hamlib_ipc_encode(uint8_t *dst, size_t size,
    rr_hamlib_ipc_put32(dst + 16, h->flags);
    return true;
 }
-static inline bool rr_hamlib_ipc_decode(rr_hamlib_ipc_header_t *h,
-   const uint8_t *src, size_t size) {
-   if (!h || !src || size < RR_HAMLIB_IPC_HEADER_SIZE)
+static inline bool rr_hamlib_ipc_decode(rr_hamlib_ipc_header_t *h, const uint8_t *src, size_t size) {
+   if (!h || !src || size < RR_HAMLIB_IPC_HEADER_SIZE) {
       return false;
+   }
    rr_hamlib_ipc_header_t parsed = {
       .magic = rr_hamlib_ipc_get32(src),
       .version = rr_hamlib_ipc_get16(src + 4),
@@ -126,9 +123,9 @@ static inline bool rr_hamlib_ipc_decode(rr_hamlib_ipc_header_t *h,
       .payload_size = rr_hamlib_ipc_get32(src + 12),
       .flags = rr_hamlib_ipc_get32(src + 16),
    };
-   if (!rr_hamlib_ipc_valid(&parsed) ||
-       size != RR_HAMLIB_IPC_HEADER_SIZE + parsed.payload_size)
+   if (!rr_hamlib_ipc_valid(&parsed) || size != RR_HAMLIB_IPC_HEADER_SIZE + parsed.payload_size) {
       return false;
+   }
    *h = parsed;
    return true;
 }

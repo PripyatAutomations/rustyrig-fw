@@ -43,7 +43,7 @@ bool au_recording_generate_id(char *buffer, size_t length) {
    // The nonce generator uses base64, whose '+' and '/' characters are poor
    // filename components. Keep the database ID and filename representation
    // identical by folding them into the same safe alphabet here.
-   for (size_t i = 0 ; i < RECORDING_ID_LEN ; i++) {
+   for (size_t i = 0; i < RECORDING_ID_LEN; i++) {
       if (buffer[i] == '+' || buffer[i] == '/') {
          buffer[i] = '_';
       }
@@ -176,7 +176,7 @@ const char *au_recording_start(int channel) {
    // Store the fd somewhere (active_recordings array?)
    bool stored = false;
 
-   for (int i = 0 ; i < cfg_recording_max ; i++) {
+   for (int i = 0; i < cfg_recording_max; i++) {
       if (!active_recordings[i]) {
          active_recordings[i] = rd;
          stored = true;
@@ -202,7 +202,7 @@ recording_data_t *au_recording_find(const char *id) {
    }
    recording_data_t *rp = NULL;
 
-   for (int i = 0 ; i < cfg_recording_max ; i++) {
+   for (int i = 0; i < cfg_recording_max; i++) {
       if (active_recordings[i] && active_recordings[i]->rec_id && strcmp(active_recordings[i]->rec_id, id) == 0) {
          return active_recordings[i];
       }
@@ -227,7 +227,7 @@ bool au_recording_stop(const char *id) {
       fclose(rp->fp);
    }
 
-   for (int i = 0 ; i < cfg_recording_max ; i++) {
+   for (int i = 0; i < cfg_recording_max; i++) {
       if (active_recordings[i] == rp) {
          active_recordings[i] = NULL;
          break;

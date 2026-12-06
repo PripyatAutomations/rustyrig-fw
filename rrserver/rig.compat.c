@@ -13,7 +13,7 @@
 extern time_t now;
 
 struct rr_cat_compat {
-   rr_server_rig_t *rig;        // borrowed; rig outlives this adapter
+   rr_server_rig_t *rig; // borrowed; rig outlives this adapter
    rr_cat_compat_ops_t ops;
    dict *last_state[MAX_VFOS];
    time_t last_sent[MAX_VFOS];
@@ -32,8 +32,8 @@ static bool rr_cat_property_name(char *name, size_t len, rr_vfo_t vfo, const cha
 static void rr_cat_property_state(rr_cat_compat_t *adapter, rr_vfo_t vfo, dict *d, const char *property, const char *field) {
    char name[RR_PROPERTY_NAME_MAX], key[64], availability[80];
    rr_property_snapshot_t snapshot;
-   bool available = rr_cat_property_name(name, sizeof(name), vfo, property) &&
-      rr_rig_property_read(adapter->rig, name, &snapshot) && snapshot.known && snapshot.available;
+   bool available =
+      rr_cat_property_name(name, sizeof(name), vfo, property) && rr_rig_property_read(adapter->rig, name, &snapshot) && snapshot.known && snapshot.available;
    snprintf(key, sizeof(key), "cat.state.%s", field);
    snprintf(availability, sizeof(availability), "%s-available", key);
    dict_add_bool(d, availability, available);
@@ -82,12 +82,10 @@ static dict *rr_cat_build_state(rr_cat_compat_t *adapter, rr_vfo_t vfo) {
       int count = adapter->ops.widths_get(adapter->rig, vfo, widths, 8, adapter->ops.user);
 
       if (count > 0) {
-         char list[128] = {
-            0
-         };
+         char list[128] = {0};
          size_t used = 0;
 
-         for (int i = 0 ; i < count && used < sizeof(list) ; i++) {
+         for (int i = 0; i < count && used < sizeof(list); i++) {
             int written = snprintf(list + used, sizeof(list) - used, "%s%d", i ? "," : "", widths[i]);
 
             if (written < 0 || (size_t)written >= sizeof(list) - used) {
@@ -203,7 +201,7 @@ void rr_cat_compat_free(rr_cat_compat_t *adapter) {
       return;
    }
 
-   for (int i = 0 ; i < MAX_VFOS ; i++) {
+   for (int i = 0; i < MAX_VFOS; i++) {
       dict_free(adapter->last_state[i]);
    }
 
@@ -218,7 +216,6 @@ void rr_cat_compat_prepare_poll(rr_cat_compat_t *adapter, rr_vfo_t vfo) {
 
    /* Do not seed an unobserved secondary VFO from VFO A. On radios such as the FT-891, FB; reads a separate hardware register, and until that read succeeds VFO
     * B must remain unavailable, not show A's frequency. */
-
 }
 
 bool rr_cat_compat_publish(rr_cat_compat_t *adapter, rr_vfo_t vfo, int unchanged_interval) {
@@ -265,8 +262,8 @@ bool rr_cat_compat_send_state(rr_cat_compat_t *adapter, rrconn_t *cptr) {
       return true;
    }
 
-   for (int i = 0 ; i < MAX_VFOS ; i++) {
-      if (!rr_cat_vfo_supported(adapter, (rr_vfo_t) i)) {
+   for (int i = 0; i < MAX_VFOS; i++) {
+      if (!rr_cat_vfo_supported(adapter, (rr_vfo_t)i)) {
          continue;
       }
       dict *state = dict_new();
@@ -278,7 +275,7 @@ bool rr_cat_compat_send_state(rr_cat_compat_t *adapter, rrconn_t *cptr) {
          }
       } else if (state) {
          dict_free(state);
-         state = rr_cat_build_initial_state(adapter, (rr_vfo_t) i);
+         state = rr_cat_build_initial_state(adapter, (rr_vfo_t)i);
       }
 
       if (!state) {

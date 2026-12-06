@@ -26,7 +26,7 @@ void rr_internal_parts_close(rr_internal_parts_t *p) {
       return;
    }
 
-   for (unsigned i = p->claimed->len ; i ; i--) {
+   for (unsigned i = p->claimed->len; i; i--) {
       rr_hardware_device_t *d = g_ptr_array_index(p->claimed, i - 1);
 
       if (!rr_hardware_release(d, rr_backend_instance_alias(p->backend))) {
@@ -49,7 +49,7 @@ bool rr_internal_parts_tune(rr_internal_parts_t *p, unsigned slot, uint32_t hz) 
    if (!d) {
       return true;
    }
-   int64_t frequency = (int64_t) hz * p->multiplier[slot] + p->offset[slot];
+   int64_t frequency = (int64_t)hz * p->multiplier[slot] + p->offset[slot];
 
    if (frequency <= 0 || frequency > UINT32_MAX) {
       errno = ERANGE;
@@ -74,7 +74,7 @@ bool rr_internal_parts_ptt(rr_internal_parts_t *p, bool active) {
    }
    bool ok = true;
 
-   for (unsigned i = 0 ; i < p->claimed->len ; i++) {
+   for (unsigned i = 0; i < p->claimed->len; i++) {
       rr_hardware_device_t *d = g_ptr_array_index(p->claimed, i);
 
       if (strcmp(rr_hardware_driver(d), "dummy")) {
@@ -102,18 +102,16 @@ rr_internal_parts_t *rr_internal_parts_open(rr_backend_t *backend) {
    p->backend = backend;
    p->claimed = g_ptr_array_new();
    p->simulated = true;
-   const char *groups[] = {
-      "oscillators", "gpio", "filters", "tuners", "amps"
-   };
+   const char *groups[] = {"oscillators", "gpio", "filters", "tuners", "amps"};
 
-   for (unsigned g = 0 ; g < G_N_ELEMENTS(groups) ; g++) {
+   for (unsigned g = 0; g < G_N_ELEMENTS(groups); g++) {
       char key[80];
       snprintf(key, sizeof(key), "bind.%s", groups[g]);
       const char *list = rr_backend_config_get(backend, key);
       char **ids = g_strsplit_set(list ? list : "", " ,\t\r\n", -1);
       bool ok = true;
 
-      for (unsigned i = 0 ; ids[i] && ok ; i++) {
+      for (unsigned i = 0; ids[i] && ok; i++) {
          if (*ids[i]) {
             rr_hardware_device_t *d = rr_hardware_find(rig.hardware, ids[i]);
 
@@ -154,7 +152,7 @@ rr_internal_parts_t *rr_internal_parts_open(rr_backend_t *backend) {
       }
    }
 
-   for (unsigned slot = 0 ; slot < MAX_VFOS ; slot++) {
+   for (unsigned slot = 0; slot < MAX_VFOS; slot++) {
       char key[80];
       snprintf(key, sizeof(key), "vfo.%c.oscillator", 'A' + slot);
       const char *id = rr_backend_config_get(backend, key);

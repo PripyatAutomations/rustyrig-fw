@@ -83,7 +83,7 @@ bool rrclient_kick_send(rrconn_t *connection, const char *room, const char *wind
       }
       char reason[IRC_MSGLEN] = "";
 
-      for (int i = 2 ; i < argc ; i++) {
+      for (int i = 2; i < argc; i++) {
          if ((i > 2 && strlcat(reason, " ", sizeof(reason)) >= sizeof(reason)) || strlcat(reason, args[i], sizeof(reason)) >= sizeof(reason)) {
             ui_print(window, "IRC kick reason is too long");
 
@@ -108,7 +108,7 @@ bool rrclient_kick_send(rrconn_t *connection, const char *room, const char *wind
    // minimum length (CHAT_MIN_REASON_LEN in librrprotocol/srv.chat.c)
    char reason[256] = "";
 
-   for (int i = 2 ; i < argc ; i++) {
+   for (int i = 2; i < argc; i++) {
       int n = snprintf(reason + strlen(reason), sizeof(reason) - strlen(reason), "%s%s", (i > 2 ? " " : ""), args[i] ? args[i] : "");
 
       if (n < 0) {
@@ -254,7 +254,7 @@ bool cmd_mode(int argc, char **args) {
    char command[IRC_MSGLEN] = "";
    int length = snprintf(command, sizeof(command), "MODE %s", room);
 
-   for (int i = first_mode ; i < argc ; i++) {
+   for (int i = first_mode; i < argc; i++) {
       if (length < 0 || (size_t)length >= sizeof(command)) {
          return false;
       }
@@ -325,7 +325,7 @@ bool cmd_raw(int argc, char **args) {
    if (!connection->is_ws) {
       char command[IRC_MSGLEN] = "";
 
-      for (int i = 1 ; i < argc ; i++) {
+      for (int i = 1; i < argc; i++) {
          if ((i > 1 && strlcat(command, " ", sizeof(command)) >= sizeof(command)) || strlcat(command, args[i], sizeof(command)) >= sizeof(command)) {
             ui_print(ui_active_window_name(), "IRC command is too long");
 
@@ -339,7 +339,7 @@ bool cmd_raw(int argc, char **args) {
    memset(fullmsg, 0, sizeof(fullmsg));
    size_t pos = 0;
 
-   for (int i = 1 ; i < argc ; i++) {
+   for (int i = 1; i < argc; i++) {
       int n = snprintf(fullmsg + pos, sizeof(fullmsg) - pos, "%s%s", (i > 1 ? " " : ""), args[i] ? args[i] : "");
 
       if (n < 0 || (size_t)n >= sizeof(fullmsg) - pos) {
@@ -405,8 +405,8 @@ bool cmd_rehash(int argc, char **args) {
    (void)args;
    /* Local registries refresh even when offline; server authorization
     * remains entirely server-side. */
-   Log(LOG_INFO,"core","Rehash requested: /rehash issued");
-   event_emit("core.rehash",NULL,"/rehash issued");
+   Log(LOG_INFO, "core", "Rehash requested: /rehash issued");
+   event_emit("core.rehash", NULL, "/rehash issued");
 
    if (!rrclient_connection_context()) {
       ui_print(ui_active_window_name(), "\00304Not connected to a server!\017");
@@ -448,12 +448,11 @@ bool cmd_quota(int argc, char **args) {
    // The first user rides in talk.target like the webui does.
    char tail[512] = "";
 
-   if (strcasecmp(args[1], "list") == 0 || strcasecmp(args[1], "show") == 0 ||
-      strcasecmp(args[1], "add") == 0 || strcasecmp(args[1], "reset") == 0 ||
-      strcasecmp(args[1], "set") == 0 || strcasecmp(args[1], "help") == 0 || !strcasecmp(args[1], "BW") || !strcasecmp(args[1], "TX")) {
+   if (strcasecmp(args[1], "list") == 0 || strcasecmp(args[1], "show") == 0 || strcasecmp(args[1], "add") == 0 || strcasecmp(args[1], "reset") == 0 ||
+       strcasecmp(args[1], "set") == 0 || strcasecmp(args[1], "help") == 0 || !strcasecmp(args[1], "BW") || !strcasecmp(args[1], "TX")) {
       size_t pos = 0;
 
-      for (int i = 2 ; i < argc ; i++) {
+      for (int i = 2; i < argc; i++) {
          int n = snprintf(tail + pos, sizeof(tail) - pos, "%s%s", (i > 2 ? " " : ""), args[i] ? args[i] : "");
 
          if (n < 0 || (size_t)n >= sizeof(tail) - pos) {
@@ -479,8 +478,8 @@ bool cmd_quota(int argc, char **args) {
 bool cmd_user(int argc, char **args) {
    if (argc < 2 || !args[1]) {
       ui_print(ui_active_window_name(),
-         "Usage: /user list | add <user> [privileges] | remove <user> | lock <user> | unlock <user> | privs <user> list|add|remove|set [privileges] | "
-         "oldpw | resetpw <user> | pass <user> <password>");
+               "Usage: /user list | add <user> [privileges] | remove <user> | lock <user> | unlock <user> | privs <user> list|add|remove|set [privileges] | "
+               "oldpw | resetpw <user> | pass <user> <password>");
 
       return true;
    }
@@ -494,7 +493,7 @@ bool cmd_user(int argc, char **args) {
    char data[512] = "";
    size_t pos = 0;
 
-   for (int i = 1 ; i < argc ; i++) {
+   for (int i = 1; i < argc; i++) {
       int n = snprintf(data + pos, sizeof(data) - pos, "%s%s", i > 1 ? " " : "", args[i] ? args[i] : "");
 
       if (n < 0 || (size_t)n >= sizeof(data) - pos) {
@@ -541,7 +540,7 @@ static bool send_management_command(const char *command, int argc, char **args, 
    }
    char tail[512] = "";
 
-   for (int i = 1 ; i < argc ; i++) {
+   for (int i = 1; i < argc; i++) {
       if ((i > 1 && strlcat(tail, " ", sizeof(tail)) >= sizeof(tail)) || strlcat(tail, args[i], sizeof(tail)) >= sizeof(tail)) {
          return true;
       }
@@ -597,7 +596,7 @@ bool cmd_admin_query(int argc, char **args) {
       }
       shifted[0] = args[0];
 
-      for (int i = 2 ; i < argc ; i++) {
+      for (int i = 2; i < argc; i++) {
          shifted[i - 1] = args[i];
       }
 
@@ -607,28 +606,32 @@ bool cmd_admin_query(int argc, char **args) {
 
    /* Server scripts are administered through /admin, never /script.
     * The server validates admin|owner and only opens preexisting local files. */
-   if (argc>=2 && argv[1] && !strncmp(argv[1],"script-",7)) {
-      const char *action=argv[1]+7;
-      bool listing=!strcmp(action,"list");
-      if ((!listing && strcmp(action,"load") && strcmp(action,"unload") &&
-           strcmp(action,"reload")) || argc!=(listing?2:3)) {
-         ui_print(ui_active_window_name(),
-                  "Usage: /admin script-list | script-load|script-unload|script-reload name.rrs");
+   if (argc >= 2 && argv[1] && !strncmp(argv[1], "script-", 7)) {
+      const char *action = argv[1] + 7;
+      bool listing = !strcmp(action, "list");
+      if ((!listing && strcmp(action, "load") && strcmp(action, "unload") && strcmp(action, "reload")) || argc != (listing ? 2 : 3)) {
+         ui_print(ui_active_window_name(), "Usage: /admin script-list | script-load|script-unload|script-reload name.rrs");
          return true;
       }
-      rrconn_t *connection=rrclient_active_connection();
+      rrconn_t *connection = rrclient_active_connection();
       if (!connection || !connection->is_ws || !connection->authenticated) {
-         ui_print(ui_active_window_name(),"Server script management requires an authenticated RustyRig connection");
+         ui_print(ui_active_window_name(), "Server script management requires an authenticated RustyRig connection");
          return true;
       }
-      dict *request=dict_new();
-      if (!request)return true;
-      dict_add(request,"msg.type","talk");
-      dict_add(request,"talk.cmd","admin");
-      dict_add(request,"talk.action",argv[1]);
-      if (server)dict_add(request,"talk.server",server);
-      if (!listing)dict_add(request,"talk.target",argv[2]);
-      bool sent=ws_send_dict(NULL,connection,request,WEBSOCKET_OP_TEXT);
+      dict *request = dict_new();
+      if (!request) {
+         return true;
+      }
+      dict_add(request, "msg.type", "talk");
+      dict_add(request, "talk.cmd", "admin");
+      dict_add(request, "talk.action", argv[1]);
+      if (server) {
+         dict_add(request, "talk.server", server);
+      }
+      if (!listing) {
+         dict_add(request, "talk.target", argv[2]);
+      }
+      bool sent = ws_send_dict(NULL, connection, request, WEBSOCKET_OP_TEXT);
       dict_free(request);
       return !sent;
    }
@@ -647,7 +650,7 @@ bool cmd_admin_query(int argc, char **args) {
       }
       char tail[512] = "";
 
-      for (int i = 3 ; i < argc ; ++i) {
+      for (int i = 3; i < argc; ++i) {
          if ((i > 3 && strlcat(tail, " ", sizeof(tail)) >= sizeof(tail)) || strlcat(tail, argv[i], sizeof(tail)) >= sizeof(tail)) {
             return true;
          }
@@ -677,7 +680,7 @@ bool cmd_admin_query(int argc, char **args) {
    if (argc >= 2 && argv[1] && !strncmp(argv[1], "privset-", 8)) {
       if (argc < 3 || !argv[2]) {
          ui_print(ui_active_window_name(),
-            "Usage: /admin privset-create|privset-delete|privset-entry|privset-unentry|privset-assign|privset-unassign SET [arguments]");
+                  "Usage: /admin privset-create|privset-delete|privset-entry|privset-unentry|privset-assign|privset-unassign SET [arguments]");
 
          return true;
       }
@@ -688,7 +691,7 @@ bool cmd_admin_query(int argc, char **args) {
       }
       char tail[512] = "";
 
-      for (int i = 3 ; i < argc ; ++i) {
+      for (int i = 3; i < argc; ++i) {
          if ((i > 3 && strlcat(tail, " ", sizeof(tail)) >= sizeof(tail)) || strlcat(tail, argv[i], sizeof(tail)) >= sizeof(tail)) {
             return true;
          }

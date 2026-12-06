@@ -30,7 +30,7 @@ void rr_hardware_free(rr_hardware_t *r) {
       return;
    }
 
-   for (size_t i = r->devices->len ; i ; i--) {
+   for (size_t i = r->devices->len; i; i--) {
       rr_hardware_device_t *d = g_ptr_array_index(r->devices, i - 1);
 
       if (d->owner && d->api && d->api->release) {
@@ -59,7 +59,7 @@ rr_hardware_device_t *rr_hardware_find(const rr_hardware_t *r, const char *id) {
       return NULL;
    }
 
-   for (size_t i = 0 ; i < r->devices->len ; i++) {
+   for (size_t i = 0; i < r->devices->len; i++) {
       rr_hardware_device_t *d = g_ptr_array_index(r->devices, i);
 
       if (!strcmp(id, d->id)) {
@@ -71,8 +71,8 @@ rr_hardware_device_t *rr_hardware_find(const rr_hardware_t *r, const char *id) {
 }
 
 rr_hardware_device_t *rr_hardware_add(rr_hardware_t *r, const rr_hardware_spec_t *s) {
-   if (!r || !s || !s->id || !*s->id || !s->kind || !*s->kind ||
-      !s->driver || !*s->driver || rr_hardware_find(r, s->id) || (s->parent && *s->parent && !rr_hardware_find(r, s->parent))) {
+   if (!r || !s || !s->id || !*s->id || !s->kind || !*s->kind || !s->driver || !*s->driver || rr_hardware_find(r, s->id) ||
+       (s->parent && *s->parent && !rr_hardware_find(r, s->parent))) {
       return NULL;
    }
    rr_hardware_device_t *d = g_new0(rr_hardware_device_t, 1);
@@ -96,10 +96,10 @@ const rr_hardware_device_t *rr_hardware_at(const rr_hardware_t *r, size_t i) {
    return r && i < r->devices->len ? g_ptr_array_index(r->devices, i) : NULL;
 }
 
-#define ACCESSOR(name, member) \
-        const char *rr_hardware_ ## name(const rr_hardware_device_t * d) { \
-           return d && d->member ? d->member : ""; \
-        }
+#define ACCESSOR(name, member)                                                                                                                                 \
+   const char *rr_hardware_##name(const rr_hardware_device_t *d) {                                                                                             \
+      return d && d->member ? d->member : "";                                                                                                                  \
+   }
 ACCESSOR(id, id)
 ACCESSOR(kind, kind)
 ACCESSOR(driver, driver)
@@ -107,7 +107,7 @@ ACCESSOR(path, path)
 ACCESSOR(parent, parent)
 ACCESSOR(owner, owner)
 ACCESSOR(error, error)
-void *rr_hardware_data(const rr_hardware_device_t * d) {
+void *rr_hardware_data(const rr_hardware_device_t *d) {
    return d ? d->data : NULL;
 }
 

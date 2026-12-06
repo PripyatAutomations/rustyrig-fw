@@ -36,7 +36,7 @@ static char *gtk_css_buf = NULL;
 #ifdef USE_GTK
 #include <gtk/gtk.h>
 #include <rrclient/gtk/gtk.core.h>
-extern GtkCssProvider *css_provider;   // gtk.core.c
+extern GtkCssProvider *css_provider; // gtk.core.c
 #endif
 
 // Append one line of CSS to the buffer
@@ -195,7 +195,7 @@ bool config_gtkcss_cb(const char *path, int line, const char *section, const cha
    }
 
    if (buf[0] == '/' && buf[1] == '*') {
-      return true;              // XXX: block comments NYI
+      return true; // XXX: block comments NYI
    }
    gtkcss_append(buf);
 
@@ -214,7 +214,7 @@ bool config_gtkcss_save_cb(FILE *fp, const char *path) {
    }
    fprintf(fp, "[gtk-css]\n");
 
-   for (const char *line = css ; *line ; ) {
+   for (const char *line = css; *line;) {
       size_t length = strcspn(line, "\n"), indent = strspn(line, " \t");
 
       if (indent > length) {

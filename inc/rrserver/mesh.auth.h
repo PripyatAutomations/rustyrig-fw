@@ -14,5 +14,5 @@ typedef bool (*rr_mesh_identity_fn)(const char *node, const char *key, const cha
 bool rr_mesh_auth_start(rr_transport_t *t, struct rr_mesh_auth *auth);
 /* -1 rejects, 0 awaits proof, 1 authenticated. Never accepts application data. */
 int rr_mesh_auth_receive(rr_transport_t *t, struct rr_mesh_auth *auth, const uint8_t *data, size_t len, bool outbound, const char *domain, const char *node,
-   const char *site, rr_mesh_identity_fn trust);
+                         const char *site, rr_mesh_identity_fn trust);
 #endif

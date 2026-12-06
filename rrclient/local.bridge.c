@@ -42,11 +42,10 @@
 #include <stdlib.h>
 #include <stdio.h>
 
-
 typedef struct bridge_instance {
    int control, media, spectrum, iq_fd, diagnostic_fd;
    rr_bridge_iq_dsp_t iq_dsp;
-   uint64_t iq_frames,iq_bad;
+   uint64_t iq_frames, iq_bad;
    size_t diagnostic_len;
    char diagnostic[1024];
    pid_t pid;
@@ -89,84 +88,109 @@ typedef struct {
 } kiwi_session_settings_t;
 static GHashTable *kiwi_session_settings;
 static void kiwi_settings_free(gpointer data) {
-   kiwi_session_settings_t *settings=data;
-   if (settings->controls) g_hash_table_destroy(settings->controls);
+   kiwi_session_settings_t *settings = data;
+   if (settings->controls) {
+      g_hash_table_destroy(settings->controls);
+   }
    g_free(settings);
 }
 static kiwi_session_settings_t *kiwi_settings_for(const char *url, gboolean create) {
-   if (!url || !*url) return NULL;
-   if (!kiwi_session_settings) {
-      if (!create) return NULL;
-      kiwi_session_settings=g_hash_table_new_full(g_str_hash,g_str_equal,
-         g_free,kiwi_settings_free);
+   if (!url || !*url) {
+      return NULL;
    }
-   kiwi_session_settings_t *settings=g_hash_table_lookup(kiwi_session_settings,url);
+   if (!kiwi_session_settings) {
+      if (!create) {
+         return NULL;
+      }
+      kiwi_session_settings = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, kiwi_settings_free);
+   }
+   kiwi_session_settings_t *settings = g_hash_table_lookup(kiwi_session_settings, url);
    if (!settings && create) {
-      settings=g_new0(kiwi_session_settings_t,1);
-      settings->controls=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
-      g_hash_table_insert(kiwi_session_settings,g_strdup(url),settings);
+      settings = g_new0(kiwi_session_settings_t, 1);
+      settings->controls = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+      g_hash_table_insert(kiwi_session_settings, g_strdup(url), settings);
    }
    return settings;
 }
 static void kiwi_settings_capture(const bridge_instance *b) {
-   if (!b || !b->url || strcmp(b->driver,"kiwi") ||
-       !b->frequency_hz || !*b->mode) return;
-   kiwi_session_settings_t *settings=kiwi_settings_for(b->url,TRUE);
-   settings->hz=b->frequency_hz;
-   g_strlcpy(settings->mode,b->mode,sizeof(settings->mode));
+   if (!b || !b->url || strcmp(b->driver, "kiwi") || !b->frequency_hz || !*b->mode) {
+      return;
+   }
+   kiwi_session_settings_t *settings = kiwi_settings_for(b->url, TRUE);
+   settings->hz = b->frequency_hz;
+   g_strlcpy(settings->mode, b->mode, sizeof(settings->mode));
 }
 static void kiwi_settings_restore_controls(bridge_instance *b) {
-   if (!b || !b->url || strcmp(b->driver,"kiwi") || b->control<0) return;
-   kiwi_session_settings_t *settings=kiwi_settings_for(b->url,FALSE);
-   if (!settings || !settings->controls) return;
+   if (!b || !b->url || strcmp(b->driver, "kiwi") || b->control < 0) {
+      return;
+   }
+   kiwi_session_settings_t *settings = kiwi_settings_for(b->url, FALSE);
+   if (!settings || !settings->controls) {
+      return;
+   }
    GHashTableIter iter;
-   gpointer key,value;
-   g_hash_table_iter_init(&iter,settings->controls);
-   while (g_hash_table_iter_next(&iter,&key,&value)) {
+   gpointer key, value;
+   g_hash_table_iter_init(&iter, settings->controls);
+   while (g_hash_table_iter_next(&iter, &key, &value)) {
       rrp_bridge_ipc_message_t cmd;
-      rrp_bridge_ipc_init(&cmd,RRP_BRIDGE_IPC_CONTROL);
-      g_strlcpy(cmd.name,"local",sizeof(cmd.name));
-      g_strlcpy(cmd.driver,b->driver,sizeof(cmd.driver));
-      g_strlcpy(cmd.metadata_key,key,sizeof(cmd.metadata_key));
-      g_strlcpy(cmd.metadata_value,value,sizeof(cmd.metadata_value));
-      if (!rrp_bridge_ipc_send(b->control,&cmd))
-         Log(LOG_WARN,"local.bridge","%s: failed restoring Kiwi control %s",
-             b->stream,(const char *)key);
+      rrp_bridge_ipc_init(&cmd, RRP_BRIDGE_IPC_CONTROL);
+      g_strlcpy(cmd.name, "local", sizeof(cmd.name));
+      g_strlcpy(cmd.driver, b->driver, sizeof(cmd.driver));
+      g_strlcpy(cmd.metadata_key, key, sizeof(cmd.metadata_key));
+      g_strlcpy(cmd.metadata_value, value, sizeof(cmd.metadata_value));
+      if (!rrp_bridge_ipc_send(b->control, &cmd)) {
+         Log(LOG_WARN, "local.bridge", "%s: failed restoring Kiwi control %s", b->stream, (const char *)key);
+      }
    }
 }
 
 /* One persistent frequency per plugin, never per receiver URL or slot. */
 #define KIWI_LAST_FREQUENCY_KEY "sdr.plugin.kiwi.last_frequency_hz"
 #define KIWI_LAST_MODE_KEY "sdr.plugin.kiwi.last_mode"
-static const char *kiwi_valid_mode(const char *mode){
-   static const char *modes[]={
-      "USB","USN","LSB","LSN","AM","AMN","AMW",
-      "SAM","SAL","SAU","SAS","QAM","CW","CWN","NBFM","NNFM","IQ"
-   };
-   for(size_t i=0;mode&&i<G_N_ELEMENTS(modes);i++)if(!g_ascii_strcasecmp(mode,modes[i]))return modes[i];
+static const char *kiwi_valid_mode(const char *mode) {
+   static const char *modes[] = {"USB", "USN", "LSB", "LSN", "AM", "AMN", "AMW", "SAM", "SAL", "SAU", "SAS", "QAM", "CW", "CWN", "NBFM", "NNFM", "IQ"};
+   for (size_t i = 0; mode && i < G_N_ELEMENTS(modes); i++) {
+      if (!g_ascii_strcasecmp(mode, modes[i])) {
+         return modes[i];
+      }
+   }
    return NULL;
 }
-static const char *bridge_plugin_initial_mode(const char *driver){
-   if(!strcmp(driver,"rtl_tcp"))return "NFM";
-   if(!strcmp(driver,"spyserver"))return "USB";
-   if(strcmp(driver,"kiwi"))return "USB";
-   char *saved=rrclient_database_setting_get(KIWI_LAST_MODE_KEY);
-   const char *mode=kiwi_valid_mode(saved);
-   g_free(saved);return mode?mode:"USB";
+static const char *bridge_plugin_initial_mode(const char *driver) {
+   if (!strcmp(driver, "rtl_tcp")) {
+      return "NFM";
+   }
+   if (!strcmp(driver, "spyserver")) {
+      return "USB";
+   }
+   if (strcmp(driver, "kiwi")) {
+      return "USB";
+   }
+   char *saved = rrclient_database_setting_get(KIWI_LAST_MODE_KEY);
+   const char *mode = kiwi_valid_mode(saved);
+   g_free(saved);
+   return mode ? mode : "USB";
 }
 #define KIWI_FIRST_FREQUENCY_HZ UINT64_C(7100000)
 static uint64_t bridge_plugin_initial_frequency(const char *driver) {
-   if(!g_strcmp0(driver,"rtl_tcp"))return UINT64_C(100000000);
-   if(!g_strcmp0(driver,"spyserver"))return UINT64_C(7100000);
-   if (g_strcmp0(driver,"kiwi")) return KIWI_FIRST_FREQUENCY_HZ;
-   char *saved=rrclient_database_setting_get(KIWI_LAST_FREQUENCY_KEY);
-   uint64_t hz=KIWI_FIRST_FREQUENCY_HZ;
+   if (!g_strcmp0(driver, "rtl_tcp")) {
+      return UINT64_C(100000000);
+   }
+   if (!g_strcmp0(driver, "spyserver")) {
+      return UINT64_C(7100000);
+   }
+   if (g_strcmp0(driver, "kiwi")) {
+      return KIWI_FIRST_FREQUENCY_HZ;
+   }
+   char *saved = rrclient_database_setting_get(KIWI_LAST_FREQUENCY_KEY);
+   uint64_t hz = KIWI_FIRST_FREQUENCY_HZ;
    if (saved && *saved) {
-      char *end=NULL;
-      errno=0;
-      guint64 parsed=g_ascii_strtoull(saved,&end,10);
-      if (!errno && end!=saved && !*end && parsed>=1000 && parsed<=30000000)
-         hz=parsed;
+      char *end = NULL;
+      errno = 0;
+      guint64 parsed = g_ascii_strtoull(saved, &end, 10);
+      if (!errno && end != saved && !*end && parsed >= 1000 && parsed <= 30000000) {
+         hz = parsed;
+      }
    }
    g_free(saved);
    return hz;
@@ -174,7 +198,7 @@ static uint64_t bridge_plugin_initial_frequency(const char *driver) {
 size_t rrclient_local_bridge_stats_snapshot(rr_local_bridge_stats_t *out, size_t capacity) {
    size_t count = 0;
 
-   for (size_t i = 0 ; i < G_N_ELEMENTS(bridges) ; i++) {
+   for (size_t i = 0; i < G_N_ELEMENTS(bridges); i++) {
       const bridge_instance *b = bridges[i];
 
       if (!b || b->pid <= 0) {
@@ -197,16 +221,16 @@ static void local_bridge_stats_update(bridge_instance *b, const char *value) {
    unsigned long long in = 0, out = 0, bytes = 0, frames = 0, errors = 0;
    int n = 0;
 
-   if (sscanf(value, "v1 in=%llu out=%llu pcm_bytes=%llu pcm_frames=%llu errors=%llu%n", &in, &out, &bytes, &frames, &errors, &n) != 5 || n <= 0 || value[n] !=
-      '\0') {
+   if (sscanf(value, "v1 in=%llu out=%llu pcm_bytes=%llu pcm_frames=%llu errors=%llu%n", &in, &out, &bytes, &frames, &errors, &n) != 5 || n <= 0 ||
+       value[n] != '\0') {
       return;
    }
-   b->stats.ipc_in = (uint64_t) in;
-   b->stats.ipc_out = (uint64_t) out;
-   b->stats.pcm_bytes = (uint64_t) bytes;
-   b->stats.pcm_frames = (uint64_t) frames;
-   b->stats.errors = (uint64_t) errors;
-   b->stats.last_report_us = (uint64_t) g_get_monotonic_time();
+   b->stats.ipc_in = (uint64_t)in;
+   b->stats.ipc_out = (uint64_t)out;
+   b->stats.pcm_bytes = (uint64_t)bytes;
+   b->stats.pcm_frames = (uint64_t)frames;
+   b->stats.errors = (uint64_t)errors;
+   b->stats.last_report_us = (uint64_t)g_get_monotonic_time();
 }
 
 /* Core writes, GTK reads a snapshot. Keep totals monotonic across child restarts/disconnects; a subprocess's counters start at zero each time. */
@@ -264,9 +288,7 @@ static bool bridge_ui_urls_connecting[26];
 static bool bridge_ui_urls_reconnecting[26];
 
 static void bridge_publish_ui(void) {
-   rr_local_bridge_ui_state_t state = {
-      0
-   };
+   rr_local_bridge_ui_state_t state = {0};
    state.vfo = rrclient_room_active_vfo("&local-sdr");
    unsigned slot = (unsigned)(state.vfo - 'A');
    bridge_instance *active = slot < G_N_ELEMENTS(bridges) ? bridges[slot] : NULL;
@@ -282,7 +304,7 @@ static void bridge_publish_ui(void) {
    g_mutex_lock(&bridge_ui_lock);
    bridge_ui = state;
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(bridges) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(bridges); i++) {
       bridge_instance *b = bridges[i];
       rr_local_bridge_ui_state_t *view = &bridge_ui_vfos[i];
       memset(view, 0, sizeof(*view));
@@ -346,7 +368,7 @@ bool rrclient_local_bridge_ui_connected(const char *url) {
    bool found = false;
    g_mutex_lock(&bridge_ui_lock);
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(bridge_ui_urls_live) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(bridge_ui_urls_live); i++) {
       if (bridge_ui_urls_live[i] && !strcmp(url, bridge_ui_urls[i])) {
          found = true;
          break;
@@ -359,12 +381,15 @@ bool rrclient_local_bridge_ui_connected(const char *url) {
 }
 
 bool rrclient_local_bridge_ui_connecting(const char *url) {
-   if(!url)return false;
-   bool found=false;
+   if (!url) {
+      return false;
+   }
+   bool found = false;
    g_mutex_lock(&bridge_ui_lock);
-   for(unsigned i=0;i<G_N_ELEMENTS(bridge_ui_urls_connecting);i++) {
-      if(bridge_ui_urls_connecting[i] && !strcmp(url,bridge_ui_urls[i])) {
-         found=true;break;
+   for (unsigned i = 0; i < G_N_ELEMENTS(bridge_ui_urls_connecting); i++) {
+      if (bridge_ui_urls_connecting[i] && !strcmp(url, bridge_ui_urls[i])) {
+         found = true;
+         break;
       }
    }
    g_mutex_unlock(&bridge_ui_lock);
@@ -372,12 +397,15 @@ bool rrclient_local_bridge_ui_connecting(const char *url) {
 }
 
 bool rrclient_local_bridge_ui_reconnecting(const char *url) {
-   if(!url)return false;
-   bool found=false;
+   if (!url) {
+      return false;
+   }
+   bool found = false;
    g_mutex_lock(&bridge_ui_lock);
-   for(unsigned i=0;i<G_N_ELEMENTS(bridge_ui_urls_reconnecting);i++) {
-      if(bridge_ui_urls_reconnecting[i] && !strcmp(url,bridge_ui_urls[i])) {
-         found=true;break;
+   for (unsigned i = 0; i < G_N_ELEMENTS(bridge_ui_urls_reconnecting); i++) {
+      if (bridge_ui_urls_reconnecting[i] && !strcmp(url, bridge_ui_urls[i])) {
+         found = true;
+         break;
       }
    }
    g_mutex_unlock(&bridge_ui_lock);
@@ -385,16 +413,11 @@ bool rrclient_local_bridge_ui_reconnecting(const char *url) {
 }
 
 bool rrclient_local_bridge_request_waterfall_vfo(char vfo, bool enabled, unsigned zoom, uint64_t center_hz) {
-   rr_local_bridge_waterfall_request_t request = {
-      .enabled = enabled, .zoom = zoom, .center_hz = center_hz, .vfo = vfo
-   };
-   rr_event_message_t event = {
-      .name = RRCLIENT_LOCAL_BRIDGE_WATERFALL_REQUEST,
-      .payload = &request, .length = sizeof(request)
-   };
+   rr_local_bridge_waterfall_request_t request = {.enabled = enabled, .zoom = zoom, .center_hz = center_hz, .vfo = vfo};
+   rr_event_message_t event = {.name = RRCLIENT_LOCAL_BRIDGE_WATERFALL_REQUEST, .payload = &request, .length = sizeof(request)};
    event_emit_message(&event);
 
-   return true;                 /* Queued; the core validates receiver capabilities. */
+   return true; /* Queued; the core validates receiver capabilities. */
 }
 
 bool rrclient_local_bridge_request_waterfall(bool enabled, unsigned zoom, uint64_t center_hz) {
@@ -412,8 +435,8 @@ static void bridge_waterfall_request(const rr_event_message_t *message, void *un
    unsigned slot = (unsigned)(vfo - 'A');
    bridge_instance *b = slot < G_N_ELEMENTS(bridges) ? bridges[slot] : NULL;
 
-   if (!b || !b->online || b->control < 0 || !(b->caps.flags & RRP_BRIDGE_WATERFALL) ||
-      req->zoom < b->caps.waterfall_zoom_min || req->zoom > b->caps.waterfall_zoom_max) {
+   if (!b || !b->online || b->control < 0 || !(b->caps.flags & RRP_BRIDGE_WATERFALL) || req->zoom < b->caps.waterfall_zoom_min ||
+       req->zoom > b->caps.waterfall_zoom_max) {
       return;
    }
    rrp_bridge_ipc_message_t command;
@@ -463,19 +486,13 @@ static void local_bridge_active_event(void) {
    char vfo = rrclient_room_active_vfo("&local-sdr");
    unsigned slot = (unsigned)(vfo - 'A');
    bridge_instance *b = slot < G_N_ELEMENTS(bridges) ? bridges[slot] : NULL;
-   rrclient_local_bridge_active_t active = {
-      .vfo = vfo
-   };
+   rrclient_local_bridge_active_t active = {.vfo = vfo};
 
    if (b) {
       active.connected = b->online && b->pid > 0;
       g_strlcpy(active.driver, b->driver, sizeof(active.driver));
    }
-   rr_event_message_t message = {
-      .name = RRCLIENT_LOCAL_BRIDGE_ACTIVE_EVENT,
-      .payload = &active,
-      .length = sizeof(active)
-   };
+   rr_event_message_t message = {.name = RRCLIENT_LOCAL_BRIDGE_ACTIVE_EVENT, .payload = &active, .length = sizeof(active)};
    event_emit_message(&message);
 }
 
@@ -485,10 +502,12 @@ static void local_bridge_vfo_changed(void) {
    event_emit("client.local-bridge.vfo", NULL, NULL);
 }
 
-bool rrclient_local_bridge_select_vfo(char vfo){
-   unsigned slot=(unsigned)(vfo-'A');
-   if(slot>=G_N_ELEMENTS(bridges)||!bridges[slot]||!bridges[slot]->online)return false;
-   rrclient_room_set_active_vfo("&local-sdr",vfo);
+bool rrclient_local_bridge_select_vfo(char vfo) {
+   unsigned slot = (unsigned)(vfo - 'A');
+   if (slot >= G_N_ELEMENTS(bridges) || !bridges[slot] || !bridges[slot]->online) {
+      return false;
+   }
+   rrclient_room_set_active_vfo("&local-sdr", vfo);
    local_bridge_vfo_changed();
    return true;
 }
@@ -502,7 +521,7 @@ static void local_room_refresh(void) {
    uint32_t mask = 0;
    char bindings[512] = "";
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(bridges) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(bridges); i++) {
       bridge_instance *b = bridges[i];
 
       if (!b || !b->online) {
@@ -520,10 +539,13 @@ static void local_room_refresh(void) {
    rrclient_room_join("&local-sdr");
    rrclient_room_set_vfos("&local-sdr", bindings);
    rrclient_room_set_vfo_mask("&local-sdr", mask);
-   unsigned selected=(unsigned)(rrclient_room_active_vfo("&local-sdr")-'A');
-   if(mask&&(selected>=26||!(mask&(UINT32_C(1)<<selected)))){
-      for(unsigned i=0;i<26;i++)if(mask&(UINT32_C(1)<<i)){
-         rrclient_room_set_active_vfo("&local-sdr",(char)('A'+i));break;
+   unsigned selected = (unsigned)(rrclient_room_active_vfo("&local-sdr") - 'A');
+   if (mask && (selected >= 26 || !(mask & (UINT32_C(1) << selected)))) {
+      for (unsigned i = 0; i < 26; i++) {
+         if (mask & (UINT32_C(1) << i)) {
+            rrclient_room_set_active_vfo("&local-sdr", (char)('A' + i));
+            break;
+         }
       }
    }
    rrclient_room_set_control_flags("&local-sdr", false, mask != 0);
@@ -544,9 +566,7 @@ static void kiwi_control_status(const rr_event_message_t *unused, void *user) {
    char vfo = rrclient_room_active_vfo("&local-sdr");
    unsigned slot = (unsigned)(vfo - 'A');
    bridge_instance *b = slot < G_N_ELEMENTS(bridges) ? bridges[slot] : NULL;
-   rrclient_kiwi_control_status_t status = {
-      .vfo = vfo
-   };
+   rrclient_kiwi_control_status_t status = {.vfo = vfo};
 
    if (b && b->online && b->pid > 0 && !g_ascii_strcasecmp(b->driver, "kiwi")) {
       status.available = true;
@@ -554,10 +574,7 @@ static void kiwi_control_status(const rr_event_message_t *unused, void *user) {
       g_strlcpy(status.mode, b->mode, sizeof(status.mode));
    }
 
-   rr_event_message_t msg = {
-      .name = RRCLIENT_KIWI_STATUS_EVENT,
-      .payload = &status, .length = sizeof(status)
-   };
+   rr_event_message_t msg = {.name = RRCLIENT_KIWI_STATUS_EVENT, .payload = &status, .length = sizeof(status)};
    event_emit_message(&msg);
 }
 
@@ -588,8 +605,8 @@ static void kiwi_control_request(const rr_event_message_t *message, void *user) 
    if (!rrp_bridge_ipc_send(b->control, &cmd)) {
       Log(LOG_WARN, "local.bridge", "Kiwi VFO %c: failed to queue control %s", req->vfo, req->control);
    } else if (b->url) {
-      kiwi_session_settings_t *settings=kiwi_settings_for(b->url,TRUE);
-      g_hash_table_replace(settings->controls,g_strdup(req->control),g_strdup(req->value));
+      kiwi_session_settings_t *settings = kiwi_settings_for(b->url, TRUE);
+      g_hash_table_replace(settings->controls, g_strdup(req->control), g_strdup(req->value));
    }
 }
 
@@ -598,19 +615,15 @@ bool rrclient_local_bridge_request_tune(rr_local_tune_kind_t kind, char vfo, uin
       return false;
    }
 
-   if (value && strlen(value) >= sizeof(((rr_local_tune_request_t *) 0)->value)) {
+   if (value && strlen(value) >= sizeof(((rr_local_tune_request_t *)0)->value)) {
       return false;
    }
-   rr_local_tune_request_t req = {
-      .kind = kind, .vfo = vfo, .hz = hz
-   };
+   rr_local_tune_request_t req = {.kind = kind, .vfo = vfo, .hz = hz};
 
    if (value) {
       g_strlcpy(req.value, value, sizeof(req.value));
    }
-   rr_event_message_t message = {
-      .name = RRCLIENT_LOCAL_BRIDGE_TUNE_REQUEST, .payload = &req, .length = sizeof(req)
-   };
+   rr_event_message_t message = {.name = RRCLIENT_LOCAL_BRIDGE_TUNE_REQUEST, .payload = &req, .length = sizeof(req)};
    event_emit_message(&message);
 
    return true;
@@ -631,7 +644,7 @@ static void local_bridge_tune_request(const rr_event_message_t *message, void *u
 
    switch (req->kind) {
       case RR_LOCAL_TUNE_FREQUENCY: {
-         if(!rrclient_local_bridge_set_frequency(vfo, req->hz)) {
+         if (!rrclient_local_bridge_set_frequency(vfo, req->hz)) {
             /* A spectrum click may have shown a provisional frequency;
              * publish the unchanged authoritative state on rejection. */
             bridge_publish_ui();
@@ -655,14 +668,12 @@ static void local_bridge_tune_request(const rr_event_message_t *message, void *u
 
 /* Surface failures that occur before any network socket is opened. The
  * GTK directory listens for this event; TUI users also see &local-sdr. */
-static bool local_bridge_start_failed(const char *driver,const char *reason) {
+static bool local_bridge_start_failed(const char *driver, const char *reason) {
    char text[384];
-   g_snprintf(text,sizeof(text),
-      "Local SDR [%s]: %s (see Client Log: local.bridge and local.bridge.stdio)",
-      driver && *driver ? driver : "unknown",reason);
-   Log(LOG_WARN,"local.bridge","%s",text);
-   ui_print("&local-sdr","%s",text);
-   event_emit("client.receiver-directory.failed",NULL,text);
+   g_snprintf(text, sizeof(text), "Local SDR [%s]: %s (see Client Log: local.bridge and local.bridge.stdio)", driver && *driver ? driver : "unknown", reason);
+   Log(LOG_WARN, "local.bridge", "%s", text);
+   ui_print("&local-sdr", "%s", text);
+   event_emit("client.receiver-directory.failed", NULL, text);
    return false;
 }
 
@@ -699,7 +710,7 @@ bool rrclient_local_bridge_connected(const char *url) {
       return false;
    }
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(bridges) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(bridges); i++) {
       if (bridges[i] && bridges[i]->pid > 0 && bridges[i]->url && !strcmp(bridges[i]->url, url)) {
          return true;
       }
@@ -787,17 +798,18 @@ bool rrclient_local_bridge_tune_vfo(char vfo, uint64_t hz, const char *mode) {
       return false;
    }
    bridge_instance *b = bridges[slot];
-   const char *reason = !b ? "VFO has no bridge" :
-      !b->online ? "receiver offline" :
-      b->control < 0 ? "control channel unavailable" :
-      !(b->caps.flags & RRP_BRIDGE_RX) ? "RX capability not advertised" :
-      hz < b->caps.rx_min_hz || hz > b->caps.rx_max_hz ? "frequency outside supported range" :
-      !mode || !rrp_bridge_mode_valid(b->caps.rx_modes, mode) ? "mode unsupported by receiver" : NULL;
+   const char *reason = !b                                                        ? "VFO has no bridge"
+                        : !b->online                                              ? "receiver offline"
+                        : b->control < 0                                          ? "control channel unavailable"
+                        : !(b->caps.flags & RRP_BRIDGE_RX)                        ? "RX capability not advertised"
+                        : hz < b->caps.rx_min_hz || hz > b->caps.rx_max_hz        ? "frequency outside supported range"
+                        : !mode || !rrp_bridge_mode_valid(b->caps.rx_modes, mode) ? "mode unsupported by receiver"
+                                                                                  : NULL;
 
    if (reason) {
       Log(LOG_WARN, "local.bridge", "local.sdr.%c tune rejected: %s (hz=%llu mode=%s caps=%u range=%llu-%llu modes='%s')", vfo, reason, (unsigned long long)hz,
-         mode ? mode : "(null)", b ? b->caps.flags : 0u, (unsigned long long)(b ? b->caps.rx_min_hz : 0), (unsigned long long)(b ? b->caps.rx_max_hz : 0), b ? b
-         ->caps.rx_modes : "");
+          mode ? mode : "(null)", b ? b->caps.flags : 0u, (unsigned long long)(b ? b->caps.rx_min_hz : 0), (unsigned long long)(b ? b->caps.rx_max_hz : 0),
+          b ? b->caps.rx_modes : "");
       ui_print("&local-sdr", "local.sdr.%c: cannot tune: %s", vfo, reason);
 
       return false;
@@ -845,10 +857,9 @@ bool rrclient_local_bridge_set_frequency(char vfo, uint64_t hz) {
    return rrclient_local_bridge_tune_vfo(vfo, hz, mode);
 }
 
-bool rrclient_local_bridge_mode_supported(char vfo,const char *mode) {
-   unsigned slot=(unsigned)(vfo-'A');
-   return slot<G_N_ELEMENTS(bridges) && bridges[slot] && mode &&
-      rrp_bridge_mode_valid(bridges[slot]->caps.rx_modes,mode);
+bool rrclient_local_bridge_mode_supported(char vfo, const char *mode) {
+   unsigned slot = (unsigned)(vfo - 'A');
+   return slot < G_N_ELEMENTS(bridges) && bridges[slot] && mode && rrp_bridge_mode_valid(bridges[slot]->caps.rx_modes, mode);
 }
 bool rrclient_local_bridge_set_mode(char vfo, const char *mode) {
    unsigned slot = (unsigned)(vfo - 'A');
@@ -876,12 +887,12 @@ static bool local_rig_action(const rr_rig_cmd_t *cmd, void *unused) {
    char vfo = rrclient_room_active_vfo("&local-sdr");
 
    if (cmd->kind == RR_RIG_STATUS) {
-      for (unsigned i = 0 ; i < G_N_ELEMENTS(bridges) ; i++) {
+      for (unsigned i = 0; i < G_N_ELEMENTS(bridges); i++) {
          bridge_instance *b = bridges[i];
 
          if (b) {
-            ui_print("&local-sdr", "local.sdr.%c: %s, %llu Hz %s (%s)", 'A' + i, b->online ? "online" : "connecting", (unsigned long long)b->frequency_hz, *b->
-               mode ? b->mode : "unknown", b->url ? b->url : "");
+            ui_print("&local-sdr", "local.sdr.%c: %s, %llu Hz %s (%s)", 'A' + i, b->online ? "online" : "connecting", (unsigned long long)b->frequency_hz,
+                     *b->mode ? b->mode : "unknown", b->url ? b->url : "");
          }
       }
 
@@ -930,7 +941,7 @@ bool rrclient_local_bridge_command(const char *line) {
       char name[32];
       size_t n = 0;
 
-      for (const char *p = line + 1 ; *p && !isspace((unsigned char)*p) && n + 1 < sizeof(name) ; p++) {
+      for (const char *p = line + 1; *p && !isspace((unsigned char)*p) && n + 1 < sizeof(name); p++) {
          name[n++] = *p;
       }
 
@@ -949,12 +960,9 @@ bool rrclient_local_bridge_command(const char *line) {
 }
 
 static bool directory_matches(const receiver_directory_entry_t *r, const char *needle) {
-   const char *fields[] = {
-      r->name, r->url, r->description, r->location,
-      r->country, r->grid, r->antenna, r->hardware, r->driver
-   };
+   const char *fields[] = {r->name, r->url, r->description, r->location, r->country, r->grid, r->antenna, r->hardware, r->driver};
 
-   for (size_t i = 0 ; i < G_N_ELEMENTS(fields) ; i++) {
+   for (size_t i = 0; i < G_N_ELEMENTS(fields); i++) {
       if (!fields[i]) {
          continue;
       }
@@ -999,7 +1007,7 @@ static void bridge_directory_list(int argc, char **argv, const char *driver) {
       bridge_dir_view.indices = g_array_new(FALSE, FALSE, sizeof(size_t));
       GString *terms = g_string_new(NULL);
 
-      for (int i = 4 ; i < argc ; i++) {
+      for (int i = 4; i < argc; i++) {
          if (terms->len) {
             g_string_append_c(terms, ' ');
          }
@@ -1010,11 +1018,11 @@ static void bridge_directory_list(int argc, char **argv, const char *driver) {
       g_string_free(terms, TRUE);
       bridge_dir_view.page = 0;
 
-      for (size_t i = 0, total = receiver_directory_count() ; i < total ; i++) {
+      for (size_t i = 0, total = receiver_directory_count(); i < total; i++) {
          const receiver_directory_entry_t *entry = receiver_directory_receiver(i);
 
-         if (!entry || entry->deleted || !entry->driver ||
-            g_ascii_strcasecmp(entry->driver, driver) || (*bridge_dir_view.search && !directory_matches(entry, bridge_dir_view.search))) {
+         if (!entry || entry->deleted || !entry->driver || g_ascii_strcasecmp(entry->driver, driver) ||
+             (*bridge_dir_view.search && !directory_matches(entry, bridge_dir_view.search))) {
             continue;
          }
          g_array_append_val(bridge_dir_view.indices, i);
@@ -1035,7 +1043,7 @@ static void bridge_directory_list(int argc, char **argv, const char *driver) {
    size_t first = bridge_dir_view.page * BRIDGE_DIR_PAGE_SIZE;
    size_t end = MIN(count, first + BRIDGE_DIR_PAGE_SIZE);
 
-   for (size_t pos = first ; pos < end ; pos++) {
+   for (size_t pos = first; pos < end; pos++) {
       size_t idx = g_array_index(bridge_dir_view.indices, size_t, pos);
       const receiver_directory_entry_t *entry = receiver_directory_receiver(idx);
 
@@ -1043,13 +1051,12 @@ static void bridge_directory_list(int argc, char **argv, const char *driver) {
          continue;
       }
       ui_print(ui_active_window_name(), "%zu. [%s] %s | %s | %s | users %d/%d%s", pos + 1, driver, entry->name && *entry->name ? entry->name : "Unnamed SDR",
-         entry->location
-         && *entry->location ? entry->location : "unknown location", entry->url ? entry->url : "", entry->users, entry->users_max, entry->offline ?
-         " [offline]" : "");
+               entry->location && *entry->location ? entry->location : "unknown location", entry->url ? entry->url : "", entry->users, entry->users_max,
+               entry->offline ? " [offline]" : "");
    }
 
    ui_print(ui_active_window_name(), "%s directory: %zu results, page %zu/%zu. /bridge %s dir next|prev|open <number>", driver, count, bridge_dir_view.page + 1,
-      MAX((size_t)1, (count + BRIDGE_DIR_PAGE_SIZE - 1) / BRIDGE_DIR_PAGE_SIZE), driver);
+            MAX((size_t)1, (count + BRIDGE_DIR_PAGE_SIZE - 1) / BRIDGE_DIR_PAGE_SIZE), driver);
 }
 
 static void bridge_directory_open(int argc, char **argv, const char *driver) {
@@ -1086,33 +1093,52 @@ static void bridge_directory_open(int argc, char **argv, const char *driver) {
 /* Raw child diagnostics (including startup/exec failures) are not IPC.
  * Bound work per tick and retain partial lines across reads. */
 static void bridge_diagnostic_emit(bridge_instance *b) {
-   if (!b->diagnostic_len) return;
-   b->diagnostic[b->diagnostic_len]=0;
-   Log(LOG_INFO,"local.bridge.stdio","%s: %s",b->stream,b->diagnostic);
-   b->diagnostic_len=0;
+   if (!b->diagnostic_len) {
+      return;
+   }
+   b->diagnostic[b->diagnostic_len] = 0;
+   Log(LOG_INFO, "local.bridge.stdio", "%s: %s", b->stream, b->diagnostic);
+   b->diagnostic_len = 0;
 }
 static void bridge_diagnostic_drain(bridge_instance *b) {
-   if (b->diagnostic_fd<0) return;
+   if (b->diagnostic_fd < 0) {
+      return;
+   }
    char buf[4096];
-   for (unsigned n=0;n<4;n++) {
-      ssize_t count=read(b->diagnostic_fd,buf,sizeof(buf));
-      if (count<0) {
-         if (errno==EAGAIN || errno==EINTR) { return; }
+   for (unsigned n = 0; n < 4; n++) {
+      ssize_t count = read(b->diagnostic_fd, buf, sizeof(buf));
+      if (count < 0) {
+         if (errno == EAGAIN || errno == EINTR) {
+            return;
+         }
 #if EWOULDBLOCK != EAGAIN
-         if (errno==EWOULDBLOCK) { return; }
+         if (errno == EWOULDBLOCK) {
+            return;
+         }
 #endif
       }
-      if(count<=0){
+      if (count <= 0) {
          bridge_diagnostic_emit(b);
-         close(b->diagnostic_fd);b->diagnostic_fd=-1;return;
+         close(b->diagnostic_fd);
+         b->diagnostic_fd = -1;
+         return;
       }
-      for(ssize_t i=0;i<count;i++){
-         unsigned char c=buf[i];
-         if(c=='\n'){bridge_diagnostic_emit(b);continue;}
-         if(c=='\r')continue;
-         if(c<32||c==127)c=' ';
-         b->diagnostic[b->diagnostic_len++]=c;
-         if(b->diagnostic_len==sizeof(b->diagnostic)-1)bridge_diagnostic_emit(b);
+      for (ssize_t i = 0; i < count; i++) {
+         unsigned char c = buf[i];
+         if (c == '\n') {
+            bridge_diagnostic_emit(b);
+            continue;
+         }
+         if (c == '\r') {
+            continue;
+         }
+         if (c < 32 || c == 127) {
+            c = ' ';
+         }
+         b->diagnostic[b->diagnostic_len++] = c;
+         if (b->diagnostic_len == sizeof(b->diagnostic) - 1) {
+            bridge_diagnostic_emit(b);
+         }
       }
    }
 }
@@ -1139,7 +1165,7 @@ bool rrclient_local_bridge_cli(int argc, char **argv) {
       bool connected = argc > 3 && (!g_ascii_strcasecmp(argv[3], "c") || !g_ascii_strcasecmp(argv[3], "connected"));
       unsigned count = 0;
 
-      for (unsigned i = 0 ; i < G_N_ELEMENTS(bridges) ; i++) {
+      for (unsigned i = 0; i < G_N_ELEMENTS(bridges); i++) {
          bridge_instance *b = bridges[i];
 
          if (!b || g_ascii_strcasecmp(b->driver, driver) || (connected && !b->online)) {
@@ -1164,15 +1190,15 @@ bool rrclient_local_bridge_cli(int argc, char **argv) {
       }
       unsigned count = 0;
 
-      for (unsigned i = 0 ; i < G_N_ELEMENTS(bridges) ; i++) {
+      for (unsigned i = 0; i < G_N_ELEMENTS(bridges); i++) {
          bridge_instance *b = bridges[i];
 
          if (!b || g_ascii_strcasecmp(b->driver, driver)) {
             continue;
          }
 
-         if (g_ascii_strcasecmp(argv[3], "all") &&
-            !(strlen(argv[3]) == 1 && g_ascii_toupper(argv[3][0]) == 'A' + (int)i) && (!b->url || strcmp(b->url, argv[3]))) {
+         if (g_ascii_strcasecmp(argv[3], "all") && !(strlen(argv[3]) == 1 && g_ascii_toupper(argv[3][0]) == 'A' + (int)i) &&
+             (!b->url || strcmp(b->url, argv[3]))) {
             continue;
          }
          bridge_stop(b);
@@ -1183,15 +1209,15 @@ bool rrclient_local_bridge_cli(int argc, char **argv) {
          ui_print(ui_active_window_name(), "No matching %s bridge", driver);
       }
    } else if (!g_ascii_strcasecmp(action, "caps") || !g_ascii_strcasecmp(action, "capabilities")) {
-      for (unsigned i = 0 ; i < G_N_ELEMENTS(bridges) ; i++) {
+      for (unsigned i = 0; i < G_N_ELEMENTS(bridges); i++) {
          bridge_instance *b = bridges[i];
 
          if (!b || g_ascii_strcasecmp(b->driver, driver) || (argc > 3 && !(strlen(argv[3]) == 1 && g_ascii_toupper(argv[3][0]) == 'A' + (int)i))) {
             continue;
          }
-         ui_print(ui_active_window_name(), "%c: flags=0x%x RX=%llu-%llu Hz modes=%s waterfall=%s zoom=%u..%u", 'A' + i, b->caps.flags, (unsigned long long)b->
-            caps.rx_min_hz, (unsigned long long)b->caps.rx_max_hz, b->caps.rx_modes, (b->caps.flags & RRP_BRIDGE_WATERFALL) ? "yes" : "no", b->caps.
-            waterfall_zoom_min, b->caps.waterfall_zoom_max);
+         ui_print(ui_active_window_name(), "%c: flags=0x%x RX=%llu-%llu Hz modes=%s waterfall=%s zoom=%u..%u", 'A' + i, b->caps.flags,
+                  (unsigned long long)b->caps.rx_min_hz, (unsigned long long)b->caps.rx_max_hz, b->caps.rx_modes,
+                  (b->caps.flags & RRP_BRIDGE_WATERFALL) ? "yes" : "no", b->caps.waterfall_zoom_min, b->caps.waterfall_zoom_max);
       }
    } else {
       ui_print(ui_active_window_name(), "Unknown bridge action: %s", action);
@@ -1205,7 +1231,7 @@ uint32_t rrclient_local_bridge_stream_sample_rate(const char *stream_id) {
       return 0;
    }
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(bridges) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(bridges); i++) {
       const bridge_instance *b = bridges[i];
 
       if (b && b->online && !strcmp(b->stream, stream_id)) {
@@ -1219,7 +1245,7 @@ uint32_t rrclient_local_bridge_stream_sample_rate(const char *stream_id) {
 size_t rrclient_local_bridge_streams(char ids[][64], char vfos[], size_t capacity) {
    size_t count = 0;
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(bridges) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(bridges); i++) {
       if (!bridges[i] || !bridges[i]->online) {
          continue;
       }
@@ -1290,15 +1316,18 @@ static void bridge_stop(bridge_instance *b) {
       close(b->spectrum);
       b->spectrum = -1;
    }
-   if(b->iq_fd>=0) {close(b->iq_fd);b->iq_fd=-1;}
-   memset(&b->iq_dsp,0,sizeof(b->iq_dsp));
+   if (b->iq_fd >= 0) {
+      close(b->iq_fd);
+      b->iq_fd = -1;
+   }
+   memset(&b->iq_dsp, 0, sizeof(b->iq_dsp));
 
    if (b->pcm_started) {
       fwdsp_processor_stop(b->resampler);
       b->pcm_started = false;
    }
    audio_local_rx_stop(b->stream);
-   b->audio_ready=false;
+   b->audio_ready = false;
 
    if (b->config) {
       g_unlink(b->config);
@@ -1327,8 +1356,7 @@ static void bridge_stop(bridge_instance *b) {
    bridge_publish_ui();
    /* A dead child can disappear without a user-initiated disconnect.
     * Invalidate GTK's directory snapshot for both that and normal teardown. */
-   event_emit("client.receiver-directory.connection",NULL,
-              "Local SDR bridge disconnected.");
+   event_emit("client.receiver-directory.connection", NULL, "Local SDR bridge disconnected.");
 }
 
 void rrclient_local_bridge_disconnect_url(const char *url) {
@@ -1336,7 +1364,7 @@ void rrclient_local_bridge_disconnect_url(const char *url) {
       return;
    }
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(bridges) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(bridges); i++) {
       bridge_instance *b = bridges[i];
 
       if (b && b->url && !strcmp(b->url, url)) {
@@ -1348,7 +1376,7 @@ void rrclient_local_bridge_disconnect_url(const char *url) {
 }
 
 void rrclient_local_bridge_disconnect(void) {
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(bridges) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(bridges); i++) {
       if (bridges[i]) {
          bridge_stop(bridges[i]);
       }
@@ -1366,11 +1394,11 @@ static void local_child_exited(GPid pid, gint status, gpointer user) {
       } else if (WIFSIGNALED(status)) {
          g_snprintf(detail, sizeof(detail), "signal %d%s", WTERMSIG(status),
 #ifdef WCOREDUMP
-            WCOREDUMP(status) ? " (core dumped)" : ""
+                    WCOREDUMP(status) ? " (core dumped)" : ""
 #else
-            ""
+                    ""
 #endif
-            );
+         );
       } else {
          g_snprintf(detail, sizeof(detail), "wait status %d", status);
       }
@@ -1379,31 +1407,33 @@ static void local_child_exited(GPid pid, gint status, gpointer user) {
       /* A worker that never reached STATE=online generally died before the
        * first outbound connect (module, ABI, config or exec problem).
        * Preserve the child diagnostics and notify the directory UI. */
-      bool never_online=!b->ever_online;
+      bool never_online = !b->ever_online;
       bridge_diagnostic_drain(b);
       bridge_diagnostic_emit(b);
       bridge_stop(b);
-      if(never_online) {
+      if (never_online) {
          char notice[384];
-         g_snprintf(notice,sizeof(notice),
-            "SDR worker exited before reaching online state (%s). "
-            "Check Client Log: local.bridge.stdio for module/config/ABI errors.",
-            detail);
-         Log(LOG_WARN,"local.bridge","%s",notice);
-         event_emit("client.receiver-directory.failed",NULL,notice);
+         g_snprintf(notice, sizeof(notice),
+                    "SDR worker exited before reaching online state (%s). "
+                    "Check Client Log: local.bridge.stdio for module/config/ABI errors.",
+                    detail);
+         Log(LOG_WARN, "local.bridge", "%s", notice);
+         event_emit("client.receiver-directory.failed", NULL, notice);
       }
    }
 
    if (b) {
       bridge_diagnostic_drain(b);
       bridge_diagnostic_emit(b);
-      if(b->diagnostic_fd>=0)close(b->diagnostic_fd);
-      b->diagnostic_fd=-1;
+      if (b->diagnostic_fd >= 0) {
+         close(b->diagnostic_fd);
+      }
+      b->diagnostic_fd = -1;
       if (b->kill_timer) {
          bridge_core_remove_source(b->kill_timer);
          b->kill_timer = 0;
       }
-      b->process.pid = -1;      /* GChildWatch already reaped this child. */
+      b->process.pid = -1; /* GChildWatch already reaped this child. */
       subproc_close(&b->process);
    }
    g_free(b);
@@ -1428,8 +1458,8 @@ static void local_bridge_gps_tick(bridge_instance *b) {
    /* Do not override a real rig's ttyGPS output while its tab is active. */
    const char *selected_room = rrclient_media_active_room();
 
-   if (!b->online || !b->approximate_location || !selected_room ||
-      strcmp(selected_room, "&local-sdr") || rrclient_room_active_vfo("&local-sdr") != (char)('A' + b->slot)) {
+   if (!b->online || !b->approximate_location || !selected_room || strcmp(selected_room, "&local-sdr") ||
+       rrclient_room_active_vfo("&local-sdr") != (char)('A' + b->slot)) {
       return;
    }
    gint64 now = g_get_monotonic_time();
@@ -1467,32 +1497,28 @@ static gboolean poll_local(gpointer unused) {
    bridge_diagnostic_drain(b);
    /* Apply a final bounded deadline to every local SDR adapter, not just
     * Kiwi. An unsuccessful child must not reserve a slot indefinitely. */
-   if(!b->ever_online && b->connect_started_us &&
-      g_get_monotonic_time()-b->connect_started_us>30*G_USEC_PER_SEC) {
-      char *notice=g_strdup_printf("%s: connection timed out after 30 seconds%s%s",
-         b->stream,b->connection_error[0]?": ":"",
-         b->connection_error[0]?b->connection_error:"No receiver response");
-      Log(LOG_WARN,"local.bridge","%s",notice);
+   if (!b->ever_online && b->connect_started_us && g_get_monotonic_time() - b->connect_started_us > 30 * G_USEC_PER_SEC) {
+      char *notice = g_strdup_printf("%s: connection timed out after 30 seconds%s%s", b->stream, b->connection_error[0] ? ": " : "",
+                                     b->connection_error[0] ? b->connection_error : "No receiver response");
+      Log(LOG_WARN, "local.bridge", "%s", notice);
       bridge_stop(b);
-      event_emit("client.receiver-directory.failed",NULL,notice);
-      ui_print("&local-sdr","%s",notice);
+      event_emit("client.receiver-directory.failed", NULL, notice);
+      ui_print("&local-sdr", "%s", notice);
       g_free(notice);
       return G_SOURCE_REMOVE;
    }
    /* Standalone receivers may connect before audio_init has started the
     * speaker bus. Retry registration on the core thread without reopening
     * the SDR, rather than silently discarding every subsequent IQ block. */
-   if(!b->audio_ready && g_get_monotonic_time()>=b->audio_retry_at) {
-      b->audio_ready=audio_local_rx_start(b->stream);
-      b->audio_retry_at=g_get_monotonic_time()+G_USEC_PER_SEC;
-      if(b->audio_ready) {
-         Log(LOG_INFO,"local.bridge.audio",
-            "%s: RX source registered on the 16 kHz playback bus",
-            b->stream);
+   if (!b->audio_ready && g_get_monotonic_time() >= b->audio_retry_at) {
+      b->audio_ready = audio_local_rx_start(b->stream);
+      b->audio_retry_at = g_get_monotonic_time() + G_USEC_PER_SEC;
+      if (b->audio_ready) {
+         Log(LOG_INFO, "local.bridge.audio", "%s: RX source registered on the 16 kHz playback bus", b->stream);
       }
    }
 
-   for (unsigned n = 0 ; n < 16 ; n++) {
+   for (unsigned n = 0; n < 16; n++) {
       rrp_bridge_ipc_message_t m;
       errno = 0;
       int got = rrp_bridge_ipc_recv(b->control, &m);
@@ -1505,7 +1531,7 @@ static gboolean poll_local(gpointer unused) {
       if (got < 0) {
          if (read_errno) {
             Log(LOG_WARN, "local.bridge", "%s: rrbridge IPC read failed (pid=%ld fd=%d errno=%d: %s)", b->stream, (long)b->pid, b->control, read_errno,
-               g_strerror(read_errno));
+                g_strerror(read_errno));
          } else {
             Log(LOG_WARN, "local.bridge", "%s: rrbridge IPC closed or malformed response (pid=%ld fd=%d)", b->stream, (long)b->pid, b->control);
          }
@@ -1529,13 +1555,14 @@ static gboolean poll_local(gpointer unused) {
                ui_print("&local-sdr", "%s: tuning rejected by receiver", b->stream);
                bridge_publish_ui();
                local_bridge_vfo_changed();
-            } else if (!strcmp(b->driver,"kiwi") &&
-                       b->pending_hz>=1000 && b->pending_hz<=30000000) {
+            } else if (!strcmp(b->driver, "kiwi") && b->pending_hz >= 1000 && b->pending_hz <= 30000000) {
                char value[32];
-               g_snprintf(value,sizeof(value),"%" G_GUINT64_FORMAT,b->pending_hz);
-               rrclient_database_setting_set(KIWI_LAST_FREQUENCY_KEY,value);
-               const char *mode=kiwi_valid_mode(b->pending_mode);
-               if(mode)rrclient_database_setting_set(KIWI_LAST_MODE_KEY,mode);
+               g_snprintf(value, sizeof(value), "%" G_GUINT64_FORMAT, b->pending_hz);
+               rrclient_database_setting_set(KIWI_LAST_FREQUENCY_KEY, value);
+               const char *mode = kiwi_valid_mode(b->pending_mode);
+               if (mode) {
+                  rrclient_database_setting_set(KIWI_LAST_MODE_KEY, mode);
+               }
             }
 
             if (b->queued_tune) {
@@ -1555,7 +1582,9 @@ static gboolean poll_local(gpointer unused) {
             b->frequency_hz = m.frequency_hz;
             g_strlcpy(b->mode, m.mode, sizeof(b->mode));
             kiwi_settings_capture(b);
-            if (!was_online) kiwi_settings_restore_controls(b);
+            if (!was_online) {
+               kiwi_settings_restore_controls(b);
+            }
          }
          bridge_publish_ui();
 
@@ -1567,10 +1596,9 @@ static gboolean poll_local(gpointer unused) {
             /* The helper retries transient upstream failures itself.
              * Release only when it reports terminal retry exhaustion or
              * exits; don't convert the first brief interruption to failure. */
-            char *notice=g_strdup_printf("%s: receiver offline; reconnecting",
-                                         b->stream);
-            event_emit("client.receiver-directory.connection",NULL,notice);
-            ui_print("&local-sdr","%s",notice);
+            char *notice = g_strdup_printf("%s: receiver offline; reconnecting", b->stream);
+            event_emit("client.receiver-directory.connection", NULL, notice);
+            ui_print("&local-sdr", "%s", notice);
             g_free(notice);
          }
          if (b->online != was_online) {
@@ -1580,47 +1608,42 @@ static gboolean poll_local(gpointer unused) {
          if (b->online && !was_online) {
             receiver_directory_record_connection(b->url);
             Log(LOG_INFO, "local.bridge", "Local Kiwi online: %s", b->url);
-            char *description=receiver_directory_display(b->url);
-            char *notice=g_strdup_printf("Connected: %s — %s",b->stream,description);
-            event_emit("client.receiver-directory.connection",NULL,notice);
-            ui_print("&local-sdr","%s",notice);
-            g_free(notice);g_free(description);
+            char *description = receiver_directory_display(b->url);
+            char *notice = g_strdup_printf("Connected: %s — %s", b->stream, description);
+            event_emit("client.receiver-directory.connection", NULL, notice);
+            ui_print("&local-sdr", "%s", notice);
+            g_free(notice);
+            g_free(description);
             event_emit("client.audio.streams.changed", NULL, NULL);
          }
       } else if (m.type == RRP_BRIDGE_IPC_METADATA) {
          /* Connection diagnostics are private IPC status, not catalog metadata.
           * Retire a terminally failed worker so its slot cannot stay wedged. */
-         if(memchr(m.metadata_key,0,sizeof(m.metadata_key)) &&
-            memchr(m.metadata_value,0,sizeof(m.metadata_value))) {
-            if(!strcmp(m.metadata_key,"connection.progress")) {
-               char *notice=g_strdup_printf("%s: %s",
-                  b->stream,m.metadata_value);
-               event_emit("client.receiver-directory.connection",NULL,notice);
-               Log(LOG_INFO,"local.bridge","%s",notice);
+         if (memchr(m.metadata_key, 0, sizeof(m.metadata_key)) && memchr(m.metadata_value, 0, sizeof(m.metadata_value))) {
+            if (!strcmp(m.metadata_key, "connection.progress")) {
+               char *notice = g_strdup_printf("%s: %s", b->stream, m.metadata_value);
+               event_emit("client.receiver-directory.connection", NULL, notice);
+               Log(LOG_INFO, "local.bridge", "%s", notice);
                g_free(notice);
                continue;
             }
-            if(!strcmp(m.metadata_key,"connection.failure")) {
-               g_strlcpy(b->connection_error,m.metadata_value,
-                         sizeof(b->connection_error));
-               char *notice=g_strdup_printf("%s: %s (retrying)",
-                  b->stream,b->connection_error);
-               Log(LOG_WARN,"local.bridge","%s",notice);
-               event_emit("client.receiver-directory.connection",NULL,notice);
-               ui_print("&local-sdr","%s",notice);
+            if (!strcmp(m.metadata_key, "connection.failure")) {
+               g_strlcpy(b->connection_error, m.metadata_value, sizeof(b->connection_error));
+               char *notice = g_strdup_printf("%s: %s (retrying)", b->stream, b->connection_error);
+               Log(LOG_WARN, "local.bridge", "%s", notice);
+               event_emit("client.receiver-directory.connection", NULL, notice);
+               ui_print("&local-sdr", "%s", notice);
                g_free(notice);
                bridge_publish_ui();
                continue;
             }
-            if(!strcmp(m.metadata_key,"connection.terminal")) {
-               char *notice=g_strdup_printf("%s: %s%s%s",
-                  b->stream,b->connection_error[0]?b->connection_error:
-                  m.metadata_value,b->connection_error[0]?
-                  " (stopped after 3 failed attempts)":"","");
-               Log(LOG_WARN,"local.bridge","%s",notice);
+            if (!strcmp(m.metadata_key, "connection.terminal")) {
+               char *notice = g_strdup_printf("%s: %s%s%s", b->stream, b->connection_error[0] ? b->connection_error : m.metadata_value,
+                                              b->connection_error[0] ? " (stopped after 3 failed attempts)" : "", "");
+               Log(LOG_WARN, "local.bridge", "%s", notice);
                bridge_stop(b);
-               event_emit("client.receiver-directory.failed",NULL,notice);
-               ui_print("&local-sdr","%s",notice);
+               event_emit("client.receiver-directory.failed", NULL, notice);
+               ui_print("&local-sdr", "%s", notice);
                g_free(notice);
                return G_SOURCE_REMOVE;
             }
@@ -1636,12 +1659,13 @@ static gboolean poll_local(gpointer unused) {
             b->stats.wire_tx = b->traffic_tx;
          }
       } else if (m.type == RRP_BRIDGE_IPC_LOG) {
-         if (memchr(m.metadata_value,0,sizeof(m.metadata_value)))
+         if (memchr(m.metadata_value, 0, sizeof(m.metadata_value))) {
             Log(LOG_INFO, "local.bridge", "%s: %s", b->stream, m.metadata_value);
+         }
       }
    }
 
-   for (unsigned n = 0 ; n < 16 ; n++) {
+   for (unsigned n = 0; n < 16; n++) {
       struct rrp_bridge_pcm frame;
       int got = rrp_bridge_media_recv(b->media, &frame);
 
@@ -1678,16 +1702,16 @@ static gboolean poll_local(gpointer unused) {
          if (!b->pcm_started) {
             ui_print("&local-sdr", "%s: PCM resampler failed for input rate %u Hz; retrying", b->stream, frame.rate);
          }
-         Log(b->pcm_started ? LOG_INFO : LOG_WARN, "local.bridge", "Local PCM resampler %s (input=%u Hz, output=16000 Hz)%s", b->pcm_started ? "started" :
-            "failed", frame.rate, b->pcm_started ? "" : "; retrying in 5 seconds");
+         Log(b->pcm_started ? LOG_INFO : LOG_WARN, "local.bridge", "Local PCM resampler %s (input=%u Hz, output=16000 Hz)%s",
+             b->pcm_started ? "started" : "failed", frame.rate, b->pcm_started ? "" : "; retrying in 5 seconds");
       }
 
       if (b->pcm_started) {
          uint8_t samples[2 * RRP_BRIDGE_MEDIA_SAMPLES];
 
-         for (size_t i = 0 ; i < frame.count ; i++) {
-            samples[2 * i] = (uint8_t) frame.samples[i];
-            samples[2 * i + 1] = (uint16_t) frame.samples[i] >> 8;
+         for (size_t i = 0; i < frame.count; i++) {
+            samples[2 * i] = (uint8_t)frame.samples[i];
+            samples[2 * i + 1] = (uint16_t)frame.samples[i] >> 8;
          }
 
          if (!fwdsp_processor_write(b->resampler, samples, frame.count * 2)) {
@@ -1702,59 +1726,56 @@ static gboolean poll_local(gpointer unused) {
 
    /* The same per-receiver host-side IQ slice used by rrserver. IQ
     * transport never blocks PCM, spectrum or control. */
-   for(unsigned n=0;n<64 && b->iq_fd>=0;n++) {
+   for (unsigned n = 0; n < 64 && b->iq_fd >= 0; n++) {
       rrp_bridge_iq_frame_t frame;
-      int got=rrp_bridge_iq_recv(b->iq_fd,&frame);
-      if(!got)break;
-      if(got<0) {
-         ui_print("&local-sdr","%s: IQ media channel closed or malformed",b->stream);
-         b->timer=0;bridge_stop(b);return G_SOURCE_REMOVE;
+      int got = rrp_bridge_iq_recv(b->iq_fd, &frame);
+      if (!got) {
+         break;
       }
-      if(!b->online || !(b->caps.flags & RRP_BRIDGE_RX_IQ))continue;
-      if(!rr_bridge_iq_dsp_configure(&b->iq_dsp,frame.rate,
-         frame.center_hz,b->frequency_hz,b->mode)) {
+      if (got < 0) {
+         ui_print("&local-sdr", "%s: IQ media channel closed or malformed", b->stream);
+         b->timer = 0;
+         bridge_stop(b);
+         return G_SOURCE_REMOVE;
+      }
+      if (!b->online || !(b->caps.flags & RRP_BRIDGE_RX_IQ)) {
+         continue;
+      }
+      if (!rr_bridge_iq_dsp_configure(&b->iq_dsp, frame.rate, frame.center_hz, b->frequency_hz, b->mode)) {
          b->iq_bad++;
-         gint64 current=g_get_monotonic_time();
-         if(!b->iq_notice_at || current-b->iq_notice_at>=
-            10*G_USEC_PER_SEC) {
-            b->iq_notice_at=current;
-            Log(LOG_WARN,"local.bridge.audio",
-               "%s: VFO=%" G_GUINT64_FORMAT " mode=%s cannot demodulate"
-               " IQ center=%" G_GUINT64_FORMAT " rate=%u: adjust VFO",
-               b->stream,b->frequency_hz,b->mode,
-               frame.center_hz,frame.rate);
+         gint64 current = g_get_monotonic_time();
+         if (!b->iq_notice_at || current - b->iq_notice_at >= 10 * G_USEC_PER_SEC) {
+            b->iq_notice_at = current;
+            Log(LOG_WARN, "local.bridge.audio",
+                "%s: VFO=%" G_GUINT64_FORMAT " mode=%s cannot demodulate"
+                " IQ center=%" G_GUINT64_FORMAT " rate=%u: adjust VFO",
+                b->stream, b->frequency_hz, b->mode, frame.center_hz, frame.rate);
          }
          continue;
       }
       int16_t pcm[RRP_BRIDGE_IQ_SAMPLES];
-      size_t frames=rr_bridge_iq_dsp_process(&b->iq_dsp,
-         &frame,pcm,RRP_BRIDGE_IQ_SAMPLES);
-      if(frames) {
-         b->rate=16000;
-         if(b->audio_ready && audio_local_rx_push(b->stream,pcm,frames)) {
-            b->iq_pcm_frames+=frames;
+      size_t frames = rr_bridge_iq_dsp_process(&b->iq_dsp, &frame, pcm, RRP_BRIDGE_IQ_SAMPLES);
+      if (frames) {
+         b->rate = 16000;
+         if (b->audio_ready && audio_local_rx_push(b->stream, pcm, frames)) {
+            b->iq_pcm_frames += frames;
          } else {
             b->iq_audio_failures++;
             /* A playback-engine restart removes its old streams.
              * Re-register the SDR on the next core tick, without ever
              * restarting its RF connection or changing saved routing. */
-            b->audio_ready=false;
+            b->audio_ready = false;
          }
       }
       b->iq_frames++;
    }
 
-   if(b->iq_frames &&
-      (!b->iq_report_at || g_get_monotonic_time()-b->iq_report_at>=
-         10*G_USEC_PER_SEC)) {
-      b->iq_report_at=g_get_monotonic_time();
-      Log(LOG_INFO,"local.bridge.audio",
-         "%s: IQ packets=%" G_GUINT64_FORMAT
-         " decoded PCM=%" G_GUINT64_FORMAT
-         " frames rejected=%" G_GUINT64_FORMAT
-         " speaker-queue failures=%" G_GUINT64_FORMAT,
-         b->stream,b->iq_frames,b->iq_pcm_frames,b->iq_bad,
-         b->iq_audio_failures);
+   if (b->iq_frames && (!b->iq_report_at || g_get_monotonic_time() - b->iq_report_at >= 10 * G_USEC_PER_SEC)) {
+      b->iq_report_at = g_get_monotonic_time();
+      Log(LOG_INFO, "local.bridge.audio",
+          "%s: IQ packets=%" G_GUINT64_FORMAT " decoded PCM=%" G_GUINT64_FORMAT " frames rejected=%" G_GUINT64_FORMAT
+          " speaker-queue failures=%" G_GUINT64_FORMAT,
+          b->stream, b->iq_frames, b->iq_pcm_frames, b->iq_bad, b->iq_audio_failures);
    }
    local_bridge_gps_tick(b);
 
@@ -1762,43 +1783,38 @@ static gboolean poll_local(gpointer unused) {
     * presentation pipeline. The SDR's acquisition/PCM/decoder paths are
     * unaffected. The viewer redraws at most once per ~100 ms, so emitting
     * every pending row to GTK can starve input handling on slower machines. */
-   rr_bridge_spectrum_row latest_rf_row={0};
-   bool latest_rf_valid=false;
-   for (unsigned i=0; i<4 && b->spectrum>=0; i++) {
+   rr_bridge_spectrum_row latest_rf_row = {0};
+   bool latest_rf_valid = false;
+   for (unsigned i = 0; i < 4 && b->spectrum >= 0; i++) {
       rr_bridge_spectrum_row row;
-      int received=rr_bridge_spectrum_recv(b->spectrum,&row);
-      if(received==0)break;
-      if(received<0) {
-         int saved_errno=errno;
-         Log(LOG_WARN,"local.bridge.rf",
-            "%s spectrum IPC closed, malformed or failed: errno=%d (%s)",
-            b->stream,saved_errno,
-            saved_errno?g_strerror(saved_errno):"invalid/short spectrum row");
-         ui_print("&local-sdr","%s: waterfall channel closed or failed",b->stream);
+      int received = rr_bridge_spectrum_recv(b->spectrum, &row);
+      if (received == 0) {
+         break;
+      }
+      if (received < 0) {
+         int saved_errno = errno;
+         Log(LOG_WARN, "local.bridge.rf", "%s spectrum IPC closed, malformed or failed: errno=%d (%s)", b->stream, saved_errno,
+             saved_errno ? g_strerror(saved_errno) : "invalid/short spectrum row");
+         ui_print("&local-sdr", "%s: waterfall channel closed or failed", b->stream);
          close(b->spectrum);
-         b->spectrum=-1;
+         b->spectrum = -1;
          break;
       }
       b->rf_rows_received++;
-      latest_rf_row=row;
-      latest_rf_valid=true;
+      latest_rf_row = row;
+      latest_rf_valid = true;
    }
    /* At most 20 presentation rows/s per VFO, measured by a monotonic
     * clock. This limits cross-thread GTK event-bus traffic; RF audio stays
     * on its separate unthrottled stream. */
-   if(latest_rf_valid) {
-      gint64 now=g_get_monotonic_time();
-      if(!b->rf_ui_last_emit || now-b->rf_ui_last_emit>=50000) {
-         rr_bridge_spectrum_event tagged={
-            .vfo=(char)('A'+b->slot),.row=latest_rf_row
-         };
-         rr_event_message_t message={
-            .name=RR_BRIDGE_SPECTRUM_EVENT,
-            .payload=&tagged,.length=sizeof(tagged)
-         };
+   if (latest_rf_valid) {
+      gint64 now = g_get_monotonic_time();
+      if (!b->rf_ui_last_emit || now - b->rf_ui_last_emit >= 50000) {
+         rr_bridge_spectrum_event tagged = {.vfo = (char)('A' + b->slot), .row = latest_rf_row};
+         rr_event_message_t message = {.name = RR_BRIDGE_SPECTRUM_EVENT, .payload = &tagged, .length = sizeof(tagged)};
          event_emit_message(&message);
          b->rf_rows_published++;
-         b->rf_ui_last_emit=now;
+         b->rf_ui_last_emit = now;
       }
    }
 
@@ -1809,7 +1825,7 @@ static gboolean poll_local(gpointer unused) {
 
       if (!b->rf_report_at || current - b->rf_report_at >= 10000000) {
          Log(LOG_INFO, "local.bridge.rf", "%s RF/10s received=%llu published=%llu active-vfo=%c socket=%s", b->stream, (unsigned long long)b->rf_rows_received,
-            (unsigned long long)b->rf_rows_published, rrclient_room_active_vfo("&local-sdr"), b->spectrum >= 0 ? "open" : "closed");
+             (unsigned long long)b->rf_rows_published, rrclient_room_active_vfo("&local-sdr"), b->spectrum >= 0 ? "open" : "closed");
          b->rf_report_at = current;
          b->rf_rows_received = b->rf_rows_published = 0;
       }
@@ -1823,52 +1839,48 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
       driver = "kiwi";
    }
 
-   if (strlen(driver) >= sizeof(((bridge_instance *)0)->driver) ||
-       strspn(driver,"abcdefghijklmnopqrstuvwxyz0123456789_-") != strlen(driver)) {
-      return local_bridge_start_failed(driver,"Invalid SDR driver identifier");
+   if (strlen(driver) >= sizeof(((bridge_instance *)0)->driver) || strspn(driver, "abcdefghijklmnopqrstuvwxyz0123456789_-") != strlen(driver)) {
+      return local_bridge_start_failed(driver, "Invalid SDR driver identifier");
    }
 
    if (!url || !*url) {
-      return local_bridge_start_failed(driver,"Missing SDR URL");
+      return local_bridge_start_failed(driver, "Missing SDR URL");
    }
 
    /* Enforce published API opt-out even for direct /sdr commands,
     * local connections and manually supplied receiver URLs. */
-   const receiver_directory_entry_t *published=receiver_directory_find_url(url);
-   if(receiver_directory_entry_web_only(published))
-      return local_bridge_start_failed(driver,
-         "Receiver is web-only (ext_api=0); API connections are not permitted");
+   const receiver_directory_entry_t *published = receiver_directory_find_url(url);
+   if (receiver_directory_entry_web_only(published)) {
+      return local_bridge_start_failed(driver, "Receiver is web-only (ext_api=0); API connections are not permitted");
+   }
 
    if (rrclient_local_bridge_connected(url)) {
       return true;
    }
    /* GUri rejects underscores in URI schemes; retain rtl_tcp:// in the
     * directory but parse through an RFC-compliant temporary alias. */
-   char *parsed_url=g_str_has_prefix(url,"rtl_tcp://") ?
-      g_strconcat("rtl-tcp://",url+10,NULL):NULL;
-   GUri *uri=g_uri_parse(parsed_url?parsed_url:url,G_URI_FLAGS_NONE,NULL);
+   char *parsed_url = g_str_has_prefix(url, "rtl_tcp://") ? g_strconcat("rtl-tcp://", url + 10, NULL) : NULL;
+   GUri *uri = g_uri_parse(parsed_url ? parsed_url : url, G_URI_FLAGS_NONE, NULL);
    g_free(parsed_url);
 
    if (!uri) {
-      return local_bridge_start_failed(driver,"Malformed SDR URL (expected scheme://host[:port])");
+      return local_bridge_start_failed(driver, "Malformed SDR URL (expected scheme://host[:port])");
    }
    const char *scheme = g_uri_get_scheme(uri), *host = g_uri_get_host(uri);
    int port = g_uri_get_port(uri);
    bool tls = scheme && !g_ascii_strcasecmp(scheme, "https");
-   bool rtl=!strcmp(driver,"rtl_tcp");
-   bool spy=!strcmp(driver,"spyserver");
-   bool valid = scheme && (rtl ? !g_ascii_strcasecmp(scheme,"rtl-tcp") :
-      spy ? !g_ascii_strcasecmp(scheme,"spyserver") :
-      (!g_ascii_strcasecmp(scheme, "http") || !g_ascii_strcasecmp(scheme, "https"))) &&
-      host && *host && strspn(host, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-") == strlen(host) &&
-      !g_uri_get_userinfo(uri) && !g_uri_get_query(uri) &&
-      !g_uri_get_fragment(uri) && (!g_uri_get_path(uri) ||
-      !*g_uri_get_path(uri) || !strcmp(g_uri_get_path(uri),"/"));
+   bool rtl = !strcmp(driver, "rtl_tcp");
+   bool spy = !strcmp(driver, "spyserver");
+   bool valid = scheme &&
+                (rtl   ? !g_ascii_strcasecmp(scheme, "rtl-tcp")
+                 : spy ? !g_ascii_strcasecmp(scheme, "spyserver")
+                       : (!g_ascii_strcasecmp(scheme, "http") || !g_ascii_strcasecmp(scheme, "https"))) &&
+                host && *host && strspn(host, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-") == strlen(host) && !g_uri_get_userinfo(uri) &&
+                !g_uri_get_query(uri) && !g_uri_get_fragment(uri) && (!g_uri_get_path(uri) || !*g_uri_get_path(uri) || !strcmp(g_uri_get_path(uri), "/"));
 
    if (!valid) {
       g_uri_unref(uri);
-      return local_bridge_start_failed(driver,
-         "SDR URL/driver mismatch or unsupported URL authority, query or path");
+      return local_bridge_start_failed(driver, "SDR URL/driver mismatch or unsupported URL authority, query or path");
    }
 
    if (port <= 0) {
@@ -1880,17 +1892,16 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
       g_clear_pointer(&program, g_free);
       /* Running from the source tree should work without installing the
        * server package first. Do not silently spawn a shell here. */
-      program=g_build_filename(".","bin","rrbridge",NULL);
-      if(!g_file_test(program,G_FILE_TEST_IS_EXECUTABLE)) {
-         g_clear_pointer(&program,g_free);
-         program=g_find_program_in_path("rrbridge");
+      program = g_build_filename(".", "bin", "rrbridge", NULL);
+      if (!g_file_test(program, G_FILE_TEST_IS_EXECUTABLE)) {
+         g_clear_pointer(&program, g_free);
+         program = g_find_program_in_path("rrbridge");
       }
    }
 
    if (!program) {
       g_uri_unref(uri);
-      return local_bridge_start_failed(driver,
-         "rrbridge executable is missing; install rustyrig-rrbridge");
+      return local_bridge_start_failed(driver, "rrbridge executable is missing; install rustyrig-rrbridge");
    }
    unsigned slot = 0;
    while (slot < G_N_ELEMENTS(bridges) && bridges[slot]) {
@@ -1900,13 +1911,13 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    if (slot == G_N_ELEMENTS(bridges)) {
       g_free(program);
       g_uri_unref(uri);
-      return local_bridge_start_failed(driver,"All 26 local SDR slots are occupied");
+      return local_bridge_start_failed(driver, "All 26 local SDR slots are occupied");
    }
    bridge_instance *b = g_new0(bridge_instance, 1);
    b->slot = slot;
    g_strlcpy(b->driver, driver, sizeof(b->driver));
    b->control = b->media = b->spectrum = b->iq_fd = b->diagnostic_fd = -1;
-   b->process = (subproc_t) SUBPROC_INIT;
+   b->process = (subproc_t)SUBPROC_INIT;
    g_snprintf(b->stream, sizeof(b->stream), "local.sdr.%c", 'A' + slot);
    g_snprintf(b->resampler, sizeof(b->resampler), "proc.local.sdr.%c", 'A' + slot);
    bridges[slot] = b;
@@ -1922,41 +1933,39 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
       return false;
    }
    close(tmp);
-   kiwi_session_settings_t *prior=!strcmp(driver,"kiwi")?
-      kiwi_settings_for(url,FALSE):NULL;
-   uint64_t start_hz=prior && prior->hz ? prior->hz:
-      bridge_plugin_initial_frequency(driver);
-   const char *start_mode=prior && *prior->mode?prior->mode:bridge_plugin_initial_mode(driver);
-   const receiver_directory_entry_t *manual_entry=
-      receiver_directory_find_url(url);
-   const char *lookup_url=manual_entry?manual_entry->url:url;
-   const char *password=!strcmp(driver,"kiwi")?
-      receiver_directory_manual_password(lookup_url):NULL;
-   const char *username=!strcmp(driver,"kiwi")?
-      receiver_directory_manual_username(lookup_url):NULL;
+   kiwi_session_settings_t *prior = !strcmp(driver, "kiwi") ? kiwi_settings_for(url, FALSE) : NULL;
+   uint64_t start_hz = prior && prior->hz ? prior->hz : bridge_plugin_initial_frequency(driver);
+   const char *start_mode = prior && *prior->mode ? prior->mode : bridge_plugin_initial_mode(driver);
+   const receiver_directory_entry_t *manual_entry = receiver_directory_find_url(url);
+   const char *lookup_url = manual_entry ? manual_entry->url : url;
+   const char *password = !strcmp(driver, "kiwi") ? receiver_directory_manual_password(lookup_url) : NULL;
+   const char *username = !strcmp(driver, "kiwi") ? receiver_directory_manual_username(lookup_url) : NULL;
    /* Temporary configuration is mode 0600 and unlinked on bridge stop.
     * Keep the password out of the public directory and CLI arguments. */
-   char *text =
-      g_strdup_printf("[bridge]\nmodules = auto\n[bridge:local]\ndriver=%s\nhost=%s\nport=%d\nsecure=%s\nwaterfall=true\nfrequency=%" G_GUINT64_FORMAT "\nmode=%s\n", driver
-      , host, port, tls ? "true" : "false", start_hz,start_mode);
-   if(password && *password) {
-      char *extra=g_strdup_printf("password=%s\n",password);
-      char *combined=g_strconcat(text,extra,NULL);
-      g_free(text);g_free(extra);text=combined;
+   char *text = g_strdup_printf("[bridge]\nmodules = auto\n[bridge:local]\ndriver=%s\nhost=%s\nport=%d\nsecure=%s\nwaterfall=true\nfrequency=%" G_GUINT64_FORMAT
+                                "\nmode=%s\n",
+                                driver, host, port, tls ? "true" : "false", start_hz, start_mode);
+   if (password && *password) {
+      char *extra = g_strdup_printf("password=%s\n", password);
+      char *combined = g_strconcat(text, extra, NULL);
+      g_free(text);
+      g_free(extra);
+      text = combined;
    }
-   if(username && *username) {
-      char *extra=g_strdup_printf("username=%s\n",username);
-      char *combined=g_strconcat(text,extra,NULL);
-      g_free(text);g_free(extra);text=combined;
+   if (username && *username) {
+      char *extra = g_strdup_printf("username=%s\n", username);
+      char *combined = g_strconcat(text, extra, NULL);
+      g_free(text);
+      g_free(extra);
+      text = combined;
    }
-   if(!strcmp(driver,"openwebrx") && manual_entry && manual_entry->profile &&
-      *manual_entry->profile &&
-      strspn(manual_entry->profile,
-         "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.") ==
-      strlen(manual_entry->profile)) {
-      char *extra=g_strdup_printf("profile=%s\n",manual_entry->profile);
-      char *combined=g_strconcat(text,extra,NULL);
-      g_free(text);g_free(extra);text=combined;
+   if (!strcmp(driver, "openwebrx") && manual_entry && manual_entry->profile && *manual_entry->profile &&
+       strspn(manual_entry->profile, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.") == strlen(manual_entry->profile)) {
+      char *extra = g_strdup_printf("profile=%s\n", manual_entry->profile);
+      char *combined = g_strconcat(text, extra, NULL);
+      g_free(text);
+      g_free(extra);
+      text = combined;
    }
    bool written = g_file_set_contents(config, text, -1, NULL);
    g_free(text);
@@ -2008,48 +2017,63 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
 
       return false;
    }
-   if(socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,iq)) {
-      close(control[0]);close(control[1]);close(media[0]);close(media[1]);
-      close(spectrum[0]);close(spectrum[1]);close(iq[0]);close(iq[1]);
-      g_unlink(config);g_free(config);g_free(program);
-      bridge_stop(b);g_free(b);return false;
+   if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, iq)) {
+      close(control[0]);
+      close(control[1]);
+      close(media[0]);
+      close(media[1]);
+      close(spectrum[0]);
+      close(spectrum[1]);
+      close(iq[0]);
+      close(iq[1]);
+      g_unlink(config);
+      g_free(config);
+      g_free(program);
+      bridge_stop(b);
+      g_free(b);
+      return false;
    }
-   int iq_buffer=262144;
-   setsockopt(iq[1],SOL_SOCKET,SO_SNDBUF,&iq_buffer,sizeof(iq_buffer));
+   int iq_buffer = 262144;
+   setsockopt(iq[1], SOL_SOCKET, SO_SNDBUF, &iq_buffer, sizeof(iq_buffer));
    int diagnostic[2];
-   if(socketpair(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0,diagnostic)<0){
-      close(control[0]);close(control[1]);close(media[0]);close(media[1]);
-      close(spectrum[0]);close(spectrum[1]);close(iq[0]);close(iq[1]);
-      g_unlink(config);g_free(config);g_free(program);
-      bridge_stop(b);g_free(b);return false;
+   if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, diagnostic) < 0) {
+      close(control[0]);
+      close(control[1]);
+      close(media[0]);
+      close(media[1]);
+      close(spectrum[0]);
+      close(spectrum[1]);
+      close(iq[0]);
+      close(iq[1]);
+      g_unlink(config);
+      g_free(config);
+      g_free(program);
+      bridge_stop(b);
+      g_free(b);
+      return false;
    }
-   int flags=fcntl(diagnostic[0],F_GETFL,0);
-   if(flags<0||fcntl(diagnostic[0],F_SETFL,flags|O_NONBLOCK)<0){
-      close(diagnostic[0]);close(diagnostic[1]);
-      close(control[0]);close(control[1]);close(media[0]);close(media[1]);
-      close(spectrum[0]);close(spectrum[1]);
-      g_unlink(config);g_free(config);g_free(program);
-      bridge_stop(b);g_free(b);return false;
+   int flags = fcntl(diagnostic[0], F_GETFL, 0);
+   if (flags < 0 || fcntl(diagnostic[0], F_SETFL, flags | O_NONBLOCK) < 0) {
+      close(diagnostic[0]);
+      close(diagnostic[1]);
+      close(control[0]);
+      close(control[1]);
+      close(media[0]);
+      close(media[1]);
+      close(spectrum[0]);
+      close(spectrum[1]);
+      g_unlink(config);
+      g_free(config);
+      g_free(program);
+      bridge_stop(b);
+      g_free(b);
+      return false;
    }
-   b->diagnostic_fd=diagnostic[0];
-   const char *const argv[] = {
-      program, "--config", config, "--bridge", "local", NULL
-   };
-   subproc_fd_t mappings[] = {
-      {
-         control[1], RRP_BRIDGE_IPC_FD
-      },
-      {
-         media[1], RRP_BRIDGE_MEDIA_FD
-      },
-      {
-         spectrum[1], RR_BRIDGE_SPECTRUM_FD
-      }, {iq[1],RRP_BRIDGE_IQ_FD},
-      {diagnostic[1],STDOUT_FILENO}, {diagnostic[1],STDERR_FILENO}
-   };
-   int closes[] = {
-      control[0], media[0], spectrum[0], iq[0], control[1], media[1], spectrum[1], iq[1], diagnostic[0], diagnostic[1]
-   };
+   b->diagnostic_fd = diagnostic[0];
+   const char *const argv[] = {program, "--config", config, "--bridge", "local", NULL};
+   subproc_fd_t mappings[] = {{control[1], RRP_BRIDGE_IPC_FD}, {media[1], RRP_BRIDGE_MEDIA_FD}, {spectrum[1], RR_BRIDGE_SPECTRUM_FD},
+                              {iq[1], RRP_BRIDGE_IQ_FD},       {diagnostic[1], STDOUT_FILENO},  {diagnostic[1], STDERR_FILENO}};
+   int closes[] = {control[0], media[0], spectrum[0], iq[0], control[1], media[1], spectrum[1], iq[1], diagnostic[0], diagnostic[1]};
    const char *profile = cfg_get("scheduler.rrbridge.profile");
 
    if (!profile || !*profile) {
@@ -2064,8 +2088,9 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    g_free(program);
 
    if (!spawned) {
-      int saved_errno=errno;
-      close(b->diagnostic_fd);b->diagnostic_fd=-1;
+      int saved_errno = errno;
+      close(b->diagnostic_fd);
+      b->diagnostic_fd = -1;
       close(control[0]);
       close(media[0]);
       close(spectrum[0]);
@@ -2075,21 +2100,20 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
       bridge_stop(b);
       g_free(b);
       char reason[256];
-      g_snprintf(reason,sizeof(reason),"Could not spawn rrbridge: %s",
-         saved_errno ? g_strerror(saved_errno) : "subprocess creation failed");
-      return local_bridge_start_failed(driver,reason);
+      g_snprintf(reason, sizeof(reason), "Could not spawn rrbridge: %s", saved_errno ? g_strerror(saved_errno) : "subprocess creation failed");
+      return local_bridge_start_failed(driver, reason);
    }
    pid_t pid = b->process.pid;
    fcntl(control[0], F_SETFL, fcntl(control[0], F_GETFL) | O_NONBLOCK);
    fcntl(media[0], F_SETFL, fcntl(media[0], F_GETFL) | O_NONBLOCK);
    fcntl(spectrum[0], F_SETFL, fcntl(spectrum[0], F_GETFL) | O_NONBLOCK);
-   fcntl(iq[0],F_SETFL,fcntl(iq[0],F_GETFL)|O_NONBLOCK);
+   fcntl(iq[0], F_SETFL, fcntl(iq[0], F_GETFL) | O_NONBLOCK);
    b->control = control[0];
    b->media = media[0];
    b->spectrum = spectrum[0];
-   b->iq_fd=iq[0];
+   b->iq_fd = iq[0];
    b->pid = pid;
-   b->connect_started_us=g_get_monotonic_time();
+   b->connect_started_us = g_get_monotonic_time();
    b->url = g_strdup(url);
    /* Resolve only valid directory locators. No fabricated position for a receiver whose directory entry has no grid square. */
    const receiver_directory_entry_t *directory = receiver_directory_find_url(url);
@@ -2097,30 +2121,28 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
 
    if (directory && directory->grid && rr_location_resolve(NULL, directory->grid, &location)) {
       b->approximate_location = true;
-      b->latitude_e7 = (int32_t) llround(location.latitude * 10000000.0);
-      b->longitude_e7 = (int32_t) llround(location.longitude * 10000000.0);
+      b->latitude_e7 = (int32_t)llround(location.latitude * 10000000.0);
+      b->longitude_e7 = (int32_t)llround(location.longitude * 10000000.0);
       g_strlcpy(b->location_grid, directory->grid, sizeof(b->location_grid));
       Log(LOG_INFO, "local.bridge.gps", "%s: approximate location from %s: %.5f, %.5f", b->stream, b->location_grid, location.latitude, location.longitude);
    }
    bridge_publish_ui();
    b->config = config;
-   b->audio_ready=audio_local_rx_start(b->stream);
-   if(!b->audio_ready) {
-      Log(LOG_WARN,"local.bridge.audio",
-         "%s: 16 kHz RX mixer not ready; retrying registration as audio starts",
-         b->stream);
+   b->audio_ready = audio_local_rx_start(b->stream);
+   if (!b->audio_ready) {
+      Log(LOG_WARN, "local.bridge.audio", "%s: 16 kHz RX mixer not ready; retrying registration as audio starts", b->stream);
    }
    GSource *watch = g_child_watch_source_new(pid);
-   g_source_set_callback(watch, (GSourceFunc) local_child_exited, b, NULL);
+   g_source_set_callback(watch, (GSourceFunc)local_child_exited, b, NULL);
    g_source_attach(watch, rrclient_core_context());
    g_source_unref(watch);
    b->timer = bridge_core_timer(10, poll_local, b);
    rrclient_room_set_active_vfo("&local-sdr", (char)('A' + slot));
    local_bridge_vfo_changed();
-   char *description=receiver_directory_display(url);
+   char *description = receiver_directory_display(url);
    /* A historical last_connected timestamp is not an active retry. Each
     * user-initiated attachment starts with Connecting. */
-   char *status=g_strdup_printf("Connecting to %s [%s]",description,driver);
+   char *status = g_strdup_printf("Connecting to %s [%s]", description, driver);
    g_free(description);
    event_emit("client.receiver-directory.connection", NULL, status);
    ui_print("&local-sdr", "%s", status);
@@ -2153,85 +2175,94 @@ static struct {
 } uri_tune;
 static gboolean uri_tune_tick(gpointer unused) {
    (void)unused;
-   bridge_instance *target=NULL;
-   for(unsigned i=0;i<G_N_ELEMENTS(bridges);i++) {
-      bridge_instance *b=bridges[i];
-      if(b && !strcmp(b->driver,"kiwi") && b->url && uri_tune.url &&
-         !strcmp(b->url,uri_tune.url)) {target=b;break;}
+   bridge_instance *target = NULL;
+   for (unsigned i = 0; i < G_N_ELEMENTS(bridges); i++) {
+      bridge_instance *b = bridges[i];
+      if (b && !strcmp(b->driver, "kiwi") && b->url && uri_tune.url && !strcmp(b->url, uri_tune.url)) {
+         target = b;
+         break;
+      }
    }
-   if(target && target->online && target->frequency_hz &&
-      (target->caps.flags & RRP_BRIDGE_RX)) {
-      bool ok=rrclient_local_bridge_tune_vfo((char)('A'+target->slot),
-         uri_tune.hz,uri_tune.mode);
-      ui_print("&local-sdr",ok?"rrr:// tuning KiwiSDR to %" G_GUINT64_FORMAT
-         " Hz %s":"rrr:// KiwiSDR rejected %" G_GUINT64_FORMAT " Hz %s",
-         uri_tune.hz,uri_tune.mode);
-      g_clear_pointer(&uri_tune.url,g_free);
-      uri_tune.timer=NULL;
+   if (target && target->online && target->frequency_hz && (target->caps.flags & RRP_BRIDGE_RX)) {
+      bool ok = rrclient_local_bridge_tune_vfo((char)('A' + target->slot), uri_tune.hz, uri_tune.mode);
+      ui_print("&local-sdr", ok ? "rrr:// tuning KiwiSDR to %" G_GUINT64_FORMAT " Hz %s" : "rrr:// KiwiSDR rejected %" G_GUINT64_FORMAT " Hz %s", uri_tune.hz,
+               uri_tune.mode);
+      g_clear_pointer(&uri_tune.url, g_free);
+      uri_tune.timer = NULL;
       return G_SOURCE_REMOVE;
    }
-   if(g_get_monotonic_time()>=uri_tune.expires) {
-      ui_print("&local-sdr","rrr:// Kiwi receiver did not become ready; tune expired");
-      g_clear_pointer(&uri_tune.url,g_free);
-      uri_tune.timer=NULL;
+   if (g_get_monotonic_time() >= uri_tune.expires) {
+      ui_print("&local-sdr", "rrr:// Kiwi receiver did not become ready; tune expired");
+      g_clear_pointer(&uri_tune.url, g_free);
+      uri_tune.timer = NULL;
       return G_SOURCE_REMOVE;
    }
    return G_SOURCE_CONTINUE;
 }
-bool rrclient_local_bridge_kiwi_tune_or_random(uint64_t hz,const char *mode) {
-   if(hz<1000 || hz>30000000 || !kiwi_valid_mode(mode))return false;
-   bridge_instance *target=NULL;
+bool rrclient_local_bridge_kiwi_tune_or_random(uint64_t hz, const char *mode) {
+   if (hz < 1000 || hz > 30000000 || !kiwi_valid_mode(mode)) {
+      return false;
+   }
+   bridge_instance *target = NULL;
    /* Keep the current Kiwi if the active local VFO is one. */
-   unsigned selected=(unsigned)(rrclient_room_active_vfo("&local-sdr")-'A');
-   if(selected<G_N_ELEMENTS(bridges) && bridges[selected] &&
-      !strcmp(bridges[selected]->driver,"kiwi") &&
-      bridges[selected]->online)target=bridges[selected];
-   if(!target)for(unsigned i=0;i<G_N_ELEMENTS(bridges);i++)
-      if(bridges[i] && !strcmp(bridges[i]->driver,"kiwi") && bridges[i]->online) {
-         target=bridges[i];break;
-      }
-   if(!target)for(unsigned i=0;i<G_N_ELEMENTS(bridges);i++)
-      if(bridges[i] && !strcmp(bridges[i]->driver,"kiwi")) {
-         target=bridges[i];break;
-      }
-   gchar *picked=NULL;
-   if(target) picked=g_strdup(target->url);
-   else {
-      /* Reservoir sampling without allocating a full candidate array.
-       * Cache-only (no directory HTTP refresh or external program). */
-      guint count=0;
-      for(size_t i=0;i<receiver_directory_count();i++) {
-         const receiver_directory_entry_t *r=receiver_directory_receiver(i);
-         if(!r || !r->url || !r->driver ||
-            g_ascii_strcasecmp(r->driver,"kiwi") ||
-            !receiver_directory_entry_accessible(r) ||
-            (r->low_hz && hz<r->low_hz) ||
-            (r->high_hz && hz>r->high_hz) ||
-            rrclient_local_bridge_connected(r->url))continue;
-         if(g_random_int_range(0,++count)==0) {
-            g_free(picked);picked=g_strdup(r->url);
+   unsigned selected = (unsigned)(rrclient_room_active_vfo("&local-sdr") - 'A');
+   if (selected < G_N_ELEMENTS(bridges) && bridges[selected] && !strcmp(bridges[selected]->driver, "kiwi") && bridges[selected]->online) {
+      target = bridges[selected];
+   }
+   if (!target) {
+      for (unsigned i = 0; i < G_N_ELEMENTS(bridges); i++) {
+         if (bridges[i] && !strcmp(bridges[i]->driver, "kiwi") && bridges[i]->online) {
+            target = bridges[i];
+            break;
          }
       }
-      if(!picked) {
-         ui_print("&local-sdr","rrr:// no accessible KiwiSDR in the cached directory");
+   }
+   if (!target) {
+      for (unsigned i = 0; i < G_N_ELEMENTS(bridges); i++) {
+         if (bridges[i] && !strcmp(bridges[i]->driver, "kiwi")) {
+            target = bridges[i];
+            break;
+         }
+      }
+   }
+   gchar *picked = NULL;
+   if (target) {
+      picked = g_strdup(target->url);
+   } else {
+      /* Reservoir sampling without allocating a full candidate array.
+       * Cache-only (no directory HTTP refresh or external program). */
+      guint count = 0;
+      for (size_t i = 0; i < receiver_directory_count(); i++) {
+         const receiver_directory_entry_t *r = receiver_directory_receiver(i);
+         if (!r || !r->url || !r->driver || g_ascii_strcasecmp(r->driver, "kiwi") || !receiver_directory_entry_accessible(r) || (r->low_hz && hz < r->low_hz) ||
+             (r->high_hz && hz > r->high_hz) || rrclient_local_bridge_connected(r->url)) {
+            continue;
+         }
+         if (g_random_int_range(0, ++count) == 0) {
+            g_free(picked);
+            picked = g_strdup(r->url);
+         }
+      }
+      if (!picked) {
+         ui_print("&local-sdr", "rrr:// no accessible KiwiSDR in the cached directory");
          return false;
       }
    }
-   if(!target && !rrclient_local_bridge_connect_driver(picked,"kiwi")) {
-      ui_print("&local-sdr","rrr:// failed to start random KiwiSDR bridge");
-      g_free(picked);return false;
+   if (!target && !rrclient_local_bridge_connect_driver(picked, "kiwi")) {
+      ui_print("&local-sdr", "rrr:// failed to start random KiwiSDR bridge");
+      g_free(picked);
+      return false;
    }
    g_free(uri_tune.url);
-   uri_tune.url=picked;
-   uri_tune.hz=hz;
-   g_strlcpy(uri_tune.mode,kiwi_valid_mode(mode),sizeof(uri_tune.mode));
-   uri_tune.expires=g_get_monotonic_time()+30*G_USEC_PER_SEC;
-   if(!uri_tune.timer) {
-      uri_tune.timer=g_timeout_source_new(100);
-      g_source_set_callback(uri_tune.timer,uri_tune_tick,NULL,NULL);
-      g_source_attach(uri_tune.timer,rrclient_core_context());
+   uri_tune.url = picked;
+   uri_tune.hz = hz;
+   g_strlcpy(uri_tune.mode, kiwi_valid_mode(mode), sizeof(uri_tune.mode));
+   uri_tune.expires = g_get_monotonic_time() + 30 * G_USEC_PER_SEC;
+   if (!uri_tune.timer) {
+      uri_tune.timer = g_timeout_source_new(100);
+      g_source_set_callback(uri_tune.timer, uri_tune_tick, NULL, NULL);
+      g_source_attach(uri_tune.timer, rrclient_core_context());
       g_source_unref(uri_tune.timer);
    }
    return true;
 }
-

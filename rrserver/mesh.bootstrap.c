@@ -24,10 +24,15 @@ static char *endpoint(const char *enrollment, unsigned port) {
 bool rr_mesh_bootstrap_store_endpoint(sqlite3 *db, const char *domain, const char *node, const char *enrollment, unsigned port) {
    char *url = endpoint(enrollment, port);
    sqlite3_stmt *s = NULL;
-   bool ok = url && sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS mesh_link_endpoints(domain TEXT NOT NULL, node_uuid TEXT NOT NULL,"
-      "url TEXT NOT NULL, PRIMARY KEY(domain,node_uuid))", NULL, NULL, NULL) == SQLITE_OK &&
-      sqlite3_prepare_v2(db, "INSERT INTO mesh_link_endpoints VALUES(?1,?2,?3)"
-      " ON CONFLICT(domain,node_uuid) DO UPDATE SET url=excluded.url", -1, &s, NULL) == SQLITE_OK;
+   bool ok = url &&
+             sqlite3_exec(db,
+                          "CREATE TABLE IF NOT EXISTS mesh_link_endpoints(domain TEXT NOT NULL, node_uuid TEXT NOT NULL,"
+                          "url TEXT NOT NULL, PRIMARY KEY(domain,node_uuid))",
+                          NULL, NULL, NULL) == SQLITE_OK &&
+             sqlite3_prepare_v2(db,
+                                "INSERT INTO mesh_link_endpoints VALUES(?1,?2,?3)"
+                                " ON CONFLICT(domain,node_uuid) DO UPDATE SET url=excluded.url",
+                                -1, &s, NULL) == SQLITE_OK;
 
    if (ok) {
       sqlite3_bind_text(s, 1, domain, -1, SQLITE_TRANSIENT);

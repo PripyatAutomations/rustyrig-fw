@@ -45,7 +45,7 @@ static guint udp_source;
 static char current_grid[7];
 
 static uint32_t read32(const uint8_t *p) {
-   return ((uint32_t) p[0] << 24) | ((uint32_t) p[1] << 16) | ((uint32_t) p[2] << 8) | p[3];
+   return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
 }
 
 static void put32(uint8_t *p, uint32_t v) {
@@ -61,7 +61,7 @@ static size_t put_string(uint8_t *out, size_t size, const char *s) {
    if (n > size - 4) {
       return 0;
    }
-   put32(out, (uint32_t) n);
+   put32(out, (uint32_t)n);
    memcpy(out + 4, s, n);
 
    return n + 4;
@@ -89,7 +89,7 @@ static bool wsjtx_u64(wsjtx_reader *r, guint64 *v) {
    if (!wsjtx_u32(r, &hi) || !wsjtx_u32(r, &lo)) {
       return false;
    }
-   *v = ((guint64) hi << 32) | lo;
+   *v = ((guint64)hi << 32) | lo;
 
    return true;
 }
@@ -129,22 +129,15 @@ static bool wsjtx_string(wsjtx_reader *r, char *dest, size_t size) {
 }
 
 static void wsjtx_parse_status(wsjtx_peer_t *peer, const uint8_t *buf, size_t len) {
-   wsjtx_reader r = {
-      buf, len
-   };
+   wsjtx_reader r = {buf, len};
    wsjtx_peer_t status = *peer;
 
-   if (!wsjtx_u64(&r, &status.dial_hz) ||
-      !wsjtx_string(&r, status.mode, sizeof(status.mode)) ||
-      !wsjtx_string(&r, status.dx_call, sizeof(status.dx_call)) ||
-      !wsjtx_string(&r, status.report, sizeof(status.report)) ||
-      !wsjtx_string(&r, status.tx_mode, sizeof(status.tx_mode)) ||
-      !wsjtx_u8(&r, &status.tx_enabled) || !wsjtx_u8(&r, &status.transmitting) ||
-      !wsjtx_u8(&r, &status.decoding) || !wsjtx_u32(&r, &status.rx_df) ||
-      !wsjtx_u32(&r, &status.tx_df) ||
-      !wsjtx_string(&r, status.de_call, sizeof(status.de_call)) ||
-      !wsjtx_string(&r, status.de_grid, sizeof(status.de_grid)) || !wsjtx_string(&r, status.dx_grid, sizeof(status.dx_grid)) || !wsjtx_u8(&r, &status.watchdog))
-   {
+   if (!wsjtx_u64(&r, &status.dial_hz) || !wsjtx_string(&r, status.mode, sizeof(status.mode)) || !wsjtx_string(&r, status.dx_call, sizeof(status.dx_call)) ||
+       !wsjtx_string(&r, status.report, sizeof(status.report)) || !wsjtx_string(&r, status.tx_mode, sizeof(status.tx_mode)) ||
+       !wsjtx_u8(&r, &status.tx_enabled) || !wsjtx_u8(&r, &status.transmitting) || !wsjtx_u8(&r, &status.decoding) || !wsjtx_u32(&r, &status.rx_df) ||
+       !wsjtx_u32(&r, &status.tx_df) || !wsjtx_string(&r, status.de_call, sizeof(status.de_call)) ||
+       !wsjtx_string(&r, status.de_grid, sizeof(status.de_grid)) || !wsjtx_string(&r, status.dx_grid, sizeof(status.dx_grid)) ||
+       !wsjtx_u8(&r, &status.watchdog)) {
       return;
    }
 
@@ -241,7 +234,7 @@ static gboolean udp_ready(gint fd, GIOCondition condition, gpointer unused) {
       return G_SOURCE_CONTINUE;
    }
 
-   for ( ;; ) {
+   for (;;) {
       uint8_t buf[4096];
       struct sockaddr_in from;
       socklen_t fromlen = sizeof(from);
@@ -272,7 +265,7 @@ static gboolean udp_ready(gint fd, GIOCondition condition, gpointer unused) {
       id[idlen] = 0;
       wsjtx_peer_t *peer = NULL, *oldest = &clients[0];
 
-      for (unsigned i = 0 ; i < WSJTX_MAX_CLIENTS ; i++) {
+      for (unsigned i = 0; i < WSJTX_MAX_CLIENTS; i++) {
          wsjtx_peer_t *item = &clients[i];
 
          if (item->seen < oldest->seen) {
@@ -325,8 +318,7 @@ static gboolean udp_ready(gint fd, GIOCondition condition, gpointer unused) {
       }
 
       if (type == 6) {
-         peer->seen = 0;        /* orderly WSJT-X shutdown */
-
+         peer->seen = 0; /* orderly WSJT-X shutdown */
       }
 
       if (type == 0) {
@@ -428,7 +420,7 @@ static void on_gps(const char *event, const char *json, rrconn_t *client, void *
          if (maidenhead(lat, lon, grid) && strcmp(grid, current_grid)) {
             g_strlcpy(current_grid, grid, sizeof(current_grid));
 
-            for (unsigned i = 0 ; i < WSJTX_MAX_CLIENTS ; i++) {
+            for (unsigned i = 0; i < WSJTX_MAX_CLIENTS; i++) {
                send_location(&clients[i]);
             }
          }
@@ -446,7 +438,7 @@ static void on_selection(const char *event, const char *data, rrconn_t *client, 
    /* Do not keep advertising the previous transmitter's position. */
    current_grid[0] = 0;
 
-   for (unsigned i = 0 ; i < WSJTX_MAX_CLIENTS ; i++) {
+   for (unsigned i = 0; i < WSJTX_MAX_CLIENTS; i++) {
       clients[i].last_grid[0] = 0;
    }
 
@@ -471,9 +463,7 @@ void rrclient_wsjtx_init(void) {
 
       return;
    }
-   struct sockaddr_in address = {
-      .sin_family = AF_INET, .sin_port = htons(port)
-   };
+   struct sockaddr_in address = {.sin_family = AF_INET, .sin_port = htons(port)};
    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 
    if (bind(udp_fd, (struct sockaddr *)&address, sizeof(address))) {
@@ -518,7 +508,7 @@ void rrclient_wsjtx_status(char *state, size_t state_len, char *connection, size
    const wsjtx_peer_t *newest = NULL;
    gint64 now = g_get_monotonic_time();
 
-   for (unsigned i = 0 ; i < WSJTX_MAX_CLIENTS ; ++i) {
+   for (unsigned i = 0; i < WSJTX_MAX_CLIENTS; ++i) {
       const wsjtx_peer_t *peer = &clients[i];
 
       if (!peer->id[0]) {
@@ -545,14 +535,15 @@ void rrclient_wsjtx_status(char *state, size_t state_len, char *connection, size
    }
 
    if (newest) {
-      const guint age = now >= latest ? (guint) ((now - latest) / G_USEC_PER_SEC) : 0;
+      const guint age = now >= latest ? (guint)((now - latest) / G_USEC_PER_SEC) : 0;
       const char *type = newest->last_type == 0 ? "Heartbeat" : newest->last_type == 1 ? "Status" : "Other UDP message";
-      g_snprintf(details, details_len,
+      g_snprintf(
+         details, details_len,
          "127.0.0.1:%d UDP listener; %u active / %u known instance(s). Latest: %s, %us ago, %s, schema %u, %llu received packet(s). Transmitter grid: %s", port,
          active, known, newest->id, age, type, newest->schema, (unsigned long long)newest->packets, *current_grid ? current_grid : "unknown");
    } else {
-      g_snprintf(details, details_len, "Listening on 127.0.0.1:%d/UDP for WSJT-X heartbeat/status. No packets received. Transmitter grid: %s", port, *
-         current_grid ? current_grid : "unknown");
+      g_snprintf(details, details_len, "Listening on 127.0.0.1:%d/UDP for WSJT-X heartbeat/status. No packets received. Transmitter grid: %s", port,
+                 *current_grid ? current_grid : "unknown");
    }
 }
 
@@ -566,7 +557,7 @@ void rrclient_wsjtx_foreach_field(rr_wsjtx_field_cb cb, void *data) {
    }
    gint64 now = g_get_monotonic_time();
 
-   for (unsigned i = 0 ; i < WSJTX_MAX_CLIENTS ; ++i) {
+   for (unsigned i = 0; i < WSJTX_MAX_CLIENTS; ++i) {
       const wsjtx_peer_t *p = &clients[i];
 
       if (!p->id[0]) {
@@ -574,10 +565,11 @@ void rrclient_wsjtx_foreach_field(rr_wsjtx_field_cb cb, void *data) {
       }
       char val[160];
 #define FIELD(g, k, v) wsjtx_emit(cb, data, p->id, g, k, v)
-#define NUM(g, k, fmt, x) do { \
-           g_snprintf(val, sizeof(val), fmt, x); FIELD(g, k, val); \
-} \
-        while (0)
+#define NUM(g, k, fmt, x)                                                                                                                                      \
+   do {                                                                                                                                                        \
+      g_snprintf(val, sizeof(val), fmt, x);                                                                                                                    \
+      FIELD(g, k, val);                                                                                                                                        \
+   } while (0)
       FIELD("Connection", "Activity", p->seen && now - p->seen <= 30 * G_USEC_PER_SEC ? "Communicating" : "Inactive");
       NUM("Connection", "Last packet age", "%lld seconds", (long long)((now - p->seen) / G_USEC_PER_SEC));
       NUM("Connection", "Received packets", "%llu", (unsigned long long)p->packets);

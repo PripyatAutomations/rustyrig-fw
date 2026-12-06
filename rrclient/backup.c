@@ -29,9 +29,7 @@
 #define RR_BACKUP_IV 12
 #define RR_BACKUP_TAG 16
 #define RR_BACKUP_MAX_KEYS 128
-static const unsigned char magic[5] = {
-   'R', 'R', 'B', 'K', '2'
-};
+static const unsigned char magic[5] = {'R', 'R', 'B', 'K', '2'};
 
 /* Inside the encrypted RRBK2 envelope is a conventional gzip-compressed POSIX tar archive. No plaintext tarball is ever written to disk. */
 static void wipe_free(GByteArray *a) {
@@ -50,7 +48,7 @@ static bool valid_key_name(const char *name) {
       return false;
    }
 
-   for (const unsigned char *p = (const unsigned char *)name ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)name; *p; p++) {
       if (!isalnum(*p) && *p != '_' && *p != '-' && *p != '.') {
          return false;
       }
@@ -75,7 +73,7 @@ static la_ssize_t tar_write(struct archive *a, void *context, const void *data, 
    }
    g_byte_array_append(out, data, len);
 
-   return (la_ssize_t) len;
+   return (la_ssize_t)len;
 }
 
 static int tar_close(struct archive *a, void *context) {
@@ -97,11 +95,11 @@ static bool tar_entry(struct archive *tar, const char *path, const guint8 *data,
    archive_entry_set_pathname(e, path);
    archive_entry_set_filetype(e, AE_IFREG);
    archive_entry_set_perm(e, 0600);
-   archive_entry_set_size(e, (la_int64_t) size);
+   archive_entry_set_size(e, (la_int64_t)size);
    bool ok = archive_write_header(tar, e) == ARCHIVE_OK;
 
    if (ok) {
-      ok = archive_write_data(tar, data, size) == (la_ssize_t) size;
+      ok = archive_write_data(tar, data, size) == (la_ssize_t)size;
    }
    archive_entry_free(e);
 
@@ -147,7 +145,7 @@ static bool tar_keys(struct archive *tar) {
          ok = false;
          break;
       }
-      gsize size = (gsize) st.st_size;
+      gsize size = (gsize)st.st_size;
       guint8 *bytes = g_malloc(size);
       gsize off = 0;
       while (off < size) {
@@ -160,7 +158,7 @@ static bool tar_keys(struct archive *tar) {
          if (n <= 0) {
             break;
          }
-         off += (gsize) n;
+         off += (gsize)n;
       }
       close(fd);
       char *entry = g_strconcat("keys/", name, NULL);
@@ -190,8 +188,8 @@ static GByteArray *make_payload(bool include_keys) {
    }
    struct archive *tar = archive_write_new();
    GByteArray *out = g_byte_array_new();
-   bool ok = tar && archive_write_set_format_pax_restricted(tar) == ARCHIVE_OK &&
-      archive_write_add_filter_gzip(tar) == ARCHIVE_OK && archive_write_open(tar, out, tar_open, tar_write, tar_close) == ARCHIVE_OK;
+   bool ok = tar && archive_write_set_format_pax_restricted(tar) == ARCHIVE_OK && archive_write_add_filter_gzip(tar) == ARCHIVE_OK &&
+             archive_write_open(tar, out, tar_open, tar_write, tar_close) == ARCHIVE_OK;
 
    if (ok) {
       ok = tar_entry(tar, "database.sql", (const guint8 *)sql, sql_len);
@@ -263,7 +261,7 @@ static GByteArray *backup_crypt(bool encrypt, const guint8 *input, gsize length,
       g_byte_array_set_size(out, off + n + 16);
       int step = 0, total = 0;
       ok = EVP_CipherInit_ex(ctx, EVP_aes_256_gcm(), NULL, NULL, NULL, encrypt) != 0 &&
-         EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, sizeof(iv), NULL) != 0 && EVP_CipherInit_ex(ctx, NULL, NULL, key, iv, encrypt) != 0;
+           EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, sizeof(iv), NULL) != 0 && EVP_CipherInit_ex(ctx, NULL, NULL, key, iv, encrypt) != 0;
 
       /* Authenticate the complete public header as AAD. */
       if (ok) {
@@ -285,7 +283,7 @@ static GByteArray *backup_crypt(bool encrypt, const guint8 *input, gsize length,
 
       if (ok) {
          total += step;
-         g_byte_array_set_size(out, off + (gsize) total);
+         g_byte_array_set_size(out, off + (gsize)total);
 
          if (encrypt) {
             ok = EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_GET_TAG, sizeof(tag), tag) != 0;
@@ -326,7 +324,7 @@ static bool write_archive(const char *path, GByteArray *bytes) {
       if (n <= 0) {
          ok = false;
       } else {
-         off += (gsize) n;
+         off += (gsize)n;
       }
    }
 
@@ -366,8 +364,8 @@ static bool unpack(GByteArray *payload, char **sql, GPtrArray **keys) {
    *sql = NULL;
    *keys = g_ptr_array_new_with_free_func(free_key);
    struct archive *tar = archive_read_new();
-   bool ok = tar && archive_read_support_filter_gzip(tar) == ARCHIVE_OK &&
-      archive_read_support_format_tar(tar) == ARCHIVE_OK && archive_read_open_memory(tar, payload->data, payload->len) == ARCHIVE_OK;
+   bool ok = tar && archive_read_support_filter_gzip(tar) == ARCHIVE_OK && archive_read_support_format_tar(tar) == ARCHIVE_OK &&
+             archive_read_open_memory(tar, payload->data, payload->len) == ARCHIVE_OK;
    unsigned count = 0;
    size_t total = 0;
    struct archive_entry *entry = NULL;
@@ -387,7 +385,7 @@ static bool unpack(GByteArray *payload, char **sql, GPtrArray **keys) {
             break;
          }
 
-         for (guint i = 0 ; i < (*keys)->len ; i++) {
+         for (guint i = 0; i < (*keys)->len; i++) {
             restored_key_t *existing = g_ptr_array_index(*keys, i);
 
             if (!strcmp(existing->name, path + 5)) {
@@ -402,10 +400,10 @@ static bool unpack(GByteArray *payload, char **sql, GPtrArray **keys) {
          }
          restored_key_t *key = g_new0(restored_key_t, 1);
          key->name = g_strdup(path + 5);
-         key->length = (gsize) size;
+         key->length = (gsize)size;
          key->data = g_malloc(key->length);
 
-         if (archive_read_data(tar, key->data, key->length) != (la_ssize_t) key->length) {
+         if (archive_read_data(tar, key->data, key->length) != (la_ssize_t)key->length) {
             free_key(key);
             ok = false;
             break;
@@ -416,9 +414,9 @@ static bool unpack(GByteArray *payload, char **sql, GPtrArray **keys) {
             ok = false;
             break;
          }
-         *sql = g_malloc((gsize) size + 1);
+         *sql = g_malloc((gsize)size + 1);
 
-         if (archive_read_data(tar, *sql, (size_t)size) != (la_ssize_t) size || memchr(*sql, 0, (size_t)size)) {
+         if (archive_read_data(tar, *sql, (size_t)size) != (la_ssize_t)size || memchr(*sql, 0, (size_t)size)) {
             ok = false;
             break;
          }
@@ -465,7 +463,7 @@ static bool restore(GByteArray *payload) {
       ok = g_mkdir_with_parents(dir, 0700) == 0;
    }
 
-   for (guint i = 0 ; ok && i < keys->len ; i++) {
+   for (guint i = 0; ok && i < keys->len; i++) {
       restored_key_t *key = g_ptr_array_index(keys, i);
       char *path = g_build_filename(dir, key->name, NULL);
 
@@ -477,7 +475,7 @@ static bool restore(GByteArray *payload) {
 
    GPtrArray *created = g_ptr_array_new_with_free_func(g_free);
 
-   for (guint i = 0 ; ok && i < keys->len ; i++) {
+   for (guint i = 0; ok && i < keys->len; i++) {
       restored_key_t *key = g_ptr_array_index(keys, i);
       char *path = g_build_filename(dir, key->name, NULL);
       int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
@@ -500,7 +498,7 @@ static bool restore(GByteArray *payload) {
             ok = false;
             break;
          }
-         off += (gsize) n;
+         off += (gsize)n;
       }
 
       if (ok) {
@@ -517,7 +515,7 @@ static bool restore(GByteArray *payload) {
    }
 
    if (!ok) {
-      for (guint i = 0 ; i < created->len ; i++) {
+      for (guint i = 0; i < created->len; i++) {
          unlink(g_ptr_array_index(created, i));
       }
    }
@@ -563,12 +561,10 @@ static void backup_request(const rr_event_message_t *message, void *unused) {
    }
    rrclient_backup_request_t request;
    memcpy(&request, message->payload, sizeof(request));
-   rrclient_backup_result_t result = {
-      0
-   };
+   rrclient_backup_result_t result = {0};
    result.restore = request.action == RR_BACKUP_IMPORT;
-   bool valid = memchr(request.path, 0, sizeof(request.path)) &&
-      memchr(request.password, 0, sizeof(request.password)) && request.path[0] == '/' && request.password[0];
+   bool valid =
+      memchr(request.path, 0, sizeof(request.path)) && memchr(request.password, 0, sizeof(request.password)) && request.path[0] == '/' && request.password[0];
 
    if (valid && request.action == RR_BACKUP_IMPORT) {
       result.ok = import_archive(request.path, request.password);
@@ -583,13 +579,12 @@ static void backup_request(const rr_event_message_t *message, void *unused) {
       wipe_free(payload);
    }
    OPENSSL_cleanse(request.password, sizeof(request.password));
-   snprintf(result.message, sizeof(result.message), "%s", result.ok ? (result.restore ?
-      "Backup imported. Restart RustyRig before using saved profiles or identities." : "Encrypted backup saved.") :
-      (result.restore ? "Import rejected: wrong password, invalid archive, existing keys or database error. No existing keys were overwritten." :
-         "Backup failed. Verify the destination is new and writable and local keys are safe."));
-   rr_event_message_t reply = {
-      .name = RRCLIENT_BACKUP_RESULT, .payload = &result, .length = sizeof(result)
-   };
+   snprintf(result.message, sizeof(result.message), "%s",
+            result.ok
+               ? (result.restore ? "Backup imported. Restart RustyRig before using saved profiles or identities." : "Encrypted backup saved.")
+               : (result.restore ? "Import rejected: wrong password, invalid archive, existing keys or database error. No existing keys were overwritten."
+                                 : "Backup failed. Verify the destination is new and writable and local keys are safe."));
+   rr_event_message_t reply = {.name = RRCLIENT_BACKUP_RESULT, .payload = &result, .length = sizeof(result)};
    event_emit_message(&reply);
 }
 

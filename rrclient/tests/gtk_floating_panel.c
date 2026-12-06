@@ -68,13 +68,12 @@ int main(int argc, char **argv) {
    /* A modal may be hidden without destruction (or closed through its
     * default response path). Neither its input grab nor its full-window
     * scrim may survive, including after a later parent show_all(). */
-   RRFloatPanel *modal=rr_floating_panel_new(GTK_OVERLAY(overlay),
-      GTK_NOTEBOOK(tabs),"test-modal","Modal prompt");
-   rr_floating_panel_set_modal(modal,TRUE);
+   RRFloatPanel *modal = rr_floating_panel_new(GTK_OVERLAY(overlay), GTK_NOTEBOOK(tabs), "test-modal", "Modal prompt");
+   rr_floating_panel_set_modal(modal, TRUE);
    rr_floating_panel_show(modal);
    drain_events();
    g_assert_true(modal->modal_grabbed);
-   g_assert_true(gtk_grab_get_current()==modal->frame);
+   g_assert_true(gtk_grab_get_current() == modal->frame);
    g_assert_true(gtk_widget_get_visible(modal->scrim));
    g_assert_true(gtk_widget_get_no_show_all(modal->scrim));
    rr_floating_panel_hide(modal);
@@ -91,7 +90,7 @@ int main(int argc, char **argv) {
    rr_floating_panel_show(modal);
    drain_events();
    g_assert_true(modal->modal_grabbed);
-   g_assert_true(gtk_grab_get_current()==modal->frame);
+   g_assert_true(gtk_grab_get_current() == modal->frame);
    /* Simulate an external dialog owner bypassing the floating-panel API:
     * the watchdog must clean up a still-visible scrim on the next tick. */
    gtk_widget_hide(modal->frame);
@@ -110,17 +109,14 @@ int main(int argc, char **argv) {
    /* Reordering a panel on a captured pointer press must be deferred until
     * event dispatch completes. Repeated presses coalesce and destroying a
     * pending panel must not dereference freed RRFloatPanel state. */
-   panel_raise_gesture(NULL,1,0.,0.,first);
-   panel_raise_gesture(NULL,2,0.,0.,first);
-   g_assert_nonnull(g_object_get_data(G_OBJECT(first_frame),
-      "rr-panel-raise-pending"));
+   panel_raise_gesture(NULL, 1, 0., 0., first);
+   panel_raise_gesture(NULL, 2, 0., 0., first);
+   g_assert_nonnull(g_object_get_data(G_OBJECT(first_frame), "rr-panel-raise-pending"));
    drain_events();
-   g_assert_null(g_object_get_data(G_OBJECT(first_frame),
-      "rr-panel-raise-pending"));
-   RRFloatPanel *pending=rr_floating_panel_new(GTK_OVERLAY(overlay),
-      GTK_NOTEBOOK(tabs),"pending-raise","Pending raise");
+   g_assert_null(g_object_get_data(G_OBJECT(first_frame), "rr-panel-raise-pending"));
+   RRFloatPanel *pending = rr_floating_panel_new(GTK_OVERLAY(overlay), GTK_NOTEBOOK(tabs), "pending-raise", "Pending raise");
    rr_floating_panel_show(pending);
-   panel_raise_gesture(NULL,1,0.,0.,pending);
+   panel_raise_gesture(NULL, 1, 0., 0., pending);
    rr_floating_panel_destroy(pending);
    drain_events();
 
@@ -137,8 +133,8 @@ int main(int argc, char **argv) {
    g_assert_cmpint(first_y + first_height, <=, lower_y - PANEL_GAP);
    g_assert_cmpint(second_y + second_height, <=, lower_y - PANEL_GAP);
    g_assert_cmpint(overlay_height, >, lower_y);
-   g_assert_true(first_x + first_width <= second_x ||
-      second_x + second_width <= first_x || first_y + first_height <= second_y || second_y + second_height <= first_y);
+   g_assert_true(first_x + first_width <= second_x || second_x + second_width <= first_x || first_y + first_height <= second_y ||
+                 second_y + second_height <= first_y);
 
    /* Resizing snaps to a neighboring edge when their projections overlap,
     * and Shift disables the magnetic guide. */
@@ -146,11 +142,9 @@ int main(int argc, char **argv) {
    first->snap_disabled = FALSE;
    gint neighbor_edge = gtk_widget_get_margin_start(second_frame);
    gint neighbor_top = gtk_widget_get_margin_top(second_frame);
-   g_assert_cmpint(panel_resize_snap(first, overlay, neighbor_edge + 5,
-      neighbor_top, second_height, TRUE, overlay_width), ==, neighbor_edge);
+   g_assert_cmpint(panel_resize_snap(first, overlay, neighbor_edge + 5, neighbor_top, second_height, TRUE, overlay_width), ==, neighbor_edge);
    first->snap_disabled = TRUE;
-   g_assert_cmpint(panel_resize_snap(first, overlay, neighbor_edge + 5,
-      neighbor_top, second_height, TRUE, overlay_width), ==, neighbor_edge + 5);
+   g_assert_cmpint(panel_resize_snap(first, overlay, neighbor_edge + 5, neighbor_top, second_height, TRUE, overlay_width), ==, neighbor_edge + 5);
    first->snap_disabled = FALSE;
    first->snapped_x = FALSE;
 
@@ -206,8 +200,7 @@ int main(int argc, char **argv) {
 
    /* Compact indicators retain natural geometry even after zoom and a
     * container transition; a dock must never turn them resizable. */
-   RRFloatPanel *compact = rr_floating_panel_new(GTK_OVERLAY(overlay), GTK_NOTEBOOK(tabs),
-      "compact-sizing-test", "ON AIR");
+   RRFloatPanel *compact = rr_floating_panel_new(GTK_OVERLAY(overlay), GTK_NOTEBOOK(tabs), "compact-sizing-test", "ON AIR");
    GtkWidget *compact_canvas = gtk_drawing_area_new();
    gtk_widget_set_size_request(compact_canvas, 95, 42);
    gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(compact)), compact_canvas, FALSE, FALSE, 0);
@@ -218,11 +211,11 @@ int main(int argc, char **argv) {
    g_assert_true(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(compact->menu_shrinkwrap)));
    /* The same popover setting is available on ordinary floating panels,
     * and leaving shrinkwrap must restore resize handles and manual sizing. */
-   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(compact->menu_shrinkwrap),FALSE);
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(compact->menu_shrinkwrap), FALSE);
    drain_events();
    g_assert_true(compact->resizable);
    g_assert_false(compact->content_sized);
-   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(compact->menu_shrinkwrap),TRUE);
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(compact->menu_shrinkwrap), TRUE);
    drain_events();
    g_assert_true(compact->content_sized);
    g_assert_false(compact->resizable);
@@ -256,8 +249,7 @@ int main(int argc, char **argv) {
    g_assert_cmpint(gtk_widget_get_allocated_height(first_frame), >=, expanded_h);
 
    /* A utility must stay in the overlay, never become a dock child. */
-   RRFloatPanel *utility = rr_floating_panel_new(GTK_OVERLAY(overlay),
-      GTK_NOTEBOOK(tabs), "utility-float-only", "File Editor");
+   RRFloatPanel *utility = rr_floating_panel_new(GTK_OVERLAY(overlay), GTK_NOTEBOOK(tabs), "utility-float-only", "File Editor");
    rr_floating_panel_set_floating_only(utility);
    g_assert_true(utility->floating_only);
    g_assert_true(utility->pinned);
@@ -285,16 +277,12 @@ int main(int argc, char **argv) {
    gtk_widget_translate_coordinates(second_frame, overlay, 0, 0, &actual_neighbor_x, &actual_neighbor_y);
    first_width = gtk_widget_get_allocated_width(first_frame);
    int snapped_x = actual_neighbor_x - first_width;
-   GdkEventButton press = {
-      0
-   };
+   GdkEventButton press = {0};
    press.button = GDK_BUTTON_PRIMARY;
    press.x_root = 100;
    press.y_root = 100;
    drag_press(NULL, &press, first);
-   GdkEventMotion motion = {
-      0
-   };
+   GdkEventMotion motion = {0};
    motion.x_root = 100 + snapped_x + 5 - first_x;
    motion.y_root = 100;
    drag_move(NULL, &motion, first);
@@ -309,13 +297,11 @@ int main(int argc, char **argv) {
    motion.x_root = 5000;
    motion.y_root = 5000;
    drag_move(NULL, &motion, first);
-   g_assert_cmpint(gtk_widget_get_margin_start(first_frame), ==, overlay_width - gtk_widget_get_allocated_width(first_frame) - RR_FLOATING_PANEL_SCROLLBAR_INSET
-      - PANEL_GAP);
+   g_assert_cmpint(gtk_widget_get_margin_start(first_frame), ==,
+                   overlay_width - gtk_widget_get_allocated_width(first_frame) - RR_FLOATING_PANEL_SCROLLBAR_INSET - PANEL_GAP);
    g_assert_cmpint(gtk_widget_get_margin_top(first_frame), ==, lower_y - gtk_widget_get_allocated_height(first_frame) - PANEL_GAP);
 
-   GdkEventButton release = {
-      0
-   };
+   GdkEventButton release = {0};
    release.button = GDK_BUTTON_PRIMARY;
    release.x_root = motion.x_root;
    release.y_root = motion.y_root;

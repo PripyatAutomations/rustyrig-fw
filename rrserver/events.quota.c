@@ -53,7 +53,7 @@ extern struct GlobalState rig;
 
 // db_quota_list callback: print one row to the requesting client
 static int quota_list_cb(const char *name, int credits, void *user) {
-   ws_send_notice((rrconn_t *) user, "  %-16s %s", name, time_t2dhms(credits));
+   ws_send_notice((rrconn_t *)user, "  %-16s %s", name, time_t2dhms(credits));
 
    return 1;
 }
@@ -87,7 +87,7 @@ static void quota_apply(rrconn_t *cptr, const char *actor, const char *subcmd, i
          return;
       }
 
-      for (int i = 0 ; i < argc ; i++) {
+      for (int i = 0; i < argc; i++) {
          const char *name = argv[i];
          int before = db_quota_get(masterdb, name);
 
@@ -136,7 +136,7 @@ static void quota_apply(rrconn_t *cptr, const char *actor, const char *subcmd, i
 
       // Pairs: user time [user time ...]; time is a dhms string (see
       // librustyaxe/util.time.c dhms2time_t), e.g. 90m, 2h, 1d, 1w2d
-      for (int i = 0 ; i + 1 < argc ; i += 2) {
+      for (int i = 0; i + 1 < argc; i += 2) {
          const char *name = argv[i];
          time_t secs = dhms2time_t(argv[i + 1]);
          int before = db_quota_get(masterdb, name);
@@ -158,9 +158,9 @@ static void quota_apply(rrconn_t *cptr, const char *actor, const char *subcmd, i
             ok = db_quota_add(masterdb, name, (int)secs);
 
             if (ok) {
-               char *was = time_t2dhms((time_t) (before < 0 ? 0 : before));
+               char *was = time_t2dhms((time_t)(before < 0 ? 0 : before));
                char *added = time_t2dhms(secs);
-               char *now = time_t2dhms((time_t) db_quota_get(masterdb, name));
+               char *now = time_t2dhms((time_t)db_quota_get(masterdb, name));
                Log(LOG_AUDIT, "quota", "%s added %s to %s's TX quota (was %s)", actor, added, name, was);
                ws_send_notice(cptr, "added %s (now %s) to %s's quota", added, now, name);
                free((void *)was);
@@ -171,7 +171,7 @@ static void quota_apply(rrconn_t *cptr, const char *actor, const char *subcmd, i
             ok = db_quota_set(masterdb, name, (int)secs);
 
             if (ok) {
-               char *was = time_t2dhms((time_t) (before < 0 ? 0 : before));
+               char *was = time_t2dhms((time_t)(before < 0 ? 0 : before));
                char *set = time_t2dhms(secs);
                Log(LOG_AUDIT, "quota", "%s set %s's TX quota to %s (was %s)", actor, name, set, was);
                ws_send_notice(cptr, "%s set %s's quota to %s", actor, name, set);
@@ -223,10 +223,9 @@ static void rrserver_handle_quota_cmd(const char *event, const char *data, rrcon
    char tail[HTTP_WS_MAX_MSG + 1];
    const char *data_str = dict_get(d, "quota.data", "");
    const char *target = dict_get(d, "quota.target", NULL);
-   bool target_is_cmd = target &&
-      (strcasecmp(target, "LIST") == 0 || strcasecmp(target, "SHOW") == 0 ||
-         strcasecmp(target, "ADD") == 0 || strcasecmp(target, "RESET") == 0 ||
-         strcasecmp(target, "SET") == 0 || strcasecmp(target, "HELP") == 0 || !strcasecmp(target, "BW") || !strcasecmp(target, "TX"));
+   bool target_is_cmd =
+      target && (strcasecmp(target, "LIST") == 0 || strcasecmp(target, "SHOW") == 0 || strcasecmp(target, "ADD") == 0 || strcasecmp(target, "RESET") == 0 ||
+                 strcasecmp(target, "SET") == 0 || strcasecmp(target, "HELP") == 0 || !strcasecmp(target, "BW") || !strcasecmp(target, "TX"));
 
    if (target_is_cmd) {
       snprintf(tail, sizeof(tail), "%s %s", target, data_str ? data_str : "");
@@ -285,16 +284,14 @@ static void rrserver_handle_quota_cmd(const char *event, const char *data, rrcon
       return;
    }
    /* Expand against known accounts in memory, then bind literal usernames. Overlapping patterns affect each account at most once per command. */
-   bool seen[HTTP_MAX_USERS] = {
-      false
-   };
+   bool seen[HTTP_MAX_USERS] = {false};
    int stop = argc > start ? argc : start + 1;
 
-   for (int i = start ; i < stop ; i += pairs ? 2 : 1) {
+   for (int i = start; i < stop; i += pairs ? 2 : 1) {
       const char *pattern = i < argc ? argv[i] : "*";
       bool matched = false;
 
-      for (unsigned uid = 0 ; uid < HTTP_MAX_USERS ; uid++) {
+      for (unsigned uid = 0; uid < HTTP_MAX_USERS; uid++) {
          const char *name = http_users[uid].name;
 
          if (!*name || !rrserver_quota_matches(pattern, name)) {
@@ -306,9 +303,7 @@ static void rrserver_handle_quota_cmd(const char *event, const char *data, rrcon
             continue;
          }
          seen[uid] = true;
-         char *single[] = {
-            (char *)name, pairs ? argv[i + 1] : NULL
-         };
+         char *single[] = {(char *)name, pairs ? argv[i + 1] : NULL};
 
          if (bandwidth || (list && !explicit_unit)) {
             rrserver_usage_quota(cptr, list ? "SHOW" : action, pairs ? 2 : 1, single);

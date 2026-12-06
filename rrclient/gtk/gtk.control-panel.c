@@ -69,8 +69,8 @@ static void panel_cleared(GtkWidget *frame, gpointer overlay) {
 
 static void panel_css(GtkWidget *frame) {
    GtkCssProvider *css = gtk_css_provider_new();
-   gtk_css_provider_load_from_data(css,
-      ".rr-control-panel { background-color: @theme_bg_color; border: 1px solid @borders; border-radius: 6px; padding: 8px; }", -1, NULL);
+   gtk_css_provider_load_from_data(
+      css, ".rr-control-panel { background-color: @theme_bg_color; border: 1px solid @borders; border-radius: 6px; padding: 8px; }", -1, NULL);
    gtk_style_context_add_class(gtk_widget_get_style_context(frame), "rr-control-panel");
    gtk_style_context_add_provider(gtk_widget_get_style_context(frame), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
    g_object_unref(css);

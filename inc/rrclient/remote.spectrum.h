@@ -13,7 +13,7 @@
 #define RR_REMOTE_RF_SOURCE_CHANGED "client.remote.rf.changed"
 #define RR_REMOTE_RF_ROW_EVENT "client.remote.rf.row"
 typedef struct {
-   char id[256];                /* profile/channel UUID; stable across stream-id changes */
+   char id[256]; /* profile/channel UUID; stable across stream-id changes */
    char name[96];
    char room[128];
    uint8_t stream;

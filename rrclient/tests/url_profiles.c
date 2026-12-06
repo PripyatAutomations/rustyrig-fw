@@ -12,10 +12,10 @@ int main(void) {
    assert(rr_server_url_parse("ircs://[::1]", &url));
    assert(url.transport == RR_TRANSPORT_IRCS && url.tls && url.irc && url.ipv6 && url.port == 6697);
    assert(rr_server_url_parse("ws://localhost/ws/", &url) && url.port == 8420);
-   const char *invalid[] = {"http://localhost", "wss://:4420/ws", "wss://localhost:0/ws",
-                             "wss://localhost:65536/ws", "wss://localhost/ws/#frag", NULL};
-   for (unsigned i = 0; invalid[i]; ++i)
+   const char *invalid[] = {"http://localhost", "wss://:4420/ws", "wss://localhost:0/ws", "wss://localhost:65536/ws", "wss://localhost/ws/#frag", NULL};
+   for (unsigned i = 0; invalid[i]; ++i) {
       assert(!rr_server_url_parse(invalid[i], &url));
+   }
    char profile[64];
    assert(rrclient_server_profile_name("server:rplywv00.server.url", profile, sizeof(profile)));
    assert(!strcmp(profile, "rplywv00"));

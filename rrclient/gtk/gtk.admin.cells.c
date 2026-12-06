@@ -88,7 +88,7 @@ gboolean admin_uuid_menu(GtkWidget *widget, GdkEventButton *event, gpointer data
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), copy);
    gtk_widget_show_all(menu);
    g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
-   gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *) event);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
 
    return TRUE;
 }
@@ -129,8 +129,7 @@ void admin_user_cell(GtkTreeViewColumn *column, GtkCellRenderer *renderer, GtkTr
          text = g_strdup("Expired");
       } else {
          /* Show whole calendar-independent 24-hour days, rounding up for expiry so a positive fraction of a day is not shown as zero. */
-         long long seconds = field == 5 ? (current > stamp ? (long long)(current - stamp) : 0)
-            : (long long)(stamp - current);
+         long long seconds = field == 5 ? (current > stamp ? (long long)(current - stamp) : 0) : (long long)(stamp - current);
          long long days = field == 5 ? seconds / 86400 : (seconds + 86399) / 86400;
          text = g_strdup_printf(field == 5 ? "%lld days ago" : "%lld days remaining", days);
       }
@@ -146,7 +145,7 @@ void admin_session_cell(GtkTreeViewColumn *column, GtkCellRenderer *renderer, Gt
    (void)data;
    char *raw = NULL;
    gtk_tree_model_get(model, iter, 5, &raw, -1);
-   time_t connected = raw ? (time_t) strtoll(raw, NULL, 10) : 0;
+   time_t connected = raw ? (time_t)strtoll(raw, NULL, 10) : 0;
    time_t current = time(NULL);
    char *duration = connected > 0 ? time_t2dhms(current > connected ? current - connected : 0) : NULL;
    g_object_set(renderer, "text", duration ? duration : "Unknown", NULL);
@@ -173,7 +172,7 @@ static char *admin_commas(const char *raw) {
    if (*fraction == '.') {
       bool zero = true;
 
-      for (const char *p = fraction + 1 ; *p ; p++) {
+      for (const char *p = fraction + 1; *p; p++) {
          if (!g_ascii_isdigit(*p)) {
             return g_strdup(raw);
          }
@@ -189,7 +188,7 @@ static char *admin_commas(const char *raw) {
    }
    GString *text = g_string_new_len(raw, digits - raw);
 
-   for (const char *p = digits ; p < end ; p++) {
+   for (const char *p = digits; p < end; p++) {
       if (p != digits && (end - p) % 3 == 0) {
          g_string_append_c(text, ',');
       }
@@ -305,8 +304,8 @@ void admin_log_stripe_cell(GtkTreeViewColumn *column, GtkCellRenderer *renderer,
       } else if (!strcmp(table->name, "users") && (field == 1 || field == 7 || field == 5 || field == 6)) {
          admin_user_cell(column, renderer, model, iter, data);
       } else if ((!strcmp(table->name, "assignments") && (field == 5 || field == 6)) || (!strcmp(table->name, "grants") && (field == 6 || field == 7))) {
-         admin_privilege_cell(renderer, model, iter, field, (!strcmp(table->name, "assignments") && field == 6) || (!strcmp(table->name, "grants")
-            && field == 7));
+         admin_privilege_cell(renderer, model, iter, field,
+                              (!strcmp(table->name, "assignments") && field == 6) || (!strcmp(table->name, "grants") && field == 7));
       } else if (!strcmp(table->name, "sessions") && field == 5) {
          admin_session_cell(column, renderer, model, iter, NULL);
       } else if (!strcmp(table->name, "quotas") && field > 0) {

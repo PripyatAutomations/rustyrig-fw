@@ -15,7 +15,7 @@ static bool form_value(const char *body, size_t length, const char *name, char *
    size_t key_len = strlen(name);
    bool found = false;
 
-   for (size_t start = 0 ; start < length ; ) {
+   for (size_t start = 0; start < length;) {
       size_t end = start;
       while (end < length && body[end] != '&') {
          ++end;
@@ -29,7 +29,7 @@ static bool form_value(const char *body, size_t length, const char *name, char *
          found = true;
          size_t n = 0;
 
-         for (const char *p = eq + 1 ; p < body + end ; ) {
+         for (const char *p = eq + 1; p < body + end;) {
             unsigned char ch = *p++;
 
             if (ch == '+') {
@@ -95,18 +95,11 @@ bool rr_mesh_native_enrollment(const char *path, const char *body, size_t length
 
    return true;
 #else
-   char ticket[48] = {
-      0
-   }, domain[256] = {
-      0
-   }, node[48] = {
-      0
-   };
+   char ticket[48] = {0}, domain[256] = {0}, node[48] = {0};
 
-   if (!form_value(body, length, "ticket", ticket, sizeof(ticket)) ||
-      !form_value(body, length, "domain", domain, sizeof(domain)) ||
-      !form_value(body, length, "node", node, sizeof(node)) ||
-      strcmp(domain, links.domain) || !g_uuid_string_is_valid(ticket) || !g_uuid_string_is_valid(node) || !masterdb) {
+   if (!form_value(body, length, "ticket", ticket, sizeof(ticket)) || !form_value(body, length, "domain", domain, sizeof(domain)) ||
+       !form_value(body, length, "node", node, sizeof(node)) || strcmp(domain, links.domain) || !g_uuid_string_is_valid(ticket) ||
+       !g_uuid_string_is_valid(node) || !masterdb) {
       return true;
    }
 
@@ -136,11 +129,7 @@ bool rr_mesh_native_enrollment(const char *path, const char *body, size_t length
 
       return true;
    }
-   char catalog[48] = {
-      0
-   }, spki[48] = {
-      0
-   };
+   char catalog[48] = {0}, spki[48] = {0};
 
    if (!form_value(body, length, "catalog", catalog, sizeof(catalog)) || !form_value(body, length, "spki", spki, sizeof(spki))) {
       return true;
@@ -168,32 +157,25 @@ bool rr_mesh_native_enrollment(const char *path, const char *body, size_t length
 
       return true;
    }
-   char challenge[48] = {
-      0
-   }, binding[92] = {
-      0
-   }, proof[92] = {
-      0
-   };
+   char challenge[48] = {0}, binding[92] = {0}, proof[92] = {0};
 
-   if (!form_value(body, length, "challenge", challenge, sizeof(challenge)) ||
-      !form_value(body, length, "binding", binding, sizeof(binding)) || !form_value(body, length, "proof", proof, sizeof(proof))) {
+   if (!form_value(body, length, "challenge", challenge, sizeof(challenge)) || !form_value(body, length, "binding", binding, sizeof(binding)) ||
+       !form_value(body, length, "proof", proof, sizeof(proof))) {
       return true;
    }
    unsigned char key[32], bind_sig[64], ticket_sig[64];
 
-   if (!fixed_b64(catalog, key, sizeof(key)) || !fixed_b64(spki, (unsigned char[32]) { 0 }, 32) ||
-      !fixed_b64(challenge, (unsigned char[32]) { 0 }, 32) ||
-      !fixed_b64(binding, bind_sig, sizeof(bind_sig)) ||
-      !fixed_b64(proof, ticket_sig, sizeof(ticket_sig)) || !rr_crypto_binding_verify(key, domain, node, spki, bind_sig)) {
+   if (!fixed_b64(catalog, key, sizeof(key)) || !fixed_b64(spki, (unsigned char[32]){0}, 32) || !fixed_b64(challenge, (unsigned char[32]){0}, 32) ||
+       !fixed_b64(binding, bind_sig, sizeof(bind_sig)) || !fixed_b64(proof, ticket_sig, sizeof(ticket_sig)) ||
+       !rr_crypto_binding_verify(key, domain, node, spki, bind_sig)) {
       *status = 403;
 
       return true;
    }
    char *transcript = g_strdup_printf("rustyrig.mesh.enroll.v1\n%s\n%s\n%s\n%s\n%s\n%s\n", ticket, domain, node, challenge, catalog, spki);
-   bool success = transcript &&
-      rr_identity_invite_verify_proof(masterdb, ticket, domain, transcript, strlen(transcript), ticket_sig) &&
-      rr_identity_invite_challenge_claim(masterdb, ticket, domain, node, challenge) && rr_identity_invite_redeem(masterdb, ticket, domain, node, catalog, spki);
+   bool success = transcript && rr_identity_invite_verify_proof(masterdb, ticket, domain, transcript, strlen(transcript), ticket_sig) &&
+                  rr_identity_invite_challenge_claim(masterdb, ticket, domain, node, challenge) &&
+                  rr_identity_invite_redeem(masterdb, ticket, domain, node, catalog, spki);
    g_free(transcript);
 
    if (!success) {

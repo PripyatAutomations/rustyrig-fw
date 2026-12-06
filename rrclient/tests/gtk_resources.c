@@ -10,9 +10,7 @@ GtkWidget *main_notebook;
 /* Explorer shares the production toolbar, which this isolated fixture omits. */
 GtkWidget *rr_main_toolbar;
 
-static rrconn_t alpha = {
-   .authenticated = true, .is_ws = true
-}, beta;
+static rrconn_t alpha = {.authenticated = true, .is_ws = true}, beta;
 
 static unsigned joins, subscribes, inventories;
 static rr_event_token_t core_test_tokens[4];
@@ -21,9 +19,7 @@ static void core_refresh_request(const char *event, const char *profile, rrconn_
    (void)profile;
    (void)connection;
    (void)user;
-   char *args[] = {
-      (char *)"object"
-   };
+   char *args[] = {(char *)"object"};
    cmd_object(1, args);
 }
 
@@ -43,14 +39,10 @@ static void core_action_request(const char *event, const char *payload, rrconn_t
    }
 
    if (!strcmp(action, "join")) {
-      char *args[] = {
-         (char *)"join", (char *)value
-      };
+      char *args[] = {(char *)"join", (char *)value};
       cmd_join(2, args);
    } else if (!strcmp(action, "subscribe")) {
-      char *args[] = {
-         (char *)"media", (char *)"subscribe", (char *)value
-      };
+      char *args[] = {(char *)"media", (char *)"subscribe", (char *)value};
       cmd_media(3, args);
    }
    dict_free(request);
@@ -151,7 +143,7 @@ rrconn_t *rrclient_connection_find(const char *profile) {
    return !strcmp(profile, "alpha") ? &alpha : &beta;
 }
 
-void rrclient_connection_dispatch(rrconn_t *connection, void (*cb) (void *), void *data) {
+void rrclient_connection_dispatch(rrconn_t *connection, void (*cb)(void *), void *data) {
    assert(connection == &alpha || connection == &beta);
    cb(data);
 }
@@ -211,9 +203,7 @@ int rrclient_connection_state(const char *profile) {
    return !strcmp(profile, "alpha") ? 1 : 0;
 }
 
-static struct rr_client_media_chan channel = {
-   .uuid = "stream-1", .name = "test.rx", .room = "#station-rig1"
-};
+static struct rr_client_media_chan channel = {.uuid = "stream-1", .name = "test.rx", .room = "#station-rig1"};
 const struct rr_client_media_chan *rrclient_media_chan_iter(int idx, int *listno) {
    if (listno) {
       *listno = 1;
@@ -407,12 +397,10 @@ int main(int argc, char **argv) {
    char *property_request_id = resource_property_request("alpha", "rig-1", "audio.speaker.volume");
    assert(property_request_id);
    const dict *property_snapshot = resource_property_cached("alpha", "rig-1", "audio.speaker.volume", property_request_id);
-   assert(property_snapshot && dict_get_bool((dict *) property_snapshot, "known", false));
-   assert(!strcmp(dict_get((dict *) property_snapshot, "value", ""), "73"));
+   assert(property_snapshot && dict_get_bool((dict *)property_snapshot, "known", false));
+   assert(!strcmp(dict_get((dict *)property_snapshot, "value", ""), "73"));
    g_free(property_request_id);
-   rrclient_resource_view_t request = {
-      .kind = "object", .request = "resource-1", .profile = "alpha", .online = true
-   };
+   rrclient_resource_view_t request = {.kind = "object", .request = "resource-1", .profile = "alpha", .online = true};
    resource_show(RRCLIENT_RESOURCE_VIEW_EVENT, &request, sizeof(request), NULL, NULL);
    assert(browser != NULL);
    assert(gtk_notebook_get_nth_page(GTK_NOTEBOOK(main_notebook), gtk_notebook_get_current_page(GTK_NOTEBOOK(main_notebook))) == other_page);
@@ -500,13 +488,9 @@ int main(int argc, char **argv) {
 
    /* Multiple connections to one domain produce one set of node UUIDs;
     * connections to a different domain remain separate. Losing one route retains nodes still advertised by another connection. */
-   rrclient_resource_view_t alpha_request = {
-      .kind = "object", .request = "union-alpha", .profile = "alpha", .online = true
-   }, beta_request = {
-      .kind = "object", .request = "union-beta", .profile = "beta", .online = true
-   }, gamma_request = {
-      .kind = "object", .request = "union-gamma", .profile = "gamma", .online = true
-   };
+   rrclient_resource_view_t alpha_request = {.kind = "object", .request = "union-alpha", .profile = "alpha", .online = true},
+                            beta_request = {.kind = "object", .request = "union-beta", .profile = "beta", .online = true},
+                            gamma_request = {.kind = "object", .request = "union-gamma", .profile = "gamma", .online = true};
    resource_show(RRCLIENT_RESOURCE_VIEW_EVENT, &alpha_request, sizeof(alpha_request), NULL, NULL);
    resource_show(RRCLIENT_RESOURCE_VIEW_EVENT, &beta_request, sizeof(beta_request), NULL, NULL);
    resource_show(RRCLIENT_RESOURCE_VIEW_EVENT, &gamma_request, sizeof(gamma_request), NULL, NULL);
@@ -573,7 +557,7 @@ int main(int argc, char **argv) {
    gtk_resources_shutdown();
    assert(!browser);
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(core_test_tokens) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(core_test_tokens); i++) {
       event_off_token(core_test_tokens[i]);
    }
 

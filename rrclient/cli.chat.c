@@ -19,7 +19,7 @@
 #include <librrprotocol/rrprotocol.h>
 
 extern const char *login_user;
-extern time_t now;              // main.c
+extern time_t now; // main.c
 
 bool ws_handle_talk_msg(rrconn_t *cptr, dict *d) {
    if (!cptr || !d) {
@@ -48,8 +48,8 @@ bool ws_handle_talk_msg(rrconn_t *cptr, dict *d) {
 
          return false;
       }
-      Log(LOG_DEBUG, "ws.talk", "UserInfo: %s has privs '%s' (TX: %s, Muted: %s, sessions: %d)", user, privs, (tx ? "true" : "false"), (muted ? "true" :
-         "false"), sessions);
+      Log(LOG_DEBUG, "ws.talk", "UserInfo: %s has privs '%s' (TX: %s, Muted: %s, sessions: %d)", user, privs, (tx ? "true" : "false"),
+          (muted ? "true" : "false"), sessions);
       event_emit_dict("userinfo", cptr, d);
    } else if (!strcasecmp(cmd, "supervise")) {
       event_emit_dict("supervise.result", cptr, d);
@@ -70,8 +70,7 @@ bool ws_handle_talk_msg(rrconn_t *cptr, dict *d) {
             dict_add(d, "talk.room", target);
          }
          if (!msg_type && target) {
-            dict_add(d, "talk.msg_type",
-               (*target == '#' || *target == '&') ? "pub" : "priv");
+            dict_add(d, "talk.msg_type", (*target == '#' || *target == '&') ? "pub" : "priv");
          }
          dict_add_bool(d, "talk.self", login_user && !strcasecmp(from, login_user));
          event_emit_dict("talk.msg", cptr, d);

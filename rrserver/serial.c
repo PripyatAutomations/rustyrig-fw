@@ -39,13 +39,13 @@ extern struct GlobalState rig;
 // per connection: acknowledged packets can still be replayed after close.
 struct serial_session {
    rrconn_t *client;
-   uint8_t live[SERIAL_STREAMS_MAX];   // IDs issued during this connection
+   uint8_t live[SERIAL_STREAMS_MAX]; // IDs issued during this connection
    struct serial_session *next;
 };
 
 struct serial_export {
    char name[64], path[PATH_MAX], client_name[64], slave[128], gps_scope[64];
-   unsigned service;            // 0 raw export, 1 GPS input, 2 GPS output
+   unsigned service; // 0 raw export, 1 GPS input, 2 GPS output
    bool pty, dropping, nmea_output, autodiscovered, virtual_modem;
    rr_dsp_worker_t worker;
    gint64 modem_retry_at;
@@ -81,10 +81,9 @@ static struct serial_export exports[SERIAL_PORTS_MAX];
 static unsigned count;
 static rrserver_modem_pcm_output_fn modem_pcm_output;
 static void *modem_pcm_output_user;
-void rrserver_serial_modem_pcm_set_output(rrserver_modem_pcm_output_fn callback,
-                                          void *userdata) {
-   modem_pcm_output=callback;
-   modem_pcm_output_user=callback?userdata:NULL;
+void rrserver_serial_modem_pcm_set_output(rrserver_modem_pcm_output_fn callback, void *userdata) {
+   modem_pcm_output = callback;
+   modem_pcm_output_user = callback ? userdata : NULL;
 }
 
 /* A persistent decoder is a real RX consumer. Keep bridge hardware awake only while a local bound worker is alive; no terminal must be connected. */
@@ -98,7 +97,7 @@ bool rrserver_serial_rx_demand(const struct rr_server_rig *radio) {
       return false;
    }
 
-   for (unsigned i = 0 ; i < count ; i++) {
+   for (unsigned i = 0; i < count; i++) {
       if (exports[i].virtual_modem && exports[i].fd >= 0 && !strcmp(exports[i].modem_rig, alias)) {
          return true;
       }
@@ -107,35 +106,43 @@ bool rrserver_serial_rx_demand(const struct rr_server_rig *radio) {
    return false;
 }
 
-void rrserver_serial_modem_pcm_foreach(rrserver_modem_pcm_visitor_t visit,
-                                       void *userdata) {
-   if(!visit) { return; }
-   for(unsigned i=0;i<count;i++) {
-      const struct serial_export *p=&exports[i];
-      if(!p->virtual_modem) { continue; }
-      if(visit(p->name,p->modem_rig,p->fd>=0,
-               p->worker.tx_pcm_fd>=0,userdata)) { break; }
+void rrserver_serial_modem_pcm_foreach(rrserver_modem_pcm_visitor_t visit, void *userdata) {
+   if (!visit) {
+      return;
+   }
+   for (unsigned i = 0; i < count; i++) {
+      const struct serial_export *p = &exports[i];
+      if (!p->virtual_modem) {
+         continue;
+      }
+      if (visit(p->name, p->modem_rig, p->fd >= 0, p->worker.tx_pcm_fd >= 0, userdata)) {
+         break;
+      }
    }
 }
 /* A native-rate modem source must be real physical capture: never
  * fabricate 44.1/48 kHz samples from the 16 kHz legacy bus.
  * The last worker argument explicitly declares the FD4 capture clock. */
 static unsigned modem_native_hq_rate(const struct serial_export *p) {
-   return p && p->virtual_modem?
-      rr_modem_hq_rate_from_command(p->command):0;
+   return p && p->virtual_modem ? rr_modem_hq_rate_from_command(p->command) : 0;
 }
 bool rrserver_serial_modem_is_aprs(const char *name) {
-   if(!name || !*name) return false;
-   for(unsigned i=0;i<count;i++) {
-      if(!strcmp(exports[i].name,name) && exports[i].virtual_modem)
-         return strstr(exports[i].command,"rrmodem-aprs")!=NULL;
+   if (!name || !*name) {
+      return false;
+   }
+   for (unsigned i = 0; i < count; i++) {
+      if (!strcmp(exports[i].name, name) && exports[i].virtual_modem) {
+         return strstr(exports[i].command, "rrmodem-aprs") != NULL;
+      }
    }
    return false;
 }
 unsigned rrserver_serial_modem_hq_rate(const char *name) {
-   if(!name || !*name) { return 0; }
-   for(unsigned i=0;i<count;i++) {
-      if(!strcmp(exports[i].name,name)) {
+   if (!name || !*name) {
+      return 0;
+   }
+   for (unsigned i = 0; i < count; i++) {
+      if (!strcmp(exports[i].name, name)) {
          return modem_native_hq_rate(&exports[i]);
       }
    }
@@ -143,16 +150,23 @@ unsigned rrserver_serial_modem_hq_rate(const char *name) {
 }
 /* The PCM endpoint is a named worker, not a serial tunnel. It has the
  * same typed input behavior as any other 16k PCM graph consumer. */
-bool rrserver_serial_modem_pcm_input(const char *name,
-                                    const void *samples,size_t len) {
-   if(!name || !*name || !samples || !len || (len&1u)) { return false; }
-   for(unsigned i=0;i<count;i++) {
-      struct serial_export *p=&exports[i];
-      if(!p->virtual_modem || strcmp(p->name,name)) { continue; }
-      if(modem_native_hq_rate(p)) { return false; }
-      if(p->fd<0 || p->worker.rx_pcm_fd<0) { return false; }
-      ssize_t n=write(p->worker.rx_pcm_fd,samples,len);
-      if(n!=(ssize_t)len) {
+bool rrserver_serial_modem_pcm_input(const char *name, const void *samples, size_t len) {
+   if (!name || !*name || !samples || !len || (len & 1u)) {
+      return false;
+   }
+   for (unsigned i = 0; i < count; i++) {
+      struct serial_export *p = &exports[i];
+      if (!p->virtual_modem || strcmp(p->name, name)) {
+         continue;
+      }
+      if (modem_native_hq_rate(p)) {
+         return false;
+      }
+      if (p->fd < 0 || p->worker.rx_pcm_fd < 0) {
+         return false;
+      }
+      ssize_t n = write(p->worker.rx_pcm_fd, samples, len);
+      if (n != (ssize_t)len) {
          p->pcm_dropped++;
          return false;
       }
@@ -171,37 +185,40 @@ void rrserver_serial_rx_pcm(struct rr_server_rig *radio, const void *samples, si
       return;
    }
 
-   for (unsigned i = 0 ; i < count ; i++) {
+   for (unsigned i = 0; i < count; i++) {
       struct serial_export *p = &exports[i];
 
-      if(!p->virtual_modem || strcmp(p->modem_rig,alias)) {
+      if (!p->virtual_modem || strcmp(p->modem_rig, alias)) {
          continue;
       }
       /* Legacy all-modems graph branch; new graph consumers address the
        * same PCM adapter by their own endpoint names. */
-      rrserver_serial_modem_pcm_input(p->name,samples,len);
+      rrserver_serial_modem_pcm_input(p->name, samples, len);
    }
 }
 
 /* Native capture → explicitly wired high-rate modem workers only. No 16k bus is mixed into
  * the high-rate modem or grants permission to transmit. A worker's
  * declared sample rate must agree with the capture's actual clock. */
-void rrserver_serial_rx_pcm_hq(struct rr_server_rig *radio,
-                               const void *samples,size_t len,
-                               unsigned sample_rate_hz) {
-   if(!radio || !samples || !len || (len&1u) || !rig.rigs ||
-      (sample_rate_hz!=44100 && sample_rate_hz!=48000)) { return; }
-   const char *alias=rr_rig_registry_alias(rig.rigs,radio);
-   const char *rig_id=rr_server_rig_id(radio);
-   if(!alias || !rig_id) { return; }
-   for(unsigned i=0;i<count;i++) {
-      struct serial_export *p=&exports[i];
-      if(strcmp(p->modem_rig,alias) ||
-         modem_native_hq_rate(p)!=sample_rate_hz ||
-         !rrserver_audio_routing_modem_hq_input(rig_id,p->name) ||
-         p->fd<0 || p->worker.rx_pcm_fd<0) { continue; }
-      ssize_t n=write(p->worker.rx_pcm_fd,samples,len);
-      if(n!=(ssize_t)len) { p->pcm_dropped++; }
+void rrserver_serial_rx_pcm_hq(struct rr_server_rig *radio, const void *samples, size_t len, unsigned sample_rate_hz) {
+   if (!radio || !samples || !len || (len & 1u) || !rig.rigs || (sample_rate_hz != 44100 && sample_rate_hz != 48000)) {
+      return;
+   }
+   const char *alias = rr_rig_registry_alias(rig.rigs, radio);
+   const char *rig_id = rr_server_rig_id(radio);
+   if (!alias || !rig_id) {
+      return;
+   }
+   for (unsigned i = 0; i < count; i++) {
+      struct serial_export *p = &exports[i];
+      if (strcmp(p->modem_rig, alias) || modem_native_hq_rate(p) != sample_rate_hz || !rrserver_audio_routing_modem_hq_input(rig_id, p->name) || p->fd < 0 ||
+          p->worker.rx_pcm_fd < 0) {
+         continue;
+      }
+      ssize_t n = write(p->worker.rx_pcm_fd, samples, len);
+      if (n != (ssize_t)len) {
+         p->pcm_dropped++;
+      }
    }
 }
 /* Reversible hex lines retain NULs and arbitrary modem payloads. */
@@ -218,7 +235,7 @@ static void modem_log(struct serial_export *p, const char *direction, const void
    fprintf(p->traffic_log, "%lld\t%s\t%s\t%s\t", (long long)time(NULL), p->owner ? p->owner->chatname : "-", session_id ? session_id : "-", direction);
    g_free(session_id);
 
-   for (size_t j = 0 ; j < length ; j++) {
+   for (size_t j = 0; j < length; j++) {
       fprintf(p->traffic_log, "%02x", data[j]);
    }
 
@@ -236,7 +253,7 @@ void rrserver_serial_client_exports(const struct rrconn *client, char *out, size
       return;
    }
 
-   for (unsigned i = 0 ; i < count ; i++) {
+   for (unsigned i = 0; i < count; i++) {
       if (exports[i].owner != client) {
          continue;
       }
@@ -264,7 +281,7 @@ static bool serial_auto_name(const char *name) {
       return false;
    }
 
-   for (const char *p = suffix ; *p ; p++) {
+   for (const char *p = suffix; *p; p++) {
       if (!g_ascii_isdigit(*p)) {
          return false;
       }
@@ -279,7 +296,7 @@ static void serial_discover_usb(void) {
    }
 
    /* Remove disconnected auto-exports only when they aren't owned. Keep an owned device's state intact until its session is closed. */
-   for (unsigned i = 0 ; i < count ; ) {
+   for (unsigned i = 0; i < count;) {
       struct serial_export *p = &exports[i];
       struct stat st;
 
@@ -303,7 +320,7 @@ static void serial_discover_usb(void) {
       }
       bool exists = false;
 
-      for (unsigned i = 0 ; i < count ; i++) {
+      for (unsigned i = 0; i < count; i++) {
          if (!strcmp(exports[i].name, name)) {
             exists = true;
             break;
@@ -327,9 +344,7 @@ static void serial_discover_usb(void) {
       p->fd = p->keeper = -1;
       p->autodiscovered = true;
       p->buffer_limit = 16384;
-      p->settings = (rr_serial_settings_t) {
-         .baud = 9600, .bits = 8, .parity = 'n', .stops = 1
-      };
+      p->settings = (rr_serial_settings_t){.baud = 9600, .bits = 8, .parity = 'n', .stops = 1};
       p->defaults = p->settings;
    }
    g_dir_close(dir);
@@ -339,7 +354,7 @@ static rr_event_token_t request_token, modem_request_token, closed_token, frame_
 
 static bool allowed(rrconn_t *client, const struct serial_export *port) {
    if (!client || !client->authenticated || !client->user || client->user->password_change_required ||
-      (client->user->password_expires > 0 && client->user->password_expires <= now) || !cfg_get_bool("serial.enable", true)) {
+       (client->user->password_expires > 0 && client->user->password_expires <= now) || !cfg_get_bool("serial.enable", true)) {
       return false;
    }
 
@@ -400,9 +415,9 @@ static void modem_failed(struct serial_export *p) {
    if (!p->virtual_modem) {
       return;
    }
-   p->tx_pcm_carry_valid=false;
-   p->decode_len=0;
-   p->decode_dropping=false;
+   p->tx_pcm_carry_valid = false;
+   p->decode_len = 0;
+   p->decode_dropping = false;
    rr_dsp_worker_stop(&p->worker);
    p->fd = -1;
    unsigned delay = 1u << (p->modem_failures < 5 ? p->modem_failures : 5);
@@ -410,7 +425,7 @@ static void modem_failed(struct serial_export *p) {
    if (p->modem_failures < 5) {
       p->modem_failures++;
    }
-   p->modem_retry_at = g_get_monotonic_time() + (gint64) delay * G_USEC_PER_SEC;
+   p->modem_retry_at = g_get_monotonic_time() + (gint64)delay * G_USEC_PER_SEC;
    Log(LOG_WARN, "serial.modem", "%s worker unavailable; retry in %u s", p->name, delay);
 }
 
@@ -421,7 +436,7 @@ static void modem_ensure_running(struct serial_export *p) {
    p->fd = open_modem_worker(p);
 
    if (p->fd >= 0) {
-      p->tx_pcm_carry_valid=false;
+      p->tx_pcm_carry_valid = false;
       p->modem_retry_at = 0;
       p->modem_failures = 0;
       Log(LOG_INFO, "serial.modem", "%s worker started", p->name);
@@ -456,7 +471,7 @@ static void close_port(struct serial_export *p) {
 }
 
 static struct serial_export *owned(rrconn_t *client, const char *name) {
-   for (unsigned i = 0 ; i < count ; i++) {
+   for (unsigned i = 0; i < count; i++) {
       if (exports[i].owner == client && name && !strcmp(exports[i].client_name, name)) {
          return &exports[i];
       }
@@ -527,7 +542,7 @@ static unsigned allocate_stream(rrconn_t *client) {
    }
 
    // Do not recycle a stream until its connection ends.
-   for (unsigned candidate = 1 ; candidate < SERIAL_STREAMS_MAX ; candidate++) {
+   for (unsigned candidate = 1; candidate < SERIAL_STREAMS_MAX; candidate++) {
       if (!s->live[candidate]) {
          s->live[candidate] = 1;
 
@@ -548,9 +563,8 @@ static void request(const char *event, const char *data, rrconn_t *client, void 
    const char *name = dict_get(d, "serial.name", "");
    dict_value_t number;
 
-   if ((dict_get_type(d, "serial.stream") != VAL_END &&
-      (!rr_object_value_get(d, "serial.stream", VAL_UINT, &number) || number.ui >= SERIAL_STREAMS_MAX)) ||
-      (dict_get_type(d, "serial.seq") != VAL_END && !rr_object_value_get(d, "serial.seq", VAL_UINT, &number))) {
+   if ((dict_get_type(d, "serial.stream") != VAL_END && (!rr_object_value_get(d, "serial.stream", VAL_UINT, &number) || number.ui >= SERIAL_STREAMS_MAX)) ||
+       (dict_get_type(d, "serial.seq") != VAL_END && !rr_object_value_get(d, "serial.seq", VAL_UINT, &number))) {
       reply(client, "error", name, NULL, "invalid-request");
       goto done;
    }
@@ -561,7 +575,7 @@ static void request(const char *event, const char *data, rrconn_t *client, void 
    struct serial_export *p = owned(client, name);
 
    if (!strcmp(cmd, "list")) {
-      for (unsigned i = 0 ; i < count ; i++) {
+      for (unsigned i = 0; i < count; i++) {
          if (!exports[i].service && allowed(client, &exports[i])) {
             reply(client, "available", exports[i].name, &exports[i], NULL);
          }
@@ -588,7 +602,7 @@ static void request(const char *event, const char *data, rrconn_t *client, void 
          goto done;
       }
 
-      for (unsigned i = 0 ; i < count ; i++) {
+      for (unsigned i = 0; i < count; i++) {
          if (!exports[i].service && (port && !strcmp(exports[i].name, port))) {
             p = &exports[i];
             break;
@@ -612,7 +626,7 @@ static void request(const char *event, const char *data, rrconn_t *client, void 
       struct stat candidate, existing;
 
       if (!p->virtual_modem && !stat(p->path, &candidate)) {
-         for (unsigned i = 0 ; i < count ; i++) {
+         for (unsigned i = 0; i < count; i++) {
             if (exports[i].owner && !fstat(exports[i].fd, &existing) && candidate.st_rdev == existing.st_rdev) {
                reply(client, "error", name, NULL, "device-busy");
                goto done;
@@ -676,7 +690,7 @@ static void request(const char *event, const char *data, rrconn_t *client, void 
          reply(client, "closed", name, p, NULL);
          close_port(p);
       } else {
-         p->close_pending = true;   // close after the in-flight block is written
+         p->close_pending = true; // close after the in-flight block is written
       }
    } else if (!strcmp(cmd, "configure")) {
       if (p->virtual_modem) {
@@ -705,14 +719,15 @@ done:
 static void frame(const char *event, const void *data, size_t len, rrconn_t *client, void *user) {
    struct rr_binframe f;
 
-   if (rr_binframe_parse(data, len, &f) || !(f.hdr.subsystem == RR_BINFRAME_SUBSYS_MODEM && !memcmp(f.hdr.codec, RR_SERIAL_FRAME_CODEC, 4)
-      && f.hdr.vfo == RR_BINFRAME_VFO_NA && f.hdr.rig == RR_BINFRAME_RIG_NA && f.hdr.stream && f.len && f.len <= RR_SERIAL_BLOCK_MAX
-      && (f.hdr.direction == RR_BINFRAME_DIR_TX || f.hdr.direction == RR_BINFRAME_DIR_RX)) || f.hdr.direction != RR_BINFRAME_DIR_TX
-      || len != RR_BINFRAME_HDR_LEN + f.len) {
+   if (rr_binframe_parse(data, len, &f) ||
+       !(f.hdr.subsystem == RR_BINFRAME_SUBSYS_MODEM && !memcmp(f.hdr.codec, RR_SERIAL_FRAME_CODEC, 4) && f.hdr.vfo == RR_BINFRAME_VFO_NA &&
+         f.hdr.rig == RR_BINFRAME_RIG_NA && f.hdr.stream && f.len && f.len <= RR_SERIAL_BLOCK_MAX &&
+         (f.hdr.direction == RR_BINFRAME_DIR_TX || f.hdr.direction == RR_BINFRAME_DIR_RX)) ||
+       f.hdr.direction != RR_BINFRAME_DIR_TX || len != RR_BINFRAME_HDR_LEN + f.len) {
       return;
    }
 
-   for (unsigned i = 0 ; i < count ; i++) {
+   for (unsigned i = 0; i < count; i++) {
       struct serial_export *p = &exports[i];
 
       if (p->service || p->owner != client || p->stream != f.hdr.stream || !allowed(client, p)) {
@@ -734,149 +749,174 @@ static void frame(const char *event, const void *data, size_t len, rrconn_t *cli
    }
 }
 
-
 /* Decoder subscriptions are RX-only; they do not claim the exclusive serial
  * port and cannot grant TX/PTT. They reuse the serial export's ACL. */
-static void modem_reply(rrconn_t *client,const char *cmd,
-                        const struct serial_export *p,const char *error) {
-   dict *d=dict_new();
-   if(!d) return;
-   dict_add(d,"msg.type","modem");
-   dict_add(d,"modem.cmd",cmd);
-   if(p) {
-      dict_add(d,"modem.port",p->name);
-      dict_add(d,"modem.rig",p->modem_rig);
-      dict_add(d,"modem.engine",strstr(p->command,"rrmodem-aprs") ? "aprs" :
-               strstr(p->command,"rrmodem-wefax") ? "wefax" :
-               strstr(p->command,"rrmodem-hell") ? "hell" :
-               strstr(p->command,"rrmodem-mfsk") ? "mfsk" :
-               strstr(p->command,"rrmodem-navtex") &&
-               strstr(p->command," AMTOR-B") ? "amtor" :
-               strstr(p->command,"rrmodem-navtex") ? "navtex" :
-               strstr(p->command,"rrmodem-contestia") ? "contestia" :
-               strstr(p->command,"rrmodem-domino") ? "domino" :
-               strstr(p->command,"rrmodem-sstv") ? "sstv" :
-               strstr(p->command,"rrmodem-rtty") ? "rtty" :
-               strstr(p->command,"rrmodem-multimon") ? "multimon" :
-               strstr(p->command,"rrmodem-ft8") ? "ft8" :
-                strstr(p->command,"rrmodem-ft4") ? "ft4" :
-                strstr(p->command,"rrmodem-wspr") ? "wspr" :
-               strstr(p->command,"rrmodem-psk") ? "psk" :
-               strstr(p->command,"rrmodem-olivia") ? "olivia" : "unknown");
+static void modem_reply(rrconn_t *client, const char *cmd, const struct serial_export *p, const char *error) {
+   dict *d = dict_new();
+   if (!d) {
+      return;
    }
-   if(error) dict_add(d,"modem.error",error);
-   ws_send_dict(NULL,client,d,WEBSOCKET_OP_TEXT);
+   dict_add(d, "msg.type", "modem");
+   dict_add(d, "modem.cmd", cmd);
+   if (p) {
+      dict_add(d, "modem.port", p->name);
+      dict_add(d, "modem.rig", p->modem_rig);
+      dict_add(d, "modem.engine",
+               strstr(p->command, "rrmodem-aprs")                                       ? "aprs"
+               : strstr(p->command, "rrmodem-wefax")                                    ? "wefax"
+               : strstr(p->command, "rrmodem-hell")                                     ? "hell"
+               : strstr(p->command, "rrmodem-mfsk")                                     ? "mfsk"
+               : strstr(p->command, "rrmodem-navtex") && strstr(p->command, " AMTOR-B") ? "amtor"
+               : strstr(p->command, "rrmodem-navtex")                                   ? "navtex"
+               : strstr(p->command, "rrmodem-contestia")                                ? "contestia"
+               : strstr(p->command, "rrmodem-domino")                                   ? "domino"
+               : strstr(p->command, "rrmodem-sstv")                                     ? "sstv"
+               : strstr(p->command, "rrmodem-rtty")                                     ? "rtty"
+               : strstr(p->command, "rrmodem-multimon")                                 ? "multimon"
+               : strstr(p->command, "rrmodem-ft8")                                      ? "ft8"
+               : strstr(p->command, "rrmodem-ft4")                                      ? "ft4"
+               : strstr(p->command, "rrmodem-wspr")                                     ? "wspr"
+               : strstr(p->command, "rrmodem-psk")                                      ? "psk"
+               : strstr(p->command, "rrmodem-olivia")                                   ? "olivia"
+                                                                                        : "unknown");
+   }
+   if (error) {
+      dict_add(d, "modem.error", error);
+   }
+   ws_send_dict(NULL, client, d, WEBSOCKET_OP_TEXT);
    dict_free(d);
 }
 
-static void modem_request(const char *event,const char *payload,
-                          rrconn_t *client,void *user) {
-   (void)event; (void)user;
-   if(!client || !client->authenticated || !payload) return;
-   dict *d=json2dict(payload);
-   if(!d) return;
-   const char *cmd=dict_get(d,"modem.cmd","");
-   const char *port=dict_get(d,"modem.port","");
-   if(!strcmp(cmd,"list")) {
-      for(unsigned i=0;i<count;i++) {
-         struct serial_export *p=&exports[i];
-         if(p->virtual_modem && allowed(client,p))
-            modem_reply(client,"available",p,NULL);
+static void modem_request(const char *event, const char *payload, rrconn_t *client, void *user) {
+   (void)event;
+   (void)user;
+   if (!client || !client->authenticated || !payload) {
+      return;
+   }
+   dict *d = json2dict(payload);
+   if (!d) {
+      return;
+   }
+   const char *cmd = dict_get(d, "modem.cmd", "");
+   const char *port = dict_get(d, "modem.port", "");
+   if (!strcmp(cmd, "list")) {
+      for (unsigned i = 0; i < count; i++) {
+         struct serial_export *p = &exports[i];
+         if (p->virtual_modem && allowed(client, p)) {
+            modem_reply(client, "available", p, NULL);
+         }
       }
-      modem_reply(client,"list-end",NULL,NULL);
-   } else if(!strcmp(cmd,"subscribe") || !strcmp(cmd,"unsubscribe")) {
-      struct serial_export *p=NULL;
-      for(unsigned i=0;i<count;i++)
-         if(exports[i].virtual_modem && !strcmp(exports[i].name,port)) {
-            p=&exports[i]; break;
+      modem_reply(client, "list-end", NULL, NULL);
+   } else if (!strcmp(cmd, "subscribe") || !strcmp(cmd, "unsubscribe")) {
+      struct serial_export *p = NULL;
+      for (unsigned i = 0; i < count; i++) {
+         if (exports[i].virtual_modem && !strcmp(exports[i].name, port)) {
+            p = &exports[i];
+            break;
          }
-      if(!p || !allowed(client,p)) {
-         modem_reply(client,"error",NULL,"forbidden-or-unknown");
+      }
+      if (!p || !allowed(client, p)) {
+         modem_reply(client, "error", NULL, "forbidden-or-unknown");
       } else {
-         unsigned free_slot=16;
-         bool found=false;
-         for(unsigned i=0;i<16;i++) {
-            if(p->decode_subscribers[i]==client) found=true;
-            if(!p->decode_subscribers[i] && free_slot==16) free_slot=i;
+         unsigned free_slot = 16;
+         bool found = false;
+         for (unsigned i = 0; i < 16; i++) {
+            if (p->decode_subscribers[i] == client) {
+               found = true;
+            }
+            if (!p->decode_subscribers[i] && free_slot == 16) {
+               free_slot = i;
+            }
          }
-         if(!strcmp(cmd,"unsubscribe")) {
-            for(unsigned i=0;i<16;i++)
-               if(p->decode_subscribers[i]==client)
-                  p->decode_subscribers[i]=NULL;
-            modem_reply(client,"unsubscribed",p,NULL);
-         } else if(found || free_slot<16) {
-            if(!found) p->decode_subscribers[free_slot]=client;
-            modem_reply(client,"subscribed",p,NULL);
+         if (!strcmp(cmd, "unsubscribe")) {
+            for (unsigned i = 0; i < 16; i++) {
+               if (p->decode_subscribers[i] == client) {
+                  p->decode_subscribers[i] = NULL;
+               }
+            }
+            modem_reply(client, "unsubscribed", p, NULL);
+         } else if (found || free_slot < 16) {
+            if (!found) {
+               p->decode_subscribers[free_slot] = client;
+            }
+            modem_reply(client, "subscribed", p, NULL);
          } else {
-            modem_reply(client,"error",p,"subscriber-limit");
+            modem_reply(client, "error", p, "subscriber-limit");
          }
       }
    } else {
-      modem_reply(client,"error",NULL,"invalid-command");
+      modem_reply(client, "error", NULL, "invalid-command");
    }
    dict_free(d);
 }
 
 static void modem_publish_line(struct serial_export *p) {
-   p->decode_line[p->decode_len]=0;
+   p->decode_line[p->decode_len] = 0;
    /* SSTV's local filename must not be sent as a remote image reference. */
-   if(g_str_has_prefix(p->decode_line,"SSTV_IMAGE ")) return;
-   uint32_t seq=++p->decode_seq;
-   for(unsigned i=0;i<16;i++) {
-      rrconn_t *client=p->decode_subscribers[i];
-      if(!client) continue;
-      if(!allowed(client,p)) {
-         p->decode_subscribers[i]=NULL;
+   if (g_str_has_prefix(p->decode_line, "SSTV_IMAGE ")) {
+      return;
+   }
+   uint32_t seq = ++p->decode_seq;
+   for (unsigned i = 0; i < 16; i++) {
+      rrconn_t *client = p->decode_subscribers[i];
+      if (!client) {
          continue;
       }
-      if(!client->native_transport ||
-         rr_transport_queued_bytes(client->native_transport)>2097152)
+      if (!allowed(client, p)) {
+         p->decode_subscribers[i] = NULL;
          continue;
-      dict *d=dict_new();
-      if(!d) continue;
-      dict_add(d,"msg.type","modem");
-      dict_add(d,"modem.cmd","event");
-      dict_add(d,"modem.port",p->name);
-      dict_add(d,"modem.rig",p->modem_rig);
-      dict_add(d,"modem.engine",strstr(p->command,"rrmodem-aprs") ? "aprs" :
-               strstr(p->command,"rrmodem-wefax") ? "wefax" :
-               strstr(p->command,"rrmodem-hell") ? "hell" :
-               strstr(p->command,"rrmodem-mfsk") ? "mfsk" :
-               strstr(p->command,"rrmodem-navtex") &&
-               strstr(p->command," AMTOR-B") ? "amtor" :
-               strstr(p->command,"rrmodem-navtex") ? "navtex" :
-               strstr(p->command,"rrmodem-contestia") ? "contestia" :
-               strstr(p->command,"rrmodem-domino") ? "domino" :
-               strstr(p->command,"rrmodem-sstv") ? "sstv" :
-               strstr(p->command,"rrmodem-rtty") ? "rtty" :
-               strstr(p->command,"rrmodem-multimon") ? "multimon" :
-               strstr(p->command,"rrmodem-ft8") ? "ft8" :
-                strstr(p->command,"rrmodem-ft4") ? "ft4" :
-                strstr(p->command,"rrmodem-wspr") ? "wspr" :
-               strstr(p->command,"rrmodem-psk") ? "psk" :
-               strstr(p->command,"rrmodem-olivia") ? "olivia" : "unknown");
-      dict_add(d,"modem.line",p->decode_line);
-      dict_add_uint(d,"modem.seq",seq);
-      ws_send_dict(NULL,client,d,WEBSOCKET_OP_TEXT);
+      }
+      if (!client->native_transport || rr_transport_queued_bytes(client->native_transport) > 2097152) {
+         continue;
+      }
+      dict *d = dict_new();
+      if (!d) {
+         continue;
+      }
+      dict_add(d, "msg.type", "modem");
+      dict_add(d, "modem.cmd", "event");
+      dict_add(d, "modem.port", p->name);
+      dict_add(d, "modem.rig", p->modem_rig);
+      dict_add(d, "modem.engine",
+               strstr(p->command, "rrmodem-aprs")                                       ? "aprs"
+               : strstr(p->command, "rrmodem-wefax")                                    ? "wefax"
+               : strstr(p->command, "rrmodem-hell")                                     ? "hell"
+               : strstr(p->command, "rrmodem-mfsk")                                     ? "mfsk"
+               : strstr(p->command, "rrmodem-navtex") && strstr(p->command, " AMTOR-B") ? "amtor"
+               : strstr(p->command, "rrmodem-navtex")                                   ? "navtex"
+               : strstr(p->command, "rrmodem-contestia")                                ? "contestia"
+               : strstr(p->command, "rrmodem-domino")                                   ? "domino"
+               : strstr(p->command, "rrmodem-sstv")                                     ? "sstv"
+               : strstr(p->command, "rrmodem-rtty")                                     ? "rtty"
+               : strstr(p->command, "rrmodem-multimon")                                 ? "multimon"
+               : strstr(p->command, "rrmodem-ft8")                                      ? "ft8"
+               : strstr(p->command, "rrmodem-ft4")                                      ? "ft4"
+               : strstr(p->command, "rrmodem-wspr")                                     ? "wspr"
+               : strstr(p->command, "rrmodem-psk")                                      ? "psk"
+               : strstr(p->command, "rrmodem-olivia")                                   ? "olivia"
+                                                                                        : "unknown");
+      dict_add(d, "modem.line", p->decode_line);
+      dict_add_uint(d, "modem.seq", seq);
+      ws_send_dict(NULL, client, d, WEBSOCKET_OP_TEXT);
       dict_free(d);
    }
 }
-static void modem_decode_bytes(struct serial_export *p,
-                               const unsigned char *bytes,size_t n) {
-   for(size_t j=0;j<n;j++) {
-      unsigned char ch=bytes[j];
-      if(ch=='\n') {
-         if(!p->decode_dropping && p->decode_len)
+static void modem_decode_bytes(struct serial_export *p, const unsigned char *bytes, size_t n) {
+   for (size_t j = 0; j < n; j++) {
+      unsigned char ch = bytes[j];
+      if (ch == '\n') {
+         if (!p->decode_dropping && p->decode_len) {
             modem_publish_line(p);
-         p->decode_len=0;
-         p->decode_dropping=false;
-      } else if(ch=='\r') {
+         }
+         p->decode_len = 0;
+         p->decode_dropping = false;
+      } else if (ch == '\r') {
          continue;
-      } else if((ch<32 && ch!='\t') || p->decode_len+1>=sizeof(p->decode_line)) {
-         p->decode_len=0;
-         p->decode_dropping=true;
-      } else if(!p->decode_dropping) {
-         p->decode_line[p->decode_len++]=(char)ch;
+      } else if ((ch < 32 && ch != '\t') || p->decode_len + 1 >= sizeof(p->decode_line)) {
+         p->decode_len = 0;
+         p->decode_dropping = true;
+      } else if (!p->decode_dropping) {
+         p->decode_line[p->decode_len++] = (char)ch;
       }
    }
 }
@@ -886,11 +926,15 @@ static void closed(const char *event, const char *data, rrconn_t *client, void *
       return;
    }
 
-   for (unsigned i = 0 ; i < count ; i++) {
-      if (exports[i].owner == client) close_port(&exports[i]);
-      for(unsigned j=0;j<16;j++)
-         if(exports[i].decode_subscribers[j]==client)
-            exports[i].decode_subscribers[j]=NULL;
+   for (unsigned i = 0; i < count; i++) {
+      if (exports[i].owner == client) {
+         close_port(&exports[i]);
+      }
+      for (unsigned j = 0; j < 16; j++) {
+         if (exports[i].decode_subscribers[j] == client) {
+            exports[i].decode_subscribers[j] = NULL;
+         }
+      }
    }
 
    struct serial_session **link = &sessions;
@@ -912,9 +956,9 @@ static void gps_output(const char *event, const char *data, rrconn_t *client, vo
       return;
    }
    const char *scope = dict_get(d, "gps.source", "station");
-   int32_t lat = (int32_t) dict_get_long(d, "gps.lat", 0);
-   int32_t lon = (int32_t) dict_get_long(d, "gps.lon", 0);
-   uint8_t flags = (uint8_t) dict_get_int(d, "gps.flags", 0);
+   int32_t lat = (int32_t)dict_get_long(d, "gps.lat", 0);
+   int32_t lon = (int32_t)dict_get_long(d, "gps.lon", 0);
+   uint8_t flags = (uint8_t)dict_get_int(d, "gps.flags", 0);
    char sentence[512];
    bool raw = !strcmp(event, "serial.gps.nmea");
    const char *input = dict_get(d, "gps.nmea", "");
@@ -930,7 +974,7 @@ static void gps_output(const char *event, const char *data, rrconn_t *client, vo
    }
 
    if (n && rr_nmea_valid(sentence)) {
-      for (unsigned i = 0 ; i < count ; i++) {
+      for (unsigned i = 0; i < count; i++) {
          struct serial_export *p = &exports[i];
 
          if (p->service != 2 || p->fd < 0 || strcmp(rrserver_gps_public_scope(p->gps_scope), scope)) {
@@ -955,7 +999,7 @@ static void gps_output(const char *event, const char *data, rrconn_t *client, vo
 }
 
 static void gps_input(struct serial_export *p, const char *data, size_t len) {
-   for (size_t i = 0 ; i < len ; i++) {
+   for (size_t i = 0; i < len; i++) {
       char ch = data[i];
 
       if (ch == '\r' || ch == '\n') {
@@ -994,45 +1038,47 @@ static void gps_input(struct serial_export *p, const char *data, size_t len) {
  * consumer, so a future connection cannot replay old waveforms. SOCK_STREAM
  * may split a 16-bit sample across reads; preserve byte alignment. */
 static void modem_pcm_drain(struct serial_export *p) {
-   if(!p || !p->virtual_modem || p->fd<0 ||
-      p->worker.tx_pcm_fd<0) { return; }
-   for(unsigned i=0;i<16;i++) {
+   if (!p || !p->virtual_modem || p->fd < 0 || p->worker.tx_pcm_fd < 0) {
+      return;
+   }
+   for (unsigned i = 0; i < 16; i++) {
       uint8_t raw[2048];
-      ssize_t n=recv(p->worker.tx_pcm_fd,raw,sizeof(raw),MSG_DONTWAIT);
-      if(n<=0) {
-         bool retry=n<0 && (errno==EAGAIN || errno==EINTR);
+      ssize_t n = recv(p->worker.tx_pcm_fd, raw, sizeof(raw), MSG_DONTWAIT);
+      if (n <= 0) {
+         bool retry = n < 0 && (errno == EAGAIN || errno == EINTR);
 #if EWOULDBLOCK != EAGAIN
-         if(n<0 && errno==EWOULDBLOCK) { retry=true; }
+         if (n < 0 && errno == EWOULDBLOCK) {
+            retry = true;
+         }
 #endif
-         if(!retry) {
+         if (!retry) {
             close(p->worker.tx_pcm_fd);
-            p->worker.tx_pcm_fd=-1;
-            p->tx_pcm_carry_valid=false;
+            p->worker.tx_pcm_fd = -1;
+            p->tx_pcm_carry_valid = false;
          }
          break;
       }
       uint8_t pcm[2050];
-      size_t used=0;
-      if(p->tx_pcm_carry_valid) {
-         pcm[used++]=p->tx_pcm_carry;
-         p->tx_pcm_carry_valid=false;
+      size_t used = 0;
+      if (p->tx_pcm_carry_valid) {
+         pcm[used++] = p->tx_pcm_carry;
+         p->tx_pcm_carry_valid = false;
       }
-      memcpy(pcm+used,raw,(size_t)n);
-      used+=(size_t)n;
-      if(used&1u) {
-         p->tx_pcm_carry=pcm[--used];
-         p->tx_pcm_carry_valid=true;
+      memcpy(pcm + used, raw, (size_t)n);
+      used += (size_t)n;
+      if (used & 1u) {
+         p->tx_pcm_carry = pcm[--used];
+         p->tx_pcm_carry_valid = true;
       }
-      if(used && modem_pcm_output) {
-         modem_pcm_output(p->name,p->modem_rig,pcm,used,
-                          modem_pcm_output_user);
+      if (used && modem_pcm_output) {
+         modem_pcm_output(p->name, p->modem_rig, pcm, used, modem_pcm_output_user);
       }
    }
 }
 bool rrserver_serial_poll(void) {
    bool active = false;
 
-   for (unsigned i = 0 ; i < count ; i++) {
+   for (unsigned i = 0; i < count; i++) {
       struct serial_export *p = &exports[i];
 
       if (p->service) {
@@ -1072,18 +1118,19 @@ bool rrserver_serial_poll(void) {
              * 256-byte worker packets. Never block the server event loop,
              * but do not throttle delivery to one packet per 100 ms tick. */
             if (p->fd >= 0) {
-               for(unsigned packet=0;packet<32;packet++) {
+               for (unsigned packet = 0; packet < 32; packet++) {
                   unsigned char received[1024];
-                  ssize_t n=read(p->fd,received,sizeof(received));
-                  if(n>0) {
-                     modem_decode_bytes(p,received,(size_t)n);
+                  ssize_t n = read(p->fd, received, sizeof(received));
+                  if (n > 0) {
+                     modem_decode_bytes(p, received, (size_t)n);
                      continue;
                   }
-                  if(!n || (errno!=EAGAIN && errno!=EINTR
+                  if (!n || (errno != EAGAIN && errno != EINTR
 #if EWOULDBLOCK != EAGAIN
-                      && errno!=EWOULDBLOCK
+                             && errno != EWOULDBLOCK
 #endif
-                      )) modem_failed(p);
+                             ))
+                     modem_failed(p);
                   break;
                }
             }
@@ -1143,7 +1190,7 @@ bool rrserver_serial_poll(void) {
          if (n > 0) {
             if (p->virtual_modem) {
                modem_log(p, "RX", p->buffer + p->buffered, n);
-               modem_decode_bytes(p,p->buffer+p->buffered,(size_t)n);
+               modem_decode_bytes(p, p->buffer + p->buffered, (size_t)n);
             }
             p->buffered += n;
          } else if (!n || (errno != EAGAIN && errno != EINTR)) {
@@ -1164,9 +1211,8 @@ bool rrserver_serial_poll(void) {
          n = RR_SERIAL_BLOCK_MAX;
       }
       uint8_t *packet = NULL;
-      int length =
-         rr_binframe_frame(&packet, RR_BINFRAME_SUBSYS_MODEM, RR_SERIAL_FRAME_CODEC, RR_BINFRAME_DIR_RX, RR_BINFRAME_VFO_NA, RR_BINFRAME_RIG_NA, p->stream, ++p
-         ->rx_seq, 0, p->buffer, n);
+      int length = rr_binframe_frame(&packet, RR_BINFRAME_SUBSYS_MODEM, RR_SERIAL_FRAME_CODEC, RR_BINFRAME_DIR_RX, RR_BINFRAME_VFO_NA, RR_BINFRAME_RIG_NA,
+                                     p->stream, ++p->rx_seq, 0, p->buffer, n);
 
       if (length < 0) {
          goto failed;
@@ -1182,7 +1228,7 @@ bool rrserver_serial_poll(void) {
       p->buffered -= n;
       memmove(p->buffer, p->buffer + n, p->buffered);
       continue;
-failed:
+   failed:
       reply(p->owner, "closed", p->client_name, p, "device-disconnected");
 
       if (p->virtual_modem) {
@@ -1194,15 +1240,15 @@ failed:
    return active;
 }
 
-static void inventory_serial_rows(rrconn_t *client, const char *scope, const char *request, unsigned depth, const rr_inventory_catalog_t *catalog, const char *
-   parent) {
+static void inventory_serial_rows(rrconn_t *client, const char *scope, const char *request, unsigned depth, const rr_inventory_catalog_t *catalog,
+                                  const char *parent) {
    serial_discover_usb();
 
    if (!cfg_get_bool("serial.enable", true)) {
       return;
    }
 
-   for (unsigned i = 0 ; i < count ; i++) {
+   for (unsigned i = 0; i < count; i++) {
       struct serial_export *p = &exports[i];
 
       if (strcmp(scope, p->service ? rrserver_gps_public_scope(p->gps_scope) : "station") || (client && !allowed(client, p))) {
@@ -1242,7 +1288,7 @@ static void inventory_serial(const char *event, const char *data, rrconn_t *clie
       return;
    }
    inventory_serial_rows(client, dict_get(request, "inventory.scope", ""), dict_get(request, "request.id", ""), dict_get_uint(request, "inventory.depth", 1),
-      NULL, dict_get(request, "inventory.parent", ""));
+                         NULL, dict_get(request, "inventory.parent", ""));
    dict_free(request);
 }
 
@@ -1272,9 +1318,7 @@ void rrserver_serial_init(void) {
       p->fd = p->keeper = -1;
       rr_dsp_worker_init(&p->worker);
       snprintf(p->name, sizeof(p->name), "%s", key + 7);
-      p->settings = (rr_serial_settings_t) {
-         .baud = strstr(value, "gps-") ? 4800 : 9600, .bits = 8, .parity = 'n', .stops = 1
-      };
+      p->settings = (rr_serial_settings_t){.baud = strstr(value, "gps-") ? 4800 : 9600, .bits = 8, .parity = 'n', .stops = 1};
 
       char option[96];
       snprintf(option, sizeof(option), "serial:%s.baud", p->name);
@@ -1295,8 +1339,9 @@ void rrserver_serial_init(void) {
          snprintf(p->command, sizeof(p->command), "%s", target + 6);
       } else if (target[0] == '/') {
          snprintf(p->path, sizeof(p->path), "%s", target);
-      } else if (!strcmp(target, "gps-in") || !strcmp(target, "gps-out") || (strlen(target) > 7 && (!strcmp(target + strlen(target) - 7, ".gps-in") ||
-         (strlen(target) > 8 && !strcmp(target + strlen(target) - 8, ".gps-out"))))) {
+      } else if (!strcmp(target, "gps-in") || !strcmp(target, "gps-out") ||
+                 (strlen(target) > 7 &&
+                  (!strcmp(target + strlen(target) - 7, ".gps-in") || (strlen(target) > 8 && !strcmp(target + strlen(target) - 8, ".gps-out"))))) {
          const char *dot = strrchr(target, '.');
          const char *service = dot ? dot + 1 : target;
          size_t scope_len = dot ? (size_t)(dot - target) : 7;
@@ -1438,8 +1483,8 @@ void rrserver_serial_init(void) {
 }
 
 void rrserver_serial_fini(void) {
-   rrserver_serial_modem_pcm_set_output(NULL,NULL);
-   for (unsigned i = 0 ; i < count ; i++) {
+   rrserver_serial_modem_pcm_set_output(NULL, NULL);
+   for (unsigned i = 0; i < count; i++) {
       close_port(&exports[i]);
 
       if (exports[i].virtual_modem) {

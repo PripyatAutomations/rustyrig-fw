@@ -31,13 +31,11 @@ ssize_t rr_test_send(int fd, const void *data, size_t length, int flags) {
    memcpy(sent + sent_length, data, amount);
    sent_length += amount;
 
-   return (ssize_t) amount;
+   return (ssize_t)amount;
 }
 
 int main(void) {
-   rrconn_t conn = {
-      .fd = 0, .connected = now
-   };
+   rrconn_t conn = {.fd = 0, .connected = now};
    /* A partial send must preserve a following incomplete fragment too. */
    snprintf(conn.sendq, sizeof(conn.sendq), "PING :one\r\npartial");
    next_result = 3;

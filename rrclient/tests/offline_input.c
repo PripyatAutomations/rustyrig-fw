@@ -42,9 +42,7 @@ int main(void) {
    assert(!rrclient_room_tx_control("#remote") && !rrclient_room_rx_tunable("#remote"));
    tui_input_blocked_cb = rrclient_chat_input_blocked;
    tui_readline_cb = submit;
-   tui_window_t window = {
-      0
-   };
+   tui_window_t window = {0};
    strcpy(input_buf, "unfinished draft");
    tui_input_len = strlen(input_buf);
    handle_enter_key(&window, 3);

@@ -22,15 +22,7 @@ extern struct GlobalState rig;
 // Set some sane default values in case the user didn't bother to configure
 // them...
 struct ThermalLimits thermal_limits = {
-   .encl_max = 140,
-   .encl_warn = 130,
-   .final_max = 190,
-   .final_warn = 170,
-   .inlet_max = 120,
-   .inlet_warn = 100,
-   .lpf_max = 120,
-   .lpf_warn = 100
-};
+   .encl_max = 140, .encl_warn = 130, .final_max = 190, .final_warn = 170, .inlet_max = 120, .inlet_warn = 100, .lpf_max = 120, .lpf_warn = 100};
 
 // Get thermals:
 // Sensor #s:
@@ -100,7 +92,7 @@ bool are_we_on_fire(void) {
    }
 
    // Check each installed module
-   for (int i = 0 ; i < RR_MAX_AMPS ; i++) {
+   for (int i = 0; i < RR_MAX_AMPS; i++) {
       if (rig.amps[i].thermal >= thermal_limits.final_max) {
          Log(LOG_CRIT, "therm", "THERMAL ALARM: AMP %d %d > %d degF!", i, rig.amps[i].thermal, thermal_limits.final_max);
 

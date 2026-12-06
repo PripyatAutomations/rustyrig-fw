@@ -27,7 +27,7 @@
 #include <rrserver/performance.h>
 #include <rrserver/relay.h>
 
-extern struct timespec loop_start;  // main.c
+extern struct timespec loop_start; // main.c
 extern struct timespec mono_now;
 extern int cfg_backend_announce_interval; // main.c: how many times to skip
 // announcing unless diff
@@ -129,11 +129,11 @@ void timer_clock_tick_fn(void *arg) {
    }
 
    // save the vfo state for the next check
-   for (int i = 0 ; i < MAX_VFOS ; i++) {
+   for (int i = 0; i < MAX_VFOS; i++) {
       last_vfo_state[i] = vfos[i];
    }
 
-//   if (force_send_state || vfo_diff(vfos[i], last_vfo_state[i])) {
+   //   if (force_send_state || vfo_diff(vfos[i], last_vfo_state[i])) {
    if (force_send_state) {
       // send a cat.state message
       // Update the last polled time

@@ -75,17 +75,15 @@ static void completion_rank_speakers(char **matches, size_t count, const char *r
       return;
    }
 
-   for (size_t i = 0 ; i < count ; i++) {
+   for (size_t i = 0; i < count; i++) {
       char nick[HTTP_USER_LEN + 1];
       snprintf(nick, sizeof(nick), "%.*s", (int)strcspn(matches[i], ":"), matches[i]);
-      speakers[i] = (struct completion_speaker) {
-         matches[i], userlist_spoke_order(room, nick)
-      };
+      speakers[i] = (struct completion_speaker){matches[i], userlist_spoke_order(room, nick)};
    }
 
    qsort(speakers, count, sizeof(*speakers), completion_speaker_compare);
 
-   for (size_t i = 0 ; i < count ; i++) {
+   for (size_t i = 0; i < count; i++) {
       matches[i] = speakers[i].name;
    }
 
@@ -101,7 +99,7 @@ static char **complete_usernames(const char *word, const char *room) {
    size_t count = 0;
    size_t len = word ? strlen(word) : 0;
 
-   for (struct rr_user *uptr = global_userlist ; uptr ; uptr = uptr->next) {
+   for (struct rr_user *uptr = global_userlist; uptr; uptr = uptr->next) {
       if (room && uptr->room[0] && strcasecmp(uptr->room, room) != 0) {
          continue;
       }
@@ -132,7 +130,7 @@ static void completion_add(char ***matches, size_t *count, const char *value, co
       return;
    }
 
-   for (size_t i = 0 ; i < *count ; i++) {
+   for (size_t i = 0; i < *count; i++) {
       if (!strcmp((*matches)[i], value)) {
          return;
       }
@@ -158,7 +156,7 @@ static void completion_add(char ***matches, size_t *count, const char *value, co
 static void completion_words(char ***matches, size_t *count, const char *values, const char *word) {
    char *copy = values ? strdup(values) : NULL, *save = NULL;
 
-   for (char *p = copy ? strtok_r(copy, " \t", &save) : NULL ; p ; p = strtok_r(NULL, " \t", &save)) {
+   for (char *p = copy ? strtok_r(copy, " \t", &save) : NULL; p; p = strtok_r(NULL, " \t", &save)) {
       completion_add(matches, count, p, word);
    }
 
@@ -169,7 +167,7 @@ static char **complete_rooms(const char *word, bool include_available) {
    char **matches = NULL;
    size_t count = 0;
 
-   for (unsigned int index = 0 ;; index++) {
+   for (unsigned int index = 0;; index++) {
       const char *room = rrclient_room_iter(index);
 
       if (!room) {
@@ -183,7 +181,7 @@ static char **complete_rooms(const char *word, bool include_available) {
    }
 
    if (include_available) {
-      for (unsigned int index = 0 ;; index++) {
+      for (unsigned int index = 0;; index++) {
          const char *room = rrclient_room_available_iter(index);
 
          if (!room) {
@@ -213,7 +211,7 @@ static char **complete_config_keys(const char *word) {
       return NULL;
    }
 
-   for (size_t i = 0 ; defcfg[i].key ; i++) {
+   for (size_t i = 0; defcfg[i].key; i++) {
       completion_add(&matches, &count, defcfg[i].key, word);
    }
 
@@ -225,7 +223,7 @@ static bool completion_unique_channel_name(const struct rr_client_media_chan *ch
       return false;
    }
 
-   for (int i = 0 ;; i++) {
+   for (int i = 0;; i++) {
       int number;
       const struct rr_client_media_chan *other = rrclient_media_chan_iter(i, &number);
 
@@ -253,7 +251,7 @@ static bool completion_mode_target(char **tokens, unsigned arg, const char **roo
    bool adding = true;
    unsigned parameter = mode_index + 1;
 
-   for (const char *mode = tokens[mode_index] ; *mode ; mode++) {
+   for (const char *mode = tokens[mode_index]; *mode; mode++) {
       if (*mode == '+' || *mode == '-') {
          adding = *mode == '+';
       } else if (irc_mode_has_argument(rrclient_connection_context(), *mode, adding)) {
@@ -286,7 +284,7 @@ char **client_cmd_completions(const char *line, const char *word) {
       size_t count = 0;
       bool first = !action_text && strlen(line) == strlen(word);
 
-      for (struct rr_user *u = global_userlist ; u ; u = u->next) {
+      for (struct rr_user *u = global_userlist; u; u = u->next) {
          if (strcasecmp(u->room, room)) {
             continue;
          }
@@ -308,11 +306,9 @@ char **client_cmd_completions(const char *line, const char *word) {
    char *first = NULL;
    char *second = NULL;
    unsigned arg = 0;
-   char *tokens[32] = {
-      0
-   };
+   char *tokens[32] = {0};
 
-   for (char *p = command ; p ; p = strtok_r(NULL, " \t", &save)) {
+   for (char *p = command; p; p = strtok_r(NULL, " \t", &save)) {
       if (arg < 32) {
          tokens[arg] = p;
       }
@@ -343,16 +339,16 @@ char **client_cmd_completions(const char *line, const char *word) {
          matches = complete_rooms(word, false);
       } else if (arg == 1 && (!strcasecmp(command, "/server") || !strcasecmp(command, "/disconnect"))) {
          matches = complete_server_names(word);
-      } else if (arg == 1 && (!strcasecmp(command, "/whois") ||
-         !strcasecmp(command, "/kick") || !strcasecmp(command, "/ban") || !strcasecmp(command, "/mute") ||
-         !strcasecmp(command, "/unmute") || !strcasecmp(command, "/msg") || !strcasecmp(command, "/query") || !strcasecmp(command, "/notice"))) {
+      } else if (arg == 1 &&
+                 (!strcasecmp(command, "/whois") || !strcasecmp(command, "/kick") || !strcasecmp(command, "/ban") || !strcasecmp(command, "/mute") ||
+                  !strcasecmp(command, "/unmute") || !strcasecmp(command, "/msg") || !strcasecmp(command, "/query") || !strcasecmp(command, "/notice"))) {
          matches = complete_usernames(word, room);
       } else if (!strcasecmp(command, "/mode") && completion_mode_target(tokens, arg, &room)) {
          matches = complete_usernames(word, room);
       } else if (arg == 1 && (!strcasecmp(command, "/rig") || !strcasecmp(command, "/gps"))) {
          completion_words(&matches, &count, "LIST SUBSCRIBE UNSUBSCRIBE", word);
       } else if (arg == 2 && !strcasecmp(command, "/gps") && first && (!strcasecmp(first, "SUBSCRIBE") || !strcasecmp(first, "UNSUBSCRIBE"))) {
-         for (int i = 0 ;; i++) {
+         for (int i = 0;; i++) {
             int number;
             const struct rr_client_media_chan *ch = rrclient_media_chan_iter(i, &number);
 
@@ -405,7 +401,7 @@ char **client_cmd_completions(const char *line, const char *word) {
          } else if (first && !strcasecmp(first, "get") && arg == 2) {
             irc_dcc_session_t session;
 
-            for (unsigned i = 0 ; irc_dcc_session_get(i, &session) ; i++) {
+            for (unsigned i = 0; irc_dcc_session_get(i, &session); i++) {
                if (session.control == rrclient_connection_context() && session.type == IRC_DCC_SEND && !session.outgoing && session.state == IRC_DCC_PENDING) {
                   char id[16];
                   snprintf(id, sizeof(id), "%s%u", word[0] == '#' ? "#" : "", session.id);
@@ -425,9 +421,9 @@ char **client_cmd_completions(const char *line, const char *word) {
             } else if (arg == 3 && second && (!strcasecmp(second, "accept") || !strcasecmp(second, "close") || !strcasecmp(second, "msg"))) {
                irc_dcc_session_t session;
 
-               for (unsigned i = 0 ; irc_dcc_session_get(i, &session) ; i++) {
+               for (unsigned i = 0; irc_dcc_session_get(i, &session); i++) {
                   if (session.control != rrclient_connection_context() || session.type != (!strcasecmp(first, "chat") ? IRC_DCC_CHAT : IRC_DCC_SEND) ||
-                     (!strcasecmp(second, "accept") && session.state != IRC_DCC_PENDING)) {
+                      (!strcasecmp(second, "accept") && session.state != IRC_DCC_PENDING)) {
                      continue;
                   }
                   char id[16];
@@ -460,7 +456,7 @@ char **client_cmd_completions(const char *line, const char *word) {
             }
             bool channel_argument = arg == 2 || (media && sub && second && (!strcasecmp(second, "-direct") || !strcasecmp(second, "-proxy")));
 
-            for (int i = 0 ; channel_argument && (!media || sub || unsub) ; i++) {
+            for (int i = 0; channel_argument && (!media || sub || unsub); i++) {
                int number;
                const struct rr_client_media_chan *ch = rrclient_media_chan_iter(i, &number);
 
@@ -472,8 +468,9 @@ char **client_cmd_completions(const char *line, const char *word) {
                   continue;
                }
 
-               if (media ? (unsub && !ch->subscribed) : (ch->subsystem != RR_BINFRAME_SUBSYS_AUDIO ||
-                  ch->direction != (tx ? RR_BINFRAME_DIR_TX : RR_BINFRAME_DIR_RX) || (!ch->subscribed && !ch->disabled))) {
+               if (media ? (unsub && !ch->subscribed)
+                         : (ch->subsystem != RR_BINFRAME_SUBSYS_AUDIO || ch->direction != (tx ? RR_BINFRAME_DIR_TX : RR_BINFRAME_DIR_RX) ||
+                            (!ch->subscribed && !ch->disabled))) {
                   continue;
                }
                char num[16];
@@ -520,10 +517,9 @@ char **client_cmd_completions(const char *line, const char *word) {
             completion_words(&matches, &count, "LIST SHOW ADD RESET SET HELP", word);
          }
 
-         if ((!unit && arg == 1) || (action &&
-            ((!strcasecmp(action, "SHOW") || !strcasecmp(action, "RESET")) ||
-            (position >= 2 && !(position & 1) && (!strcasecmp(action, "ADD") || !strcasecmp(action, "SET")))))) {
-            for (struct rr_user *u = global_userlist ; u ; u = u->next) {
+         if ((!unit && arg == 1) || (action && ((!strcasecmp(action, "SHOW") || !strcasecmp(action, "RESET")) ||
+                                                (position >= 2 && !(position & 1) && (!strcasecmp(action, "ADD") || !strcasecmp(action, "SET")))))) {
+            for (struct rr_user *u = global_userlist; u; u = u->next) {
                if (u->room[0] && strcasecmp(u->room, ws_authoritative_room()) != 0) {
                   continue;
                }
@@ -536,7 +532,7 @@ char **client_cmd_completions(const char *line, const char *word) {
          } else if (arg == 2 && first && !strcasecmp(first, "PRIVS")) {
             matches = complete_usernames(word, ws_authoritative_room());
          } else if (arg == 2 && first &&
-            (strcasecmp(first, "ADD") != 0 && strcasecmp(first, "LIST") != 0 && strcasecmp(first, "HELP") != 0 && strcasecmp(first, "OLDPW") != 0)) {
+                    (strcasecmp(first, "ADD") != 0 && strcasecmp(first, "LIST") != 0 && strcasecmp(first, "HELP") != 0 && strcasecmp(first, "OLDPW") != 0)) {
             matches = complete_usernames(word, ws_authoritative_room());
          } else if (arg == 3 && first && !strcasecmp(first, "PRIVS")) {
             completion_words(&matches, &count, "LIST ADD REMOVE SET", word);
@@ -548,7 +544,7 @@ char **client_cmd_completions(const char *line, const char *word) {
             if (word[0] == '#' || word[0] == '&') {
                char **rooms = complete_rooms(word, true);
 
-               for (size_t i = 0 ; rooms && rooms[i] ; i++) {
+               for (size_t i = 0; rooms && rooms[i]; i++) {
                   completion_add(&matches, &count, rooms[i], word);
                }
 
@@ -574,7 +570,7 @@ char **client_cmd_completions(const char *line, const char *word) {
       } else if (arg == 1 && !strcasecmp(command, "/quit")) {
          completion_words(&matches, &count, "-yes -y yes y", word);
       } else if (arg == 1 && !strcasecmp(command, "/object")) {
-         for (int i = 0 ;; i++) {
+         for (int i = 0;; i++) {
             char reference[128];
             const dict *object = rrclient_object_ref_iter(i, reference, sizeof(reference));
 
@@ -588,11 +584,11 @@ char **client_cmd_completions(const char *line, const char *word) {
             }
 
             if (*word || !named) {
-               completion_add(&matches, &count, dict_get((dict *) object, "object.uuid", NULL), word);
+               completion_add(&matches, &count, dict_get((dict *)object, "object.uuid", NULL), word);
             }
          }
       } else if (arg == 1 && !strcasecmp(command, "/help")) {
-         for (int i = 0 ; client_cmds[i].cmd ; i++) {
+         for (int i = 0; client_cmds[i].cmd; i++) {
             if (!client_cmds[i].admin || (rrclient_connection_context() && !rrclient_connection_context()->is_ws) || media_have_priv("admin|owner")) {
                completion_add(&matches, &count, client_cmds[i].cmd, word);
             }
@@ -621,11 +617,10 @@ char **client_cmd_completions(const char *line, const char *word) {
    size_t len = strlen(w);
 
    if (!len && !lead_slash) {
-      return NULL;              // Nothing to match against
+      return NULL; // Nothing to match against
    }
 
-
-   for (int i = 0 ; client_cmds[i].cmd ; i++) {
+   for (int i = 0; client_cmds[i].cmd; i++) {
       // Hide admin-only commands from non-staff users
       if (client_cmds[i].admin && (!rrclient_connection_context() || rrclient_connection_context()->is_ws) && !media_have_priv("admin|owner")) {
          continue;
@@ -683,8 +678,8 @@ char *client_chat_complete(const char *line, size_t *cursor, void **data) {
    const char *room = ui_active_window_name();
    chat_completion_t *s = *data;
 
-   bool repeat = s && s->snapshot && room && s->connection == rrclient_connection_context() && !strcmp(s->room, room) && *cursor == s->end
-      && !strcmp(s->snapshot, line);
+   bool repeat =
+      s && s->snapshot && room && s->connection == rrclient_connection_context() && !strcmp(s->room, room) && *cursor == s->end && !strcmp(s->snapshot, line);
 
    if (!repeat) {
       client_chat_completion_free(s);
@@ -771,7 +766,7 @@ void client_cmd_completion_describe(const char *line, const char *value, char *o
    snprintf(out, capacity, "%s", value);
 
    if (line && !strncasecmp(line, "/object ", 8)) {
-      for (int i = 0 ;; i++) {
+      for (int i = 0;; i++) {
          char reference[128];
          const dict *object = rrclient_object_ref_iter(i, reference, sizeof(reference));
 
@@ -779,10 +774,10 @@ void client_cmd_completion_describe(const char *line, const char *value, char *o
             return;
          }
 
-         if (strcasecmp(reference, value) && strcasecmp(dict_get((dict *) object, "object.uuid", ""), value)) {
+         if (strcasecmp(reference, value) && strcasecmp(dict_get((dict *)object, "object.uuid", ""), value)) {
             continue;
          }
-         snprintf(out, capacity, "%s — %s %s", value, dict_get((dict *) object, "object.type", "object"), dict_get((dict *) object, "object.name", reference));
+         snprintf(out, capacity, "%s — %s %s", value, dict_get((dict *)object, "object.type", "object"), dict_get((dict *)object, "object.name", reference));
 
          return;
       }
@@ -792,7 +787,7 @@ void client_cmd_completion_describe(const char *line, const char *value, char *o
       return;
    }
 
-   for (int i = 0 ;; i++) {
+   for (int i = 0;; i++) {
       int number;
       const struct rr_client_media_chan *ch = rrclient_media_chan_iter(i, &number);
 
@@ -804,11 +799,11 @@ void client_cmd_completion_describe(const char *line, const char *value, char *o
       snprintf(scope, sizeof(scope), "%s.gps.rx", value);
 
       if (strcasecmp(value, ch->name) && strcasecmp(value, ch->uuid) && strcmp(value, index) && strcmp(value, index + 1) &&
-         (strncasecmp(line, "/gps ", 5) || strcasecmp(scope, ch->name))) {
+          (strncasecmp(line, "/gps ", 5) || strcasecmp(scope, ch->name))) {
          continue;
       }
       snprintf(out, capacity, "%s — %s [%s %s; %s; room %s%s]", value, ch->descr[0] ? ch->descr : ch->name, ch->direction == RR_BINFRAME_DIR_TX ? "TX" : "RX",
-         ch->codec, ch->subscribed ? "subscribed" : "unsubscribed", ch->room[0] ? ch->room : "any", !ch->room[0] || ch->joined ? "" : "; join first");
+               ch->codec, ch->subscribed ? "subscribed" : "unsubscribed", ch->room[0] ? ch->room : "any", !ch->room[0] || ch->joined ? "" : "; join first");
 
       return;
    }

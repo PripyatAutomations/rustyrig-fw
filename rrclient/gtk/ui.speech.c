@@ -21,7 +21,7 @@
 #include <rrclient/userlist.h>
 #include <rrclient/gtk/ui.speech.h>
 
-extern dict *cfg;               // config.c
+extern dict *cfg; // config.c
 
 static void apply_gtk(GtkWidget *widget, const ui_speech_hint_t *hint) {
    if (!widget || !hint) {
@@ -85,11 +85,6 @@ void ui_speech_set(GtkWidget *widget, const char *name, const char *description,
    if (!widget || !name || !description) {
       return;
    }
-   ui_speech_hint_t hint = {
-      .name = name,
-      .description = description,
-      .role = role,
-      .focusable = focusable
-   };
+   ui_speech_hint_t hint = {.name = name, .description = description, .role = role, .focusable = focusable};
    ui_speech_apply(widget, &hint);
 }

@@ -12,14 +12,11 @@
 #define RR_RX_SLICE_NAME_MAX 256
 #define RR_RX_SOURCE_MAX 64
 
-typedef enum {
-   RR_RX_S16LE = 1,
-   RR_RX_F32LE
-} rr_rx_sample_format_t;
+typedef enum { RR_RX_S16LE = 1, RR_RX_F32LE } rr_rx_sample_format_t;
 
 /* Absolute RF Hz. Canonical names are immutable for the life of a slice. */
 typedef struct {
-   char source[RR_RX_SOURCE_MAX];   // e.g. rig0; no slashes
+   char source[RR_RX_SOURCE_MAX]; // e.g. rig0; no slashes
    uint64_t center_hz;
    uint32_t bandwidth_hz;
    uint32_t rate;

@@ -5,16 +5,10 @@
 //
 // SPDX-License-Identifier: GPL-2.0-only
 //
-#if     !defined(__gtk_alertdialog_h)
+#if !defined(__gtk_alertdialog_h)
 #define __gtk_alertdialog_h
 
-typedef enum {
-   MSG_ERROR,
-   MSG_WARNING,
-   MSG_INFO,
-   MSG_QUESTION,
-   MSG_LAST
-} AlertType;
+typedef enum { MSG_ERROR, MSG_WARNING, MSG_INFO, MSG_QUESTION, MSG_LAST } AlertType;
 
 typedef struct {
    AlertType kind;

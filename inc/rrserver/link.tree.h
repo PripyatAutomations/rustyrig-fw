@@ -12,9 +12,7 @@ typedef struct {
    const char *parent;
    const char *site;
 } rr_link_node_t;
-typedef enum {
-   RR_LINK_OK, RR_LINK_INVALID, RR_LINK_OVERLAP, RR_LINK_LIMIT
-} rr_link_result_t;
+typedef enum { RR_LINK_OK, RR_LINK_INVALID, RR_LINK_OVERLAP, RR_LINK_LIMIT } rr_link_result_t;
 /* IDs are canonical UUIDs. Limit includes the local server. */
 rr_link_tree_t *rr_link_tree_new(const char *local, size_t limit);
 bool rr_link_tree_set_local_site(rr_link_tree_t *tree, const char *site);

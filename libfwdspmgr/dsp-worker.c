@@ -16,8 +16,8 @@
 /* Describe ports independently of any particular codec or modem. Only the declared PCM formats are checked here; scheduling and conversion belong to the
  * server's audio hub, not the subprocess launcher. */
 static bool pcm_valid(rr_dsp_audio_format_t pcm) {
-   return (pcm.format == RR_DSP_PCM_S16LE || pcm.format == RR_DSP_PCM_F32LE) &&
-          pcm.sample_rate >= 8000 && pcm.sample_rate <= 192000 && pcm.channels >= 1 && pcm.channels <= 2;
+   return (pcm.format == RR_DSP_PCM_S16LE || pcm.format == RR_DSP_PCM_F32LE) && pcm.sample_rate >= 8000 && pcm.sample_rate <= 192000 && pcm.channels >= 1 &&
+          pcm.channels <= 2;
 }
 
 bool rr_dsp_worker_ports_valid(const rr_dsp_worker_ports_t *ports) {
@@ -29,20 +29,17 @@ bool rr_dsp_worker_ports_valid(const rr_dsp_worker_ports_t *ports) {
 }
 
 rr_dsp_worker_ports_t rr_dsp_worker_modem_ports(void) {
-   return (rr_dsp_worker_ports_t) {
-             .application = RR_DSP_PORT_BYTES, .radio = RR_DSP_PORT_PCM, .radio_pcm = {
-                .format = RR_DSP_PCM_S16LE, .sample_rate = 16000, .channels = 1
-             }
+   return (rr_dsp_worker_ports_t){
+      .application = RR_DSP_PORT_BYTES, .radio = RR_DSP_PORT_PCM, .radio_pcm = {.format = RR_DSP_PCM_S16LE, .sample_rate = 16000, .channels = 1}
 
    };
 }
 
 static void child_reap(GPid pid, gint status, gpointer user) {
    (void)user;
-   GError *error=NULL;
-   if(!g_spawn_check_wait_status(status,&error)) {
-      g_warning("DSP subprocess pid=%ld exited abnormally: %s",
-         (long)pid,error?error->message:"unknown status");
+   GError *error = NULL;
+   if (!g_spawn_check_wait_status(status, &error)) {
+      g_warning("DSP subprocess pid=%ld exited abnormally: %s", (long)pid, error ? error->message : "unknown status");
       g_clear_error(&error);
    } else {
       g_message("DSP subprocess pid=%ld exited", (long)pid);
@@ -54,13 +51,11 @@ void rr_dsp_worker_init(rr_dsp_worker_t *w) {
    if (!w) {
       return;
    }
-   *w = (rr_dsp_worker_t) {
-      .serial_fd = -1, .control_fd = -1, .rx_pcm_fd = -1, .tx_pcm_fd = -1
-   };
+   *w = (rr_dsp_worker_t){.serial_fd = -1, .control_fd = -1, .rx_pcm_fd = -1, .tx_pcm_fd = -1};
 }
 
 static void close_pair(int fds[2]) {
-   for (int i = 0 ; i < 2 ; i++) {
+   for (int i = 0; i < 2; i++) {
       if (fds[i] >= 0) {
          close(fds[i]);
          fds[i] = -1;
@@ -73,7 +68,7 @@ static bool make_pair(int fds[2], int type) {
       return false;
    }
 
-   for (int i = 0 ; i < 2 ; i++) {
+   for (int i = 0; i < 2; i++) {
       fcntl(fds[i], F_SETFD, FD_CLOEXEC);
    }
 
@@ -96,15 +91,7 @@ bool rr_dsp_worker_spawn_ports(rr_dsp_worker_t *w, const char *command, const rr
    if (!w || !command || !*command || w->pid > 0) {
       return false;
    }
-   int serial[2] = {
-      -1, -1
-   }, control[2] = {
-      -1, -1
-   }, rx[2] = {
-      -1, -1
-   }, tx[2] = {
-      -1, -1
-   };
+   int serial[2] = {-1, -1}, control[2] = {-1, -1}, rx[2] = {-1, -1}, tx[2] = {-1, -1};
    gchar **argv = NULL;
    gint argc = 0;
    GError *error = NULL;
@@ -128,14 +115,10 @@ bool rr_dsp_worker_spawn_ports(rr_dsp_worker_t *w, const char *command, const rr
    if (pid == 0) {
       // Child serial stdin/stdout, control, RX audio input, TX audio output.
       // Dup source sockets to safe high FDs before remapping to avoid overlap.
-      int src[5] = {
-         serial[1], serial[1], control[1], rx[1], tx[1]
-      };
-      int dest[5] = {
-         0, 1, 3, 4, 5
-      };
+      int src[5] = {serial[1], serial[1], control[1], rx[1], tx[1]};
+      int dest[5] = {0, 1, 3, 4, 5};
 
-      for (int i = 0 ; i < 5 ; i++) {
+      for (int i = 0; i < 5; i++) {
          int saved = fcntl(src[i], F_DUPFD_CLOEXEC, 16);
 
          if (saved < 0) {
@@ -149,13 +132,13 @@ bool rr_dsp_worker_spawn_ports(rr_dsp_worker_t *w, const char *command, const rr
       close_pair(rx);
       close_pair(tx);
 
-      for (int i = 0 ; i < 5 ; i++) {
+      for (int i = 0; i < 5; i++) {
          if (dup2(src[i], dest[i]) < 0) {
             _exit(127);
          }
       }
 
-      for (int i = 0 ; i < 5 ; i++) {
+      for (int i = 0; i < 5; i++) {
          close(src[i]);
       }
 
@@ -177,8 +160,7 @@ bool rr_dsp_worker_spawn_ports(rr_dsp_worker_t *w, const char *command, const rr
    nonblock(w->rx_pcm_fd);
    nonblock(w->tx_pcm_fd);
    g_child_watch_add(pid, child_reap, NULL);
-   g_message("DSP subprocess started pid=%ld executable=%s",
-      (long)pid,argv[0]);
+   g_message("DSP subprocess started pid=%ld executable=%s", (long)pid, argv[0]);
    g_strfreev(argv);
 
    return true;

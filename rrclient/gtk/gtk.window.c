@@ -68,7 +68,7 @@ static void toolbar_titles_update(int available) {
 
       /* In compact mode, calculate the extra width of all labels; while expanded, the preferred width already includes them. */
       if (!toolbar_titles_visible) {
-         for (unsigned i = 0 ; i < toolbar_action_count ; ++i) {
+         for (unsigned i = 0; i < toolbar_action_count; ++i) {
             GtkWidget *label = toolbar_action_labels[i];
 
             if (!label) {
@@ -89,7 +89,7 @@ static void toolbar_titles_update(int available) {
    }
    toolbar_titles_visible = show;
 
-   for (unsigned i = 0 ; i < toolbar_action_count ; ++i) {
+   for (unsigned i = 0; i < toolbar_action_count; ++i) {
       GtkWidget *label = toolbar_action_labels[i];
 
       if (label) {
@@ -113,9 +113,8 @@ static int cfg_ui_gtk_main_tabstrip = GTK_POS_BOTTOM; // module-local
  * request and window placement are being negotiated. */
 static gboolean fullscreen_startup_settled;
 static gboolean fullscreen_request_pending;
-static gboolean fullscreen_window_state(GtkWidget *widget,
-   GdkEventWindowState *event,gpointer unused);
-extern bool cfg_ui_gtk_vfo_on_top;  // Defined by the rrclient host.
+static gboolean fullscreen_window_state(GtkWidget *widget, GdkEventWindowState *event, gpointer unused);
+extern bool cfg_ui_gtk_vfo_on_top; // Defined by the rrclient host.
 extern bool cfg_fullscreen;
 
 void frontend_gtk_config_refresh(const char *key) {
@@ -125,8 +124,8 @@ void frontend_gtk_config_refresh(const char *key) {
    if (toolbar_action_viewport) {
       toolbar_titles_update(gtk_widget_get_allocated_width(toolbar_action_viewport));
    }
-   g_log("RustyRig-GTK", G_LOG_LEVEL_MESSAGE, "Effective startup setting ui.full-screen=%s (raw=%s)", cfg_fullscreen ? "true" : "false", cfg_get(
-      "ui.full-screen") ? cfg_get("ui.full-screen") : "(absent)");
+   g_log("RustyRig-GTK", G_LOG_LEVEL_MESSAGE, "Effective startup setting ui.full-screen=%s (raw=%s)", cfg_fullscreen ? "true" : "false",
+         cfg_get("ui.full-screen") ? cfg_get("ui.full-screen") : "(absent)");
    cfg_ui_gtk_vfo_on_top = cfg_get_bool("ui.gtk.vfo-on-top", true);
    const char *tabstrip = cfg_get("ui.gtk.main-tabstrip");
 
@@ -142,15 +141,18 @@ void frontend_gtk_config_refresh(const char *key) {
 }
 
 bool frontend_gtk_config_refresh_cb(const char *key) {
-   gboolean previous=cfg_fullscreen;
+   gboolean previous = cfg_fullscreen;
    frontend_gtk_config_refresh(key);
 
    if (GTK_IS_WINDOW(main_window)) {
-      if(previous!=cfg_fullscreen) {
+      if (previous != cfg_fullscreen) {
          /* Don't let a late WM event overwrite this newly requested value. */
-         fullscreen_request_pending=TRUE;
-         if(cfg_fullscreen)gtk_window_fullscreen(GTK_WINDOW(main_window));
-         else gtk_window_unfullscreen(GTK_WINDOW(main_window));
+         fullscreen_request_pending = TRUE;
+         if (cfg_fullscreen) {
+            gtk_window_fullscreen(GTK_WINDOW(main_window));
+         } else {
+            gtk_window_unfullscreen(GTK_WINDOW(main_window));
+         }
       }
       gtk_css_apply_cfg();
       gtk_ui_zoom_recheck();
@@ -233,10 +235,10 @@ static gboolean fullscreen_startup_check(gpointer unused) {
    }
    GdkWindowState state = gdk_window_get_state(gtk_widget_get_window(main_window));
    bool actual = (state & GDK_WINDOW_STATE_FULLSCREEN) != 0;
-   g_log("RustyRig-GTK", cfg_fullscreen
-      && !actual ? G_LOG_LEVEL_WARNING : G_LOG_LEVEL_MESSAGE, "Startup window state: requested_fullscreen=%s actual_fullscreen=%s maximized=%s", cfg_fullscreen
-      ? "yes" : "no", actual ? "yes" : "no", (state & GDK_WINDOW_STATE_MAXIMIZED) ? "yes" : "no");
-   fullscreen_startup_settled=TRUE;
+   g_log("RustyRig-GTK", cfg_fullscreen && !actual ? G_LOG_LEVEL_WARNING : G_LOG_LEVEL_MESSAGE,
+         "Startup window state: requested_fullscreen=%s actual_fullscreen=%s maximized=%s", cfg_fullscreen ? "yes" : "no", actual ? "yes" : "no",
+         (state & GDK_WINDOW_STATE_MAXIMIZED) ? "yes" : "no");
+   fullscreen_startup_settled = TRUE;
    return G_SOURCE_REMOVE;
 }
 
@@ -247,18 +249,22 @@ static gboolean on_focus_in(GtkWidget *widget, GdkEventFocus *event, gpointer us
    gtk_window_set_urgency_hint(GTK_WINDOW(widget), FALSE);
    /* A lightweight marker lets user-submitted profiling logs correlate
     * compositor focus changes with audio underruns and W/F reconnects. */
-   Log(LOG_DEBUG,"profiling.gtk","window-focus in");
-   if(cfg_get_bool("profiling.gtk.window-focus",false))
-      rr_gtk_profile_metric("window-focus","in");
+   Log(LOG_DEBUG, "profiling.gtk", "window-focus in");
+   if (cfg_get_bool("profiling.gtk.window-focus", false)) {
+      rr_gtk_profile_metric("window-focus", "in");
+   }
 
    return FALSE;
 }
 
-static gboolean on_focus_out(GtkWidget *widget,GdkEventFocus *event,gpointer unused) {
-   (void)widget;(void)event;(void)unused;
-   Log(LOG_DEBUG,"profiling.gtk","window-focus out");
-   if(cfg_get_bool("profiling.gtk.window-focus",false))
-      rr_gtk_profile_metric("window-focus","out");
+static gboolean on_focus_out(GtkWidget *widget, GdkEventFocus *event, gpointer unused) {
+   (void)widget;
+   (void)event;
+   (void)unused;
+   Log(LOG_DEBUG, "profiling.gtk", "window-focus out");
+   if (cfg_get_bool("profiling.gtk.window-focus", false)) {
+      rr_gtk_profile_metric("window-focus", "out");
+   }
    return FALSE;
 }
 
@@ -303,7 +309,7 @@ bool ui_confirm_dialog(GtkWindow *parent, const char *message) {
    GList *top_windows = gtk_window_list_toplevels();
    GList *demoted = NULL;
 
-   for (GList *it = top_windows ; it ; it = it->next) {
+   for (GList *it = top_windows; it; it = it->next) {
       GtkWidget *window = it->data;
       GdkWindow *gdk_window = GTK_IS_WINDOW(window) ? gtk_widget_get_window(window) : NULL;
 
@@ -321,7 +327,7 @@ bool ui_confirm_dialog(GtkWindow *parent, const char *message) {
    gboolean confirmed = gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_YES;
    gtk_widget_destroy(dialog);
 
-   for (GList *it = demoted ; it ; it = it->next) {
+   for (GList *it = demoted; it; it = it->next) {
       GtkWidget *window = it->data;
 
       if (GTK_IS_WINDOW(window)) {
@@ -341,7 +347,7 @@ static gboolean on_window_delete(GtkWidget *widget, GdkEvent *event, gpointer da
    (void)data;
    event_emit("client.quit.request", NULL, NULL);
 
-   return TRUE;                 // core handles shutdown after GTK confirmation
+   return TRUE; // core handles shutdown after GTK confirmation
 }
 
 static GtkWidget *rr_client_overlay;
@@ -350,194 +356,195 @@ static GtkWidget *rr_client_overlay;
  * switch. Build it on each opening so script-created and closed panels
  * are represented without stale GtkWidget pointers. */
 typedef struct {
-   char *id,*title,*location;
+   char *id, *title, *location;
    gboolean visible;
 } MainPanelEntry;
 static void main_panel_entry_free(gpointer value) {
-   MainPanelEntry *entry=value;
+   MainPanelEntry *entry = value;
    g_free(entry->id);
    g_free(entry->title);
    g_free(entry->location);
    g_free(entry);
 }
-static void main_panel_collect(const char *id,const char *title,
-      gboolean visible,const char *location,gpointer user) {
-   GPtrArray *panels=user;
-   MainPanelEntry *entry=g_new0(MainPanelEntry,1);
-   entry->id=g_strdup(id);
-   entry->title=g_strdup(title&&*title?title:id);
-   entry->location=g_strdup(location);
-   entry->visible=visible;
-   g_ptr_array_add(panels,entry);
+static void main_panel_collect(const char *id, const char *title, gboolean visible, const char *location, gpointer user) {
+   GPtrArray *panels = user;
+   MainPanelEntry *entry = g_new0(MainPanelEntry, 1);
+   entry->id = g_strdup(id);
+   entry->title = g_strdup(title && *title ? title : id);
+   entry->location = g_strdup(location);
+   entry->visible = visible;
+   g_ptr_array_add(panels, entry);
 }
-static gint main_panel_compare(gconstpointer a,gconstpointer b) {
-   const MainPanelEntry *left=*(MainPanelEntry *const *)a;
-   const MainPanelEntry *right=*(MainPanelEntry *const *)b;
-   return g_utf8_collate(left->title,right->title);
+static gint main_panel_compare(gconstpointer a, gconstpointer b) {
+   const MainPanelEntry *left = *(MainPanelEntry *const *)a;
+   const MainPanelEntry *right = *(MainPanelEntry *const *)b;
+   return g_utf8_collate(left->title, right->title);
 }
 static unsigned main_panel_category(const char *id) {
-   if(g_str_has_prefix(id,"soundboard") || g_str_has_prefix(id,"audio") ||
-       !g_strcmp0(id,"volume") || g_str_has_prefix(id,"volume-") ||
-      g_str_has_prefix(id,"af-") || g_str_has_prefix(id,"rf-") ||
-      g_str_has_prefix(id,"rig-") || g_str_has_prefix(id,"fm-") ||
-      g_str_has_prefix(id,"kiwi") || !strcmp(id,"channel-memories")) { return 0; }
-   if(g_str_has_prefix(id,"script")) { return 1; }
-   if(g_str_has_prefix(id,"server") || g_str_has_prefix(id,"tls-") ||
-      g_str_has_prefix(id,"connecting") || g_str_has_prefix(id,"supervision")) { return 2; }
-   if(g_str_has_prefix(id,"client-") || g_str_has_prefix(id,"remote-") ||
-      g_str_has_prefix(id,"file-")) { return 3; }
+   if (g_str_has_prefix(id, "soundboard") || g_str_has_prefix(id, "audio") || !g_strcmp0(id, "volume") || g_str_has_prefix(id, "volume-") ||
+       g_str_has_prefix(id, "af-") || g_str_has_prefix(id, "rf-") || g_str_has_prefix(id, "rig-") || g_str_has_prefix(id, "fm-") ||
+       g_str_has_prefix(id, "kiwi") || !strcmp(id, "channel-memories")) {
+      return 0;
+   }
+   if (g_str_has_prefix(id, "script")) {
+      return 1;
+   }
+   if (g_str_has_prefix(id, "server") || g_str_has_prefix(id, "tls-") || g_str_has_prefix(id, "connecting") || g_str_has_prefix(id, "supervision")) {
+      return 2;
+   }
+   if (g_str_has_prefix(id, "client-") || g_str_has_prefix(id, "remote-") || g_str_has_prefix(id, "file-")) {
+      return 3;
+   }
    return 5; /* Other Panels; index 4 is reserved for Window Tools. */
 }
-static GtkWidget *main_panel_action(GtkWidget *menu,const char *label,
-      GCallback callback,const char *id,const char *location) {
-   GtkWidget *item=gtk_menu_item_new_with_label(label);
-   if(id) { g_object_set_data_full(G_OBJECT(item),"rr-panel-id",g_strdup(id),g_free); }
-   if(location) { g_object_set_data(G_OBJECT(item),"rr-panel-location",(gpointer)location); }
-   g_signal_connect(item,"activate",callback,NULL);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
+static GtkWidget *main_panel_action(GtkWidget *menu, const char *label, GCallback callback, const char *id, const char *location) {
+   GtkWidget *item = gtk_menu_item_new_with_label(label);
+   if (id) {
+      g_object_set_data_full(G_OBJECT(item), "rr-panel-id", g_strdup(id), g_free);
+   }
+   if (location) {
+      g_object_set_data(G_OBJECT(item), "rr-panel-location", (gpointer)location);
+   }
+   g_signal_connect(item, "activate", callback, NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
    return item;
 }
-static void main_panel_visibility(GtkMenuItem *item,gpointer unused) {
+static void main_panel_visibility(GtkMenuItem *item, gpointer unused) {
    (void)unused;
-   const char *id=g_object_get_data(G_OBJECT(item),"rr-panel-id");
-   if(id) {
-      rr_floating_panel_set_visible_named(id,
-         !rr_floating_panel_visible_named(id));
+   const char *id = g_object_get_data(G_OBJECT(item), "rr-panel-id");
+   if (id) {
+      rr_floating_panel_set_visible_named(id, !rr_floating_panel_visible_named(id));
    }
 }
-static void main_panel_view_visibility(GtkCheckMenuItem *item,gpointer unused) {
+static void main_panel_view_visibility(GtkCheckMenuItem *item, gpointer unused) {
    (void)unused;
-   const char *id=g_object_get_data(G_OBJECT(item),"rr-panel-id");
-   if(id) {
-      rr_floating_panel_set_visible_in_view(id,
-         gtk_check_menu_item_get_active(item));
+   const char *id = g_object_get_data(G_OBJECT(item), "rr-panel-id");
+   if (id) {
+      rr_floating_panel_set_visible_in_view(id, gtk_check_menu_item_get_active(item));
    }
 }
-static void main_panel_move(GtkMenuItem *item,gpointer unused) {
+static void main_panel_move(GtkMenuItem *item, gpointer unused) {
    (void)unused;
-   const char *id=g_object_get_data(G_OBJECT(item),"rr-panel-id");
-   const char *where=g_object_get_data(G_OBJECT(item),"rr-panel-location");
-   if(id && where) {
-      rr_floating_panel_set_visible_named(id,TRUE);
-      rr_floating_panel_move_named(id,where,-1,-1);
+   const char *id = g_object_get_data(G_OBJECT(item), "rr-panel-id");
+   const char *where = g_object_get_data(G_OBJECT(item), "rr-panel-location");
+   if (id && where) {
+      rr_floating_panel_set_visible_named(id, TRUE);
+      rr_floating_panel_move_named(id, where, -1, -1);
    }
 }
-static void main_panel_open_tool(GtkMenuItem *item,gpointer unused) {
+static void main_panel_open_tool(GtkMenuItem *item, gpointer unused) {
    (void)unused;
-   const char *action=g_object_get_data(G_OBJECT(item),"rr-panel-id");
-   if(!action) { return; }
-   if(!strcmp(action,"new-sticky-note")) { gtk_note_new_dialog(); }
-   else if(!strcmp(action,"client-help")) { gtk_help_show(); }
-   else if(!strcmp(action,"window-state")) { gtk_config_show_window_state(); }
-   else if(!strcmp(action,"scripts")) { gtk_scripts_open(); }
-   else if(!strcmp(action,"scripts-debugger")) { gtk_scripts_debug_open(); }
-   else if(!strcmp(action,"serverpick")) { gtk_show_server_chooser(); }
-   else if(!strcmp(action,"fm-mode")) { fm_dialog_show(); }
-   else if(!strcmp(action,"channel-memories")) { gtk_channel_presets_show(); }
-   else if(!strcmp(action,"webcam")) { gtk_webcam_show(true); }
-   else if(!strcmp(action,"explorer")) { event_emit("client.resources.open",NULL,NULL); }
-   else if(!strcmp(action,"sdr-directory")) {
-      event_emit("client.receiver-directory.show",NULL,NULL);
-   } else if(!strcmp(action,"client-recordings")) {
-      event_emit("client.recordings.open",NULL,NULL);
-   } else if(!strcmp(action,"remote-files")) {
-      event_emit("client.files.open",NULL,NULL);
-   } else if(!strcmp(action,"audio")) { gtk_audio_graph_present(); }
+   const char *action = g_object_get_data(G_OBJECT(item), "rr-panel-id");
+   if (!action) {
+      return;
+   }
+   if (!strcmp(action, "new-sticky-note")) {
+      gtk_note_new_dialog();
+   } else if (!strcmp(action, "client-help")) {
+      gtk_help_show();
+   } else if (!strcmp(action, "window-state")) {
+      gtk_config_show_window_state();
+   } else if (!strcmp(action, "scripts")) {
+      gtk_scripts_open();
+   } else if (!strcmp(action, "scripts-debugger")) {
+      gtk_scripts_debug_open();
+   } else if (!strcmp(action, "serverpick")) {
+      gtk_show_server_chooser();
+   } else if (!strcmp(action, "fm-mode")) {
+      fm_dialog_show();
+   } else if (!strcmp(action, "channel-memories")) {
+      gtk_channel_presets_show();
+   } else if (!strcmp(action, "webcam")) {
+      gtk_webcam_show(true);
+   } else if (!strcmp(action, "explorer")) {
+      event_emit("client.resources.open", NULL, NULL);
+   } else if (!strcmp(action, "sdr-directory")) {
+      event_emit("client.receiver-directory.show", NULL, NULL);
+   } else if (!strcmp(action, "client-recordings")) {
+      event_emit("client.recordings.open", NULL, NULL);
+   } else if (!strcmp(action, "remote-files")) {
+      event_emit("client.files.open", NULL, NULL);
+   } else if (!strcmp(action, "audio")) {
+      gtk_audio_graph_present();
+   }
 }
-static void main_panels_popup(GtkButton *button,gpointer unused) {
+static void main_panels_popup(GtkButton *button, gpointer unused) {
    (void)unused;
-   static const char *groups[]={
-      "Radio & Audio","Scripting","Connections","Resources","Window Tools","Other Panels"
-   };
+   static const char *groups[] = {"Radio & Audio", "Scripting", "Connections", "Resources", "Window Tools", "Other Panels"};
    static const struct {
-      const char *id,*label;
+      const char *id, *label;
       unsigned group;
-   } launchers[]={
-      {"audio","Routing / Patchbay",0},
-      {"fm-mode","FM Settings",0},
-      {"channel-memories","Channel Memories",0},
-      {"webcam","Webcam",0},
-      {"scripts","Scripts Manager",1},
-      {"scripts-debugger","Script Console",1},
-      {"serverpick","Server Picker",2},
-      {"explorer","Explorer",3},
-      {"sdr-directory","Receiver Directory",3},
-      {"client-recordings","Recordings",3},
-      {"remote-files","Remote Files",3},
-      {"window-state","Saved Window States",4},
-      {"client-help","Help",5},
-      {"new-sticky-note","New Sticky Note",5}
-   };
-   GPtrArray *panels=g_ptr_array_new_with_free_func(main_panel_entry_free);
-   rr_floating_panel_foreach(main_panel_collect,panels);
-   g_ptr_array_sort(panels,main_panel_compare);
-   GtkWidget *menu=gtk_menu_new();
+   } launchers[] = {{"audio", "Routing / Patchbay", 0},
+                    {"fm-mode", "FM Settings", 0},
+                    {"channel-memories", "Channel Memories", 0},
+                    {"webcam", "Webcam", 0},
+                    {"scripts", "Scripts Manager", 1},
+                    {"scripts-debugger", "Script Console", 1},
+                    {"serverpick", "Server Picker", 2},
+                    {"explorer", "Explorer", 3},
+                    {"sdr-directory", "Receiver Directory", 3},
+                    {"client-recordings", "Recordings", 3},
+                    {"remote-files", "Remote Files", 3},
+                    {"window-state", "Saved Window States", 4},
+                    {"client-help", "Help", 5},
+                    {"new-sticky-note", "New Sticky Note", 5}};
+   GPtrArray *panels = g_ptr_array_new_with_free_func(main_panel_entry_free);
+   rr_floating_panel_foreach(main_panel_collect, panels);
+   g_ptr_array_sort(panels, main_panel_compare);
+   GtkWidget *menu = gtk_menu_new();
    GtkWidget *sections[G_N_ELEMENTS(groups)];
-   for(guint group=0;group<G_N_ELEMENTS(groups);group++) {
-      GtkWidget *item=gtk_menu_item_new_with_label(groups[group]);
-      sections[group]=gtk_menu_new();
-      gtk_menu_item_set_submenu(GTK_MENU_ITEM(item),sections[group]);
-      gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
+   for (guint group = 0; group < G_N_ELEMENTS(groups); group++) {
+      GtkWidget *item = gtk_menu_item_new_with_label(groups[group]);
+      sections[group] = gtk_menu_new();
+      gtk_menu_item_set_submenu(GTK_MENU_ITEM(item), sections[group]);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
    }
-   for(guint i=0;i<panels->len;i++) {
-      const MainPanelEntry *panel=g_ptr_array_index(panels,i);
-      GtkWidget *submenu=gtk_menu_new();
-      char *label=g_strdup_printf("%s  [%s]",panel->title,
-         panel->visible?"Shown":"Hidden");
-      GtkWidget *entry=gtk_menu_item_new_with_label(label);
+   for (guint i = 0; i < panels->len; i++) {
+      const MainPanelEntry *panel = g_ptr_array_index(panels, i);
+      GtkWidget *submenu = gtk_menu_new();
+      char *label = g_strdup_printf("%s  [%s]", panel->title, panel->visible ? "Shown" : "Hidden");
+      GtkWidget *entry = gtk_menu_item_new_with_label(label);
       g_free(label);
-      gtk_menu_item_set_submenu(GTK_MENU_ITEM(entry),submenu);
-      gtk_menu_shell_append(GTK_MENU_SHELL(
-         sections[main_panel_category(panel->id)]),entry);
-      main_panel_action(submenu,panel->visible?"Hide":"Show",
-         G_CALLBACK(main_panel_visibility),panel->id,NULL);
-      GtkWidget *this_view=gtk_check_menu_item_new_with_label("Visible in this view");
-      g_object_set_data_full(G_OBJECT(this_view),"rr-panel-id",
-         g_strdup(panel->id),g_free);
-      gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(this_view),
-         rr_floating_panel_visible_in_view(panel->id));
-      g_signal_connect(this_view,"toggled",
-         G_CALLBACK(main_panel_view_visibility),NULL);
-      gtk_menu_shell_append(GTK_MENU_SHELL(submenu),this_view);
+      gtk_menu_item_set_submenu(GTK_MENU_ITEM(entry), submenu);
+      gtk_menu_shell_append(GTK_MENU_SHELL(sections[main_panel_category(panel->id)]), entry);
+      main_panel_action(submenu, panel->visible ? "Hide" : "Show", G_CALLBACK(main_panel_visibility), panel->id, NULL);
+      GtkWidget *this_view = gtk_check_menu_item_new_with_label("Visible in this view");
+      g_object_set_data_full(G_OBJECT(this_view), "rr-panel-id", g_strdup(panel->id), g_free);
+      gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(this_view), rr_floating_panel_visible_in_view(panel->id));
+      g_signal_connect(this_view, "toggled", G_CALLBACK(main_panel_view_visibility), NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(submenu), this_view);
       /* Connection progress panels are floating-only; don't advertise
        * dock moves that the panel deliberately rejects. */
-      if(!g_str_has_prefix(panel->id,"connecting-")) {
-         GtkWidget *move=gtk_menu_item_new_with_label("Move to");
-         GtkWidget *places=gtk_menu_new();
-         gtk_menu_item_set_submenu(GTK_MENU_ITEM(move),places);
-         gtk_menu_shell_append(GTK_MENU_SHELL(submenu),move);
-         static const char *labels[]={"Floating","Left dock","Right dock",
-            "Top dock","Bottom dock","Top center"};
-         static const char *locations[]={"M","W","E","N","S","T"};
-         for(guint j=0;j<G_N_ELEMENTS(labels);j++) {
-            main_panel_action(places,labels[j],
-               G_CALLBACK(main_panel_move),panel->id,locations[j]);
+      if (!g_str_has_prefix(panel->id, "connecting-")) {
+         GtkWidget *move = gtk_menu_item_new_with_label("Move to");
+         GtkWidget *places = gtk_menu_new();
+         gtk_menu_item_set_submenu(GTK_MENU_ITEM(move), places);
+         gtk_menu_shell_append(GTK_MENU_SHELL(submenu), move);
+         static const char *labels[] = {"Floating", "Left dock", "Right dock", "Top dock", "Bottom dock", "Top center"};
+         static const char *locations[] = {"M", "W", "E", "N", "S", "T"};
+         for (guint j = 0; j < G_N_ELEMENTS(labels); j++) {
+            main_panel_action(places, labels[j], G_CALLBACK(main_panel_move), panel->id, locations[j]);
          }
       }
    }
-   for(guint i=0;i<G_N_ELEMENTS(launchers);i++) {
-      gboolean exists=FALSE;
-      for(guint j=0;j<panels->len;j++) {
-         MainPanelEntry *p=g_ptr_array_index(panels,j);
-         if(!strcmp(p->id,launchers[i].id)) {
-            exists=TRUE;
+   for (guint i = 0; i < G_N_ELEMENTS(launchers); i++) {
+      gboolean exists = FALSE;
+      for (guint j = 0; j < panels->len; j++) {
+         MainPanelEntry *p = g_ptr_array_index(panels, j);
+         if (!strcmp(p->id, launchers[i].id)) {
+            exists = TRUE;
             break;
          }
       }
-      if(!exists) {
-         char *label=!strcmp(launchers[i].id,"window-state")?
-            g_strdup(launchers[i].label):
-            g_strdup_printf("%s  [Not opened]",launchers[i].label);
-         main_panel_action(sections[launchers[i].group],label,
-            G_CALLBACK(main_panel_open_tool),launchers[i].id,NULL);
+      if (!exists) {
+         char *label = !strcmp(launchers[i].id, "window-state") ? g_strdup(launchers[i].label) : g_strdup_printf("%s  [Not opened]", launchers[i].label);
+         main_panel_action(sections[launchers[i].group], label, G_CALLBACK(main_panel_open_tool), launchers[i].id, NULL);
          g_free(label);
       }
    }
    gtk_widget_show_all(menu);
-   g_signal_connect_swapped(menu,"selection-done",
-      G_CALLBACK(gtk_widget_destroy),menu);
-   gtk_menu_popup_at_widget(GTK_MENU(menu),GTK_WIDGET(button),
-      GDK_GRAVITY_SOUTH_EAST,GDK_GRAVITY_NORTH_EAST,NULL);
+   g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
+   gtk_menu_popup_at_widget(GTK_MENU(menu), GTK_WIDGET(button), GDK_GRAVITY_SOUTH_EAST, GDK_GRAVITY_NORTH_EAST, NULL);
    g_ptr_array_unref(panels);
 }
 
@@ -547,8 +554,7 @@ static void main_panels_page_switched(GtkNotebook *book, GtkWidget *page, guint 
    (void)unused;
    /* Only explicitly designated utility pages maximize the main region.
     * All other pages keep the shared auxiliary workspace. */
-   gboolean zoom = page && (page == status_tab || page == log_tab ||
-      g_object_get_data(G_OBJECT(page), "rr-main-zoom"));
+   gboolean zoom = page && (page == status_tab || page == log_tab || g_object_get_data(G_OBJECT(page), "rr-main-zoom"));
    rr_floating_panels_set_hidden(RR_FLOATING_HIDE_TAB, zoom);
    rr_floating_panel_chat_activate(page);
    rr_floating_panels_view_changed(page);
@@ -556,69 +562,58 @@ static void main_panels_page_switched(GtkNotebook *book, GtkWidget *page, guint 
 
 /* Standalone client USB SDRs use rrsdr directly, not rrbridge or a server.
  * Keep this entry point next to the remote SDR directory in the main toolbar. */
-static void local_sdr_gain_changed(GtkRange *range,gpointer unused) {
+static void local_sdr_gain_changed(GtkRange *range, gpointer unused) {
    (void)unused;
    /* Identical trim on each output leg of the mono SDR source. */
-   double db=gtk_range_get_value(range);
-   audio_request_rx_input_gain("local.sdr.0",0,db);
-   audio_request_rx_input_gain("local.sdr.0",1,db);
+   double db = gtk_range_get_value(range);
+   audio_request_rx_input_gain("local.sdr.0", 0, db);
+   audio_request_rx_input_gain("local.sdr.0", 1, db);
 }
 static void local_sdr_dialog(void) {
-   const char *server=rrclient_sdr_local_server_profile();
-   if(rrclient_sdr_local_server_running()) {
+   const char *server = rrclient_sdr_local_server_profile();
+   if (rrclient_sdr_local_server_running()) {
       /* Server process ownership is independent of rrclient connection. */
-      GtkWidget *notice=gtk_message_dialog_new(
-         GTK_IS_WINDOW(main_window)?GTK_WINDOW(main_window):NULL,
-         GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
-         GTK_MESSAGE_INFO,GTK_BUTTONS_OK,
-         "RTL-SDRs on this computer are managed by the local rrserver.");
-      gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(notice),
-         server ? "Open Remote SDRs → Cluster SDRs and Request Slice. "
-                  "The local server supplies the RX stream."
-                : "Connect to the local rrserver and use Remote SDRs → "
-                  "Cluster SDRs → Request Slice. Direct USB access is disabled.");
+      GtkWidget *notice = gtk_message_dialog_new(GTK_IS_WINDOW(main_window) ? GTK_WINDOW(main_window) : NULL, GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+                                                 GTK_MESSAGE_INFO, GTK_BUTTONS_OK, "RTL-SDRs on this computer are managed by the local rrserver.");
+      gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(notice), server ? "Open Remote SDRs → Cluster SDRs and Request Slice. "
+                                                                                    "The local server supplies the RX stream."
+                                                                                  : "Connect to the local rrserver and use Remote SDRs → "
+                                                                                    "Cluster SDRs → Request Slice. Direct USB access is disabled.");
       gtk_dialog_run(GTK_DIALOG(notice));
       gtk_widget_destroy(notice);
-      event_emit("client.receiver-directory.show",NULL,NULL);
+      event_emit("client.receiver-directory.show", NULL, NULL);
       return;
    }
-   GtkWidget *dialog=gtk_dialog_new_with_buttons("Local RTL-SDR",
-      GTK_IS_WINDOW(main_window)?GTK_WINDOW(main_window):NULL,
-      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
-      "_Close",GTK_RESPONSE_CANCEL,"_Disconnect",GTK_RESPONSE_REJECT,
-      "_Connect",GTK_RESPONSE_ACCEPT,NULL);
-   gtk_window_set_default_size(GTK_WINDOW(dialog),480,-1);
-   GtkWidget *area=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
-   GtkWidget *grid=gtk_grid_new();
-   gtk_grid_set_row_spacing(GTK_GRID(grid),8);
-   gtk_grid_set_column_spacing(GTK_GRID(grid),12);
-   gtk_container_set_border_width(GTK_CONTAINER(grid),12);
-   gtk_box_pack_start(GTK_BOX(area),grid,TRUE,TRUE,0);
-   GtkWidget *devices=gtk_combo_box_text_new();
-   const char *binary=g_file_test("bin/rrsdr",G_FILE_TEST_IS_EXECUTABLE)?
-      "bin/rrsdr":"/usr/libexec/rustyrig/rrsdr";
-   gchar *stdout_text=NULL,*stderr_text=NULL;
-   gint exit_status=0;
-   GError *error=NULL;
-   gboolean available=g_file_test(binary,G_FILE_TEST_IS_EXECUTABLE);
-   if(available) {
-      gchar *argv[]={(gchar *)binary,(gchar *)"--list",NULL};
-      gboolean spawned=g_spawn_sync(NULL,argv,NULL,G_SPAWN_SEARCH_PATH,
-         NULL,NULL,&stdout_text,&stderr_text,&exit_status,&error);
-      available=spawned && g_spawn_check_wait_status(exit_status,NULL);
+   GtkWidget *dialog = gtk_dialog_new_with_buttons("Local RTL-SDR", GTK_IS_WINDOW(main_window) ? GTK_WINDOW(main_window) : NULL,
+                                                   GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "_Close", GTK_RESPONSE_CANCEL, "_Disconnect",
+                                                   GTK_RESPONSE_REJECT, "_Connect", GTK_RESPONSE_ACCEPT, NULL);
+   gtk_window_set_default_size(GTK_WINDOW(dialog), 480, -1);
+   GtkWidget *area = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *grid = gtk_grid_new();
+   gtk_grid_set_row_spacing(GTK_GRID(grid), 8);
+   gtk_grid_set_column_spacing(GTK_GRID(grid), 12);
+   gtk_container_set_border_width(GTK_CONTAINER(grid), 12);
+   gtk_box_pack_start(GTK_BOX(area), grid, TRUE, TRUE, 0);
+   GtkWidget *devices = gtk_combo_box_text_new();
+   const char *binary = g_file_test("bin/rrsdr", G_FILE_TEST_IS_EXECUTABLE) ? "bin/rrsdr" : "/usr/libexec/rustyrig/rrsdr";
+   gchar *stdout_text = NULL, *stderr_text = NULL;
+   gint exit_status = 0;
+   GError *error = NULL;
+   gboolean available = g_file_test(binary, G_FILE_TEST_IS_EXECUTABLE);
+   if (available) {
+      gchar *argv[] = {(gchar *)binary, (gchar *)"--list", NULL};
+      gboolean spawned = g_spawn_sync(NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, &stdout_text, &stderr_text, &exit_status, &error);
+      available = spawned && g_spawn_check_wait_status(exit_status, NULL);
    }
-   guint count=0;
-   if(stdout_text) {
-      gchar **lines=g_strsplit(stdout_text,"\n",-1);
-      for(guint i=0;lines[i];i++) {
-         gchar **fields=g_strsplit(lines[i],"\t",4);
-         if(fields[0] && fields[1] && fields[2] && fields[3] &&
-            *fields[1] && strspn(fields[1],
-               "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
-                  ==strlen(fields[1]) && strlen(fields[1])<128) {
-            char *label=g_strdup_printf("%s — %s %s",
-               fields[1],fields[2],fields[3]);
-            gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(devices),fields[1],label);
+   guint count = 0;
+   if (stdout_text) {
+      gchar **lines = g_strsplit(stdout_text, "\n", -1);
+      for (guint i = 0; lines[i]; i++) {
+         gchar **fields = g_strsplit(lines[i], "\t", 4);
+         if (fields[0] && fields[1] && fields[2] && fields[3] && *fields[1] &&
+             strspn(fields[1], "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == strlen(fields[1]) && strlen(fields[1]) < 128) {
+            char *label = g_strdup_printf("%s — %s %s", fields[1], fields[2], fields[3]);
+            gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(devices), fields[1], label);
             g_free(label);
             count++;
          }
@@ -626,99 +621,89 @@ static void local_sdr_dialog(void) {
       }
       g_strfreev(lines);
    }
-   if(count)gtk_combo_box_set_active(GTK_COMBO_BOX(devices),0);
-   GtkWidget *center=gtk_spin_button_new_with_range(24.,1700.,0.1);
-   GtkWidget *frequency=gtk_spin_button_new_with_range(24.,1700.,0.1);
-   gtk_spin_button_set_digits(GTK_SPIN_BUTTON(center),3);
-   gtk_spin_button_set_digits(GTK_SPIN_BUTTON(frequency),3);
-   gtk_spin_button_set_value(GTK_SPIN_BUTTON(center),100.);
-   gtk_spin_button_set_value(GTK_SPIN_BUTTON(frequency),100.);
-   GtkWidget *mode=gtk_combo_box_text_new();
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),"NFM","NFM");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode),"AM","AM");
-   gtk_combo_box_set_active(GTK_COMBO_BOX(mode),0);
-   GtkWidget *gain=gtk_scale_new_with_range(
-      GTK_ORIENTATION_HORIZONTAL,-60.,12.,1.);
-   gtk_scale_set_digits(GTK_SCALE(gain),0);
-   gtk_range_set_value(GTK_RANGE(gain),0.);
-   gtk_widget_set_tooltip_text(gain,
-      "Per-slice RX input gain in dB; also adjustable on the Routing block");
-   g_signal_connect(gain,"value-changed",
-      G_CALLBACK(local_sdr_gain_changed),NULL);
-   gtk_widget_set_sensitive(gain,rrclient_sdr_local_running());
-   const char *labels[]={"USB receiver","Hardware center (MHz)",
-      "Slice frequency (MHz)","Demodulation","RX gain (dB)"};
-   GtkWidget *fields[]={devices,center,frequency,mode,gain};
-   for(int i=0;i<5;i++) {
-      GtkWidget *label=gtk_label_new(labels[i]);
-      gtk_widget_set_halign(label,GTK_ALIGN_START);
-      gtk_widget_set_hexpand(fields[i],TRUE);
-      gtk_grid_attach(GTK_GRID(grid),label,0,i,1,1);
-      gtk_grid_attach(GTK_GRID(grid),fields[i],1,i,1,1);
+   if (count) {
+      gtk_combo_box_set_active(GTK_COMBO_BOX(devices), 0);
    }
-   char *status_text=NULL;
-   if(rrclient_sdr_local_running())
-      status_text=g_strdup_printf("Connected: %s",
-         rrclient_sdr_local_serial());
-   else if(!g_file_test(binary,G_FILE_TEST_IS_EXECUTABLE))
-      status_text=g_strdup("rrsdr is not installed. Build with USE_RTLSDR=true.");
-   else if(!count)
-      status_text=g_strdup_printf("No usable RTL-SDR receivers. %s",
-         error?error->message:stderr_text&&*stderr_text?stderr_text:
-         "Check USB permissions or rtl_test -t.");
-   else status_text=g_strdup("Ready. RX audio source: local.sdr.0");
-   GtkWidget *status=gtk_label_new(status_text);
-   gtk_label_set_xalign(GTK_LABEL(status),0.);
-   gtk_label_set_line_wrap(GTK_LABEL(status),TRUE);
-   gtk_grid_attach(GTK_GRID(grid),status,0,5,2,1);
+   GtkWidget *center = gtk_spin_button_new_with_range(24., 1700., 0.1);
+   GtkWidget *frequency = gtk_spin_button_new_with_range(24., 1700., 0.1);
+   gtk_spin_button_set_digits(GTK_SPIN_BUTTON(center), 3);
+   gtk_spin_button_set_digits(GTK_SPIN_BUTTON(frequency), 3);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(center), 100.);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(frequency), 100.);
+   GtkWidget *mode = gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode), "NFM", "NFM");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode), "AM", "AM");
+   gtk_combo_box_set_active(GTK_COMBO_BOX(mode), 0);
+   GtkWidget *gain = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, -60., 12., 1.);
+   gtk_scale_set_digits(GTK_SCALE(gain), 0);
+   gtk_range_set_value(GTK_RANGE(gain), 0.);
+   gtk_widget_set_tooltip_text(gain, "Per-slice RX input gain in dB; also adjustable on the Routing block");
+   g_signal_connect(gain, "value-changed", G_CALLBACK(local_sdr_gain_changed), NULL);
+   gtk_widget_set_sensitive(gain, rrclient_sdr_local_running());
+   const char *labels[] = {"USB receiver", "Hardware center (MHz)", "Slice frequency (MHz)", "Demodulation", "RX gain (dB)"};
+   GtkWidget *fields[] = {devices, center, frequency, mode, gain};
+   for (int i = 0; i < 5; i++) {
+      GtkWidget *label = gtk_label_new(labels[i]);
+      gtk_widget_set_halign(label, GTK_ALIGN_START);
+      gtk_widget_set_hexpand(fields[i], TRUE);
+      gtk_grid_attach(GTK_GRID(grid), label, 0, i, 1, 1);
+      gtk_grid_attach(GTK_GRID(grid), fields[i], 1, i, 1, 1);
+   }
+   char *status_text = NULL;
+   if (rrclient_sdr_local_running()) {
+      status_text = g_strdup_printf("Connected: %s", rrclient_sdr_local_serial());
+   } else if (!g_file_test(binary, G_FILE_TEST_IS_EXECUTABLE)) {
+      status_text = g_strdup("rrsdr is not installed. Build with USE_RTLSDR=true.");
+   } else if (!count) {
+      status_text = g_strdup_printf("No usable RTL-SDR receivers. %s", error                         ? error->message
+                                                                       : stderr_text && *stderr_text ? stderr_text
+                                                                                                     : "Check USB permissions or rtl_test -t.");
+   } else {
+      status_text = g_strdup("Ready. RX audio source: local.sdr.0");
+   }
+   GtkWidget *status = gtk_label_new(status_text);
+   gtk_label_set_xalign(GTK_LABEL(status), 0.);
+   gtk_label_set_line_wrap(GTK_LABEL(status), TRUE);
+   gtk_grid_attach(GTK_GRID(grid), status, 0, 5, 2, 1);
    g_free(status_text);
-   GtkWidget *hint=gtk_label_new(
-      "Connect creates local.sdr.0 in the client Routing graph. "
-      "It is a full RX source block with independent volume gain in Routing. "
-      "For SDRs owned by another RustyRig server, use Remote SDRs → Cluster SDRs.");
-   gtk_label_set_xalign(GTK_LABEL(hint),0.);
-   gtk_label_set_line_wrap(GTK_LABEL(hint),TRUE);
-   gtk_grid_attach(GTK_GRID(grid),hint,0,6,2,1);
-   gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog),GTK_RESPONSE_ACCEPT,
-      count>0);
-   gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog),GTK_RESPONSE_REJECT,
-      rrclient_sdr_local_running());
+   GtkWidget *hint = gtk_label_new("Connect creates local.sdr.0 in the client Routing graph. "
+                                   "It is a full RX source block with independent volume gain in Routing. "
+                                   "For SDRs owned by another RustyRig server, use Remote SDRs → Cluster SDRs.");
+   gtk_label_set_xalign(GTK_LABEL(hint), 0.);
+   gtk_label_set_line_wrap(GTK_LABEL(hint), TRUE);
+   gtk_grid_attach(GTK_GRID(grid), hint, 0, 6, 2, 1);
+   gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT, count > 0);
+   gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog), GTK_RESPONSE_REJECT, rrclient_sdr_local_running());
    gtk_widget_show_all(dialog);
    gint response;
-   while((response=gtk_dialog_run(GTK_DIALOG(dialog)))!=GTK_RESPONSE_CANCEL &&
-         response!=GTK_RESPONSE_DELETE_EVENT) {
-      if(response==GTK_RESPONSE_REJECT) {
+   while ((response = gtk_dialog_run(GTK_DIALOG(dialog))) != GTK_RESPONSE_CANCEL && response != GTK_RESPONSE_DELETE_EVENT) {
+      if (response == GTK_RESPONSE_REJECT) {
          rrclient_sdr_local_stop();
-         gtk_widget_set_sensitive(gain,FALSE);
-         gtk_label_set_text(GTK_LABEL(status),"Disconnected local RTL-SDR.");
-         gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog),
-            GTK_RESPONSE_REJECT,FALSE);
-      } else if(response==GTK_RESPONSE_ACCEPT) {
-         const char *serial=gtk_combo_box_get_active_id(GTK_COMBO_BOX(devices));
-         guint64 chz=(guint64)(gtk_spin_button_get_value(GTK_SPIN_BUTTON(center))*1000000.+.5);
-         guint64 hz=(guint64)(gtk_spin_button_get_value(GTK_SPIN_BUTTON(frequency))*1000000.+.5);
-         const char *selected_mode=gtk_combo_box_get_active_id(GTK_COMBO_BOX(mode));
-         if(chz>=1000000 && chz<=UINT32_MAX && hz>=1000000 &&
-            hz<=UINT32_MAX && llabs((long long)hz-(long long)chz)<=1000000 &&
-            serial && selected_mode &&
-            rrclient_sdr_local_open(serial,(uint32_t)chz,(uint32_t)hz,
-               selected_mode)) {
-            gtk_label_set_text(GTK_LABEL(status),
-               "Connected. Local RX: local.sdr.0 (gain and output route in Routing).");
-            gtk_widget_set_sensitive(gain,TRUE);
-            local_sdr_gain_changed(GTK_RANGE(gain),NULL);
-            gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog),
-               GTK_RESPONSE_REJECT,TRUE);
-         } else gtk_label_set_text(GTK_LABEL(status),
-            "Unable to connect: check USB access, center ±1 MHz tuning range, "
-            "and whether another process owns the receiver.");
+         gtk_widget_set_sensitive(gain, FALSE);
+         gtk_label_set_text(GTK_LABEL(status), "Disconnected local RTL-SDR.");
+         gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog), GTK_RESPONSE_REJECT, FALSE);
+      } else if (response == GTK_RESPONSE_ACCEPT) {
+         const char *serial = gtk_combo_box_get_active_id(GTK_COMBO_BOX(devices));
+         guint64 chz = (guint64)(gtk_spin_button_get_value(GTK_SPIN_BUTTON(center)) * 1000000. + .5);
+         guint64 hz = (guint64)(gtk_spin_button_get_value(GTK_SPIN_BUTTON(frequency)) * 1000000. + .5);
+         const char *selected_mode = gtk_combo_box_get_active_id(GTK_COMBO_BOX(mode));
+         if (chz >= 1000000 && chz <= UINT32_MAX && hz >= 1000000 && hz <= UINT32_MAX && llabs((long long)hz - (long long)chz) <= 1000000 && serial &&
+             selected_mode && rrclient_sdr_local_open(serial, (uint32_t)chz, (uint32_t)hz, selected_mode)) {
+            gtk_label_set_text(GTK_LABEL(status), "Connected. Local RX: local.sdr.0 (gain and output route in Routing).");
+            gtk_widget_set_sensitive(gain, TRUE);
+            local_sdr_gain_changed(GTK_RANGE(gain), NULL);
+            gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog), GTK_RESPONSE_REJECT, TRUE);
+         } else {
+            gtk_label_set_text(GTK_LABEL(status), "Unable to connect: check USB access, center ±1 MHz tuning range, "
+                                                  "and whether another process owns the receiver.");
+         }
       }
    }
    gtk_widget_destroy(dialog);
    /* The SDR Directory is a projection of current local state. Refresh it
     * after an explicitly requested connect/disconnect, never by scanning
     * USB periodically or on normal Directory startup. */
-   event_emit("client.resources.inventory-updated",NULL,NULL);
+   event_emit("client.resources.inventory-updated", NULL, NULL);
    g_free(stdout_text);
    g_free(stderr_text);
    g_clear_error(&error);
@@ -790,7 +775,7 @@ static void main_toolbar_tool(GtkWidget *toolbar, const char *text, const char *
    gtk_button_set_relief(GTK_BUTTON(button), GTK_RELIEF_NONE);
    /* GTK themes may render a 16px icon, but keep an easy finger target. */
    gtk_widget_set_size_request(button, 30, 28);
-   g_signal_connect(button, "clicked", G_CALLBACK(main_toolbar_tool_clicked), (gpointer) tool);
+   g_signal_connect(button, "clicked", G_CALLBACK(main_toolbar_tool_clicked), (gpointer)tool);
    gtk_box_pack_start(GTK_BOX(toolbar), button, FALSE, FALSE, 0);
 }
 
@@ -816,7 +801,7 @@ static gboolean main_toolbar_drag_press(GtkWidget *widget, GdkEventButton *event
    }
 
    if (event->type == GDK_BUTTON_PRESS) {
-      gtk_window_begin_move_drag(GTK_WINDOW(main_window), event->button, (gint) event->x_root, (gint) event->y_root, event->time);
+      gtk_window_begin_move_drag(GTK_WINDOW(main_window), event->button, (gint)event->x_root, (gint)event->y_root, event->time);
 
       return TRUE;
    }
@@ -827,23 +812,17 @@ static gboolean main_toolbar_drag_press(GtkWidget *widget, GdkEventButton *event
 /* Client-side resize edges for the undecorated main window. All dragging is handed to the WM (xfwm4), so tiling, limits and screen-edge behavior stay native.
  * Each edge has its own small input-only-looking GtkEventBox. */
 static GtkWidget *main_resize_handles[8];
-static const GdkWindowEdge main_resize_edges[8] = {
-   GDK_WINDOW_EDGE_NORTH, GDK_WINDOW_EDGE_SOUTH,
-   GDK_WINDOW_EDGE_WEST, GDK_WINDOW_EDGE_EAST,
-   GDK_WINDOW_EDGE_NORTH_WEST, GDK_WINDOW_EDGE_NORTH_EAST,
-   GDK_WINDOW_EDGE_SOUTH_WEST, GDK_WINDOW_EDGE_SOUTH_EAST
-};
+static const GdkWindowEdge main_resize_edges[8] = {GDK_WINDOW_EDGE_NORTH,      GDK_WINDOW_EDGE_SOUTH,      GDK_WINDOW_EDGE_WEST,
+                                                   GDK_WINDOW_EDGE_EAST,       GDK_WINDOW_EDGE_NORTH_WEST, GDK_WINDOW_EDGE_NORTH_EAST,
+                                                   GDK_WINDOW_EDGE_SOUTH_WEST, GDK_WINDOW_EDGE_SOUTH_EAST};
 
-static const char *main_resize_cursors[8] = {
-   "n-resize", "s-resize", "w-resize", "e-resize",
-   "nw-resize", "ne-resize", "sw-resize", "se-resize"
-};
+static const char *main_resize_cursors[8] = {"n-resize", "s-resize", "w-resize", "e-resize", "nw-resize", "ne-resize", "sw-resize", "se-resize"};
 static gboolean main_window_resize_press(GtkWidget *widget, GdkEventButton *event, gpointer data) {
    (void)widget;
    guint index = GPOINTER_TO_UINT(data) - 1;
 
-   if (index >= G_N_ELEMENTS(main_resize_edges) || !GTK_IS_WINDOW(main_window) ||
-      event->type != GDK_BUTTON_PRESS || event->button != GDK_BUTTON_PRIMARY || !gtk_window_get_resizable(GTK_WINDOW(main_window))) {
+   if (index >= G_N_ELEMENTS(main_resize_edges) || !GTK_IS_WINDOW(main_window) || event->type != GDK_BUTTON_PRESS || event->button != GDK_BUTTON_PRIMARY ||
+       !gtk_window_get_resizable(GTK_WINDOW(main_window))) {
       return FALSE;
    }
    GdkWindow *gdk = gtk_widget_get_window(main_window);
@@ -851,7 +830,7 @@ static gboolean main_window_resize_press(GtkWidget *widget, GdkEventButton *even
    if (!gdk || (gdk_window_get_state(gdk) & (GDK_WINDOW_STATE_MAXIMIZED | GDK_WINDOW_STATE_FULLSCREEN))) {
       return FALSE;
    }
-   gtk_window_begin_resize_drag(GTK_WINDOW(main_window), main_resize_edges[index], event->button, (gint) event->x_root, (gint) event->y_root, event->time);
+   gtk_window_begin_resize_drag(GTK_WINDOW(main_window), main_resize_edges[index], event->button, (gint)event->x_root, (gint)event->y_root, event->time);
 
    return TRUE;
 }
@@ -884,7 +863,7 @@ static gboolean main_window_resize_state(GtkWidget *widget, GdkEventWindowState 
    (void)unused;
    gboolean shown = !(event->new_window_state & (GDK_WINDOW_STATE_MAXIMIZED | GDK_WINDOW_STATE_FULLSCREEN));
 
-   for (guint i = 0 ; i < G_N_ELEMENTS(main_resize_handles) ; i++) {
+   for (guint i = 0; i < G_N_ELEMENTS(main_resize_handles); i++) {
       if (main_resize_handles[i]) {
          gtk_widget_set_visible(main_resize_handles[i], shown);
       }
@@ -894,17 +873,15 @@ static gboolean main_window_resize_state(GtkWidget *widget, GdkEventWindowState 
 }
 
 static void main_window_resize_handles_add(GtkOverlay *overlay) {
-   static const GtkAlign horizontal[8] = {
-      GTK_ALIGN_FILL, GTK_ALIGN_FILL, GTK_ALIGN_START, GTK_ALIGN_END,
-      GTK_ALIGN_START, GTK_ALIGN_END, GTK_ALIGN_START, GTK_ALIGN_END
-   };
-   static const GtkAlign vertical[8] = {
-      GTK_ALIGN_START, GTK_ALIGN_END, GTK_ALIGN_FILL, GTK_ALIGN_FILL,
-      GTK_ALIGN_START, GTK_ALIGN_START, GTK_ALIGN_END, GTK_ALIGN_END
-   };
+   static const GtkAlign horizontal[8] = {GTK_ALIGN_FILL,  GTK_ALIGN_FILL, GTK_ALIGN_START, GTK_ALIGN_END,
+                                          GTK_ALIGN_START, GTK_ALIGN_END,  GTK_ALIGN_START, GTK_ALIGN_END};
+   static const GtkAlign vertical[8] = {GTK_ALIGN_START, GTK_ALIGN_END,   GTK_ALIGN_FILL, GTK_ALIGN_FILL,
+                                        GTK_ALIGN_START, GTK_ALIGN_START, GTK_ALIGN_END,  GTK_ALIGN_END};
    GtkCssProvider *css = gtk_css_provider_new();
-   gtk_css_provider_load_from_data(css, ".rr-main-resize-edge { background-color: rgba(35,195,230,.12); }"
-      ".rr-main-resize-edge:hover { background-color: rgba(35,195,230,.45); }", -1, NULL);
+   gtk_css_provider_load_from_data(css,
+                                   ".rr-main-resize-edge { background-color: rgba(35,195,230,.12); }"
+                                   ".rr-main-resize-edge:hover { background-color: rgba(35,195,230,.45); }",
+                                   -1, NULL);
    GdkScreen *screen = gtk_widget_get_screen(GTK_WIDGET(overlay));
 
    if (screen) {
@@ -912,7 +889,7 @@ static void main_window_resize_handles_add(GtkOverlay *overlay) {
    }
    g_object_unref(css);
 
-   for (guint i = 0 ; i < G_N_ELEMENTS(main_resize_handles) ; i++) {
+   for (guint i = 0; i < G_N_ELEMENTS(main_resize_handles); i++) {
       GtkWidget *handle = gtk_event_box_new();
       gtk_event_box_set_visible_window(GTK_EVENT_BOX(handle), TRUE);
       gtk_widget_set_halign(handle, horizontal[i]);
@@ -972,8 +949,8 @@ bool gui_init(void) {
    toolbar_titles_visible = false;
    toolbar_action_viewport = NULL;
    panels_button = NULL;
-   fullscreen_startup_settled=FALSE;
-   fullscreen_request_pending=FALSE;
+   fullscreen_startup_settled = FALSE;
+   fullscreen_request_pending = FALSE;
    /* Rebuilt UIs must not inherit a stale previous window's manual mask. */
    rr_floating_panels_set_hidden(RR_FLOATING_HIDE_MANUAL, FALSE);
    rr_floating_panels_set_hidden(RR_FLOATING_HIDE_TAB, FALSE);
@@ -982,8 +959,7 @@ bool gui_init(void) {
 #ifndef RR_CLIENT_VERSION
 #define RR_CLIENT_VERSION "development"
 #endif
-   gtk_window_set_title(GTK_WINDOW(main_window),
-      "RustyRig Remote Client v" RR_CLIENT_VERSION);
+   gtk_window_set_title(GTK_WINDOW(main_window), "RustyRig Remote Client v" RR_CLIENT_VERSION);
    /* Give xfwm4 a standard top-level, with normal borders and WM tiling. It must remain resizable even with the routing editor selected. */
    gtk_window_set_type_hint(GTK_WINDOW(main_window), GDK_WINDOW_TYPE_HINT_NORMAL);
    gtk_window_set_skip_taskbar_hint(GTK_WINDOW(main_window), FALSE);
@@ -1030,8 +1006,11 @@ bool gui_init(void) {
    GtkWidget *toolbar_shell = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
    /* A compact app-owned row: icons remain usable, without 42px button minimums or theme padding doubling the available vertical space. */
    GtkCssProvider *toolbar_css = gtk_css_provider_new();
-   gtk_css_provider_load_from_data(toolbar_css, ".rr-main-toolbar button { min-height: 26px; min-width: 26px;"
-      " padding: 0 3px; margin: 0; border-width: 0; }" ".rr-main-toolbar entry { min-height: 24px; padding: 0 3px; }", -1, NULL);
+   gtk_css_provider_load_from_data(toolbar_css,
+                                   ".rr-main-toolbar button { min-height: 26px; min-width: 26px;"
+                                   " padding: 0 3px; margin: 0; border-width: 0; }"
+                                   ".rr-main-toolbar entry { min-height: 24px; padding: 0 3px; }",
+                                   -1, NULL);
    gtk_style_context_add_class(gtk_widget_get_style_context(toolbar_shell), "rr-main-toolbar");
    /* A provider on only the shell's style context does not cascade all selector rules to its descendants. Register at screen scope. */
    GdkScreen *toolbar_screen = gtk_widget_get_screen(main_window);
@@ -1134,20 +1113,20 @@ bool gui_init(void) {
 
    /* Tool pages are selected from the toolbar, not the tab strip. */
    main_toolbar_tool(rr_main_toolbar, "Explorer", "explorer", "explorer", "Explorer: Explore available resources in the cluster");
-   main_toolbar_tool(rr_main_toolbar, "SDR Directory", "directory", "sdr-directory", "SDR Directory: Local SDRs, KiwiSDR, OpenWebRX, and Cluster RTL-SDR slices");
+   main_toolbar_tool(rr_main_toolbar, "SDR Directory", "directory", "sdr-directory",
+                     "SDR Directory: Local SDRs, KiwiSDR, OpenWebRX, and Cluster RTL-SDR slices");
    main_toolbar_tool(rr_main_toolbar, "Channel Memories", "view-list-symbolic", "channel-memories", "Channel Memories: Browse, edit and tune saved channels");
    main_toolbar_tool(rr_main_toolbar, "Map", "globe", "map", "Open the world map, Maidenhead grids and decoded station spots");
    main_toolbar_tool(rr_main_toolbar, "Recordings", "recordings", "recordings", "Record and manage client audio recordings");
    main_toolbar_tool(rr_main_toolbar, "Scripts", "scripts", "scripts", "Manage RustyScript files, loading and editing");
    main_toolbar_tool(rr_main_toolbar, "Routing", "routing", "audio", "Routing: Audio, control signals, serial ports, virtual rigs and DSP pipelines");
    /* Always-visible manager for instantiated and not-yet-opened panels. */
-   panels_button=gtk_button_new();
-   GtkWidget *panels_icon=rr_icon_new("panels");
-   gtk_container_add(GTK_CONTAINER(panels_button),panels_icon);
-   gtk_button_set_relief(GTK_BUTTON(panels_button),GTK_RELIEF_NONE);
-   gtk_widget_set_tooltip_text(panels_button,
-      "Browse panels, show or hide them, and move them between docks");
-   g_signal_connect(panels_button,"clicked",G_CALLBACK(main_panels_popup),NULL);
+   panels_button = gtk_button_new();
+   GtkWidget *panels_icon = rr_icon_new("panels");
+   gtk_container_add(GTK_CONTAINER(panels_button), panels_icon);
+   gtk_button_set_relief(GTK_BUTTON(panels_button), GTK_RELIEF_NONE);
+   gtk_widget_set_tooltip_text(panels_button, "Browse panels, show or hide them, and move them between docks");
+   g_signal_connect(panels_button, "clicked", G_CALLBACK(main_panels_popup), NULL);
    /* Fixed window controls, from left to right: minimize the main window, browse/manage panels, and quit. Keep all three outside the
     * clipped/scrollable toolbar so the X stays reachable. */
    gtk_box_pack_start(GTK_BOX(toolbar_right), minimize, FALSE, FALSE, 0);
@@ -1165,8 +1144,7 @@ bool gui_init(void) {
 
    // GTK Signals
    g_signal_connect(main_window, "window-state-event", G_CALLBACK(on_window_state), NULL);
-   g_signal_connect(main_window, "window-state-event",
-      G_CALLBACK(fullscreen_window_state),NULL);
+   g_signal_connect(main_window, "window-state-event", G_CALLBACK(fullscreen_window_state), NULL);
    g_signal_connect(main_window, "destroy", G_CALLBACK(frontend_gtk_main_window_destroy), NULL);
    g_signal_connect(main_window, "focus-in-event", G_CALLBACK(on_focus_in), NULL);
    g_signal_connect(main_window, "focus-out-event", G_CALLBACK(on_focus_out), NULL);
@@ -1176,7 +1154,7 @@ bool gui_init(void) {
    gui_hotkey_register(main_window);
 
    // Video (webcam) frame listener
-   extern void rrclient_webcam_register(void);  // gtk.webcam.c
+   extern void rrclient_webcam_register(void); // gtk.webcam.c
    rrclient_webcam_register();
 
    /* Ask GTK for fullscreen before the window is mapped. An idle callback after show_all() can lose the race against the initial WM placement. */
@@ -1191,8 +1169,9 @@ bool gui_init(void) {
    // Make the main window on screen
    gtk_widget_show_all(main_window);
    gtk_notes_start();
-   main_panels_page_switched(GTK_NOTEBOOK(main_notebook), gtk_notebook_get_nth_page(GTK_NOTEBOOK(main_notebook), gtk_notebook_get_current_page(GTK_NOTEBOOK(
-      main_notebook))), (guint) gtk_notebook_get_current_page(GTK_NOTEBOOK(main_notebook)), NULL);
+   main_panels_page_switched(GTK_NOTEBOOK(main_notebook),
+                             gtk_notebook_get_nth_page(GTK_NOTEBOOK(main_notebook), gtk_notebook_get_current_page(GTK_NOTEBOOK(main_notebook))),
+                             (guint)gtk_notebook_get_current_page(GTK_NOTEBOOK(main_notebook)), NULL);
    toolbar_titles_update(gtk_widget_get_allocated_width(toolbar_action_viewport));
    gtk_widget_realize(main_window);
    place_window(main_window);
@@ -1245,7 +1224,7 @@ gboolean is_widget_or_descendant_focused(GtkWidget *ancestor) {
    }
    GtkWidget *focused = gtk_window_get_focus(GTK_WINDOW(toplevel));
 
-   for (GtkWidget *w = focused ; w ; w = gtk_widget_get_parent(w)) {
+   for (GtkWidget *w = focused; w; w = gtk_widget_get_parent(w)) {
       if (w == ancestor) {
          return TRUE;
       }
@@ -1255,25 +1234,26 @@ gboolean is_widget_or_descendant_focused(GtkWidget *ancestor) {
 }
 
 static void fullscreen_save_preference(gboolean fullscreen) {
-   cfg_fullscreen=fullscreen!=FALSE;
-   dict_add_bool(cfg,"ui.full-screen",cfg_fullscreen);
-   if(!rrclient_database_config_override_set("ui.full-screen",
-      cfg_fullscreen?"true":"false")) {
+   cfg_fullscreen = fullscreen != FALSE;
+   dict_add_bool(cfg, "ui.full-screen", cfg_fullscreen);
+   if (!rrclient_database_config_override_set("ui.full-screen", cfg_fullscreen ? "true" : "false")) {
       g_warning("Could not persist ui.full-screen in client.db");
    }
 }
 
-static gboolean fullscreen_window_state(GtkWidget *widget,
-   GdkEventWindowState *event,gpointer unused) {
+static gboolean fullscreen_window_state(GtkWidget *widget, GdkEventWindowState *event, gpointer unused) {
    (void)unused;
-   if(!fullscreen_startup_settled || widget!=main_window ||
-      !(event->changed_mask&GDK_WINDOW_STATE_FULLSCREEN))return FALSE;
-   gboolean actual=(event->new_window_state&GDK_WINDOW_STATE_FULLSCREEN)!=0;
-   if(fullscreen_request_pending) {
-      if(actual==cfg_fullscreen)fullscreen_request_pending=FALSE;
+   if (!fullscreen_startup_settled || widget != main_window || !(event->changed_mask & GDK_WINDOW_STATE_FULLSCREEN)) {
       return FALSE;
    }
-   if(actual!=cfg_fullscreen) {
+   gboolean actual = (event->new_window_state & GDK_WINDOW_STATE_FULLSCREEN) != 0;
+   if (fullscreen_request_pending) {
+      if (actual == cfg_fullscreen) {
+         fullscreen_request_pending = FALSE;
+      }
+      return FALSE;
+   }
+   if (actual != cfg_fullscreen) {
       /* Includes WM-driven fullscreen changes outside RustyRig hotkeys. */
       fullscreen_save_preference(actual);
    }
@@ -1288,13 +1268,13 @@ bool gui_fullscreen_toggle(void) {
    gboolean actual_fullscreen = gdk && (gdk_window_get_state(gdk) & GDK_WINDOW_STATE_FULLSCREEN);
 
    if (actual_fullscreen || cfg_fullscreen) {
-      fullscreen_request_pending=TRUE;
+      fullscreen_request_pending = TRUE;
       gtk_window_unfullscreen(GTK_WINDOW(main_window));
       gtk_window_set_resizable(GTK_WINDOW(main_window), TRUE);
       fullscreen_save_preference(FALSE);
    } else {
       /* Fullscreen suppresses the decorations itself. Do not disable them explicitly, or they can remain missing after returning to normal. */
-      fullscreen_request_pending=TRUE;
+      fullscreen_request_pending = TRUE;
       gtk_window_fullscreen(GTK_WINDOW(main_window));
       fullscreen_save_preference(TRUE);
    }

@@ -30,8 +30,8 @@ static rrconn_t *closing;
 static struct supervision requests[HTTP_MAX_SESSIONS];
 
 static bool eligible(rrconn_t *client) {
-   return client && client->authenticated && client->user && client->user->enabled && !client->user->is_muted &&
-          !client->user->password_change_required && (!client->user->password_expires || client->user->password_expires > now);
+   return client && client->authenticated && client->user && client->user->enabled && !client->user->is_muted && !client->user->password_change_required &&
+          (!client->user->password_expires || client->user->password_expires > now);
 }
 
 /* Core roles are local account roles. Never import them through a relay:
@@ -69,7 +69,7 @@ static void offer(rrconn_t *client, void *data) {
    }
    struct supervisor *slot = NULL;
 
-   for (size_t i = 0 ; i < HTTP_MAX_SESSIONS ; i++) {
+   for (size_t i = 0; i < HTTP_MAX_SESSIONS; i++) {
       if (request->invited[i].client == client && !strcmp(request->invited[i].token, client->token)) {
          return;
       }
@@ -95,8 +95,8 @@ static void close_offer(rrconn_t *client, void *data) {
    }
 }
 
-static void visit(void (*callback) (rrconn_t *, void *), void *data) {
-   for (rrconn_t *client = http_client_list ; client ; client = client->next) {
+static void visit(void (*callback)(rrconn_t *, void *), void *data) {
+   for (rrconn_t *client = http_client_list; client; client = client->next) {
       callback(client, data);
    }
 
@@ -104,7 +104,7 @@ static void visit(void (*callback) (rrconn_t *, void *), void *data) {
 }
 
 static struct supervision *find(rrconn_t *client, const char *room) {
-   for (size_t i = 0 ; i < HTTP_MAX_SESSIONS ; i++) {
+   for (size_t i = 0; i < HTTP_MAX_SESSIONS; i++) {
       if (requests[i].client == client && !strcmp(requests[i].token, client->token) && (!room || !strcmp(requests[i].room, room))) {
          return &requests[i];
       }
@@ -120,8 +120,8 @@ static bool active(struct supervisor *supervisor) {
       idle = 300;
    }
 
-   return is_elmer(supervisor->client) && !strcmp(supervisor->token, supervisor->client->token) &&
-          now >= supervisor->active && (uint64_t) (now - supervisor->active) < idle;
+   return is_elmer(supervisor->client) && !strcmp(supervisor->token, supervisor->client->token) && now >= supervisor->active &&
+          (uint64_t)(now - supervisor->active) < idle;
 }
 
 static bool allowed(struct supervision *request) {
@@ -129,7 +129,7 @@ static bool allowed(struct supervision *request) {
       return false;
    }
 
-   for (size_t i = 0 ; i < HTTP_MAX_SESSIONS ; i++) {
+   for (size_t i = 0; i < HTTP_MAX_SESSIONS; i++) {
       if (active(&request->elmers[i])) {
          return true;
       }
@@ -159,7 +159,7 @@ void rrserver_supervision_snapshot(rrconn_t *client, const char *room, struct rr
    }
    strlcpy(out->ticket, request->id, sizeof(out->ticket));
 
-   for (size_t i = 0 ; i < HTTP_MAX_SESSIONS ; i++) {
+   for (size_t i = 0; i < HTTP_MAX_SESSIONS; i++) {
       if (!active(&request->elmers[i])) {
          continue;
       }
@@ -172,7 +172,7 @@ void rrserver_supervision_snapshot(rrconn_t *client, const char *room, struct rr
 }
 
 void rrserver_supervision_tick(void) {
-   for (size_t i = 0 ; i < HTTP_MAX_SESSIONS ; i++) {
+   for (size_t i = 0; i < HTTP_MAX_SESSIONS; i++) {
       struct supervision *request = &requests[i];
 
       if (!request->client) {
@@ -184,7 +184,7 @@ void rrserver_supervision_tick(void) {
          memset(request->elmers, 0, sizeof(request->elmers));
          visit(close_offer, request);
          send_status(request->client, request, "revoked",
-            "Supervision ended: the last active elmer left or became idle. Press PTT to request supervision again.");
+                     "Supervision ended: the last active elmer left or became idle. Press PTT to request supervision again.");
          Log(LOG_AUDIT, "supervision", "ticket=%s revoked control for %s", request->id, request->client->chatname);
          request->id[0] = 0;
          memset(request->invited, 0, sizeof(request->invited));
@@ -205,7 +205,7 @@ static void check(const char *event, const void *data, size_t length, rrconn_t *
    if (length != sizeof(rr_server_supervision_t) || !client) {
       return;
    }
-   rr_server_supervision_t *query = (rr_server_supervision_t *) data;
+   rr_server_supervision_t *query = (rr_server_supervision_t *)data;
    rrserver_supervision_tick();
    query->allowed = eligible(client) && (!needs_supervision(client) || allowed(find(client, query->room)));
 
@@ -219,7 +219,7 @@ static void check(const char *event, const void *data, size_t length, rrconn_t *
    }
 
    if (!request) {
-      for (size_t i = 0 ; i < HTTP_MAX_SESSIONS ; i++) {
+      for (size_t i = 0; i < HTTP_MAX_SESSIONS; i++) {
          if (!requests[i].client) {
             request = &requests[i];
             break;
@@ -255,7 +255,7 @@ static void command(const char *event, const char *data, rrconn_t *client, void 
    const char *room = dict_get(d, "talk.room", "");
    struct supervision *request = NULL;
 
-   for (size_t i = 0 ; count == 2 && i < HTTP_MAX_SESSIONS ; i++) {
+   for (size_t i = 0; count == 2 && i < HTTP_MAX_SESSIONS; i++) {
       if (requests[i].client && !strcmp(requests[i].id, id) && !strcmp(requests[i].room, room)) {
          request = &requests[i];
       }
@@ -265,20 +265,20 @@ static void command(const char *event, const char *data, rrconn_t *client, void 
       ws_send_error(client, "Unknown or expired supervision request");
    } else if (!strcasecmp(action, "decline")) {
       /* Also let an accepting operator withdraw consent. */
-      for (size_t i = 0 ; i < HTTP_MAX_SESSIONS ; i++) {
+      for (size_t i = 0; i < HTTP_MAX_SESSIONS; i++) {
          if (request->elmers[i].client == client) {
             memset(&request->elmers[i], 0, sizeof(request->elmers[i]));
          }
       }
 
-      Log(LOG_AUDIT, "supervision", "ticket=%s elmer=%s declined/withdrew for %s room=%s", request->id, client->chatname, request->client->chatname, request->
-         room);
+      Log(LOG_AUDIT, "supervision", "ticket=%s elmer=%s declined/withdrew for %s room=%s", request->id, client->chatname, request->client->chatname,
+          request->room);
       send_status(client, request, "closed", "You are not supervising this session");
       rrserver_supervision_tick();
    } else if (!strcasecmp(action, "accept")) {
       struct supervisor *slot = NULL;
 
-      for (size_t i = 0 ; i < HTTP_MAX_SESSIONS ; i++) {
+      for (size_t i = 0; i < HTTP_MAX_SESSIONS; i++) {
          if (request->elmers[i].client == client) {
             slot = &request->elmers[i];
             break;
@@ -296,8 +296,8 @@ static void command(const char *event, const char *data, rrconn_t *client, void 
          request->granted = true;
          send_status(client, request, "accepted", responsibility);
          send_status(request->client, request, "granted", "An elmer accepted supervision. You may now press PTT.");
-         Log(LOG_AUDIT, "supervision", "ticket=%s elmer=%s accepted control-operator responsibility for %s room=%s", request->id, client->chatname, request->
-            client->chatname, request->room);
+         Log(LOG_AUDIT, "supervision", "ticket=%s elmer=%s accepted control-operator responsibility for %s room=%s", request->id, client->chatname,
+             request->client->chatname, request->room);
       } else {
          ws_send_error(client, "Too many supervising sessions");
       }
@@ -310,7 +310,7 @@ static void command(const char *event, const char *data, rrconn_t *client, void 
 static void closed(const char *event, const char *data, rrconn_t *client, void *user) {
    closing = client;
 
-   for (size_t i = 0 ; i < HTTP_MAX_SESSIONS ; i++) {
+   for (size_t i = 0; i < HTTP_MAX_SESSIONS; i++) {
       struct supervision *request = &requests[i];
 
       if (request->client == client) {
@@ -321,7 +321,7 @@ static void closed(const char *event, const char *data, rrconn_t *client, void *
          memset(request, 0, sizeof(*request));
       }
 
-      for (size_t j = 0 ; j < HTTP_MAX_SESSIONS ; j++) {
+      for (size_t j = 0; j < HTTP_MAX_SESSIONS; j++) {
          if (request->elmers[j].client == client) {
             Log(LOG_AUDIT, "supervision", "ticket=%s elmer=%s disconnected room=%s", request->id, client->chatname, request->room);
             memset(&request->elmers[j], 0, sizeof(request->elmers[j]));
@@ -345,8 +345,9 @@ static void activity(const char *event, const void *data, size_t length, rrconn_
    const char *type = dict_get(d, "msg.type", "");
    const char *cmd = dict_get(d, "talk.cmd", "");
    bool human = (!strcmp(type, "talk") && (!strcmp(cmd, "msg") || !strcmp(cmd, "supervise"))) ||
-      (!strcmp(type, "cat") && (dict_get(d, "cat.ptt", NULL) || dict_get(d, "cat.freq", NULL) || dict_get(d, "cat.mode", NULL) || dict_get(d, "cat.power", NULL)
-         || dict_get(d, "cat.width", NULL))) || (!strcmp(type, "property") && !strcmp(dict_get(d, "property.cmd", ""), "set"));
+                (!strcmp(type, "cat") && (dict_get(d, "cat.ptt", NULL) || dict_get(d, "cat.freq", NULL) || dict_get(d, "cat.mode", NULL) ||
+                                          dict_get(d, "cat.power", NULL) || dict_get(d, "cat.width", NULL))) ||
+                (!strcmp(type, "property") && !strcmp(dict_get(d, "property.cmd", ""), "set"));
 
    if (!human) {
       return;
@@ -354,8 +355,8 @@ static void activity(const char *event, const void *data, size_t length, rrconn_
    /* Expire before accepting new activity: activity cannot silently renew consent. */
    rrserver_supervision_tick();
 
-   for (size_t i = 0 ; i < HTTP_MAX_SESSIONS ; i++) {
-      for (size_t j = 0 ; j < HTTP_MAX_SESSIONS ; j++) {
+   for (size_t i = 0; i < HTTP_MAX_SESSIONS; i++) {
+      for (size_t j = 0; j < HTTP_MAX_SESSIONS; j++) {
          if (requests[i].elmers[j].client == client && active(&requests[i].elmers[j])) {
             requests[i].elmers[j].active = now;
          }

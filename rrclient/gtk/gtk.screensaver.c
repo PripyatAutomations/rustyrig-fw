@@ -60,9 +60,7 @@ static gboolean screensaver_launch(void) {
       return FALSE;
    }
    gchar program[] = "gmatrix";
-   gchar *argv[] = {
-      program, NULL
-   };
+   gchar *argv[] = {program, NULL};
    GError *error = NULL;
    GPid pid = 0;
 
@@ -112,7 +110,7 @@ gboolean gtk_screensaver_idle_check(gpointer unused) {
       return G_SOURCE_CONTINUE;
    }
 
-   if (g_get_monotonic_time() - screensaver_last_activity >= (gint64) timeout * G_USEC_PER_SEC) {
+   if (g_get_monotonic_time() - screensaver_last_activity >= (gint64)timeout * G_USEC_PER_SEC) {
       screensaver_launch();
    }
 
@@ -135,7 +133,7 @@ gboolean gtk_screensaver_key_press(GtkWidget *widget, GdkEventKey *event, gpoint
    escape_at = 0;
 
    if (!armed || (event->keyval != GDK_KEY_grave && event->keyval != GDK_KEY_asciitilde) ||
-      (event->state & (GDK_CONTROL_MASK | GDK_MOD1_MASK | GDK_SUPER_MASK))) {
+       (event->state & (GDK_CONTROL_MASK | GDK_MOD1_MASK | GDK_SUPER_MASK))) {
       return FALSE;
    }
    screensaver_launch();

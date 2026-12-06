@@ -50,12 +50,13 @@ static bool client_key_decode(const char *value, unsigned char key[32]) {
 bool db_user_key_add(sqlite3 *db, const char *username, const char *key_id, const char *public_key_b64, const char *label) {
    unsigned char raw[32];
 
-   if (!db || !username || !*username || !key_id || !*key_id ||
-      strlen(key_id) > 96 || !client_key_decode(public_key_b64, raw) || (label && strlen(label) > 128)) {
+   if (!db || !username || !*username || !key_id || !*key_id || strlen(key_id) > 96 || !client_key_decode(public_key_b64, raw) ||
+       (label && strlen(label) > 128)) {
       return false;
    }
    sqlite3_stmt *stmt = NULL;
-   const char *sql = "INSERT INTO user_public_keys(uid,key_id,public_key,label)" " SELECT uid,?2,?3,?4 FROM users WHERE name=?1 AND enabled=1";
+   const char *sql = "INSERT INTO user_public_keys(uid,key_id,public_key,label)"
+                     " SELECT uid,?2,?3,?4 FROM users WHERE name=?1 AND enabled=1";
 
    if (sqlite3_prepare_v2(db, sql, -1, &stmt, NULL) != SQLITE_OK) {
       return false;
@@ -92,9 +93,10 @@ bool db_user_key_revoke(sqlite3 *db, const char *username, const char *key_id) {
    }
    sqlite3_stmt *stmt = NULL;
 
-   if (sqlite3_prepare_v2(db, "UPDATE user_public_keys SET enabled=0 WHERE key_id=?2 AND uid=" "(SELECT uid FROM users WHERE name=?1) AND enabled=1", -1, &stmt,
-      NULL)
-      != SQLITE_OK) {
+   if (sqlite3_prepare_v2(db,
+                          "UPDATE user_public_keys SET enabled=0 WHERE key_id=?2 AND uid="
+                          "(SELECT uid FROM users WHERE name=?1) AND enabled=1",
+                          -1, &stmt, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_bind_text(stmt, 1, username, -1, SQLITE_TRANSIENT);
@@ -111,8 +113,10 @@ bool db_user_key_lookup(sqlite3 *db, const char *username, const char *key_id, u
    }
    sqlite3_stmt *stmt = NULL;
 
-   if (sqlite3_prepare_v2(db, "SELECT k.public_key FROM user_public_keys k JOIN users u ON u.uid=k.uid"
-      " WHERE u.name=?1 AND u.enabled=1 AND k.key_id=?2 AND k.enabled=1", -1, &stmt, NULL) != SQLITE_OK) {
+   if (sqlite3_prepare_v2(db,
+                          "SELECT k.public_key FROM user_public_keys k JOIN users u ON u.uid=k.uid"
+                          " WHERE u.name=?1 AND u.enabled=1 AND k.key_id=?2 AND k.enabled=1",
+                          -1, &stmt, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_bind_text(stmt, 1, username, -1, SQLITE_TRANSIENT);
@@ -140,7 +144,7 @@ bool db_refresh_users(sqlite3 *db) {
    }
 
    if (refreshing) {
-      return true;              /* Session reconciliation can emit protocol events. */
+      return true; /* Session reconciliation can emit protocol events. */
    }
    int rc = sqlite3_prepare_v2(db, "PRAGMA data_version", -1, &stmt, NULL);
 
@@ -197,7 +201,8 @@ bool db_add_user(sqlite3 *db, int uid, const char *name, bool enabled, const cha
       return false;
    }
    const char *sql = "INSERT INTO users "
-      "(uid, name, enabled, password, password_set, email, maxsessions, permissions) " "VALUES (?, ?, ?, ?, unixepoch(), ?, ?, ?);";
+                     "(uid, name, enabled, password, password_set, email, maxsessions, permissions) "
+                     "VALUES (?, ?, ?, ?, unixepoch(), ?, ?, ?);";
 
    sqlite3_stmt *stmt = NULL;
 
@@ -236,14 +241,14 @@ bool db_add_user(sqlite3 *db, int uid, const char *name, bool enabled, const cha
 
 /* Create an account with initial password-change and expiry policy. */
 bool db_user_create(sqlite3 *db, int uid, const char *name, bool enabled, const char *password, const char *email, int maxsessions, const char *permissions,
-   bool password_change_required, time_t password_expires) {
+                    bool password_change_required, time_t password_expires) {
    if (!db || uid < 0 || !name || !*name || !password || !permissions || maxsessions < 1) {
       return false;
    }
    sqlite3_stmt *stmt = NULL;
    const char *sql = "INSERT INTO users "
-      "(uid,name,enabled,password,password_set,password_expires,password_change_required,email,maxsessions,permissions) "
-      "VALUES (?,?,?,?,unixepoch(),?,?,?, ?,?);";
+                     "(uid,name,enabled,password,password_set,password_expires,password_change_required,email,maxsessions,permissions) "
+                     "VALUES (?,?,?,?,unixepoch(),?,?,?, ?,?);";
 
    int rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
 
@@ -265,7 +270,7 @@ bool db_user_create(sqlite3 *db, int uid, const char *name, bool enabled, const 
 
    if (password_expires > 0) {
       if (rc == SQLITE_OK) {
-         rc = sqlite3_bind_int64(stmt, 5, (sqlite3_int64) password_expires);
+         rc = sqlite3_bind_int64(stmt, 5, (sqlite3_int64)password_expires);
       }
    } else {
       if (rc == SQLITE_OK) {
@@ -294,9 +299,7 @@ bool db_user_create(sqlite3 *db, int uid, const char *name, bool enabled, const 
 
 /* Keep SQL and binding failures visible without logging account credentials. */
 bool db_user_edit(sqlite3 *db, const char *name, dict *fields) {
-   const char *columns[] = {
-      "email", "real_name", "phone", "permissions", "enabled", "maxsessions", "password_change_required", "password_expires"
-   };
+   const char *columns[] = {"email", "real_name", "phone", "permissions", "enabled", "maxsessions", "password_change_required", "password_expires"};
    char sql[512] = "UPDATE users SET ";
    int count = 0;
 
@@ -306,7 +309,7 @@ bool db_user_edit(sqlite3 *db, const char *name, dict *fields) {
       return false;
    }
 
-   for (unsigned i = 0 ; i < sizeof(columns) / sizeof(columns[0]) ; i++) {
+   for (unsigned i = 0; i < sizeof(columns) / sizeof(columns[0]); i++) {
       if (dict_get_type(fields, columns[i]) != VAL_END) {
          snprintf(sql + strlen(sql), sizeof(sql) - strlen(sql), "%s%s=?", count++ ? "," : "", columns[i]);
       }
@@ -320,7 +323,7 @@ bool db_user_edit(sqlite3 *db, const char *name, dict *fields) {
    int rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
    int parameter = 1;
 
-   for (unsigned i = 0 ; rc == SQLITE_OK && i < sizeof(columns) / sizeof(columns[0]) ; i++) {
+   for (unsigned i = 0; rc == SQLITE_OK && i < sizeof(columns) / sizeof(columns[0]); i++) {
       if (dict_get_type(fields, columns[i]) == VAL_END) {
          continue;
       }
@@ -421,7 +424,8 @@ bool db_user_update_password(sqlite3 *db, const char *name, const char *password
       return false;
    }
    sqlite3_stmt *stmt = NULL;
-   const char *sql = "UPDATE users SET password=?, password_set=unixepoch(), password_expires=?, " "password_change_required=? WHERE name=?;";
+   const char *sql = "UPDATE users SET password=?, password_set=unixepoch(), password_expires=?, "
+                     "password_change_required=? WHERE name=?;";
 
    int rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
 
@@ -431,7 +435,7 @@ bool db_user_update_password(sqlite3 *db, const char *name, const char *password
 
    if (password_expires > 0) {
       if (rc == SQLITE_OK) {
-         rc = sqlite3_bind_int64(stmt, 2, (sqlite3_int64) password_expires);
+         rc = sqlite3_bind_int64(stmt, 2, (sqlite3_int64)password_expires);
       }
    } else {
       if (rc == SQLITE_OK) {
@@ -485,7 +489,7 @@ int db_get_users(sqlite3 *db) {
       return -1;
    }
    const char *sql = "SELECT uid, name, enabled, password, password_set, password_expires, "
-      "password_change_required, email, maxsessions, permissions FROM users;";
+                     "password_change_required, email, maxsessions, permissions FROM users;";
 
    sqlite3_stmt *stmt = NULL;
 
@@ -508,8 +512,8 @@ int db_get_users(sqlite3 *db) {
       const char *name = (const char *)sqlite3_column_text(stmt, 1);
       bool enabled = sqlite3_column_int(stmt, 2) != 0;
       const char *pass = (const char *)sqlite3_column_text(stmt, 3);
-      time_t password_set = (time_t) sqlite3_column_int64(stmt, 4);
-      time_t password_expires = sqlite3_column_type(stmt, 5) == SQLITE_NULL ? 0 : (time_t) sqlite3_column_int64(stmt, 5);
+      time_t password_set = (time_t)sqlite3_column_int64(stmt, 4);
+      time_t password_expires = sqlite3_column_type(stmt, 5) == SQLITE_NULL ? 0 : (time_t)sqlite3_column_int64(stmt, 5);
       bool password_change_required = sqlite3_column_int(stmt, 6) != 0;
       const char *email = (const char *)sqlite3_column_text(stmt, 7);
       int maxsessions = sqlite3_column_int(stmt, 8);
@@ -555,8 +559,8 @@ int db_get_users(sqlite3 *db) {
          strlcpy(up->privs, privs, sizeof(up->privs));
       }
 
-      Log(LOG_CRAZY, "db", "db_get_users: uid=%d, user=%s, email=%s, enabled=%s, privs=%s, max_sessions=%d", uid, up->name, (up->email[0] != '\0' ? up->email :
-         "none"), (up->enabled ? "true" : "false"), (up->privs[0] != '\0' ? up->privs : "none"), up->max_sessions);
+      Log(LOG_CRAZY, "db", "db_get_users: uid=%d, user=%s, email=%s, enabled=%s, privs=%s, max_sessions=%d", uid, up->name,
+          (up->email[0] != '\0' ? up->email : "none"), (up->enabled ? "true" : "false"), (up->privs[0] != '\0' ? up->privs : "none"), up->max_sessions);
       user_count++;
    }
 
@@ -588,8 +592,10 @@ bool db_user_password_authenticate(sqlite3 *db, const char *username, const char
    }
    sqlite3_stmt *stmt = NULL;
 
-   if (sqlite3_prepare_v2(db, "SELECT password, password_change_required, password_expires "
-      "FROM users WHERE name=?1 AND enabled=1", -1, &stmt, NULL) != SQLITE_OK) {
+   if (sqlite3_prepare_v2(db,
+                          "SELECT password, password_change_required, password_expires "
+                          "FROM users WHERE name=?1 AND enabled=1",
+                          -1, &stmt, NULL) != SQLITE_OK) {
       return false;
    }
    bool valid = false, legacy = false, required = false;
@@ -598,7 +604,7 @@ bool db_user_password_authenticate(sqlite3 *db, const char *username, const char
    if (sqlite3_bind_text(stmt, 1, username, -1, SQLITE_TRANSIENT) == SQLITE_OK && sqlite3_step(stmt) == SQLITE_ROW) {
       const char *stored = (const char *)sqlite3_column_text(stmt, 0);
       required = sqlite3_column_int(stmt, 1) != 0;
-      expires = (time_t) sqlite3_column_int64(stmt, 2);
+      expires = (time_t)sqlite3_column_int64(stmt, 2);
 
       if (stored && auth_password_is_argon2id(stored)) {
          valid = auth_password_verify_argon2id(stored, password);
@@ -608,7 +614,7 @@ bool db_user_password_authenticate(sqlite3 *db, const char *username, const char
          if (digest) {
             unsigned delta = 0;
 
-            for (size_t i = 0 ; i < 40 ; ++i) {
+            for (size_t i = 0; i < 40; ++i) {
                delta |= (unsigned char)digest[i] ^ (unsigned char)stored[i];
             }
 

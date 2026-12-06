@@ -10,12 +10,25 @@
 #include <rrclient/objects.h>
 
 enum {
-   NAME, KIND, STATE, OURS, DETAILS, UUID, ROOM, SERVICE, PROFILE, BINDING, SERVER_STATE, ACTION, JOINED, COORDINATES, GENERATION,
-   CLIENT_SNAPSHOT, COLUMNS
+   NAME,
+   KIND,
+   STATE,
+   OURS,
+   DETAILS,
+   UUID,
+   ROOM,
+   SERVICE,
+   PROFILE,
+   BINDING,
+   SERVER_STATE,
+   ACTION,
+   JOINED,
+   COORDINATES,
+   GENERATION,
+   CLIENT_SNAPSHOT,
+   COLUMNS
 };
-enum {
-   ROOM_BUTTON, SUB_BUTTON, SERIAL_BUTTON, SERVER_BUTTON, TERMINAL_BUTTON, BUTTONS
-};
+enum { ROOM_BUTTON, SUB_BUTTON, SERIAL_BUTTON, SERVER_BUTTON, TERMINAL_BUTTON, BUTTONS };
 extern void gtk_terminal_open_endpoint(const char *name);
 extern void gtk_terminal_open_endpoint_labeled(const char *name, const char *display_name);
 typedef struct {

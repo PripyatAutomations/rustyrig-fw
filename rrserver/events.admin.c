@@ -70,101 +70,106 @@ extern rrscript_host_t *rrserver_script_host;
  * hardware device cannot grant a TX path or rewrite a live pipeline. */
 #ifdef USE_SQLITE
 /* Shared admin reply serializer is defined below in this module. */
-bool rrserver_admin_send(rrconn_t *client,const char *table,
-                         const char *action,dict *row);
+bool rrserver_admin_send(rrconn_t *client, const char *table, const char *action, dict *row);
 /* Both normal and headless builds use the identical optional backends.
  * No Pulse/ALSA headers or account-specific discovery path in rrserver. */
 typedef struct {
    rrconn_t *client;
    unsigned count;
 } rr_admin_audio_scan_t;
-static void admin_host_audio_row(const rr_audio_host_device_t *device,
-                                  void *userdata) {
-   rr_admin_audio_scan_t *scan=userdata;
-   if(!device || !scan || scan->count>=512)return;
-   dict *row=dict_new();
-   if(!row)return;
-   dict_add(row,"backend",device->backend);
-   dict_add(row,"direction",device->direction);
-   dict_add(row,"name",device->name);
-   dict_add(row,"description",device->description);
-   dict_add(row,"state",device->state);
-   if(device->card[0]) {
-      dict_add(row,"card",device->card);
-      dict_add(row,"card_index",device->card);
+static void admin_host_audio_row(const rr_audio_host_device_t *device, void *userdata) {
+   rr_admin_audio_scan_t *scan = userdata;
+   if (!device || !scan || scan->count >= 512) {
+      return;
    }
-   if(!strcmp(device->direction,"card")) {
+   dict *row = dict_new();
+   if (!row) {
+      return;
+   }
+   dict_add(row, "backend", device->backend);
+   dict_add(row, "direction", device->direction);
+   dict_add(row, "name", device->name);
+   dict_add(row, "description", device->description);
+   dict_add(row, "state", device->state);
+   if (device->card[0]) {
+      dict_add(row, "card", device->card);
+      dict_add(row, "card_index", device->card);
+   }
+   if (!strcmp(device->direction, "card")) {
       /* Treat the stable Pulse card name as the inventory key; numeric
        * Pulse card indexes change across hotplug and PipeWire restarts. */
-      dict_add(row,"card_index",device->name);
-      dict_add(row,"kind","card");
-      bool selected=false;
-      char saved_profile[256]={0};
-      rrserver_audio_card_get(device->name,&selected,saved_profile,
-                              sizeof(saved_profile));
-      dict_add(row,"selected",selected?"true":"false");
-      dict_add(row,"saved_profile",saved_profile);
-      dict_add(row,"active_profile",device->state);
+      dict_add(row, "card_index", device->name);
+      dict_add(row, "kind", "card");
+      bool selected = false;
+      char saved_profile[256] = {0};
+      rrserver_audio_card_get(device->name, &selected, saved_profile, sizeof(saved_profile));
+      dict_add(row, "selected", selected ? "true" : "false");
+      dict_add(row, "saved_profile", saved_profile);
+      dict_add(row, "active_profile", device->state);
    }
-   if(rrserver_admin_send(scan->client,"audio-devices","row",row))
+   if (rrserver_admin_send(scan->client, "audio-devices", "row", row)) {
       scan->count++;
+   }
    dict_free(row);
 }
-static void admin_host_audio_profile(const rr_audio_host_profile_t *profile,
-                                     void *userdata) {
-   rr_admin_audio_scan_t *scan=userdata;
-   if(!profile || !scan || scan->count>=512)return;
-   dict *row=dict_new();
-   if(!row)return;
-   dict_add(row,"kind","profile");
-   dict_add(row,"card",profile->card);
-   dict_add(row,"card_index",profile->card);
-   dict_add(row,"name",profile->name);
-   dict_add(row,"description",profile->description);
-   dict_add_bool(row,"active",profile->active);
-   if(rrserver_admin_send(scan->client,"audio-devices","row",row))
+static void admin_host_audio_profile(const rr_audio_host_profile_t *profile, void *userdata) {
+   rr_admin_audio_scan_t *scan = userdata;
+   if (!profile || !scan || scan->count >= 512) {
+      return;
+   }
+   dict *row = dict_new();
+   if (!row) {
+      return;
+   }
+   dict_add(row, "kind", "profile");
+   dict_add(row, "card", profile->card);
+   dict_add(row, "card_index", profile->card);
+   dict_add(row, "name", profile->name);
+   dict_add(row, "description", profile->description);
+   dict_add_bool(row, "active", profile->active);
+   if (rrserver_admin_send(scan->client, "audio-devices", "row", row)) {
       scan->count++;
+   }
    dict_free(row);
 }
-static void admin_audio_devices_list(rrconn_t *client,bool rescan) {
-   const bool pulse=rr_audio_host_available("pulse");
-   const bool alsa=rr_audio_host_available("alsa");
-   const uint64_t revision=rr_audio_host_inventory_revision();
+static void admin_audio_devices_list(rrconn_t *client, bool rescan) {
+   const bool pulse = rr_audio_host_available("pulse");
+   const bool alsa = rr_audio_host_available("alsa");
+   const uint64_t revision = rr_audio_host_inventory_revision();
    /* Device discovery is asynchronous and cached in librustyaxe. Never
     * block the main loop (or interfere with an active TX) to enumerate. */
-   bool requested=true;
-   if((rescan || !revision) && !whos_talking() && (pulse || alsa))
-      requested=rrserver_hardware_audio_refresh();
-   rrserver_admin_send(client,"audio-devices","begin",NULL);
-   rr_admin_audio_scan_t scan={.client=client};
-   rr_audio_host_inventory_foreach(admin_host_audio_row,&scan);
-   rr_audio_host_inventory_profiles(admin_host_audio_profile,&scan);
-   dict *end=dict_new();
-   if(end) {
-      dict_add_uint(end,"count",scan.count);
-      dict_add_bool(end,"complete",revision>0);
-      dict_add_uint(end,"revision",(unsigned)revision);
-      dict_add_bool(end,"pulse_loaded",pulse);
-      dict_add_bool(end,"alsa_loaded",alsa);
+   bool requested = true;
+   if ((rescan || !revision) && !whos_talking() && (pulse || alsa)) {
+      requested = rrserver_hardware_audio_refresh();
+   }
+   rrserver_admin_send(client, "audio-devices", "begin", NULL);
+   rr_admin_audio_scan_t scan = {.client = client};
+   rr_audio_host_inventory_foreach(admin_host_audio_row, &scan);
+   rr_audio_host_inventory_profiles(admin_host_audio_profile, &scan);
+   dict *end = dict_new();
+   if (end) {
+      dict_add_uint(end, "count", scan.count);
+      dict_add_bool(end, "complete", revision > 0);
+      dict_add_uint(end, "revision", (unsigned)revision);
+      dict_add_bool(end, "pulse_loaded", pulse);
+      dict_add_bool(end, "alsa_loaded", alsa);
       /* Device count excludes card profile rows, which are metadata. */
-      dict_add_bool(end,"refreshing",!revision ||
-         (rescan && !whos_talking() && (pulse || alsa)));
-      if(!pulse && !alsa)
-         dict_add(end,"message",
-            "No host audio backends loaded on this server; install librustyaxe-pulseaudio or librustyaxe-alsa and restart rrserver");
-      else if(!revision)
-         dict_add(end,"message",whos_talking()?
-            "Audio inventory not ready; release PTT and Refresh devices":
-            requested?"Discovering server audio devices; the list will update automatically":
-                      "Unable to start server audio discovery");
-      else if(!scan.count)
-         dict_add(end,"message",
-            "No server devices found. Check rrserver service account audio permissions and Pulse/PipeWire availability, then Refresh");
-      else if(rescan)
-         dict_add(end,"message",whos_talking()?
-            "Cached server devices shown; refresh deferred during transmission":
-            "Server inventory refresh running; device choices will update");
-      rrserver_admin_send(client,"audio-devices","end",end);
+      dict_add_bool(end, "refreshing", !revision || (rescan && !whos_talking() && (pulse || alsa)));
+      if (!pulse && !alsa) {
+         dict_add(end, "message", "No host audio backends loaded on this server; install librustyaxe-pulseaudio or librustyaxe-alsa and restart rrserver");
+      } else if (!revision) {
+         dict_add(end, "message",
+                  whos_talking() ? "Audio inventory not ready; release PTT and Refresh devices"
+                  : requested    ? "Discovering server audio devices; the list will update automatically"
+                                 : "Unable to start server audio discovery");
+      } else if (!scan.count) {
+         dict_add(end, "message", "No server devices found. Check rrserver service account audio permissions and Pulse/PipeWire availability, then Refresh");
+      } else if (rescan) {
+         dict_add(end, "message",
+                  whos_talking() ? "Cached server devices shown; refresh deferred during transmission"
+                                 : "Server inventory refresh running; device choices will update");
+      }
+      rrserver_admin_send(client, "audio-devices", "end", end);
       dict_free(end);
    }
 }
@@ -201,7 +206,7 @@ static bool admin_actor_has_priv(rrconn_t *client, const char *privilege) {
    bool granted = false;
    char *save = NULL;
 
-   for (char *token = strtok_r(copy, "|", &save) ; token ; token = strtok_r(NULL, "|", &save)) {
+   for (char *token = strtok_r(copy, "|", &save); token; token = strtok_r(NULL, "|", &save)) {
       if (db_resource_access_named(masterdb, client->user->name, host, "site", "*", token, time(NULL), NULL) == RR_RESOURCE_ALLOW) {
          granted = true;
          break;
@@ -219,22 +224,28 @@ static bool admin_actor_has_priv(rrconn_t *client, const char *privilege) {
 
 /* RX slice admission is independent of remote-admin. A linked user's
  * privileges are resolved by the owning server using user@origin-site. */
-static bool admin_actor_has_sdr_priv(rrconn_t *client,const char *privilege) {
-   if(!client || !client->user || !privilege)return false;
-   if(!rr_relay_remote_for(client))
-      return has_priv(client->user->uid,privilege);
+static bool admin_actor_has_sdr_priv(rrconn_t *client, const char *privilege) {
+   if (!client || !client->user || !privilege) {
+      return false;
+   }
+   if (!rr_relay_remote_for(client)) {
+      return has_priv(client->user->uid, privilege);
+   }
 #ifdef USE_SQLITE
-   const char *host=rrserver_relay_client_server(client);
-   const char *local=cfg_get("station.name");
-   if(!host || !*host || !local || !strcmp(host,local))return false;
-   char *copy=g_strdup(privilege),*save=NULL;
-   bool granted=false;
-   if(!copy)return false;
-   for(char *token=strtok_r(copy,"|",&save);token;
-       token=strtok_r(NULL,"|",&save)) {
-      if(db_resource_access_named(masterdb,client->user->name,host,
-            "site","*",token,time(NULL),NULL)==RR_RESOURCE_ALLOW) {
-         granted=true;break;
+   const char *host = rrserver_relay_client_server(client);
+   const char *local = cfg_get("station.name");
+   if (!host || !*host || !local || !strcmp(host, local)) {
+      return false;
+   }
+   char *copy = g_strdup(privilege), *save = NULL;
+   bool granted = false;
+   if (!copy) {
+      return false;
+   }
+   for (char *token = strtok_r(copy, "|", &save); token; token = strtok_r(NULL, "|", &save)) {
+      if (db_resource_access_named(masterdb, client->user->name, host, "site", "*", token, time(NULL), NULL) == RR_RESOURCE_ALLOW) {
+         granted = true;
+         break;
       }
    }
    g_free(copy);
@@ -267,17 +278,18 @@ bool rrserver_admin_send(rrconn_t *client, const char *table, const char *action
 
 /* USB SDR inventory/configuration lives on its own protocol family.
  * Keep the existing GTK result tables as presentation identifiers only. */
-static bool rrserver_sdr_send(rrconn_t *client,const char *target,
-                               const char *action,dict *row) {
-   dict *reply=dict_new();
-   if(!reply) { return false; }
-   char *payload=row?dict2json(row):NULL;
-   dict_add(reply,"msg.type","sdr");
-   dict_add(reply,"sdr.cmd","result");
-   dict_add(reply,"sdr.target",target);
-   dict_add(reply,"sdr.action",action);
-   dict_add(reply,"sdr.data",payload?payload:"{}");
-   bool sent=ws_send_dict(NULL,client,reply,WEBSOCKET_OP_TEXT);
+static bool rrserver_sdr_send(rrconn_t *client, const char *target, const char *action, dict *row) {
+   dict *reply = dict_new();
+   if (!reply) {
+      return false;
+   }
+   char *payload = row ? dict2json(row) : NULL;
+   dict_add(reply, "msg.type", "sdr");
+   dict_add(reply, "sdr.cmd", "result");
+   dict_add(reply, "sdr.target", target);
+   dict_add(reply, "sdr.action", action);
+   dict_add(reply, "sdr.data", payload ? payload : "{}");
+   bool sent = ws_send_dict(NULL, client, reply, WEBSOCKET_OP_TEXT);
    free(payload);
    dict_free(reply);
    return sent;
@@ -286,15 +298,15 @@ static bool rrserver_sdr_send(rrconn_t *client,const char *target,
 /* Deliver inventory failures to the UI rather than only the chat
  * error stream. Labels are length-bounded; known serials can be entered
  * manually even when remote discovery fails. */
-static void rrserver_sdr_discovery_error(rrconn_t *client,
-                                         const char *reason) {
-   dict *row=dict_new();
-   if(!row) { return; }
+static void rrserver_sdr_discovery_error(rrconn_t *client, const char *reason) {
+   dict *row = dict_new();
+   if (!row) {
+      return;
+   }
    char message[240];
-   g_snprintf(message,sizeof(message),"RTL-SDR discovery: %s",
-      reason && *reason?reason:"unknown error");
-   dict_add(row,"message",message);
-   rrserver_sdr_send(client,"server-sdr-devices","error",row);
+   g_snprintf(message, sizeof(message), "RTL-SDR discovery: %s", reason && *reason ? reason : "unknown error");
+   dict_add(row, "message", message);
+   rrserver_sdr_send(client, "server-sdr-devices", "error", row);
    dict_free(row);
 }
 /* Route editor failures back to its table, rather than only the chat error stream. */
@@ -318,20 +330,20 @@ static bool admin_full_rig_access(const char *username, const char *host, bool e
    if (sqlite3_exec(masterdb, "SAVEPOINT full_rig_access", NULL, NULL, NULL) != SQLITE_OK) {
       return false;
    }
-   const char *queries[] = {
-      "INSERT OR IGNORE INTO privilege_sets(name,description,created_by) " "VALUES('full-rig','Full access to all rigs on this server','system')",
-      "INSERT INTO privilege_set_entries(set_id,privilege,effect) "
-      "SELECT id,'rig.full','allow' FROM privilege_sets WHERE name='full-rig' " "ON CONFLICT(set_id,privilege) DO UPDATE SET effect='allow'",
-      enabled ?
-      "INSERT OR IGNORE INTO privilege_set_assignments "
-      "(set_id,subject_user,subject_host,resource_kind,resource_uuid,assigned_by,remote_allowed) "
-      "SELECT id,?1,?2,'rig','*','system' FROM privilege_sets WHERE name='full-rig'" :
-      "DELETE FROM privilege_set_assignments WHERE subject_user=?1 COLLATE NOCASE "
-      "AND subject_host=?2 AND resource_kind='rig' AND resource_uuid='*' " "AND set_id=(SELECT id FROM privilege_sets WHERE name='full-rig')"
-   };
+   const char *queries[] = {"INSERT OR IGNORE INTO privilege_sets(name,description,created_by) "
+                            "VALUES('full-rig','Full access to all rigs on this server','system')",
+                            "INSERT INTO privilege_set_entries(set_id,privilege,effect) "
+                            "SELECT id,'rig.full','allow' FROM privilege_sets WHERE name='full-rig' "
+                            "ON CONFLICT(set_id,privilege) DO UPDATE SET effect='allow'",
+                            enabled ? "INSERT OR IGNORE INTO privilege_set_assignments "
+                                      "(set_id,subject_user,subject_host,resource_kind,resource_uuid,assigned_by,remote_allowed) "
+                                      "SELECT id,?1,?2,'rig','*','system' FROM privilege_sets WHERE name='full-rig'"
+                                    : "DELETE FROM privilege_set_assignments WHERE subject_user=?1 COLLATE NOCASE "
+                                      "AND subject_host=?2 AND resource_kind='rig' AND resource_uuid='*' "
+                                      "AND set_id=(SELECT id FROM privilege_sets WHERE name='full-rig')"};
    bool ok = true;
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(queries) ; ++i) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(queries); ++i) {
       sqlite3_stmt *stmt = NULL;
       int rc = sqlite3_prepare_v2(masterdb, queries[i], -1, &stmt, NULL);
 
@@ -373,18 +385,17 @@ static bool admin_all_rooms_access(const char *username, const char *host, bool 
    if (!username || !*username || !host) {
       return false;
    }
-   static const char *ensure_set =
-      "INSERT OR IGNORE INTO privilege_sets(name,description,created_by) " "VALUES('all-rooms','Join all rooms on this server','system')";
-   static const char *ensure_entry =
-      "INSERT INTO privilege_set_entries(set_id,privilege,effect) "
-      "SELECT id,'room.join','allow' FROM privilege_sets WHERE name='all-rooms' " "ON CONFLICT(set_id,privilege) DO UPDATE SET effect='allow'";
-   static const char *assign =
-      "INSERT OR IGNORE INTO privilege_set_assignments "
-      "(set_id,subject_user,subject_host,resource_kind,resource_uuid,assigned_by) "
-      "SELECT id,?1,?2,'room','*','system' FROM privilege_sets WHERE name='all-rooms'";
-   static const char *revoke =
-      "DELETE FROM privilege_set_assignments WHERE subject_user=?1 COLLATE NOCASE "
-      "AND subject_host=?2 AND resource_kind='room' AND resource_uuid='*' " "AND set_id=(SELECT id FROM privilege_sets WHERE name='all-rooms')";
+   static const char *ensure_set = "INSERT OR IGNORE INTO privilege_sets(name,description,created_by) "
+                                   "VALUES('all-rooms','Join all rooms on this server','system')";
+   static const char *ensure_entry = "INSERT INTO privilege_set_entries(set_id,privilege,effect) "
+                                     "SELECT id,'room.join','allow' FROM privilege_sets WHERE name='all-rooms' "
+                                     "ON CONFLICT(set_id,privilege) DO UPDATE SET effect='allow'";
+   static const char *assign = "INSERT OR IGNORE INTO privilege_set_assignments "
+                               "(set_id,subject_user,subject_host,resource_kind,resource_uuid,assigned_by) "
+                               "SELECT id,?1,?2,'room','*','system' FROM privilege_sets WHERE name='all-rooms'";
+   static const char *revoke = "DELETE FROM privilege_set_assignments WHERE subject_user=?1 COLLATE NOCASE "
+                               "AND subject_host=?2 AND resource_kind='room' AND resource_uuid='*' "
+                               "AND set_id=(SELECT id FROM privilege_sets WHERE name='all-rooms')";
 
    if (sqlite3_exec(masterdb, "SAVEPOINT all_rooms_access", NULL, NULL, NULL) != SQLITE_OK) {
       return false;
@@ -460,27 +471,30 @@ static void admin_user_edit(rrconn_t *client, dict *request) {
    if (dict_get_type(fields, "maxsessions") != VAL_END) {
       errno = 0;
       long maximum = strtol(sessions, &end, 10);
-      if (!*sessions || *end || errno || maximum < 1 || maximum > HTTP_MAX_SESSIONS)
+      if (!*sessions || *end || errno || maximum < 1 || maximum > HTTP_MAX_SESSIONS) {
          error = "Invalid maxsessions: must be 1..32";
+      }
    }
    if (!error && dict_get_type(fields, "password_expires") != VAL_END && *expiry) {
       errno = 0;
       long long expires = strtoll(expiry, &end, 10);
-      if (*end || errno || expires < 0)
+      if (*end || errno || expires < 0) {
          error = "Invalid password expiry: enter Unix seconds or leave blank";
+      }
    }
-   if (!error && dict_get_type(fields, "email") != VAL_END &&
-       (strlen(email) > USER_EMAIL_LEN || strchr(email, '\n') || strchr(email, '\r')))
+   if (!error && dict_get_type(fields, "email") != VAL_END && (strlen(email) > USER_EMAIL_LEN || strchr(email, '\n') || strchr(email, '\r'))) {
       error = "Invalid email address";
-   if (!error && dict_get_type(fields, "enabled") != VAL_END) {
-      if (strcmp(enabled, "0") && strcmp(enabled, "1"))
-         error = "Invalid enabled value: expected 0 or 1";
-      else if (uid == client->user->uid && !strcmp(enabled, "0"))
-         error = "Cannot disable your own account";
    }
-   if (!error && dict_get_type(fields, "password_change_required") != VAL_END &&
-       strcmp(required, "0") && strcmp(required, "1"))
+   if (!error && dict_get_type(fields, "enabled") != VAL_END) {
+      if (strcmp(enabled, "0") && strcmp(enabled, "1")) {
+         error = "Invalid enabled value: expected 0 or 1";
+      } else if (uid == client->user->uid && !strcmp(enabled, "0")) {
+         error = "Cannot disable your own account";
+      }
+   }
+   if (!error && dict_get_type(fields, "password_change_required") != VAL_END && strcmp(required, "0") && strcmp(required, "1")) {
       error = "Invalid password_change_required: expected 0 or 1";
+   }
    if (!error && dict_get_type(fields, "permissions") != VAL_END) {
       if (strlen(privs) > USER_PRIV_LEN) {
          char message[128];
@@ -489,8 +503,9 @@ static void admin_user_edit(rrconn_t *client, dict *request) {
          dict_free(fields);
          return;
       }
-      if (!rrserver_user_privilege_list_valid(privs, true))
+      if (!rrserver_user_privilege_list_valid(privs, true)) {
          error = "Invalid privilege list: use comma-separated privilege names without spaces";
+      }
    }
    if (error) {
       admin_user_error(client, error);
@@ -519,12 +534,10 @@ static void admin_user_edit(rrconn_t *client, dict *request) {
    }
 
    if (ok) {
-      const char *editable[] = {
-         "email", "permissions", "enabled", "maxsessions", "password_change_required", "password_expires"
-      };
+      const char *editable[] = {"email", "permissions", "enabled", "maxsessions", "password_change_required", "password_expires"};
       char changed[256] = "";
 
-      for (unsigned i = 0 ; i < sizeof(editable) / sizeof(editable[0]) ; i++) {
+      for (unsigned i = 0; i < sizeof(editable) / sizeof(editable[0]); i++) {
          if (dict_get_type(fields, editable[i]) == VAL_END) {
             continue;
          }
@@ -583,7 +596,7 @@ static bool admin_can_kick(const rrconn_t *actor, const rrconn_t *target) {
 static void admin_sessions_list(rrconn_t *client) {
    rrserver_admin_send(client, "sessions", "begin", NULL);
 
-   for (rrconn_t *session = http_client_list ; session ; session = session->next) {
+   for (rrconn_t *session = http_client_list; session; session = session->next) {
       if (!session->is_ws || !session->authenticated) {
          continue;
       }
@@ -619,7 +632,7 @@ static void admin_sessions_kick(rrconn_t *client, const char *target, bool all) 
    unsigned kicked = 0;
 
    /* Save the next link before disconnecting the current client. */
-   for (rrconn_t *session = http_client_list ; session ; ) {
+   for (rrconn_t *session = http_client_list; session;) {
       rrconn_t *next = session->next;
 
       if (admin_can_kick(client, session)) {
@@ -678,32 +691,35 @@ static bool admin_privset_action(rrconn_t *client, const char *action, dict *req
          return true;
       }
       sql = "INSERT INTO privilege_set_entries(set_id,effect,privilege) "
-         "SELECT id,?2,?3 FROM privilege_sets WHERE name=?1 " "ON CONFLICT(set_id,privilege) DO UPDATE SET effect=excluded.effect";
+            "SELECT id,?2,?3 FROM privilege_sets WHERE name=?1 "
+            "ON CONFLICT(set_id,privilege) DO UPDATE SET effect=excluded.effect";
    } else if (!strcmp(action, "privset-unentry")) {
       if (args != 1) {
          ws_send_error(client, "Usage: /admin privset-unentry SET PRIVILEGE");
 
          return true;
       }
-      sql = "DELETE FROM privilege_set_entries WHERE set_id=" "(SELECT id FROM privilege_sets WHERE name=?1) AND privilege=?2";
+      sql = "DELETE FROM privilege_set_entries WHERE set_id="
+            "(SELECT id FROM privilege_sets WHERE name=?1) AND privilege=?2";
    } else if (!strcmp(action, "privset-assign") || !strcmp(action, "privset-unassign")) {
       if (args != 3 ||
-         !(!strcmp(b, "site") || !strcmp(b, "rig") || !strcmp(b, "vfo") ||
-         !strcmp(b, "room") || !strcmp(b, "media") || !strcmp(b, "serial") ||
-         !strcmp(b, "file") || !strcmp(b, "bridge")) || (!(!strcmp(b, "rig") && !strcmp(d, "*")) && (strlen(d) != 36 || !rr_object_uuid_valid(d)))) {
+          !(!strcmp(b, "site") || !strcmp(b, "rig") || !strcmp(b, "vfo") || !strcmp(b, "room") || !strcmp(b, "media") || !strcmp(b, "serial") ||
+            !strcmp(b, "file") || !strcmp(b, "bridge")) ||
+          (!(!strcmp(b, "rig") && !strcmp(d, "*")) && (strlen(d) != 36 || !rr_object_uuid_valid(d)))) {
          ws_send_error(client, "Usage: /admin privset-assign SET user@host KIND RESOURCE-UUID (or rig *)");
 
          return true;
       }
       sql = !strcmp(action, "privset-assign")
-         ? "INSERT INTO privilege_set_assignments "
-         "(set_id,subject_user,subject_host,resource_kind,resource_uuid,assigned_by) "
-         "SELECT id,?2,?3,t.resource_kind,t.resource_uuid,?6,?7 FROM privilege_sets JOIN access_request_targets t ON t.request_id=?8 WHERE name=?1 "
-         "ON CONFLICT(set_id,subject_user,subject_host,resource_kind,resource_uuid) "
-         "DO UPDATE SET assigned_by=excluded.assigned_by,remote_allowed=excluded.remote_allowed,assigned_at=unixepoch(),expires_at=NULL"
-         : "DELETE FROM privilege_set_assignments WHERE set_id="
-         "(SELECT id FROM privilege_sets WHERE name=?1) AND subject_user=?2 "
-         "COLLATE NOCASE AND subject_host=?3 COLLATE NOCASE " "AND resource_kind=?4 AND resource_uuid=?5";
+               ? "INSERT INTO privilege_set_assignments "
+                 "(set_id,subject_user,subject_host,resource_kind,resource_uuid,assigned_by) "
+                 "SELECT id,?2,?3,t.resource_kind,t.resource_uuid,?6,?7 FROM privilege_sets JOIN access_request_targets t ON t.request_id=?8 WHERE name=?1 "
+                 "ON CONFLICT(set_id,subject_user,subject_host,resource_kind,resource_uuid) "
+                 "DO UPDATE SET assigned_by=excluded.assigned_by,remote_allowed=excluded.remote_allowed,assigned_at=unixepoch(),expires_at=NULL"
+               : "DELETE FROM privilege_set_assignments WHERE set_id="
+                 "(SELECT id FROM privilege_sets WHERE name=?1) AND subject_user=?2 "
+                 "COLLATE NOCASE AND subject_host=?3 COLLATE NOCASE "
+                 "AND resource_kind=?4 AND resource_uuid=?5";
    } else {
       ws_send_error(client, "Unknown privilege set operation");
 
@@ -844,23 +860,23 @@ static bool admin_resource_action(rrconn_t *client, const char *action, dict *re
    bool granting = !strcmp(action, "resource-grant");
 
    if ((granting ? (n != 4 && n != 5) || (n == 5 && strcmp(extra, "remote")) : n != 3) ||
-      !(!strcmp(kind, "site") || !strcmp(kind, "rig") || !strcmp(kind, "vfo") ||
-      !strcmp(kind, "room") || !strcmp(kind, "media") || !strcmp(kind, "serial") ||
-      !strcmp(kind, "file") || !strcmp(kind, "bridge")) || !(((!strcmp(kind, "rig") || !strcmp(kind, "site")) && !strcmp(uuid, "*"))
-      || rr_object_uuid_valid(uuid)) || (granting && strcmp(effect, "allow") && strcmp(effect, "deny"))) {
+       !(!strcmp(kind, "site") || !strcmp(kind, "rig") || !strcmp(kind, "vfo") || !strcmp(kind, "room") || !strcmp(kind, "media") || !strcmp(kind, "serial") ||
+         !strcmp(kind, "file") || !strcmp(kind, "bridge")) ||
+       !(((!strcmp(kind, "rig") || !strcmp(kind, "site")) && !strcmp(uuid, "*")) || rr_object_uuid_valid(uuid)) ||
+       (granting && strcmp(effect, "allow") && strcmp(effect, "deny"))) {
       ws_send_error(client, "Usage: /admin resource-grant USER@HOST KIND UUID PRIVILEGE allow|deny");
 
       return true;
    }
-   const char *sql = granting
-      ? "INSERT INTO resource_privileges "
-      "(subject_user,subject_host,resource_kind,resource_uuid,privilege,effect,granted_by,remote_allowed) "
-      "VALUES(?1,?2,?3,?4,?5,?6,?7,?8) "
-      "ON CONFLICT(subject_user,subject_host,resource_kind,resource_uuid,privilege) "
-      "DO UPDATE SET effect=excluded.effect,remote_allowed=excluded.remote_allowed,granted_by=excluded.granted_by,"
-      "granted_at=unixepoch(),expires_at=NULL"
-      : "DELETE FROM resource_privileges WHERE subject_user=?1 COLLATE NOCASE "
-      "AND subject_host=?2 COLLATE NOCASE AND resource_kind=?3 " "AND resource_uuid=?4 AND privilege=?5";
+   const char *sql = granting ? "INSERT INTO resource_privileges "
+                                "(subject_user,subject_host,resource_kind,resource_uuid,privilege,effect,granted_by,remote_allowed) "
+                                "VALUES(?1,?2,?3,?4,?5,?6,?7,?8) "
+                                "ON CONFLICT(subject_user,subject_host,resource_kind,resource_uuid,privilege) "
+                                "DO UPDATE SET effect=excluded.effect,remote_allowed=excluded.remote_allowed,granted_by=excluded.granted_by,"
+                                "granted_at=unixepoch(),expires_at=NULL"
+                              : "DELETE FROM resource_privileges WHERE subject_user=?1 COLLATE NOCASE "
+                                "AND subject_host=?2 COLLATE NOCASE AND resource_kind=?3 "
+                                "AND resource_uuid=?4 AND privilege=?5";
    sqlite3_stmt *st = NULL;
    int rc = sqlite3_prepare_v2(masterdb, sql, -1, &st, NULL);
 
@@ -945,7 +961,7 @@ static bool admin_group_action(rrconn_t *client, const char *action, dict *reque
       return true;
    }
 
-   for (const unsigned char *p = (const unsigned char *)group ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)group; *p; p++) {
       if (!g_ascii_isalnum(*p) && *p != '-' && *p != '_') {
          ws_send_error(client, "Group names allow letters, digits, _ and -");
 
@@ -984,24 +1000,22 @@ static bool admin_group_action(rrconn_t *client, const char *action, dict *reque
       if (at) {
          snprintf(host, sizeof(host), "%s", at + 1);
       }
-      sql = !strcmp(action, "group-add-user") ?
-         "INSERT OR IGNORE INTO user_group_members(group_name,subject_user,subject_host) VALUES(?1,?2,?3)" :
-         "DELETE FROM user_group_members WHERE group_name=?1 AND subject_user=?2 COLLATE NOCASE AND subject_host=?3 COLLATE NOCASE";
+      sql = !strcmp(action, "group-add-user")
+               ? "INSERT OR IGNORE INTO user_group_members(group_name,subject_user,subject_host) VALUES(?1,?2,?3)"
+               : "DELETE FROM user_group_members WHERE group_name=?1 AND subject_user=?2 COLLATE NOCASE AND subject_host=?3 COLLATE NOCASE";
    } else if (!strcmp(action, "group-grant") || !strcmp(action, "group-ungrant")) {
       int count = sscanf(data, "%15s %128s %128s %15s %1s", kind, resource, priv, effect, extra);
       bool granting = !strcmp(action, "group-grant");
 
-      if (count != (granting ? 4 : 3) ||
-         (strcmp(kind, "rig") && strcmp(kind, "room")) ||
-         !*resource || strlen(resource) > 128 || (granting && strcmp(effect, "allow") && strcmp(effect, "deny"))) {
+      if (count != (granting ? 4 : 3) || (strcmp(kind, "rig") && strcmp(kind, "room")) || !*resource || strlen(resource) > 128 ||
+          (granting && strcmp(effect, "allow") && strcmp(effect, "deny"))) {
          ws_send_error(client, "Usage: group-grant GROUP rig|room NAME|* PRIVILEGE allow|deny");
 
          return true;
       }
-      sql = granting ?
-         "INSERT INTO user_group_privileges(group_name,resource_kind,resource_name,privilege,effect) VALUES(?1,?2,?3,?4,?5) "
-         "ON CONFLICT(group_name,resource_kind,resource_name,privilege) DO UPDATE SET effect=excluded.effect" :
-         "DELETE FROM user_group_privileges WHERE group_name=?1 AND resource_kind=?2 AND resource_name=?3 AND privilege=?4";
+      sql = granting ? "INSERT INTO user_group_privileges(group_name,resource_kind,resource_name,privilege,effect) VALUES(?1,?2,?3,?4,?5) "
+                       "ON CONFLICT(group_name,resource_kind,resource_name,privilege) DO UPDATE SET effect=excluded.effect"
+                     : "DELETE FROM user_group_privileges WHERE group_name=?1 AND resource_kind=?2 AND resource_name=?3 AND privilege=?4";
    } else {
       return false;
    }
@@ -1022,12 +1036,10 @@ static bool admin_group_action(rrconn_t *client, const char *action, dict *reque
             rc = sqlite3_bind_text(stmt, 3, host, -1, SQLITE_TRANSIENT);
          }
       } else if (!strcmp(action, "group-grant") || !strcmp(action, "group-ungrant")) {
-         const char *params[] = {
-            kind, resource, priv, effect
-         };
+         const char *params[] = {kind, resource, priv, effect};
          unsigned n = !strcmp(action, "group-grant") ? 4 : 3;
 
-         for (unsigned j = 0 ; rc == SQLITE_OK && j < n ; j++) {
+         for (unsigned j = 0; rc == SQLITE_OK && j < n; j++) {
             rc = sqlite3_bind_text(stmt, (int)j + 2, params[j], -1, SQLITE_TRANSIENT);
          }
       }
@@ -1073,7 +1085,7 @@ static void admin_control_reply(rrconn_t *client, const rr_platform_control_stat
 }
 
 static bool admin_control_visit(const rr_platform_control_state_t *s, void *user) {
-   admin_control_reply((rrconn_t *) user, s, "row");
+   admin_control_reply((rrconn_t *)user, s, "row");
 
    return false;
 }
@@ -1087,185 +1099,194 @@ static void admin_routing_config(rrconn_t *client, dict *request, const char *ac
 /* Rig backend configuration is declarative. New instances and changed
  * hardware parameters are constructed at next rrserver restart, never in
  * the middle of a live PTT/CAT transaction. */
-static bool backend_stage_number(const char *value,long min,long max) {
-   if(!value || !*value) { return false; }
-   char *end=NULL;
-   errno=0;
-   long n=strtol(value,&end,10);
-   return !errno && end!=value && !*end && n>=min && n<=max;
+static bool backend_stage_number(const char *value, long min, long max) {
+   if (!value || !*value) {
+      return false;
+   }
+   char *end = NULL;
+   errno = 0;
+   long n = strtol(value, &end, 10);
+   return !errno && end != value && !*end && n >= min && n <= max;
 }
-static bool backend_stage_string(const char *value,size_t max) {
-   if(!value || !*value || strlen(value)>max) { return false; }
-   for(const unsigned char *p=(const unsigned char *)value;*p;p++) {
-      if(*p<32 || *p==127) { return false; }
+static bool backend_stage_string(const char *value, size_t max) {
+   if (!value || !*value || strlen(value) > max) {
+      return false;
+   }
+   for (const unsigned char *p = (const unsigned char *)value; *p; p++) {
+      if (*p < 32 || *p == 127) {
+         return false;
+      }
    }
    return true;
 }
-static void admin_backend_stage(rrconn_t *client,dict *request) {
-   if(!admin_actor_has_priv(client,"owner|superadmin")) {
-      ws_send_error(client,"Owner privilege required to configure rig backends");
+static void admin_backend_stage(rrconn_t *client, dict *request) {
+   if (!admin_actor_has_priv(client, "owner|superadmin")) {
+      ws_send_error(client, "Owner privilege required to configure rig backends");
       return;
    }
-   if(whos_talking()) {
-      ws_send_error(client,"Release PTT before staging backend changes");
+   if (whos_talking()) {
+      ws_send_error(client, "Release PTT before staging backend changes");
       return;
    }
-   const char *data=dict_get(request,"talk.data","");
-   if(!data || !*data || strlen(data)>4096) {
-      ws_send_error(client,"Invalid backend configuration payload");
+   const char *data = dict_get(request, "talk.data", "");
+   if (!data || !*data || strlen(data) > 4096) {
+      ws_send_error(client, "Invalid backend configuration payload");
       return;
    }
-   GKeyFile *kf=g_key_file_new();
-   gboolean ok=g_key_file_load_from_data(kf,data,-1,G_KEY_FILE_NONE,NULL);
-   gchar *alias=ok?g_key_file_get_string(kf,"backend","alias",NULL):NULL;
-   gchar *type=ok?g_key_file_get_string(kf,"backend","type",NULL):NULL;
-   gchar *device=ok?g_key_file_get_string(kf,"backend","device",NULL):NULL;
-   gchar *model=ok?g_key_file_get_string(kf,"backend","model",NULL):NULL;
-   gchar *baud=ok?g_key_file_get_string(kf,"backend","baud",NULL):NULL;
-   gchar *tx=ok?g_key_file_get_string(kf,"backend","tx_enabled",NULL):NULL;
-   gchar *vfos=ok?g_key_file_get_string(kf,"backend","vfos",NULL):NULL;
-   const bool is_internal=type && !strcmp(type,"internal");
-   const bool is_hamlib=type &&
-      (!strcmp(type,"hamlib") || !strcmp(type,"hamlib-legacy"));
-   const bool is_yaesu=type && !strcmp(type,"yaesu");
-   ok=ok && rr_rig_config_alias_valid(alias) &&
-      (is_internal || is_hamlib || is_yaesu) &&
-      backend_stage_string(vfos,64);
-   if(ok) {
-      for(const char *p=vfos;*p;p++) {
-         if(!g_ascii_isalpha(*p) && *p!=' ' && *p!=',') { ok=false;break; }
-      }
-   }
-   if(ok && !is_internal) {
-      ok=backend_stage_string(device,200) &&
-         backend_stage_string(model,32) &&
-         backend_stage_number(baud,4800,115200);
-      if(ok) {
-         long speed=strtol(baud,NULL,10);
-         ok=speed==4800 || speed==9600 || speed==19200 ||
-            speed==38400 || speed==57600 || speed==115200;
-      }
-      if(ok && is_hamlib) {
-         ok=backend_stage_number(model,1,100000);
-      }
-      if(ok && is_yaesu) {
-         ok=!strcmp(model,"FT-891") || !strcmp(model,"FT-991A");
-      }
-   }
-   if(ok && tx && strcmp(tx,"true") && strcmp(tx,"false")) { ok=false; }
-   if(ok) {
-      const char *allowed[]={"alias","type","device","model","baud",
-                             "tx_enabled","vfos"};
-      gsize count=0;
-      gchar **keys=g_key_file_get_keys(kf,"backend",&count,NULL);
-      ok=keys && count<=G_N_ELEMENTS(allowed);
-      for(gsize i=0;ok && i<count;i++) {
-         bool found=false;
-         for(guint j=0;j<G_N_ELEMENTS(allowed);j++) {
-            if(!strcmp(keys[i],allowed[j])) { found=true;break; }
+   GKeyFile *kf = g_key_file_new();
+   gboolean ok = g_key_file_load_from_data(kf, data, -1, G_KEY_FILE_NONE, NULL);
+   gchar *alias = ok ? g_key_file_get_string(kf, "backend", "alias", NULL) : NULL;
+   gchar *type = ok ? g_key_file_get_string(kf, "backend", "type", NULL) : NULL;
+   gchar *device = ok ? g_key_file_get_string(kf, "backend", "device", NULL) : NULL;
+   gchar *model = ok ? g_key_file_get_string(kf, "backend", "model", NULL) : NULL;
+   gchar *baud = ok ? g_key_file_get_string(kf, "backend", "baud", NULL) : NULL;
+   gchar *tx = ok ? g_key_file_get_string(kf, "backend", "tx_enabled", NULL) : NULL;
+   gchar *vfos = ok ? g_key_file_get_string(kf, "backend", "vfos", NULL) : NULL;
+   const bool is_internal = type && !strcmp(type, "internal");
+   const bool is_hamlib = type && (!strcmp(type, "hamlib") || !strcmp(type, "hamlib-legacy"));
+   const bool is_yaesu = type && !strcmp(type, "yaesu");
+   ok = ok && rr_rig_config_alias_valid(alias) && (is_internal || is_hamlib || is_yaesu) && backend_stage_string(vfos, 64);
+   if (ok) {
+      for (const char *p = vfos; *p; p++) {
+         if (!g_ascii_isalpha(*p) && *p != ' ' && *p != ',') {
+            ok = false;
+            break;
          }
-         if(!found) { ok=false; }
+      }
+   }
+   if (ok && !is_internal) {
+      ok = backend_stage_string(device, 200) && backend_stage_string(model, 32) && backend_stage_number(baud, 4800, 115200);
+      if (ok) {
+         long speed = strtol(baud, NULL, 10);
+         ok = speed == 4800 || speed == 9600 || speed == 19200 || speed == 38400 || speed == 57600 || speed == 115200;
+      }
+      if (ok && is_hamlib) {
+         ok = backend_stage_number(model, 1, 100000);
+      }
+      if (ok && is_yaesu) {
+         ok = !strcmp(model, "FT-891") || !strcmp(model, "FT-991A");
+      }
+   }
+   if (ok && tx && strcmp(tx, "true") && strcmp(tx, "false")) {
+      ok = false;
+   }
+   if (ok) {
+      const char *allowed[] = {"alias", "type", "device", "model", "baud", "tx_enabled", "vfos"};
+      gsize count = 0;
+      gchar **keys = g_key_file_get_keys(kf, "backend", &count, NULL);
+      ok = keys && count <= G_N_ELEMENTS(allowed);
+      for (gsize i = 0; ok && i < count; i++) {
+         bool found = false;
+         for (guint j = 0; j < G_N_ELEMENTS(allowed); j++) {
+            if (!strcmp(keys[i], allowed[j])) {
+               found = true;
+               break;
+            }
+         }
+         if (!found) {
+            ok = false;
+         }
       }
       g_strfreev(keys);
    }
-   sqlite3 *configdb=rr_server_config_db();
-   if(!ok || !configdb) {
-      ws_send_error(client,"Invalid backend options or database unavailable");
+   sqlite3 *configdb = rr_server_config_db();
+   if (!ok || !configdb) {
+      ws_send_error(client, "Invalid backend options or database unavailable");
       goto backend_done;
    }
    /* Reconfigure only an existing, unchanged Hamlib instance with identical
     * VFO topology. New rigs, type swaps and VFO changes need registry
     * reprovisioning and remain restart-applied for now. */
-   rr_server_rig_t *current_rig=rig.rigs?
-      rr_rig_registry_find_alias(rig.rigs,alias):NULL;
-   rr_backend_t *current_backend=current_rig?
-      rr_server_rig_backend(current_rig):NULL;
-   const char *previous_vfos=rr_rig_config_get(alias,"vfos");
-   gboolean live_hamlib=is_hamlib && !strcmp(type,"hamlib") &&
-      current_backend && current_backend->type &&
-      !strcmp(current_backend->type->name,"hamlib") &&
-      current_backend->worker &&
-      !g_strcmp0(previous_vfos?previous_vfos:"A B",vfos);
-   if(!cfg_get_bool("core.dynamic-config",true) && !live_hamlib) {
-      ws_send_error(client,
-         "Temporary config permits live Hamlib settings only; adding rigs "
-         "or changing backend/VFO topology requires persistent configuration");
+   rr_server_rig_t *current_rig = rig.rigs ? rr_rig_registry_find_alias(rig.rigs, alias) : NULL;
+   rr_backend_t *current_backend = current_rig ? rr_server_rig_backend(current_rig) : NULL;
+   const char *previous_vfos = rr_rig_config_get(alias, "vfos");
+   gboolean live_hamlib = is_hamlib && !strcmp(type, "hamlib") && current_backend && current_backend->type && !strcmp(current_backend->type->name, "hamlib") &&
+                          current_backend->worker && !g_strcmp0(previous_vfos ? previous_vfos : "A B", vfos);
+   if (!cfg_get_bool("core.dynamic-config", true) && !live_hamlib) {
+      ws_send_error(client, "Temporary config permits live Hamlib settings only; adding rigs "
+                            "or changing backend/VFO topology requires persistent configuration");
       goto backend_done;
    }
-   if(sqlite3_exec(configdb,
-      "CREATE TABLE IF NOT EXISTS server_rig_backend_settings("
-      "alias TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,"
-      "PRIMARY KEY(alias,key))",NULL,NULL,NULL)!=SQLITE_OK ||
-      sqlite3_exec(configdb,"BEGIN IMMEDIATE",NULL,NULL,NULL)!=SQLITE_OK) {
-      ws_send_error(client,"Cannot prepare backend configuration transaction");
+   if (sqlite3_exec(configdb,
+                    "CREATE TABLE IF NOT EXISTS server_rig_backend_settings("
+                    "alias TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,"
+                    "PRIMARY KEY(alias,key))",
+                    NULL, NULL, NULL) != SQLITE_OK ||
+       sqlite3_exec(configdb, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK) {
+      ws_send_error(client, "Cannot prepare backend configuration transaction");
       goto backend_done;
    }
-   const char *fields[7]={"backend","vfos","hamlib.device","hamlib.model",
-                          "hamlib.baud","yaesu.device","yaesu.model"};
-   const char *values[7]={type,vfos,device,model,baud,device,model};
-   gboolean saved=TRUE;
-   sqlite3_stmt *stmt=NULL;
-   if(sqlite3_prepare_v2(configdb,
-      "DELETE FROM server_rig_backend_settings WHERE alias=?1",
-      -1,&stmt,NULL)==SQLITE_OK) {
-      sqlite3_bind_text(stmt,1,alias,-1,SQLITE_TRANSIENT);
-      saved=sqlite3_step(stmt)==SQLITE_DONE;
-   } else { saved=FALSE; }
+   const char *fields[7] = {"backend", "vfos", "hamlib.device", "hamlib.model", "hamlib.baud", "yaesu.device", "yaesu.model"};
+   const char *values[7] = {type, vfos, device, model, baud, device, model};
+   gboolean saved = TRUE;
+   sqlite3_stmt *stmt = NULL;
+   if (sqlite3_prepare_v2(configdb, "DELETE FROM server_rig_backend_settings WHERE alias=?1", -1, &stmt, NULL) == SQLITE_OK) {
+      sqlite3_bind_text(stmt, 1, alias, -1, SQLITE_TRANSIENT);
+      saved = sqlite3_step(stmt) == SQLITE_DONE;
+   } else {
+      saved = FALSE;
+   }
    sqlite3_finalize(stmt);
-   for(guint i=0;saved && i<G_N_ELEMENTS(fields);i++) {
-      if(i>=2 && is_internal) { continue; }
-      if(i>=5 && !is_yaesu) { continue; }
-      if(i>=2 && i<=4 && !is_hamlib) { continue; }
-      stmt=NULL;
-      saved=sqlite3_prepare_v2(configdb,
-         "INSERT INTO server_rig_backend_settings(alias,key,value)"
-         " VALUES(?1,?2,?3)",-1,&stmt,NULL)==SQLITE_OK;
-      if(saved) {
-         sqlite3_bind_text(stmt,1,alias,-1,SQLITE_TRANSIENT);
-         sqlite3_bind_text(stmt,2,fields[i],-1,SQLITE_STATIC);
-         sqlite3_bind_text(stmt,3,values[i],-1,SQLITE_TRANSIENT);
-         saved=sqlite3_step(stmt)==SQLITE_DONE;
+   for (guint i = 0; saved && i < G_N_ELEMENTS(fields); i++) {
+      if (i >= 2 && is_internal) {
+         continue;
+      }
+      if (i >= 5 && !is_yaesu) {
+         continue;
+      }
+      if (i >= 2 && i <= 4 && !is_hamlib) {
+         continue;
+      }
+      stmt = NULL;
+      saved = sqlite3_prepare_v2(configdb,
+                                 "INSERT INTO server_rig_backend_settings(alias,key,value)"
+                                 " VALUES(?1,?2,?3)",
+                                 -1, &stmt, NULL) == SQLITE_OK;
+      if (saved) {
+         sqlite3_bind_text(stmt, 1, alias, -1, SQLITE_TRANSIENT);
+         sqlite3_bind_text(stmt, 2, fields[i], -1, SQLITE_STATIC);
+         sqlite3_bind_text(stmt, 3, values[i], -1, SQLITE_TRANSIENT);
+         saved = sqlite3_step(stmt) == SQLITE_DONE;
       }
       sqlite3_finalize(stmt);
    }
-   if(saved && !is_internal) {
-      const char *key=is_yaesu?"yaesu.baud":"hamlib.tx-enabled";
-      const char *value=is_yaesu?baud:(tx?tx:"false");
-      stmt=NULL;
-      saved=sqlite3_prepare_v2(configdb,
-         "INSERT INTO server_rig_backend_settings(alias,key,value)"
-         " VALUES(?1,?2,?3)",-1,&stmt,NULL)==SQLITE_OK;
-      if(saved) {
-         sqlite3_bind_text(stmt,1,alias,-1,SQLITE_TRANSIENT);
-         sqlite3_bind_text(stmt,2,key,-1,SQLITE_STATIC);
-         sqlite3_bind_text(stmt,3,value,-1,SQLITE_TRANSIENT);
-         saved=sqlite3_step(stmt)==SQLITE_DONE;
+   if (saved && !is_internal) {
+      const char *key = is_yaesu ? "yaesu.baud" : "hamlib.tx-enabled";
+      const char *value = is_yaesu ? baud : (tx ? tx : "false");
+      stmt = NULL;
+      saved = sqlite3_prepare_v2(configdb,
+                                 "INSERT INTO server_rig_backend_settings(alias,key,value)"
+                                 " VALUES(?1,?2,?3)",
+                                 -1, &stmt, NULL) == SQLITE_OK;
+      if (saved) {
+         sqlite3_bind_text(stmt, 1, alias, -1, SQLITE_TRANSIENT);
+         sqlite3_bind_text(stmt, 2, key, -1, SQLITE_STATIC);
+         sqlite3_bind_text(stmt, 3, value, -1, SQLITE_TRANSIENT);
+         saved = sqlite3_step(stmt) == SQLITE_DONE;
       }
       sqlite3_finalize(stmt);
    }
-   if(sqlite3_exec(configdb,saved?"COMMIT":"ROLLBACK",
-                   NULL,NULL,NULL)!=SQLITE_OK) { saved=FALSE; }
-   if(!saved) {
-      ws_send_error(client,"Could not save backend configuration");
+   if (sqlite3_exec(configdb, saved ? "COMMIT" : "ROLLBACK", NULL, NULL, NULL) != SQLITE_OK) {
+      saved = FALSE;
+   }
+   if (!saved) {
+      ws_send_error(client, "Could not save backend configuration");
    } else {
       /* The worker's physical key-up path is serialized by its shutdown.
        * Do not start a replacement while any talker is active. */
-      gboolean restarted=live_hamlib && !whos_talking() &&
-         rr_backend_restart_hamlib(alias);
-      dict *reply=dict_new();
-      if(reply) {
-         dict_add(reply,"alias",alias);
-         dict_add(reply,"type",type);
-         dict_add(reply,"restart_required",restarted?"false":"true");
-         dict_add(reply,"worker_restarted",restarted?"true":"false");
-         rrserver_admin_send(client,"server-audio-routing","backend-staged",reply);
+      gboolean restarted = live_hamlib && !whos_talking() && rr_backend_restart_hamlib(alias);
+      dict *reply = dict_new();
+      if (reply) {
+         dict_add(reply, "alias", alias);
+         dict_add(reply, "type", type);
+         dict_add(reply, "restart_required", restarted ? "false" : "true");
+         dict_add(reply, "worker_restarted", restarted ? "true" : "false");
+         rrserver_admin_send(client, "server-audio-routing", "backend-staged", reply);
          dict_free(reply);
       }
-      char *audit=g_strdup_printf("rig=%s backend=%s %s",alias,type,
-         restarted?"hamlib-worker-restarted":"server-restart-required");
-      if(audit) {
-         db_add_audit_event(masterdb,client->chatname,
-                            "rig.backend.stage",audit);
+      char *audit = g_strdup_printf("rig=%s backend=%s %s", alias, type, restarted ? "hamlib-worker-restarted" : "server-restart-required");
+      if (audit) {
+         db_add_audit_event(masterdb, client->chatname, "rig.backend.stage", audit);
          g_free(audit);
       }
    }
@@ -1279,257 +1300,275 @@ backend_done:
    g_free(vfos);
    g_key_file_unref(kf);
 }
-static bool admin_sdr_describe(const struct rr_server_sdr_config *config,
-                               bool online,bool connected,void *userdata) {
-   rrconn_t *client=userdata;
-   dict *row=dict_new();
-   if(!row) { return true; }
-   char center[24],tune[24],ppm[24],gain[24];
-   g_snprintf(center,sizeof(center),"%u",config->center_hz);
-   g_snprintf(tune,sizeof(tune),"%u",config->tune_hz);
-   g_snprintf(ppm,sizeof(ppm),"%d",config->ppm);
-   g_snprintf(gain,sizeof(gain),"%d",config->gain_tenths);
-   dict_add(row,"name",config->name);
-   dict_add(row,"serial",config->serial);
-   dict_add(row,"rig_alias",config->rig_alias);
-   dict_add(row,"mode",config->mode);
-   dict_add(row,"center_hz",center);
-   dict_add(row,"tune_hz",tune);
-   dict_add(row,"ppm",ppm);
-   dict_add(row,"gain",gain);
-   dict_add(row,"online",online?"true":"false");
-   dict_add(row,"connected",connected?"true":"false");
-   rrserver_sdr_send(client,"server-sdr-config","row",row);
+static bool admin_sdr_describe(const struct rr_server_sdr_config *config, bool online, bool connected, void *userdata) {
+   rrconn_t *client = userdata;
+   dict *row = dict_new();
+   if (!row) {
+      return true;
+   }
+   char center[24], tune[24], ppm[24], gain[24];
+   g_snprintf(center, sizeof(center), "%u", config->center_hz);
+   g_snprintf(tune, sizeof(tune), "%u", config->tune_hz);
+   g_snprintf(ppm, sizeof(ppm), "%d", config->ppm);
+   g_snprintf(gain, sizeof(gain), "%d", config->gain_tenths);
+   dict_add(row, "name", config->name);
+   dict_add(row, "serial", config->serial);
+   dict_add(row, "rig_alias", config->rig_alias);
+   dict_add(row, "mode", config->mode);
+   dict_add(row, "center_hz", center);
+   dict_add(row, "tune_hz", tune);
+   dict_add(row, "ppm", ppm);
+   dict_add(row, "gain", gain);
+   dict_add(row, "online", online ? "true" : "false");
+   dict_add(row, "connected", connected ? "true" : "false");
+   rrserver_sdr_send(client, "server-sdr-config", "row", row);
    dict_free(row);
    return false;
 }
-static bool admin_sdr_number(const char *text,long long low,
-                             long long high,long long *out) {
-   if(!text || !*text) { return false; }
-   char *end=NULL;
-   errno=0;
-   long long n=g_ascii_strtoll(text,&end,10);
-   if(errno || end==text || *end || n<low || n>high) { return false; }
-   *out=n;
+static bool admin_sdr_number(const char *text, long long low, long long high, long long *out) {
+   if (!text || !*text) {
+      return false;
+   }
+   char *end = NULL;
+   errno = 0;
+   long long n = g_ascii_strtoll(text, &end, 10);
+   if (errno || end == text || *end || n < low || n > high) {
+      return false;
+   }
+   *out = n;
    return true;
 }
-static void admin_sdr_tune(rrconn_t *client,dict *request) {
-   const char *data=dict_get(request,"sdr.data","");
-   if(!data || strlen(data)>512) {
-      ws_send_error(client,"Invalid slice tuning request");
+static void admin_sdr_tune(rrconn_t *client, dict *request) {
+   const char *data = dict_get(request, "sdr.data", "");
+   if (!data || strlen(data) > 512) {
+      ws_send_error(client, "Invalid slice tuning request");
       return;
    }
-   GKeyFile *file=g_key_file_new();
-   gboolean valid=g_key_file_load_from_data(file,data,-1,
-                                           G_KEY_FILE_NONE,NULL);
-   gchar *name=valid?g_key_file_get_string(file,"sdr","name",NULL):NULL;
-   gchar *frequency=valid?g_key_file_get_string(file,"sdr","frequency",NULL):NULL;
-   gchar *mode=valid?g_key_file_get_string(file,"sdr","mode",NULL):NULL;
-   long long hz=0;
-   char error[160]={0};
-   valid=valid && name && *name && strlen(name)<64 &&
-      admin_sdr_number(frequency,1000000,UINT32_MAX,&hz) &&
-      (!mode || !*mode || !strcmp(mode,"AM") || !strcmp(mode,"NFM"));
+   GKeyFile *file = g_key_file_new();
+   gboolean valid = g_key_file_load_from_data(file, data, -1, G_KEY_FILE_NONE, NULL);
+   gchar *name = valid ? g_key_file_get_string(file, "sdr", "name", NULL) : NULL;
+   gchar *frequency = valid ? g_key_file_get_string(file, "sdr", "frequency", NULL) : NULL;
+   gchar *mode = valid ? g_key_file_get_string(file, "sdr", "mode", NULL) : NULL;
+   long long hz = 0;
+   char error[160] = {0};
+   valid = valid && name && *name && strlen(name) < 64 && admin_sdr_number(frequency, 1000000, UINT32_MAX, &hz) &&
+           (!mode || !*mode || !strcmp(mode, "AM") || !strcmp(mode, "NFM"));
    /* Administrators can tune configured slices from Srv Routing.
     * An ordinary RX operator may tune only the slice room they joined,
     * never an unrelated rig or another receiver's control endpoint. */
-   gboolean authorized=admin_actor_has_sdr_priv(
-      client,"owner|superadmin|elmer");
-   if(valid && !authorized && client->user &&
-      admin_actor_has_sdr_priv(client,"rx|websdr.connect|websdr.admin")) {
+   gboolean authorized = admin_actor_has_sdr_priv(client, "owner|superadmin|elmer");
+   if (valid && !authorized && client->user && admin_actor_has_sdr_priv(client, "rx|websdr.connect|websdr.admin")) {
       char room[32];
-      g_snprintf(room,sizeof(room),"#sdr-%08x",
-                 g_str_hash(name));
+      g_snprintf(room, sizeof(room), "#sdr-%08x", g_str_hash(name));
       /* Match the existing shared-receiver policy: the longest-present
        * listener owns its VFO until they leave. */
-      authorized=ws_room_sdr_tuning_owner(client,room);
+      authorized = ws_room_sdr_tuning_owner(client, room);
    }
-   if(valid && !authorized) {
-      ws_send_error(client,"SDR tuning requires owner/elmer or first-listener RX control of the slice room");
-   } else if(!valid || !rrserver_sdr_local_tune(name,(uint32_t)hz,mode,
-                                         error,sizeof(error))) {
-      ws_send_error(client,"SDR tune rejected: %s",
-         valid?error:"Invalid slice, frequency or mode");
+   if (valid && !authorized) {
+      ws_send_error(client, "SDR tuning requires owner/elmer or first-listener RX control of the slice room");
+   } else if (!valid || !rrserver_sdr_local_tune(name, (uint32_t)hz, mode, error, sizeof(error))) {
+      ws_send_error(client, "SDR tune rejected: %s", valid ? error : "Invalid slice, frequency or mode");
    } else {
-      dict *reply=dict_new();
-      if(reply) {
+      dict *reply = dict_new();
+      if (reply) {
          char number[32];
-         g_snprintf(number,sizeof(number),"%u",(uint32_t)hz);
-         dict_add(reply,"name",name);
-         dict_add(reply,"frequency",number);
-         if(mode && *mode) { dict_add(reply,"mode",mode); }
-         dict_add(reply,"pending","true");
-         rrserver_sdr_send(client,"server-sdr-config","tune-pending",reply);
+         g_snprintf(number, sizeof(number), "%u", (uint32_t)hz);
+         dict_add(reply, "name", name);
+         dict_add(reply, "frequency", number);
+         if (mode && *mode) {
+            dict_add(reply, "mode", mode);
+         }
+         dict_add(reply, "pending", "true");
+         rrserver_sdr_send(client, "server-sdr-config", "tune-pending", reply);
          dict_free(reply);
       }
    }
-   g_free(name);g_free(frequency);g_free(mode);
+   g_free(name);
+   g_free(frequency);
+   g_free(mode);
    g_key_file_unref(file);
 }
 typedef struct {
    rrconn_t *creator;
-   char name[32],room[32];
+   char name[32], room[32];
    gint64 created_at;
 } RequestedSdrSlice;
 static GHashTable *requested_sdr_slices;
-static gboolean requested_sdr_has_listener(const char *room,
-   const rrconn_t *leaving) {
-   for(rrconn_t *c=http_client_list;c;c=c->next) {
-      if(c!=leaving && c->is_ws && c->authenticated &&
-         ws_client_in_room(c,room))return TRUE;
+static gboolean requested_sdr_has_listener(const char *room, const rrconn_t *leaving) {
+   for (rrconn_t *c = http_client_list; c; c = c->next) {
+      if (c != leaving && c->is_ws && c->authenticated && ws_client_in_room(c, room)) {
+         return TRUE;
+      }
    }
    /* Linked listeners live in owner-side virtual sessions, not the
     * HTTP client list. Do not collect slices while those users are joined. */
-   for(struct remote_session *r=rr_relay_remotes;r;r=r->next) {
-      if(&r->client!=leaving && r->client.authenticated &&
-         ws_client_in_room(&r->client,room))return TRUE;
+   for (struct remote_session *r = rr_relay_remotes; r; r = r->next) {
+      if (&r->client != leaving && r->client.authenticated && ws_client_in_room(&r->client, room)) {
+         return TRUE;
+      }
    }
    return FALSE;
 }
-static void requested_sdr_sweep(const char *room,const rrconn_t *leaving,
-   gboolean timed_out) {
-   if(!requested_sdr_slices)return;
+static void requested_sdr_sweep(const char *room, const rrconn_t *leaving, gboolean timed_out) {
+   if (!requested_sdr_slices) {
+      return;
+   }
    GHashTableIter iter;
-   gpointer key,value;
-   g_hash_table_iter_init(&iter,requested_sdr_slices);
-   while(g_hash_table_iter_next(&iter,&key,&value)) {
-      RequestedSdrSlice *lease=value;
-      if(room && strcmp(room,lease->room))continue;
-      if(!room && !timed_out && lease->creator!=leaving)continue;
-      if(timed_out && g_get_monotonic_time()-lease->created_at<
-         120*G_USEC_PER_SEC)continue;
-      if(requested_sdr_has_listener(lease->room,leaving))continue;
+   gpointer key, value;
+   g_hash_table_iter_init(&iter, requested_sdr_slices);
+   while (g_hash_table_iter_next(&iter, &key, &value)) {
+      RequestedSdrSlice *lease = value;
+      if (room && strcmp(room, lease->room)) {
+         continue;
+      }
+      if (!room && !timed_out && lease->creator != leaving) {
+         continue;
+      }
+      if (timed_out && g_get_monotonic_time() - lease->created_at < 120 * G_USEC_PER_SEC) {
+         continue;
+      }
+      if (requested_sdr_has_listener(lease->room, leaving)) {
+         continue;
+      }
       /* Each requested slice is independent, so deleting it cannot
        * retune the physical center shared by other active slices. */
-      if(rrserver_sdr_local_remove(lease->name)) {
-         Log(LOG_INFO,"sdr.local","Released unused requested slice %s",
-            lease->name);
+      if (rrserver_sdr_local_remove(lease->name)) {
+         Log(LOG_INFO, "sdr.local", "Released unused requested slice %s", lease->name);
          g_hash_table_iter_remove(&iter);
       }
    }
 }
-static void requested_sdr_room_part(const char *event,const char *room,
-   rrconn_t *client,void *user) {
-   (void)event;(void)user;
-   if(room)requested_sdr_sweep(room,client,FALSE);
+static void requested_sdr_room_part(const char *event, const char *room, rrconn_t *client, void *user) {
+   (void)event;
+   (void)user;
+   if (room) {
+      requested_sdr_sweep(room, client, FALSE);
+   }
 }
-static void requested_sdr_closed(const char *event,const char *data,
-   rrconn_t *client,void *user) {
-   (void)event;(void)data;(void)user;
-   requested_sdr_sweep(NULL,client,FALSE);
+static void requested_sdr_closed(const char *event, const char *data, rrconn_t *client, void *user) {
+   (void)event;
+   (void)data;
+   (void)user;
+   requested_sdr_sweep(NULL, client, FALSE);
 }
-static void requested_sdr_poll(const char *event,const char *data,
-   rrconn_t *client,void *user) {
-   (void)event;(void)data;(void)client;(void)user;
-   requested_sdr_sweep(NULL,NULL,TRUE);
+static void requested_sdr_poll(const char *event, const char *data, rrconn_t *client, void *user) {
+   (void)event;
+   (void)data;
+   (void)client;
+   (void)user;
+   requested_sdr_sweep(NULL, NULL, TRUE);
 }
 /* Existing-slice attachment requires an exact name and matching serial. */
-typedef struct {rrconn_t *client;const char *serial;} SdrVisibleSlices;
-static bool admin_sdr_visible_slice(const struct rr_server_sdr_config *c,
-   bool online,bool connected,void *user) {
-   SdrVisibleSlices *listing=user;
-   if(strcmp(c->serial,listing->serial))return false;
-   char canonical[64],tune[32];
-   g_snprintf(canonical,sizeof(canonical),
-      strstr(c->name,".slice")?"%s":"%s.slice0",c->name);
-   g_snprintf(tune,sizeof(tune),"%u",c->tune_hz);
-   dict *row=dict_new();
-   if(row) {
-      dict_add(row,"serial",c->serial);
-      dict_add(row,"slice",canonical);
-      dict_add(row,"frequency",tune);
-      dict_add(row,"mode",c->mode);
-      dict_add(row,"online",online?"true":"false");
-      dict_add(row,"connected",connected?"true":"false");
-      rrserver_sdr_send(listing->client,"cluster-sdr-slices","row",row);
+typedef struct {
+   rrconn_t *client;
+   const char *serial;
+} SdrVisibleSlices;
+static bool admin_sdr_visible_slice(const struct rr_server_sdr_config *c, bool online, bool connected, void *user) {
+   SdrVisibleSlices *listing = user;
+   if (strcmp(c->serial, listing->serial)) {
+      return false;
+   }
+   char canonical[64], tune[32];
+   g_snprintf(canonical, sizeof(canonical), strstr(c->name, ".slice") ? "%s" : "%s.slice0", c->name);
+   g_snprintf(tune, sizeof(tune), "%u", c->tune_hz);
+   dict *row = dict_new();
+   if (row) {
+      dict_add(row, "serial", c->serial);
+      dict_add(row, "slice", canonical);
+      dict_add(row, "frequency", tune);
+      dict_add(row, "mode", c->mode);
+      dict_add(row, "online", online ? "true" : "false");
+      dict_add(row, "connected", connected ? "true" : "false");
+      rrserver_sdr_send(listing->client, "cluster-sdr-slices", "row", row);
       dict_free(row);
    }
    return false;
 }
-static void admin_sdr_list_slices(rrconn_t *client,dict *request) {
-   if(!admin_actor_has_sdr_priv(client,
-      "owner|admin|superadmin|websdr.connect|websdr.admin")) {
-      ws_send_error(client,"websdr.connect privilege required");
+static void admin_sdr_list_slices(rrconn_t *client, dict *request) {
+   if (!admin_actor_has_sdr_priv(client, "owner|admin|superadmin|websdr.connect|websdr.admin")) {
+      ws_send_error(client, "websdr.connect privilege required");
       return;
    }
-   const char *serial=dict_get(request,"sdr.data","");
-   if(!serial || !*serial || strlen(serial)>128) {
-      ws_send_error(client,"Invalid USB SDR serial");
+   const char *serial = dict_get(request, "sdr.data", "");
+   if (!serial || !*serial || strlen(serial) > 128) {
+      ws_send_error(client, "Invalid USB SDR serial");
       return;
    }
-   dict *header=dict_new();
-   if(!header)return;
-   dict_add(header,"serial",serial);
-   rrserver_sdr_send(client,"cluster-sdr-slices","begin",header);
-   SdrVisibleSlices listing={.client=client,.serial=serial};
-   rrserver_sdr_local_foreach(admin_sdr_visible_slice,&listing);
-   rrserver_sdr_send(client,"cluster-sdr-slices","end",header);
+   dict *header = dict_new();
+   if (!header) {
+      return;
+   }
+   dict_add(header, "serial", serial);
+   rrserver_sdr_send(client, "cluster-sdr-slices", "begin", header);
+   SdrVisibleSlices listing = {.client = client, .serial = serial};
+   rrserver_sdr_local_foreach(admin_sdr_visible_slice, &listing);
+   rrserver_sdr_send(client, "cluster-sdr-slices", "end", header);
    dict_free(header);
 }
-typedef struct {const char *serial,*requested;char slice[64];} SdrReuseRequest;
-static bool admin_sdr_find_slice(const struct rr_server_sdr_config *c,
-   bool online,bool connected,void *user) {
-   (void)online;(void)connected;
-   SdrReuseRequest *request=user;
-   if(strcmp(c->serial,request->serial))return false;
+typedef struct {
+   const char *serial, *requested;
+   char slice[64];
+} SdrReuseRequest;
+static bool admin_sdr_find_slice(const struct rr_server_sdr_config *c, bool online, bool connected, void *user) {
+   (void)online;
+   (void)connected;
+   SdrReuseRequest *request = user;
+   if (strcmp(c->serial, request->serial)) {
+      return false;
+   }
    char canonical[64];
-   g_snprintf(canonical,sizeof(canonical),
-      strstr(c->name,".slice")?"%s":"%s.slice0",c->name);
-   if(strcmp(canonical,request->requested))return false;
-   g_strlcpy(request->slice,canonical,sizeof(request->slice));
+   g_snprintf(canonical, sizeof(canonical), strstr(c->name, ".slice") ? "%s" : "%s.slice0", c->name);
+   if (strcmp(canonical, request->requested)) {
+      return false;
+   }
+   g_strlcpy(request->slice, canonical, sizeof(request->slice));
    return true;
 }
 /* Client-requested RX slice. Never expose the owner-only configure
  * operation: this allocates a fresh slot on an enumerated physical dongle,
  * sharing its existing center and leaving all other listeners untouched. */
-static void admin_sdr_request_slice(rrconn_t *client,dict *request) {
-   if(!admin_actor_has_sdr_priv(client,
-      "owner|admin|superadmin|websdr.connect|websdr.admin")) {
-      Log(LOG_WARN,"sdr.access",
-         "Cluster SDR allocation denied: user=%s source=%s reason=websdr.connect-grant",
-         client&&client->chatname[0]?client->chatname:"(none)",
-         client?rrserver_relay_client_server(client):"(none)");
-      dict *denied=dict_new();
-      if(denied) {
-         dict_add(denied,"message","websdr.connect privilege required");
-         rrserver_sdr_send(client,"cluster-sdr-slice","error",denied);
+static void admin_sdr_request_slice(rrconn_t *client, dict *request) {
+   if (!admin_actor_has_sdr_priv(client, "owner|admin|superadmin|websdr.connect|websdr.admin")) {
+      Log(LOG_WARN, "sdr.access", "Cluster SDR allocation denied: user=%s source=%s reason=websdr.connect-grant",
+          client && client->chatname[0] ? client->chatname : "(none)", client ? rrserver_relay_client_server(client) : "(none)");
+      dict *denied = dict_new();
+      if (denied) {
+         dict_add(denied, "message", "websdr.connect privilege required");
+         rrserver_sdr_send(client, "cluster-sdr-slice", "error", denied);
          dict_free(denied);
       }
       return;
    }
-   const char *data=dict_get(request,"sdr.data","");
-   GKeyFile *file=g_key_file_new();
-   gboolean parsed=data && strlen(data)<=2048 &&
-      g_key_file_load_from_data(file,data,-1,G_KEY_FILE_NONE,NULL);
-   gchar *serial=parsed?g_key_file_get_string(file,"sdr","serial",NULL):NULL;
-   gchar *frequency=parsed?g_key_file_get_string(file,"sdr","frequency",NULL):NULL;
-   gchar *mode=parsed?g_key_file_get_string(file,"sdr","mode",NULL):NULL;
-   gchar *requested=parsed?g_key_file_get_string(file,"sdr","slice",NULL):NULL;
-   gboolean reuse=parsed && g_key_file_get_boolean(file,"sdr","reuse",NULL);
-   long long hz=0;
-   gboolean valid=serial && *serial && frequency &&
-      admin_sdr_number(frequency,1000000,UINT32_MAX-1000000u,&hz) &&
-      mode && (!strcmp(mode,"AM") || !strcmp(mode,"NFM"));
-   char slice[64]={0},error[256]={0};
-   gboolean allocated=false;
-   if(valid && reuse) {
-      SdrReuseRequest request={.serial=serial,.requested=requested};
-      if(requested && *requested && strlen(requested)<sizeof(request.slice))
-         rrserver_sdr_local_foreach(admin_sdr_find_slice,&request);
-      if(*request.slice) {
-         g_strlcpy(slice,request.slice,sizeof(slice));
-         allocated=true;
-      } else g_strlcpy(error,
-         "Select an existing slice belonging to this USB receiver",sizeof(error));
-   } else if(valid) {
-      allocated=rrserver_sdr_local_request_slice(serial,(uint32_t)hz,mode,
-         slice,sizeof(slice),error,sizeof(error));
+   const char *data = dict_get(request, "sdr.data", "");
+   GKeyFile *file = g_key_file_new();
+   gboolean parsed = data && strlen(data) <= 2048 && g_key_file_load_from_data(file, data, -1, G_KEY_FILE_NONE, NULL);
+   gchar *serial = parsed ? g_key_file_get_string(file, "sdr", "serial", NULL) : NULL;
+   gchar *frequency = parsed ? g_key_file_get_string(file, "sdr", "frequency", NULL) : NULL;
+   gchar *mode = parsed ? g_key_file_get_string(file, "sdr", "mode", NULL) : NULL;
+   gchar *requested = parsed ? g_key_file_get_string(file, "sdr", "slice", NULL) : NULL;
+   gboolean reuse = parsed && g_key_file_get_boolean(file, "sdr", "reuse", NULL);
+   long long hz = 0;
+   gboolean valid = serial && *serial && frequency && admin_sdr_number(frequency, 1000000, UINT32_MAX - 1000000u, &hz) && mode &&
+                    (!strcmp(mode, "AM") || !strcmp(mode, "NFM"));
+   char slice[64] = {0}, error[256] = {0};
+   gboolean allocated = false;
+   if (valid && reuse) {
+      SdrReuseRequest request = {.serial = serial, .requested = requested};
+      if (requested && *requested && strlen(requested) < sizeof(request.slice)) {
+         rrserver_sdr_local_foreach(admin_sdr_find_slice, &request);
+      }
+      if (*request.slice) {
+         g_strlcpy(slice, request.slice, sizeof(slice));
+         allocated = true;
+      } else {
+         g_strlcpy(error, "Select an existing slice belonging to this USB receiver", sizeof(error));
+      }
+   } else if (valid) {
+      allocated = rrserver_sdr_local_request_slice(serial, (uint32_t)hz, mode, slice, sizeof(slice), error, sizeof(error));
    }
-   if(valid && allocated) {
-      char room[32]={0};
-      if(rrserver_media_sdr_room(slice,room,sizeof(room)) &&
-         db_room_ensure(masterdb,room,false,0,"server") &&
-         ws_client_join_room(client,room)) {
+   if (valid && allocated) {
+      char room[32] = {0};
+      if (rrserver_media_sdr_room(slice, room, sizeof(room)) && db_room_ensure(masterdb, room, false, 0, "server") && ws_client_join_room(client, room)) {
          /* Reserve the creator's room membership before responding. On a
           * linked cluster, the routed JOIN can otherwise overtake catalog
           * propagation; its later JOIN remains idempotent and emits the
@@ -1537,144 +1576,150 @@ static void admin_sdr_request_slice(rrconn_t *client,dict *request) {
 
          /* Publish the just-created signed room before returning its JOIN
           * address; the relay already knows how to proxy RX media. */
-         if(!reuse)rr_relay_refresh_catalog();
-         dict *reply=dict_new();
-         if(reply) {
-            dict_add(reply,"slice",slice);
-            dict_add(reply,"room",room);
-            dict_add(reply,"serial",serial);
-            dict_add(reply,"created",reuse?"false":"true");
-            rrserver_sdr_send(client,"cluster-sdr-slice","allocated",reply);
+         if (!reuse) {
+            rr_relay_refresh_catalog();
+         }
+         dict *reply = dict_new();
+         if (reply) {
+            dict_add(reply, "slice", slice);
+            dict_add(reply, "room", room);
+            dict_add(reply, "serial", serial);
+            dict_add(reply, "created", reuse ? "false" : "true");
+            rrserver_sdr_send(client, "cluster-sdr-slice", "allocated", reply);
             dict_free(reply);
          }
-         if(!reuse) {
-            if(!requested_sdr_slices)
-               requested_sdr_slices=g_hash_table_new_full(
-                  g_str_hash,g_str_equal,g_free,g_free);
-            RequestedSdrSlice *lease=g_new0(RequestedSdrSlice,1);
-            lease->creator=client;
-            lease->created_at=g_get_monotonic_time();
-            g_strlcpy(lease->name,slice,sizeof(lease->name));
-            g_strlcpy(lease->room,room,sizeof(lease->room));
-            g_hash_table_replace(requested_sdr_slices,g_strdup(slice),lease);
+         if (!reuse) {
+            if (!requested_sdr_slices) {
+               requested_sdr_slices = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+            }
+            RequestedSdrSlice *lease = g_new0(RequestedSdrSlice, 1);
+            lease->creator = client;
+            lease->created_at = g_get_monotonic_time();
+            g_strlcpy(lease->name, slice, sizeof(lease->name));
+            g_strlcpy(lease->room, room, sizeof(lease->room));
+            g_hash_table_replace(requested_sdr_slices, g_strdup(slice), lease);
          }
-         db_add_audit_event(masterdb,client->chatname,
-            "sdr.slice.request",slice);
+         db_add_audit_event(masterdb, client->chatname, "sdr.slice.request", slice);
       } else {
          /* A created but unusable receiver must not leak a worker slot. */
-         if(!reuse) {
+         if (!reuse) {
             /* The configuration API expects the bare owner name for slice0. */
             char remove_name[64];
-            g_strlcpy(remove_name,slice,sizeof(remove_name));
-            char *suffix=strstr(remove_name,".slice0");
-            if(suffix && !suffix[7])*suffix=0;
+            g_strlcpy(remove_name, slice, sizeof(remove_name));
+            char *suffix = strstr(remove_name, ".slice0");
+            if (suffix && !suffix[7]) {
+               *suffix = 0;
+            }
             rrserver_sdr_local_remove(remove_name);
-            if(*room)(void)db_room_delete(masterdb,room,"server",true,false);
+            if (*room) {
+               (void)db_room_delete(masterdb, room, "server", true, false);
+            }
          }
-         g_strlcpy(error,"Allocated SDR slice room unavailable or JOIN not authorized",sizeof(error));
-         valid=FALSE;
+         g_strlcpy(error, "Allocated SDR slice room unavailable or JOIN not authorized", sizeof(error));
+         valid = FALSE;
       }
-   } else valid=FALSE;
-   if(!valid) {
-      Log(LOG_WARN,"sdr.access",
-         "Cluster SDR allocation failed: user=%s serial=%s reason=%s",
-         client&&client->chatname[0]?client->chatname:"(none)",
-         serial?serial:"(none)",*error?error:"Invalid slice request");
-      dict *reply=dict_new();
-      if(reply) {
-         dict_add(reply,"message",*error?error:"Invalid slice request");
-         rrserver_sdr_send(client,"cluster-sdr-slice","error",reply);
+   } else {
+      valid = FALSE;
+   }
+   if (!valid) {
+      Log(LOG_WARN, "sdr.access", "Cluster SDR allocation failed: user=%s serial=%s reason=%s", client && client->chatname[0] ? client->chatname : "(none)",
+          serial ? serial : "(none)", *error ? error : "Invalid slice request");
+      dict *reply = dict_new();
+      if (reply) {
+         dict_add(reply, "message", *error ? error : "Invalid slice request");
+         rrserver_sdr_send(client, "cluster-sdr-slice", "error", reply);
          dict_free(reply);
       }
    }
-   g_free(serial);g_free(frequency);g_free(mode);g_free(requested);
+   g_free(serial);
+   g_free(frequency);
+   g_free(mode);
+   g_free(requested);
    g_key_file_unref(file);
 }
-static void admin_sdr_configure(rrconn_t *client,dict *request) {
-   if(!admin_actor_has_priv(client,"owner|superadmin")) {
-      ws_send_error(client,"Owner privilege required to configure SDR workers");
+static void admin_sdr_configure(rrconn_t *client, dict *request) {
+   if (!admin_actor_has_priv(client, "owner|superadmin")) {
+      ws_send_error(client, "Owner privilege required to configure SDR workers");
       return;
    }
-   const char *data=dict_get(request,"sdr.data","");
-   if(!data || !*data || strlen(data)>2048) {
-      ws_send_error(client,"Invalid SDR configuration payload");
+   const char *data = dict_get(request, "sdr.data", "");
+   if (!data || !*data || strlen(data) > 2048) {
+      ws_send_error(client, "Invalid SDR configuration payload");
       return;
    }
-   GKeyFile *file=g_key_file_new();
-   gboolean valid=g_key_file_load_from_data(file,data,-1,
-                                             G_KEY_FILE_NONE,NULL);
-   gchar *name=valid?g_key_file_get_string(file,"sdr","name",NULL):NULL;
-   gchar *serial=valid?g_key_file_get_string(file,"sdr","serial",NULL):NULL;
-   gchar *center=valid?g_key_file_get_string(file,"sdr","center_hz",NULL):NULL;
-   gchar *tune=valid?g_key_file_get_string(file,"sdr","tune_hz",NULL):NULL;
-   gchar *mode=valid?g_key_file_get_string(file,"sdr","mode",NULL):NULL;
-   gchar *ppm=valid?g_key_file_get_string(file,"sdr","ppm",NULL):NULL;
-   gchar *gain=valid?g_key_file_get_string(file,"sdr","gain",NULL):NULL;
-   struct rr_server_sdr_config c={0};
-   long long hz=0,tuned=0,correction=0,amplification=0;
-   valid=valid && name && strlen(name)<sizeof(c.name) &&
-      serial && strlen(serial)<sizeof(c.serial) &&
-      mode && strlen(mode)<sizeof(c.mode) &&
-      admin_sdr_number(center,1000000,UINT32_MAX-1000000u,&hz) &&
-      admin_sdr_number(tune,1000000,UINT32_MAX,&tuned) &&
-      admin_sdr_number(ppm,-1000,1000,&correction) &&
-      admin_sdr_number(gain,-1,1000,&amplification);
-   if(valid) {
-      g_strlcpy(c.name,name,sizeof(c.name));
-      g_strlcpy(c.serial,serial,sizeof(c.serial));
-      g_strlcpy(c.mode,mode,sizeof(c.mode));
-      c.center_hz=(uint32_t)hz;
-      c.tune_hz=(uint32_t)tuned;
-      c.ppm=(int)correction;
-      c.gain_tenths=(int)amplification;
-      char err[160]={0};
-      if(!rrserver_sdr_local_configure(&c,err,sizeof(err))) {
-         ws_send_error(client,"Cannot configure RTL-SDR: %s",err);
+   GKeyFile *file = g_key_file_new();
+   gboolean valid = g_key_file_load_from_data(file, data, -1, G_KEY_FILE_NONE, NULL);
+   gchar *name = valid ? g_key_file_get_string(file, "sdr", "name", NULL) : NULL;
+   gchar *serial = valid ? g_key_file_get_string(file, "sdr", "serial", NULL) : NULL;
+   gchar *center = valid ? g_key_file_get_string(file, "sdr", "center_hz", NULL) : NULL;
+   gchar *tune = valid ? g_key_file_get_string(file, "sdr", "tune_hz", NULL) : NULL;
+   gchar *mode = valid ? g_key_file_get_string(file, "sdr", "mode", NULL) : NULL;
+   gchar *ppm = valid ? g_key_file_get_string(file, "sdr", "ppm", NULL) : NULL;
+   gchar *gain = valid ? g_key_file_get_string(file, "sdr", "gain", NULL) : NULL;
+   struct rr_server_sdr_config c = {0};
+   long long hz = 0, tuned = 0, correction = 0, amplification = 0;
+   valid = valid && name && strlen(name) < sizeof(c.name) && serial && strlen(serial) < sizeof(c.serial) && mode && strlen(mode) < sizeof(c.mode) &&
+           admin_sdr_number(center, 1000000, UINT32_MAX - 1000000u, &hz) && admin_sdr_number(tune, 1000000, UINT32_MAX, &tuned) &&
+           admin_sdr_number(ppm, -1000, 1000, &correction) && admin_sdr_number(gain, -1, 1000, &amplification);
+   if (valid) {
+      g_strlcpy(c.name, name, sizeof(c.name));
+      g_strlcpy(c.serial, serial, sizeof(c.serial));
+      g_strlcpy(c.mode, mode, sizeof(c.mode));
+      c.center_hz = (uint32_t)hz;
+      c.tune_hz = (uint32_t)tuned;
+      c.ppm = (int)correction;
+      c.gain_tenths = (int)amplification;
+      char err[160] = {0};
+      if (!rrserver_sdr_local_configure(&c, err, sizeof(err))) {
+         ws_send_error(client, "Cannot configure RTL-SDR: %s", err);
       } else {
-         dict *reply=dict_new();
-         if(reply) {
-            dict_add(reply,"name",c.name);
+         dict *reply = dict_new();
+         if (reply) {
+            dict_add(reply, "name", c.name);
             /* Send the authoritative room only to the client which
              * configured this slice. JOIN remains a normal, authorized
              * client request; nobody else gets auto-subscribed. */
-            char slice_name[64],room[32];
-            g_snprintf(slice_name,sizeof(slice_name),
-               strstr(c.name,".slice")?"%s":"%s.slice0",c.name);
-            if(rrserver_media_sdr_room(slice_name,room,sizeof(room))) {
-               dict_add(reply,"room",room);
+            char slice_name[64], room[32];
+            g_snprintf(slice_name, sizeof(slice_name), strstr(c.name, ".slice") ? "%s" : "%s.slice0", c.name);
+            if (rrserver_media_sdr_room(slice_name, room, sizeof(room))) {
+               dict_add(reply, "room", room);
             }
-            dict_add(reply,"worker","starting");
-            dict_add(reply,"persistent",
-               cfg_get_bool("core.dynamic-config",true)?"true":"false");
-            rrserver_sdr_send(client,"server-sdr-config","saved",reply);
+            dict_add(reply, "worker", "starting");
+            dict_add(reply, "persistent", cfg_get_bool("core.dynamic-config", true) ? "true" : "false");
+            rrserver_sdr_send(client, "server-sdr-config", "saved", reply);
             dict_free(reply);
          }
-         db_add_audit_event(masterdb,client->chatname,
-            "sdr.local.configure",c.name);
+         db_add_audit_event(masterdb, client->chatname, "sdr.local.configure", c.name);
       }
    } else {
-      ws_send_error(client,"Invalid SDR alias, USB serial, frequency or gain");
+      ws_send_error(client, "Invalid SDR alias, USB serial, frequency or gain");
    }
-   g_free(name);g_free(serial);
-   g_free(center);g_free(tune);g_free(mode);g_free(ppm);g_free(gain);
+   g_free(name);
+   g_free(serial);
+   g_free(center);
+   g_free(tune);
+   g_free(mode);
+   g_free(ppm);
+   g_free(gain);
    g_key_file_unref(file);
 }
 typedef struct {
    rrconn_t *client;
    unsigned sent;
 } rr_sdr_catalog_reply_t;
-static bool rrserver_sdr_catalog_row(const rrserver_sdr_device_t *device,
-                                       void *userdata) {
-   rr_sdr_catalog_reply_t *reply=userdata;
-   dict *row=dict_new();
-   if(!row) { return false; }
+static bool rrserver_sdr_catalog_row(const rrserver_sdr_device_t *device, void *userdata) {
+   rr_sdr_catalog_reply_t *reply = userdata;
+   dict *row = dict_new();
+   if (!row) {
+      return false;
+   }
    char index[24];
-   g_snprintf(index,sizeof(index),"%u",device->index);
-   dict_add(row,"index",index);
-   dict_add(row,"serial",device->serial);
-   dict_add(row,"manufacturer",device->manufacturer);
-   dict_add(row,"product",device->product);
-   if(rrserver_sdr_send(reply->client,"server-sdr-devices","device",row)) {
+   g_snprintf(index, sizeof(index), "%u", device->index);
+   dict_add(row, "index", index);
+   dict_add(row, "serial", device->serial);
+   dict_add(row, "manufacturer", device->manufacturer);
+   dict_add(row, "product", device->product);
+   if (rrserver_sdr_send(reply->client, "server-sdr-devices", "device", row)) {
       reply->sent++;
    }
    dict_free(row);
@@ -1682,170 +1727,165 @@ static bool rrserver_sdr_catalog_row(const rrserver_sdr_device_t *device,
 }
 /* Bound SQL parameters only: free-form request messages never become SQL. */
 /* Privileged SDR hardware operations are not chat/admin commands. */
-static void rrserver_sdr_command(rrconn_t *client,dict *request,
-                                 const char *action) {
-   if(!strcmp(action,"slices-list")) {
-      admin_sdr_list_slices(client,request);
+static void rrserver_sdr_command(rrconn_t *client, dict *request, const char *action) {
+   if (!strcmp(action, "slices-list")) {
+      admin_sdr_list_slices(client, request);
       return;
    }
-   if(!strcmp(action,"request-slice")) {
-      admin_sdr_request_slice(client,request);
+   if (!strcmp(action, "request-slice")) {
+      admin_sdr_request_slice(client, request);
       return;
    }
-   if(!strcmp(action,"remove")) {
-      if(!admin_actor_has_priv(client,"owner|superadmin")) {
-         ws_send_error(client,"Owner privilege required to remove SDR workers");
+   if (!strcmp(action, "remove")) {
+      if (!admin_actor_has_priv(client, "owner|superadmin")) {
+         ws_send_error(client, "Owner privilege required to remove SDR workers");
          return;
       }
-      const char *name=dict_get(request,"sdr.data","");
-      if(!name || !rrserver_sdr_local_remove(name)) {
-         ws_send_error(client,"Cannot remove local SDR receiver %s",name?name:"");
+      const char *name = dict_get(request, "sdr.data", "");
+      if (!name || !rrserver_sdr_local_remove(name)) {
+         ws_send_error(client, "Cannot remove local SDR receiver %s", name ? name : "");
       } else {
-         dict *reply=dict_new();
-         if(reply) {
-            dict_add(reply,"name",name);
-            rrserver_sdr_send(client,"server-sdr-config","removed",reply);
+         dict *reply = dict_new();
+         if (reply) {
+            dict_add(reply, "name", name);
+            rrserver_sdr_send(client, "server-sdr-config", "removed", reply);
             dict_free(reply);
          }
-         db_add_audit_event(masterdb,client->chatname,
-                            "sdr.local.remove",name);
+         db_add_audit_event(masterdb, client->chatname, "sdr.local.remove", name);
       }
       return;
    }
-   if(!strcmp(action,"tune")) {
-      admin_sdr_tune(client,request);
+   if (!strcmp(action, "tune")) {
+      admin_sdr_tune(client, request);
       return;
    }
-   if(!strcmp(action,"configure")) {
-      admin_sdr_configure(client,request);
+   if (!strcmp(action, "configure")) {
+      admin_sdr_configure(client, request);
       return;
    }
-   if(!strcmp(action,"config-list")) {
-      if(!admin_actor_has_priv(client,"admin|owner|superadmin")) {
-         ws_send_error(client,"SDR configuration inventory requires admin privilege");
+   if (!strcmp(action, "config-list")) {
+      if (!admin_actor_has_priv(client, "admin|owner|superadmin")) {
+         ws_send_error(client, "SDR configuration inventory requires admin privilege");
          return;
       }
-      rrserver_sdr_send(client,"server-sdr-config","begin",NULL);
-      rrserver_sdr_local_foreach(admin_sdr_describe,client);
-      rrserver_sdr_send(client,"server-sdr-config","end",NULL);
+      rrserver_sdr_send(client, "server-sdr-config", "begin", NULL);
+      rrserver_sdr_local_foreach(admin_sdr_describe, client);
+      rrserver_sdr_send(client, "server-sdr-config", "end", NULL);
       return;
    }
-   if(!strcmp(action,"devices-list") || !strcmp(action,"devices-rescan")) {
-      if(!admin_actor_has_priv(client,"admin|owner|superadmin")) {
-         rrserver_sdr_discovery_error(client,
-            "admin/owner/superadmin privilege required");
+   if (!strcmp(action, "devices-list") || !strcmp(action, "devices-rescan")) {
+      if (!admin_actor_has_priv(client, "admin|owner|superadmin")) {
+         rrserver_sdr_discovery_error(client, "admin/owner/superadmin privilege required");
          return;
       }
-      char error[256]={0};
-      if(!strcmp(action,"devices-rescan")) {
-         if(!rrserver_sdr_local_devices_rescan(error,sizeof(error))) {
-            rrserver_sdr_discovery_error(client,error);
+      char error[256] = {0};
+      if (!strcmp(action, "devices-rescan")) {
+         if (!rrserver_sdr_local_devices_rescan(error, sizeof(error))) {
+            rrserver_sdr_discovery_error(client, error);
             return;
          }
-         rr_relay_catalog_dirty=true;
+         rr_relay_catalog_dirty = true;
       }
       /* Do not re-enumerate hardware on Add: both this chooser and the
        * signed mesh use the exact same cached, server-owned USB catalog. */
-      if(!rrserver_sdr_local_devices_foreach(NULL,NULL,
-          error,sizeof(error))) {
-         rrserver_sdr_discovery_error(client,error);
+      if (!rrserver_sdr_local_devices_foreach(NULL, NULL, error, sizeof(error))) {
+         rrserver_sdr_discovery_error(client, error);
          return;
       }
-      rr_sdr_catalog_reply_t reply={.client=client};
-      rrserver_sdr_send(client,"server-sdr-devices","begin",NULL);
-      rrserver_sdr_local_devices_foreach(rrserver_sdr_catalog_row,
-          &reply,NULL,0);
-      dict *last=dict_new();
-      if(last) {
-         dict_add_uint(last,"count",reply.sent);
-         rrserver_sdr_send(client,"server-sdr-devices","end",last);
+      rr_sdr_catalog_reply_t reply = {.client = client};
+      rrserver_sdr_send(client, "server-sdr-devices", "begin", NULL);
+      rrserver_sdr_local_devices_foreach(rrserver_sdr_catalog_row, &reply, NULL, 0);
+      dict *last = dict_new();
+      if (last) {
+         dict_add_uint(last, "count", reply.sent);
+         rrserver_sdr_send(client, "server-sdr-devices", "end", last);
          dict_free(last);
       }
       return;
    }
-   ws_send_error(client,"Unsupported SDR operation");
+   ws_send_error(client, "Unsupported SDR operation");
 }
-static void rrserver_sdr_request(const char *event,const void *data,
-                                  size_t length,rrconn_t *client,void *user) {
+static void rrserver_sdr_request(const char *event, const void *data, size_t length, rrconn_t *client, void *user) {
    (void)event;
    (void)user;
-   if(!client || length!=sizeof(rr_server_io_t)) { return; }
-   rr_server_io_t *io=(rr_server_io_t *)data;
-   if(io->handled || strcmp(dict_get(io->message,"msg.type",""),"sdr")) {
+   if (!client || length != sizeof(rr_server_io_t)) {
+      return;
+   }
+   rr_server_io_t *io = (rr_server_io_t *)data;
+   if (io->handled || strcmp(dict_get(io->message, "msg.type", ""), "sdr")) {
       return;
    }
    /* Do not consume a request destined for a linked hardware owner,
     * regardless of event listener registration order. */
-   const char *owner=dict_get(io->message,"sdr.owner","");
-   const char *room=dict_get(io->message,"sdr.room","");
-   if(*owner && !rr_relay_local_owner(owner))return;
-   if(!*owner && *room) {
-      struct catalog *catalog=rr_relay_room_catalog(room);
-      if(catalog && !rr_relay_local_owner(catalog->owner))return;
-   }
-   const char *action=dict_get(io->message,"sdr.cmd","");
-   if(strcmp(action,"devices-list") && strcmp(action,"devices-rescan") &&
-      strcmp(action,"config-list") && strcmp(action,"configure") &&
-      strcmp(action,"tune") && strcmp(action,"remove") &&
-      strcmp(action,"request-slice") && strcmp(action,"slices-list")) {
-      ws_send_error(client,"Unsupported SDR operation");
-      io->handled=io->result=true;
+   const char *owner = dict_get(io->message, "sdr.owner", "");
+   const char *room = dict_get(io->message, "sdr.room", "");
+   if (*owner && !rr_relay_local_owner(owner)) {
       return;
    }
-   io->handled=io->result=true;
-   if(!client->authenticated || !client->user) {
-      ws_send_error(client,"SDR administration requires authentication");
+   if (!*owner && *room) {
+      struct catalog *catalog = rr_relay_room_catalog(room);
+      if (catalog && !rr_relay_local_owner(catalog->owner)) {
+         return;
+      }
+   }
+   const char *action = dict_get(io->message, "sdr.cmd", "");
+   if (strcmp(action, "devices-list") && strcmp(action, "devices-rescan") && strcmp(action, "config-list") && strcmp(action, "configure") &&
+       strcmp(action, "tune") && strcmp(action, "remove") && strcmp(action, "request-slice") && strcmp(action, "slices-list")) {
+      ws_send_error(client, "Unsupported SDR operation");
+      io->handled = io->result = true;
       return;
    }
-   rrserver_sdr_command(client,io->message,action);
+   io->handled = io->result = true;
+   if (!client->authenticated || !client->user) {
+      ws_send_error(client, "SDR administration requires authentication");
+      return;
+   }
+   rrserver_sdr_command(client, io->message, action);
 }
 
 static void admin_access_requests(rrconn_t *client, dict *request) {
    const char *action = dict_get(request, "talk.action", "");
-   if(!strcmp(action,"rig-backend-stage")) {
-      admin_backend_stage(client,request);
+   if (!strcmp(action, "rig-backend-stage")) {
+      admin_backend_stage(client, request);
       return;
    }
-   if(!strcmp(action,"pipeline-inventory")) {
+   if (!strcmp(action, "pipeline-inventory")) {
       /* The read-only worker list is visible to every authenticated client.
        * Starting, stopping or reconfiguring any pipeline remains privileged. */
       fwdsp_worker_stats_t workers[128];
-      size_t count=fwdsp_stats_snapshot(workers,G_N_ELEMENTS(workers));
-      for(size_t i=0;i<MIN(count,G_N_ELEMENTS(workers));i++) {
-         dict *row=dict_new();
-         if(!row) { break; }
+      size_t count = fwdsp_stats_snapshot(workers, G_N_ELEMENTS(workers));
+      for (size_t i = 0; i < MIN(count, G_N_ELEMENTS(workers)); i++) {
+         dict *row = dict_new();
+         if (!row) {
+            break;
+         }
          char number[40];
-         dict_add(row,"name",workers[i].name);
-         g_snprintf(number,sizeof(number),"%d",workers[i].pid);
-         dict_add(row,"pid",number);
-         g_snprintf(number,sizeof(number),"%"G_GUINT64_FORMAT,
-                    (guint64)workers[i].counters.input_bytes);
-         dict_add(row,"input_bytes",number);
-         g_snprintf(number,sizeof(number),"%"G_GUINT64_FORMAT,
-                    (guint64)workers[i].counters.output_bytes);
-         dict_add(row,"output_bytes",number);
-         g_snprintf(number,sizeof(number),"%"G_GUINT64_FORMAT,
-                    (guint64)workers[i].counters.errors);
-         dict_add(row,"errors",number);
-         g_snprintf(number,sizeof(number),"%"G_GUINT64_FORMAT,
-                    (guint64)workers[i].counters.warnings);
-         dict_add(row,"warnings",number);
-         rrserver_admin_send(client,"server-pipelines","row",row);
+         dict_add(row, "name", workers[i].name);
+         g_snprintf(number, sizeof(number), "%d", workers[i].pid);
+         dict_add(row, "pid", number);
+         g_snprintf(number, sizeof(number), "%" G_GUINT64_FORMAT, (guint64)workers[i].counters.input_bytes);
+         dict_add(row, "input_bytes", number);
+         g_snprintf(number, sizeof(number), "%" G_GUINT64_FORMAT, (guint64)workers[i].counters.output_bytes);
+         dict_add(row, "output_bytes", number);
+         g_snprintf(number, sizeof(number), "%" G_GUINT64_FORMAT, (guint64)workers[i].counters.errors);
+         dict_add(row, "errors", number);
+         g_snprintf(number, sizeof(number), "%" G_GUINT64_FORMAT, (guint64)workers[i].counters.warnings);
+         dict_add(row, "warnings", number);
+         rrserver_admin_send(client, "server-pipelines", "row", row);
          dict_free(row);
       }
-      dict *end=dict_new();
-      if(end) {
+      dict *end = dict_new();
+      if (end) {
          char number[40];
-         g_snprintf(number,sizeof(number),"%zu",count);
-         dict_add(end,"count",number);
-         rrserver_admin_send(client,"server-pipelines","end",end);
+         g_snprintf(number, sizeof(number), "%zu", count);
+         dict_add(end, "count", number);
+         rrserver_admin_send(client, "server-pipelines", "end", end);
          dict_free(end);
       }
       return;
    }
-   if(!strcmp(action,"routing-get") || !strcmp(action,"routing-put") ||
-      !strcmp(action,"audio-routing-get") || !strcmp(action,"audio-routing-put")) {
-      admin_routing_config(client,request,action);
+   if (!strcmp(action, "routing-get") || !strcmp(action, "routing-put") || !strcmp(action, "audio-routing-get") || !strcmp(action, "audio-routing-put")) {
+      admin_routing_config(client, request, action);
       return;
    }
 
@@ -1866,10 +1906,9 @@ static void admin_access_requests(rrconn_t *client, dict *request) {
          sqlite3_int64 request_id = 0;
 
          if (ok) {
-            ok =
-               sqlite3_prepare_v2(masterdb,
-               "SELECT id FROM access_requests WHERE subject_user=?1 COLLATE NOCASE AND subject_host='' AND status='pending' LIMIT 1", -1, &st, NULL) ==
-               SQLITE_OK;
+            ok = sqlite3_prepare_v2(masterdb,
+                                    "SELECT id FROM access_requests WHERE subject_user=?1 COLLATE NOCASE AND subject_host='' AND status='pending' LIMIT 1", -1,
+                                    &st, NULL) == SQLITE_OK;
 
             if (ok) {
                sqlite3_bind_text(st, 1, client->chatname, -1, SQLITE_TRANSIENT);
@@ -1886,9 +1925,9 @@ static void admin_access_requests(rrconn_t *client, dict *request) {
          }
 
          if (ok) {
-            const char *sql = request_id ?
-               "UPDATE access_requests SET reason=substr(reason || char(10) || ?1,1,8192),created_at=unixepoch(),resource_kind=?2,resource_uuid=?3 WHERE id=?4"
-               : "INSERT INTO access_requests(reason,resource_kind,resource_uuid,subject_user,subject_host) VALUES(?1,?2,?3,?4,'')";
+            const char *sql = request_id ? "UPDATE access_requests SET reason=substr(reason || char(10) || "
+                                           "?1,1,8192),created_at=unixepoch(),resource_kind=?2,resource_uuid=?3 WHERE id=?4"
+                                         : "INSERT INTO access_requests(reason,resource_kind,resource_uuid,subject_user,subject_host) VALUES(?1,?2,?3,?4,'')";
             ok = sqlite3_prepare_v2(masterdb, sql, -1, &st, NULL) == SQLITE_OK;
 
             if (ok) {
@@ -1912,9 +1951,8 @@ static void admin_access_requests(rrconn_t *client, dict *request) {
          }
 
          if (ok) {
-            ok =
-               sqlite3_prepare_v2(masterdb, "INSERT OR IGNORE INTO access_request_targets(request_id,resource_kind,resource_uuid) VALUES(?1,?2,?3)", -1, &st,
-               NULL) == SQLITE_OK;
+            ok = sqlite3_prepare_v2(masterdb, "INSERT OR IGNORE INTO access_request_targets(request_id,resource_kind,resource_uuid) VALUES(?1,?2,?3)", -1, &st,
+                                    NULL) == SQLITE_OK;
 
             if (ok) {
                sqlite3_bind_int64(st, 1, request_id);
@@ -1960,8 +1998,10 @@ static void admin_access_requests(rrconn_t *client, dict *request) {
    if (!strcmp(action, "access-request-list")) {
       rrserver_admin_send(client, "access-requests", "begin", NULL);
       sqlite3_stmt *st = NULL;
-      const char *sql =
-         "SELECT id,subject_user,subject_host,resource_kind,COALESCE((SELECT group_concat(t.resource_kind || ':' || t.resource_uuid, ', ') FROM access_request_targets t WHERE t.request_id=access_requests.id),resource_kind || ':' || resource_uuid),reason,status,created_at,COALESCE(reviewed_by,'') FROM access_requests ORDER BY (status='pending') DESC,created_at ASC,id ASC LIMIT 500";
+      const char *sql = "SELECT id,subject_user,subject_host,resource_kind,COALESCE((SELECT group_concat(t.resource_kind || ':' || t.resource_uuid, ', ') FROM "
+                        "access_request_targets t WHERE t.request_id=access_requests.id),resource_kind || ':' || "
+                        "resource_uuid),reason,status,created_at,COALESCE(reviewed_by,'') FROM access_requests ORDER BY (status='pending') DESC,created_at "
+                        "ASC,id ASC LIMIT 500";
 
       if (sqlite3_prepare_v2(masterdb, sql, -1, &st, NULL) == SQLITE_OK) {
          while (sqlite3_step(st) == SQLITE_ROW) {
@@ -1970,11 +2010,9 @@ static void admin_access_requests(rrconn_t *client, dict *request) {
             if (!row) {
                break;
             }
-            const char *keys[] = {
-               "id", "subject_user", "subject_host", "resource_kind", "resource_uuid", "reason", "status", "created_at", "reviewed_by"
-            };
+            const char *keys[] = {"id", "subject_user", "subject_host", "resource_kind", "resource_uuid", "reason", "status", "created_at", "reviewed_by"};
 
-            for (int i = 0 ; i < 9 ; i++) {
+            for (int i = 0; i < 9; i++) {
                const char *v = (const char *)sqlite3_column_text(st, i);
                dict_add(row, keys[i], v ? v : "");
             }
@@ -2027,7 +2065,7 @@ static void admin_access_requests(rrconn_t *client, dict *request) {
       char *subject = NULL, *host = NULL, *kind = NULL, *uuid = NULL;
 
       if (sqlite3_prepare_v2(masterdb, "SELECT subject_user,subject_host,resource_kind,resource_uuid FROM access_requests WHERE id=?1 AND status='pending'", -1,
-         &st, NULL) == SQLITE_OK) {
+                             &st, NULL) == SQLITE_OK) {
          sqlite3_bind_int64(st, 1, number);
 
          if (sqlite3_step(st) == SQLITE_ROW) {
@@ -2044,24 +2082,24 @@ static void admin_access_requests(rrconn_t *client, dict *request) {
          gchar **tokens = g_strsplit(selected, ",", -1);
          unsigned count = 0;
 
-         for (unsigned i = 0 ; tokens[i] && ok ; i++) {
+         for (unsigned i = 0; tokens[i] && ok; i++) {
             const char *token = tokens[i];
 
-            if (!*token || strlen(token) > 128 || strspn(token, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-@") != strlen(token) || (token
-               [0] == '@' && !token[1]) || ++count > 32) {
+            if (!*token || strlen(token) > 128 || strspn(token, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-@") != strlen(token) ||
+                (token[0] == '@' && !token[1]) || ++count > 32) {
                ok = FALSE;
                break;
             }
             const gboolean group = token[0] == '@';
-            const char *sql = group ?
-               "INSERT INTO privilege_set_assignments(set_id,subject_user,subject_host,resource_kind,resource_uuid,assigned_by,remote_allowed) "
-               "SELECT id,?2,?3,?4,?5,?6,?7 FROM privilege_sets WHERE name=?1 "
-               "ON CONFLICT(set_id,subject_user,subject_host,resource_kind,resource_uuid) "
-               "DO UPDATE SET remote_allowed=excluded.remote_allowed,assigned_by=excluded.assigned_by" :
-               "INSERT INTO resource_privileges(subject_user,subject_host,resource_kind,resource_uuid,privilege,effect,granted_by,remote_allowed) "
-               "SELECT ?1,?2,t.resource_kind,t.resource_uuid,?5,'allow',?6,?7 FROM access_request_targets t WHERE t.request_id=?8 "
-               "ON CONFLICT(subject_user,subject_host,resource_kind,resource_uuid,privilege) "
-               "DO UPDATE SET effect='allow',remote_allowed=excluded.remote_allowed,granted_by=excluded.granted_by";
+            const char *sql =
+               group ? "INSERT INTO privilege_set_assignments(set_id,subject_user,subject_host,resource_kind,resource_uuid,assigned_by,remote_allowed) "
+                       "SELECT id,?2,?3,?4,?5,?6,?7 FROM privilege_sets WHERE name=?1 "
+                       "ON CONFLICT(set_id,subject_user,subject_host,resource_kind,resource_uuid) "
+                       "DO UPDATE SET remote_allowed=excluded.remote_allowed,assigned_by=excluded.assigned_by"
+                     : "INSERT INTO resource_privileges(subject_user,subject_host,resource_kind,resource_uuid,privilege,effect,granted_by,remote_allowed) "
+                       "SELECT ?1,?2,t.resource_kind,t.resource_uuid,?5,'allow',?6,?7 FROM access_request_targets t WHERE t.request_id=?8 "
+                       "ON CONFLICT(subject_user,subject_host,resource_kind,resource_uuid,privilege) "
+                       "DO UPDATE SET effect='allow',remote_allowed=excluded.remote_allowed,granted_by=excluded.granted_by";
             st = NULL;
             ok = sqlite3_prepare_v2(masterdb, sql, -1, &st, NULL) == SQLITE_OK;
 
@@ -2088,9 +2126,8 @@ static void admin_access_requests(rrconn_t *client, dict *request) {
 
       if (ok) {
          st = NULL;
-         ok =
-            sqlite3_prepare_v2(masterdb, "UPDATE access_requests SET status=?1,reviewed_at=unixepoch(),reviewed_by=?2 WHERE id=?3 AND status='pending'", -1, &st
-            , NULL) == SQLITE_OK;
+         ok = sqlite3_prepare_v2(masterdb, "UPDATE access_requests SET status=?1,reviewed_at=unixepoch(),reviewed_by=?2 WHERE id=?3 AND status='pending'", -1,
+                                 &st, NULL) == SQLITE_OK;
 
          if (ok) {
             sqlite3_bind_text(st, 1, decision, -1, SQLITE_TRANSIENT);
@@ -2104,9 +2141,9 @@ static void admin_access_requests(rrconn_t *client, dict *request) {
       if (ok) {
          char *who = host && *host ? g_strdup_printf("%s@%s", subject, host) : g_strdup(subject);
          char *detail = g_strdup_printf("request=%s decision=%s subject=%s resource=%s:%s remote=%s grants=%s", id, decision, who ? who : "", kind ? kind : "",
-            uuid ? uuid : "", remote ? "yes" : "no", !strcmp(decision, "granted") ? selected : "(none)");
-         ok = detail
-            && db_add_audit_event(masterdb, client->chatname, !strcmp(decision, "granted") ? "access.request.granted" : "access.request.denied", detail);
+                                        uuid ? uuid : "", remote ? "yes" : "no", !strcmp(decision, "granted") ? selected : "(none)");
+         ok =
+            detail && db_add_audit_event(masterdb, client->chatname, !strcmp(decision, "granted") ? "access.request.granted" : "access.request.denied", detail);
          g_free(detail);
          g_free(who);
       }
@@ -2138,60 +2175,67 @@ typedef struct {
    rrconn_t *client;
    unsigned count;
 } rrserver_script_listing_t;
-static void script_admin_row(const char *name,bool loaded,void *user) {
-   rrserver_script_listing_t *listing=user;
-   dict *row=dict_new();
-   if(!row)return;
-   dict_add(row,"name",name);
-   dict_add_bool(row,"loaded",loaded);
-   rrserver_admin_send(listing->client,"scripts","row",row);
+static void script_admin_row(const char *name, bool loaded, void *user) {
+   rrserver_script_listing_t *listing = user;
+   dict *row = dict_new();
+   if (!row) {
+      return;
+   }
+   dict_add(row, "name", name);
+   dict_add_bool(row, "loaded", loaded);
+   rrserver_admin_send(listing->client, "scripts", "row", row);
    dict_free(row);
    listing->count++;
 }
-static void handle_script_admin(rrconn_t *client,dict *request,const char *action) {
-   if(!admin_actor_has_priv(client,"admin|owner")) {
-      ws_send_error(client,"Admin privilege required for script management");
+static void handle_script_admin(rrconn_t *client, dict *request, const char *action) {
+   if (!admin_actor_has_priv(client, "admin|owner")) {
+      ws_send_error(client, "Admin privilege required for script management");
       return;
    }
-   if(!rrserver_script_host) {
-      ws_send_error(client,"RustyScript is not enabled on this server");
+   if (!rrserver_script_host) {
+      ws_send_error(client, "RustyScript is not enabled on this server");
       return;
    }
-   const char *name=dict_get(request,"talk.target","");
-   const char *op=action+7; /* strip script- prefix */
-   if(!strcmp(op,"list")) {
-      rrserver_script_listing_t listing={.client=client};
-      rrserver_admin_send(client,"scripts","begin",NULL);
-      rrscript_host_list(rrserver_script_host,script_admin_row,&listing);
-      dict *row=dict_new();
-      if(row) {
-         dict_add_uint(row,"count",listing.count);
-         rrserver_admin_send(client,"scripts","end",row);
+   const char *name = dict_get(request, "talk.target", "");
+   const char *op = action + 7; /* strip script- prefix */
+   if (!strcmp(op, "list")) {
+      rrserver_script_listing_t listing = {.client = client};
+      rrserver_admin_send(client, "scripts", "begin", NULL);
+      rrscript_host_list(rrserver_script_host, script_admin_row, &listing);
+      dict *row = dict_new();
+      if (row) {
+         dict_add_uint(row, "count", listing.count);
+         rrserver_admin_send(client, "scripts", "end", row);
          dict_free(row);
       }
       return;
    }
-   if(!*name) {
-      ws_send_error(client,"Script filename required");
+   if (!*name) {
+      ws_send_error(client, "Script filename required");
       return;
    }
-   char *error=NULL;
-   bool ok=false;
-   if(!strcmp(op,"load"))ok=rrscript_host_load(rrserver_script_host,name,&error);
-   else if(!strcmp(op,"unload"))ok=rrscript_host_unload(rrserver_script_host,name,&error);
-   else if(!strcmp(op,"reload"))ok=rrscript_host_reload(rrserver_script_host,name,&error);
-   else {
-      ws_send_error(client,"Unknown script management action");
+   char *error = NULL;
+   bool ok = false;
+   if (!strcmp(op, "load")) {
+      ok = rrscript_host_load(rrserver_script_host, name, &error);
+   } else if (!strcmp(op, "unload")) {
+      ok = rrscript_host_unload(rrserver_script_host, name, &error);
+   } else if (!strcmp(op, "reload")) {
+      ok = rrscript_host_reload(rrserver_script_host, name, &error);
+   } else {
+      ws_send_error(client, "Unknown script management action");
       return;
    }
-   dict *row=dict_new();
-   if(row) {
-      dict_add(row,"name",name);
-      dict_add(row,"message",ok?op:(error?error:"Script operation failed"));
-      rrserver_admin_send(client,"scripts",ok?"success":"error",row);
+   dict *row = dict_new();
+   if (row) {
+      dict_add(row, "name", name);
+      dict_add(row, "message", ok ? op : (error ? error : "Script operation failed"));
+      rrserver_admin_send(client, "scripts", ok ? "success" : "error", row);
       dict_free(row);
    }
-   if(!ok)ws_send_error(client,"Script %s failed: %s",op,error?error:"unknown error");
+   if (!ok) {
+      ws_send_error(client, "Script %s failed: %s", op, error ? error : "unknown error");
+   }
    g_free(error);
 }
 #endif
@@ -2203,476 +2247,473 @@ static void handle_script_admin(rrconn_t *client,dict *request,const char *actio
 typedef struct {
    rrconn_t *client;
 } rr_server_rig_catalog_t;
-static bool rr_server_audio_send_port(rrconn_t *client,
-                                      const rr_audio_route_port_descriptor_t *port) {
-   if(!client || !port || !port->block_id) { return false; }
-   dict *row=dict_new();
-   if(!row) { return false; }
-   dict_add(row,"block",port->block_id);
-   dict_add(row,"kind",port->kind);
-   dict_add(row,"port",port->pin_id);
-   dict_add(row,"unit",port->unit);
-   dict_add(row,"signal",port->signal==RR_AUDIO_ROUTE_PORT_PCM?"pcm":
-      port->signal==RR_AUDIO_ROUTE_PORT_BOOLEAN?"boolean":"number");
-   dict_add(row,"direction",port->output?"out":"in");
+static bool rr_server_audio_send_port(rrconn_t *client, const rr_audio_route_port_descriptor_t *port) {
+   if (!client || !port || !port->block_id) {
+      return false;
+   }
+   dict *row = dict_new();
+   if (!row) {
+      return false;
+   }
+   dict_add(row, "block", port->block_id);
+   dict_add(row, "kind", port->kind);
+   dict_add(row, "port", port->pin_id);
+   dict_add(row, "unit", port->unit);
+   dict_add(row, "signal", port->signal == RR_AUDIO_ROUTE_PORT_PCM ? "pcm" : port->signal == RR_AUDIO_ROUTE_PORT_BOOLEAN ? "boolean" : "number");
+   dict_add(row, "direction", port->output ? "out" : "in");
    char count[16];
-   g_snprintf(count,sizeof(count),"%u",port->multiplicity);
-   dict_add(row,"multiplicity",count);
-   dict_add(row,"valid","false");
+   g_snprintf(count, sizeof(count), "%u", port->multiplicity);
+   dict_add(row, "multiplicity", count);
+   dict_add(row, "valid", "false");
    char pcm_clock[16];
-   g_snprintf(pcm_clock,sizeof(pcm_clock),"%u",port->rate_hz);
-   dict_add(row,"rate_hz",pcm_clock);
-   rrserver_admin_send(client,"server-audio-routing","port",row);
+   g_snprintf(pcm_clock, sizeof(pcm_clock), "%u", port->rate_hz);
+   dict_add(row, "rate_hz", pcm_clock);
+   rrserver_admin_send(client, "server-audio-routing", "port", row);
    dict_free(row);
    return true;
 }
 typedef struct {
    rrconn_t *client;
-   const char *rig_id,*rig_alias;
+   const char *rig_id, *rig_alias;
 } rr_server_audio_modem_catalog_t;
-static bool admin_sdr_pcm_describe(const struct rr_server_sdr_config *config,
-                                  bool online,bool connected,void *userdata) {
-   rr_server_audio_modem_catalog_t *ctx=userdata;
-   if(!ctx) { return false; }
-   char name[96],block_id[128];
-   g_snprintf(name,sizeof(name),
-      strstr(config->name,".slice")?"%s":"%s.slice0",config->name);
-   g_strlcpy(block_id,name,sizeof(block_id));
-   dict *row=dict_new();
-   if(!row) { return true; }
-   dict_add(row,"id",block_id);
-   dict_add(row,"name",name);
-   dict_add(row,"rig_uuid","");
-   dict_add(row,"kind","sdr-source");
+static bool admin_sdr_pcm_describe(const struct rr_server_sdr_config *config, bool online, bool connected, void *userdata) {
+   rr_server_audio_modem_catalog_t *ctx = userdata;
+   if (!ctx) {
+      return false;
+   }
+   char name[96], block_id[128];
+   g_snprintf(name, sizeof(name), strstr(config->name, ".slice") ? "%s" : "%s.slice0", config->name);
+   g_strlcpy(block_id, name, sizeof(block_id));
+   dict *row = dict_new();
+   if (!row) {
+      return true;
+   }
+   dict_add(row, "id", block_id);
+   dict_add(row, "name", name);
+   dict_add(row, "rig_uuid", "");
+   dict_add(row, "kind", "sdr-source");
    char number[32];
-   g_snprintf(number,sizeof(number),"%u",config->center_hz);
-   dict_add(row,"center_hz",number);
-   g_snprintf(number,sizeof(number),"%u",config->tune_hz);
-   dict_add(row,"tune_hz",number);
-   dict_add(row,"mode",config->mode);
-   dict_add(row,"online",online?"true":"false");
-   dict_add(row,"pcm_output_available",connected?"true":"false");
-   dict_add(row,"ptt_authorized","false");
-   rrserver_admin_send(ctx->client,"server-audio-routing","modem",row);
+   g_snprintf(number, sizeof(number), "%u", config->center_hz);
+   dict_add(row, "center_hz", number);
+   g_snprintf(number, sizeof(number), "%u", config->tune_hz);
+   dict_add(row, "tune_hz", number);
+   dict_add(row, "mode", config->mode);
+   dict_add(row, "online", online ? "true" : "false");
+   dict_add(row, "pcm_output_available", connected ? "true" : "false");
+   dict_add(row, "ptt_authorized", "false");
+   rrserver_admin_send(ctx->client, "server-audio-routing", "modem", row);
    dict_free(row);
    return false;
 }
-static void rr_server_script_audio_catalog(const rrscript_audio_port_message_t *port,
-                                            void *userdata) {
-   rr_server_audio_modem_catalog_t *ctx=userdata;
-   if(!ctx || !port || port->direction!='O' ||
-      (port->rate!=16000 && port->rate!=44100 && port->rate!=48000) ||
-      !g_str_has_prefix(port->id,"rrs."))return;
-   dict *row=dict_new();
-   if(!row)return;
-   dict_add(row,"id",port->id);
-   dict_add(row,"name",port->id);
-   dict_add(row,"rig_uuid",ctx->rig_id);
-   dict_add(row,"kind","audio-processor");
-   dict_add(row,"online","true");
-   dict_add(row,"pcm_output_available","true");
-   dict_add(row,"modem_hq_rate_hz","0");
-   char rate_text[16];g_snprintf(rate_text,sizeof(rate_text),"%u",port->rate);
-   dict_add(row,"script_pcm_rate_hz",rate_text);
-   dict_add(row,"modem_aprs","false");
-   bool network=false,playback=false;
-   rrserver_audio_routing_script_status(ctx->rig_id,port->id,
-                                         &network,&playback);
-   dict_add(row,"pcm_network_route_active",network?"true":"false");
-   dict_add(row,"pcm_playback_route_active",playback?"true":"false");
-   dict_add(row,"ptt_authorized","false");
-   rrserver_admin_send(ctx->client,"server-audio-routing","modem",row);
+static void rr_server_script_audio_catalog(const rrscript_audio_port_message_t *port, void *userdata) {
+   rr_server_audio_modem_catalog_t *ctx = userdata;
+   if (!ctx || !port || port->direction != 'O' || (port->rate != 16000 && port->rate != 44100 && port->rate != 48000) || !g_str_has_prefix(port->id, "rrs.")) {
+      return;
+   }
+   dict *row = dict_new();
+   if (!row) {
+      return;
+   }
+   dict_add(row, "id", port->id);
+   dict_add(row, "name", port->id);
+   dict_add(row, "rig_uuid", ctx->rig_id);
+   dict_add(row, "kind", "audio-processor");
+   dict_add(row, "online", "true");
+   dict_add(row, "pcm_output_available", "true");
+   dict_add(row, "modem_hq_rate_hz", "0");
+   char rate_text[16];
+   g_snprintf(rate_text, sizeof(rate_text), "%u", port->rate);
+   dict_add(row, "script_pcm_rate_hz", rate_text);
+   dict_add(row, "modem_aprs", "false");
+   bool network = false, playback = false;
+   rrserver_audio_routing_script_status(ctx->rig_id, port->id, &network, &playback);
+   dict_add(row, "pcm_network_route_active", network ? "true" : "false");
+   dict_add(row, "pcm_playback_route_active", playback ? "true" : "false");
+   dict_add(row, "ptt_authorized", "false");
+   rrserver_admin_send(ctx->client, "server-audio-routing", "modem", row);
    dict_free(row);
    rr_audio_route_port_descriptor_t descriptor;
-   if(rr_audio_route_pcm_endpoint_port(port->id,port->rate,true,&descriptor))
-      rr_server_audio_send_port(ctx->client,&descriptor);
+   if (rr_audio_route_pcm_endpoint_port(port->id, port->rate, true, &descriptor)) {
+      rr_server_audio_send_port(ctx->client, &descriptor);
+   }
 }
-static bool rr_server_audio_modem_describe(const char *name,
-                                          const char *rig_alias,
-                                          bool online,bool has_pcm_output,
-                                          void *userdata) {
-   rr_server_audio_modem_catalog_t *ctx=userdata;
-   if(!ctx || !name || !rig_alias ||
-      g_strcmp0(ctx->rig_alias,rig_alias)) { return false; }
+static bool rr_server_audio_modem_describe(const char *name, const char *rig_alias, bool online, bool has_pcm_output, void *userdata) {
+   rr_server_audio_modem_catalog_t *ctx = userdata;
+   if (!ctx || !name || !rig_alias || g_strcmp0(ctx->rig_alias, rig_alias)) {
+      return false;
+   }
    char block_id[128];
-   g_snprintf(block_id,sizeof(block_id),"modem.%s",name);
-   dict *row=dict_new();
-   if(!row) { return true; }
-   dict_add(row,"id",block_id);
-   dict_add(row,"name",name);
-   dict_add(row,"rig_uuid",ctx->rig_id);
-   dict_add(row,"kind","audio-processor");
-   dict_add(row,"online",online?"true":"false");
-   dict_add(row,"pcm_output_available",has_pcm_output?"true":"false");
-   unsigned hq_rate=rrserver_serial_modem_hq_rate(name);
+   g_snprintf(block_id, sizeof(block_id), "modem.%s", name);
+   dict *row = dict_new();
+   if (!row) {
+      return true;
+   }
+   dict_add(row, "id", block_id);
+   dict_add(row, "name", name);
+   dict_add(row, "rig_uuid", ctx->rig_id);
+   dict_add(row, "kind", "audio-processor");
+   dict_add(row, "online", online ? "true" : "false");
+   dict_add(row, "pcm_output_available", has_pcm_output ? "true" : "false");
+   unsigned hq_rate = rrserver_serial_modem_hq_rate(name);
    char rate_text[16];
-   g_snprintf(rate_text,sizeof(rate_text),"%u",hq_rate);
-   dict_add(row,"modem_hq_rate_hz",rate_text);
-   bool aprs=rrserver_serial_modem_is_aprs(name);
-   dict_add(row,"modem_aprs",aprs?"true":"false");
+   g_snprintf(rate_text, sizeof(rate_text), "%u", hq_rate);
+   dict_add(row, "modem_hq_rate_hz", rate_text);
+   bool aprs = rrserver_serial_modem_is_aprs(name);
+   dict_add(row, "modem_aprs", aprs ? "true" : "false");
    rr_audio_route_matrix_t plan;
-   const bool planned=rrserver_audio_routing_plan_modem(
-      ctx->rig_id,name,&plan);
-   const bool network=planned && rr_audio_route_matrix_connected(&plan,
-      RR_AUDIO_ROUTE_SOURCE_AUX_PCM,RR_AUDIO_ROUTE_SINK_TRANSPORT);
-   const bool playback=planned && rr_audio_route_matrix_connected(&plan,
-      RR_AUDIO_ROUTE_SOURCE_AUX_PCM,RR_AUDIO_ROUTE_SINK_PLAYBACK);
-   dict_add(row,"pcm_network_route_active",
-      online && has_pcm_output && network?"true":"false");
-   dict_add(row,"pcm_playback_route_active",
-      online && has_pcm_output && playback?"true":"false");
+   const bool planned = rrserver_audio_routing_plan_modem(ctx->rig_id, name, &plan);
+   const bool network = planned && rr_audio_route_matrix_connected(&plan, RR_AUDIO_ROUTE_SOURCE_AUX_PCM, RR_AUDIO_ROUTE_SINK_TRANSPORT);
+   const bool playback = planned && rr_audio_route_matrix_connected(&plan, RR_AUDIO_ROUTE_SOURCE_AUX_PCM, RR_AUDIO_ROUTE_SINK_PLAYBACK);
+   dict_add(row, "pcm_network_route_active", online && has_pcm_output && network ? "true" : "false");
+   dict_add(row, "pcm_playback_route_active", online && has_pcm_output && playback ? "true" : "false");
    /* A PCM audio output is not permission to key or feed rig TX. */
-   dict_add(row,"ptt_authorized","false");
-   rrserver_admin_send(ctx->client,"server-audio-routing","modem",row);
+   dict_add(row, "ptt_authorized", "false");
+   rrserver_admin_send(ctx->client, "server-audio-routing", "modem", row);
    dict_free(row);
-   for(unsigned output=0;output<2;output++) {
+   for (unsigned output = 0; output < 2; output++) {
       rr_audio_route_port_descriptor_t port;
-      if(rr_audio_route_pcm_endpoint_port(block_id,16000,output!=0,&port)) {
-         rr_server_audio_send_port(ctx->client,&port);
+      if (rr_audio_route_pcm_endpoint_port(block_id, 16000, output != 0, &port)) {
+         rr_server_audio_send_port(ctx->client, &port);
       }
    }
-   if(aprs) {
-      for(unsigned output=0;output<2;output++) {
+   if (aprs) {
+      for (unsigned output = 0; output < 2; output++) {
          rr_audio_route_port_descriptor_t port;
-         if(rr_audio_route_pcm_endpoint_port(block_id,
-              hq_rate?hq_rate:48000,output!=0,&port)) {
-            port.pin_id=output?"PCM_9600_OUT":"PCM_9600_IN";
-            rr_server_audio_send_port(ctx->client,&port);
+         if (rr_audio_route_pcm_endpoint_port(block_id, hq_rate ? hq_rate : 48000, output != 0, &port)) {
+            port.pin_id = output ? "PCM_9600_OUT" : "PCM_9600_IN";
+            rr_server_audio_send_port(ctx->client, &port);
          }
       }
    }
    return false;
 }
-static bool rr_server_audio_rig_describe(rr_server_rig_t *radio,void *userdata) {
-   rr_server_rig_catalog_t *ctx=userdata;
-   const char *id=rr_server_rig_id(radio);
-   const char *alias=rr_rig_registry_alias(rig.rigs,radio);
-   if(!id || !*id || !alias) { return false; }
-   const char *source=rr_rig_config_get(alias,"audio.source");
-   const char *sink=rr_rig_config_get(alias,"audio.sink");
-   bool rx=!source || g_ascii_strcasecmp(source,"none")!=0;
-   bool tx=!sink || g_ascii_strcasecmp(sink,"none")!=0;
-   int configured=rr_rig_config_get_int(alias,"audio.rate",
-       cfg_get_int("audio.device-rate",48000));
-   unsigned rate=(configured==44100 || configured==48000)?
-       (unsigned)configured:48000u;
-   dict *item=dict_new();
-   if(!item) { return true; }
-   dict_add(item,"id",id);
-   dict_add(item,"alias",alias);
-   dict_add(item,"kind","rig");
-   const rr_backend_t *backend=rr_server_rig_backend(radio);
-   const char *backend_type=backend && backend->type &&
-      backend->type->name?backend->type->name:"unknown";
-   dict_add(item,"backend_type",backend_type);
-   dict_add(item,"backend_id",alias);
-   const bool native_yaesu=!strcmp(backend_type,"yaesu");
-   const bool backend_hamlib=!strcmp(backend_type,"hamlib") ||
-      !strcmp(backend_type,"hamlib-legacy");
-   const char *backend_device=rr_rig_config_get(alias,
-      native_yaesu?"yaesu.device":"hamlib.device");
-   const char *backend_model=rr_rig_config_get(alias,
-      native_yaesu?"yaesu.model":"hamlib.model");
-   const char *backend_vfos=rr_rig_config_get(alias,"vfos");
-   if(!backend_vfos || !*backend_vfos) { backend_vfos="A B"; }
-   dict_add(item,"backend_device",backend_device?backend_device:"");
-   dict_add(item,"backend_model",backend_model?backend_model:"");
+static bool rr_server_audio_rig_describe(rr_server_rig_t *radio, void *userdata) {
+   rr_server_rig_catalog_t *ctx = userdata;
+   const char *id = rr_server_rig_id(radio);
+   const char *alias = rr_rig_registry_alias(rig.rigs, radio);
+   if (!id || !*id || !alias) {
+      return false;
+   }
+   const char *source = rr_rig_config_get(alias, "audio.source");
+   const char *sink = rr_rig_config_get(alias, "audio.sink");
+   bool rx = !source || g_ascii_strcasecmp(source, "none") != 0;
+   bool tx = !sink || g_ascii_strcasecmp(sink, "none") != 0;
+   int configured = rr_rig_config_get_int(alias, "audio.rate", cfg_get_int("audio.device-rate", 48000));
+   unsigned rate = (configured == 44100 || configured == 48000) ? (unsigned)configured : 48000u;
+   dict *item = dict_new();
+   if (!item) {
+      return true;
+   }
+   dict_add(item, "id", id);
+   dict_add(item, "alias", alias);
+   dict_add(item, "kind", "rig");
+   const rr_backend_t *backend = rr_server_rig_backend(radio);
+   const char *backend_type = backend && backend->type && backend->type->name ? backend->type->name : "unknown";
+   dict_add(item, "backend_type", backend_type);
+   dict_add(item, "backend_id", alias);
+   const bool native_yaesu = !strcmp(backend_type, "yaesu");
+   const bool backend_hamlib = !strcmp(backend_type, "hamlib") || !strcmp(backend_type, "hamlib-legacy");
+   const char *backend_device = rr_rig_config_get(alias, native_yaesu ? "yaesu.device" : "hamlib.device");
+   const char *backend_model = rr_rig_config_get(alias, native_yaesu ? "yaesu.model" : "hamlib.model");
+   const char *backend_vfos = rr_rig_config_get(alias, "vfos");
+   if (!backend_vfos || !*backend_vfos) {
+      backend_vfos = "A B";
+   }
+   dict_add(item, "backend_device", backend_device ? backend_device : "");
+   dict_add(item, "backend_model", backend_model ? backend_model : "");
    char backend_baud[24];
-   g_snprintf(backend_baud,sizeof(backend_baud),"%d",
-      rr_rig_config_get_int(alias,native_yaesu?
-         "yaesu.baud":"hamlib.baud",38400));
-   dict_add(item,"backend_baud",backend_baud);
-   dict_add(item,"backend_vfos",backend_vfos);
-   dict_add(item,"backend_tx_enabled",backend_hamlib &&
-      rr_rig_config_get_bool(alias,"hamlib.tx-enabled",false)?
-      "true":"false");
+   g_snprintf(backend_baud, sizeof(backend_baud), "%d", rr_rig_config_get_int(alias, native_yaesu ? "yaesu.baud" : "hamlib.baud", 38400));
+   dict_add(item, "backend_baud", backend_baud);
+   dict_add(item, "backend_vfos", backend_vfos);
+   dict_add(item, "backend_tx_enabled", backend_hamlib && rr_rig_config_get_bool(alias, "hamlib.tx-enabled", false) ? "true" : "false");
    /* Report the effective device associations so all client renderers
     * agree on which backend owns which physical capture/playback source. */
-   char graph_capture[256],graph_playback[256];
-   const char *capture_device=
-      rrserver_audio_routing_device_for_rig(id,true,graph_capture,
-                                            sizeof(graph_capture))?
-      graph_capture:rr_rig_config_get(alias,"audio.capture-device");
-   const char *playback_device=
-      rrserver_audio_routing_device_for_rig(id,false,graph_playback,
-                                            sizeof(graph_playback))?
-      graph_playback:rr_rig_config_get(alias,"audio.playback-device");
-   if(!capture_device || !*capture_device) {
-      capture_device=cfg_get("audio.capture-device");
+   char graph_capture[256], graph_playback[256];
+   const char *capture_device =
+      rrserver_audio_routing_device_for_rig(id, true, graph_capture, sizeof(graph_capture)) ? graph_capture : rr_rig_config_get(alias, "audio.capture-device");
+   const char *playback_device = rrserver_audio_routing_device_for_rig(id, false, graph_playback, sizeof(graph_playback))
+                                    ? graph_playback
+                                    : rr_rig_config_get(alias, "audio.playback-device");
+   if (!capture_device || !*capture_device) {
+      capture_device = cfg_get("audio.capture-device");
    }
-   if(!playback_device || !*playback_device) {
-      playback_device=cfg_get("audio.playback-device");
+   if (!playback_device || !*playback_device) {
+      playback_device = cfg_get("audio.playback-device");
    }
-   dict_add(item,"capture_device",
-            capture_device && *capture_device?capture_device:"default");
-   dict_add(item,"playback_device",
-            playback_device && *playback_device?playback_device:"default");
-   dict_add(item,"rx_configured",rx?"true":"false");
-   dict_add(item,"tx_configured",tx?"true":"false");
+   dict_add(item, "capture_device", capture_device && *capture_device ? capture_device : "default");
+   dict_add(item, "playback_device", playback_device && *playback_device ? playback_device : "default");
+   dict_add(item, "rx_configured", rx ? "true" : "false");
+   dict_add(item, "tx_configured", tx ? "true" : "false");
    char rate_text[16];
-   g_snprintf(rate_text,sizeof(rate_text),"%u",rate);
-   dict_add(item,"device_rate_hz",rate_text);
-   const char *mode=rr_rig_config_get(alias,"audio.pipeline-mode");
-   if(!mode) { mode=cfg_get("audio.pipeline-mode"); }
-   dict_add(item,"device_backend",mode &&
-      !g_ascii_strcasecmp(mode,"generated")?"pulse":"configured");
-   rrserver_admin_send(ctx->client,"server-audio-routing","rig",item);
+   g_snprintf(rate_text, sizeof(rate_text), "%u", rate);
+   dict_add(item, "device_rate_hz", rate_text);
+   const char *mode = rr_rig_config_get(alias, "audio.pipeline-mode");
+   if (!mode) {
+      mode = cfg_get("audio.pipeline-mode");
+   }
+   dict_add(item, "device_backend", mode && !g_ascii_strcasecmp(mode, "generated") ? "pulse" : "configured");
+   rrserver_admin_send(ctx->client, "server-audio-routing", "rig", item);
    dict_free(item);
-   rr_server_audio_modem_catalog_t modems={
-      .client=ctx->client,.rig_id=id,.rig_alias=alias
-   };
-   rrserver_serial_modem_pcm_foreach(rr_server_audio_modem_describe,&modems);
-   rrscript_audio_foreach(rr_server_script_audio_catalog,&modems);
+   rr_server_audio_modem_catalog_t modems = {.client = ctx->client, .rig_id = id, .rig_alias = alias};
+   rrserver_serial_modem_pcm_foreach(rr_server_audio_modem_describe, &modems);
+   rrscript_audio_foreach(rr_server_script_audio_catalog, &modems);
    /* The same unbounded device-selection inventory as rrclient.
     * Distinguish selected devices from live endpoints: at present only
     * the per-rig primary device workers are attached to the server HQ
     * buses. Secondary selections are advertised without claiming audio
     * is flowing until the server graph can connect their ports. */
-   const char *captures=rr_rig_config_get(alias,"audio.capture-devices");
-   const char *playbacks=rr_rig_config_get(alias,"audio.playback-devices");
-   if(!captures) { captures=cfg_get("audio.capture-devices"); }
-   if(!playbacks) { playbacks=cfg_get("audio.playback-devices"); }
-   const char *primary_capture=rr_rig_config_get(alias,"audio.capture-device");
-   const char *primary_playback=rr_rig_config_get(alias,"audio.playback-device");
-   if(!primary_capture) { primary_capture=cfg_get("audio.capture-device"); }
-   if(!primary_playback) { primary_playback=cfg_get("audio.playback-device"); }
-   GPtrArray *devices=rr_audio_route_devices_collect(captures,playbacks,
-      primary_capture,primary_playback);
-   if(devices) {
-      for(guint i=0;i<devices->len;i++) {
-         const rr_audio_route_device_selection_t *dev=
-            g_ptr_array_index(devices,i);
-         dict *device_row=dict_new();
-         if(!device_row) { continue; }
-         char *hash=g_compute_checksum_for_string(
-            G_CHECKSUM_SHA256,dev->name,-1);
+   const char *captures = rr_rig_config_get(alias, "audio.capture-devices");
+   const char *playbacks = rr_rig_config_get(alias, "audio.playback-devices");
+   if (!captures) {
+      captures = cfg_get("audio.capture-devices");
+   }
+   if (!playbacks) {
+      playbacks = cfg_get("audio.playback-devices");
+   }
+   const char *primary_capture = rr_rig_config_get(alias, "audio.capture-device");
+   const char *primary_playback = rr_rig_config_get(alias, "audio.playback-device");
+   if (!primary_capture) {
+      primary_capture = cfg_get("audio.capture-device");
+   }
+   if (!primary_playback) {
+      primary_playback = cfg_get("audio.playback-device");
+   }
+   GPtrArray *devices = rr_audio_route_devices_collect(captures, playbacks, primary_capture, primary_playback);
+   if (devices) {
+      for (guint i = 0; i < devices->len; i++) {
+         const rr_audio_route_device_selection_t *dev = g_ptr_array_index(devices, i);
+         dict *device_row = dict_new();
+         if (!device_row) {
+            continue;
+         }
+         char *hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, dev->name, -1);
          char device_id[128];
-         g_snprintf(device_id,sizeof(device_id),
-            "%s.%s.%.16s",dev->capture?"src":"sink",alias,
-            hash?hash:"");
+         g_snprintf(device_id, sizeof(device_id), "%s.%s.%.16s", dev->capture ? "src" : "sink", alias, hash ? hash : "");
          g_free(hash);
-         dict_add(device_row,"id",device_id);
-         dict_add(device_row,"rig_uuid",id);
-         dict_add(device_row,"name",dev->name);
-         dict_add(device_row,"direction",dev->capture?"capture":"playback");
-         dict_add(device_row,"primary",dev->primary?"true":"false");
+         dict_add(device_row, "id", device_id);
+         dict_add(device_row, "rig_uuid", id);
+         dict_add(device_row, "name", dev->name);
+         dict_add(device_row, "direction", dev->capture ? "capture" : "playback");
+         dict_add(device_row, "primary", dev->primary ? "true" : "false");
          /* Primary designation is a compatibility identity, NOT proof
           * a physical worker is currently open or flowing PCM. */
-         rrserver_admin_send(ctx->client,
-            "server-audio-routing","selected-device",device_row);
+         rrserver_admin_send(ctx->client, "server-audio-routing", "selected-device", device_row);
          dict_free(device_row);
       }
       g_ptr_array_unref(devices);
    }
    /* Rig is a control block. Legacy RX/TX PCM capability pins remain
     * available through the old model API, but are not patchbay connections. */
-   for(unsigned i=0;i<rr_audio_route_rig_control_port_count();i++) {
+   for (unsigned i = 0; i < rr_audio_route_rig_control_port_count(); i++) {
       rr_audio_route_port_descriptor_t port;
-      if(rr_audio_route_rig_port_at_rate(id,i,rx,tx,rate,&port) &&
-         !rr_server_audio_send_port(ctx->client,&port)) { return true; }
+      if (rr_audio_route_rig_port_at_rate(id, i, rx, tx, rate, &port) && !rr_server_audio_send_port(ctx->client, &port)) {
+         return true;
+      }
    }
    /* The client already represents the negotiated codec chain as
     * tx.transport. Publish one duplex endpoint for the server too.
     * fwdsp remains the only encoder/decoder worker and subscription owner. */
    char transport_id[128];
-   if(rr_audio_route_transport_id(id,transport_id,sizeof(transport_id))) {
-      for(unsigned output=0;output<2;output++) {
+   if (rr_audio_route_transport_id(id, transport_id, sizeof(transport_id))) {
+      for (unsigned output = 0; output < 2; output++) {
          rr_audio_route_port_descriptor_t port;
-         if(rr_audio_route_transport_port_at(transport_id,output!=0,&port) &&
-            !rr_server_audio_send_port(ctx->client,&port)) { return true; }
+         if (rr_audio_route_transport_port_at(transport_id, output != 0, &port) && !rr_server_audio_send_port(ctx->client, &port)) {
+            return true;
+         }
       }
    }
    /* Generic device nodes are separate from rig identity and controls.
     * A device can later be rebound without changing the rig's UUID. */
-   for(unsigned device=0;device<2;device++) {
-      const bool capture=device==0;
-      if(!(capture?rx:tx)) { continue; }
+   for (unsigned device = 0; device < 2; device++) {
+      const bool capture = device == 0;
+      if (!(capture ? rx : tx)) {
+         continue;
+      }
       char device_id[128];
       rr_audio_route_port_descriptor_t port;
-      if(rr_audio_route_device_id(id,capture,device_id,sizeof(device_id)) &&
-         rr_audio_route_device_port_at(device_id,capture,rate,&port) &&
-         !rr_server_audio_send_port(ctx->client,&port)) { return true; }
+      if (rr_audio_route_device_id(id, capture, device_id, sizeof(device_id)) && rr_audio_route_device_port_at(device_id, capture, rate, &port) &&
+          !rr_server_audio_send_port(ctx->client, &port)) {
+         return true;
+      }
    }
    return false;
 }
-static void admin_routing_config(rrconn_t *client,dict *request,const char *action) {
-   const gboolean audio=!strncmp(action,"audio-routing-",14);
-   const gboolean write=!strcmp(action,"routing-put") ||
-      !strcmp(action,"audio-routing-put");
-   if((!audio || write) &&
-      !admin_actor_has_priv(client,"admin|owner|superadmin")) {
-      ws_send_error(client,"Server Routing requires administration privilege");
+static void admin_routing_config(rrconn_t *client, dict *request, const char *action) {
+   const gboolean audio = !strncmp(action, "audio-routing-", 14);
+   const gboolean write = !strcmp(action, "routing-put") || !strcmp(action, "audio-routing-put");
+   if ((!audio || write) && !admin_actor_has_priv(client, "admin|owner|superadmin")) {
+      ws_send_error(client, "Server Routing requires administration privilege");
       return;
    }
-   const char *graph_name=audio?"audio":"default";
-   const gboolean editable=admin_actor_has_priv(client,"owner|superadmin");
-   if(write && !editable) {
-      ws_send_error(client,"Only owner or superadmin may edit Server Routing");
+   const char *graph_name = audio ? "audio" : "default";
+   const gboolean editable = admin_actor_has_priv(client, "owner|superadmin");
+   if (write && !editable) {
+      ws_send_error(client, "Only owner or superadmin may edit Server Routing");
       return;
    }
-   const gboolean dynamic_config=cfg_get_bool("core.dynamic-config",true);
-   sqlite3 *configdb=rr_server_config_db();
-   if(!configdb || sqlite3_exec(configdb,
-      "CREATE TABLE IF NOT EXISTS server_routing_graphs("
-      "name TEXT PRIMARY KEY, revision INTEGER NOT NULL,"
-      "snapshot TEXT NOT NULL, updated_by TEXT NOT NULL,"
-      "updated_at INTEGER NOT NULL)",NULL,NULL,NULL)!=SQLITE_OK) {
-      ws_send_error(client,"Server Routing database unavailable");
+   const gboolean dynamic_config = cfg_get_bool("core.dynamic-config", true);
+   sqlite3 *configdb = rr_server_config_db();
+   if (!configdb || sqlite3_exec(configdb,
+                                 "CREATE TABLE IF NOT EXISTS server_routing_graphs("
+                                 "name TEXT PRIMARY KEY, revision INTEGER NOT NULL,"
+                                 "snapshot TEXT NOT NULL, updated_by TEXT NOT NULL,"
+                                 "updated_at INTEGER NOT NULL)",
+                                 NULL, NULL, NULL) != SQLITE_OK) {
+      ws_send_error(client, "Server Routing database unavailable");
       return;
    }
-   const char *initial=audio?rrserver_audio_routing_default():
-      "[control]\nversion=2\ngates=0\nwires=0\nserial=0\n";
-   sqlite3_stmt *stmt=NULL;
-   gint64 revision=0;
-   gchar *existing=NULL;
-   if(sqlite3_prepare_v2(configdb,
-      "SELECT revision,snapshot FROM server_routing_graphs WHERE name=?1",
-      -1,&stmt,NULL)==SQLITE_OK) {
-      sqlite3_bind_text(stmt,1,graph_name,-1,SQLITE_STATIC);
-      if(sqlite3_step(stmt)==SQLITE_ROW) {
-         revision=sqlite3_column_int64(stmt,0);
-         const char *value=(const char *)sqlite3_column_text(stmt,1);
-         existing=g_strdup(value?value:"");
+   const char *initial = audio ? rrserver_audio_routing_default() : "[control]\nversion=2\ngates=0\nwires=0\nserial=0\n";
+   sqlite3_stmt *stmt = NULL;
+   gint64 revision = 0;
+   gchar *existing = NULL;
+   if (sqlite3_prepare_v2(configdb, "SELECT revision,snapshot FROM server_routing_graphs WHERE name=?1", -1, &stmt, NULL) == SQLITE_OK) {
+      sqlite3_bind_text(stmt, 1, graph_name, -1, SQLITE_STATIC);
+      if (sqlite3_step(stmt) == SQLITE_ROW) {
+         revision = sqlite3_column_int64(stmt, 0);
+         const char *value = (const char *)sqlite3_column_text(stmt, 1);
+         existing = g_strdup(value ? value : "");
       }
    }
    sqlite3_finalize(stmt);
-   if(!existing) {
-      g_clear_pointer(&existing,g_free);
-      if(audio) {
-         existing=rrserver_audio_routing_snapshot();
-         if(!existing) { existing=g_strdup(initial); }
+   if (!existing) {
+      g_clear_pointer(&existing, g_free);
+      if (audio) {
+         existing = rrserver_audio_routing_snapshot();
+         if (!existing) {
+            existing = g_strdup(initial);
+         }
       } else {
-         existing=g_strdup(initial);
+         existing = g_strdup(initial);
       }
    }
-   if(write) {
-      const char *data=dict_get(request,"talk.data","");
-      const char *expect=dict_get(request,"talk.target","");
-      char *end=NULL;
-      errno=0;
-      gint64 requested=g_ascii_strtoll(expect,&end,10);
-      char *validation_error=NULL;
-      char audio_error[256]={0};
-      const gboolean device_change=audio &&
-         rrserver_audio_routing_devices_changed(data);
-      const gboolean ptt_change=audio &&
-         rrserver_audio_routing_ptt_changed(data);
-      if(!*expect || !end || *end || errno==ERANGE || requested!=revision) {
-         ws_send_error(client,"Server Routing revision changed; refresh before saving");
-      } else if(ptt_change && whos_talking()) {
-         ws_send_error(client,"PTT control wiring cannot change while a transmitter is active");
-      } else if(device_change && whos_talking()) {
-         ws_send_error(client,"Audio device changes are blocked during an active transmission");
-      } else if(audio && !cfg_get_bool("audio.routing.use-engine",true) &&
-                (device_change || rrserver_audio_routing_needs_engine(data))) {
-         ws_send_error(client,"Live HQ playback routing and device selection require audio.routing.use-engine=true");
-      } else if(audio ? !rrserver_audio_routing_document_validate(
-         data,audio_error,sizeof(audio_error)) :
-         !rr_control_graph_text_validate(data,&validation_error)) {
-         ws_send_error(client,"Server Routing validation failed: %s",
-                       audio?(audio_error[0]?audio_error:"invalid audio graph"):
-                       (validation_error?validation_error:"invalid graph"));
+   if (write) {
+      const char *data = dict_get(request, "talk.data", "");
+      const char *expect = dict_get(request, "talk.target", "");
+      char *end = NULL;
+      errno = 0;
+      gint64 requested = g_ascii_strtoll(expect, &end, 10);
+      char *validation_error = NULL;
+      char audio_error[256] = {0};
+      const gboolean device_change = audio && rrserver_audio_routing_devices_changed(data);
+      const gboolean ptt_change = audio && rrserver_audio_routing_ptt_changed(data);
+      if (!*expect || !end || *end || errno == ERANGE || requested != revision) {
+         ws_send_error(client, "Server Routing revision changed; refresh before saving");
+      } else if (ptt_change && whos_talking()) {
+         ws_send_error(client, "PTT control wiring cannot change while a transmitter is active");
+      } else if (device_change && whos_talking()) {
+         ws_send_error(client, "Audio device changes are blocked during an active transmission");
+      } else if (audio && !cfg_get_bool("audio.routing.use-engine", true) && (device_change || rrserver_audio_routing_needs_engine(data))) {
+         ws_send_error(client, "Live HQ playback routing and device selection require audio.routing.use-engine=true");
+      } else if (audio ? !rrserver_audio_routing_document_validate(data, audio_error, sizeof(audio_error))
+                       : !rr_control_graph_text_validate(data, &validation_error)) {
+         ws_send_error(client, "Server Routing validation failed: %s",
+                       audio ? (audio_error[0] ? audio_error : "invalid audio graph") : (validation_error ? validation_error : "invalid graph"));
       } else {
-         gboolean ok=sqlite3_exec(configdb,"BEGIN IMMEDIATE",NULL,NULL,NULL)==SQLITE_OK;
-         sqlite3_stmt *put=NULL;
-         if(ok && sqlite3_prepare_v2(configdb,
-            "INSERT INTO server_routing_graphs(name,revision,snapshot,updated_by,updated_at)"
-            " VALUES(?5,?1,?2,?3,strftime('%s','now'))"
-            " ON CONFLICT(name) DO UPDATE SET revision=excluded.revision,"
-            "snapshot=excluded.snapshot,updated_by=excluded.updated_by,"
-            "updated_at=excluded.updated_at WHERE revision=?4",
-            -1,&put,NULL)==SQLITE_OK) {
-            sqlite3_bind_int64(put,1,revision+1);
-            sqlite3_bind_text(put,2,data,-1,SQLITE_TRANSIENT);
-            sqlite3_bind_text(put,3,client->chatname,-1,SQLITE_TRANSIENT);
-            sqlite3_bind_int64(put,4,revision);
-            sqlite3_bind_text(put,5,graph_name,-1,SQLITE_STATIC);
-            ok=sqlite3_step(put)==SQLITE_DONE && sqlite3_changes(configdb)==1;
-         } else ok=FALSE;
+         gboolean ok = sqlite3_exec(configdb, "BEGIN IMMEDIATE", NULL, NULL, NULL) == SQLITE_OK;
+         sqlite3_stmt *put = NULL;
+         if (ok && sqlite3_prepare_v2(configdb,
+                                      "INSERT INTO server_routing_graphs(name,revision,snapshot,updated_by,updated_at)"
+                                      " VALUES(?5,?1,?2,?3,strftime('%s','now'))"
+                                      " ON CONFLICT(name) DO UPDATE SET revision=excluded.revision,"
+                                      "snapshot=excluded.snapshot,updated_by=excluded.updated_by,"
+                                      "updated_at=excluded.updated_at WHERE revision=?4",
+                                      -1, &put, NULL) == SQLITE_OK) {
+            sqlite3_bind_int64(put, 1, revision + 1);
+            sqlite3_bind_text(put, 2, data, -1, SQLITE_TRANSIENT);
+            sqlite3_bind_text(put, 3, client->chatname, -1, SQLITE_TRANSIENT);
+            sqlite3_bind_int64(put, 4, revision);
+            sqlite3_bind_text(put, 5, graph_name, -1, SQLITE_STATIC);
+            ok = sqlite3_step(put) == SQLITE_DONE && sqlite3_changes(configdb) == 1;
+         } else {
+            ok = FALSE;
+         }
          sqlite3_finalize(put);
-         if(ok)ok=sqlite3_exec(configdb,"COMMIT",NULL,NULL,NULL)==SQLITE_OK;
-         if(!ok) {
-            sqlite3_exec(configdb,"ROLLBACK",NULL,NULL,NULL);
-            ws_send_error(client,"Server Routing save failed or revision conflict");
+         if (ok) {
+            ok = sqlite3_exec(configdb, "COMMIT", NULL, NULL, NULL) == SQLITE_OK;
+         }
+         if (!ok) {
+            sqlite3_exec(configdb, "ROLLBACK", NULL, NULL, NULL);
+            ws_send_error(client, "Server Routing save failed or revision conflict");
          } else {
             revision++;
             g_free(existing);
-            existing=g_strdup(data);
-            if(audio) {
+            existing = g_strdup(data);
+            if (audio) {
                rrserver_audio_routing_apply(existing);
-               if(device_change && !rrserver_media_audio_reload_devices()) {
-                  ws_send_error(client,"PCM graph saved, but audio devices could not be restarted; check fwdsp logs or restart rrserver");
-                  Log(LOG_WARN,"routing","Per-rig Pulse/PipeWire device reload failed after graph commit");
+               if (device_change && !rrserver_media_audio_reload_devices()) {
+                  ws_send_error(client, "PCM graph saved, but audio devices could not be restarted; check fwdsp logs or restart rrserver");
+                  Log(LOG_WARN, "routing", "Per-rig Pulse/PipeWire device reload failed after graph commit");
                }
-               db_add_audit_event(masterdb,client->chatname,"routing.audio.saved",
-                  "per-rig RX capture, codec and authorized talker playback graph applied; no PTT activation");
-               Log(LOG_AUDIT,"routing","Server PCM graph revision %"G_GINT64_FORMAT" applied by %s",
-                  revision,client->chatname);
+               db_add_audit_event(masterdb, client->chatname, "routing.audio.saved",
+                                  "per-rig RX capture, codec and authorized talker playback graph applied; no PTT activation");
+               Log(LOG_AUDIT, "routing", "Server PCM graph revision %" G_GINT64_FORMAT " applied by %s", revision, client->chatname);
             } else {
-               db_add_audit_event(masterdb,client->chatname,"routing.graph.saved",
-                                  "default graph configuration; no TX activation");
-               Log(LOG_AUDIT,"routing","Server Routing revision %"G_GINT64_FORMAT" saved by %s (inert configuration)",
-                  revision,client->chatname);
+               db_add_audit_event(masterdb, client->chatname, "routing.graph.saved", "default graph configuration; no TX activation");
+               Log(LOG_AUDIT, "routing", "Server Routing revision %" G_GINT64_FORMAT " saved by %s (inert configuration)", revision, client->chatname);
             }
          }
       }
       g_free(validation_error);
    }
-   dict *row=dict_new();
-   if(row) {
-      char num[32];g_snprintf(num,sizeof(num),"%"G_GINT64_FORMAT,revision);
-      dict_add(row,"revision",num);
+   dict *row = dict_new();
+   if (row) {
+      char num[32];
+      g_snprintf(num, sizeof(num), "%" G_GINT64_FORMAT, revision);
+      dict_add(row, "revision", num);
       /* The running graph may have transparently converted old per-rig
        * physical devices into card-owned PCM routes. Show that exact live
        * graph, not the pre-migration SQLite snapshot; Save persists it. */
-      char *live_audio=audio?rrserver_audio_routing_snapshot():NULL;
-      dict_add(row,"data",live_audio?live_audio:existing?existing:initial);
+      char *live_audio = audio ? rrserver_audio_routing_snapshot() : NULL;
+      dict_add(row, "data", live_audio ? live_audio : existing ? existing : initial);
       g_free(live_audio);
-      dict_add(row,"writable",editable?"true":"false");
-      dict_add(row,"persistent",dynamic_config?"true":"false");
-      dict_add(row,"live",audio?"true":"false");
-      rrserver_admin_send(client,audio?"server-audio-routing":"server-routing","snapshot",row);
+      dict_add(row, "writable", editable ? "true" : "false");
+      dict_add(row, "persistent", dynamic_config ? "true" : "false");
+      dict_add(row, "live", audio ? "true" : "false");
+      rrserver_admin_send(client, audio ? "server-audio-routing" : "server-routing", "snapshot", row);
       dict_free(row);
    }
-   if(audio) {
-      rr_server_rig_catalog_t rig_catalog={.client=client};
-      rr_rig_registry_foreach(rig.rigs,rr_server_audio_rig_describe,&rig_catalog);
+   if (audio) {
+      rr_server_rig_catalog_t rig_catalog = {.client = client};
+      rr_rig_registry_foreach(rig.rigs, rr_server_audio_rig_describe, &rig_catalog);
       /* Independent receiver streams must be visible without a rig. */
-      rr_server_audio_modem_catalog_t sdr_catalog={.client=client};
-      rrserver_sdr_local_foreach(admin_sdr_pcm_describe,&sdr_catalog);
+      rr_server_audio_modem_catalog_t sdr_catalog = {.client = client};
+      rrserver_sdr_local_foreach(admin_sdr_pcm_describe, &sdr_catalog);
       /* Descriptors come from the executable server model. Client frontends
        * display them but do not invent capabilities or control semantics. */
-      for(unsigned i=0;i<rrserver_audio_routing_port_count();i++) {
+      for (unsigned i = 0; i < rrserver_audio_routing_port_count(); i++) {
          rrserver_audio_port_descriptor_t port;
-         if(!rrserver_audio_routing_port_at(i,&port)) { continue; }
-         dict *descriptor=dict_new();
-         if(!descriptor) { break; }
+         if (!rrserver_audio_routing_port_at(i, &port)) {
+            continue;
+         }
+         dict *descriptor = dict_new();
+         if (!descriptor) {
+            break;
+         }
          char number[48];
-         dict_add(descriptor,"block",port.block_id);
-         dict_add(descriptor,"kind",port.kind);
-         dict_add(descriptor,"port",port.pin_id);
-         dict_add(descriptor,"unit",port.unit);
-         dict_add(descriptor,"signal",port.signal==RR_SRV_PORT_PCM?
-            "pcm":port.signal==RR_SRV_PORT_BOOLEAN?"boolean":"number");
-         dict_add(descriptor,"direction",port.output?"out":"in");
-         g_snprintf(number,sizeof(number),"%u",port.multiplicity);
-         dict_add(descriptor,"multiplicity",number);
-         g_snprintf(number,sizeof(number),"%u",port.rate_hz);
-         dict_add(descriptor,"rate_hz",number);
-         dict_add(descriptor,"has_range",port.has_range?"true":"false");
-         g_ascii_dtostr(number,sizeof(number),port.minimum);
-         dict_add(descriptor,"minimum",number);
-         g_ascii_dtostr(number,sizeof(number),port.maximum);
-         dict_add(descriptor,"maximum",number);
-         g_ascii_dtostr(number,sizeof(number),port.current);
-         dict_add(descriptor,"current",number);
-         dict_add(descriptor,"valid",port.current_valid?"true":"false");
-         rrserver_admin_send(client,"server-audio-routing","port",descriptor);
+         dict_add(descriptor, "block", port.block_id);
+         dict_add(descriptor, "kind", port.kind);
+         dict_add(descriptor, "port", port.pin_id);
+         dict_add(descriptor, "unit", port.unit);
+         dict_add(descriptor, "signal", port.signal == RR_SRV_PORT_PCM ? "pcm" : port.signal == RR_SRV_PORT_BOOLEAN ? "boolean" : "number");
+         dict_add(descriptor, "direction", port.output ? "out" : "in");
+         g_snprintf(number, sizeof(number), "%u", port.multiplicity);
+         dict_add(descriptor, "multiplicity", number);
+         g_snprintf(number, sizeof(number), "%u", port.rate_hz);
+         dict_add(descriptor, "rate_hz", number);
+         dict_add(descriptor, "has_range", port.has_range ? "true" : "false");
+         g_ascii_dtostr(number, sizeof(number), port.minimum);
+         dict_add(descriptor, "minimum", number);
+         g_ascii_dtostr(number, sizeof(number), port.maximum);
+         dict_add(descriptor, "maximum", number);
+         g_ascii_dtostr(number, sizeof(number), port.current);
+         dict_add(descriptor, "current", number);
+         dict_add(descriptor, "valid", port.current_valid ? "true" : "false");
+         rrserver_admin_send(client, "server-audio-routing", "port", descriptor);
          dict_free(descriptor);
       }
-      dict *end=dict_new();
-      if(end) {
-         rrserver_admin_send(client,"server-audio-routing","ports-end",end);
+      dict *end = dict_new();
+      if (end) {
+         rrserver_admin_send(client, "server-audio-routing", "ports-end", end);
          dict_free(end);
       }
    }
@@ -2754,13 +2795,11 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
             sqlite3_stmt *stmt = NULL;
             bool ok = sqlite3_exec(masterdb, "BEGIN IMMEDIATE", NULL, NULL, NULL) == SQLITE_OK;
             /* Removing peering only removes dial/enrollment records. It MUST NOT change signing keys, TLS pins, trust, or catalogs. */
-            const char *queries[] = {
-               "DELETE FROM mesh_bootstrap_peers WHERE domain=?1 AND node_uuid=?2",
-               "DELETE FROM mesh_link_endpoints WHERE domain=?1 AND node_uuid=?2"
-            };
+            const char *queries[] = {"DELETE FROM mesh_bootstrap_peers WHERE domain=?1 AND node_uuid=?2",
+                                     "DELETE FROM mesh_link_endpoints WHERE domain=?1 AND node_uuid=?2"};
             unsigned removed = 0;
 
-            for (unsigned i = 0 ; ok && i < G_N_ELEMENTS(queries) ; ++i) {
+            for (unsigned i = 0; ok && i < G_N_ELEMENTS(queries); ++i) {
                if (sqlite3_prepare_v2(masterdb, queries[i], -1, &stmt, NULL) != SQLITE_OK) {
                   ok = sqlite3_errcode(masterdb) == SQLITE_ERROR && strstr(sqlite3_errmsg(masterdb), "no such table:") != NULL;
                } else {
@@ -2810,11 +2849,8 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
     * inventory are available to authenticated viewers; writes and legacy
     * control graphs enforce their own role checks in admin_routing_config.
     * The dispatcher owns the request and frees it exactly once. */
-   if (!strncmp(action, "access-request-", 15) ||
-      !strcmp(action, "routing-get") || !strcmp(action, "routing-put") ||
-      !strcmp(action, "audio-routing-get") ||
-      !strcmp(action, "audio-routing-put") ||
-      !strcmp(action, "pipeline-inventory")) {
+   if (!strncmp(action, "access-request-", 15) || !strcmp(action, "routing-get") || !strcmp(action, "routing-put") || !strcmp(action, "audio-routing-get") ||
+       !strcmp(action, "audio-routing-put") || !strcmp(action, "pipeline-inventory")) {
       admin_access_requests(client, request);
       dict_free(request);
 
@@ -2886,54 +2922,43 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
    /* Node controls are exported through one generic, typed namespace. The old /admin backlight spelling remains an alias for clients that have not yet switched
     * to /admin control display.brightness. */
    const char *admin_data = dict_get(request, "talk.data", "");
-   if (!strcmp(admin_data,"audio-devices") ||
-       !strcmp(action,"audio-devices-list") ||
-       !strcmp(action,"audio-devices-rescan")) {
-      admin_audio_devices_list(client,!strcmp(action,"audio-devices-rescan"));
+   if (!strcmp(admin_data, "audio-devices") || !strcmp(action, "audio-devices-list") || !strcmp(action, "audio-devices-rescan")) {
+      admin_audio_devices_list(client, !strcmp(action, "audio-devices-rescan"));
       dict_free(request);
       return;
    }
-   if(!strcmp(action,"audio-card-configure")) {
+   if (!strcmp(action, "audio-card-configure")) {
       /* In file-only mode these choices are held by the RAM config DB and
        * discarded on shutdown, just like the server routing graph. */
       /* A discovered card is node-local configuration, not a stream.
        * Only owners can persist an activation/profile choice, and neither
        * discovery nor selection grants room/media access. */
-      if(!admin_actor_has_priv(client,"owner|superadmin")) {
-         ws_send_error(client,"Owner privilege required for audio card configuration");
-      } else if(whos_talking()) {
-         ws_send_error(client,"Release PTT before changing audio card configuration");
+      if (!admin_actor_has_priv(client, "owner|superadmin")) {
+         ws_send_error(client, "Owner privilege required for audio card configuration");
+      } else if (whos_talking()) {
+         ws_send_error(client, "Release PTT before changing audio card configuration");
       } else {
-         const char *name=dict_get(request,"talk.target","");
-         const char *setting=dict_get(request,"talk.data","");
-         const char *separator=strchr(setting,'|');
-         gboolean valid=separator && separator==setting+1 &&
-            (setting[0]=='0' || setting[0]=='1');
-         if(!valid || !*name) {
-            ws_send_error(client,
-               "Invalid audio card request (name=%s, selection=%s)",
-               *name?"present":"missing",valid?"valid":"malformed");
-         } else if(!rrserver_audio_card_set(name,setting[0]=='1',
-                                            separator+1)) {
-            ws_send_error(client,
-               "Audio card configuration could not be saved; see server audio.device log");
+         const char *name = dict_get(request, "talk.target", "");
+         const char *setting = dict_get(request, "talk.data", "");
+         const char *separator = strchr(setting, '|');
+         gboolean valid = separator && separator == setting + 1 && (setting[0] == '0' || setting[0] == '1');
+         if (!valid || !*name) {
+            ws_send_error(client, "Invalid audio card request (name=%s, selection=%s)", *name ? "present" : "missing", valid ? "valid" : "malformed");
+         } else if (!rrserver_audio_card_set(name, setting[0] == '1', separator + 1)) {
+            ws_send_error(client, "Audio card configuration could not be saved; see server audio.device log");
          } else {
-            dict *updated=dict_new();
-            if(updated) {
-               dict_add(updated,"name",name);
-               dict_add(updated,"selected",
-                  setting[0]=='1'?"true":"false");
-               dict_add(updated,"profile",separator+1);
-               dict_add(updated,"restart_required","true");
-               rrserver_admin_send(client,"audio-devices",
-                                    "configured",updated);
+            dict *updated = dict_new();
+            if (updated) {
+               dict_add(updated, "name", name);
+               dict_add(updated, "selected", setting[0] == '1' ? "true" : "false");
+               dict_add(updated, "profile", separator + 1);
+               dict_add(updated, "restart_required", "true");
+               rrserver_admin_send(client, "audio-devices", "configured", updated);
                dict_free(updated);
             }
-            char *detail=g_strdup_printf("card=%s selected=%d profile=%s",
-               name,setting[0]=='1',separator+1);
-            if(detail) {
-               db_add_audit_event(masterdb,client->chatname,
-                                  "audio.card.configure",detail);
+            char *detail = g_strdup_printf("card=%s selected=%d profile=%s", name, setting[0] == '1', separator + 1);
+            if (detail) {
+               db_add_audit_event(masterdb, client->chatname, "audio.card.configure", detail);
                g_free(detail);
             }
          }
@@ -2942,29 +2967,26 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       return;
    }
 
-
    if (!strcmp(action, "rig-access") || !strcmp(action, "room-access")) {
       const char *subject = dict_get(request, "talk.target", "");
       const char *mode = dict_get(request, "talk.data", "");
       const char *at = strchr(subject, '@');
-      char username[HTTP_USER_LEN + 1] = {
-         0
-      };
+      char username[HTTP_USER_LEN + 1] = {0};
       const char *host = at ? at + 1 : "";
-      bool valid = (at ? (size_t)(at - subject) : strlen(subject)) <= HTTP_USER_LEN &&
-         (at ? at > subject : *subject) && strlen(host) < 128 && (!strcmp(mode, "allow") || !strcmp(mode, "revoke"));
+      bool valid = (at ? (size_t)(at - subject) : strlen(subject)) <= HTTP_USER_LEN && (at ? at > subject : *subject) && strlen(host) < 128 &&
+                   (!strcmp(mode, "allow") || !strcmp(mode, "revoke"));
 
       if (valid) {
          size_t n = at ? (size_t)(at - subject) : strlen(subject);
          memcpy(username, subject, n);
 
-         for (const char *p = username ; *p ; p++) {
+         for (const char *p = username; *p; p++) {
             if (!g_ascii_isalnum(*p) && *p != '_' && *p != '-' && *p != '.') {
                valid = false;
             }
          }
 
-         for (const char *p = host ; *p ; p++) {
+         for (const char *p = host; *p; p++) {
             if (!g_ascii_isalnum(*p) && *p != '_' && *p != '-') {
                valid = false;
             }
@@ -2973,8 +2995,8 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
 
       if (!admin_actor_has_priv(client, "owner") || !valid) {
          ws_send_error(client, "Owner privilege and a valid user@site are required");
-      } else if (!(!strcmp(action, "rig-access") ?
-         admin_full_rig_access(username, host, !strcmp(mode, "allow")) : admin_all_rooms_access(username, host, !strcmp(mode, "allow")))) {
+      } else if (!(!strcmp(action, "rig-access") ? admin_full_rig_access(username, host, !strcmp(mode, "allow"))
+                                                 : admin_all_rooms_access(username, host, !strcmp(mode, "allow")))) {
          ws_send_error(client, "Unable to update resource access assignment");
       } else {
          db_add_audit_event(masterdb, client->chatname, !strcmp(mode, "allow") ? "rig-access-grant" : "rig-access-revoke", subject);
@@ -2990,22 +3012,14 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       if (!client->native_transport || !(rr_transport_capabilities(client->native_transport) & RR_TRANSPORT_TLS_AUTHENTICATED)) {
          ws_send_error(client, "Client key management requires a TLS admin connection");
       } else {
-         char username[128] = {
-            0
-         }, key_id[97] = {
-            0
-         }, pubkey[65] = {
-            0
-         }, trailing[2] = {
-            0
-         };
+         char username[128] = {0}, key_id[97] = {0}, pubkey[65] = {0}, trailing[2] = {0};
          int parsed = sscanf(admin_data, "%127s %96s %64s %1s", username, key_id, pubkey, trailing);
          bool add = !strcmp(action, "key-add");
          bool valid = add ? parsed == 3 : parsed == 2;
 
          if (!valid) {
-            ws_send_error(client, add ?
-               "Usage: /admin key-add <username> <key-id> <base64-ed25519-public-key>" : "Usage: /admin key-revoke <username> <key-id>");
+            ws_send_error(client,
+                          add ? "Usage: /admin key-add <username> <key-id> <base64-ed25519-public-key>" : "Usage: /admin key-revoke <username> <key-id>");
          } else {
             bool ok = add ? db_user_key_add(masterdb, username, key_id, pubkey, "") : db_user_key_revoke(masterdb, username, key_id);
 
@@ -3036,7 +3050,7 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       }
       rrserver_admin_send(client, "subjects", "begin", NULL);
 
-      for (int i = 0 ; i < HTTP_MAX_USERS ; i++) {
+      for (int i = 0; i < HTTP_MAX_USERS; i++) {
          if (!http_users[i].name[0] || !http_users[i].enabled) {
             continue;
          }
@@ -3050,16 +3064,16 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
          dict_add(row, "label", http_users[i].name);
          sqlite3_stmt *profile = NULL;
 
-         if (sqlite3_prepare_v2(masterdb, "SELECT COALESCE(email,''),COALESCE(real_name,''),COALESCE(phone,''),"
-            "COALESCE(permissions,'') FROM users WHERE name=?1 COLLATE NOCASE", -1, &profile, NULL) == SQLITE_OK) {
+         if (sqlite3_prepare_v2(masterdb,
+                                "SELECT COALESCE(email,''),COALESCE(real_name,''),COALESCE(phone,''),"
+                                "COALESCE(permissions,'') FROM users WHERE name=?1 COLLATE NOCASE",
+                                -1, &profile, NULL) == SQLITE_OK) {
             sqlite3_bind_text(profile, 1, http_users[i].name, -1, SQLITE_TRANSIENT);
 
             if (sqlite3_step(profile) == SQLITE_ROW) {
-               const char *fields[] = {
-                  "email", "real_name", "phone", "privileges"
-               };
+               const char *fields[] = {"email", "real_name", "phone", "privileges"};
 
-               for (int field = 0 ; field < 4 ; field++) {
+               for (int field = 0; field < 4; field++) {
                   const char *value = (const char *)sqlite3_column_text(profile, field);
 
                   if (value) {
@@ -3073,17 +3087,17 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
          dict_free(row);
       }
 
-      for (struct directory *entry = rr_relay_directories ; entry ; entry = entry->next) {
+      for (struct directory *entry = rr_relay_directories; entry; entry = entry->next) {
          const char *host = entry->node;
 
-         for (struct catalog *site = rr_relay_catalogs ; site ; site = site->next) {
+         for (struct catalog *site = rr_relay_catalogs; site; site = site->next) {
             if (!strcmp(site->owner, entry->node) && !strcmp(dict_get(site->descriptor, "object.type", ""), "node")) {
                host = dict_get(site->descriptor, "object.alias", entry->node);
                break;
             }
          }
 
-         for (unsigned i = 0 ; i < dict_get_uint(entry->users, "count", 0) ; i++) {
+         for (unsigned i = 0; i < dict_get_uint(entry->users, "count", 0); i++) {
             char key[64];
             snprintf(key, sizeof(key), "user.%u.name", i);
             const char *name = dict_get(entry->users, key, "");
@@ -3168,8 +3182,7 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
          return;
       }
       rr_platform_control_state_t state;
-      bool ok = count == 1 ? rrserver_platform_control_get(name, &state)
-         : rrserver_platform_control_set(name, requested, &state);
+      bool ok = count == 1 ? rrserver_platform_control_get(name, &state) : rrserver_platform_control_set(name, requested, &state);
 
       if (!ok) {
          rr_platform_control_state_t available;
@@ -3180,10 +3193,10 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
             ws_send_error(client, "Node control '%s' is read-only (current: %d%s)", name, available.current, available.unit);
          } else if (count == 2 && (requested < available.minimum || requested > available.maximum)) {
             ws_send_error(client, "Node control '%s': value %d%s is outside %d to %d%s", name, requested, available.unit, available.minimum, available.maximum,
-               available.unit);
+                          available.unit);
          } else if (count == 2 && available.step > 0 && (requested - available.minimum) % available.step) {
             ws_send_error(client, "Node control '%s': value %d%s must increase in steps of %d from %d%s", name, requested, available.unit, available.step,
-               available.minimum, available.unit);
+                          available.minimum, available.unit);
          } else {
             ws_send_error(client, "Node control '%s': %s failed; backend rejected it or could not confirm its state", name, count == 2 ? "write" : "read");
          }
@@ -3244,35 +3257,37 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
          dict_free(request);
          return;
       }
-      const char *queries[] = {
-         "DELETE FROM chat_log WHERE msg_dest COLLATE NOCASE IN (SELECT name FROM rooms WHERE deleted=1);",
-         "DELETE FROM room_vfos WHERE room COLLATE NOCASE IN (SELECT name FROM rooms WHERE deleted=1);",
-         "DELETE FROM rooms WHERE deleted=1;"
-      };
-      bool ok=true;
-      int purged=0;
-      for(size_t i=0;i<G_N_ELEMENTS(queries) && ok;i++) {
-         ok=sqlite3_exec(masterdb,queries[i],NULL,NULL,NULL)==SQLITE_OK;
-         if(ok && i==2)purged=sqlite3_changes(masterdb);
+      const char *queries[] = {"DELETE FROM chat_log WHERE msg_dest COLLATE NOCASE IN (SELECT name FROM rooms WHERE deleted=1);",
+                               "DELETE FROM room_vfos WHERE room COLLATE NOCASE IN (SELECT name FROM rooms WHERE deleted=1);",
+                               "DELETE FROM rooms WHERE deleted=1;"};
+      bool ok = true;
+      int purged = 0;
+      for (size_t i = 0; i < G_N_ELEMENTS(queries) && ok; i++) {
+         ok = sqlite3_exec(masterdb, queries[i], NULL, NULL, NULL) == SQLITE_OK;
+         if (ok && i == 2) {
+            purged = sqlite3_changes(masterdb);
+         }
       }
-      if(ok) {
+      if (ok) {
          char detail[64];
-         g_snprintf(detail,sizeof(detail),"rooms=%d",purged);
-         ok=db_add_audit_event(masterdb,client->chatname,"room.purged-deleted",detail);
+         g_snprintf(detail, sizeof(detail), "rooms=%d", purged);
+         ok = db_add_audit_event(masterdb, client->chatname, "room.purged-deleted", detail);
       }
-      if(ok)ok=sqlite3_exec(masterdb,"RELEASE admin_room_purge;",NULL,NULL,NULL)==SQLITE_OK;
-      if(!ok) {
-         Log(LOG_WARN,"admin","Deleted-room purge failed: %s",sqlite3_errmsg(masterdb));
-         sqlite3_exec(masterdb,"ROLLBACK TO admin_room_purge; RELEASE admin_room_purge;",NULL,NULL,NULL);
-         ws_send_error(client,"Deleted-room purge failed; no changes committed");
+      if (ok) {
+         ok = sqlite3_exec(masterdb, "RELEASE admin_room_purge;", NULL, NULL, NULL) == SQLITE_OK;
+      }
+      if (!ok) {
+         Log(LOG_WARN, "admin", "Deleted-room purge failed: %s", sqlite3_errmsg(masterdb));
+         sqlite3_exec(masterdb, "ROLLBACK TO admin_room_purge; RELEASE admin_room_purge;", NULL, NULL, NULL);
+         ws_send_error(client, "Deleted-room purge failed; no changes committed");
       } else {
-         dict *result=dict_new();
-         if(result) {
-            dict_add_int(result,"count",purged);
-            rrserver_admin_send(client,"rooms","purged",result);
+         dict *result = dict_new();
+         if (result) {
+            dict_add_int(result, "count", purged);
+            rrserver_admin_send(client, "rooms", "purged", result);
             dict_free(result);
          }
-         Log(LOG_AUDIT,"admin","%s permanently purged %d deleted rooms",client->chatname,purged);
+         Log(LOG_AUDIT, "admin", "%s permanently purged %d deleted rooms", client->chatname, purged);
       }
       dict_free(request);
       return;
@@ -3322,54 +3337,60 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
 
    if (!strcasecmp(table, "users")) {
       strcpy(table, "users");
-      sql =
-         "SELECT rowid AS cursor,uid,name,enabled,permissions,email,maxsessions,password_set,password_expires,password_change_required FROM users WHERE (?=0 OR rowid<?) ORDER BY rowid DESC LIMIT 100";
+      sql = "SELECT rowid AS cursor,uid,name,enabled,permissions,email,maxsessions,password_set,password_expires,password_change_required FROM users WHERE "
+            "(?=0 OR rowid<?) ORDER BY rowid DESC LIMIT 100";
    } else if (!strcasecmp(table, "quotas")) {
       strcpy(table, "quotas");
-      sql =
-         "SELECT u.rowid AS cursor,u.name,COALESCE(t.credits,'unset') AS tx_remaining,COALESCE(g.tx_seconds,0) AS tx_used,COALESCE(g.bandwidth_remaining,'unlimited') AS bandwidth_remaining,COALESCE(g.tx_text_bytes+g.tx_binary_bytes,0) AS bandwidth_tx_used,COALESCE(g.rx_text_bytes+g.rx_binary_bytes,0) AS bandwidth_rx_used FROM users u LEFT JOIN tx_credits t ON t.name=u.name COLLATE NOCASE LEFT JOIN user_usage g ON g.name=u.name COLLATE NOCASE WHERE (?=0 OR u.rowid<?) ORDER BY u.rowid DESC LIMIT 100";
+      sql = "SELECT u.rowid AS cursor,u.name,COALESCE(t.credits,'unset') AS tx_remaining,COALESCE(g.tx_seconds,0) AS "
+            "tx_used,COALESCE(g.bandwidth_remaining,'unlimited') AS bandwidth_remaining,COALESCE(g.tx_text_bytes+g.tx_binary_bytes,0) AS "
+            "bandwidth_tx_used,COALESCE(g.rx_text_bytes+g.rx_binary_bytes,0) AS bandwidth_rx_used FROM users u LEFT JOIN tx_credits t ON t.name=u.name COLLATE "
+            "NOCASE LEFT JOIN user_usage g ON g.name=u.name COLLATE NOCASE WHERE (?=0 OR u.rowid<?) ORDER BY u.rowid DESC LIMIT 100";
    } else if (!strcasecmp(table, "rooms")) {
       strcpy(table, "rooms");
       sql = "SELECT rowid AS cursor,name,uuid,deleted,topic,has_vfos,vfo_mask FROM rooms WHERE (?=0 OR rowid<?) ORDER BY rowid DESC LIMIT 100";
    } else if (!strcasecmp(table, "privsets")) {
       strcpy(table, "privsets");
       sql = "SELECT s.id AS cursor,s.name,s.description,s.created_by,s.created_at,"
-         "COALESCE((SELECT group_concat(CASE WHEN e.effect='deny' THEN '!' || e.privilege ELSE e.privilege END, ',') "
-         "FROM privilege_set_entries e WHERE e.set_id=s.id),'') AS privileges " "FROM privilege_sets s WHERE (?=0 OR s.id<?) ORDER BY s.id DESC LIMIT 100";
+            "COALESCE((SELECT group_concat(CASE WHEN e.effect='deny' THEN '!' || e.privilege ELSE e.privilege END, ',') "
+            "FROM privilege_set_entries e WHERE e.set_id=s.id),'') AS privileges "
+            "FROM privilege_sets s WHERE (?=0 OR s.id<?) ORDER BY s.id DESC LIMIT 100";
    } else if (!strcasecmp(table, "setentries")) {
       strcpy(table, "setentries");
       sql = "SELECT e.rowid AS cursor,s.name AS set_name,e.privilege,e.effect "
-         "FROM privilege_set_entries e JOIN privilege_sets s ON s.id=e.set_id " "WHERE (?=0 OR e.rowid<?) ORDER BY e.rowid DESC LIMIT 100";
+            "FROM privilege_set_entries e JOIN privilege_sets s ON s.id=e.set_id "
+            "WHERE (?=0 OR e.rowid<?) ORDER BY e.rowid DESC LIMIT 100";
    } else if (!strcasecmp(table, "assignments")) {
       strcpy(table, "assignments");
       sql = "SELECT a.id AS cursor,s.name AS set_name,a.subject_user,a.subject_host,"
-         "a.resource_kind,a.resource_uuid,a.expires_at,a.remote_allowed FROM privilege_set_assignments a "
-         "JOIN privilege_sets s ON s.id=a.set_id " "WHERE (?=0 OR a.id<?) ORDER BY a.id DESC LIMIT 100";
+            "a.resource_kind,a.resource_uuid,a.expires_at,a.remote_allowed FROM privilege_set_assignments a "
+            "JOIN privilege_sets s ON s.id=a.set_id "
+            "WHERE (?=0 OR a.id<?) ORDER BY a.id DESC LIMIT 100";
    } else if (!strcasecmp(table, "grants")) {
       strcpy(table, "grants");
       sql = "SELECT id AS cursor,subject_user,subject_host,resource_kind,"
-         "resource_uuid,privilege,effect,expires_at,remote_allowed FROM resource_privileges " "WHERE (?=0 OR id<?) ORDER BY id DESC LIMIT 100";
+            "resource_uuid,privilege,effect,expires_at,remote_allowed FROM resource_privileges "
+            "WHERE (?=0 OR id<?) ORDER BY id DESC LIMIT 100";
    } else if (!strcasecmp(table, "groups")) {
       strcpy(table, "groups");
       /* Group rows followed by their privilege and membership children. All entries carry a group_name for stable client-side grouping. */
       sql = "SELECT cursor,group_name,entry_type,entry_name,entry_detail FROM ("
-         "SELECT 1 AS cursor,name AS group_name,'group' AS entry_type,"
-         "name AS entry_name,description AS entry_detail FROM user_groups "
-         "UNION ALL "
-         "SELECT 2 AS cursor,group_name,'privilege' AS entry_type,"
-         "resource_kind || ':' || resource_name AS entry_name,"
-         "privilege || ' (' || effect || ')' AS entry_detail FROM user_group_privileges "
-         "UNION ALL "
-         "SELECT 3 AS cursor,group_name,'member' AS entry_type,"
-         "subject_user AS entry_name,subject_host AS entry_detail FROM user_group_members"
-         ") WHERE (?=0 OR cursor<?) ORDER BY group_name COLLATE NOCASE,cursor,entry_name LIMIT 10000";
+            "SELECT 1 AS cursor,name AS group_name,'group' AS entry_type,"
+            "name AS entry_name,description AS entry_detail FROM user_groups "
+            "UNION ALL "
+            "SELECT 2 AS cursor,group_name,'privilege' AS entry_type,"
+            "resource_kind || ':' || resource_name AS entry_name,"
+            "privilege || ' (' || effect || ')' AS entry_detail FROM user_group_privileges "
+            "UNION ALL "
+            "SELECT 3 AS cursor,group_name,'member' AS entry_type,"
+            "subject_user AS entry_name,subject_host AS entry_detail FROM user_group_members"
+            ") WHERE (?=0 OR cursor<?) ORDER BY group_name COLLATE NOCASE,cursor,entry_name LIMIT 10000";
    } else if (!strcasecmp(table, "audit")) {
       strcpy(table, "audit");
       sql = "SELECT id AS cursor,id,timestamp,username,event_type,details,session_id FROM audit_log WHERE (?=0 OR id<?) ORDER BY id DESC LIMIT 100";
    } else if (!strcasecmp(table, "ptt")) {
       strcpy(table, "ptt");
-      sql =
-         "SELECT id AS cursor,id,server,start_time,username,vfo,frequency,mode,duration,stop_reason,recording_id,supervision_ticket,supervising_elmers FROM ptt_log WHERE (?=0 OR id<?) ORDER BY id DESC LIMIT 100";
+      sql = "SELECT id AS cursor,id,server,start_time,username,vfo,frequency,mode,duration,stop_reason,recording_id,supervision_ticket,supervising_elmers FROM "
+            "ptt_log WHERE (?=0 OR id<?) ORDER BY id DESC LIMIT 100";
    }
 
    if (argc > 2 || !sql || errno == ERANGE || before < 0 || (end && (*end || end == cursor_text))) {
@@ -3417,7 +3438,7 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
          break;
       }
 
-      for (int col = 0 ; col < sqlite3_column_count(statement) ; col++) {
+      for (int col = 0; col < sqlite3_column_count(statement); col++) {
          const char *value = (const char *)sqlite3_column_text(statement, col);
          dict_add(row, sqlite3_column_name(statement, col), value ? value : "");
       }
@@ -3455,9 +3476,9 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
 void rrserver_events_admin_register(void) {
    event_on("admin.cmd", rrserver_handle_admin_cmd, NULL);
 #ifdef USE_SQLITE
-   event_on_binary(RR_SERVER_ROUTE_EVENT,rrserver_sdr_request,NULL);
-   event_on("room.part",requested_sdr_room_part,NULL);
-   event_on("protocol.session.closed",requested_sdr_closed,NULL);
-   event_on("server.poll",requested_sdr_poll,NULL);
+   event_on_binary(RR_SERVER_ROUTE_EVENT, rrserver_sdr_request, NULL);
+   event_on("room.part", requested_sdr_room_part, NULL);
+   event_on("protocol.session.closed", requested_sdr_closed, NULL);
+   event_on("server.poll", requested_sdr_poll, NULL);
 #endif
 }

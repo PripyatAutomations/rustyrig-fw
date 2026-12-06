@@ -8,11 +8,10 @@
 typedef struct {
    char profile[512];
    char peer[128];
-   char id[64];      /* Empty for legacy IRC DCC offers. */
-   bool rrprotocol;  /* rrprotocol call vs IRC DCC AUDIO */
+   char id[64];     /* Empty for legacy IRC DCC offers. */
+   bool rrprotocol; /* rrprotocol call vs IRC DCC AUDIO */
 } rr_voice_offer_ui_t;
-bool rrclient_voice_send(rrconn_t *connection,const char *cmd,
-                         const char *target,const char *id);
-void rrclient_voice_capture(const void *pcm,size_t length);
-bool cmd_voice(int argc,char **argv);
+bool rrclient_voice_send(rrconn_t *connection, const char *cmd, const char *target, const char *id);
+void rrclient_voice_capture(const void *pcm, size_t length);
+bool cmd_voice(int argc, char **argv);
 #endif

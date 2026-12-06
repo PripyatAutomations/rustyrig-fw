@@ -27,10 +27,7 @@ typedef struct client_room {
 
 static client_room_t *rooms;
 /* Client-local namespace is not swapped with rrserver connection contexts. */
-static client_room_t local_sdr_room = {
-   .name = "&local-sdr", .topic = "Local SDR receivers",
-   .active_vfo = 'A', .rx_tunable = true
-};
+static client_room_t local_sdr_room = {.name = "&local-sdr", .topic = "Local SDR receivers", .active_vfo = 'A', .rx_tunable = true};
 
 static bool local_sdr_present;
 static bool is_local_sdr(const char *name) {
@@ -47,7 +44,7 @@ static char **reconnect_rooms;
 static size_t reconnect_room_count;
 
 static void reconnect_rooms_clear(void) {
-   for (size_t i = 0 ; i < reconnect_room_count ; i++) {
+   for (size_t i = 0; i < reconnect_room_count; i++) {
       free(reconnect_rooms[i]);
    }
 
@@ -65,7 +62,7 @@ static void joined_rooms_clear(void) {
 }
 
 static bool room_names_contain(char *const *list, size_t count, const char *room) {
-   for (size_t i = 0 ; i < count ; i++) {
+   for (size_t i = 0; i < count; i++) {
       if (!strcasecmp(list[i], room)) {
          return true;
       }
@@ -75,7 +72,7 @@ static bool room_names_contain(char *const *list, size_t count, const char *room
 }
 
 static void available_rooms_clear(void) {
-   for (size_t i = 0 ; i < available_room_count ; i++) {
+   for (size_t i = 0; i < available_room_count; i++) {
       free(available_rooms[i]);
    }
 
@@ -91,7 +88,7 @@ static const char *canonical(const char *room) {
 bool rrclient_room_is_joined(const char *room) {
    const char *want = canonical(room);
 
-   for (client_room_t *r = room_chain(want) ; r ; r = is_local_sdr(want) ? NULL : r->next) {
+   for (client_room_t *r = room_chain(want); r; r = is_local_sdr(want) ? NULL : r->next) {
       if (!strcasecmp(r->name, want)) {
          return true;
       }
@@ -135,7 +132,7 @@ bool rrclient_room_join(const char *room) {
    rooms = r;
 
    /* JOIN acknowledgement arrived: the intent is now an active room. */
-   for (size_t i = 0 ; i < reconnect_room_count ; ) {
+   for (size_t i = 0; i < reconnect_room_count;) {
       if (strcasecmp(reconnect_rooms[i], name)) {
          i++;
          continue;
@@ -156,7 +153,7 @@ bool rrclient_room_offline(const char *room) {
    }
    const char *name = canonical(room);
 
-   for (client_room_t *r = room_chain(name) ; r ; r = is_local_sdr(name) ? NULL : r->next) {
+   for (client_room_t *r = room_chain(name); r; r = is_local_sdr(name) ? NULL : r->next) {
       if (!strcasecmp(r->name, name)) {
          return r->offline;
       }
@@ -171,7 +168,7 @@ void rrclient_room_set_offline(const char *room, bool offline) {
    }
    const char *name = canonical(room);
 
-   for (client_room_t *r = room_chain(name) ; r ; r = is_local_sdr(name) ? NULL : r->next) {
+   for (client_room_t *r = room_chain(name); r; r = is_local_sdr(name) ? NULL : r->next) {
       if (!strcasecmp(r->name, name)) {
          r->offline = offline;
 
@@ -240,55 +237,63 @@ typedef struct {
    bool sent;
 } rr_room_join_request_t;
 static void rrclient_room_membership_in_context(void *userdata) {
-   rr_room_join_request_t *request=userdata;
-   request->sent=rrclient_room_is_joined(request->room);
+   rr_room_join_request_t *request = userdata;
+   request->sent = rrclient_room_is_joined(request->room);
 }
-bool rrclient_room_is_joined_on_server(const char *profile,const char *room) {
-   if(!profile || !*profile || !room || !*room)return false;
-   rrconn_t *connection=rrclient_connection_find(profile);
-   if(!connection || !connection->is_ws || !connection->authenticated ||
-      !rrclient_connection_is_connected(connection))return false;
-   rr_room_join_request_t request={.room=room,.sent=false};
-   rrclient_connection_dispatch(connection,
-      rrclient_room_membership_in_context,&request);
+bool rrclient_room_is_joined_on_server(const char *profile, const char *room) {
+   if (!profile || !*profile || !room || !*room) {
+      return false;
+   }
+   rrconn_t *connection = rrclient_connection_find(profile);
+   if (!connection || !connection->is_ws || !connection->authenticated || !rrclient_connection_is_connected(connection)) {
+      return false;
+   }
+   rr_room_join_request_t request = {.room = room, .sent = false};
+   rrclient_connection_dispatch(connection, rrclient_room_membership_in_context, &request);
    return request.sent;
 }
 static void rrclient_room_join_in_context(void *userdata) {
-   rr_room_join_request_t *request=userdata;
-   request->sent=rrclient_room_is_joined(request->room) ||
-      rrclient_room_request_join(request->room);
+   rr_room_join_request_t *request = userdata;
+   request->sent = rrclient_room_is_joined(request->room) || rrclient_room_request_join(request->room);
 }
 /* Join exactly the selected receiver's server, preserving the active user
  * context and the existing reconnect-room and JOIN confirmation machinery.
  * This is shared by GTK, TUI and any future frontend. */
-bool rrclient_room_request_join_on_server(const char *profile,const char *room) {
-   if(!profile || !*profile || !room || !*room) { return false; }
-   rrconn_t *connection=rrclient_connection_find(profile);
-   if(!connection || !connection->is_ws || !connection->authenticated ||
-      !rrclient_connection_is_connected(connection)) { return false; }
-   rr_room_join_request_t request={.room=room,.sent=false};
-   rrclient_connection_dispatch(connection,rrclient_room_join_in_context,&request);
+bool rrclient_room_request_join_on_server(const char *profile, const char *room) {
+   if (!profile || !*profile || !room || !*room) {
+      return false;
+   }
+   rrconn_t *connection = rrclient_connection_find(profile);
+   if (!connection || !connection->is_ws || !connection->authenticated || !rrclient_connection_is_connected(connection)) {
+      return false;
+   }
+   rr_room_join_request_t request = {.room = room, .sent = false};
+   rrclient_connection_dispatch(connection, rrclient_room_join_in_context, &request);
    return request.sent;
 }
 
 static void rrclient_room_part_in_context(void *userdata) {
-   rr_room_join_request_t *request=userdata;
-   dict *d=dict_new();
-   if(!d)return;
-   dict_add(d,"msg.type","talk");
-   dict_add(d,"talk.cmd","part");
-   dict_add(d,"talk.target",request->room);
-   request->sent=ws_send_dict(NULL,rrclient_connection_context(),
-      d,WEBSOCKET_OP_TEXT);
+   rr_room_join_request_t *request = userdata;
+   dict *d = dict_new();
+   if (!d) {
+      return;
+   }
+   dict_add(d, "msg.type", "talk");
+   dict_add(d, "talk.cmd", "part");
+   dict_add(d, "talk.target", request->room);
+   request->sent = ws_send_dict(NULL, rrclient_connection_context(), d, WEBSOCKET_OP_TEXT);
    dict_free(d);
 }
-bool rrclient_room_request_part_on_server(const char *profile,const char *room) {
-   if(!profile || !*profile || !room || !*room)return false;
-   rrconn_t *connection=rrclient_connection_find(profile);
-   if(!connection || !connection->is_ws || !connection->authenticated ||
-      !rrclient_connection_is_connected(connection))return false;
-   rr_room_join_request_t request={.room=room,.sent=false};
-   rrclient_connection_dispatch(connection,rrclient_room_part_in_context,&request);
+bool rrclient_room_request_part_on_server(const char *profile, const char *room) {
+   if (!profile || !*profile || !room || !*room) {
+      return false;
+   }
+   rrconn_t *connection = rrclient_connection_find(profile);
+   if (!connection || !connection->is_ws || !connection->authenticated || !rrclient_connection_is_connected(connection)) {
+      return false;
+   }
+   rr_room_join_request_t request = {.room = room, .sent = false};
+   rrclient_connection_dispatch(connection, rrclient_room_part_in_context, &request);
    return request.sent;
 }
 
@@ -300,7 +305,7 @@ bool rrclient_room_part(const char *room) {
    }
    bool removed = false;
 
-   for (size_t i = 0 ; i < reconnect_room_count ; ) {
+   for (size_t i = 0; i < reconnect_room_count;) {
       if (!strcasecmp(reconnect_rooms[i], name)) {
          free(reconnect_rooms[i]);
          memmove(reconnect_rooms + i, reconnect_rooms + i + 1, (reconnect_room_count - i - 1) * sizeof(*reconnect_rooms));
@@ -333,7 +338,7 @@ void rrclient_rooms_clear(void) {
 }
 
 void rrclient_rooms_disconnect(void) {
-   for (client_room_t *room = rooms ; room ; room = room->next) {
+   for (client_room_t *room = rooms; room; room = room->next) {
       /* Temporary SDR rooms cannot be restored with a bare JOIN: their owning receiver bridge must first be created again. */
       if ((room->name[0] == '#' || room->name[0] == '&') && !(strlen(room->name) == 13 && !strncasecmp(room->name, "#sdr-", 5))) {
          remember_join(room->name);
@@ -346,7 +351,7 @@ void rrclient_rooms_disconnect(void) {
 
 void rrclient_rooms_rejoin_available(void) {
    /* An IRC channel may be private/unlisted. Do not make a LIST entry a prerequisite for restoring a tab or an in-flight JOIN. */
-   for (size_t i = 0 ; i < reconnect_room_count ; ) {
+   for (size_t i = 0; i < reconnect_room_count;) {
       if (strlen(reconnect_rooms[i]) == 13 && !strncasecmp(reconnect_rooms[i], "#sdr-", 5)) {
          /* Also discard stale intents saved by older client versions. */
          free(reconnect_rooms[i]);
@@ -382,13 +387,13 @@ void rrclient_rooms_set_available(const char *list) {
    char *save = NULL;
 
    /* Available rooms belong to the current connection's saved room context. Keep the server's LIST intact; room names do not establish ownership. */
-   for (char *room = strtok_r(copy, " \t\r\n", &save) ; room ; room = strtok_r(NULL, " \t\r\n", &save)) {
+   for (char *room = strtok_r(copy, " \t\r\n", &save); room; room = strtok_r(NULL, " \t\r\n", &save)) {
       if (available_room_count >= 1024 || (room[0] != '#' && room[0] != '&')) {
          continue;
       }
       bool duplicate = false;
 
-      for (size_t i = 0 ; i < available_room_count ; i++) {
+      for (size_t i = 0; i < available_room_count; i++) {
          if (!strcasecmp(available_rooms[i], room)) {
             duplicate = true;
             break;
@@ -420,7 +425,7 @@ void rrclient_room_available_remove(const char *room) {
    }
 
    /* An unlisted channel can still be joined; dropping its LIST entry must not cancel a pending JOIN or reconnect intent. */
-   for (size_t i = 0 ; i < available_room_count ; ) {
+   for (size_t i = 0; i < available_room_count;) {
       if (strcasecmp(available_rooms[i], room)) {
          i++;
          continue;
@@ -441,7 +446,7 @@ bool rrclient_room_set_vfos(const char *room, const char *vfos) {
    }
    const char *name = canonical(room);
 
-   for (client_room_t *r = room_chain(name) ; r ; r = is_local_sdr(name) ? NULL : r->next) {
+   for (client_room_t *r = room_chain(name); r; r = is_local_sdr(name) ? NULL : r->next) {
       if (!strcasecmp(r->name, name)) {
          strlcpy(r->vfos, vfos ? vfos : "", sizeof(r->vfos));
 
@@ -461,14 +466,14 @@ bool rrclient_room_set_vfos(const char *room, const char *vfos) {
 bool rrclient_room_set_vfo_mask(const char *room, unsigned long mask) {
    if (is_local_sdr(room)) {
       local_sdr_present = true;
-      local_sdr_room.vfo_mask = (uint32_t) mask;
+      local_sdr_room.vfo_mask = (uint32_t)mask;
 
       return true;
    }
    char vfos[256] = "";
    size_t used = 0;
 
-   for (unsigned int i = 0 ; i < 32 ; i++) {
+   for (unsigned int i = 0; i < 32; i++) {
       if (!(mask & (1UL << i))) {
          continue;
       }
@@ -483,9 +488,9 @@ bool rrclient_room_set_vfo_mask(const char *room, unsigned long mask) {
    bool ok = rrclient_room_set_vfos(room, vfos);
    const char *name = canonical(room);
 
-   for (client_room_t *r = room_chain(name) ; r ; r = is_local_sdr(name) ? NULL : r->next) {
+   for (client_room_t *r = room_chain(name); r; r = is_local_sdr(name) ? NULL : r->next) {
       if (!strcasecmp(r->name, name)) {
-         r->vfo_mask = (uint32_t) mask;
+         r->vfo_mask = (uint32_t)mask;
          break;
       }
    }
@@ -496,7 +501,7 @@ bool rrclient_room_set_vfo_mask(const char *room, unsigned long mask) {
 const char *rrclient_room_vfos(const char *room) {
    const char *name = canonical(room);
 
-   for (client_room_t *r = room_chain(name) ; r ; r = is_local_sdr(name) ? NULL : r->next) {
+   for (client_room_t *r = room_chain(name); r; r = is_local_sdr(name) ? NULL : r->next) {
       if (!strcasecmp(r->name, name)) {
          return r->vfos;
       }
@@ -511,7 +516,7 @@ bool rrclient_room_set_topic(const char *room, const char *topic) {
    }
    const char *name = canonical(room);
 
-   for (client_room_t *r = room_chain(name) ; r ; r = is_local_sdr(name) ? NULL : r->next) {
+   for (client_room_t *r = room_chain(name); r; r = is_local_sdr(name) ? NULL : r->next) {
       if (!strcasecmp(r->name, name)) {
          strlcpy(r->topic, topic ? topic : "", sizeof(r->topic));
 
@@ -525,7 +530,7 @@ bool rrclient_room_set_topic(const char *room, const char *topic) {
 const char *rrclient_room_topic(const char *room) {
    const char *name = canonical(room);
 
-   for (client_room_t *r = room_chain(name) ; r ; r = is_local_sdr(name) ? NULL : r->next) {
+   for (client_room_t *r = room_chain(name); r; r = is_local_sdr(name) ? NULL : r->next) {
       if (!strcasecmp(r->name, name)) {
          return r->topic;
       }
@@ -553,7 +558,7 @@ const char *rrclient_current_room(void) {
 void rrclient_room_set_control_flags(const char *room, bool tx, bool rx) {
    const char *name = canonical(room);
 
-   for (client_room_t *r = room_chain(name) ; r ; r = is_local_sdr(name) ? NULL : r->next) {
+   for (client_room_t *r = room_chain(name); r; r = is_local_sdr(name) ? NULL : r->next) {
       if (!strcasecmp(r->name, name)) {
          r->tx_control = tx;
          r->rx_tunable = rx;
@@ -566,7 +571,7 @@ void rrclient_room_set_control_flags(const char *room, bool tx, bool rx) {
 bool rrclient_room_tx_control(const char *room) {
    const char *name = canonical(room);
 
-   for (client_room_t *r = room_chain(name) ; r ; r = is_local_sdr(name) ? NULL : r->next) {
+   for (client_room_t *r = room_chain(name); r; r = is_local_sdr(name) ? NULL : r->next) {
       if (!strcasecmp(r->name, name)) {
          return r->tx_control && !r->offline;
       }
@@ -578,7 +583,7 @@ bool rrclient_room_tx_control(const char *room) {
 bool rrclient_room_rx_tunable(const char *room) {
    const char *name = canonical(room);
 
-   for (client_room_t *r = room_chain(name) ; r ; r = is_local_sdr(name) ? NULL : r->next) {
+   for (client_room_t *r = room_chain(name); r; r = is_local_sdr(name) ? NULL : r->next) {
       if (!strcasecmp(r->name, name)) {
          return r->rx_tunable && !r->offline;
       }
@@ -590,7 +595,7 @@ bool rrclient_room_rx_tunable(const char *room) {
 void rrclient_room_set_rx_tuning_mask(const char *room, uint32_t mask) {
    const char *name = canonical(room);
 
-   for (client_room_t *r = room_chain(name) ; r ; r = is_local_sdr(name) ? NULL : r->next) {
+   for (client_room_t *r = room_chain(name); r; r = is_local_sdr(name) ? NULL : r->next) {
       if (!strcasecmp(r->name, name)) {
          r->rx_tuning_mask = mask;
 
@@ -602,7 +607,7 @@ void rrclient_room_set_rx_tuning_mask(const char *room, uint32_t mask) {
 uint32_t rrclient_room_rx_tuning_mask(const char *room) {
    const char *name = canonical(room);
 
-   for (client_room_t *r = room_chain(name) ; r ; r = is_local_sdr(name) ? NULL : r->next) {
+   for (client_room_t *r = room_chain(name); r; r = is_local_sdr(name) ? NULL : r->next) {
       if (!strcasecmp(r->name, name)) {
          return r->rx_tuning_mask;
       }
@@ -614,7 +619,7 @@ uint32_t rrclient_room_rx_tuning_mask(const char *room) {
 uint32_t rrclient_room_vfo_mask(const char *room) {
    const char *name = canonical(room);
 
-   for (client_room_t *r = room_chain(name) ; r ; r = is_local_sdr(name) ? NULL : r->next) {
+   for (client_room_t *r = room_chain(name); r; r = is_local_sdr(name) ? NULL : r->next) {
       if (!strcasecmp(r->name, name)) {
          return r->vfo_mask;
       }
@@ -626,7 +631,7 @@ uint32_t rrclient_room_vfo_mask(const char *room) {
 char rrclient_room_active_vfo(const char *room) {
    const char *name = canonical(room);
 
-   for (client_room_t *r = room_chain(name) ; r ; r = is_local_sdr(name) ? NULL : r->next) {
+   for (client_room_t *r = room_chain(name); r; r = is_local_sdr(name) ? NULL : r->next) {
       if (!strcasecmp(r->name, name) && r->active_vfo >= 'A' && r->active_vfo <= 'Z') {
          return r->active_vfo;
       }
@@ -642,7 +647,7 @@ void rrclient_room_set_active_vfo(const char *room, char vfo) {
       return;
    }
 
-   for (client_room_t *r = room_chain(name) ; r ; r = is_local_sdr(name) ? NULL : r->next) {
+   for (client_room_t *r = room_chain(name); r; r = is_local_sdr(name) ? NULL : r->next) {
       if (!strcasecmp(r->name, name)) {
          r->active_vfo = vfo;
 

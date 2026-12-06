@@ -22,17 +22,9 @@ void gtk_tabs_panel_restore_remove(GtkWidget *tab) {
 }
 
 static bool staff;
-client_cmd_t client_cmds[] = {
-   {
-      .cmd = "help", .desc = "Show help", .help_section = "Connection"
-   },
-   {
-      .cmd = "admin", .desc = "Manage accounts", .help_section = "Administration", .admin = true
-   },
-   {
-      0
-   }
-};
+client_cmd_t client_cmds[] = {{.cmd = "help", .desc = "Show help", .help_section = "Connection"},
+                              {.cmd = "admin", .desc = "Manage accounts", .help_section = "Administration", .admin = true},
+                              {0}};
 bool media_have_priv(const char *priv) {
    return staff;
 }
@@ -49,7 +41,7 @@ static char *contents(void) {
       } else if (GTK_IS_CONTAINER(widget)) {
          GList *children = gtk_container_get_children(GTK_CONTAINER(widget));
 
-         for (GList *item = children ; item ; item = item->next) {
+         for (GList *item = children; item; item = item->next) {
             g_queue_push_tail(&queue, item->data);
          }
 

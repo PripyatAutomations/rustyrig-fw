@@ -18,7 +18,7 @@ static bool received(void *user, const uint8_t *frame, size_t length) {
    }
    uint32_t hash = 2166136261;
 
-   for (size_t i = 28 ; i < length ; i++) {
+   for (size_t i = 28; i < length; i++) {
       hash = (hash ^ frame[i]) * 16777619;
    }
 
@@ -40,7 +40,7 @@ int main(int argc, char **argv) {
    }
    uint8_t key[30];
 
-   for (unsigned i = 0 ; i < 30 ; i++) {
+   for (unsigned i = 0; i < 30; i++) {
       unsigned byte;
 
       if (sscanf(hex + i * 2, "%2x", &byte) != 1) {
@@ -57,7 +57,7 @@ int main(int argc, char **argv) {
    }
    bool ready = false;
    uint64_t end = mono_us() + 30000000;
-   while ((uint64_t) mono_us() < end) {
+   while ((uint64_t)mono_us() < end) {
       rr_rtp_socket_poll(socket, mono_us(), NULL, received);
 
       if (!ready && rr_rtp_socket_active(peer, mono_us())) {
@@ -68,9 +68,7 @@ int main(int argc, char **argv) {
       fd_set fds;
       FD_ZERO(&fds);
       FD_SET(STDIN_FILENO, &fds);
-      struct timeval timeout = {
-         .tv_usec = 10000
-      };
+      struct timeval timeout = {.tv_usec = 10000};
 
       if (select(1, &fds, NULL, NULL, &timeout) > 0) {
          char line[512];

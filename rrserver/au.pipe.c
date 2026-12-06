@@ -40,7 +40,7 @@ bool pipe_write_samples(rr_au_pipe_device_t *device, const void *samples, size_t
       return true;
    }
 
-   return(write(device->pipe_fd, samples, size) == size);
+   return (write(device->pipe_fd, samples, size) == size);
 }
 
 bool pipe_read_samples(rr_au_pipe_device_t *device, void *buffer, size_t size) {
@@ -63,10 +63,10 @@ void pipe_cleanup(rr_au_pipe_device_t *device) {
 
 rr_au_backend_interface_t au_backend_pipe = {
    .backend_type = AU_BACKEND_PIPE,
-//    .init = pipe_init,
-//    .write_samples = pipe_write_samples,
-//    .read_samples = pipe_read_samples,
-//    .cleanup = pipe_cleanup
+   //    .init = pipe_init,
+   //    .write_samples = pipe_write_samples,
+   //    .read_samples = pipe_read_samples,
+   //    .cleanup = pipe_cleanup
 };
 
 ///////////////////
@@ -81,9 +81,7 @@ static int au_start_listener(const char *path) {
    if (!path) {
       return -1;
    }
-   struct sockaddr_un addr = {
-      0
-   };
+   struct sockaddr_un addr = {0};
    int fd;
 
    fd = socket(AF_UNIX, SOCK_STREAM, 0);
@@ -183,7 +181,7 @@ void au_unix_socket_poll(void) {
       fcntl(client_fd, F_SETFL, O_NONBLOCK);
       rx_client_fd = client_fd;
 
-      return;                   // accept one connection per poll, or loop if you want multiple
+      return; // accept one connection per poll, or loop if you want multiple
    } else if (errno != EAGAIN) {
       perror("accept");
    }
@@ -197,13 +195,13 @@ void au_unix_socket_poll(void) {
    ssize_t n = read(rx_client_fd, buf, sizeof(buf));
 
    if (n > 0) {
-// XXX: We need to find the channel ID associated with the connection
-// XXX: Then send it using void au_send_to_ws(const void *data, size_t len, int
-// channel) {
-//
-//      Log(LOG_DEBUG, "audio", "Read %zd bytes from UNIX socket client (fd=%d)", n,
-// rx_client_fd);
-//      broadcast_audio_to_ws_clients(buf, n);
+      // XXX: We need to find the channel ID associated with the connection
+      // XXX: Then send it using void au_send_to_ws(const void *data, size_t len, int
+      // channel) {
+      //
+      //      Log(LOG_DEBUG, "audio", "Read %zd bytes from UNIX socket client (fd=%d)", n,
+      // rx_client_fd);
+      //      broadcast_audio_to_ws_clients(buf, n);
    } else if (n == 0) {
       // Client closed connection
       Log(LOG_INFO, "au", "fwdsp disconnected (fd=%d)", rx_client_fd);

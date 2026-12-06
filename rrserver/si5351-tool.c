@@ -17,10 +17,11 @@ static void stop(int signal) {
 
 static void usage(FILE *out) {
    fputs("Usage: rr-si5351 [--bus /dev/i2c-N] [--address 0x60]\n"
-      "  [--crystal-hz 25000000] [--correction-ppb 0] [--load-pf 10] [--drive-ma 2]\n"
-      "  [--clk0 HZ] [--clk1 HZ] [--clk2 HZ] [--apply]\n"
-      "Preview only by default. 0 disables an output; otherwise 8000..100000000 Hz.\n"
-      "--apply claims the entire chip; Enter, EOF, SIGINT or SIGTERM disables it.\n", out);
+         "  [--crystal-hz 25000000] [--correction-ppb 0] [--load-pf 10] [--drive-ma 2]\n"
+         "  [--clk0 HZ] [--clk1 HZ] [--clk2 HZ] [--apply]\n"
+         "Preview only by default. 0 disables an output; otherwise 8000..100000000 Hz.\n"
+         "--apply claims the entire chip; Enter, EOF, SIGINT or SIGTERM disables it.\n",
+         out);
 }
 
 static bool integer(const char *text, long long low, long long high, long long *value) {
@@ -34,7 +35,7 @@ static bool integer(const char *text, long long low, long long high, long long *
 static void dump(const char *name, const uint8_t *bytes) {
    printf("%s:", name);
 
-   for (unsigned i = 0 ; i < 8 ; i++) {
+   for (unsigned i = 0; i < 8; i++) {
       printf(" %02x", bytes[i]);
    }
 
@@ -42,44 +43,20 @@ static void dump(const char *name, const uint8_t *bytes) {
 }
 
 int main(int argc, char **argv) {
-   static const struct option options[] = {
-      {
-         "bus", required_argument, NULL, 'b'
-      }, {
-         "address", required_argument, NULL, 'a'
-      },
-      {
-         "crystal-hz", required_argument, NULL, 'x'
-      }, {
-         "correction-ppb", required_argument, NULL, 'c'
-      },
-      {
-         "load-pf", required_argument, NULL, 'l'
-      }, {
-         "drive-ma", required_argument, NULL, 'd'
-      },
-      {
-         "clk0", required_argument, NULL, '0'
-      }, {
-         "clk1", required_argument, NULL, '1'
-      },
-      {
-         "clk2", required_argument, NULL, '2'
-      }, {
-         "apply", no_argument, NULL, 'A'
-      },
-      {
-         "help", no_argument, NULL, 'h'
-      }, {
-         0
-      }
-   };
-   rr_si5351_config_t config = {
-      25000000, 0, 10, 2
-   };
-   uint32_t clocks[3] = {
-      0
-   };
+   static const struct option options[] = {{"bus", required_argument, NULL, 'b'},
+                                           {"address", required_argument, NULL, 'a'},
+                                           {"crystal-hz", required_argument, NULL, 'x'},
+                                           {"correction-ppb", required_argument, NULL, 'c'},
+                                           {"load-pf", required_argument, NULL, 'l'},
+                                           {"drive-ma", required_argument, NULL, 'd'},
+                                           {"clk0", required_argument, NULL, '0'},
+                                           {"clk1", required_argument, NULL, '1'},
+                                           {"clk2", required_argument, NULL, '2'},
+                                           {"apply", no_argument, NULL, 'A'},
+                                           {"help", no_argument, NULL, 'h'},
+                                           {0}};
+   rr_si5351_config_t config = {25000000, 0, 10, 2};
+   uint32_t clocks[3] = {0};
    const char *bus = NULL;
    unsigned address = 0x60;
    bool apply = false;
@@ -148,7 +125,7 @@ int main(int argc, char **argv) {
    }
    dump("PLLA registers 26..33", plan.pll);
 
-   for (unsigned i = 0 ; i < 3 ; i++) {
+   for (unsigned i = 0; i < 3; i++) {
       if (!clocks[i]) {
          printf("CLK%u: disabled\n", i);
          continue;
@@ -174,9 +151,7 @@ int main(int argc, char **argv) {
 
       return 2;
    }
-   struct sigaction action = {
-      .sa_handler = stop
-   };
+   struct sigaction action = {.sa_handler = stop};
    sigemptyset(&action.sa_mask);
    sigaction(SIGINT, &action, NULL);
    sigaction(SIGTERM, &action, NULL);
@@ -188,7 +163,7 @@ int main(int argc, char **argv) {
       ok = rr_hardware_claim(device, "bringup");
    }
 
-   for (unsigned i = 0 ; ok && !stopping && i < 3 ; i++) {
+   for (unsigned i = 0; ok && !stopping && i < 3; i++) {
       ok = rr_si5351_tune(device, i, clocks[i]);
    }
 

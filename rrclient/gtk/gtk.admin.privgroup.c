@@ -10,7 +10,7 @@
 
 static bool (*privgroup_sender)(admin_table_t *, const char *, const char *, const char *);
 
-void gtk_admin_privgroup_set_sender(bool (*sender) (admin_table_t *, const char *, const char *, const char *)) {
+void gtk_admin_privgroup_set_sender(bool (*sender)(admin_table_t *, const char *, const char *, const char *)) {
    privgroup_sender = sender;
 }
 
@@ -30,7 +30,7 @@ void gtk_admin_privgroup_edit(GtkButton *button, gpointer user) {
       return;
    }
    GtkWidget *dialog = gtk_dialog_new_with_buttons("Privilege Group", GTK_WINDOW(main_window), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "Cancel",
-      GTK_RESPONSE_CANCEL, "Save", GTK_RESPONSE_OK, NULL);
+                                                   GTK_RESPONSE_CANCEL, "Save", GTK_RESPONSE_OK, NULL);
    GtkWidget *area = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    GtkWidget *group = gtk_entry_new();
    GtkWidget *privilege = gtk_entry_new();
@@ -93,8 +93,8 @@ void gtk_admin_privgroup_edit(GtkButton *button, gpointer user) {
       } else if (!strcmp(operation, "privset-delete")) {
          tail = g_strdup("");
       } else if (*token && !strpbrk(token, " \t\r\n")) {
-         tail = !strcmp(operation, "privset-entry") ?
-            g_strdup_printf("%s %s", gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(deny)) ? "deny" : "allow", token) : g_strdup(token);
+         tail = !strcmp(operation, "privset-entry") ? g_strdup_printf("%s %s", gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(deny)) ? "deny" : "allow", token)
+                                                    : g_strdup(token);
       }
 
       if (*name && !strpbrk(name, " \t\r\n") && tail) {
@@ -137,19 +137,19 @@ static void gtk_admin_privgroup_open(admin_table_t *table) {
       GHashTable *wanted = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
       GHashTable *existing = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
 
-      for (char **p = after ; *p ; p++) {
+      for (char **p = after; *p; p++) {
          if (**p) {
             g_hash_table_add(wanted, g_strdup(*p));
          }
       }
 
-      for (char **p = before ; *p ; p++) {
+      for (char **p = before; *p; p++) {
          if (**p) {
             g_hash_table_add(existing, g_strdup(*p));
          }
       }
 
-      for (char **p = before ; *p ; p++) {
+      for (char **p = before; *p; p++) {
          if (!**p || g_hash_table_contains(wanted, *p)) {
             continue;
          }
@@ -160,7 +160,7 @@ static void gtk_admin_privgroup_open(admin_table_t *table) {
          }
       }
 
-      for (char **p = after ; *p ; p++) {
+      for (char **p = after; *p; p++) {
          if (!**p || g_hash_table_contains(existing, *p)) {
             continue;
          }
@@ -212,7 +212,7 @@ gboolean gtk_admin_privgroup_context_menu(GtkWidget *tree, GdkEventButton *event
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), edit);
    gtk_widget_show_all(menu);
    g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
-   gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *) event);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
 
    return TRUE;
 }

@@ -23,7 +23,7 @@
 #include <rrclient/rooms.h>
 
 extern dict *cfg;
-extern bool dying;              // main.c
+extern bool dying; // main.c
 struct rr_user *global_userlist = NULL;
 
 /* IRC NAMES may span multiple replies and rooms on each connection. */
@@ -40,7 +40,7 @@ static uint64_t speaker_sequence;
 static void speaker_key(char *key, size_t capacity, const char *room, const char *name) {
    snprintf(key, capacity, "%s\n%s", room ? room : "", name ? name : "");
 
-   for (char *p = key ; *p ; p++) {
+   for (char *p = key; *p; p++) {
       *p = tolower((unsigned char)*p);
    }
 }
@@ -70,7 +70,7 @@ uint64_t userlist_spoke_order(const char *room, const char *name) {
 }
 
 bool userlist_names_pending(const char *room) {
-   for (userlist_batch *batch = names_batches ; batch ; batch = batch->next) {
+   for (userlist_batch *batch = names_batches; batch; batch = batch->next) {
       if (room && !strcasecmp(batch->room, room)) {
          return true;
       }
@@ -89,17 +89,23 @@ void userlist_names_begin(const char *room) {
       abort();
    }
    batch->seen = dict_new();
-   if(!batch->seen)abort();
+   if (!batch->seen) {
+      abort();
+   }
    batch->next = names_batches;
    names_batches = batch;
 }
 
-static void userlist_names_mark(const char *room,const char *nick) {
-   if(!room||!nick||!*nick)return;
-   for(userlist_batch *batch=names_batches;batch;batch=batch->next) {
-      if(strcasecmp(batch->room,room))continue;
-      char *fold=g_ascii_strdown(nick,-1);
-      dict_add_bool(batch->seen,fold,true);
+static void userlist_names_mark(const char *room, const char *nick) {
+   if (!room || !nick || !*nick) {
+      return;
+   }
+   for (userlist_batch *batch = names_batches; batch; batch = batch->next) {
+      if (strcasecmp(batch->room, room)) {
+         continue;
+      }
+      char *fold = g_ascii_strdown(nick, -1);
+      dict_add_bool(batch->seen, fold, true);
       g_free(fold);
       return;
    }
@@ -124,26 +130,27 @@ static void userlist_notify_changed(const char *room) {
 }
 
 void userlist_names_end(const char *room) {
-   for (userlist_batch **link = &names_batches ; *link ; link = &(*link)->next) {
+   for (userlist_batch **link = &names_batches; *link; link = &(*link)->next) {
       userlist_batch *batch = *link;
 
       if (room && !strcasecmp(batch->room, room)) {
          *link = batch->next;
          /* The 353 batch is a snapshot. Keep the old GTK roster until 366,
           * then prune only users absent from this room's completed reply. */
-         struct rr_user **entry=&global_userlist;
-         while(*entry) {
-            struct rr_user *member=*entry;
-            if(strcasecmp(member->room,room)) {
-               entry=&member->next;
+         struct rr_user **entry = &global_userlist;
+         while (*entry) {
+            struct rr_user *member = *entry;
+            if (strcasecmp(member->room, room)) {
+               entry = &member->next;
                continue;
             }
-            char *fold=g_ascii_strdown(member->name,-1);
-            bool seen=dict_get_bool(batch->seen,fold,false);
+            char *fold = g_ascii_strdown(member->name, -1);
+            bool seen = dict_get_bool(batch->seen, fold, false);
             g_free(fold);
-            if(seen)entry=&member->next;
-            else {
-               *entry=member->next;
+            if (seen) {
+               entry = &member->next;
+            } else {
+               *entry = member->next;
                free(member);
             }
          }
@@ -264,7 +271,7 @@ bool userlist_is_oper(const char *nick) {
    char folded[HTTP_USER_LEN + 1];
    strlcpy(folded, nick, sizeof(folded));
 
-   for (char *p = folded ; *p ; p++) {
+   for (char *p = folded; *p; p++) {
       *p = tolower((unsigned char)*p);
    }
 
@@ -278,7 +285,7 @@ void userlist_mark_oper(const char *nick, bool oper) {
    char folded[HTTP_USER_LEN + 1];
    strlcpy(folded, nick, sizeof(folded));
 
-   for (char *p = folded ; *p ; p++) {
+   for (char *p = folded; *p; p++) {
       *p = tolower((unsigned char)*p);
    }
 
@@ -292,7 +299,7 @@ void userlist_mark_oper(const char *nick, bool oper) {
       dict_del(irc_opers, folded);
    }
 
-   for (struct rr_user *user = global_userlist ; user ; user = user->next) {
+   for (struct rr_user *user = global_userlist; user; user = user->next) {
       if (!strcasecmp(user->name, nick)) {
          user->irc_oper = oper;
       }
@@ -336,8 +343,7 @@ bool userlist_add_or_update(dict *d) {
       /* Some userinfo messages are not room-qualified.  Do not use the current conversation blindly here: a private query tab is also a conversation, but it is
        * not a room and would temporarily move roster entries out of the room they belong to. */
       const char *current = rrclient_current_room();
-      t_room = (current && *current && rrclient_room_is_joined(current))
-         ? current : ws_authoritative_room();
+      t_room = (current && *current && rrclient_room_is_joined(current)) ? current : ws_authoritative_room();
    }
 
    if (!t_room || !*t_room) {
@@ -354,7 +360,7 @@ bool userlist_add_or_update(dict *d) {
       return false;
    }
 
-   userlist_names_mark(t_room,t_user);
+   userlist_names_mark(t_room, t_user);
    struct rr_user *c = userlist_find_in_room(t_user, t_room);
 
    if (c) {
@@ -460,7 +466,7 @@ bool userlist_remove_by_name_room(const char *name, const char *room) {
          }
          Log(LOG_DEBUG, "userlist", "Removing user %s from room %s at <%p>", name, c->room, c);
          char removed_room[sizeof(c->room)];
-         strlcpy(removed_room,c->room,sizeof(removed_room));
+         strlcpy(removed_room, c->room, sizeof(removed_room));
          free(c);
          userlist_notify_changed(removed_room);
          return true;
@@ -501,13 +507,13 @@ void userlist_remove_room(const char *room) {
    userlist_refresh_ptt_status();
 }
 
-bool userlist_update_sessions(const char *name,const char *room,int sessions) {
-   struct rr_user *member=userlist_find_in_room(name,room);
-   if (!member || sessions<=0) {
+bool userlist_update_sessions(const char *name, const char *room, int sessions) {
+   struct rr_user *member = userlist_find_in_room(name, room);
+   if (!member || sessions <= 0) {
       return false;
    }
-   if (member->sessions!=sessions) {
-      member->sessions=sessions;
+   if (member->sessions != sessions) {
+      member->sessions = sessions;
       userlist_notify_changed(member->room);
    }
    return true;
@@ -528,7 +534,7 @@ void userlist_clear_all(void) {
       userlist_batch *batch = names_batches;
       names_batches = batch->next;
       dict_free(batch->seen);
-       free(batch->room);
+      free(batch->room);
       free(batch);
    }
    struct rr_user *c = global_userlist, *next;
@@ -564,7 +570,7 @@ struct rr_user *userlist_find_in_room(const char *name, const char *room) {
       return NULL;
    }
 
-   for (struct rr_user *c = global_userlist ; c ; c = c->next) {
+   for (struct rr_user *c = global_userlist; c; c = c->next) {
       if (!strcasecmp(c->name, name) && (!room || !strcasecmp(c->room, room))) {
          return c;
       }

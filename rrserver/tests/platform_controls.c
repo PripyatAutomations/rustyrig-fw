@@ -8,7 +8,7 @@
 #include <rrserver/platform.controls.h>
 #include <rrserver/platform.backlight.h>
 bool rrserver_backlight_writable(void) {
-   return false;                /* No physical backlight in this fixture. */
+   return false; /* No physical backlight in this fixture. */
 }
 
 static int speaker = 25;
@@ -17,7 +17,7 @@ bool rrserver_backlight_control(int request, rr_backlight_state_t *state) {
    (void)request;
    (void)state;
 
-   return false;                /* simulate a non-Pi: no bogus display control exported */
+   return false; /* simulate a non-Pi: no bogus display control exported */
 }
 
 static bool read_speaker(void *ctx, int *value, int *lo, int *hi) {
@@ -46,11 +46,13 @@ static bool visit(const rr_platform_control_state_t *s, void *ctx) {
 }
 
 int main(void) {
-   static const rr_platform_control_t output = {
-      .name = "audio.speaker.volume", .label = "Speaker Volume", .unit = "%",
-      .privilege = "owner|admin", .step = 5,
-      .read = read_speaker, .write = write_speaker
-   };
+   static const rr_platform_control_t output = {.name = "audio.speaker.volume",
+                                                .label = "Speaker Volume",
+                                                .unit = "%",
+                                                .privilege = "owner|admin",
+                                                .step = 5,
+                                                .read = read_speaker,
+                                                .write = write_speaker};
    assert(rrserver_platform_control_register(&output));
    assert(!rrserver_platform_control_register(&output));
    rr_platform_control_state_t state;

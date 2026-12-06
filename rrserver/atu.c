@@ -20,7 +20,7 @@
 
 // Tell atu_tables we want the data (we are the tuner code)
 #define ANT_TUNER
-//#include "atu_tables.h"
+// #include "atu_tables.h"
 
 // Extract the memories from eeprom and optionally json file on posix
 bool rr_atu_load_memories(int unit) {
@@ -32,7 +32,7 @@ bool rr_atu_load_memories(int unit) {
 
    // Get the eeprom offset of the start of ATU mem slots
    // Look up ATU channels defined by the header
-   for (int i = 0 ; i < active_slots ; i++) {
+   for (int i = 0; i < active_slots; i++) {
       // Apply offset to base_addr
    }
 
@@ -66,8 +66,8 @@ rr_atu_tv *rr_atu_find_saved_state(int uid) {
    }
    rr_atu_tv *closest_low = NULL, *closest_high = NULL;
 
-//   if (tv_is_closest(closest_low, closest_high)) {
-//   }
+   //   if (tv_is_closest(closest_low, closest_high)) {
+   //   }
 
    // If we make it here, no close values were found
    return NULL;
@@ -93,7 +93,7 @@ int rr_atu_init(int uid) {
 int rr_atu_init_all(void) {
    int rv = 0;
    int tuners = 0;
-#ifdef  USE_EEPROM
+#ifdef USE_EEPROM
    tuners = eeprom_get_int("hw/atus");
 #endif // USE_EEPROM
    tuners = cfg_get_int("atu.max", tuners);
@@ -109,7 +109,7 @@ int rr_atu_init_all(void) {
    }
    Log(LOG_INFO, "atu", "Initializing all ATUs (%d total)", tuners);
 
-   for (int i = 0 ; i < tuners ; i++) {
+   for (int i = 0; i < tuners; i++) {
       if (rr_atu_init(i)) {
          rv++;
       }

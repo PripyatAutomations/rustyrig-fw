@@ -8,9 +8,7 @@
 
 static rr_event_token_t input_token;
 /* Optional empty module export table in independently loaded modules. */
-__attribute__((weak)) rr_module_event_t modexports[] = { {
-                                      0
-                                   } };
+__attribute__((weak)) rr_module_event_t modexports[] = {{0}};
 
 static void input(const char *event, const char *sentence, rrconn_t *client, void *user) {
    if (sentence) {

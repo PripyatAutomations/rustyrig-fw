@@ -21,16 +21,14 @@ static void observe(const char *event, const char *data, rrconn_t *cptr, void *u
    (void)cptr;
    (void)user;
    dict *d = json2dict(data);
-   if (d && !strcmp(dict_get(d, "msg.cmd", ""), "NOTICE") &&
-       !strcmp(dict_get(d, "msg.arg2", ""), "probe-complete")) {
+   if (d && !strcmp(dict_get(d, "msg.cmd", ""), "NOTICE") && !strcmp(dict_get(d, "msg.arg2", ""), "probe-complete")) {
       complete = true;
    }
    dict_free(d);
 }
 
-static void transport_event(rr_transport_t *transport, enum rr_transport_event event,
-                            rr_transport_channel_t *channel, const uint8_t *bytes,
-                            size_t length, void *context) {
+static void transport_event(rr_transport_t *transport, enum rr_transport_event event, rr_transport_channel_t *channel, const uint8_t *bytes, size_t length,
+                            void *context) {
    (void)transport;
    (void)channel;
    rrconn_t *client = context;
@@ -71,22 +69,20 @@ int main(int argc, char **argv) {
       return 2;
    }
    now = time(NULL);
-   server_cfg_t server = { 0 };
+   server_cfg_t server = {0};
    snprintf(server.host, sizeof(server.host), "127.0.0.1");
    snprintf(server.pass, sizeof(server.pass), "secret");
-   rrconn_t client = { .fd = -1, .server = &server };
+   rrconn_t client = {.fd = -1, .server = &server};
    snprintf(client.nick, sizeof(client.nick), "tester");
    event_init();
    event_on("irc.message", observe, NULL);
    assert(!irc_init());
    rr_tcp_client_options_t opts = {
-      .host = "127.0.0.1", .port = (uint16_t)port, .tls = secure,
-      .tls_server_name = "localhost", .ca_file = secure ? argv[2] : NULL
-   };
+      .host = "127.0.0.1", .port = (uint16_t)port, .tls = secure, .tls_server_name = "localhost", .ca_file = secure ? argv[2] : NULL};
    rr_transport_t *transport = rr_transport_tcp_connect(&opts, transport_event, &client);
    assert(transport);
    client.native_transport = transport;
-   for (unsigned i = 0 ; i < 900 && !complete && !failed && !closed ; i++) {
+   for (unsigned i = 0; i < 900 && !complete && !failed && !closed; i++) {
       now = time(NULL);
       rr_transport_poll(transport, 10);
    }

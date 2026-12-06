@@ -8,23 +8,11 @@
 #include <rrclient/cmd.h>
 #include <rrclient/ui.h>
 
-client_cmd_t client_cmds[] = {
-   {
-      .cmd = "help", .desc = "help", .help_section = "Connection"
-   },
-   {
-      .cmd = "media", .desc = "media", .help_section = "Media"
-   },
-   {
-      .cmd = "rxcodec", .desc = "codec", .help_section = "Media"
-   },
-   {
-      .cmd = "syslog", .desc = "syslog", .help_section = "Administration", .admin = true
-   },
-   {
-      0
-   }
-};
+client_cmd_t client_cmds[] = {{.cmd = "help", .desc = "help", .help_section = "Connection"},
+                              {.cmd = "media", .desc = "media", .help_section = "Media"},
+                              {.cmd = "rxcodec", .desc = "codec", .help_section = "Media"},
+                              {.cmd = "syslog", .desc = "syslog", .help_section = "Administration", .admin = true},
+                              {0}};
 
 enum GuiMode ui_mode = UI_MODE_NONE;
 static bool staff;

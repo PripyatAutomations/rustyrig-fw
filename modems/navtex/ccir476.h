@@ -23,38 +23,48 @@
 #define RR_NAVTEX_DIVERSITY_SLOTS 5u
 
 static inline bool rr_ccir476_valid(unsigned code) {
-   if(code>=128)return false;
-   unsigned n=0;
-   for(unsigned j=0;j<7;j++)n+=(code>>j)&1u;
-   return n==4;
+   if (code >= 128) {
+      return false;
+   }
+   unsigned n = 0;
+   for (unsigned j = 0; j < 7; j++) {
+      n += (code >> j) & 1u;
+   }
+   return n == 4;
 }
 /* Explicit mapping from the international CCIR 476 code table. */
-typedef struct {uint8_t code;char letters;char figures;} rr_ccir476_symbol_t;
-static const rr_ccir476_symbol_t rr_ccir476_alphabet[]={
-   {0x17,'J','\''},{0x1b,'F','!'},{0x1d,'C',':'},{0x1e,'K','('},
-   {0x27,'W','2'},{0x2b,'Y','6'},{0x2d,'P','0'},{0x2e,'Q','1'},
-   {0x35,'G','&'},{0x39,'M','.'},{0x3a,'X','/'},{0x3c,'V',';'},
-   {0x47,'A','-'},{0x4b,'S',0},{0x4d,'I','8'},{0x4e,'U','7'},
-   {0x53,'D','$'},{0x55,'R','4'},{0x56,'E','3'},{0x59,'N',','},
-   {0x63,'Z','"'},{0x65,'L',')'},{0x69,'H','#'},
-   {0x6c,'\n','\n'},{0x71,'O','9'},{0x72,'B','?'},{0x74,'T','5'},
-   {0x78,'\r','\r'},{RR_NAVTEX_SPACE,' ',' '}
-};
-static inline char rr_ccir476_decode(unsigned code,bool figures) {
-   if(!rr_ccir476_valid(code))return 0;
-   for(size_t i=0;i<sizeof(rr_ccir476_alphabet)/sizeof(rr_ccir476_alphabet[0]);i++)
-      if(rr_ccir476_alphabet[i].code==code)
-         return figures?rr_ccir476_alphabet[i].figures:
-                        rr_ccir476_alphabet[i].letters;
+typedef struct {
+   uint8_t code;
+   char letters;
+   char figures;
+} rr_ccir476_symbol_t;
+static const rr_ccir476_symbol_t rr_ccir476_alphabet[] = {
+   {0x17, 'J', '\''}, {0x1b, 'F', '!'}, {0x1d, 'C', ':'}, {0x1e, 'K', '('},   {0x27, 'W', '2'},           {0x2b, 'Y', '6'},
+   {0x2d, 'P', '0'},  {0x2e, 'Q', '1'}, {0x35, 'G', '&'}, {0x39, 'M', '.'},   {0x3a, 'X', '/'},           {0x3c, 'V', ';'},
+   {0x47, 'A', '-'},  {0x4b, 'S', 0},   {0x4d, 'I', '8'}, {0x4e, 'U', '7'},   {0x53, 'D', '$'},           {0x55, 'R', '4'},
+   {0x56, 'E', '3'},  {0x59, 'N', ','}, {0x63, 'Z', '"'}, {0x65, 'L', ')'},   {0x69, 'H', '#'},           {0x6c, '\n', '\n'},
+   {0x71, 'O', '9'},  {0x72, 'B', '?'}, {0x74, 'T', '5'}, {0x78, '\r', '\r'}, {RR_NAVTEX_SPACE, ' ', ' '}};
+static inline char rr_ccir476_decode(unsigned code, bool figures) {
+   if (!rr_ccir476_valid(code)) {
+      return 0;
+   }
+   for (size_t i = 0; i < sizeof(rr_ccir476_alphabet) / sizeof(rr_ccir476_alphabet[0]); i++) {
+      if (rr_ccir476_alphabet[i].code == code) {
+         return figures ? rr_ccir476_alphabet[i].figures : rr_ccir476_alphabet[i].letters;
+      }
+   }
    return 0;
 }
-static inline bool rr_ccir476_encode(char c,bool figures,uint8_t *result) {
-   if(!result)return false;
-   for(size_t i=0;i<sizeof(rr_ccir476_alphabet)/sizeof(rr_ccir476_alphabet[0]);i++)
-      if((figures?rr_ccir476_alphabet[i].figures:
-                  rr_ccir476_alphabet[i].letters)==c && c) {
-         *result=rr_ccir476_alphabet[i].code;return true;
+static inline bool rr_ccir476_encode(char c, bool figures, uint8_t *result) {
+   if (!result) {
+      return false;
+   }
+   for (size_t i = 0; i < sizeof(rr_ccir476_alphabet) / sizeof(rr_ccir476_alphabet[0]); i++) {
+      if ((figures ? rr_ccir476_alphabet[i].figures : rr_ccir476_alphabet[i].letters) == c && c) {
+         *result = rr_ccir476_alphabet[i].code;
+         return true;
       }
+   }
    return false;
 }
 #endif

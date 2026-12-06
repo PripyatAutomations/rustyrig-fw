@@ -37,7 +37,6 @@ static char *gtk_identity_path(void) {
    return g_build_filename(g_get_user_config_dir(), "rustyrig", "identity", "client-ed25519.pem", NULL);
 }
 
-
 /* The GTK key manager deliberately operates only on the local identity. A future network profile can select an identity by stable fingerprint. */
 static void identity_message(GtkWindow *parent, GtkMessageType type, const char *message) {
    GtkWidget *dlg = gtk_message_dialog_new(parent, GTK_DIALOG_MODAL, type, GTK_BUTTONS_CLOSE, "%s", message);
@@ -114,7 +113,7 @@ static gboolean identity_list_menu(GtkWidget *list, GdkEventButton *event, gpoin
    if (event->type != GDK_BUTTON_PRESS || event->button != 3) {
       return FALSE;
    }
-   GtkListBoxRow *row = gtk_list_box_get_row_at_y(GTK_LIST_BOX(list), (gint) event->y);
+   GtkListBoxRow *row = gtk_list_box_get_row_at_y(GTK_LIST_BOX(list), (gint)event->y);
 
    if (!row) {
       return FALSE;
@@ -123,24 +122,19 @@ static gboolean identity_list_menu(GtkWidget *list, GdkEventButton *event, gpoin
    const char *path = g_object_get_data(G_OBJECT(row), "identity-path");
    GtkWidget *menu = gtk_menu_new();
    const char *labels[] = {
-      "Info", NULL, "Create New", "Import Private Key",
-      "Export Encrypted Key", NULL,
-      rrclient_identity_get(path) ? "Lock" : "Unlock",
-      "Rename", "Lock All", NULL, "Delete"
-   };
-   const int responses[] = {
-      8, 0, 1, 2, 3, 0, 4, 7, 6, 0, 5
-   };
+      "Info",     NULL, "Create New", "Import Private Key", "Export Encrypted Key", NULL, rrclient_identity_get(path) ? "Lock" : "Unlock", "Rename",
+      "Lock All", NULL, "Delete"};
+   const int responses[] = {8, 0, 1, 2, 3, 0, 4, 7, 6, 0, 5};
 
-   for (size_t i = 0 ; i < G_N_ELEMENTS(labels) ; i++) {
+   for (size_t i = 0; i < G_N_ELEMENTS(labels); i++) {
       if (!labels[i]) {
          gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
          continue;
       }
       GtkWidget *item = gtk_menu_item_new_with_label(labels[i]);
-      if(responses[i]==7) {
-         char *base=g_path_get_basename(path);
-         gtk_widget_set_sensitive(item,strcmp(base,"client-ed25519.pem")!=0);
+      if (responses[i] == 7) {
+         char *base = g_path_get_basename(path);
+         gtk_widget_set_sensitive(item, strcmp(base, "client-ed25519.pem") != 0);
          g_free(base);
       }
       g_object_set_data(G_OBJECT(item), "response", GINT_TO_POINTER(responses[i]));
@@ -150,7 +144,7 @@ static gboolean identity_list_menu(GtkWidget *list, GdkEventButton *event, gpoin
 
    g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
    gtk_widget_show_all(menu);
-   gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *) event);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
 
    return TRUE;
 }
@@ -180,9 +174,8 @@ static char *identity_prompt_name(GtkWindow *parent, const char *title, const ch
    return name;
 }
 
-static void identity_action_response(GtkButton *button,gpointer dialog) {
-   gtk_dialog_response(GTK_DIALOG(dialog),
-      GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button),"identity-response")));
+static void identity_action_response(GtkButton *button, gpointer dialog) {
+   gtk_dialog_response(GTK_DIALOG(dialog), GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button), "identity-response")));
 }
 
 static void gtk_manage_certificates(GtkWidget *unused, gpointer unused_data) {
@@ -205,30 +198,31 @@ static void gtk_manage_certificates(GtkWidget *unused, gpointer unused_data) {
    gtk_label_set_xalign(GTK_LABEL(status), 0);
    gtk_box_pack_start(GTK_BOX(area), status, FALSE, FALSE, 8);
    /* Keep the controls usable at tablet/half-screen widths. */
-   GtkWidget *actions=gtk_grid_new();
-   gtk_grid_set_row_spacing(GTK_GRID(actions),5);
-   gtk_grid_set_column_spacing(GTK_GRID(actions),5);
-   gtk_box_pack_start(GTK_BOX(area),actions,FALSE,FALSE,3);
-   const char *labels[]={"Info","Create New","Import / Export","Lock / Unlock",
-                         "Rename","Lock All","Close","Delete"};
-   const int responses[]={8,1,9,4,7,6,GTK_RESPONSE_CLOSE,5};
-   GtkWidget *rename_button=NULL;
-   for(guint i=0;i<G_N_ELEMENTS(responses);i++) {
-      GtkWidget *button=gtk_button_new_with_label(labels[i]);
-      gtk_widget_set_hexpand(button,TRUE);
-      gtk_grid_attach(GTK_GRID(actions),button,i%4,i/4,1,1);
-      g_object_set_data(G_OBJECT(button),"identity-response",GINT_TO_POINTER(responses[i]));
-      g_signal_connect(button,"clicked",G_CALLBACK(identity_action_response),dlg);
-      if(responses[i]==7)rename_button=button;
+   GtkWidget *actions = gtk_grid_new();
+   gtk_grid_set_row_spacing(GTK_GRID(actions), 5);
+   gtk_grid_set_column_spacing(GTK_GRID(actions), 5);
+   gtk_box_pack_start(GTK_BOX(area), actions, FALSE, FALSE, 3);
+   const char *labels[] = {"Info", "Create New", "Import / Export", "Lock / Unlock", "Rename", "Lock All", "Close", "Delete"};
+   const int responses[] = {8, 1, 9, 4, 7, 6, GTK_RESPONSE_CLOSE, 5};
+   GtkWidget *rename_button = NULL;
+   for (guint i = 0; i < G_N_ELEMENTS(responses); i++) {
+      GtkWidget *button = gtk_button_new_with_label(labels[i]);
+      gtk_widget_set_hexpand(button, TRUE);
+      gtk_grid_attach(GTK_GRID(actions), button, i % 4, i / 4, 1, 1);
+      g_object_set_data(G_OBJECT(button), "identity-response", GINT_TO_POINTER(responses[i]));
+      g_signal_connect(button, "clicked", G_CALLBACK(identity_action_response), dlg);
+      if (responses[i] == 7) {
+         rename_button = button;
+      }
    }
    char *path = NULL;
    char *selected_path = NULL;
    char *dir = g_build_filename(g_get_user_config_dir(), "rustyrig", "identity", NULL);
 
-   for ( ;; ) {
+   for (;;) {
       GList *rows = gtk_container_get_children(GTK_CONTAINER(list));
 
-      for (GList *item = rows ; item ; item = item->next) {
+      for (GList *item = rows; item; item = item->next) {
          gtk_widget_destroy(GTK_WIDGET(item->data));
       }
 
@@ -279,12 +273,12 @@ static void gtk_manage_certificates(GtkWidget *unused, gpointer unused_data) {
       }
       GtkListBoxRow *highlight = gtk_list_box_get_selected_row(GTK_LIST_BOX(list));
       const char *highlight_path = highlight ? g_object_get_data(G_OBJECT(highlight), "identity-path") : NULL;
-      char *highlight_base=highlight_path?g_path_get_basename(highlight_path):NULL;
-      gtk_widget_set_sensitive(rename_button,highlight_base &&
-         strcmp(highlight_base,"client-ed25519.pem")!=0);
+      char *highlight_base = highlight_path ? g_path_get_basename(highlight_path) : NULL;
+      gtk_widget_set_sensitive(rename_button, highlight_base && strcmp(highlight_base, "client-ed25519.pem") != 0);
       g_free(highlight_base);
-      gtk_label_set_text(GTK_LABEL(status), !count ?
-         "No identities yet. Create or import an Ed25519 key." : rrclient_identity_get(highlight_path) ? "Selected key: Unlocked" : "Selected key: Locked");
+      gtk_label_set_text(GTK_LABEL(status), !count                                  ? "No identities yet. Create or import an Ed25519 key."
+                                            : rrclient_identity_get(highlight_path) ? "Selected key: Unlocked"
+                                                                                    : "Selected key: Locked");
 
       gtk_widget_show_all(dlg);
       int response = gtk_dialog_run(GTK_DIALOG(dlg));
@@ -306,7 +300,7 @@ static void gtk_manage_certificates(GtkWidget *unused, gpointer unused_data) {
 
       if (response == 9) {
          GtkWidget *choose = gtk_message_dialog_new(GTK_WINDOW(dlg), GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE,
-            "Import a private key or export the selected identity?");
+                                                    "Import a private key or export the selected identity?");
          gtk_dialog_add_button(GTK_DIALOG(choose), "_Cancel", GTK_RESPONSE_CANCEL);
          gtk_dialog_add_button(GTK_DIALOG(choose), "_Import", 2);
          GtkWidget *export_button = gtk_dialog_add_button(GTK_DIALOG(choose), "_Export", 3);
@@ -339,14 +333,16 @@ static void gtk_manage_certificates(GtkWidget *unused, gpointer unused_data) {
          if (ok) {
             char fingerprint[32 * 3];
 
-            for (size_t i = 0 ; i < sizeof(hash) ; i++) {
+            for (size_t i = 0; i < sizeof(hash); i++) {
                g_snprintf(fingerprint + i * 3, sizeof(fingerprint) - i * 3, i == sizeof(hash) - 1 ? "%02X" : "%02X:", hash[i]);
             }
 
             char *name = rrclient_identity_display_name(path);
             char *details = g_strdup_printf("Display name: %s\nAlgorithm: Ed25519\nStatus: %s\n"
-               "Public key SHA-256: %s\nFile: %s\n" "This fingerprint identifies the raw Ed25519 public key, " "not a TLS certificate or TLS SPKI fingerprint.",
-               name, rrclient_identity_get(path) ? "Unlocked" : "Locked", fingerprint, path);
+                                            "Public key SHA-256: %s\nFile: %s\n"
+                                            "This fingerprint identifies the raw Ed25519 public key, "
+                                            "not a TLS certificate or TLS SPKI fingerprint.",
+                                            name, rrclient_identity_get(path) ? "Unlocked" : "Locked", fingerprint, path);
             identity_message(GTK_WINDOW(dlg), GTK_MESSAGE_INFO, details);
             g_free(details);
             g_free(name);
@@ -385,83 +381,88 @@ static void gtk_manage_certificates(GtkWidget *unused, gpointer unused_data) {
       }
 
       if (response == 7 && safe) {
-         char *old_base=g_path_get_basename(path);
+         char *old_base = g_path_get_basename(path);
          /* Default is referenced by its canonical identity filename. */
-         if(!strcmp(old_base,"client-ed25519.pem")) {
+         if (!strcmp(old_base, "client-ed25519.pem")) {
             g_free(old_base);
             continue;
          }
-         char *original=rrclient_identity_display_name(path);
-         GtkWidget *rename_dlg=gtk_dialog_new_with_buttons("Rename Identity",
-            GTK_WINDOW(dlg),GTK_DIALOG_MODAL,"_Cancel",GTK_RESPONSE_CANCEL,
-            "_Save",GTK_RESPONSE_ACCEPT,NULL);
-         GtkWidget *content=gtk_dialog_get_content_area(GTK_DIALOG(rename_dlg));
-         GtkWidget *grid=gtk_grid_new();
-         gtk_grid_set_row_spacing(GTK_GRID(grid),7);
-         gtk_grid_set_column_spacing(GTK_GRID(grid),8);
-         gtk_container_set_border_width(GTK_CONTAINER(grid),10);
-         gtk_box_pack_start(GTK_BOX(content),grid,TRUE,TRUE,0);
-         GtkWidget *display_entry=gtk_entry_new();
-         gtk_entry_set_max_length(GTK_ENTRY(display_entry),80);
-         gtk_entry_set_text(GTK_ENTRY(display_entry),original);
-         GtkWidget *file_entry=gtk_entry_new();
-         gtk_entry_set_max_length(GTK_ENTRY(file_entry),64);
-         if(g_str_has_suffix(old_base,".pem"))old_base[strlen(old_base)-4]=0;
-         gtk_entry_set_text(GTK_ENTRY(file_entry),old_base);
-         gtk_grid_attach(GTK_GRID(grid),gtk_label_new("Display name:"),0,0,1,1);
-         gtk_grid_attach(GTK_GRID(grid),display_entry,1,0,1,1);
-         gtk_grid_attach(GTK_GRID(grid),gtk_label_new("Key filename:"),0,1,1,1);
-         gtk_grid_attach(GTK_GRID(grid),file_entry,1,1,1,1);
-         GtkWidget *hint=gtk_label_new("Filename changes may require updating server profiles. Display name changes do not.");
-         gtk_label_set_line_wrap(GTK_LABEL(hint),TRUE);
-         gtk_grid_attach(GTK_GRID(grid),hint,0,2,2,1);
+         char *original = rrclient_identity_display_name(path);
+         GtkWidget *rename_dlg = gtk_dialog_new_with_buttons("Rename Identity", GTK_WINDOW(dlg), GTK_DIALOG_MODAL, "_Cancel", GTK_RESPONSE_CANCEL, "_Save",
+                                                             GTK_RESPONSE_ACCEPT, NULL);
+         GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(rename_dlg));
+         GtkWidget *grid = gtk_grid_new();
+         gtk_grid_set_row_spacing(GTK_GRID(grid), 7);
+         gtk_grid_set_column_spacing(GTK_GRID(grid), 8);
+         gtk_container_set_border_width(GTK_CONTAINER(grid), 10);
+         gtk_box_pack_start(GTK_BOX(content), grid, TRUE, TRUE, 0);
+         GtkWidget *display_entry = gtk_entry_new();
+         gtk_entry_set_max_length(GTK_ENTRY(display_entry), 80);
+         gtk_entry_set_text(GTK_ENTRY(display_entry), original);
+         GtkWidget *file_entry = gtk_entry_new();
+         gtk_entry_set_max_length(GTK_ENTRY(file_entry), 64);
+         if (g_str_has_suffix(old_base, ".pem")) {
+            old_base[strlen(old_base) - 4] = 0;
+         }
+         gtk_entry_set_text(GTK_ENTRY(file_entry), old_base);
+         gtk_grid_attach(GTK_GRID(grid), gtk_label_new("Display name:"), 0, 0, 1, 1);
+         gtk_grid_attach(GTK_GRID(grid), display_entry, 1, 0, 1, 1);
+         gtk_grid_attach(GTK_GRID(grid), gtk_label_new("Key filename:"), 0, 1, 1, 1);
+         gtk_grid_attach(GTK_GRID(grid), file_entry, 1, 1, 1, 1);
+         GtkWidget *hint = gtk_label_new("Filename changes may require updating server profiles. Display name changes do not.");
+         gtk_label_set_line_wrap(GTK_LABEL(hint), TRUE);
+         gtk_grid_attach(GTK_GRID(grid), hint, 0, 2, 2, 1);
          gtk_widget_show_all(rename_dlg);
-         while(gtk_dialog_run(GTK_DIALOG(rename_dlg))==GTK_RESPONSE_ACCEPT) {
-            const char *label=gtk_entry_get_text(GTK_ENTRY(display_entry));
-            const char *filename=gtk_entry_get_text(GTK_ENTRY(file_entry));
-            if(!*label || !g_utf8_validate(label,-1,NULL) ||
-               !*filename || strlen(filename)>64 ||
-               strspn(filename,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")!=strlen(filename)) {
-               identity_message(GTK_WINDOW(rename_dlg),GTK_MESSAGE_WARNING,
-                  "Provide a display name and a filename of 1–64 letters, digits, _ or -.");
+         while (gtk_dialog_run(GTK_DIALOG(rename_dlg)) == GTK_RESPONSE_ACCEPT) {
+            const char *label = gtk_entry_get_text(GTK_ENTRY(display_entry));
+            const char *filename = gtk_entry_get_text(GTK_ENTRY(file_entry));
+            if (!*label || !g_utf8_validate(label, -1, NULL) || !*filename || strlen(filename) > 64 ||
+                strspn(filename, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != strlen(filename)) {
+               identity_message(GTK_WINDOW(rename_dlg), GTK_MESSAGE_WARNING, "Provide a display name and a filename of 1–64 letters, digits, _ or -.");
                continue;
             }
-            char *base=g_strconcat(filename,".pem",NULL);
-            char *target=g_build_filename(dir,base,NULL);
-            bool moving=strcmp(path,target)!=0;
-            if(!strcmp(base,"client-ed25519.pem")) {
-               identity_message(GTK_WINDOW(rename_dlg),GTK_MESSAGE_WARNING,
-                  "The Default identity filename is reserved.");
-            } else if(moving && g_file_test(target,G_FILE_TEST_EXISTS)) {
-               identity_message(GTK_WINDOW(rename_dlg),GTK_MESSAGE_WARNING,"That key filename already exists.");
-            } else if(moving && rename(path,target)!=0) {
-               identity_message(GTK_WINDOW(rename_dlg),GTK_MESSAGE_ERROR,"Unable to rename the key file.");
+            char *base = g_strconcat(filename, ".pem", NULL);
+            char *target = g_build_filename(dir, base, NULL);
+            bool moving = strcmp(path, target) != 0;
+            if (!strcmp(base, "client-ed25519.pem")) {
+               identity_message(GTK_WINDOW(rename_dlg), GTK_MESSAGE_WARNING, "The Default identity filename is reserved.");
+            } else if (moving && g_file_test(target, G_FILE_TEST_EXISTS)) {
+               identity_message(GTK_WINDOW(rename_dlg), GTK_MESSAGE_WARNING, "That key filename already exists.");
+            } else if (moving && rename(path, target) != 0) {
+               identity_message(GTK_WINDOW(rename_dlg), GTK_MESSAGE_ERROR, "Unable to rename the key file.");
             } else {
-               if(moving)rrclient_identity_lock(path);
-               if(!rrclient_identity_set_display_name(target,label))
-                  identity_message(GTK_WINDOW(rename_dlg),GTK_MESSAGE_ERROR,"Unable to save display name.");
-               else if(moving)
-                  rrclient_identity_set_display_name(path,"");
+               if (moving) {
+                  rrclient_identity_lock(path);
+               }
+               if (!rrclient_identity_set_display_name(target, label)) {
+                  identity_message(GTK_WINDOW(rename_dlg), GTK_MESSAGE_ERROR, "Unable to save display name.");
+               } else if (moving) {
+                  rrclient_identity_set_display_name(path, "");
+               }
                g_free(selected_path);
-               selected_path=g_strdup(target);
-               g_free(target);g_free(base);
+               selected_path = g_strdup(target);
+               g_free(target);
+               g_free(base);
                break;
             }
-            g_free(target);g_free(base);
+            g_free(target);
+            g_free(base);
          }
          gtk_widget_destroy(rename_dlg);
-         g_free(original);g_free(old_base);
+         g_free(original);
+         g_free(old_base);
          continue;
       }
 
       if (response == 5 && safe) {
-         GtkWidget *confirm = gtk_message_dialog_new(GTK_WINDOW(dlg), GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_YES_NO,
-            "Delete this private key? Servers registered to it will no longer recognize this device. Export a backup first.");
+         GtkWidget *confirm =
+            gtk_message_dialog_new(GTK_WINDOW(dlg), GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_YES_NO,
+                                   "Delete this private key? Servers registered to it will no longer recognize this device. Export a backup first.");
          bool yes = gtk_dialog_run(GTK_DIALOG(confirm)) == GTK_RESPONSE_YES;
          gtk_widget_destroy(confirm);
 
          if (yes && unlink(path) == 0) {
-            rrclient_identity_set_display_name(path,"");
+            rrclient_identity_set_display_name(path, "");
             rrclient_identity_lock(path);
             g_clear_pointer(&selected_path, g_free);
          }
@@ -474,9 +475,8 @@ static void gtk_manage_certificates(GtkWidget *unused, gpointer unused_data) {
          if (response == 1) {
             key = rr_crypto_ed25519_generate();
          } else {
-            GtkWidget *chooser =
-               gtk_file_chooser_dialog_new("Import Private Key", GTK_WINDOW(dlg), GTK_FILE_CHOOSER_ACTION_OPEN, "_Cancel", GTK_RESPONSE_CANCEL, "_Import",
-               GTK_RESPONSE_ACCEPT, NULL);
+            GtkWidget *chooser = gtk_file_chooser_dialog_new("Import Private Key", GTK_WINDOW(dlg), GTK_FILE_CHOOSER_ACTION_OPEN, "_Cancel",
+                                                             GTK_RESPONSE_CANCEL, "_Import", GTK_RESPONSE_ACCEPT, NULL);
 
             if (gtk_dialog_run(GTK_DIALOG(chooser)) == GTK_RESPONSE_ACCEPT) {
                char *source = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(chooser));
@@ -526,7 +526,7 @@ static void gtk_manage_certificates(GtkWidget *unused, gpointer unused_data) {
 
          if (password) {
             GtkWidget *chooser = gtk_file_chooser_dialog_new("Export Encrypted Private Key", GTK_WINDOW(dlg), GTK_FILE_CHOOSER_ACTION_SAVE, "_Cancel",
-               GTK_RESPONSE_CANCEL, "_Export", GTK_RESPONSE_ACCEPT, NULL);
+                                                             GTK_RESPONSE_CANCEL, "_Export", GTK_RESPONSE_ACCEPT, NULL);
             gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(chooser), TRUE);
 
             if (gtk_dialog_run(GTK_DIALOG(chooser)) == GTK_RESPONSE_ACCEPT) {
@@ -552,8 +552,8 @@ static void gtk_manage_certificates(GtkWidget *unused, gpointer unused_data) {
                      unlink(destination);
                   }
                }
-               identity_message(GTK_WINDOW(dlg), ok ? GTK_MESSAGE_INFO : GTK_MESSAGE_ERROR, ok ? "Encrypted private key exported." :
-                  "Unable to export private key.");
+               identity_message(GTK_WINDOW(dlg), ok ? GTK_MESSAGE_INFO : GTK_MESSAGE_ERROR,
+                                ok ? "Encrypted private key exported." : "Unable to export private key.");
                g_free(destination);
             }
             gtk_widget_destroy(chooser);
@@ -615,9 +615,10 @@ void gtk_identity_first_run(void) {
       return;
    }
    GtkWidget *dialog = gtk_dialog_new_with_buttons("RustyRig Client Identity", NULL, GTK_DIALOG_MODAL, "Create New Key", 2, "Import Existing Key", 1,
-      "Later (legacy login)", GTK_RESPONSE_CANCEL, NULL);
+                                                   "Later (legacy login)", GTK_RESPONSE_CANCEL, NULL);
    GtkWidget *label = gtk_label_new("RustyRig uses a private key to identify this computer.\n\n"
-      "Create a new identity or import an existing key.\n" "Your private key stays on this computer; only the public key is shared with servers.");
+                                    "Create a new identity or import an existing key.\n"
+                                    "Your private key stays on this computer; only the public key is shared with servers.");
    gtk_label_set_line_wrap(GTK_LABEL(label), TRUE);
    gtk_label_set_xalign(GTK_LABEL(label), 0.0f);
    gtk_label_set_max_width_chars(GTK_LABEL(label), 58);
@@ -628,7 +629,7 @@ void gtk_identity_first_run(void) {
    gtk_dialog_set_default_response(GTK_DIALOG(dialog), 2);
    gtk_widget_show_all(dialog);
 
-   for ( ;; ) {
+   for (;;) {
       gint choice = gtk_dialog_run(GTK_DIALOG(dialog));
 
       if (choice == GTK_RESPONSE_CANCEL || choice == GTK_RESPONSE_DELETE_EVENT) {
@@ -640,7 +641,7 @@ void gtk_identity_first_run(void) {
          key = rr_crypto_ed25519_generate();
       } else if (choice == 1) {
          GtkWidget *chooser = gtk_file_chooser_dialog_new("Import Ed25519 Private Key", GTK_WINDOW(dialog), GTK_FILE_CHOOSER_ACTION_OPEN, "_Cancel",
-            GTK_RESPONSE_CANCEL, "_Import", GTK_RESPONSE_ACCEPT, NULL);
+                                                          GTK_RESPONSE_CANCEL, "_Import", GTK_RESPONSE_ACCEPT, NULL);
 
          if (gtk_dialog_run(GTK_DIALOG(chooser)) == GTK_RESPONSE_ACCEPT) {
             char *filename = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(chooser));
@@ -648,7 +649,7 @@ void gtk_identity_first_run(void) {
 
             if (f) {
                GtkWidget *passdialog = gtk_dialog_new_with_buttons("Import Key Password", GTK_WINDOW(dialog), GTK_DIALOG_MODAL, "_Cancel", GTK_RESPONSE_CANCEL,
-                  "_Unlock", GTK_RESPONSE_ACCEPT, NULL);
+                                                                   "_Unlock", GTK_RESPONSE_ACCEPT, NULL);
                GtkWidget *password = gtk_entry_new();
                gtk_entry_set_visibility(GTK_ENTRY(password), FALSE);
                gtk_entry_set_placeholder_text(GTK_ENTRY(password), "Password (leave empty for unencrypted key)");
@@ -681,7 +682,7 @@ void gtk_identity_first_run(void) {
       }
       rr_crypto_key_free(key);
       GtkWidget *error = gtk_message_dialog_new(GTK_WINDOW(dialog), GTK_DIALOG_MODAL, GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE,
-         "Unable to save a new Ed25519 identity. Check key format and local directory permissions.");
+                                                "Unable to save a new Ed25519 identity. Check key format and local directory permissions.");
       gtk_dialog_run(GTK_DIALOG(error));
       gtk_widget_destroy(error);
    }

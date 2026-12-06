@@ -25,9 +25,7 @@
 // This defines a hard-coded fallback path for httpd root, if not set in config
 extern bool dying;
 extern time_t now;
-char session_token[HTTP_TOKEN_LEN + 1] = {
-   0
-};
+char session_token[HTTP_TOKEN_LEN + 1] = {0};
 
 http_user_t http_users[HTTP_MAX_USERS];
 
@@ -37,7 +35,7 @@ int http_getuid(const char *user) {
       return -1;
    }
 
-   for (int i = 0 ; i < HTTP_MAX_USERS ; i++) {
+   for (int i = 0; i < HTTP_MAX_USERS; i++) {
       http_user_t *up = &http_users[i];
 
       if (up->name[0] == '\0' || up->pass[0] == '\0') {
@@ -62,7 +60,7 @@ static bool http_backup_authdb(const char *filename) {
    }
    char new_path[256];
    struct tm *tm_info = localtime(&now);
-   char date_str[9];            // YYYYMMDD + null terminator
+   char date_str[9]; // YYYYMMDD + null terminator
    int index = 0;
 
    strftime(date_str, sizeof(date_str), "%Y%m%d", tm_info);
@@ -107,7 +105,7 @@ bool http_save_users(const char *filename) {
    }
    Log(LOG_INFO, "auth", "Saving HTTP user database");
 
-   for (int i = 0 ; i < HTTP_MAX_USERS ; i++) {
+   for (int i = 0; i < HTTP_MAX_USERS; i++) {
       http_user_t *up = &http_users[i];
 
       if (!up) {
@@ -225,9 +223,9 @@ int http_load_users(const char *filename) {
             case 6: {
                // Privileges
                strlcpy(up->privs, token, sizeof(up->privs));
-               Log(LOG_DEBUG, "auth", "load_users: uid=%d, user=%s, email=%s, enabled=%s, privs=%s, max_sessions=%d", uid, (up->name[0] != '\0' ? up->name :
-                  "none"), (up->email[0] != '\0' ? up->email : "none"), (up->enabled ? "true" : "false"), (up->privs[0] != '\0' ? up->privs : "none"), up->
-                  max_sessions);
+               Log(LOG_DEBUG, "auth", "load_users: uid=%d, user=%s, email=%s, enabled=%s, privs=%s, max_sessions=%d", uid,
+                   (up->name[0] != '\0' ? up->name : "none"), (up->email[0] != '\0' ? up->email : "none"), (up->enabled ? "true" : "false"),
+                   (up->privs[0] != '\0' ? up->privs : "none"), up->max_sessions);
                break;
             }
          }
@@ -244,7 +242,7 @@ int http_load_users(const char *filename) {
       }
    }
 
-   for (int i = 0 ; i < HTTP_MAX_USERS ; i++) {
+   for (int i = 0; i < HTTP_MAX_USERS; i++) {
       if (http_users[i].name[0] && !strcasecmp(previous[i].name, http_users[i].name)) {
          http_users[i].sessions = previous[i].sessions;
          http_users[i].is_muted = previous[i].is_muted;
@@ -275,7 +273,7 @@ void http_reconcile_users(const http_user_t *previous) {
       return;
    }
 
-   for (rrconn_t *session = http_client_list ; session ; session = session->next) {
+   for (rrconn_t *session = http_client_list; session; session = session->next) {
       if (!session->authenticated || !session->user) {
          continue;
       }
@@ -287,12 +285,12 @@ void http_reconcile_users(const http_user_t *previous) {
       http_user_t *account = &http_users[uid];
 
       if (!account->enabled || !account->name[0] || strcasecmp(previous[uid].name, account->name) ||
-         (account->password_expires > 0 && account->password_expires <= now)) {
+          (account->password_expires > 0 && account->password_expires <= now)) {
          ws_release_ptt_on_disconnect(session);
          ws_kick_client(session, "Account disabled, removed or password expired");
       } else {
          if (session->is_ptt && (!has_priv(account->uid, "admin|owner|tx|noob") || account->password_change_required ||
-            !ws_supervision_allowed(session, session->ptt_room, false))) {
+                                 !ws_supervision_allowed(session, session->ptt_room, false))) {
             ws_release_ptt_on_disconnect(session);
          }
 

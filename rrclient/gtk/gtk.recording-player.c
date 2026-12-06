@@ -25,20 +25,21 @@ static struct {
 } player;
 
 #define RR_TEST_RECORDINGS "/usr/share/rustyrig/testdata/recordings"
-static gboolean path_below(const char *path,const char *root) {
-   char *canonical_root=g_canonicalize_filename(root,NULL);
-   char *canonical_path=g_canonicalize_filename(path,NULL);
-   size_t n=strlen(canonical_root);
-   gboolean ok=g_str_has_prefix(canonical_path,canonical_root) &&
-      canonical_path[n]==G_DIR_SEPARATOR;
+static gboolean path_below(const char *path, const char *root) {
+   char *canonical_root = g_canonicalize_filename(root, NULL);
+   char *canonical_path = g_canonicalize_filename(path, NULL);
+   size_t n = strlen(canonical_root);
+   gboolean ok = g_str_has_prefix(canonical_path, canonical_root) && canonical_path[n] == G_DIR_SEPARATOR;
    g_free(canonical_root);
    g_free(canonical_path);
    return ok;
 }
 static gboolean user_recording(const char *path) {
-   if(!path)return FALSE;
-   char *root=rr_recordings_directory();
-   gboolean ok=path_below(path,root);
+   if (!path) {
+      return FALSE;
+   }
+   char *root = rr_recordings_directory();
+   gboolean ok = path_below(path, root);
    g_free(root);
    return ok;
 }
@@ -50,15 +51,11 @@ static gboolean allowed_recording(const char *path) {
    if (!g_str_has_suffix(path, ".ogg") && !g_str_has_suffix(path, ".flac") && !g_str_has_suffix(path, ".wav") && !g_str_has_suffix(path, ".WAV")) {
       return FALSE;
    }
-   return user_recording(path) ||
-      (g_file_test(RR_TEST_RECORDINGS,G_FILE_TEST_IS_DIR) &&
-       path_below(path,RR_TEST_RECORDINGS));
+   return user_recording(path) || (g_file_test(RR_TEST_RECORDINGS, G_FILE_TEST_IS_DIR) && path_below(path, RR_TEST_RECORDINGS));
 }
 
 static void playback_request(char operation, double seconds) {
-   rr_audio_recording_control_t cmd = {
-      0
-   };
+   rr_audio_recording_control_t cmd = {0};
    cmd.operation = operation;
    cmd.seconds = seconds;
    cmd.reverse = player.reverse && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(player.reverse));
@@ -70,7 +67,7 @@ static void playback_request(char operation, double seconds) {
 }
 
 static char *timecode(double seconds) {
-   guint total = (guint) MAX(0.0, seconds);
+   guint total = (guint)MAX(0.0, seconds);
 
    return g_strdup_printf("%02u:%02u:%02u", total / 3600, (total / 60) % 60, total % 60);
 }
@@ -144,7 +141,7 @@ static gboolean draw_wave(GtkWidget *widget, cairo_t *cr, gpointer unused) {
    }
    cairo_set_line_width(cr, 1);
 
-   for (unsigned channel = 0 ; channel < 2 ; channel++) {
+   for (unsigned channel = 0; channel < 2; channel++) {
       double axis = h * (channel ? 0.75 : 0.25);
       cairo_set_source_rgba(cr, ink.red, ink.green, ink.blue, 0.21);
       cairo_move_to(cr, 0, axis + 0.5);
@@ -157,9 +154,9 @@ static gboolean draw_wave(GtkWidget *widget, cairo_t *cr, gpointer unused) {
       const rr_recording_waveform *wave = player.envelope;
       cairo_set_source_rgba(cr, accent.red, accent.green, accent.blue, 0.95);
 
-      for (gint x = 0 ; x < (gint) w ; x++) {
-         guint from = (guint) ((double)x * wave->count / w);
-         guint to = (guint) ((double)(x + 1) * wave->count / w);
+      for (gint x = 0; x < (gint)w; x++) {
+         guint from = (guint)((double)x * wave->count / w);
+         guint to = (guint)((double)(x + 1) * wave->count / w);
 
          if (to <= from) {
             to = from + 1;
@@ -168,7 +165,7 @@ static gboolean draw_wave(GtkWidget *widget, cairo_t *cr, gpointer unused) {
          to = MIN(to, wave->count);
          gint16 lo = G_MAXINT16, hi = G_MININT16;
 
-         for (guint i = from ; i < to ; i++) {
+         for (guint i = from; i < to; i++) {
             const rr_recording_wave_bin *b = &wave->bins[i];
             lo = MIN(lo, channel ? b->right_low : b->left_low);
             hi = MAX(hi, channel ? b->right_high : b->left_high);
@@ -183,7 +180,7 @@ static gboolean draw_wave(GtkWidget *widget, cairo_t *cr, gpointer unused) {
       cairo_stroke(cr);
       cairo_set_source_rgba(cr, ink.red, ink.green, ink.blue, 0.8);
       cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-      cairo_set_font_size(cr, 11*CLAMP(gtk_ui_font_scale(),.75,3.));
+      cairo_set_font_size(cr, 11 * CLAMP(gtk_ui_font_scale(), .75, 3.));
       cairo_move_to(cr, 8, channel ? h * 0.58 : 15);
       cairo_show_text(cr, channel ? "R" : "L");
    }
@@ -201,7 +198,7 @@ static gboolean draw_wave(GtkWidget *widget, cairo_t *cr, gpointer unused) {
    } else {
       cairo_set_source_rgba(cr, ink.red, ink.green, ink.blue, 0.8);
       cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
-      cairo_set_font_size(cr, 12*CLAMP(gtk_ui_font_scale(),.75,3.));
+      cairo_set_font_size(cr, 12 * CLAMP(gtk_ui_font_scale(), .75, 3.));
       cairo_move_to(cr, 14, h * 0.5);
       cairo_show_text(cr, "Analyzing stereo waveform…");
    }
@@ -312,10 +309,9 @@ static void deletion_complete(void) {
    }
 }
 
-static void browse_clicked(GtkButton *button,gpointer user) {
+static void browse_clicked(GtkButton *button, gpointer user) {
    (void)button;
-   event_emit(GPOINTER_TO_INT(user)?
-      "client.recordings.open-testdata":"client.recordings.open",NULL,NULL);
+   event_emit(GPOINTER_TO_INT(user) ? "client.recordings.open-testdata" : "client.recordings.open", NULL, NULL);
 }
 
 static void delete_clicked(GtkButton *button, gpointer unused) {
@@ -326,8 +322,8 @@ static void delete_clicked(GtkButton *button, gpointer unused) {
       return;
    }
    char *base = g_path_get_basename(player.path);
-   GtkWidget *dialog = gtk_message_dialog_new(GTK_WINDOW(main_window), GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_YES_NO, "Permanently delete '%s'?",
-      base);
+   GtkWidget *dialog =
+      gtk_message_dialog_new(GTK_WINDOW(main_window), GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_YES_NO, "Permanently delete '%s'?", base);
    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "This deletes the selected file, not other recording formats.");
    gboolean confirm = gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_YES;
    gtk_widget_destroy(dialog);
@@ -415,8 +411,8 @@ static void playback_finished(const char *event, const char *payload, rrconn_t *
       return;
    }
    /* The completion event now means the PCM mixer has drained the tail. */
-   player.position = (player.reverse && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(player.reverse))) ?
-      (player.envelope ? player.envelope->duration : 0.0) : 0.0;
+   player.position =
+      (player.reverse && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(player.reverse))) ? (player.envelope ? player.envelope->duration : 0.0) : 0.0;
    status("Playback finished");
    controls_update();
    update_position();
@@ -471,8 +467,9 @@ void gtk_recording_player_show(const char *path) {
          }
          g_free(player.path);
          player.path = g_strdup(path);
-         if(player.delete_button)
-            gtk_widget_set_sensitive(player.delete_button,user_recording(path));
+         if (player.delete_button) {
+            gtk_widget_set_sensitive(player.delete_button, user_recording(path));
+         }
 
          if (player.title) {
             char *base = g_path_get_basename(path);
@@ -534,14 +531,14 @@ void gtk_recording_player_show(const char *path) {
    gtk_box_pack_start(GTK_BOX(controls), player.play, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(controls), player.pause, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(controls), player.stop, FALSE, FALSE, 0);
-   GtkWidget *home=gtk_button_new_with_label("Home");
-   GtkWidget *tests=gtk_button_new_with_label("Test WAVs");
-   gtk_widget_set_tooltip_text(home,"Browse personal recordings");
-   gtk_widget_set_tooltip_text(tests,"Browse read-only rustyrig-testdata recordings");
-   g_signal_connect(home,"clicked",G_CALLBACK(browse_clicked),GINT_TO_POINTER(0));
-   g_signal_connect(tests,"clicked",G_CALLBACK(browse_clicked),GINT_TO_POINTER(1));
-   gtk_box_pack_start(GTK_BOX(controls),home,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(controls),tests,FALSE,FALSE,0);
+   GtkWidget *home = gtk_button_new_with_label("Home");
+   GtkWidget *tests = gtk_button_new_with_label("Test WAVs");
+   gtk_widget_set_tooltip_text(home, "Browse personal recordings");
+   gtk_widget_set_tooltip_text(tests, "Browse read-only rustyrig-testdata recordings");
+   g_signal_connect(home, "clicked", G_CALLBACK(browse_clicked), GINT_TO_POINTER(0));
+   g_signal_connect(tests, "clicked", G_CALLBACK(browse_clicked), GINT_TO_POINTER(1));
+   gtk_box_pack_start(GTK_BOX(controls), home, FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(controls), tests, FALSE, FALSE, 0);
    player.reverse = gtk_check_button_new_with_label("Reverse");
    gtk_widget_set_tooltip_text(player.reverse, "Decode and play in reverse, without loading the whole file into memory");
    g_signal_connect(player.reverse, "toggled", G_CALLBACK(reverse_changed), NULL);
@@ -549,8 +546,8 @@ void gtk_recording_player_show(const char *path) {
    player.position_label = gtk_label_new("00:00:00 / 00:00:00");
    gtk_box_pack_start(GTK_BOX(controls), player.position_label, TRUE, TRUE, 0);
    GtkWidget *delete_btn = gtk_button_new_with_label("Delete…");
-   player.delete_button=delete_btn;
-   gtk_widget_set_sensitive(delete_btn,user_recording(path));
+   player.delete_button = delete_btn;
+   gtk_widget_set_sensitive(delete_btn, user_recording(path));
    gtk_widget_set_tooltip_text(delete_btn, "Permanently delete this recording, with confirmation");
    g_signal_connect(delete_btn, "clicked", G_CALLBACK(delete_clicked), NULL);
    gtk_box_pack_end(GTK_BOX(controls), delete_btn, FALSE, FALSE, 0);

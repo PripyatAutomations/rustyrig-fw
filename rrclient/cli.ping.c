@@ -20,7 +20,7 @@
 #include <librrprotocol/rrprotocol.h>
 #include <librrprotocol/media.health.h>
 
-extern dict *cfg;               // config.c
+extern dict *cfg; // config.c
 bool cfg_show_pings = true;
 long long last_ping_rtt_ms = 0;
 
@@ -92,7 +92,7 @@ bool ws_handle_pong_msg(rrconn_t *cptr, dict *d) {
       }
       last_ping_rtt_ms = rtt_ms;
       cptr->ping_rtt_ms = rtt_ms;
-      rr_media_rtt_sample(cptr, (uint64_t) rtt_ms * 1000);
+      rr_media_rtt_sample(cptr, (uint64_t)rtt_ms * 1000);
       Log(LOG_CRAZY, "ws.pong", "Client-side RTT: %lldms", rtt_ms);
    }
 

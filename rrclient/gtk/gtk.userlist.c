@@ -66,7 +66,7 @@ extern GtkWidget *main_notebook;
 extern dict *cfg;
 
 extern const char *login_user;
-extern struct rr_user *global_userlist;   // userlist.c
+extern struct rr_user *global_userlist; // userlist.c
 GtkWidget *userlist_window;
 GtkWidget *cul_view = NULL;
 static GtkWidget *userlist_panel = NULL;
@@ -169,37 +169,41 @@ static void userlist_fit_columns(GtkWidget *view) {
 /* Keep docked rosters within the side-panel allocation.  Only Username
  * flexes; small status columns retain their usable widths.  Never let a
  * long nickname force a horizontal scrollbar. */
-static void userlist_scroll_allocate(GtkWidget *scroll, GtkAllocation *allocation,
-                                     gpointer data) {
+static void userlist_scroll_allocate(GtkWidget *scroll, GtkAllocation *allocation, gpointer data) {
    GtkWidget *view = GTK_WIDGET(data);
-   if (!GTK_IS_TREE_VIEW(view) || !allocation || allocation->width <= 0 ||
-       !g_object_get_data(G_OBJECT(view), "rr-fit-columns"))
+   if (!GTK_IS_TREE_VIEW(view) || !allocation || allocation->width <= 0 || !g_object_get_data(G_OBJECT(view), "rr-fit-columns")) {
       return;
+   }
    GtkTreeViewColumn *username = userlist_column(view, COL_USERNAME);
-   if (!username || !gtk_tree_view_column_get_visible(username))
+   if (!username || !gtk_tree_view_column_get_visible(username)) {
       return;
+   }
    gint used = 0;
    gint count = gtk_tree_view_get_n_columns(GTK_TREE_VIEW(view));
    for (gint i = 0; i < count; i++) {
       GtkTreeViewColumn *column = gtk_tree_view_get_column(GTK_TREE_VIEW(view), i);
-      if (column == username || !gtk_tree_view_column_get_visible(column))
+      if (column == username || !gtk_tree_view_column_get_visible(column)) {
          continue;
+      }
       /* Other columns auto-size from their short icon/header content. */
       gint width = gtk_tree_view_column_get_width(column);
-      if (width <= 0)
+      if (width <= 0) {
          width = gtk_tree_view_column_get_fixed_width(column);
+      }
       used += MAX(0, width);
    }
    /* A little room for the tree border and vertical scrollbar. */
    gint scrollbar = 0;
    if (GTK_IS_SCROLLED_WINDOW(scroll)) {
       GtkWidget *vbar = gtk_scrolled_window_get_vscrollbar(GTK_SCROLLED_WINDOW(scroll));
-      if (vbar && gtk_widget_get_visible(vbar))
+      if (vbar && gtk_widget_get_visible(vbar)) {
          scrollbar = gtk_widget_get_allocated_width(vbar);
+      }
    }
    gint width = MAX(32, allocation->width - used - scrollbar - 8);
-   if (gtk_tree_view_column_get_fixed_width(username) != width)
+   if (gtk_tree_view_column_get_fixed_width(username) != width) {
       gtk_tree_view_column_set_fixed_width(username, width);
+   }
 }
 
 static int userlist_content_width(GtkWidget *view) {
@@ -218,7 +222,7 @@ static int userlist_content_width(GtkWidget *view) {
     * natural-size calculation. */
    int longest = 100;
 
-   for (gboolean valid = gtk_tree_model_get_iter_first(model, &row) ; valid ; valid = gtk_tree_model_iter_next(model, &row)) {
+   for (gboolean valid = gtk_tree_model_get_iter_first(model, &row); valid; valid = gtk_tree_model_iter_next(model, &row)) {
       int width;
       gtk_tree_view_column_cell_set_cell_data(column, model, &row, FALSE, FALSE);
       gtk_cell_renderer_get_preferred_width(text, view, NULL, &width);
@@ -270,9 +274,8 @@ static gboolean userlist_fit_width_idle(gpointer data) {
     * request. Inside a floating/docked side panel this feeds back into its
     * preferred width, making it grow on each roster refresh. Measure only
     * if an ordinary pane or standalone window owns automatic sizing. */
-   if (entry && ((entry->docked && entry->auto_dock_width) ||
-                 (!entry->docked && !entry->float_panel &&
-                  entry->auto_window_width && GTK_IS_WINDOW(entry->window)))) {
+   if (entry &&
+       ((entry->docked && entry->auto_dock_width) || (!entry->docked && !entry->float_panel && entry->auto_window_width && GTK_IS_WINDOW(entry->window)))) {
       room_userlist_fit(entry, userlist_natural_width(view, entry->panel, true));
    }
 
@@ -325,7 +328,7 @@ static gboolean on_userlist_delete(GtkWidget *widget, GdkEvent *event, gpointer 
 // never steals focus from another app.
 static bool main_was_focused = false;
 static gboolean refocus_main_idle(gpointer user_data) {
-   extern GtkWidget *main_window;   // gtk.core.c
+   extern GtkWidget *main_window; // gtk.core.c
 
    if (main_window && main_was_focused) {
       gtk_window_present(GTK_WINDOW(main_window));
@@ -346,7 +349,7 @@ static void refocus_main(void) {
 // first show (newly created window), otherwise the WM focuses the just-mapped
 // userlist after we return.
 void userlist_refocus_main(void) {
-   extern GtkWidget *main_window;   // gtk.core.c
+   extern GtkWidget *main_window; // gtk.core.c
    main_was_focused = (main_window && gtk_window_is_active(GTK_WINDOW(main_window)));
    g_idle_add(refocus_main_idle, NULL);
 }
@@ -467,11 +470,11 @@ static void userlist_columns_changed(GtkTreeView *tree, gpointer data) {
    if (g_list_length(columns) != USERLIST_VIEW_COLS) {
       g_list_free(columns);
 
-      return;                   /* GTK also emits this signal while destroying columns. */
+      return; /* GTK also emits this signal while destroying columns. */
    }
    GString *order = g_string_new(NULL);
 
-   for (GList *item = columns ; item ; item = item->next) {
+   for (GList *item = columns; item; item = item->next) {
       int id = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item->data), "rr-column-id")) - 1;
       g_string_append_printf(order, "%s%d", order->len ? "," : "", id);
    }
@@ -502,11 +505,9 @@ static void userlist_apply_layout(GtkWidget *view, const char *type) {
       return;
    }
 
-   const int sort_fields[] = {
-      COL_PRIV_ICON, COL_USERNAME
-   };
+   const int sort_fields[] = {COL_PRIV_ICON, COL_USERNAME};
 
-   for (int i = 0 ; i < USERLIST_VIEW_COLS ; i++) {
+   for (int i = 0; i < USERLIST_VIEW_COLS; i++) {
       GtkTreeViewColumn *sortable_column = gtk_tree_view_get_column(GTK_TREE_VIEW(view), i);
 
       if (i < (int)G_N_ELEMENTS(sort_fields)) {
@@ -522,7 +523,7 @@ static void userlist_apply_layout(GtkWidget *view, const char *type) {
    g_object_set_data(G_OBJECT(view), "rr-layout-loading", GINT_TO_POINTER(1));
    GtkTreeViewColumn *previous = NULL;
 
-   for (int i = 0 ; i < USERLIST_VIEW_COLS ; i++) {
+   for (int i = 0; i < USERLIST_VIEW_COLS; i++) {
       GtkTreeViewColumn *column = userlist_column(view, ids[i]);
       gtk_tree_view_move_column_after(GTK_TREE_VIEW(view), column, previous);
       previous = column;
@@ -564,8 +565,8 @@ static void userlist_redraw_view(GtkWidget *view, const char *room) {
       return;
    }
    /* Keep an inactive/offline channel roster readable, but visibly muted. It re-enables automatically on the next active-room refresh. */
-   bool offline = view_connection && !view_connection->is_ws ? rrclient_connection_state(profile) <= 0 :
-      !g_strcmp0(profile, rrclient_selected_server()) && rrclient_room_offline(room);
+   bool offline = view_connection && !view_connection->is_ws ? rrclient_connection_state(profile) <= 0
+                                                             : !g_strcmp0(profile, rrclient_selected_server()) && rrclient_room_offline(room);
    gtk_widget_set_sensitive(view, room && *room && !offline);
    bool changed = userlist_set_columns(view, room);
    GtkListStore *store = GTK_LIST_STORE(gtk_tree_view_get_model(GTK_TREE_VIEW(view)));
@@ -583,9 +584,7 @@ static void userlist_redraw_view(GtkWidget *view, const char *room) {
       return;
    }
    GtkTreeModel *model = GTK_TREE_MODEL(store);
-   GtkTreeIter cursor = {
-      0
-   };
+   GtkTreeIter cursor = {0};
    GHashTable *members = g_hash_table_new(g_str_hash, g_str_equal);
 
    for (size_t i = 0; i < member_count; i++) {
@@ -625,7 +624,7 @@ static void userlist_redraw_view(GtkWidget *view, const char *room) {
       bool first = true;
 
       /* Keep existing rows (and selection) when membership or privileges change. */
-      for (gboolean more = valid ; more ; more = gtk_tree_model_iter_next(model, &search)) {
+      for (gboolean more = valid; more; more = gtk_tree_model_iter_next(model, &search)) {
          char *name = NULL;
          gtk_tree_model_get(model, &search, COL_USERNAME, &name, -1);
          found = name && !strcmp(name, c->name);
@@ -657,32 +656,33 @@ static void userlist_redraw_view(GtkWidget *view, const char *room) {
       char *display = g_strdup_printf("%s%s", prefix, decorated);
       char *safe_decorated = userlist_safe_display(display);
       g_free(display);
-      GString *flags=g_string_new(!strncmp(c->privs,"irc:",4) ? "" : select_user_icon(c));
-      if(c->is_ptt)g_string_append(flags,"🎤");
-      if(c->is_muted)g_string_append(flags,"🙊");
-      g_string_append(flags,select_elmernoob_icon(c));
-      const char *values[NUM_COLS] = {
-         flags->str, safe_name, c->is_ptt ? "🎤" : "", c->is_muted ? "🙊" : "",
-         select_elmernoob_icon(c), safe_decorated
-      };
-      char *previous[NUM_COLS] = {
-         0
-      };
+      GString *flags = g_string_new(!strncmp(c->privs, "irc:", 4) ? "" : select_user_icon(c));
+      if (c->is_ptt) {
+         g_string_append(flags, "🎤");
+      }
+      if (c->is_muted) {
+         g_string_append(flags, "🙊");
+      }
+      g_string_append(flags, select_elmernoob_icon(c));
+      const char *values[NUM_COLS] = {flags->str, safe_name, c->is_ptt ? "🎤" : "", c->is_muted ? "🙊" : "", select_elmernoob_icon(c), safe_decorated};
+      char *previous[NUM_COLS] = {0};
       gtk_tree_model_get(model, &row, COL_PRIV_ICON, &previous[COL_PRIV_ICON], COL_USERNAME, &previous[COL_USERNAME], COL_TALK_ICON, &previous[COL_TALK_ICON],
-         COL_MUTE_ICON, &previous[COL_MUTE_ICON], COL_ELMERNOOB_ICON, &previous[COL_ELMERNOOB_ICON], COL_DISPLAY_NAME, &previous[COL_DISPLAY_NAME], -1);
+                         COL_MUTE_ICON, &previous[COL_MUTE_ICON], COL_ELMERNOOB_ICON, &previous[COL_ELMERNOOB_ICON], COL_DISPLAY_NAME,
+                         &previous[COL_DISPLAY_NAME], -1);
       bool update = false;
 
-      for (int i = 0 ; i < NUM_COLS ; i++) {
+      for (int i = 0; i < NUM_COLS; i++) {
          update |= g_strcmp0(previous[i], values[i]) != 0;
          g_free(previous[i]);
       }
 
       if (update) {
          gtk_list_store_set(store, &row, COL_PRIV_ICON, values[COL_PRIV_ICON], COL_USERNAME, values[COL_USERNAME], COL_TALK_ICON, values[COL_TALK_ICON],
-            COL_MUTE_ICON, values[COL_MUTE_ICON], COL_ELMERNOOB_ICON, values[COL_ELMERNOOB_ICON], COL_DISPLAY_NAME, values[COL_DISPLAY_NAME], -1);
+                            COL_MUTE_ICON, values[COL_MUTE_ICON], COL_ELMERNOOB_ICON, values[COL_ELMERNOOB_ICON], COL_DISPLAY_NAME, values[COL_DISPLAY_NAME],
+                            -1);
          changed = true;
       }
-      g_string_free(flags,TRUE);
+      g_string_free(flags, TRUE);
       g_free(safe_name);
       g_free(safe_decorated);
       cursor = row;
@@ -717,12 +717,13 @@ static void userlist_context_action(GtkMenuItem *item, gpointer user_data) {
       room_userlist_entry_t *roster = g_object_get_data(G_OBJECT(view), "rr-room-roster");
       const char *room = roster ? roster->room : rrclient_active_room();
       GtkWidget *parent = gtk_widget_get_toplevel(view);
-      GtkWidget *dialog = gtk_dialog_new_with_buttons(!strcasecmp(command, "kick") ? "Kick user" : "Mute user", GTK_IS_WINDOW(parent) ? GTK_WINDOW(parent) :
-         NULL, GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "_Cancel", GTK_RESPONSE_CANCEL, !strcasecmp(command, "kick") ? "_Kick" : "_Mute",
-         GTK_RESPONSE_ACCEPT, NULL);
+      GtkWidget *dialog =
+         gtk_dialog_new_with_buttons(!strcasecmp(command, "kick") ? "Kick user" : "Mute user", GTK_IS_WINDOW(parent) ? GTK_WINDOW(parent) : NULL,
+                                     GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "_Cancel", GTK_RESPONSE_CANCEL,
+                                     !strcasecmp(command, "kick") ? "_Kick" : "_Mute", GTK_RESPONSE_ACCEPT, NULL);
       GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
-      char *context = g_strdup_printf("Server: %s\nChannel/room: %s\nUser: %s", server && *server ? server : "(current server)", room && *room ? room :
-         "(none)", target);
+      char *context =
+         g_strdup_printf("Server: %s\nChannel/room: %s\nUser: %s", server && *server ? server : "(current server)", room && *room ? room : "(none)", target);
       GtkWidget *label = gtk_label_new(context);
       GtkWidget *entry = gtk_entry_new();
       g_free(context);
@@ -782,7 +783,7 @@ static void userlist_touch_menu_position(GtkMenu *menu, gint *x, gint *y, gboole
 static bool userlist_context_at(GtkWidget *widget, double x, double y, guint button, guint32 time) {
    GtkTreePath *path = NULL;
 
-   if (!gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(widget), (gint) x, (gint) y, &path, NULL, NULL, NULL)) {
+   if (!gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(widget), (gint)x, (gint)y, &path, NULL, NULL, NULL)) {
       return FALSE;
    }
    GtkTreeModel *model = gtk_tree_view_get_model(GTK_TREE_VIEW(widget));
@@ -808,12 +809,10 @@ static bool userlist_context_at(GtkWidget *widget, double x, double y, guint but
    userlist_context_menu_add(menu, "Open private query", "query", target, widget);
    userlist_context_menu_add(menu, "Whois", "whois", target, widget);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-   const rrconn_t *target_connection=userlist_view_connection(widget);
-   const gboolean rrproto=target_connection && target_connection->is_ws;
-   userlist_context_menu_add(menu, "Call (voice)",
-      rrproto?"voice call":"dcc audio", target, widget);
-   userlist_context_menu_add(menu, "Hang up voice call",
-      rrproto?"voice hangup":"dcc audio close", target, widget);
+   const rrconn_t *target_connection = userlist_view_connection(widget);
+   const gboolean rrproto = target_connection && target_connection->is_ws;
+   userlist_context_menu_add(menu, "Call (voice)", rrproto ? "voice call" : "dcc audio", target, widget);
+   userlist_context_menu_add(menu, "Hang up voice call", rrproto ? "voice hangup" : "dcc audio close", target, widget);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
    userlist_context_menu_add(menu, "Mute", "mute", target, widget);
    userlist_context_menu_add(menu, "Unmute", "unmute", target, widget);
@@ -857,9 +856,9 @@ static bool userlist_touch_context(GtkWidget *widget, double x, double y, guint3
 static GtkTouchContextFunc userlist_touch_callback = userlist_touch_context;
 
 static struct rr_user *room_vfo_talker(const char *room, char vfo) {
-   for (struct rr_user *user = global_userlist ; user ; user = user->next) {
-      if (user->is_ptt && user->ptt_vfo == vfo &&
-         (!user->ptt_room[0] || !strcasecmp(user->ptt_room, room)) && (!room || !*room || strcasecmp(user->room, room) == 0)) {
+   for (struct rr_user *user = global_userlist; user; user = user->next) {
+      if (user->is_ptt && user->ptt_vfo == vfo && (!user->ptt_room[0] || !strcasecmp(user->ptt_room, room)) &&
+          (!room || !*room || strcasecmp(user->room, room) == 0)) {
          return user;
       }
    }
@@ -897,16 +896,12 @@ static void room_vfo_refresh_one(room_vfo_control_t *control) {
          gtk_style_context_remove_class(row_ctx, "room-vfo-active");
       }
    }
-   char vfo[2] = {
-      control->vfo, 0
-   };
+   char vfo[2] = {control->vfo, 0};
    const char *uuid = rrclient_media_vfo_uuid(control->room, control->vfo);
    const dict *frequency = rrclient_object_property(uuid, "frequency");
    const dict *mode_state = rrclient_object_property(uuid, "mode");
-   long freq = frequency && dict_get_bool((dict *) frequency, "property.known", false)
-      ? dict_get_long((dict *) frequency, "property.value", 0) : 0;
-   const char *mode = mode_state && dict_get_bool((dict *) mode_state, "property.known", false)
-      ? dict_get((dict *) mode_state, "property.value", "---") : "---";
+   long freq = frequency && dict_get_bool((dict *)frequency, "property.known", false) ? dict_get_long((dict *)frequency, "property.value", 0) : 0;
+   const char *mode = mode_state && dict_get_bool((dict *)mode_state, "property.known", false) ? dict_get((dict *)mode_state, "property.value", "---") : "---";
    char freq_text[64];
 
    if (freq > 0) {
@@ -916,7 +911,7 @@ static void room_vfo_refresh_one(room_vfo_control_t *control) {
       snprintf(digits, sizeof(digits), "%ld", khz);
       size_t len = strlen(digits), out = 0;
 
-      for (size_t i = 0 ; i < len && out + 1 < sizeof(freq_text) ; i++) {
+      for (size_t i = 0; i < len && out + 1 < sizeof(freq_text); i++) {
          if (i && ((len - i) % 3) == 0 && out + 1 < sizeof(freq_text)) {
             freq_text[out++] = ',';
          }
@@ -942,17 +937,15 @@ static void room_vfo_refresh_one(room_vfo_control_t *control) {
    }
    /* Keep the compact control consistent with the main VFO widget.  The active/idle color conveys state; the action remains the familiar PTT OFF release
     * control. */
-   const char *label = offline ? "TX LOCKED" :
-      (talker && talker->name[0] ? talker->name : "PTT OFF");
+   const char *label = offline ? "TX LOCKED" : (talker && talker->name[0] ? talker->name : "PTT OFF");
    /* Keep the actual release target unchanged; only shorten its visible label. A 12-character cap prevents long usernames widening the docked roster. */
    char *short_label = g_utf8_substring(label, 0, MIN(g_utf8_strlen(label, -1), 12));
 
    if (g_strcmp0(gtk_button_get_label(GTK_BUTTON(control->ptt)), short_label)) {
       gtk_button_set_label(GTK_BUTTON(control->ptt), short_label);
    }
-   gtk_widget_set_tooltip_text(control->ptt, offline ?
-      "TX disabled: room owner reported offline; CAT readback may still be available" :
-      (talker && talker->name[0] ? talker->name : "Release PTT on this VFO"));
+   gtk_widget_set_tooltip_text(control->ptt, offline ? "TX disabled: room owner reported offline; CAT readback may still be available"
+                                                     : (talker && talker->name[0] ? talker->name : "Release PTT on this VFO"));
    g_free(short_label);
    GtkStyleContext *ctx = gtk_widget_get_style_context(control->ptt);
    if (offline) {
@@ -975,7 +968,7 @@ static void room_vfo_refresh_one(room_vfo_control_t *control) {
 }
 
 static gboolean room_vfo_refresh(gpointer data) {
-   room_userlist_entry_t *entry = (room_userlist_entry_t *) data;
+   room_userlist_entry_t *entry = (room_userlist_entry_t *)data;
 
    if (!entry || !entry->panel) {
       return G_SOURCE_REMOVE;
@@ -993,7 +986,7 @@ static gboolean room_vfo_refresh(gpointer data) {
    }
    GList *children = gtk_container_get_children(GTK_CONTAINER(strip));
 
-   for (GList *it = children ; it ; it = it->next) {
+   for (GList *it = children; it; it = it->next) {
       room_vfo_control_t *control = g_object_get_data(G_OBJECT(it->data), "rr-room-vfo-control");
 
       if (control) {
@@ -1008,14 +1001,12 @@ static gboolean room_vfo_refresh(gpointer data) {
 
 static void room_vfo_stop_clicked(GtkButton *button, gpointer data) {
    (void)button;
-   room_vfo_control_t *control = (room_vfo_control_t *) data;
+   room_vfo_control_t *control = (room_vfo_control_t *)data;
 
    if (!control || !rrclient_active_connection()) {
       return;
    }
-   char vfo[2] = {
-      control->vfo, 0
-   };
+   char vfo[2] = {control->vfo, 0};
    extern void rrclient_send_ptt_command(rrconn_t *, const char *, bool, const char *);
    rrclient_send_ptt_command(rrclient_active_connection(), vfo, false, control->room);
 }
@@ -1029,11 +1020,11 @@ static void room_vfo_tune_clicked(GtkButton *button, gpointer data) {
    }
    extern GtkWidget *main_window;
    GtkWidget *dialog = gtk_dialog_new_with_buttons("Tune RX VFO (Hz)", GTK_WINDOW(main_window), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "Cancel",
-      GTK_RESPONSE_CANCEL, "Tune", GTK_RESPONSE_ACCEPT, NULL);
+                                                   GTK_RESPONSE_CANCEL, "Tune", GTK_RESPONSE_ACCEPT, NULL);
    GtkWidget *input = gtk_entry_new();
    const dict *state = rrclient_object_property(rrclient_media_vfo_uuid(control->room, control->vfo), "frequency");
    char frequency[32];
-   snprintf(frequency, sizeof(frequency), "%ld", state ? dict_get_long((dict *) state, "property.value", 0) : 0);
+   snprintf(frequency, sizeof(frequency), "%ld", state ? dict_get_long((dict *)state, "property.value", 0) : 0);
    gtk_entry_set_text(GTK_ENTRY(input), frequency);
    gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), input);
    gtk_widget_show_all(dialog);
@@ -1044,9 +1035,7 @@ static void room_vfo_tune_clicked(GtkButton *button, gpointer data) {
       long hz = strtol(text, &end, 10);
 
       if (end && end != text && !*end && hz > 0 && hz <= INT_MAX) {
-         char vfo[2] = {
-            control->vfo, 0
-         };
+         char vfo[2] = {control->vfo, 0};
          ws_send_freq_cmd_in_room(rrclient_active_connection(), vfo, hz, control->room);
       } else {
          ui_print(control->room, "Invalid RX frequency (enter whole Hz)");
@@ -1063,7 +1052,7 @@ static gboolean room_vfo_swap_pressed(GtkWidget *widget, GdkEventButton *event, 
       return FALSE;
    }
 
-   for (GtkWidget *hit = gtk_get_event_widget((GdkEvent *) event) ; hit ; hit = gtk_widget_get_parent(hit)) {
+   for (GtkWidget *hit = gtk_get_event_widget((GdkEvent *)event); hit; hit = gtk_widget_get_parent(hit)) {
       if (hit == control->ptt) {
          return FALSE;
       }
@@ -1079,9 +1068,7 @@ static gboolean room_vfo_swap_pressed(GtkWidget *widget, GdkEventButton *event, 
    if (!request) {
       return TRUE;
    }
-   char vfo[2] = {
-      control->vfo, 0
-   };
+   char vfo[2] = {control->vfo, 0};
    dict_add(request, "msg.type", "cat");
    dict_add(request, "cat.cmd", "swap");
    dict_add(request, "cat.room", control->room);
@@ -1142,7 +1129,7 @@ static gboolean room_vfo_select_clicked(GtkWidget *widget, GdkEventButton *event
       return FALSE;
    }
 
-   for (GtkWidget *hit = gtk_get_event_widget((GdkEvent *) event) ; hit ; hit = gtk_widget_get_parent(hit)) {
+   for (GtkWidget *hit = gtk_get_event_widget((GdkEvent *)event); hit; hit = gtk_widget_get_parent(hit)) {
       if (hit == control->ptt) {
          return FALSE;
       }
@@ -1172,12 +1159,15 @@ static GtkWidget *room_vfo_strip_create(room_userlist_entry_t *entry) {
 
    if (!compact_css) {
       compact_css = gtk_css_provider_new();
-      gtk_css_provider_load_from_data(compact_css, "#room-vfo-compact label { font-size: 0.83em; }"
-         "#room-vfo-compact #room-vfo-frequency { font-family: monospace; font-size: 1.42em; font-weight: bold; }"
-         "#room-vfo-compact button { font-size: 0.83em; padding: 0 0.25em; min-height: 1.5em; }"
-         "#room-vfo-compact #room-vfo-row { padding: 0.17em 0.25em; }"
-         "#room-vfo-compact #room-vfo-row.rr-vfo-transmitting {"
-         " background-color: #ad1826; border: 1px solid #ef4a52; }" "#room-vfo-compact #room-vfo-row.rr-vfo-transmitting label { color: #fff; }", -1, NULL);
+      gtk_css_provider_load_from_data(compact_css,
+                                      "#room-vfo-compact label { font-size: 0.83em; }"
+                                      "#room-vfo-compact #room-vfo-frequency { font-family: monospace; font-size: 1.42em; font-weight: bold; }"
+                                      "#room-vfo-compact button { font-size: 0.83em; padding: 0 0.25em; min-height: 1.5em; }"
+                                      "#room-vfo-compact #room-vfo-row { padding: 0.17em 0.25em; }"
+                                      "#room-vfo-compact #room-vfo-row.rr-vfo-transmitting {"
+                                      " background-color: #ad1826; border: 1px solid #ef4a52; }"
+                                      "#room-vfo-compact #room-vfo-row.rr-vfo-transmitting label { color: #fff; }",
+                                      -1, NULL);
    }
    /* Descendant rules need a screen provider, not one installed only on the strip's own style context. */
    GdkScreen *screen = gdk_screen_get_default();
@@ -1195,7 +1185,7 @@ static GtkWidget *room_vfo_strip_create(room_userlist_entry_t *entry) {
    }
    char *save = NULL;
 
-   for (char *binding = strtok_r(copy, " \t", &save) ; binding ; binding = strtok_r(NULL, " \t", &save)) {
+   for (char *binding = strtok_r(copy, " \t", &save); binding; binding = strtok_r(NULL, " \t", &save)) {
       const char *dot = strrchr(binding, '.');
 
       if (!dot || strncasecmp(dot + 1, "vfo_", 4) != 0 || !dot[5]) {
@@ -1209,7 +1199,8 @@ static GtkWidget *room_vfo_strip_create(room_userlist_entry_t *entry) {
       GtkWidget *row = gtk_event_box_new();
       gtk_widget_set_name(row, "room-vfo-row");
       /* PARITY: rustyrig-www/js/webui.rigctl.js VFO audio explanation. */
-      gtk_widget_set_tooltip_text(row,
+      gtk_widget_set_tooltip_text(
+         row,
          "VFOs select tuning and audio routes. On single-receiver radios, A/B usually share receiver audio; independent RX/TX audio depends on the rig and "
          "station setup.");
       gtk_widget_add_events(row, GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK);
@@ -1309,7 +1300,7 @@ void userlist_redraw_gtk(void) {
       gpointer key, value;
       g_hash_table_iter_init(&iter, room_userlist_views);
       while (g_hash_table_iter_next(&iter, &key, &value)) {
-         room_userlist_entry_t *entry = (room_userlist_entry_t *) value;
+         room_userlist_entry_t *entry = (room_userlist_entry_t *)value;
 
          if (entry) {
             userlist_redraw_view(entry->view, entry->room);
@@ -1349,12 +1340,10 @@ static void userlist_nick_color_cell(GtkTreeViewColumn *column, GtkCellRenderer 
       /* Match chat's IRC prefix palette: + = 13, @ = 11, ! = 05. Keep each privilege marker separate from the nickname color. */
       GString *styled = g_string_new("");
 
-      for (const char *p = shown ; p < nick ; ++p) {
+      for (const char *p = shown; p < nick; ++p) {
          unsigned color_index = *p == '+' ? 13 : *p == '@' ? 11 : *p == '!' ? 5 : 99;
          const char *hex = color_index == 99 ? NULL : irc_color_rgb(color_index);
-         gchar glyph[2] = {
-            *p, 0
-         };
+         gchar glyph[2] = {*p, 0};
          gchar *escaped = g_markup_escape_text(glyph, -1);
 
          if (hex) {
@@ -1397,20 +1386,20 @@ static GtkWidget *userlist_view_create(void) {
    g_signal_connect(view, "button-release-event", G_CALLBACK(userlist_button_press), NULL);
    g_object_unref(store);
 
-   GtkCellRenderer *flags=gtk_cell_renderer_text_new();
-   GtkTreeViewColumn *flags_col=gtk_tree_view_column_new_with_attributes("Flags",flags,"text",COL_PRIV_ICON,NULL);
-   g_object_set(flags,"xalign",0.0,"xpad",2,"ypad",0,"scale",1.10,NULL);
-   gtk_tree_view_column_set_sizing(flags_col,GTK_TREE_VIEW_COLUMN_AUTOSIZE);
-   gtk_tree_view_append_column(GTK_TREE_VIEW(view),flags_col);
+   GtkCellRenderer *flags = gtk_cell_renderer_text_new();
+   GtkTreeViewColumn *flags_col = gtk_tree_view_column_new_with_attributes("Flags", flags, "text", COL_PRIV_ICON, NULL);
+   g_object_set(flags, "xalign", 0.0, "xpad", 2, "ypad", 0, "scale", 1.10, NULL);
+   gtk_tree_view_column_set_sizing(flags_col, GTK_TREE_VIEW_COLUMN_AUTOSIZE);
+   gtk_tree_view_append_column(GTK_TREE_VIEW(view), flags_col);
 
-   GtkCellRenderer *text=gtk_cell_renderer_text_new();
-   GtkTreeViewColumn *user_col=gtk_tree_view_column_new_with_attributes("Username",text,"text",COL_DISPLAY_NAME,NULL);
-   g_object_set_data(G_OBJECT(view),"rr-username-renderer",text);
-   gtk_tree_view_column_set_sizing(user_col,GTK_TREE_VIEW_COLUMN_AUTOSIZE);
-   gtk_tree_view_column_set_expand(user_col,TRUE);
-   gtk_tree_view_append_column(GTK_TREE_VIEW(view),user_col);
+   GtkCellRenderer *text = gtk_cell_renderer_text_new();
+   GtkTreeViewColumn *user_col = gtk_tree_view_column_new_with_attributes("Username", text, "text", COL_DISPLAY_NAME, NULL);
+   g_object_set_data(G_OBJECT(view), "rr-username-renderer", text);
+   gtk_tree_view_column_set_sizing(user_col, GTK_TREE_VIEW_COLUMN_AUTOSIZE);
+   gtk_tree_view_column_set_expand(user_col, TRUE);
+   gtk_tree_view_append_column(GTK_TREE_VIEW(view), user_col);
 
-   for (int i = 0 ; i < USERLIST_VIEW_COLS ; i++) {
+   for (int i = 0; i < USERLIST_VIEW_COLS; i++) {
       GtkTreeViewColumn *column = gtk_tree_view_get_column(GTK_TREE_VIEW(view), i);
       char key[32];
       snprintf(key, sizeof(key), "rr-column-%d", i);
@@ -1418,7 +1407,7 @@ static GtkWidget *userlist_view_create(void) {
       g_object_set_data(G_OBJECT(column), "rr-column-id", GINT_TO_POINTER(i + 1));
       GList *cells = gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(column));
 
-      for (GList *item = cells ; item ; item = item->next) {
+      for (GList *item = cells; item; item = item->next) {
          g_object_set_data(G_OBJECT(column), "rr-zebra-view", view);
          GtkCellRenderer *renderer = GTK_CELL_RENDERER(item->data);
          gtk_tree_view_column_set_cell_data_func(column, renderer, renderer == text ? userlist_nick_color_and_zebra_cell : rr_list_zebra_cell, NULL, NULL);
@@ -1426,7 +1415,6 @@ static GtkWidget *userlist_view_create(void) {
 
       g_list_free(cells);
       gtk_tree_view_column_set_reorderable(column, TRUE);
-
    }
 
    userlist_set_columns(view, NULL);
@@ -1752,7 +1740,7 @@ static void on_room_userlist_dock_clicked(GtkButton *button, gpointer data) {
             rr_floating_panel_set_closable(entry->float_panel, FALSE);
             rr_floating_panel_set_minimizable(entry->float_panel, FALSE);
             rr_floating_panel_set_chat_room(entry->float_panel, entry->server, entry->room);
-            rr_floating_panel_default_dock(entry->float_panel, 1);   /* right */
+            rr_floating_panel_default_dock(entry->float_panel, 1); /* right */
          }
          g_free(id);
       }
@@ -2082,11 +2070,11 @@ GtkWidget *userlist_create(void) {
 
    if (!userlist_float_panel) {
       userlist_float_panel = rr_floating_panel_new(overlay, GTK_NOTEBOOK(main_notebook), "userlist-main", "Userlist");
-         if (userlist_float_panel) {
-            rr_floating_panel_set_resizable(userlist_float_panel, TRUE);
-            rr_floating_panel_set_closable(userlist_float_panel, FALSE);
-            rr_floating_panel_set_minimizable(userlist_float_panel, FALSE);
-         }
+      if (userlist_float_panel) {
+         rr_floating_panel_set_resizable(userlist_float_panel, TRUE);
+         rr_floating_panel_set_closable(userlist_float_panel, FALSE);
+         rr_floating_panel_set_minimizable(userlist_float_panel, FALSE);
+      }
    }
 
    if (!userlist_float_panel) {

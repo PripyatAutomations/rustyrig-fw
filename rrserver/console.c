@@ -15,7 +15,7 @@
 #include <stdbool.h>
 #include <unistd.h>
 #include <string.h>
-#if     defined(HOST_POSIX)
+#if defined(HOST_POSIX)
 #include <sys/socket.h>
 #endif
 #include <librrprotocol/rrprotocol.h>
@@ -36,16 +36,10 @@ bool cons_shutdown(void /*io *port */) {
 }
 
 struct cons_cmds core_cmds[] = {
-//   { "config", 0, 3, cons_config },
-   {
-      "help", 0, 1, cons_help
-   },
-   {
-      "restart", 0, 3, cons_restart
-   },
-   {
-      "shutdown", 0, 3, cons_shutdown
-   },
-//   { "user", 0, 3, cons_user },
-//   { NULL, -1, -1, NULL }
+   //   { "config", 0, 3, cons_config },
+   {"help", 0, 1, cons_help},
+   {"restart", 0, 3, cons_restart},
+   {"shutdown", 0, 3, cons_shutdown},
+   //   { "user", 0, 3, cons_user },
+   //   { NULL, -1, -1, NULL }
 };

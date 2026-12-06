@@ -9,12 +9,14 @@
 #define offered client_offer_notice
 #include <rrclient/dcc.c>
 #undef offered
-rrconn_t * ws_conn;
+rrconn_t *ws_conn;
 /* The standalone DCC test includes the full rrclient/dcc.c translation
  * unit, including rrprotocol voice's separate WS PCM sender. */
-bool rrclient_send_tx_audio_frame(rrconn_t *connection,const void *data,
-                                  size_t size,bool setup) {
-   (void)connection;(void)data;(void)size;(void)setup;
+bool rrclient_send_tx_audio_frame(rrconn_t *connection, const void *data, size_t size, bool setup) {
+   (void)connection;
+   (void)data;
+   (void)size;
+   (void)setup;
    return false;
 }
 rrconn_t *rrclient_connection_context(void) {
@@ -33,7 +35,7 @@ bool ui_print(const char *window, const char *format, ...) {
    return false;
 }
 
-void rrclient_connection_dispatch(rrconn_t *client, void (*callback) (void *), void *data) {
+void rrclient_connection_dispatch(rrconn_t *client, void (*callback)(void *), void *data) {
    callback(data);
 }
 
@@ -56,7 +58,7 @@ static void pcm(const char *event, const void *data, size_t length, rrconn_t *cl
 static unsigned count_peers(void) {
    unsigned n = 0;
 
-   for (unsigned i = 0 ; i < MAX_PEERS ; i++) {
+   for (unsigned i = 0; i < MAX_PEERS; i++) {
       n += peers[i].control != NULL;
    }
 
@@ -77,12 +79,8 @@ int main(void) {
    dict_add_bool(cfg, "dcc.audio.encrypt", encrypted);
    int sockets[2];
    assert(!socketpair(AF_UNIX, SOCK_STREAM, 0, sockets));
-   rrconn_t alice = {
-      .fd = sockets[0], .connected = true, .authenticated = true
-   };
-   rrconn_t bob = {
-      .fd = -1, .connected = true, .authenticated = true
-   };
+   rrconn_t alice = {.fd = sockets[0], .connected = true, .authenticated = true};
+   rrconn_t bob = {.fd = -1, .connected = true, .authenticated = true};
    strcpy(alice.nick, "alice");
    strcpy(bob.nick, "bob");
    event_init();
@@ -90,23 +88,19 @@ int main(void) {
    rrclient_dcc_register_events();
    event_on_binary(IRC_AUDIO_PCM_EVENT, pcm, NULL);
    ws_conn = &alice;
-   char *audio[] = {
-      "dcc", "audio", "bob"
-   };
+   char *audio[] = {"dcc", "audio", "bob"};
    assert(!cmd_dcc(3, audio) && count_peers() == 2);
    assert(!peers[0].local_tx && peers[1].local_tx);
    assert(strcmp(dict_get(peers[0].offer, "media.direct-key", ""), dict_get(peers[1].offer, "media.direct-key", "")));
 
-   for (unsigned i = 0 ; i < 2 ; i++) {
+   for (unsigned i = 0; i < 2; i++) {
       unsigned port;
       char ip[64];
       assert(sscanf(dict_get(peers[i].offer, "media.direct", ""), "rtp://%63[^:]:%u", ip, &port) == 2);
       assert(port >= 10000 && port <= 10099);
    }
 
-   struct timeval timeout = {
-      .tv_sec = 2
-   };
+   struct timeval timeout = {.tv_sec = 2};
    setsockopt(sockets[1], SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
    char wire[2048];
    ssize_t length = recv(sockets[1], wire, sizeof(wire) - 1, 0);
@@ -122,9 +116,7 @@ int main(void) {
       line = strtok_r(NULL, "\r\n", &save);
    }
    assert(offers == 2 && count_peers() == 4);
-   char *list[] = {
-      "dcc"
-   };
+   char *list[] = {"dcc"};
    assert(!cmd_dcc(1, list));
    irc_audio_session_t listed;
    assert(irc_audio_session_get(2, &listed) && !listed.accepted && !listed.outgoing);
@@ -135,16 +127,14 @@ int main(void) {
    rrclient_dcc_poll();
    assert(!pcm_count);
    ws_conn = &bob;
-   char *accept[] = {
-      "dcc", "audio", "accept", "alice"
-   };
+   char *accept[] = {"dcc", "audio", "accept", "alice"};
    assert(!cmd_dcc(4, accept));
 
-   for (unsigned i = 0 ; i < 4 ; i++) {
+   for (unsigned i = 0; i < 4; i++) {
       rrclient_dcc_poll();
    }
 
-   for (unsigned i = 0 ; i < 4 ; i++) {
+   for (unsigned i = 0; i < 4; i++) {
       assert(rr_rtp_socket_active(peers[i].attachment, mono_us()));
    }
 
@@ -156,14 +146,10 @@ int main(void) {
    rrclient_dcc_poll();
    assert(pcm_count == 2);
    /* Explicit direction is relative to the local microphone, not the inviter's. */
-   char *close_rx[] = {
-      "dcc", "audio", "close", "alice", "rx"
-   };
+   char *close_rx[] = {"dcc", "audio", "close", "alice", "rx"};
    assert(!cmd_dcc(5, close_rx));
    assert(count_peers() == 3);
-   char *close_all[] = {
-      "dcc", "audio", "close", "alice"
-   };
+   char *close_all[] = {"dcc", "audio", "close", "alice"};
    assert(!cmd_dcc(4, close_all));
    event_emit("irc.disconnected", &alice, "");
    assert(!count_peers());
@@ -175,9 +161,7 @@ int main(void) {
    dict_add_int(cfg, "dcc.audio.port-min", 10000);
    int reserved = socket(AF_INET, SOCK_DGRAM, 0);
    assert(reserved >= 0);
-   struct sockaddr_in address = {
-      .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)
-   };
+   struct sockaddr_in address = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
    assert(!bind(reserved, (struct sockaddr *)&address, sizeof(address)));
    socklen_t size = sizeof(address);
    assert(!getsockname(reserved, (struct sockaddr *)&address, &size));
@@ -187,9 +171,7 @@ int main(void) {
    dict_add_int(cfg, "dcc.audio.port-max", only_port);
    assert(cmd_dcc(3, audio) && !count_peers());
    assert(recv(sockets[1], wire, sizeof(wire), MSG_DONTWAIT) < 0);
-   char *single[] = {
-      "dcc", "audio", "bob", "rx"
-   };
+   char *single[] = {"dcc", "audio", "bob", "rx"};
    assert(!cmd_dcc(4, single));
    assert(count_peers() == 1 && !peers[0].local_tx);
    peers[0].pending_until = mono_us() - 1;
@@ -200,9 +182,7 @@ int main(void) {
    rrclient_dcc_poll();
    assert(!count_peers());
    alice.authenticated = true;
-   char *bad[] = {
-      "dcc", "audio", "bob\r\nQUIT"
-   };
+   char *bad[] = {"dcc", "audio", "bob\r\nQUIT"};
    assert(cmd_dcc(3, bad));
    irc_shutdown();
    event_shutdown();

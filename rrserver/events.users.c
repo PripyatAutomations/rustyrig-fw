@@ -52,7 +52,7 @@ static bool user_name_valid(const char *name) {
       return false;
    }
 
-   for (const unsigned char *p = (const unsigned char *)name ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)name; *p; p++) {
       if (!isalnum(*p) && *p != '_' && *p != '-') {
          return false;
       }
@@ -84,7 +84,7 @@ bool rrserver_user_privilege_list_valid(const char *privileges, bool allow_empty
          return false;
       }
 
-      for (size_t i = 0 ; i < len ; i++) {
+      for (size_t i = 0; i < len; i++) {
          unsigned char ch = (unsigned char)p[i];
 
          if (!isalnum(ch) && ch != '.' && ch != '_' && ch != '-' && ch != '*') {
@@ -109,7 +109,7 @@ static bool user_privilege_contains(const char *privileges, const char *wanted) 
    strlcpy(copy, privileges, sizeof(copy));
    char *save = NULL;
 
-   for (char *token = strtok_r(copy, ",", &save) ; token ; token = strtok_r(NULL, ",", &save)) {
+   for (char *token = strtok_r(copy, ",", &save); token; token = strtok_r(NULL, ",", &save)) {
       if (strcasecmp(token, wanted) == 0) {
          return true;
       }
@@ -120,8 +120,8 @@ static bool user_privilege_contains(const char *privileges, const char *wanted) 
 
 /* Detect grants that require owner-level account administration. */
 bool rrserver_user_privilege_has_elevated(const char *privileges) {
-   return privileges && (match_priv(privileges, "admin") || match_priv(privileges, "owner") ||
-      match_priv(privileges, "bridge.admin") || match_priv(privileges, "websdr.connect") || match_priv(privileges, "websdr.admin"));
+   return privileges && (match_priv(privileges, "admin") || match_priv(privileges, "owner") || match_priv(privileges, "bridge.admin") ||
+                         match_priv(privileges, "websdr.connect") || match_priv(privileges, "websdr.admin"));
 }
 
 /* Build a bounded privilege union without duplicate tokens. */
@@ -134,7 +134,7 @@ static bool user_privilege_add_tokens(const char *base, const char *extra, char 
    strlcpy(copy, extra, sizeof(copy));
    char *save = NULL;
 
-   for (char *token = strtok_r(copy, ",", &save) ; token ; token = strtok_r(NULL, ",", &save)) {
+   for (char *token = strtok_r(copy, ",", &save); token; token = strtok_r(NULL, ",", &save)) {
       if (user_privilege_contains(out, token)) {
          continue;
       }
@@ -161,7 +161,7 @@ static bool user_privilege_remove_tokens(const char *base, const char *remove, c
    strlcpy(remove_copy, remove, sizeof(remove_copy));
    char *save = NULL;
 
-   for (char *token = strtok_r(base_copy, ",", &save) ; token ; token = strtok_r(NULL, ",", &save)) {
+   for (char *token = strtok_r(base_copy, ",", &save); token; token = strtok_r(NULL, ",", &save)) {
       if (user_privilege_contains(remove_copy, token)) {
          continue;
       }
@@ -220,7 +220,7 @@ static void user_disconnect_sessions(const http_user_t *target, const char *reas
       return;
    }
 
-   for (rrconn_t *cur = http_client_list ; cur ; ) {
+   for (rrconn_t *cur = http_client_list; cur;) {
       rrconn_t *next = cur->next;
 
       if (cur->user == target) {
@@ -284,13 +284,11 @@ static void rrserver_handle_user_cmd(const char *event, const char *data, rrconn
    char input[HTTP_WS_MAX_MSG + 1];
    snprintf(input, sizeof(input), "%s", command_data);
    dict_free(request);
-   char *argv[8] = {
-      0
-   };
+   char *argv[8] = {0};
    int argc = 0;
    char *save = NULL;
 
-   for (char *token = strtok_r(input, " \t\r\n", &save) ; token && argc < (int)(sizeof(argv) / sizeof(argv[0])) ; token = strtok_r(NULL, " \t\r\n", &save)) {
+   for (char *token = strtok_r(input, " \t\r\n", &save); token && argc < (int)(sizeof(argv) / sizeof(argv[0])); token = strtok_r(NULL, " \t\r\n", &save)) {
       argv[argc++] = token;
    }
 
@@ -303,9 +301,9 @@ static void rrserver_handle_user_cmd(const char *event, const char *data, rrconn
    }
 
    if (argc == 0 || strcasecmp(argv[0], "help") == 0) {
-      ws_send_notice(cptr,
-         "Usage: /user list | add <user> [privileges] | remove <user> | lock <user> | unlock <user> | privs <user> list|add|remove|set [privileges] | "
-         "oldpw | resetpw <user> | pass <user> <password>");
+      ws_send_notice(
+         cptr, "Usage: /user list | add <user> [privileges] | remove <user> | lock <user> | unlock <user> | privs <user> list|add|remove|set [privileges] | "
+               "oldpw | resetpw <user> | pass <user> <password>");
 
       return;
    }
@@ -318,7 +316,7 @@ static void rrserver_handle_user_cmd(const char *event, const char *data, rrconn
       }
       ws_send_notice(cptr, "Users:");
 
-      for (int i = 0 ; i < HTTP_MAX_USERS ; i++) {
+      for (int i = 0; i < HTTP_MAX_USERS; i++) {
          http_user_t *entry = &http_users[i];
 
          if (!entry->name[0]) {
@@ -332,7 +330,7 @@ static void rrserver_handle_user_cmd(const char *event, const char *data, rrconn
             strftime(expiry, sizeof(expiry), "%Y-%m-%d", &tm_value);
          }
          ws_send_notice(cptr, "  %-16s %-7s sessions=%d privs=%s password-expires=%s%s", entry->name, entry->enabled ? "enabled" : "locked", entry->sessions,
-            entry->privs[0] ? entry->privs : "none", expiry, entry->password_change_required ? " (change required)" : "");
+                        entry->privs[0] ? entry->privs : "none", expiry, entry->password_change_required ? " (change required)" : "");
       }
 
       return;
@@ -352,10 +350,10 @@ static void rrserver_handle_user_cmd(const char *event, const char *data, rrconn
 
          return;
       }
-      time_t cutoff = now - (time_t) max_age * 86400;
+      time_t cutoff = now - (time_t)max_age * 86400;
       int found = 0;
 
-      for (int i = 0 ; i < HTTP_MAX_USERS ; i++) {
+      for (int i = 0; i < HTTP_MAX_USERS; i++) {
          http_user_t *entry = &http_users[i];
 
          if (!entry->name[0] || entry->password_set <= 0 || entry->password_set > cutoff) {
@@ -418,9 +416,8 @@ static void rrserver_handle_user_cmd(const char *event, const char *data, rrconn
          ok = sqlite3_exec(masterdb, "BEGIN IMMEDIATE", NULL, NULL, NULL) == SQLITE_OK;
 
          if (ok) {
-            ok =
-               db_user_create(masterdb, uid, argv[1], true, password_hash, *profile_email ? profile_email : "", (int)requested_sessions, privileges, true, now +
-               7 * 86400);
+            ok = db_user_create(masterdb, uid, argv[1], true, password_hash, *profile_email ? profile_email : "", (int)requested_sessions, privileges, true,
+                                now + 7 * 86400);
 
             if (ok) {
                dict *fields = dict_new();

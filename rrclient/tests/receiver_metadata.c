@@ -8,8 +8,10 @@ static unsigned learned;
 const dict *rr_object_cache_property(rr_object_cache_t *unused, const char *uuid, const char *name, bool descriptor) {
    assert(!strcmp(uuid, "receiver-id") && !descriptor);
 
-   return !strcmp(name, "receiver.url") ? url_state : !strcmp(name, "receiver.contact") ? contact_state :
-          !strcmp(name, "receiver.connected_at") ? connected_state : NULL;
+   return !strcmp(name, "receiver.url")            ? url_state
+          : !strcmp(name, "receiver.contact")      ? contact_state
+          : !strcmp(name, "receiver.connected_at") ? connected_state
+                                                   : NULL;
 }
 
 void receiver_directory_queue_learn(const char *url, dict *fields) {
@@ -20,7 +22,7 @@ void receiver_directory_queue_learn(const char *url, dict *fields) {
 }
 
 int main(void) {
-   cache = (rr_object_cache_t *) 1;
+   cache = (rr_object_cache_t *)1;
    url_state = dict_new();
    contact_state = dict_new();
    connected_state = dict_new();
@@ -34,13 +36,13 @@ int main(void) {
    dict_add(message, "target", "receiver-id");
    dict_add(message, "property.name", "receiver.contact");
    learn_receiver_metadata(message);
-   assert(!learned);            // No successful connection observed yet.
+   assert(!learned); // No successful connection observed yet.
    dict_add_bool(connected_state, "property.known", true);
    learn_receiver_metadata(message);
    assert(learned == 1);
    dict_add(message, "property.name", "frequency");
    learn_receiver_metadata(message);
-   assert(learned == 1);        // Ordinary tuning never rewrites the directory database.
+   assert(learned == 1); // Ordinary tuning never rewrites the directory database.
    dict_free(message);
    dict_free(url_state);
    dict_free(contact_state);

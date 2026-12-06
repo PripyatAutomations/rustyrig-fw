@@ -5,9 +5,9 @@
 #include <string.h>
 #include <rrclient/gtk/gtk.admin.password.h>
 
-void gtk_admin_password_dialog(GtkWindow *parent, const char *profile, const char *name, void (*submit) (void *context, const char *tail), void *context) {
+void gtk_admin_password_dialog(GtkWindow *parent, const char *profile, const char *name, void (*submit)(void *context, const char *tail), void *context) {
    GtkWidget *dialog = gtk_dialog_new_with_buttons("Set Password", parent, GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "Cancel", GTK_RESPONSE_CANCEL,
-      "Set Password", GTK_RESPONSE_OK, NULL);
+                                                   "Set Password", GTK_RESPONSE_OK, NULL);
    GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    char *description = g_strdup_printf("Server: %s\nUser: %s\nPassword: 8–128 bytes, no whitespace", profile, name);
    gtk_box_pack_start(GTK_BOX(box), gtk_label_new(description), FALSE, FALSE, 6);

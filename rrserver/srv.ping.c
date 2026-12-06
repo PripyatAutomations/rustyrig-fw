@@ -23,8 +23,8 @@
 extern const char *get_server_property(const char *server, const char *prop);
 extern bool cfg_http_debug;
 extern time_t now;
-extern dict *cfg;               // config.c
-bool cfg_show_pings = true;     // cfg:ui.show-pings=false in rrserver.cfg
+extern dict *cfg;           // config.c
+bool cfg_show_pings = true; // cfg:ui.show-pings=false in rrserver.cfg
 
 // Global last measured ping RTT in ms, updated by ws_handle_pong() in srv.http.c
 long long last_ping_rtt_ms = -1;

@@ -19,7 +19,7 @@
 #include <librustyaxe/core.h>
 #include <librrprotocol/rrprotocol.h>
 
-extern dict *cfg;               // config.c
+extern dict *cfg; // config.c
 extern time_t now;
 
 bool ws_handle_syslog_msg(rrconn_t *cptr, dict *d) {
@@ -51,8 +51,8 @@ bool ws_handle_syslog_msg(rrconn_t *cptr, dict *d) {
          snprintf(my_timestamp, sizeof(my_timestamp), "<%ld>", (long)time(NULL));
       }
    }
-// XXX: This needs some testing to make sure its robust
-//   logpriority_t log_priority = log_priority_from_str(prio);
+   // XXX: This needs some testing to make sure its robust
+   //   logpriority_t log_priority = log_priority_from_str(prio);
    Log(LOG_DEBUG, "server.syslog", "remote syslog: [%s] <%s.%s> %s", my_timestamp, subsys, prio, data);
 
    return true;

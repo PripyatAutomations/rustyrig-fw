@@ -56,10 +56,7 @@ const char *rrclient_media_rig_coordinates(const char *room);
 const char *rrclient_media_vfo_uuid(const char *room, char vfo);
 /* Resolve a joined RX-only RTL-SDR room to its independent slice VFO.
  * Only the owning remote room is eligible; no rig VFO fallback is used. */
-bool rrclient_media_sdr_vfo(const char *room,char *slice,size_t capacity,
-   uint32_t *frequency,uint32_t *center,const char **mode);
-bool rrclient_media_sdr_tune(const char *room,uint32_t frequency,
-   const char *mode);
-
+bool rrclient_media_sdr_vfo(const char *room, char *slice, size_t capacity, uint32_t *frequency, uint32_t *center, const char **mode);
+bool rrclient_media_sdr_tune(const char *room, uint32_t frequency, const char *mode);
 
 #endif

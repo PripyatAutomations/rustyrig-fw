@@ -56,9 +56,7 @@ static gboolean tx_power_send(gpointer unused) {
    if (!d) {
       return G_SOURCE_REMOVE;
    }
-   char vfo[] = {
-      vfo_state_get_active(), '\0'
-   };
+   char vfo[] = {vfo_state_get_active(), '\0'};
    dict_add(d, "msg.type", "cat");
    dict_add(d, "cat.cmd", "power");
    dict_add(d, "cat.room", room);
@@ -101,13 +99,11 @@ static gboolean tx_power_refresh(gpointer unused) {
    if (gtk_widget_has_focus(tx_power_slider) || tx_power_send_id) {
       return G_SOURCE_CONTINUE;
    }
-   char vfo[] = {
-      vfo_state_get_active(), 0
-   };
+   char vfo[] = {vfo_state_get_active(), 0};
    long percent = vfo_state_get_long(vfo, "cat.state.tx-power-percent", -1);
 
    if (percent >= 0 && percent <= 100) {
-      gulong handler = (gulong) GPOINTER_TO_SIZE(g_object_get_data(G_OBJECT(tx_power_slider), "rr-power-change-handler"));
+      gulong handler = (gulong)GPOINTER_TO_SIZE(g_object_get_data(G_OBJECT(tx_power_slider), "rr-power-change-handler"));
 
       if (handler) {
          g_signal_handler_block(tx_power_slider, handler);
@@ -130,7 +126,7 @@ GtkWidget *create_txpower_box(void) {
    gtk_widget_set_tooltip_text(tx_power_label, "Transmit Power");
    tx_power_slider = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0, 100, 1);
    gtk_widget_set_tooltip_text(tx_power_slider,
-      "Transmit power as a percentage of the selected rig/mode maximum (0% inhibits client PTT ON (PTT OFF remains available))");
+                               "Transmit power as a percentage of the selected rig/mode maximum (0% inhibits client PTT ON (PTT OFF remains available))");
    /* Compact enough to sit beside Mode/Width in a narrow VFO side panel. */
    gtk_widget_set_size_request(tx_power_slider, 82, -1);
    gtk_scale_set_draw_value(GTK_SCALE(tx_power_slider), TRUE);

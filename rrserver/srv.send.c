@@ -107,7 +107,7 @@ bool ws_kick_client(rrconn_t *client, const char *reason) {
    return true;
 }
 
-#ifdef  USE_MONGOOSE
+#ifdef USE_MONGOOSE
 // Broadcast a message to all WebSocket clients (using http_client_list)
 void ws_broadcast(rrconn_t *sender, struct mg_str *msg_data, int data_type) {
    if (!msg_data) {
@@ -150,8 +150,8 @@ void ws_broadcast_audio(rrconn_t *sender, struct mg_str *msg_data, int data_type
       // NULL sender means it came from the server itself
       if ((current->is_ws && current->authenticated) && (current != sender)) {
          // XXX: Compare the connection's codec
-//         if (current->rx_codecs[
-//         mg_ws_send(current->conn, msg_data->buf, msg_data->len, data_type);
+         //         if (current->rx_codecs[
+         //         mg_ws_send(current->conn, msg_data->buf, msg_data->len, data_type);
       }
       current = current->next;
    }
@@ -180,15 +180,13 @@ bool send_global_alert(const char *sender, const char *data) {
 
 bool ws_send_dict(rrconn_t *sender, rrconn_t *dest, dict *d, int data_type) {
    if (d && dest && data_type == WEBSOCKET_OP_TEXT) {
-      rr_server_io_t send = {
-         .message = d
-      };
+      rr_server_io_t send = {.message = d};
       event_emit_binary(RR_SERVER_SEND_EVENT, dest, &send, sizeof(send));
 
       if (send.handled) {
          if (!send.result) {
-            Log(LOG_WARN, "rrproto.srv", "Send intercepted and rejected by application handler (destination=%p, type=%s)", (void *)dest, dict_get(d, "msg.type",
-               "(missing)"));
+            Log(LOG_WARN, "rrproto.srv", "Send intercepted and rejected by application handler (destination=%p, type=%s)", (void *)dest,
+                dict_get(d, "msg.type", "(missing)"));
          }
 
          return send.result;
@@ -209,15 +207,15 @@ bool ws_send_dict(rrconn_t *sender, rrconn_t *dest, dict *d, int data_type) {
    }
 
    if (!dest->native_transport || rr_transport_state(dest->native_transport) != RR_TRANSPORT_OPEN) {
-      Log(LOG_WARN, "rrproto.srv", "Send rejected: destination has no active transport (destination=%p, type=%s, frame=%d)", (void *)dest, dict_get(d,
-         "msg.type", "(missing)"), data_type);
+      Log(LOG_WARN, "rrproto.srv", "Send rejected: destination has no active transport (destination=%p, type=%s, frame=%d)", (void *)dest,
+          dict_get(d, "msg.type", "(missing)"), data_type);
 
       return false;
    }
 
    if (data_type != WEBSOCKET_OP_TEXT) {
-      Log(LOG_WARN, "rrproto.srv", "Send rejected: dictionary requires TEXT frame (destination=%p, type=%s, frame=%d, expected=%d)", (void *)dest, dict_get(d,
-         "msg.type", "(missing)"), data_type, WEBSOCKET_OP_TEXT);
+      Log(LOG_WARN, "rrproto.srv", "Send rejected: dictionary requires TEXT frame (destination=%p, type=%s, frame=%d, expected=%d)", (void *)dest,
+          dict_get(d, "msg.type", "(missing)"), data_type, WEBSOCKET_OP_TEXT);
 
       return false;
    }
@@ -241,8 +239,9 @@ bool ws_send_dict(rrconn_t *sender, rrconn_t *dest, dict *d, int data_type) {
    bool sent = status == RR_TRANSPORT_OK;
 
    if (!sent) {
-      Log(LOG_WARN, "rrproto.srv", "Transport send failed (destination=%p, type=%s, status=%d, bytes=%zu, state=%d, queued=%zu)", (void *)dest, dict_get(d,
-         "msg.type", "(missing)"), status, len, (int)rr_transport_state(dest->native_transport), rr_transport_queued_bytes(dest->native_transport));
+      Log(LOG_WARN, "rrproto.srv", "Transport send failed (destination=%p, type=%s, status=%d, bytes=%zu, state=%d, queued=%zu)", (void *)dest,
+          dict_get(d, "msg.type", "(missing)"), status, len, (int)rr_transport_state(dest->native_transport),
+          rr_transport_queued_bytes(dest->native_transport));
    }
 
    if (sent && dest->server) {
@@ -256,9 +255,7 @@ bool ws_send_dict(rrconn_t *sender, rrconn_t *dest, dict *d, int data_type) {
 // Broadcast a message to all WebSocket clients (using http_client_list)
 void ws_broadcast_dict(rrconn_t *sender, dict *d, int data_type) {
    if (d && data_type == WEBSOCKET_OP_TEXT) {
-      rr_server_publish_t publish = {
-         .message = d
-      };
+      rr_server_publish_t publish = {.message = d};
       event_emit_binary(RR_SERVER_PUBLISH_EVENT, sender, &publish, sizeof(publish));
    }
 

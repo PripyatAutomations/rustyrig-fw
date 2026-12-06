@@ -24,12 +24,10 @@ void gtk_patchbay_wire_knob_set_visible(gboolean visible);
 void gtk_audio_routing_theme_refresh(void);
 /* Stable UUID annotation operations; all run on the GTK owner thread. */
 char *gtk_audio_routing_annotation_list(void);
-gboolean gtk_audio_routing_annotation_get(const char *uuid,
-   char **text,char **font,double *x,double *y,double *wrap,bool *underline);
-char *gtk_audio_routing_annotation_create(const char *text,double x,double y);
-gboolean gtk_audio_routing_annotation_update(const char *uuid,const char *text,
-   const char *font,double wrap,bool underline);
-gboolean gtk_audio_routing_annotation_move(const char *uuid,double x,double y);
+gboolean gtk_audio_routing_annotation_get(const char *uuid, char **text, char **font, double *x, double *y, double *wrap, bool *underline);
+char *gtk_audio_routing_annotation_create(const char *text, double x, double y);
+gboolean gtk_audio_routing_annotation_update(const char *uuid, const char *text, const char *font, double wrap, bool underline);
+gboolean gtk_audio_routing_annotation_move(const char *uuid, double x, double y);
 gboolean gtk_audio_routing_annotation_remove(const char *uuid);
 gboolean gtk_audio_routing_annotation_editor_active(bool active);
 

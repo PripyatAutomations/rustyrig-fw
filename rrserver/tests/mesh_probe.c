@@ -23,7 +23,7 @@ static bool exact(SSL *ssl, void *buf, size_t len) {
       int n = SSL_read(ssl, (char *)buf + offset, len - offset);
 
       if (n <= 0) {
-         assert(errno != EAGAIN && errno != EWOULDBLOCK);   /* timeout is not rejection */
+         assert(errno != EAGAIN && errno != EWOULDBLOCK); /* timeout is not rejection */
 
          return false;
       }
@@ -51,7 +51,7 @@ static bool send_text(SSL *ssl, const char *text) {
    }
    assert(RAND_bytes(wire + h, 4) == 1);
 
-   for (size_t i = 0 ; i < len ; ++i) {
+   for (size_t i = 0; i < len; ++i) {
       wire[h + 4 + i] = text[i] ^ wire[h + (i % 4)];
    }
 
@@ -103,14 +103,10 @@ int main(int argc, char **argv) {
       assert(SSL_CTX_use_PrivateKey_file(ctx, argv[3], SSL_FILETYPE_PEM));
    }
    int fd = socket(AF_INET, SOCK_STREAM, 0);
-   struct timeval timeout = {
-      .tv_sec = 6
-   };
+   struct timeval timeout = {.tv_sec = 6};
    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
-   struct sockaddr_in addr = {
-      .sin_family = AF_INET, .sin_port = htons(atoi(argv[5]))
-   };
+   struct sockaddr_in addr = {.sin_family = AF_INET, .sin_port = htons(atoi(argv[5]))};
    inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
    assert(connect(fd, (struct sockaddr *)&addr, sizeof(addr)) == 0);
    SSL *ssl = SSL_new(ctx);
@@ -123,17 +119,17 @@ int main(int argc, char **argv) {
       goto done;
    }
    char request[1024];
-   snprintf(request, sizeof(request), "GET /link HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-      "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
-      "Sec-WebSocket-Protocol: %s\r\n\r\n", !strcmp(mode, "protocol") ? "rustyrig.v2" : "rustyrig-mesh.v1");
+   snprintf(request, sizeof(request),
+            "GET /link HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+            "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
+            "Sec-WebSocket-Protocol: %s\r\n\r\n",
+            !strcmp(mode, "protocol") ? "rustyrig.v2" : "rustyrig-mesh.v1");
 
    if (SSL_write(ssl, request, strlen(request)) <= 0) {
       assert(expect_tls_reject);
       goto done;
    }
-   char headers[4096] = {
-      0
-   };
+   char headers[4096] = {0};
    size_t used = 0;
    while (!strstr(headers, "\r\n\r\n")) {
       assert(used + 1 < sizeof(headers));
@@ -229,8 +225,8 @@ int main(int argc, char **argv) {
    g_free(channel);
 
    if (!strcmp(mode, "record") || !strcmp(mode, "hello")) {
-      hello = g_strdup_printf("{\"op\":\"link.hello\",\"node\":\"%s\",\"site\":\"%s\",\"password\":\"\",\"domain\":\"mesh.test\",\"ttl\":\"10\"}", argv[6], !strcmp(mode,
-         "hello") ? "forged-site" : argv[7]);
+      hello = g_strdup_printf("{\"op\":\"link.hello\",\"node\":\"%s\",\"site\":\"%s\",\"password\":\"\",\"domain\":\"mesh.test\",\"ttl\":\"10\"}", argv[6],
+                              !strcmp(mode, "hello") ? "forged-site" : argv[7]);
       assert(send_text(ssl, hello));
       g_free(hello);
       dict *reply = receive(ssl);

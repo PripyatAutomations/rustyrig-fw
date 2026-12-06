@@ -12,7 +12,7 @@
 #include <rrclient/gtk/gtk.tabs.menu.c>
 
 static void settle(void) {
-   for (int i = 0 ; i < 30 ; i++) {
+   for (int i = 0; i < 30; i++) {
       while (gtk_events_pending()) {
          gtk_main_iteration();
       }
@@ -37,7 +37,7 @@ static void drag_tab(GtkWidget *source, GtkWidget *target) {
    XFlush(display);
    settle();
 
-   for (int step = 1 ; step <= 8 ; step++) {
+   for (int step = 1; step <= 8; step++) {
       XTestFakeMotionEvent(display, -1, root_x + from_x + (to_x - from_x) * step / 8, root_y + from_y + (to_y - from_y) * step / 8, 0);
       XFlush(display);
       settle();
@@ -57,18 +57,16 @@ static double channel_luminance(unsigned value) {
 }
 
 static void test_colors(GtkNotebook *notebook) {
-   const char *names[] = {
-      "libera", "localirc", "localhost", "server1", "server2", "server3", "server4"
-   };
+   const char *names[] = {"libera", "localirc", "localhost", "server1", "server2", "server3", "server4"};
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(names) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(names); i++) {
       const tab_color_t *color = tab_server_color(notebook, names[i]);
       assert(color == tab_server_color(notebook, names[i]));
       double luminance = .2126 * channel_luminance(color->r) + .7152 * channel_luminance(color->g) + .0722 * channel_luminance(color->b);
       double contrast = color->light ? (luminance + .05) / .05 : 1.05 / (luminance + .05);
       assert(contrast >= 4.5);
 
-      for (unsigned j = 0 ; j < i ; j++) {
+      for (unsigned j = 0; j < i; j++) {
          const tab_color_t *other = tab_server_color(notebook, names[j]);
          int dr = (int)color->r - (int)other->r, dg = (int)color->g - (int)other->g, db = (int)color->b - (int)other->b;
          assert(dr * dr + dg * dg + db * db >= 48 * 48);
@@ -79,7 +77,7 @@ static void test_colors(GtkNotebook *notebook) {
 int main(int argc, char **argv) {
    gtk_init(&argc, &argv);
 
-   for (int top = 0 ; top < 2 ; top++) {
+   for (int top = 0; top < 2; top++) {
       GtkWidget *window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
       GtkNotebook *notebook = GTK_NOTEBOOK(gtk_notebook_new());
       test_colors(notebook);
@@ -96,7 +94,7 @@ int main(int argc, char **argv) {
       gtk_container_add(GTK_CONTAINER(window), viewport);
       gtk_window_set_default_size(GTK_WINDOW(window), 380, 350);
 
-      for (int i = 0 ; i < 12 ; i++) {
+      for (int i = 0; i < 12; i++) {
          char title[32];
          g_snprintf(title, sizeof(title), "(%d) Receiver", i + 1);
          GtkWidget *page = gtk_label_new("content");
@@ -151,11 +149,11 @@ int main(int argc, char **argv) {
       assert(gtk_notebook_get_nth_page(notebook, gtk_notebook_get_current_page(notebook)) == page);
       assert(gtk_tabs_step(notebook, 1)); /* Alt-Right wraps */
       assert(gtk_notebook_get_current_page(notebook) == 0);
-      assert(gtk_tabs_step(notebook, -1));   /* Alt-Left wraps */
+      assert(gtk_tabs_step(notebook, -1)); /* Alt-Left wraps */
       assert(gtk_notebook_get_current_page(notebook) == 11);
       assert(tab_move(notebook, page, gtk_notebook_get_nth_page(notebook, 0), FALSE));
       assert(button_at(flow, 0) == drag_button);
-      assert(gtk_tabs_select(notebook, 1));  /* Alt-1 /win 1 */
+      assert(gtk_tabs_select(notebook, 1)); /* Alt-1 /win 1 */
       assert(gtk_notebook_get_nth_page(notebook, 0) == page);
       GtkLabel *number_label = g_object_get_data(G_OBJECT(drag_button), "rr-tab-number");
       assert(!strcmp(gtk_label_get_text(number_label), "(1)"));

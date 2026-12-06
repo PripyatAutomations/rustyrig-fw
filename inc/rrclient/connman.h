@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-only
 //
-#if     !defined(__rrclient_connman_h)
+#if !defined(__rrclient_connman_h)
 #define __rrclient_connman_h
 #include <stddef.h>
 #include <stdarg.h>
@@ -15,7 +15,7 @@
 #include <unistd.h>
 #include <string.h>
 #include <time.h>
-#if     defined(USE_GTK)
+#if defined(USE_GTK)
 #include <gtk/gtk.h>
 #endif // defined(USE_GTK)
 #include <librustyaxe/core.h>
@@ -54,7 +54,7 @@ extern void rrclient_connection_count_traffic(const rrconn_t *connection, uint64
 extern const char *rrclient_connection_name(const rrconn_t *connection);
 /* Run a synchronous callback in a connection's context without changing the selected server. NULL means no connection. Used by transports polled outside
  * Mongoose callbacks. */
-extern void rrclient_connection_dispatch(rrconn_t *connection, void (*callback) (void *), void *data);
+extern void rrclient_connection_dispatch(rrconn_t *connection, void (*callback)(void *), void *data);
 /* Core-thread current server context, distinct from GTK selected input tab. */
 rrconn_t *rrclient_connection_context(void);
 extern rrconn_t *rrclient_connection_find(const char *name);

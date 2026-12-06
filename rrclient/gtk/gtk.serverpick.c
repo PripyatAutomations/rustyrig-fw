@@ -85,9 +85,7 @@ static unsigned picker_child_dialogs;
 extern gboolean gtk_server_editor_is_open(void);
 extern void gtk_server_editor_set_default_network(const char *network);
 /* Columns 0..6 are retained for server rows; 7 identifies a network row. */
-enum {
-   PICKER_NETWORK = 7, PICKER_UNGROUPED = 8, PICKER_FLAGS = 9, PICKER_PROXY = 10, PICKER_COLUMNS = 11
-};
+enum { PICKER_NETWORK = 7, PICKER_UNGROUPED = 8, PICKER_FLAGS = 9, PICKER_PROXY = 10, PICKER_COLUMNS = 11 };
 
 static gboolean picker_is_network(GtkTreeModel *model, GtkTreeIter *iter) {
    gboolean group = FALSE;
@@ -104,121 +102,133 @@ static char *picker_attempt_name;
 static gint64 picker_attempt_since;
 static guint picker_attempt_timer;
 static void picker_attempt_reset(void) {
-   if(picker_attempt_timer) {
+   if (picker_attempt_timer) {
       g_source_remove(picker_attempt_timer);
-      picker_attempt_timer=0;
+      picker_attempt_timer = 0;
    }
-   rr_failover_plan_free(picker_attempts);picker_attempts=NULL;
-   g_clear_pointer(&picker_attempt_name,g_free);
-   picker_attempt_since=0;
+   rr_failover_plan_free(picker_attempts);
+   picker_attempts = NULL;
+   g_clear_pointer(&picker_attempt_name, g_free);
+   picker_attempt_since = 0;
 }
 static gboolean picker_attempt_tick(gpointer unused) {
    (void)unused;
-   if(!picker_attempts) {
-      picker_attempt_timer=0;return G_SOURCE_REMOVE;
+   if (!picker_attempts) {
+      picker_attempt_timer = 0;
+      return G_SOURCE_REMOVE;
    }
-   if(picker_attempt_name) {
-      int state=rrclient_connection_state(picker_attempt_name);
-      if(state==1) {
-         Log(LOG_INFO,"server-picker",
-            "Group failover selected connected/authenticated server %s",
-            picker_attempt_name);
-         rr_failover_plan_free(picker_attempts);picker_attempts=NULL;
-         g_clear_pointer(&picker_attempt_name,g_free);
-         picker_attempt_timer=0;
+   if (picker_attempt_name) {
+      int state = rrclient_connection_state(picker_attempt_name);
+      if (state == 1) {
+         Log(LOG_INFO, "server-picker", "Group failover selected connected/authenticated server %s", picker_attempt_name);
+         rr_failover_plan_free(picker_attempts);
+         picker_attempts = NULL;
+         g_clear_pointer(&picker_attempt_name, g_free);
+         picker_attempt_timer = 0;
          return G_SOURCE_REMOVE;
       }
-      gint64 elapsed=g_get_monotonic_time()-picker_attempt_since;
-      if(elapsed<18000000 && (state<0 || elapsed<2000000))
+      gint64 elapsed = g_get_monotonic_time() - picker_attempt_since;
+      if (elapsed < 18000000 && (state < 0 || elapsed < 2000000)) {
          return G_SOURCE_CONTINUE;
-      if(state<0)disconnect_server(picker_attempt_name);
-      g_clear_pointer(&picker_attempt_name,g_free);
+      }
+      if (state < 0) {
+         disconnect_server(picker_attempt_name);
+      }
+      g_clear_pointer(&picker_attempt_name, g_free);
    }
-   const char *candidate=NULL;
-   while((candidate=rr_failover_plan_next(picker_attempts))) {
-      if(rrclient_connection_state(candidate)==1) {
-         rr_failover_plan_free(picker_attempts);picker_attempts=NULL;
-         picker_attempt_timer=0;
+   const char *candidate = NULL;
+   while ((candidate = rr_failover_plan_next(picker_attempts))) {
+      if (rrclient_connection_state(candidate) == 1) {
+         rr_failover_plan_free(picker_attempts);
+         picker_attempts = NULL;
+         picker_attempt_timer = 0;
          return G_SOURCE_REMOVE;
       }
-      if(rrclient_connection_state(candidate)!=0)continue;
-      picker_attempt_name=g_strdup(candidate);
-      picker_attempt_since=g_get_monotonic_time();
+      if (rrclient_connection_state(candidate) != 0) {
+         continue;
+      }
+      picker_attempt_name = g_strdup(candidate);
+      picker_attempt_since = g_get_monotonic_time();
       connect_server(candidate);
       return G_SOURCE_CONTINUE;
    }
-   Log(LOG_WARN,"server-picker","Group connection failed: no server authenticated");
-   rr_failover_plan_free(picker_attempts);picker_attempts=NULL;
-   picker_attempt_timer=0;
+   Log(LOG_WARN, "server-picker", "Group connection failed: no server authenticated");
+   rr_failover_plan_free(picker_attempts);
+   picker_attempts = NULL;
+   picker_attempt_timer = 0;
    return G_SOURCE_REMOVE;
 }
 static int picker_profile_priority(const char *name) {
-   if(!name || !*name)return 0;
-   char *key=g_strdup_printf("server-priority:%s",name);
-   char *value=rrclient_database_setting_get(key);
-   int priority=value?CLAMP(atoi(value),-1000,1000):0;
-   g_free(value);g_free(key);
+   if (!name || !*name) {
+      return 0;
+   }
+   char *key = g_strdup_printf("server-priority:%s", name);
+   char *value = rrclient_database_setting_get(key);
+   int priority = value ? CLAMP(atoi(value), -1000, 1000) : 0;
+   g_free(value);
+   g_free(key);
    return priority;
 }
-static void picker_profile_priority_edit(GtkMenuItem *item,gpointer data) {
+static void picker_profile_priority_edit(GtkMenuItem *item, gpointer data) {
    (void)item;
-   GtkWidget *tree=data;
-   GtkTreeModel *model=NULL;GtkTreeIter iter;
-   if(!gtk_tree_selection_get_selected(
-       gtk_tree_view_get_selection(GTK_TREE_VIEW(tree)),&model,&iter) ||
-      picker_is_network(model,&iter))return;
-   char *name=NULL;
-   gtk_tree_model_get(model,&iter,0,&name,-1);
-   if(!name || !*name){g_free(name);return;}
-   GtkWidget *dialog=gtk_dialog_new_with_buttons("Server priority",
-      GTK_WINDOW(gtk_widget_get_toplevel(tree)),
-      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
-      "_Cancel",GTK_RESPONSE_CANCEL,"_Save",GTK_RESPONSE_ACCEPT,NULL);
-   GtkWidget *area=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
-   GtkWidget *hint=gtk_label_new(
-      "Higher priority servers are tried first by Connect Sequential.");
-   GtkWidget *spin=gtk_spin_button_new_with_range(-1000,1000,1);
-   gtk_spin_button_set_value(GTK_SPIN_BUTTON(spin),
-      picker_profile_priority(name));
-   gtk_container_set_border_width(GTK_CONTAINER(area),12);
-   gtk_box_pack_start(GTK_BOX(area),hint,FALSE,FALSE,4);
-   gtk_box_pack_start(GTK_BOX(area),spin,FALSE,FALSE,4);
+   GtkWidget *tree = data;
+   GtkTreeModel *model = NULL;
+   GtkTreeIter iter;
+   if (!gtk_tree_selection_get_selected(gtk_tree_view_get_selection(GTK_TREE_VIEW(tree)), &model, &iter) || picker_is_network(model, &iter)) {
+      return;
+   }
+   char *name = NULL;
+   gtk_tree_model_get(model, &iter, 0, &name, -1);
+   if (!name || !*name) {
+      g_free(name);
+      return;
+   }
+   GtkWidget *dialog =
+      gtk_dialog_new_with_buttons("Server priority", GTK_WINDOW(gtk_widget_get_toplevel(tree)), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "_Cancel",
+                                  GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_ACCEPT, NULL);
+   GtkWidget *area = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   GtkWidget *hint = gtk_label_new("Higher priority servers are tried first by Connect Sequential.");
+   GtkWidget *spin = gtk_spin_button_new_with_range(-1000, 1000, 1);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(spin), picker_profile_priority(name));
+   gtk_container_set_border_width(GTK_CONTAINER(area), 12);
+   gtk_box_pack_start(GTK_BOX(area), hint, FALSE, FALSE, 4);
+   gtk_box_pack_start(GTK_BOX(area), spin, FALSE, FALSE, 4);
    gtk_widget_show_all(dialog);
-   if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
-      char *key=g_strdup_printf("server-priority:%s",name);
+   if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
+      char *key = g_strdup_printf("server-priority:%s", name);
       char text[32];
-      g_snprintf(text,sizeof(text),"%d",
-         gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(spin)));
-      rrclient_database_setting_set(key,text);
+      g_snprintf(text, sizeof(text), "%d", gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(spin)));
+      rrclient_database_setting_set(key, text);
       g_free(key);
    }
-   gtk_widget_destroy(dialog);g_free(name);
+   gtk_widget_destroy(dialog);
+   g_free(name);
 }
-static void picker_connect_group_try(GtkMenuItem *item,gpointer data) {
-   GtkWidget *tree=data;
-   GtkTreeModel *model=NULL;GtkTreeIter group,child;
-   if(!gtk_tree_selection_get_selected(
-       gtk_tree_view_get_selection(GTK_TREE_VIEW(tree)),&model,&group) ||
-      !picker_is_network(model,&group))return;
+static void picker_connect_group_try(GtkMenuItem *item, gpointer data) {
+   GtkWidget *tree = data;
+   GtkTreeModel *model = NULL;
+   GtkTreeIter group, child;
+   if (!gtk_tree_selection_get_selected(gtk_tree_view_get_selection(GTK_TREE_VIEW(tree)), &model, &group) || !picker_is_network(model, &group)) {
+      return;
+   }
    picker_attempt_reset();
-   picker_attempts=rr_failover_plan_new();
-   gboolean has_child=gtk_tree_model_iter_children(model,&child,&group);
-   for(;has_child;has_child=gtk_tree_model_iter_next(model,&child)) {
-      char *name=NULL;
-      gtk_tree_model_get(model,&child,0,&name,-1);
-      if(name && *name) {
-         rr_failover_plan_add(picker_attempts,name,
-            picker_profile_priority(name));
+   picker_attempts = rr_failover_plan_new();
+   gboolean has_child = gtk_tree_model_iter_children(model, &child, &group);
+   for (; has_child; has_child = gtk_tree_model_iter_next(model, &child)) {
+      char *name = NULL;
+      gtk_tree_model_get(model, &child, 0, &name, -1);
+      if (name && *name) {
+         rr_failover_plan_add(picker_attempts, name, picker_profile_priority(name));
       }
       g_free(name);
    }
-   if(!rr_failover_plan_count(picker_attempts)) {
-      picker_attempt_reset();return;
+   if (!rr_failover_plan_count(picker_attempts)) {
+      picker_attempt_reset();
+      return;
    }
-   gboolean random_order=GPOINTER_TO_INT(
-      g_object_get_data(G_OBJECT(item),"random"));
-   rr_failover_plan_start(picker_attempts,random_order);
-   picker_attempt_timer=g_timeout_add(300,picker_attempt_tick,NULL);
+   gboolean random_order = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item), "random"));
+   rr_failover_plan_start(picker_attempts, random_order);
+   picker_attempt_timer = g_timeout_add(300, picker_attempt_tick, NULL);
    picker_attempt_tick(NULL);
 }
 static void picker_connect_member(const char *name, void *unused) {
@@ -348,7 +358,7 @@ static void do_connect_from_tree(GtkTreeView *view) {
    // Return focus to the chat input. This must be deferred: focus-set
    // during destruction gets overridden when GTK finishes processing
    // the window removal, so we grab it on the next idle cycle instead.
-   g_idle_add((GSourceFunc) focus_chat_entry_idle, NULL);
+   g_idle_add((GSourceFunc)focus_chat_entry_idle, NULL);
 }
 
 static gboolean focus_chat_entry_idle(gpointer user_data) {
@@ -356,7 +366,7 @@ static gboolean focus_chat_entry_idle(gpointer user_data) {
       gtk_widget_grab_focus(GTK_WIDGET(chat_entry));
    }
 
-   return G_SOURCE_REMOVE;      // one-shot
+   return G_SOURCE_REMOVE; // one-shot
 }
 
 void on_connect_clicked(GtkButton *btn, gpointer user_data) {
@@ -459,11 +469,11 @@ static gboolean picker_refresh(gpointer data) {
    if (gtk_tree_selection_get_selected(selection, &model, &iter)) {
       char *name = NULL;
       gtk_tree_model_get(model, &iter, 0, &name, -1);
-      int state = picker_is_network(model, &iter) ? picker_group_state(model, &iter)
-         : rrclient_connection_state(name);
+      int state = picker_is_network(model, &iter) ? picker_group_state(model, &iter) : rrclient_connection_state(name);
       GtkWidget *button = g_object_get_data(G_OBJECT(tree), "rr-connect-button");
-      gtk_button_set_label(GTK_BUTTON(button), state < 0 ? (picker_is_network(model, &iter) ? "Disconnect network" : "Cancel connection")
-         : state == 1 ? "Disconnect" : "Connect");
+      gtk_button_set_label(GTK_BUTTON(button), state < 0    ? (picker_is_network(model, &iter) ? "Disconnect network" : "Cancel connection")
+                                               : state == 1 ? "Disconnect"
+                                                            : "Connect");
       g_free(name);
    }
 
@@ -552,9 +562,9 @@ static void picker_delete_selected(GtkMenuItem *item, gpointer data) {
       return;
    }
    GtkWidget *dialog = gtk_message_dialog_new(GTK_WINDOW(gtk_widget_get_toplevel(tree)), GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE,
-      "Delete saved server profile '%s'?", name);
+                                              "Delete saved server profile '%s'?", name);
    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
-      "This deletes the local profile and its network memberships. Live connections are not disconnected.");
+                                            "This deletes the local profile and its network memberships. Live connections are not disconnected.");
    gtk_dialog_add_buttons(GTK_DIALOG(dialog), "_Cancel", GTK_RESPONSE_CANCEL, "_Delete", GTK_RESPONSE_ACCEPT, NULL);
    int response = gtk_dialog_run(GTK_DIALOG(dialog));
    gtk_widget_destroy(dialog);
@@ -589,9 +599,11 @@ static void picker_delete_group(GtkMenuItem *item, gpointer data) {
    int online = 0, members = 0;
    picker_group_counts(model, &iter, &online, &members);
    GtkWidget *dialog = gtk_message_dialog_new(GTK_WINDOW(gtk_widget_get_toplevel(tree)), GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE,
-      "Delete server group '%s'?", group);
-   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "%d server%s will be moved into Ungrouped. No server profiles, "
-      "saved credentials, or active connections will be deleted.", members, members == 1 ? "" : "s");
+                                              "Delete server group '%s'?", group);
+   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+                                            "%d server%s will be moved into Ungrouped. No server profiles, "
+                                            "saved credentials, or active connections will be deleted.",
+                                            members, members == 1 ? "" : "s");
    gtk_dialog_add_buttons(GTK_DIALOG(dialog), "_Cancel", GTK_RESPONSE_CANCEL, "_Delete Group", GTK_RESPONSE_ACCEPT, NULL);
    gint response = gtk_dialog_run(GTK_DIALOG(dialog));
    gtk_widget_destroy(dialog);
@@ -603,7 +615,7 @@ static void picker_delete_group(GtkMenuItem *item, gpointer data) {
          gtk_show_server_chooser();
       } else {
          GtkWidget *error = gtk_message_dialog_new(main_window ? GTK_WINDOW(main_window) : NULL, GTK_DIALOG_MODAL, GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE,
-            "Unable to delete server group '%s'.", group);
+                                                   "Unable to delete server group '%s'.", group);
          gtk_dialog_run(GTK_DIALOG(error));
          gtk_widget_destroy(error);
       }
@@ -620,7 +632,7 @@ static void picker_move_selected(GtkMenuItem *item, gpointer data) {
       return;
    }
    GtkWidget *dialog = gtk_dialog_new_with_buttons("Move server to network", main_window ? GTK_WINDOW(main_window) : NULL, GTK_DIALOG_MODAL, "_Cancel",
-      GTK_RESPONSE_CANCEL, "_Move", GTK_RESPONSE_ACCEPT, NULL);
+                                                   GTK_RESPONSE_CANCEL, "_Move", GTK_RESPONSE_ACCEPT, NULL);
    GtkWidget *combo = gtk_combo_box_text_new();
    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), "Ungrouped");
    int rank = 0;
@@ -676,12 +688,12 @@ static gboolean picker_menu(GtkWidget *tree, GdkEventButton *event, gpointer dat
    GtkWidget *edit = gtk_menu_item_new_with_label("Edit");
    GtkWidget *move = gtk_menu_item_new_with_label("Move to...");
    GtkWidget *remove = gtk_menu_item_new_with_label("Delete");
-   GtkWidget *priority=gtk_menu_item_new_with_label("Set Priority…");
+   GtkWidget *priority = gtk_menu_item_new_with_label("Set Priority…");
    GtkWidget *remove_group = gtk_menu_item_new_with_label("Delete Group…");
    GtkTreeModel *selected_model = NULL;
    GtkTreeIter selected_iter;
-   gboolean is_group = gtk_tree_selection_get_selected(gtk_tree_view_get_selection(GTK_TREE_VIEW(tree)), &selected_model, &selected_iter)
-      && picker_is_network(selected_model, &selected_iter);
+   gboolean is_group = gtk_tree_selection_get_selected(gtk_tree_view_get_selection(GTK_TREE_VIEW(tree)), &selected_model, &selected_iter) &&
+                       picker_is_network(selected_model, &selected_iter);
    gboolean ungrouped = FALSE;
 
    if (is_group) {
@@ -689,24 +701,22 @@ static gboolean picker_menu(GtkWidget *tree, GdkEventButton *event, gpointer dat
    }
    gtk_widget_set_sensitive(edit, !is_group);
    gtk_widget_set_sensitive(move, !is_group);
-   gtk_widget_set_sensitive(priority,!is_group);
+   gtk_widget_set_sensitive(priority, !is_group);
    gtk_widget_set_sensitive(remove, !is_group);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), connect);
-   if(is_group) {
-      GtkWidget *sequential=gtk_menu_item_new_with_label("Connect Sequential");
-      GtkWidget *random=gtk_menu_item_new_with_label("Connect Random");
-      g_object_set_data(G_OBJECT(sequential),"random",GINT_TO_POINTER(0));
-      g_object_set_data(G_OBJECT(random),"random",GINT_TO_POINTER(1));
-      g_signal_connect(sequential,"activate",
-         G_CALLBACK(picker_connect_group_try),tree);
-      g_signal_connect(random,"activate",
-         G_CALLBACK(picker_connect_group_try),tree);
-      gtk_menu_shell_append(GTK_MENU_SHELL(menu),sequential);
-      gtk_menu_shell_append(GTK_MENU_SHELL(menu),random);
+   if (is_group) {
+      GtkWidget *sequential = gtk_menu_item_new_with_label("Connect Sequential");
+      GtkWidget *random = gtk_menu_item_new_with_label("Connect Random");
+      g_object_set_data(G_OBJECT(sequential), "random", GINT_TO_POINTER(0));
+      g_object_set_data(G_OBJECT(random), "random", GINT_TO_POINTER(1));
+      g_signal_connect(sequential, "activate", G_CALLBACK(picker_connect_group_try), tree);
+      g_signal_connect(random, "activate", G_CALLBACK(picker_connect_group_try), tree);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu), sequential);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu), random);
    }
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), edit);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), move);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu),priority);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu), priority);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), remove);
 
    if (is_group && !ungrouped) {
@@ -715,23 +725,19 @@ static gboolean picker_menu(GtkWidget *tree, GdkEventButton *event, gpointer dat
    g_signal_connect_object(connect, "activate", G_CALLBACK(on_connect_clicked), tree, 0);
    g_signal_connect_object(edit, "activate", G_CALLBACK(on_edit_clicked), tree, 0);
    g_signal_connect_object(move, "activate", G_CALLBACK(picker_move_selected), tree, 0);
-   g_signal_connect_object(priority,"activate",G_CALLBACK(picker_profile_priority_edit),tree,0);
+   g_signal_connect_object(priority, "activate", G_CALLBACK(picker_profile_priority_edit), tree, 0);
    g_signal_connect_object(remove, "activate", G_CALLBACK(picker_delete_selected), tree, 0);
    g_signal_connect_object(remove_group, "activate", G_CALLBACK(picker_delete_group), tree, 0);
    g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
    gtk_widget_show_all(menu);
-   gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *) event);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
 
    return TRUE;
 }
 
 /* Dragging moves profile membership; it never changes a live connection. */
 static char picker_dnd_target_name[] = "application/x-rustyrig-server-profile";
-static const GtkTargetEntry picker_dnd_targets[] = {
-   {
-      picker_dnd_target_name, GTK_TARGET_SAME_APP, 0
-   }
-};
+static const GtkTargetEntry picker_dnd_targets[] = {{picker_dnd_target_name, GTK_TARGET_SAME_APP, 0}};
 
 static void picker_drag_get(GtkWidget *widget, GdkDragContext *context, GtkSelectionData *selection, guint info, guint time, gpointer unused) {
    (void)context;
@@ -787,8 +793,8 @@ static gboolean picker_drag_drop(GtkWidget *widget, GdkDragContext *context, gin
    return TRUE;
 }
 
-static void picker_drag_received(GtkWidget *widget, GdkDragContext *context, gint x, gint y, GtkSelectionData *selection, guint info, guint time, gpointer
-   unused) {
+static void picker_drag_received(GtkWidget *widget, GdkDragContext *context, gint x, gint y, GtkSelectionData *selection, guint info, guint time,
+                                 gpointer unused) {
    (void)info;
    (void)unused;
    /* GtkTreeView's default drop handler expects GtkTreeDragDest. */
@@ -843,7 +849,7 @@ static void picker_drag_received(GtkWidget *widget, GdkDragContext *context, gin
          }
          success = TRUE;
 
-         for (size_t j = 0 ; j < keys->len ; j++) {
+         for (size_t j = 0; j < keys->len; j++) {
             const char *network_key = g_ptr_array_index(keys, j);
             const char *members = dict_get(cfg, network_key, NULL);
             size_t n = strlen(network_key) - strlen("network:") - strlen(".servers");
@@ -851,7 +857,7 @@ static void picker_drag_received(GtkWidget *widget, GdkDragContext *context, gin
             gchar **names = g_strsplit_set(members ? members : "", ", \t\r\n", -1);
             GString *updated = g_string_new("");
 
-            for (size_t i = 0 ; names[i] ; i++) {
+            for (size_t i = 0; names[i]; i++) {
                if (!*names[i] || !strcmp(names[i], profile)) {
                   continue;
                }
@@ -980,7 +986,7 @@ static void picker_member_choose_network(GtkComboBox *combo, gpointer data) {
       gtk_tree_model_get(GTK_TREE_MODEL(store), &iter, 1, &profile, -1);
       gboolean checked = FALSE;
 
-      for (gsize j = 0 ; names[j] ; j++) {
+      for (gsize j = 0; names[j]; j++) {
          if (!strcmp(names[j], profile)) {
             checked = TRUE;
             break;
@@ -1025,7 +1031,7 @@ void gtk_server_picker_edit_network(GtkButton *button, gpointer data) {
    }
    picker_child_dialogs++;
    GtkWidget *dialog = gtk_dialog_new_with_buttons("New / Edit Network", (main_window ? GTK_WINDOW(main_window) : NULL), GTK_DIALOG_MODAL, "_Cancel",
-      GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_ACCEPT, NULL);
+                                                   GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_ACCEPT, NULL);
    gtk_window_set_default_size(GTK_WINDOW(dialog), 460, 450);
    g_signal_connect(dialog, "key-press-event", G_CALLBACK(picker_dialog_escape), NULL);
    GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
@@ -1203,9 +1209,8 @@ void gtk_show_server_chooser(void) {
    /* Let the panel resize smaller than the default; the tree itself owns
     * scrolling and the action buttons remain outside its scroll area. */
    gtk_widget_set_size_request(box, -1, -1);
-   GtkTreeStore *store =
-      gtk_tree_store_new(PICKER_COLUMNS, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_BOOLEAN, G_TYPE_BOOLEAN, G_TYPE_STRING,
-      G_TYPE_BOOLEAN, G_TYPE_BOOLEAN, G_TYPE_STRING, G_TYPE_BOOLEAN);
+   GtkTreeStore *store = gtk_tree_store_new(PICKER_COLUMNS, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_BOOLEAN, G_TYPE_BOOLEAN,
+                                            G_TYPE_STRING, G_TYPE_BOOLEAN, G_TYPE_BOOLEAN, G_TYPE_STRING, G_TYPE_BOOLEAN);
    GHashTable *grouped = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
    int groups_rank = 0;
    const char *groups_key;
@@ -1225,7 +1230,7 @@ void gtk_show_server_chooser(void) {
       gtk_tree_store_set(store, &parent, 0, group, 6, "Network", PICKER_NETWORK, TRUE, -1);
       gchar **members = g_strsplit_set(groups_value ? groups_value : "", ", \t\r\n", -1);
 
-      for (size_t j = 0 ; members[j] ; j++) {
+      for (size_t j = 0; members[j]; j++) {
          if (!*members[j]) {
             continue;
          }
@@ -1239,10 +1244,11 @@ void gtk_show_server_chooser(void) {
          g_hash_table_add(grouped, g_strdup(members[j]));
          GtkTreeIter child;
          gtk_tree_store_append(store, &child, &parent);
-         gtk_tree_store_set(store, &child, 0, members[j], 1, get_server_property(members[j], "server.user"), 2, url, 3, get_server_property(members[j],
-            "server.proxy"), PICKER_FLAGS, g_str_has_prefix(url, "irc") ? "☏" : "⚒", PICKER_PROXY, (get_server_property(members[j], "server.proxy")
-               && *get_server_property(members[j], "server.proxy")) || (cfg_get("server.proxy")
-               && *cfg_get("server.proxy")), -1);
+         gtk_tree_store_set(store, &child, 0, members[j], 1, get_server_property(members[j], "server.user"), 2, url, 3,
+                            get_server_property(members[j], "server.proxy"), PICKER_FLAGS, g_str_has_prefix(url, "irc") ? "☏" : "⚒", PICKER_PROXY,
+                            (get_server_property(members[j], "server.proxy") && *get_server_property(members[j], "server.proxy")) ||
+                               (cfg_get("server.proxy") && *cfg_get("server.proxy")),
+                            -1);
          picker_set_state(store, &child, members[j]);
       }
 
@@ -1273,8 +1279,8 @@ void gtk_show_server_chooser(void) {
       }
       GtkTreeIter iter;
       gtk_tree_store_append(store, &iter, &ungrouped_parent);
-      gtk_tree_store_set(store, &iter, 0, name, 1, nick ? nick : "", 2, value ? value : "", 3, proxy ? proxy : "", PICKER_FLAGS, value
-         && g_str_has_prefix(value, "irc") ? "☏" : "⚒", PICKER_PROXY, proxy && *proxy, -1);
+      gtk_tree_store_set(store, &iter, 0, name, 1, nick ? nick : "", 2, value ? value : "", 3, proxy ? proxy : "", PICKER_FLAGS,
+                         value && g_str_has_prefix(value, "irc") ? "☏" : "⚒", PICKER_PROXY, proxy && *proxy, -1);
       picker_set_state(store, &iter, name);
    }
    g_hash_table_destroy(grouped);
@@ -1291,11 +1297,9 @@ void gtk_show_server_chooser(void) {
    g_object_unref(store);
    picker_tree = tree;
    gtk_tree_view_expand_all(GTK_TREE_VIEW(tree));
-   const char *titles[] = {
-      "Name", "User", "URL"
-   };
+   const char *titles[] = {"Name", "User", "URL"};
 
-   for (int i = 0 ; i < 3 ; i++) {
+   for (int i = 0; i < 3; i++) {
       GtkCellRenderer *renderer = gtk_cell_renderer_text_new();
       g_object_set(renderer, "ellipsize", PANGO_ELLIPSIZE_END, "single-paragraph-mode", TRUE, NULL);
       GtkTreeViewColumn *column = gtk_tree_view_column_new_with_attributes(titles[i], renderer, "text", i, NULL);
@@ -1314,8 +1318,8 @@ void gtk_show_server_chooser(void) {
    g_object_set_data(G_OBJECT(flags_column), "picker-view", tree);
    gtk_tree_view_column_set_cell_data_func(flags_column, flags_renderer, picker_row_style, NULL, NULL);
    gtk_tree_view_column_set_fixed_width(flags_column, 55);
-   gtk_widget_set_tooltip_text(tree,
-      "Flags: ☏ IRC chat, ⚒ RustyRig radio. Proxy: read-only indicator showing whether a proxy is configured for this profile or inherited globally.");
+   gtk_widget_set_tooltip_text(
+      tree, "Flags: ☏ IRC chat, ⚒ RustyRig radio. Proxy: read-only indicator showing whether a proxy is configured for this profile or inherited globally.");
    gtk_tree_view_append_column(GTK_TREE_VIEW(tree), flags_column);
    GtkCellRenderer *proxy_indicator = gtk_cell_renderer_toggle_new();
    g_object_set(proxy_indicator, "activatable", FALSE, NULL);

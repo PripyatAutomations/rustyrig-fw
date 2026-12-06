@@ -13,13 +13,9 @@
 #include <rrserver/hardware.dummy.h>
 #include "build_config.h"
 
-static const char *groups[] = {
-   "oscillators", "gpio", "filters", "tuners", "amps"
-};
+static const char *groups[] = {"oscillators", "gpio", "filters", "tuners", "amps"};
 
-static const char *kinds[] = {
-   "oscillator", "gpio", "filter", "tuner", "amplifier"
-};
+static const char *kinds[] = {"oscillator", "gpio", "filter", "tuner", "amplifier"};
 static const char *get(const char *section, const char *field) {
    char *key = g_strdup_printf("%s.%s", section, field);
    const char *value = cfg_get(key);
@@ -40,13 +36,14 @@ static bool section(const char *path, int line, const char *name, const char *in
       bool radio = !strncmp(name, "radio:", 6);
       bool vfo = !strncmp(name, "vfo:", 4);
       bool dummy = !strncmp(name, "dummy:", 6);
-      ok = !strcmp(name, "radio") ? (!strcmp(key, "instances") || !strcmp(key, "default")) :
-         radio ? (!strcmp(key, "name") || !strcmp(key, "backend") || !strcmp(key, "vfos") || !strcmp(key, "room") ||
-            !strcmp(key, "oscillators") || !strcmp(key, "gpio") || !strcmp(key, "filters") || !strcmp(key, "tuners") || !strcmp(key, "amps") ||
-            !strncmp(key, "audio.", 6) || !strncmp(key, "hamlib.", 7)) :
-         vfo ? (!strcmp(key, "slot") || !strcmp(key, "title") || !strcmp(key, "oscillator") || !strcmp(key, "output") ||
-            !strcmp(key, "frequency-hz") || !strcmp(key, "offset-hz") || !strcmp(key, "multiplier")) :
-         dummy ? (!strcmp(key, "kind") || !strcmp(key, "fail-claim") || !strcmp(key, "fail-write")) : !strcmp(key, "index");
+      ok = !strcmp(name, "radio") ? (!strcmp(key, "instances") || !strcmp(key, "default"))
+           : radio ? (!strcmp(key, "name") || !strcmp(key, "backend") || !strcmp(key, "vfos") || !strcmp(key, "room") || !strcmp(key, "oscillators") ||
+                      !strcmp(key, "gpio") || !strcmp(key, "filters") || !strcmp(key, "tuners") || !strcmp(key, "amps") || !strncmp(key, "audio.", 6) ||
+                      !strncmp(key, "hamlib.", 7))
+           : vfo   ? (!strcmp(key, "slot") || !strcmp(key, "title") || !strcmp(key, "oscillator") || !strcmp(key, "output") || !strcmp(key, "frequency-hz") ||
+                    !strcmp(key, "offset-hz") || !strcmp(key, "multiplier"))
+           : dummy ? (!strcmp(key, "kind") || !strcmp(key, "fail-claim") || !strcmp(key, "fail-write"))
+                   : !strcmp(key, "index");
 
       if (ok && *value) {
          char *full = g_strdup_printf("%s.%s", name, key);
@@ -66,11 +63,9 @@ static bool section(const char *path, int line, const char *name, const char *in
 }
 
 bool rr_radio_config_init(void) {
-   const char *sections[] = {
-      "radio", "radio:*", "vfo:*", "filter:*", "tuner:*", "amp:*", "dummy:*"
-   };
+   const char *sections[] = {"radio", "radio:*", "vfo:*", "filter:*", "tuner:*", "amp:*", "dummy:*"};
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(sections) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(sections); i++) {
       if (!cfg_add_callback(NULL, sections[i], section)) {
          return false;
       }
@@ -84,7 +79,7 @@ static void append(dict *target, const char *key, const char *value) {
    char **tokens = g_strsplit_set(old ? old : "", " ,\t\r\n", -1);
    bool seen = false;
 
-   for (unsigned i = 0 ; tokens[i] ; i++) {
+   for (unsigned i = 0; tokens[i]; i++) {
       if (!strcmp(tokens[i], value)) {
          seen = true;
       }
@@ -136,11 +131,9 @@ static bool component(dict *out, const char *id, unsigned group, const char *rad
       if (!kind || strcmp(kind, kinds[group])) {
          return false;
       }
-      const char *fields[] = {
-         "fail-claim", "fail-write"
-      };
+      const char *fields[] = {"fail-claim", "fail-write"};
 
-      for (unsigned i = 0 ; i < 2 ; i++) {
+      for (unsigned i = 0; i < 2; i++) {
          const char *v = get(id, fields[i]);
 
          if (v && strcmp(v, "true") && strcmp(v, "false")) {
@@ -192,7 +185,7 @@ static bool vfos(dict *out, const char *radio, const char *list, GHashTable *own
    bool ok = true;
    unsigned mask = 0;
 
-   for (unsigned i = 0 ; names[i] && ok ; i++) {
+   for (unsigned i = 0; names[i] && ok; i++) {
       if (!*names[i]) {
          continue;
       }
@@ -223,7 +216,7 @@ static bool vfos(dict *out, const char *radio, const char *list, GHashTable *own
             char **choices = g_strsplit_set(dict_get(out, binding, NULL) ? dict_get(out, binding, NULL) : "", " ,\t\r\n", -1);
             bool found = false;
 
-            for (unsigned j = 0 ; choices[j] ; j++) {
+            for (unsigned j = 0; choices[j]; j++) {
                if (!strcmp(choices[j], osc)) {
                   found = true;
                }
@@ -235,11 +228,9 @@ static bool vfos(dict *out, const char *radio, const char *list, GHashTable *own
          } else if (get(id, "output") || get(id, "offset-hz") || get(id, "multiplier")) {
             ok = false;
          }
-         const char *fields[] = {
-            "oscillator", "output", "frequency-hz", "offset-hz", "multiplier"
-         };
+         const char *fields[] = {"oscillator", "output", "frequency-hz", "offset-hz", "multiplier"};
 
-         for (unsigned j = 0 ; j < G_N_ELEMENTS(fields) && ok ; j++) {
+         for (unsigned j = 0; j < G_N_ELEMENTS(fields) && ok; j++) {
             const char *value = get(id, fields[j]);
 
             if (!value) {
@@ -298,7 +289,7 @@ bool rr_radio_config_prepare(void) {
    unsigned count = 0;
    const char *first = NULL;
 
-   for (unsigned i = 0 ; radios[i] && ok ; i++) {
+   for (unsigned i = 0; radios[i] && ok; i++) {
       const char *radio = radios[i];
 
       if (!*radio) {
@@ -330,7 +321,7 @@ bool rr_radio_config_prepare(void) {
       g_free(key);
 
       // Preserve ordinary rig settings, including audio and backend-specific keys.
-      for (unsigned entry_index = 0 ; entry_index < cfg->size ; entry_index++) {
+      for (unsigned entry_index = 0; entry_index < cfg->size; entry_index++) {
          keypair *entry = &cfg->table[entry_index];
 
          if (!entry->key || !*entry->key) {
@@ -350,7 +341,7 @@ bool rr_radio_config_prepare(void) {
          }
       }
 
-      for (unsigned group = 0 ; group < G_N_ELEMENTS(groups) && ok ; group++) {
+      for (unsigned group = 0; group < G_N_ELEMENTS(groups) && ok; group++) {
          const char *refs = get(section_name, groups[group]);
 
          if (refs && strcmp(backend, "internal")) {
@@ -359,7 +350,7 @@ bool rr_radio_config_prepare(void) {
          }
          char **ids = g_strsplit_set(refs ? refs : "", " ,\t\r\n", -1);
 
-         for (unsigned j = 0 ; ids[j] && ok ; j++) {
+         for (unsigned j = 0; ids[j] && ok; j++) {
             if (*ids[j]) {
                ok = component(out, ids[j], group, radio, owners);
             }
@@ -417,7 +408,7 @@ bool rr_radio_hardware_register(rr_hardware_t *r) {
    char **names = g_strsplit_set(cfg_get("hardware.dummy") ? cfg_get("hardware.dummy") : "", " ,\t\r\n", -1);
    bool ok = true;
 
-   for (unsigned i = 0 ; names[i] && ok ; i++) {
+   for (unsigned i = 0; names[i] && ok; i++) {
       if (*names[i]) {
          char *id = g_strdup_printf("dummy:%s", names[i]);
          const char *a = get(id, "fail-claim"), *b = get(id, "fail-write");
@@ -429,12 +420,14 @@ bool rr_radio_hardware_register(rr_hardware_t *r) {
    g_strfreev(names);
    names = g_strsplit_set(cfg_get("hardware.legacy") ? cfg_get("hardware.legacy") : "", " ,\t\r\n", -1);
 
-   for (unsigned i = 0 ; names[i] && ok ; i++) {
+   for (unsigned i = 0; names[i] && ok; i++) {
       if (*names[i]) {
-         rr_hardware_spec_t s = {
-            .id = names[i], .driver = "legacy", .kind =
-               !strncmp(names[i], "amp:", 4) ? "amplifier" : !strncmp(names[i], "tuner:", 6) ? "tuner" : "filter", .path = get(names[i], "index")
-         };
+         rr_hardware_spec_t s = {.id = names[i],
+                                 .driver = "legacy",
+                                 .kind = !strncmp(names[i], "amp:", 4)     ? "amplifier"
+                                         : !strncmp(names[i], "tuner:", 6) ? "tuner"
+                                                                           : "filter",
+                                 .path = get(names[i], "index")};
          ok = rr_hardware_add(r, &s) != NULL;
       }
    }

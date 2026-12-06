@@ -82,16 +82,17 @@ static bool bridge_log_cb(logpriority_t priority, const char *subsys, const char
  * logger cannot send those buffered messages yet. Write them to the
  * supervised stderr pipe so the client explains a zero-SYN failure. */
 static void bridge_startup_error(const char *reason) {
-   fprintf(stderr,"rrbridge: startup failed: %s\n",reason);
-   for(unsigned i=0;i<early_count;i++)
-      fprintf(stderr,"rrbridge: %s\n",early_logs[i]);
+   fprintf(stderr, "rrbridge: startup failed: %s\n", reason);
+   for (unsigned i = 0; i < early_count; i++) {
+      fprintf(stderr, "rrbridge: %s\n", early_logs[i]);
+   }
    fflush(stderr);
 }
 
 static void bridge_flush_logs(void) {
    log_ready = true;
 
-   for (unsigned i = 0 ; i < early_count ; ++i) {
+   for (unsigned i = 0; i < early_count; ++i) {
       forward_log(early_logs[i]);
    }
 
@@ -112,14 +113,18 @@ static void audio(void *user, const int16_t *samples, size_t count, unsigned rat
 
 /* FD6 is lossy RF data only. Never stall control or audio for a slow
  * consumer; a failed/closed channel is a worker lifecycle failure. */
-static void iq(void *user,const void *samples,size_t complex_count,
-   uint32_t rate,uint64_t center_hz,unsigned format) {
-   struct bridge_host *host=user;
-   int rc=rrp_bridge_iq_send(RRP_BRIDGE_IQ_FD,samples,complex_count,
-      rate,center_hz,format,(uint32_t)++host->iq_sequence);
-   if(rc<0) {host->stats_errors++;host->failed=true;}
-   else if(rc==0) host->iq_drops++;
-   else {host->iq_frames++;host->iq_samples+=complex_count;}
+static void iq(void *user, const void *samples, size_t complex_count, uint32_t rate, uint64_t center_hz, unsigned format) {
+   struct bridge_host *host = user;
+   int rc = rrp_bridge_iq_send(RRP_BRIDGE_IQ_FD, samples, complex_count, rate, center_hz, format, (uint32_t)++host->iq_sequence);
+   if (rc < 0) {
+      host->stats_errors++;
+      host->failed = true;
+   } else if (rc == 0) {
+      host->iq_drops++;
+   } else {
+      host->iq_frames++;
+      host->iq_samples += complex_count;
+   }
 }
 
 static void metadata(void *user, const char *key, const char *value) {
@@ -175,17 +180,14 @@ static const char *setting(void *user, const char *key) {
 }
 
 static bool capability_message(struct bridge_host *host, rrp_bridge_ipc_message_t *m) {
-   rrp_sdr_capabilities_t caps = {
-      0
-   };
+   rrp_sdr_capabilities_t caps = {0};
 
    if (!host->api || !host->instance || !host->api->capabilities(host->instance, &caps)) {
       return false;
    }
    message(host, m, RRP_BRIDGE_IPC_CAPABILITIES);
-   m->flags = (caps.rx ? RRP_BRIDGE_RX : 0) | (caps.tx ? RRP_BRIDGE_TX : 0) |
-      (caps.rx_audio ? RRP_BRIDGE_RX_AUDIO : 0) | (caps.rx_iq ? RRP_BRIDGE_RX_IQ : 0) |
-      (caps.rx_waterfall ? RRP_BRIDGE_WATERFALL : 0) | (caps.tx_audio ? RRP_BRIDGE_TX_AUDIO : 0);
+   m->flags = (caps.rx ? RRP_BRIDGE_RX : 0) | (caps.tx ? RRP_BRIDGE_TX : 0) | (caps.rx_audio ? RRP_BRIDGE_RX_AUDIO : 0) | (caps.rx_iq ? RRP_BRIDGE_RX_IQ : 0) |
+              (caps.rx_waterfall ? RRP_BRIDGE_WATERFALL : 0) | (caps.tx_audio ? RRP_BRIDGE_TX_AUDIO : 0);
    m->waterfall_zoom_min = caps.waterfall_zoom ? caps.waterfall_zoom_min : 0;
    m->waterfall_zoom_max = caps.waterfall_zoom ? caps.waterfall_zoom_max : 0;
    m->rx_min_hz = caps.rx_min_hz;
@@ -259,7 +261,7 @@ int main(int argc, char **argv) {
    const char *file = NULL, *name = NULL;
    bool probe = false;
 
-   for (int i = 1 ; i < argc ; i++) {
+   for (int i = 1; i < argc; i++) {
       if (!strcmp(argv[i], "--config") && i + 1 < argc) {
          file = argv[++i];
       } else if (!strcmp(argv[i], "--bridge") && i + 1 < argc) {
@@ -293,7 +295,7 @@ int main(int argc, char **argv) {
    const char *driver_name = rrp_bridge_config_get(name, "driver");
 
    if (!driver_name || !*driver_name || strlen(driver_name) >= 64 ||
-      strspn(driver_name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != strlen(driver_name)) {
+       strspn(driver_name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != strlen(driver_name)) {
       bridge_startup_error("missing or invalid driver in named bridge configuration");
       return EXIT_FAILURE;
    }
@@ -322,12 +324,9 @@ int main(int argc, char **argv) {
       bridge_startup_error("could not load SDR driver module (check module package and librrprotocol ABI)");
       return EXIT_FAILURE;
    }
-   struct bridge_host host = {
-      .name = name, .driver = driver_name
-   };
+   struct bridge_host host = {.name = name, .driver = driver_name};
    rrp_sdr_host_t callbacks = {
-      .audio_pcm16 = audio, .iq = iq, .metadata = metadata, .status = status, .state = state, .complete = complete, .setting = setting, .user = &host
-   };
+      .audio_pcm16 = audio, .iq = iq, .metadata = metadata, .status = status, .state = state, .complete = complete, .setting = setting, .user = &host};
    const rrp_sdr_driver_t *driver = rrp_sdr_find(driver_name);
    void *instance = driver ? driver->create(&callbacks) : NULL;
    host.api = driver;
@@ -336,19 +335,15 @@ int main(int argc, char **argv) {
    if (!probe) {
       log_host = &host;
    }
-   rrp_bridge_ipc_message_t m = {
-      0
-   };
+   rrp_bridge_ipc_message_t m = {0};
    bool ok = instance && capability_message(&host, &m);
    host.caps = m;
-   rrp_sdr_capabilities_t caps = {
-      0
-   };
+   rrp_sdr_capabilities_t caps = {0};
 
    if (ok) {
       ok = driver->capabilities(instance, &caps);
    }
-   if(!ok) {
+   if (!ok) {
       bridge_startup_error("SDR driver registration, instance creation or capabilities failed");
    }
 
@@ -371,15 +366,12 @@ int main(int argc, char **argv) {
       uint64_t heartbeat = mono_us();
       while (ok && !host.failed) {
          now = time(NULL);
-         struct pollfd fd = {
-            .fd = RRP_BRIDGE_IPC_FD, .events = POLLIN
-         };
+         struct pollfd fd = {.fd = RRP_BRIDGE_IPC_FD, .events = POLLIN};
          /* Complex IQ is a high-rate source: ten milliseconds between
           * one 8 KiB TCP read per driver poll caps throughput below 1 MB/s.
           * Short polling keeps a 2.4 MS/s CU8 receiver drainable without
           * busy-spinning pure PCM-only/idle receivers. */
-         int rc = poll(&fd, 1,
-            (host.caps.flags & RRP_BRIDGE_RX_IQ) ? 1 : 10);
+         int rc = poll(&fd, 1, (host.caps.flags & RRP_BRIDGE_RX_IQ) ? 1 : 10);
 
          if (rc < 0 && errno != EINTR) {
             ok = false;
@@ -390,7 +382,7 @@ int main(int argc, char **argv) {
             break;
          }
 
-         for (int i = 0 ; i < 8 && !host.failed ; i++) {
+         for (int i = 0; i < 8 && !host.failed; i++) {
             rrp_bridge_ipc_message_t command;
             int got = rrp_bridge_ipc_recv(RRP_BRIDGE_IPC_FD, &command);
 
@@ -430,8 +422,8 @@ int main(int argc, char **argv) {
             host.pending = command.request;
 
             if (command.frequency_hz < host.caps.rx_min_hz || command.frequency_hz > host.caps.rx_max_hz ||
-               !rrp_bridge_mode_valid(host.caps.rx_modes, command.mode) || !driver->set_receiver(instance, command.request, command.frequency_hz, command.mode))
-            {
+                !rrp_bridge_mode_valid(host.caps.rx_modes, command.mode) ||
+                !driver->set_receiver(instance, command.request, command.frequency_hz, command.mode)) {
                complete(&host, command.request, false);
             }
          }
@@ -442,9 +434,9 @@ int main(int argc, char **argv) {
          if (current - heartbeat >= 1000000) {
             /* Private supervisor counters: never exported as receiver catalog metadata. No per-packet logging or additional threads. */
             char counters[192];
-            snprintf(counters, sizeof(counters), "v1 in=%llu out=%llu pcm_bytes=%llu pcm_frames=%llu errors=%llu", (unsigned long long)host.stats_ipc_in, (
-               unsigned long long)host.stats_ipc_out, (unsigned long long)host.stats_pcm_bytes, (unsigned long long)host.stats_pcm_frames, (unsigned long long)
-               host.stats_errors);
+            snprintf(counters, sizeof(counters), "v1 in=%llu out=%llu pcm_bytes=%llu pcm_frames=%llu errors=%llu", (unsigned long long)host.stats_ipc_in,
+                     (unsigned long long)host.stats_ipc_out, (unsigned long long)host.stats_pcm_bytes, (unsigned long long)host.stats_pcm_frames,
+                     (unsigned long long)host.stats_errors);
             metadata(&host, "_rr_stats", counters);
             message(&host, &m, RRP_BRIDGE_IPC_HEARTBEAT);
             send_message(&host, &m);

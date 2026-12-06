@@ -43,20 +43,18 @@ static const char *resource_state_color(const char *text) {
       return NULL;
    }
 
-   if (strstr(text, "Offline") || strstr(text, "offline") ||
-      strstr(text, "Disconnected") || strstr(text, "disconnected") ||
-      strstr(text, "Unavailable") || strstr(text, "unavailable") ||
-      strstr(text, "Failed") || strstr(text, "failed") || !g_strcmp0(text, "Critical") || !g_strcmp0(text, "No telemetry")) {
+   if (strstr(text, "Offline") || strstr(text, "offline") || strstr(text, "Disconnected") || strstr(text, "disconnected") || strstr(text, "Unavailable") ||
+       strstr(text, "unavailable") || strstr(text, "Failed") || strstr(text, "failed") || !g_strcmp0(text, "Critical") || !g_strcmp0(text, "No telemetry")) {
       return "#b3261e";
    }
 
-   if (strstr(text, "Degraded") || strstr(text, "degraded") ||
-      strstr(text, "Warning") || strstr(text, "warning") || strstr(text, "Connecting") || strstr(text, "connecting") || strstr(text, "Refreshing")) {
+   if (strstr(text, "Degraded") || strstr(text, "degraded") || strstr(text, "Warning") || strstr(text, "warning") || strstr(text, "Connecting") ||
+       strstr(text, "connecting") || strstr(text, "Refreshing")) {
       return "#ad7700";
    }
 
-   if (strstr(text, "Connected") || strstr(text, "Online") ||
-      strstr(text, "Subscribed") || strstr(text, "Attached") || !g_strcmp0(text, "Joined") || !g_strcmp0(text, "Reporting")) {
+   if (strstr(text, "Connected") || strstr(text, "Online") || strstr(text, "Subscribed") || strstr(text, "Attached") || !g_strcmp0(text, "Joined") ||
+       !g_strcmp0(text, "Reporting")) {
       return "#268044";
    }
 
@@ -89,10 +87,14 @@ gint resource_tree_compare(GtkTreeModel *model, GtkTreeIter *left, GtkTreeIter *
    gtk_tree_model_get(model, left, KIND, &kind_a, column, &a, -1);
    gtk_tree_model_get(model, right, KIND, &kind_b, column, &b, -1);
    /* Root 'This Client' is first; linked sites are last among siblings. The connected-server root is the owner, not an extra linked-site row. */
-   int rank_a = !g_strcmp0(kind_a, "local") ? 0 : !g_strcmp0(kind_a, "cluster-health") ? 1 : (!g_strcmp0(kind_a, "site")
-      || !g_strcmp0(kind_a, "server")) ? 2 : 1;
-   int rank_b = !g_strcmp0(kind_b, "local") ? 0 : !g_strcmp0(kind_b, "cluster-health") ? 1 : (!g_strcmp0(kind_b, "site")
-      || !g_strcmp0(kind_b, "server")) ? 2 : 1;
+   int rank_a = !g_strcmp0(kind_a, "local")                                    ? 0
+                : !g_strcmp0(kind_a, "cluster-health")                         ? 1
+                : (!g_strcmp0(kind_a, "site") || !g_strcmp0(kind_a, "server")) ? 2
+                                                                               : 1;
+   int rank_b = !g_strcmp0(kind_b, "local")                                    ? 0
+                : !g_strcmp0(kind_b, "cluster-health")                         ? 1
+                : (!g_strcmp0(kind_b, "site") || !g_strcmp0(kind_b, "server")) ? 2
+                                                                               : 1;
    gint result = 0;
 
    if (rank_a != rank_b) {
@@ -101,8 +103,7 @@ gint resource_tree_compare(GtkTreeModel *model, GtkTreeIter *left, GtkTreeIter *
       gint active = -1;
       GtkSortType order = GTK_SORT_ASCENDING;
 
-      if (gtk_tree_sortable_get_sort_column_id(GTK_TREE_SORTABLE(model), &active, &order)
-         && order == GTK_SORT_DESCENDING) {
+      if (gtk_tree_sortable_get_sort_column_id(GTK_TREE_SORTABLE(model), &active, &order) && order == GTK_SORT_DESCENDING) {
          result = -result;
       }
    } else if (column == NAME && g_utf8_validate(a ? a : "", -1, NULL) && g_utf8_validate(b ? b : "", -1, NULL)) {
@@ -362,11 +363,11 @@ gboolean resource_search_equal(GtkTreeModel *model, gint column, const gchar *qu
    GString *text = g_string_new(NULL);
    GtkTreeIter cursor = *iter;
 
-   for ( ;; ) {
+   for (;;) {
       char *name = NULL, *details = NULL, *uuid = NULL, *service = NULL, *binding = NULL;
       gtk_tree_model_get(model, &cursor, NAME, &name, DETAILS, &details, UUID, &uuid, SERVICE, &service, BINDING, &binding, -1);
-      g_string_append_printf(text, "%s %s %s %s %s ", name ? name : "", details ? details : "", uuid ? uuid : "", service ? service : "", binding ? binding :
-         "");
+      g_string_append_printf(text, "%s %s %s %s %s ", name ? name : "", details ? details : "", uuid ? uuid : "", service ? service : "",
+                             binding ? binding : "");
       g_free(name);
       g_free(details);
       g_free(uuid);
@@ -421,7 +422,7 @@ static gboolean resource_search_subtree(GtkTreeModel *model, GtkTreeIter *iter) 
    }
    GtkTreeIter child;
 
-   for (gboolean more = gtk_tree_model_iter_children(model, &child, iter) ; more ; more = gtk_tree_model_iter_next(model, &child)) {
+   for (gboolean more = gtk_tree_model_iter_children(model, &child, iter); more; more = gtk_tree_model_iter_next(model, &child)) {
       if (resource_search_subtree(model, &child)) {
          return TRUE;
       }
@@ -473,25 +474,26 @@ static gboolean resource_type_match(GtkTreeModel *model, GtkTreeIter *iter) {
    char *kind = NULL;
    gtk_tree_model_get(model, iter, KIND, &kind, -1);
 
-   if (!g_strcmp0(kind, "domain") || !g_strcmp0(kind, "irc-servers") || !g_strcmp0(kind, "cluster-health") || !g_strcmp0(kind, "cluster-node")
-      || !g_strcmp0(kind, "health-event")) {
+   if (!g_strcmp0(kind, "domain") || !g_strcmp0(kind, "irc-servers") || !g_strcmp0(kind, "cluster-health") || !g_strcmp0(kind, "cluster-node") ||
+       !g_strcmp0(kind, "health-event")) {
       g_free(kind);
 
       return resource_search_subtree(model, iter);
    }
-   gboolean match = g_hash_table_contains(browser->enabled_kinds, !g_strcmp0(kind, "rig-control") ? "control" : !g_strcmp0(kind, "serial-folder") ? "serial" :
-      kind ? kind : "");
+   gboolean match = g_hash_table_contains(browser->enabled_kinds, !g_strcmp0(kind, "rig-control")     ? "control"
+                                                                  : !g_strcmp0(kind, "serial-folder") ? "serial"
+                                                                  : kind                              ? kind
+                                                                                                      : "");
 
    if (!match && !g_hash_table_contains(browser->enabled_kinds, "other")) {
       /* Unknown types belong to the optional Other bucket. */
       static const char *known[] = {
-         "local", "local-port", "device", "attachment", "server", "cluster-health", "cluster-node",
-         "site", "rig", "vfo", "room", "irc-channel", "media", "gps", "control",
-         "serial", "serial-folder", "file", "share", "bridge", "group", "rig-control", "network-service", "sdr-device", "audio-card", "audio-source", "audio-sink"
-      };
+         "local", "local-port",  "device",          "attachment", "server",     "cluster-health", "cluster-node",  "site", "rig",   "vfo",
+         "room",  "irc-channel", "media",           "gps",        "control",    "serial",         "serial-folder", "file", "share", "bridge",
+         "group", "rig-control", "network-service", "sdr-device", "audio-card", "audio-source",   "audio-sink"};
       gboolean known_kind = FALSE;
 
-      for (unsigned i = 0 ; i < G_N_ELEMENTS(known) ; i++) {
+      for (unsigned i = 0; i < G_N_ELEMENTS(known); i++) {
          if (!g_strcmp0(kind, known[i])) {
             known_kind = TRUE;
             break;
@@ -502,14 +504,12 @@ static gboolean resource_type_match(GtkTreeModel *model, GtkTreeIter *iter) {
          match = FALSE;
       }
    } else if (!match && g_hash_table_contains(browser->enabled_kinds, "other")) {
-      static const char *known[] = {
-         "local", "local-port", "device", "attachment", "server",
-         "site", "rig", "vfo", "room", "irc-channel", "media", "gps", "control",
-         "serial", "serial-folder", "file", "share", "bridge", "group", "network-service", "sdr-device", "audio-card", "audio-source", "audio-sink"
-      };
+      static const char *known[] = {"local",       "local-port",      "device",     "attachment", "server",       "site",          "rig",  "vfo",   "room",
+                                    "irc-channel", "media",           "gps",        "control",    "serial",       "serial-folder", "file", "share", "bridge",
+                                    "group",       "network-service", "sdr-device", "audio-card", "audio-source", "audio-sink"};
       gboolean known_kind = FALSE;
 
-      for (unsigned i = 0 ; i < G_N_ELEMENTS(known) ; i++) {
+      for (unsigned i = 0; i < G_N_ELEMENTS(known); i++) {
          if (!g_strcmp0(kind, known[i])) {
             known_kind = TRUE;
             break;
@@ -525,7 +525,7 @@ static gboolean resource_type_match(GtkTreeModel *model, GtkTreeIter *iter) {
    }
    GtkTreeIter child;
 
-   for (gboolean more = gtk_tree_model_iter_children(model, &child, iter) ; more ; more = gtk_tree_model_iter_next(model, &child)) {
+   for (gboolean more = gtk_tree_model_iter_children(model, &child, iter); more; more = gtk_tree_model_iter_next(model, &child)) {
       if (resource_type_match(model, &child)) {
          return TRUE;
       }
@@ -546,7 +546,7 @@ void resource_type_sync_all(void) {
    }
    guint selected = 0;
 
-   for (guint i = 0 ; i < browser->type_checks->len ; i++) {
+   for (guint i = 0; i < browser->type_checks->len; i++) {
       if (gtk_toggle_button_get_active(g_ptr_array_index(browser->type_checks, i))) {
          selected++;
       }
@@ -570,7 +570,7 @@ void resource_type_toggle_all(GtkToggleButton *item, gpointer unused) {
    browser->type_bulk_update = TRUE;
    g_hash_table_remove_all(browser->enabled_kinds);
 
-   for (guint i = 0 ; i < browser->type_checks->len ; i++) {
+   for (guint i = 0; i < browser->type_checks->len; i++) {
       GtkToggleButton *check = GTK_TOGGLE_BUTTON(g_ptr_array_index(browser->type_checks, i));
 
       if (select_all) {
@@ -711,8 +711,8 @@ void resource_icon_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell, GtkTre
          icon = gtk_icon_theme_has_icon(theme, "face-cat") ? "face-cat" : "face-smile-symbolic";
       } else if (!g_strcmp0(kind, "user") || !g_strcmp0(kind, "users") || !g_strcmp0(name, "Users")) {
          icon = "system-users";
-      } else if (!g_strcmp0(kind, "rig-control") && name && (strstr(name, "Brightness") || strstr(name, "Backlight") || strstr(name, "Contrast")
-         || strstr(name, "Indicator"))) {
+      } else if (!g_strcmp0(kind, "rig-control") && name &&
+                 (strstr(name, "Brightness") || strstr(name, "Backlight") || strstr(name, "Contrast") || strstr(name, "Indicator"))) {
          icon = "display-brightness";
       } else if (!g_strcmp0(kind, "rig-control") && name && strstr(name, "Volume")) {
          icon = "audio-volume-high";

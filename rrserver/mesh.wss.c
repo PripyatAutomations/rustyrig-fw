@@ -45,17 +45,15 @@ static int verify_certificate(X509_STORE_CTX *store, void *unused) {
    X509 *cert = X509_STORE_CTX_get0_cert(store);
 
    if (!cert && c && !c->client) {
-      return 1;                 /* /ws and enrollment need no client certificate. */
+      return 1; /* /ws and enrollment need no client certificate. */
    }
    EVP_PKEY *key = cert ? X509_get_pubkey(cert) : NULL;
    unsigned char *der = NULL;
    int length = key ? i2d_PUBKEY(key, &der) : -1;
    unsigned n = 0;
-   bool ok = c && cert && key && EVP_PKEY_security_bits(key) >= 112 && length > 0 &&
-      X509_cmp_current_time(X509_get0_notBefore(cert)) < 0 &&
-      X509_cmp_current_time(X509_get0_notAfter(cert)) > 0 &&
-      EVP_Digest(der, length, c->pin, &n, EVP_sha256(), NULL) && n == 32 &&
-      (!c->client || CRYPTO_memcmp(c->pin, c->expected, 32) == 0) && trusted && trusted(c->pin);
+   bool ok = c && cert && key && EVP_PKEY_security_bits(key) >= 112 && length > 0 && X509_cmp_current_time(X509_get0_notBefore(cert)) < 0 &&
+             X509_cmp_current_time(X509_get0_notAfter(cert)) > 0 && EVP_Digest(der, length, c->pin, &n, EVP_sha256(), NULL) && n == 32 &&
+             (!c->client || CRYPTO_memcmp(c->pin, c->expected, 32) == 0) && trusted && trusted(c->pin);
    OPENSSL_free(der);
    EVP_PKEY_free(key);
 
@@ -96,10 +94,12 @@ static int ssl_result(struct mesh_wss *c, int result, int *want, const char *ope
    if (c->fd >= 0 && getsockopt(c->fd, SOL_SOCKET, SO_ERROR, &so_error, &len)) {
       so_error = 0;
    }
-   const char *detail = code ? ERR_reason_error_string(code) :
-      error == SSL_ERROR_ZERO_RETURN ? "TLS close_notify received" :
-      error == SSL_ERROR_SYSCALL ? (saved_errno ? g_strerror(saved_errno) :
-         so_error ? g_strerror(so_error) : "unexpected EOF without TLS close_notify") : "TLS processing failed";
+   const char *detail = code                             ? ERR_reason_error_string(code)
+                        : error == SSL_ERROR_ZERO_RETURN ? "TLS close_notify received"
+                        : error == SSL_ERROR_SYSCALL     ? (saved_errno ? g_strerror(saved_errno)
+                                                            : so_error  ? g_strerror(so_error)
+                                                                        : "unexpected EOF without TLS close_notify")
+                                                         : "TLS processing failed";
    char reason[256];
    snprintf(reason, sizeof(reason), "TLS %s: %s (ssl_error=%d errno=%d so_error=%d)", operation, detail ? detail : "unknown", error, saved_errno, so_error);
    reject(c, reason);
@@ -131,7 +131,7 @@ static ssize_t ws_receive(wslay_event_context_ptr ws, uint8_t *buf, size_t len, 
    if (n > 0) {
       c->read_budget -= n;
       c->last_read_ms = mono_ms();
-      c->bytes_read += (guint64) n;
+      c->bytes_read += (guint64)n;
 
       return n;
    }
@@ -214,12 +214,10 @@ static int queue_message(void *arg, const uint8_t *data, size_t len, uint8_t opc
    size_t queued = rr_mesh_wss_queued(c->transport);
 
    if (len > (c->client_route ? CLIENT_FRAME : MESH_FRAME) || queued > MESH_QUEUE || len + 16 > MESH_QUEUE - queued ||
-      wslay_event_get_queued_msg_count(c->ws) >= 256) {
+       wslay_event_get_queued_msg_count(c->ws) >= 256) {
       return RR_TRANSPORT_BACKPRESSURE;
    }
-   struct wslay_event_msg msg = {
-      opcode, data, len
-   };
+   struct wslay_event_msg msg = {opcode, data, len};
 
    if (wslay_event_queue_msg(c->ws, &msg)) {
       return RR_TRANSPORT_IO_ERROR;
@@ -293,14 +291,15 @@ static uint32_t connection_capabilities(void *arg) {
    return basic | RR_TRANSPORT_TLS_AUTHENTICATED | RR_TRANSPORT_PEER_SPKI;
 }
 
-static const rr_transport_driver_t driver = {
-   .abi_version = RR_TRANSPORT_ABI_VERSION,
-   .capabilities =
-      RR_TRANSPORT_RELIABLE_MESSAGES | RR_TRANSPORT_BINARY_MESSAGES | RR_TRANSPORT_TLS_ENCRYPTED | RR_TRANSPORT_TLS_AUTHENTICATED | RR_TRANSPORT_PEER_SPKI,
-   .connection_capabilities = connection_capabilities,
-   .send_message = send_message, .send_binary_message = send_binary,
-   .queued_bytes = queued_bytes, .peer_spki_sha256 = peer_pin, .close = driver_close
-};
+static const rr_transport_driver_t driver = {.abi_version = RR_TRANSPORT_ABI_VERSION,
+                                             .capabilities = RR_TRANSPORT_RELIABLE_MESSAGES | RR_TRANSPORT_BINARY_MESSAGES | RR_TRANSPORT_TLS_ENCRYPTED |
+                                                             RR_TRANSPORT_TLS_AUTHENTICATED | RR_TRANSPORT_PEER_SPKI,
+                                             .connection_capabilities = connection_capabilities,
+                                             .send_message = send_message,
+                                             .send_binary_message = send_binary,
+                                             .queued_bytes = queued_bytes,
+                                             .peer_spki_sha256 = peer_pin,
+                                             .close = driver_close};
 
 static void flush(struct mesh_wss *c) {
    if (!c->tx_len || c->dead) {
@@ -316,7 +315,7 @@ static void flush(struct mesh_wss *c) {
 
    if (n > 0) {
       c->last_write_ms = mono_ms();
-      c->bytes_written += (guint64) n;
+      c->bytes_written += (guint64)n;
       memmove(c->tx, c->tx + n, c->tx_len - n);
       c->tx_len -= n;
       c->retry_len = 0;
@@ -335,7 +334,7 @@ void rr_mesh_wss_arm(struct mesh_wss *c) {
    GIOCondition events = G_IO_IN;
 
    if (c->connecting || c->tls_want == SSL_ERROR_WANT_WRITE || c->read_want == SSL_ERROR_WANT_WRITE ||
-      (c->tls_done && c->write_want != SSL_ERROR_WANT_READ && (c->tx_len || (c->ws && wslay_event_want_write(c->ws))))) {
+       (c->tls_done && c->write_want != SSL_ERROR_WANT_READ && (c->tx_len || (c->ws && wslay_event_want_write(c->ws))))) {
       events |= G_IO_OUT;
    }
    c->watch = rr_reactor_watch_fd(NULL, c->fd, events, ready, c);
@@ -355,11 +354,11 @@ static bool ready(int fd, GIOCondition events, void *arg) {
       if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &size) || error) {
          if (!connect_next(c)) {
             char reason[256];
-            snprintf(reason, sizeof(reason), "TCP connect to %s (%s:%u) failed: %s", c->authority, c->ip[0] ? c->ip : "unresolved", c->port, error ? g_strerror(
-               error) : "socket error");
+            snprintf(reason, sizeof(reason), "TCP connect to %s (%s:%u) failed: %s", c->authority, c->ip[0] ? c->ip : "unresolved", c->port,
+                     error ? g_strerror(error) : "socket error");
             reject(c, reason);
          }
-         events = 0;            /* A failed address must not close the replacement fd. */
+         events = 0; /* A failed address must not close the replacement fd. */
          goto done;
       }
       c->connecting = false;
@@ -373,8 +372,8 @@ static bool ready(int fd, GIOCondition events, void *arg) {
          so_error = errno;
       }
       char reason[160];
-      snprintf(reason, sizeof(reason), "Socket event failure (events=0x%x SO_ERROR=%d: %s)", (unsigned)events, so_error, so_error ? g_strerror(so_error) :
-         "unspecified");
+      snprintf(reason, sizeof(reason), "Socket event failure (events=0x%x SO_ERROR=%d: %s)", (unsigned)events, so_error,
+               so_error ? g_strerror(so_error) : "unspecified");
       reject(c, reason);
       goto done;
    }
@@ -429,7 +428,7 @@ static bool ready(int fd, GIOCondition events, void *arg) {
          goto done;
       }
       c->last_read_ms = mono_ms();
-      c->bytes_read += (guint64) n;
+      c->bytes_read += (guint64)n;
 
       if (memchr(c->http + c->http_len, 0, n)) {
          reject(c, "NUL in HTTP upgrade");
@@ -462,10 +461,7 @@ static bool ready(int fd, GIOCondition events, void *arg) {
       if (!status) {
          goto done;
       }
-      struct wslay_event_callbacks cb = {
-         .recv_callback = ws_receive, .send_callback = ws_send,
-         .genmask_callback = mask, .on_msg_recv_callback = ws_message
-      };
+      struct wslay_event_callbacks cb = {.recv_callback = ws_receive, .send_callback = ws_send, .genmask_callback = mask, .on_msg_recv_callback = ws_message};
       int result = c->client ? wslay_event_context_client_init(&c->ws, &cb, c) : wslay_event_context_server_init(&c->ws, &cb, c);
 
       if (result) {
@@ -499,7 +495,7 @@ static bool ready(int fd, GIOCondition events, void *arg) {
             int status = SSL_shutdown(c->ssl);
 
             if (status >= 0) {
-               c->tls_close_sent = true;  /* status=0 means our close_notify was sent */
+               c->tls_close_sent = true; /* status=0 means our close_notify was sent */
             } else {
                int error = SSL_get_error(c->ssl, status);
 
@@ -523,7 +519,7 @@ done:
    }
    rr_mesh_wss_arm(c);
 
-   return true;                 /* arm cancelled this source; a new watch owns the next turn. */
+   return true; /* arm cancelled this source; a new watch owns the next turn. */
 }
 
 static void release(struct mesh_wss *c) {
@@ -571,14 +567,19 @@ static gboolean maintenance(void *unused) {
             long long at = mono_ms();
             size_t ws_bytes = c->ws ? wslay_event_get_queued_msg_length(c->ws) : 0;
             size_t ws_frames = c->ws ? wslay_event_get_queued_msg_count(c->ws) : 0;
-            Log(graceful ? LOG_INFO : LOG_WARN, "mesh.native", "Transport closed: peer=%s:%u authority=%s path=%s role=%s phase=%s "
-               "reason=%s ws_close_seen=%s ws_close_code=%u tls_shutdown=0x%x "
-               "alive=%lldms since_rx=%lldms since_tx=%lldms rx=%lluB tx=%lluB "
-               "queued=%zuB ws_frames=%zu", c->ip[0] ? c->ip : "unknown", c->peer_port ? c->peer_port : c->port, c->authority[0] ? c->authority : "inbound", c->
-               path[0] ? c->path : "unknown", c->client ? "outgoing" : "incoming", c->open ? "websocket" : c->tls_done ? "http-upgrade" : "tls-handshake", c->
-               reason, c->websocket_close_seen ? "yes" : "no", c->websocket_close_code, c->ssl ? SSL_get_shutdown(c->ssl) : 0, at - c->started, c->last_read_ms
-               ? at - c->last_read_ms : -1LL, c->last_write_ms ? at - c->last_write_ms : -1LL, (unsigned long long)c->bytes_read, (unsigned long long)c->
-               bytes_written, c->tx_len + ws_bytes, ws_frames);
+            Log(graceful ? LOG_INFO : LOG_WARN, "mesh.native",
+                "Transport closed: peer=%s:%u authority=%s path=%s role=%s phase=%s "
+                "reason=%s ws_close_seen=%s ws_close_code=%u tls_shutdown=0x%x "
+                "alive=%lldms since_rx=%lldms since_tx=%lldms rx=%lluB tx=%lluB "
+                "queued=%zuB ws_frames=%zu",
+                c->ip[0] ? c->ip : "unknown", c->peer_port ? c->peer_port : c->port, c->authority[0] ? c->authority : "inbound",
+                c->path[0] ? c->path : "unknown", c->client ? "outgoing" : "incoming",
+                c->open       ? "websocket"
+                : c->tls_done ? "http-upgrade"
+                              : "tls-handshake",
+                c->reason, c->websocket_close_seen ? "yes" : "no", c->websocket_close_code, c->ssl ? SSL_get_shutdown(c->ssl) : 0, at - c->started,
+                c->last_read_ms ? at - c->last_read_ms : -1LL, c->last_write_ms ? at - c->last_write_ms : -1LL, (unsigned long long)c->bytes_read,
+                (unsigned long long)c->bytes_written, c->tx_len + ws_bytes, ws_frames);
 
             if (graceful && c->websocket_close_seen) {
                const char notice[] = "Peer sent graceful WebSocket close";
@@ -600,15 +601,15 @@ static gboolean maintenance(void *unused) {
 
    if (stopping && !connections) {
       timer = 0;
-      maintenance_fast=false;
+      maintenance_fast = false;
       return G_SOURCE_REMOVE;
    }
    /* No SSL streams to drain and no outstanding handshake deadlines:
     * stop waking 50 times per second on an empty server. A successful
     * allocate() restores the original 20ms service immediately. */
-   if(!stopping && !connections && maintenance_fast) {
-      maintenance_fast=false;
-      timer=g_timeout_add(250,maintenance,NULL);
+   if (!stopping && !connections && maintenance_fast) {
+      maintenance_fast = false;
+      timer = g_timeout_add(250, maintenance, NULL);
       return G_SOURCE_REMOVE;
    }
    return G_SOURCE_CONTINUE;
@@ -616,11 +617,7 @@ static gboolean maintenance(void *unused) {
 
 /* Reject invalid or unavailable names rather than letting OpenSSL ignore them. */
 static bool tls_configure_ciphers(SSL_CTX *ctx, const char *list) {
-   static const char *const permitted[] = {
-      "TLS_AES_256_GCM_SHA384",
-      "TLS_CHACHA20_POLY1305_SHA256",
-      "TLS_AES_128_GCM_SHA256"
-   };
+   static const char *const permitted[] = {"TLS_AES_256_GCM_SHA384", "TLS_CHACHA20_POLY1305_SHA256", "TLS_AES_128_GCM_SHA256"};
 
    if (!list || !*list) {
       return false;
@@ -629,10 +626,10 @@ static bool tls_configure_ciphers(SSL_CTX *ctx, const char *list) {
    char **names = g_strsplit(list, ":", -1);
    bool valid = true;
 
-   for (size_t i = 0 ; names[i] ; ++i) {
+   for (size_t i = 0; names[i]; ++i) {
       bool allowed = false;
 
-      for (size_t j = 0 ; j < G_N_ELEMENTS(permitted) ; ++j) {
+      for (size_t j = 0; j < G_N_ELEMENTS(permitted); ++j) {
          if (!strcmp(names[i], permitted[j])) {
             allowed = true;
             break;
@@ -669,8 +666,8 @@ bool rr_mesh_wss_init(const char *cert, const char *key, rr_mesh_pin_fn trust) {
 
    const char *ciphers = cfg_get("net.tls.allowed-ciphers");
 
-   if (SSL_CTX_set_min_proto_version(tls, TLS1_3_VERSION) != 1 ||
-      SSL_CTX_set_max_proto_version(tls, TLS1_3_VERSION) != 1 || !tls_configure_ciphers(tls, ciphers)) {
+   if (SSL_CTX_set_min_proto_version(tls, TLS1_3_VERSION) != 1 || SSL_CTX_set_max_proto_version(tls, TLS1_3_VERSION) != 1 ||
+       !tls_configure_ciphers(tls, ciphers)) {
       Log(LOG_CRIT, "mesh.native", "TLS 1.3 unavailable or invalid net.tls.allowed-ciphers: %s", ciphers ? ciphers : "(unset)");
       SSL_CTX_free(tls);
       tls = NULL;
@@ -684,8 +681,8 @@ bool rr_mesh_wss_init(const char *cert, const char *key, rr_mesh_pin_fn trust) {
    SSL_CTX_set_verify(tls, SSL_VERIFY_PEER, NULL);
    SSL_CTX_set_cert_verify_callback(tls, verify_certificate, NULL);
 
-   if (!cert || !key || !trust || SSL_CTX_use_certificate_chain_file(tls, cert) != 1 ||
-      SSL_CTX_use_PrivateKey_file(tls, key, SSL_FILETYPE_PEM) != 1 || SSL_CTX_check_private_key(tls) != 1) {
+   if (!cert || !key || !trust || SSL_CTX_use_certificate_chain_file(tls, cert) != 1 || SSL_CTX_use_PrivateKey_file(tls, key, SSL_FILETYPE_PEM) != 1 ||
+       SSL_CTX_check_private_key(tls) != 1) {
       SSL_CTX_free(tls);
       tls = NULL;
 
@@ -693,7 +690,7 @@ bool rr_mesh_wss_init(const char *cert, const char *key, rr_mesh_pin_fn trust) {
    }
    trusted = trust;
    stopping = false;
-   maintenance_fast=false;
+   maintenance_fast = false;
    timer = g_timeout_add(250, maintenance, NULL);
 
    return true;
@@ -737,10 +734,12 @@ static struct mesh_wss *allocate(rr_transport_callback_t cb, void *arg, bool cli
    } else {
       SSL_set_accept_state(c->ssl);
    }
-   if(!connections && !maintenance_fast) {
-      if(timer)g_source_remove(timer);
-      maintenance_fast=true;
-      timer=g_timeout_add(20,maintenance,NULL);
+   if (!connections && !maintenance_fast) {
+      if (timer) {
+         g_source_remove(timer);
+      }
+      maintenance_fast = true;
+      timer = g_timeout_add(20, maintenance, NULL);
    }
    c->next = connections;
    connections = c;
@@ -812,7 +811,7 @@ static bool connect_next(struct mesh_wss *c) {
       if (ok) {
          int rc = connect(fd, (struct sockaddr *)&addr, g_socket_address_get_native_size(address));
          ok = rc == 0 || errno == EINPROGRESS;
-         c->connecting = true;  /* Also schedule initial TLS write on immediate connect. */
+         c->connecting = true; /* Also schedule initial TLS write on immediate connect. */
       }
       g_object_unref(address);
 
@@ -852,9 +851,8 @@ rr_transport_t *rr_mesh_wss_connect(const char *url, const char *pin, rr_transpo
    int port = uri ? g_uri_get_port(uri) : -1;
    gsize n = 0;
    guchar *expected = pin ? g_base64_decode(pin, &n) : NULL;
-   bool valid = uri && host && *host && strlen(host) < 256 &&
-      !g_strcmp0(g_uri_get_scheme(uri), "wss") && !g_strcmp0(g_uri_get_path(uri), "/link") &&
-      !g_uri_get_userinfo(uri) && !g_uri_get_query(uri) && !g_uri_get_fragment(uri) && port > 0 && port <= 65535 && n == 32;
+   bool valid = uri && host && *host && strlen(host) < 256 && !g_strcmp0(g_uri_get_scheme(uri), "wss") && !g_strcmp0(g_uri_get_path(uri), "/link") &&
+                !g_uri_get_userinfo(uri) && !g_uri_get_query(uri) && !g_uri_get_fragment(uri) && port > 0 && port <= 65535 && n == 32;
    struct mesh_wss *c = valid ? allocate(cb, arg, true) : NULL;
 
    if (c) {
@@ -939,9 +937,7 @@ void rr_mesh_wss_ping(rr_transport_t *t) {
    if (!c || !c->open || c->dead) {
       return;
    }
-   struct wslay_event_msg msg = {
-      WSLAY_PING, NULL, 0
-   };
+   struct wslay_event_msg msg = {WSLAY_PING, NULL, 0};
 
    if (wslay_event_queue_msg(c->ws, &msg)) {
       reject(c, "Cannot queue heartbeat");
@@ -951,7 +947,7 @@ void rr_mesh_wss_ping(rr_transport_t *t) {
 
 void rr_mesh_wss_stop(void) {
    stopping = true;
-   maintenance_fast=false;
+   maintenance_fast = false;
 
    if (timer) {
       g_source_remove(timer);
@@ -960,7 +956,7 @@ void rr_mesh_wss_stop(void) {
 
    size_t active = 0;
 
-   for (struct mesh_wss *c = connections ; c ; c = c->next) {
+   for (struct mesh_wss *c = connections; c; c = c->next) {
       ++active;
       rr_transport_close(c->transport);
    }
@@ -986,7 +982,7 @@ void rr_mesh_wss_stop(void) {
       Log(LOG_WARN, "mesh.native", "Graceful shutdown deadline exceeded; aborting remaining connections");
    }
 
-   for (struct mesh_wss *c = connections ; c ; c = c->next) {
+   for (struct mesh_wss *c = connections; c; c = c->next) {
       rr_mesh_wss_abort(c->transport, "Graceful shutdown timeout");
    }
 

@@ -63,10 +63,9 @@ extern void gtk_script_gui_shutdown(void);
 #include <rrclient/gtk/gtk.tabs.h>
 #include <rrclient/gtk/gtk.help.h>
 
-
 extern dict *cfg;
 extern time_t now;
-extern bool dying;              // main.c
+extern bool dying; // main.c
 GtkWidget *main_window = NULL;
 GtkWidget *conn_button = NULL;
 GtkWidget *freq_entry = NULL;
@@ -76,12 +75,12 @@ GtkWidget *status_tab = NULL;
 GtkWidget *log_tab = NULL;
 GtkWidget *host_log_tab = NULL;
 GtkCssProvider *css_provider = NULL;
-bool cfg_use_gtk = true;        // Default to using GTK3
+bool cfg_use_gtk = true; // Default to using GTK3
 extern GtkWidget *init_log_tab(void);
 extern GtkWidget *init_host_log_tab(void);
 extern void rr_module_frontend_stop(void);
 extern GtkWidget *init_admin_tab(void);
-extern bool chat_init(void);    // gtk.chat.c
+extern bool chat_init(void); // gtk.chat.c
 bool cfg_fullscreen = false;
 
 // ------------------------------------------------------------------
@@ -96,13 +95,13 @@ bool cfg_fullscreen = false;
 #include <rrclient/connman.h>
 #include <dlfcn.h>
 
-extern bool ptt_button_hotkey_toggle(void);  // gtk.ptt-btn.c
-extern bool syslog_clear(void); // gtk.syslog.c
-extern GtkTextBuffer *text_buffer;  // gtk.chat.c
-extern GtkWidget *rx_vol_slider; // gtk.vol-box.c
-extern GtkWidget *chat_textview; // gtk.chat.c
-extern GtkWidget *admin_tab, *config_tab; // gtk.core.c (this file)
-extern bool cfg_gtkcss_init(void);  // cfg.gtkcss.c
+extern bool ptt_button_hotkey_toggle(void); // gtk.ptt-btn.c
+extern bool syslog_clear(void);             // gtk.syslog.c
+extern GtkTextBuffer *text_buffer;          // gtk.chat.c
+extern GtkWidget *rx_vol_slider;            // gtk.vol-box.c
+extern GtkWidget *chat_textview;            // gtk.chat.c
+extern GtkWidget *admin_tab, *config_tab;   // gtk.core.c (this file)
+extern bool cfg_gtkcss_init(void);          // cfg.gtkcss.c
 
 static void frontend_gtk_apply_vfo_state(const char *vfo, const char *room, bool available, long freq, const char *mode, int width, int power, bool ptt) {
    GtkWidget *entry = freq_entry;
@@ -153,8 +152,9 @@ static gboolean frontend_gtk_flush_vfo(gpointer unused) {
 
    /* The latest core snapshot is authoritative; no live core lookup in the GTK paint callback. */
    if (!dying) {
-      frontend_gtk_apply_vfo_state(pending_vfo_paint.vfo, pending_vfo_paint.room, pending_vfo_paint.available, pending_vfo_paint.freq, pending_vfo_paint.
-         has_mode ? pending_vfo_paint.mode : NULL, pending_vfo_paint.width, pending_vfo_paint.power, pending_vfo_paint.ptt);
+      frontend_gtk_apply_vfo_state(pending_vfo_paint.vfo, pending_vfo_paint.room, pending_vfo_paint.available, pending_vfo_paint.freq,
+                                   pending_vfo_paint.has_mode ? pending_vfo_paint.mode : NULL, pending_vfo_paint.width, pending_vfo_paint.power,
+                                   pending_vfo_paint.ptt);
    }
 
    return G_SOURCE_REMOVE;
@@ -223,8 +223,8 @@ static void frontend_gtk_assert_owner(void) {
 #else
 
    if (G_UNLIKELY(g_thread_self() != frontend_gtk_owner)) {
-      g_log("RustyRig-GTK", G_LOG_LEVEL_CRITICAL, "GTK operation executed on wrong thread: actual=%p expected=%p", (void *)g_thread_self(), (void *)
-         frontend_gtk_owner);
+      g_log("RustyRig-GTK", G_LOG_LEVEL_CRITICAL, "GTK operation executed on wrong thread: actual=%p expected=%p", (void *)g_thread_self(),
+            (void *)frontend_gtk_owner);
    }
 #endif
 }
@@ -314,8 +314,8 @@ static void frontend_gtk_quit_request(const char *event, const char *data, rrcon
    }
 
    if (rrclient_config_is_dirty()) {
-      GtkWidget *dialog = gtk_message_dialog_new(parent, GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE,
-         "Configuration has unsaved changes. Save before quitting?");
+      GtkWidget *dialog =
+         gtk_message_dialog_new(parent, GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "Configuration has unsaved changes. Save before quitting?");
       gtk_dialog_add_button(GTK_DIALOG(dialog), "_Cancel", GTK_RESPONSE_CANCEL);
       gtk_dialog_add_button(GTK_DIALOG(dialog), "_Discard", GTK_RESPONSE_REJECT);
       gtk_dialog_add_button(GTK_DIALOG(dialog), "_Save", GTK_RESPONSE_ACCEPT);
@@ -332,7 +332,7 @@ static void frontend_gtk_quit_request(const char *event, const char *data, rrcon
 
          if (!saved) {
             GtkWidget *error = gtk_message_dialog_new(parent, GTK_DIALOG_MODAL, GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE,
-               "Unable to save the client configuration. Quit cancelled.");
+                                                      "Unable to save the client configuration. Quit cancelled.");
             gtk_dialog_run(GTK_DIALOG(error));
             gtk_widget_destroy(error);
 
@@ -367,7 +367,7 @@ static void frontend_gtk_show_server_chooser_owner(void) {
    gtk_show_server_chooser();
 }
 
-extern void gtk_webcam_show(bool show);   // gtk.webcam.c
+extern void gtk_webcam_show(bool show); // gtk.webcam.c
 static void frontend_gtk_webcam_show_owner(bool show) {
    gtk_webcam_show(show);
 }
@@ -420,10 +420,7 @@ static void frontend_gtk_userlist_redraw(void) {
       row.next = NULL;
       g_byte_array_append(snapshot, (const guint8 *)&row, sizeof(row));
    }
-   event_emit_message(&(rr_event_message_t) {
-      .name = "client.ui.roster.redraw", .sender = "core",
-      .payload = snapshot->data, .length = snapshot->len
-   });
+   event_emit_message(&(rr_event_message_t){.name = "client.ui.roster.redraw", .sender = "core", .payload = snapshot->data, .length = snapshot->len});
    g_byte_array_unref(snapshot);
 }
 
@@ -434,8 +431,7 @@ static void frontend_gtk_roster_redraw_event(const rr_event_message_t *message, 
    if (dying) {
       return;
    }
-   if (message && message->payload && message->length >= sizeof(GtkRosterHeader) &&
-       (message->length - sizeof(GtkRosterHeader)) % sizeof(struct rr_user) == 0) {
+   if (message && message->payload && message->length >= sizeof(GtkRosterHeader) && (message->length - sizeof(GtkRosterHeader)) % sizeof(struct rr_user) == 0) {
       const GtkRosterHeader *header = message->payload;
       if (memchr(header->profile, 0, sizeof(header->profile)) && header->profile[0]) {
          if (!gtk_roster_snapshots) {
@@ -457,10 +453,18 @@ static void frontend_gtk_roster_redraw_event(const rr_event_message_t *message, 
 /* Legacy frontend callbacks can originate on the core transport thread. Queue owned arguments before touching GTK widgets. */
 
 typedef enum {
-   GTK_UI_VISIBLE, GTK_UI_ROOM_STATE, GTK_UI_ROOM_VFOS,
-   GTK_UI_CHAT_CLEAR, GTK_UI_RX_VOLUME, GTK_UI_FREQ,
-   GTK_UI_MODE, GTK_UI_CONNECTION, GTK_UI_PTT_ONLINE,
-   GTK_UI_PTT_STATE, GTK_UI_PTT_TOT, GTK_UI_PTT_REFRESH
+   GTK_UI_VISIBLE,
+   GTK_UI_ROOM_STATE,
+   GTK_UI_ROOM_VFOS,
+   GTK_UI_CHAT_CLEAR,
+   GTK_UI_RX_VOLUME,
+   GTK_UI_FREQ,
+   GTK_UI_MODE,
+   GTK_UI_CONNECTION,
+   GTK_UI_PTT_ONLINE,
+   GTK_UI_PTT_STATE,
+   GTK_UI_PTT_TOT,
+   GTK_UI_PTT_REFRESH
 } GtkUiAction;
 typedef struct {
    GtkUiAction action;
@@ -631,9 +635,16 @@ static void frontend_gtk_ptt_refresh(void) {
 /* One-way frontend operations: own strings and execute on GTK's context. The bool-returning frontend operations deliberately remain separate:
  * synchronous results require an explicit asynchronous protocol. */
 typedef enum {
-   GTK_OP_CODEC, GTK_OP_CLEAR_LOG, GTK_OP_FOCUS, GTK_OP_WINDOW,
-   GTK_OP_ALERT, GTK_OP_EDIT, GTK_OP_BELL, GTK_OP_NOTIFY,
-   GTK_OP_CHOOSER, GTK_OP_WEBCAM
+   GTK_OP_CODEC,
+   GTK_OP_CLEAR_LOG,
+   GTK_OP_FOCUS,
+   GTK_OP_WINDOW,
+   GTK_OP_ALERT,
+   GTK_OP_EDIT,
+   GTK_OP_BELL,
+   GTK_OP_NOTIFY,
+   GTK_OP_CHOOSER,
+   GTK_OP_WEBCAM
 } GtkOwnerAction;
 typedef struct {
    uint32_t action, a_len, b_len;
@@ -663,7 +674,7 @@ static void frontend_gtk_owner_action_event(const rr_event_message_t *message, v
       return;
    }
 
-   switch ((GtkOwnerAction) m.action) {
+   switch ((GtkOwnerAction)m.action) {
       case GTK_OP_CODEC: {
          frontend_gtk_codec_set_active_owner(m.value != 0, a);
          break;
@@ -713,18 +724,14 @@ static void frontend_gtk_owner_post(GtkOwnerAction action, const char *a, const 
    if (al > 65536 || bl > 65536) {
       return;
    }
-   GtkOwnerMessage header = {
-      (uint32_t) action, (uint32_t) al, (uint32_t) bl, value
-   };
+   GtkOwnerMessage header = {(uint32_t)action, (uint32_t)al, (uint32_t)bl, value};
    size_t length = sizeof(header) + al + bl;
    char *payload = g_malloc(length);
    memcpy(payload, &header, sizeof(header));
    char *p = payload + sizeof(header);
    memcpy(p, a ? a : "", al);
    memcpy(p + al, b ? b : "", bl);
-   rr_event_message_t message = {
-      .name = "client.ui.owner.action", .payload = payload, .length = length
-   };
+   rr_event_message_t message = {.name = "client.ui.owner.action", .payload = payload, .length = length};
    event_emit_message(&message);
    g_free(payload);
 }
@@ -770,10 +777,7 @@ static void frontend_gtk_webcam_show(bool show) {
 }
 
 /* Chat widget mutations are always delivered to GTK's owning thread. Never pass a borrowed core dictionary/string across the boundary. */
-typedef enum {
-   GTK_CHAT_ADD, GTK_CHAT_REMOVE, GTK_CHAT_TOPIC, GTK_CHAT_STATUS,
-   GTK_CHAT_AUTH, GTK_CHAT_QUERY, GTK_CHAT_VFOS
-} GtkChatAction;
+typedef enum { GTK_CHAT_ADD, GTK_CHAT_REMOVE, GTK_CHAT_TOPIC, GTK_CHAT_STATUS, GTK_CHAT_AUTH, GTK_CHAT_QUERY, GTK_CHAT_VFOS } GtkChatAction;
 typedef struct {
    GtkChatAction action;
    GtkChatContext context;
@@ -982,20 +986,16 @@ static struct log_callback *frontend_gtk_log_callback = NULL;
 /* Weak linkage allows incremental rrpk upgrades: old librustyaxe simply
  * gives the legacy callback ID until rebuilt/installed. */
 #if defined(__GNUC__)
-extern bool event_delivery_diagnostic(event_dispatch_fn_t fn,const void *arg,
-                                      char *event_name,size_t event_name_size,
-                                      unsigned *subscriber_id)
-                                      __attribute__((weak));
+extern bool event_delivery_diagnostic(event_dispatch_fn_t fn, const void *arg, char *event_name, size_t event_name_size, unsigned *subscriber_id)
+   __attribute__((weak));
 #else
-extern bool event_delivery_diagnostic(event_dispatch_fn_t fn,const void *arg,
-                                      char *event_name,size_t event_name_size,
-                                      unsigned *subscriber_id);
+extern bool event_delivery_diagnostic(event_dispatch_fn_t fn, const void *arg, char *event_name, size_t event_name_size, unsigned *subscriber_id);
 #endif
 static guint event_callback_id(event_dispatch_fn_t fn) {
-   const unsigned char *bytes=(const unsigned char *)&fn;
-   guint hash=2166136261u;
-   for(size_t i=0;i<sizeof(fn);i++) {
-      hash=(hash^bytes[i])*16777619u;
+   const unsigned char *bytes = (const unsigned char *)&fn;
+   guint hash = 2166136261u;
+   for (size_t i = 0; i < sizeof(fn); i++) {
+      hash = (hash ^ bytes[i]) * 16777619u;
    }
    return hash;
 }
@@ -1009,49 +1009,41 @@ typedef struct {
 static volatile gint gtk_event_pending;
 static gint64 gtk_event_last_warn;
 static gboolean frontend_gtk_deliver_event(gpointer opaque) {
-   GtkEventDelivery *delivery=opaque;
+   GtkEventDelivery *delivery = opaque;
    frontend_gtk_assert_owner();
-   gint64 started=g_get_monotonic_time();
-   gint64 waited=started-delivery->queued_us;
-   rr_gtk_profile_event_begin(delivery->event_name,delivery->subscriber_id);
+   gint64 started = g_get_monotonic_time();
+   gint64 waited = started - delivery->queued_us;
+   rr_gtk_profile_event_begin(delivery->event_name, delivery->subscriber_id);
    delivery->fn(delivery->arg);
    rr_gtk_profile_event_end();
-   gint64 elapsed=g_get_monotonic_time()-started;
-   gint pending=g_atomic_int_add(&gtk_event_pending,-1)-1;
+   gint64 elapsed = g_get_monotonic_time() - started;
+   gint pending = g_atomic_int_add(&gtk_event_pending, -1) - 1;
    /* Event timing is profiling telemetry, not a WARN condition. The
     * independent core watchdog remains responsible for severe stalls. */
-   if((waited>100000 || elapsed>20000) &&
-      (elapsed>=250000 || waited>=1000000 ||
-       started-gtk_event_last_warn>1000000)) {
-      gtk_event_last_warn=started;
-      Log(LOG_DEBUG,"profiling.gtk",
-         "GTK event callback_id=%08x queue_wait_us=%" G_GINT64_FORMAT
-         " duration_us=%" G_GINT64_FORMAT
-         " pending=%d event=%s subscriber_id=%08x",
-         event_callback_id(delivery->fn),waited,elapsed,pending,
-         delivery->event_name[0]?delivery->event_name:"unattributed",
-         delivery->subscriber_id);
+   if ((waited > 100000 || elapsed > 20000) && (elapsed >= 250000 || waited >= 1000000 || started - gtk_event_last_warn > 1000000)) {
+      gtk_event_last_warn = started;
+      Log(LOG_DEBUG, "profiling.gtk",
+          "GTK event callback_id=%08x queue_wait_us=%" G_GINT64_FORMAT " duration_us=%" G_GINT64_FORMAT " pending=%d event=%s subscriber_id=%08x",
+          event_callback_id(delivery->fn), waited, elapsed, pending, delivery->event_name[0] ? delivery->event_name : "unattributed", delivery->subscriber_id);
    }
    return G_SOURCE_REMOVE;
 }
-static void frontend_gtk_dispatch_event(event_dispatch_fn_t fn, void *arg,
-                                        void *user) {
-   GMainContext *context=user;
-   GtkEventDelivery *delivery=g_new(GtkEventDelivery,1);
-   *delivery=(GtkEventDelivery){.fn=fn,.arg=arg,
-      .queued_us=g_get_monotonic_time()};
-   if(event_delivery_diagnostic)
-      event_delivery_diagnostic(fn,arg,delivery->event_name,
-         sizeof(delivery->event_name),&delivery->subscriber_id);
+static void frontend_gtk_dispatch_event(event_dispatch_fn_t fn, void *arg, void *user) {
+   GMainContext *context = user;
+   GtkEventDelivery *delivery = g_new(GtkEventDelivery, 1);
+   *delivery = (GtkEventDelivery){.fn = fn, .arg = arg, .queued_us = g_get_monotonic_time()};
+   if (event_delivery_diagnostic) {
+      event_delivery_diagnostic(fn, arg, delivery->event_name, sizeof(delivery->event_name), &delivery->subscriber_id);
+   }
    g_atomic_int_inc(&gtk_event_pending);
-   GSource *source=g_idle_source_new();
+   GSource *source = g_idle_source_new();
    /* Event-domain work is not background housekeeping. At idle priority
     * (200), ready GTK timers/IO could starve it for >1 second, even though
     * each deferred callback needed only a few microseconds. Use normal
     * priority, as the core dispatcher already does. */
-   g_source_set_priority(source,G_PRIORITY_DEFAULT);
-   g_source_set_callback(source,frontend_gtk_deliver_event,delivery,g_free);
-   g_source_attach(source,context);
+   g_source_set_priority(source, G_PRIORITY_DEFAULT);
+   g_source_set_callback(source, frontend_gtk_deliver_event, delivery, g_free);
+   g_source_attach(source, context);
    g_source_unref(source);
 }
 
@@ -1085,10 +1077,10 @@ static void frontend_gtk_password_prompt_event(const rr_event_message_t *message
    }
    GtkWindow *parent = main_window && GTK_IS_WINDOW(main_window) ? GTK_WINDOW(main_window) : NULL;
    GtkWidget *dialog = gtk_dialog_new_with_buttons("Password change required", parent, GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "_Cancel",
-      GTK_RESPONSE_CANCEL, "_Change Password", GTK_RESPONSE_OK, NULL);
+                                                   GTK_RESPONSE_CANCEL, "_Change Password", GTK_RESPONSE_OK, NULL);
    GtkWidget *area = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    GtkWidget *label = gtk_label_new("The server requires a new password before you can use this station.\n"
-      "Enter a new password (8-256 characters) for this account:");
+                                    "Enter a new password (8-256 characters) for this account:");
    gtk_label_set_xalign(GTK_LABEL(label), 0.0f);
    gtk_box_pack_start(GTK_BOX(area), label, FALSE, FALSE, 8);
    GtkWidget *first = gtk_entry_new();
@@ -1107,7 +1099,7 @@ static void frontend_gtk_password_prompt_event(const rr_event_message_t *message
    gtk_widget_show_all(dialog);
    gtk_widget_grab_focus(first);
 
-   for ( ;; ) {
+   for (;;) {
       int response = gtk_dialog_run(GTK_DIALOG(dialog));
 
       if (response != GTK_RESPONSE_OK) {
@@ -1131,9 +1123,7 @@ static void frontend_gtk_password_prompt_event(const rr_event_message_t *message
    gtk_entry_set_text(GTK_ENTRY(first), "");
    gtk_entry_set_text(GTK_ENTRY(second), "");
    gtk_widget_destroy(dialog);
-   event_emit_message(&(rr_event_message_t) {
-      .name = RRCLIENT_PASSWORD_SUBMIT_EVENT, .sender = "gtk", .payload = &req, .length = sizeof(req)
-   });
+   event_emit_message(&(rr_event_message_t){.name = RRCLIENT_PASSWORD_SUBMIT_EVENT, .sender = "gtk", .payload = &req, .length = sizeof(req)});
    explicit_bzero(&req, sizeof(req));
 }
 
@@ -1151,10 +1141,11 @@ static void frontend_gtk_password_result_event(const rr_event_message_t *message
    }
    GtkWindow *parent = main_window && GTK_IS_WINDOW(main_window) ? GTK_WINDOW(main_window) : NULL;
    GtkWidget *dialog = gtk_message_dialog_new(parent, GTK_DIALOG_DESTROY_WITH_PARENT, result.success ? GTK_MESSAGE_INFO : GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE,
-      result.success ? "Password updated for %s" : "Password change failed for %s", result.profile);
-   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "%s", result.success ?
-      "The server confirmed the new password. It was saved in your server profile and RustyRig is reconnecting."
-      : (result.reason[0] ? result.reason : "Please try again."));
+                                              result.success ? "Password updated for %s" : "Password change failed for %s", result.profile);
+   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "%s",
+                                            result.success
+                                               ? "The server confirmed the new password. It was saved in your server profile and RustyRig is reconnecting."
+                                               : (result.reason[0] ? result.reason : "Please try again."));
 
    if (!result.success) {
       gtk_dialog_add_button(GTK_DIALOG(dialog), "_Retry", 1);
@@ -1163,9 +1154,7 @@ static void frontend_gtk_password_result_event(const rr_event_message_t *message
       gtk_widget_destroy(dialog);
 
       if (choice == 1) {
-         event_emit_message(&(rr_event_message_t) {
-            .name = RRCLIENT_PASSWORD_RETRY_EVENT, .sender = "gtk", .payload = &result, .length = sizeof(result)
-         });
+         event_emit_message(&(rr_event_message_t){.name = RRCLIENT_PASSWORD_RETRY_EVENT, .sender = "gtk", .payload = &result, .length = sizeof(result)});
       }
    } else {
       g_signal_connect_swapped(dialog, "response", G_CALLBACK(gtk_widget_destroy), dialog);
@@ -1206,8 +1195,10 @@ static void frontend_gtk_auth_failure_event(const rr_event_message_t *message, v
    gtk_dialog_add_button(GTK_DIALOG(dialog), "_Edit Server", 1);
    gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_CANCEL);
    g_object_set_data_full(G_OBJECT(dialog), "rr-auth-failure-profile", g_strdup(alert.profile), g_free);
-   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "%s\n\nAutomatic reconnection has been stopped. "
-      "Check the username and password in Edit Server, then connect manually.", alert.reason);
+   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+                                            "%s\n\nAutomatic reconnection has been stopped. "
+                                            "Check the username and password in Edit Server, then connect manually.",
+                                            alert.reason);
    g_signal_connect(dialog, "response", G_CALLBACK(frontend_gtk_auth_failure_response), NULL);
    gtk_widget_show(dialog);
 }
@@ -1228,9 +1219,7 @@ static void frontend_gtk_tls_pin_finish(GtkTlsTrustPrompt *prompt, gint response
    RRFloatPanel *panel = prompt->panel;
    prompt->panel = NULL;
    rr_floating_panel_destroy(panel);
-   event_emit_message(&(rr_event_message_t) {
-      .name = RRCLIENT_TLS_PIN_REPLY_EVENT, .payload = &request, .length = sizeof(request)
-   });
+   event_emit_message(&(rr_event_message_t){.name = RRCLIENT_TLS_PIN_REPLY_EVENT, .payload = &request, .length = sizeof(request)});
 }
 
 static void frontend_gtk_tls_pin_close(gpointer user) {
@@ -1251,8 +1240,8 @@ static void frontend_gtk_tls_pin_prompt_event(const rr_event_message_t *message,
    rrclient_tls_pin_request_t request;
    memcpy(&request, message->payload, sizeof(request));
 
-   if (!memchr(request.profile, 0, sizeof(request.profile)) ||
-      !memchr(request.old_pin, 0, sizeof(request.old_pin)) || !memchr(request.new_pin, 0, sizeof(request.new_pin))) {
+   if (!memchr(request.profile, 0, sizeof(request.profile)) || !memchr(request.old_pin, 0, sizeof(request.old_pin)) ||
+       !memchr(request.new_pin, 0, sizeof(request.new_pin))) {
       return;
    }
    GtkWidget *root = main_window ? gtk_bin_get_child(GTK_BIN(main_window)) : NULL;
@@ -1260,25 +1249,21 @@ static void frontend_gtk_tls_pin_prompt_event(const rr_event_message_t *message,
    if (!GTK_IS_OVERLAY(root) || !GTK_IS_NOTEBOOK(main_notebook)) {
       /* Fail closed if the UI cannot present a trust decision. */
       request.decision = 0;
-      event_emit_message(&(rr_event_message_t) {
-         .name = RRCLIENT_TLS_PIN_REPLY_EVENT, .payload = &request, .length = sizeof(request)
-      });
+      event_emit_message(&(rr_event_message_t){.name = RRCLIENT_TLS_PIN_REPLY_EVENT, .payload = &request, .length = sizeof(request)});
 
       return;
    }
    GtkTlsTrustPrompt *prompt = g_new0(GtkTlsTrustPrompt, 1);
    prompt->request = request;
    char *id = g_strdup_printf("tls-trust-%s", request.profile);
-   prompt->panel = rr_floating_panel_new(GTK_OVERLAY(root), GTK_NOTEBOOK(main_notebook), id, request.old_pin[0] ? "Changed TLS identity" :
-      "Unknown TLS identity");
+   prompt->panel =
+      rr_floating_panel_new(GTK_OVERLAY(root), GTK_NOTEBOOK(main_notebook), id, request.old_pin[0] ? "Changed TLS identity" : "Unknown TLS identity");
    g_free(id);
 
    if (!prompt->panel) {
       g_free(prompt);
       request.decision = 0;
-      event_emit_message(&(rr_event_message_t) {
-         .name = RRCLIENT_TLS_PIN_REPLY_EVENT, .payload = &request, .length = sizeof(request)
-      });
+      event_emit_message(&(rr_event_message_t){.name = RRCLIENT_TLS_PIN_REPLY_EVENT, .payload = &request, .length = sizeof(request)});
 
       return;
    }
@@ -1296,12 +1281,14 @@ static void frontend_gtk_tls_pin_prompt_event(const rr_event_message_t *message,
    const char *sans = request.cert_sans[0] ? request.cert_sans : "(not present)";
    const char *cert = request.cert_sha256[0] ? request.cert_sha256 : "(unavailable)";
    char *details = g_strdup_printf("Connecting to: %s\nExpected Node Name: %s\nCertificate CN: %s\n"
-      "Certificate DNS SANs: %s\n\nCertificate SHA-256: %s\n"
-      "Public key SPKI SHA-256: %s\nPreviously trusted SPKI: %s\n\n"
-      "After approval and successful authentication, RustyRig will save the "
-      "announced station.domain as Expected Node Name if it matches a certificate "
-      "DNS SAN and the profile has no existing node name. " "Verify the key fingerprint through an independent channel before accepting.", request.address[0] ?
-      request.address : "(unknown)", node, cn, sans, cert, request.new_pin, request.old_pin[0] ? request.old_pin : "(none; first connection)");
+                                   "Certificate DNS SANs: %s\n\nCertificate SHA-256: %s\n"
+                                   "Public key SPKI SHA-256: %s\nPreviously trusted SPKI: %s\n\n"
+                                   "After approval and successful authentication, RustyRig will save the "
+                                   "announced station.domain as Expected Node Name if it matches a certificate "
+                                   "DNS SAN and the profile has no existing node name. "
+                                   "Verify the key fingerprint through an independent channel before accepting.",
+                                   request.address[0] ? request.address : "(unknown)", node, cn, sans, cert, request.new_pin,
+                                   request.old_pin[0] ? request.old_pin : "(none; first connection)");
    GtkWidget *label = gtk_label_new(details);
    g_free(details);
    gtk_label_set_line_wrap(GTK_LABEL(label), TRUE);
@@ -1383,7 +1370,7 @@ static void frontend_gtk_mesh_enrollment_token(const rr_event_message_t *message
    rr_floating_panel_set_resizable(panel, FALSE);
    GtkWidget *area = rr_floating_panel_body(panel);
    GtkWidget *hint = gtk_label_new("Confidential one-time enrollment token. Copy the entire token and paste it "
-      "into rrserver --mesh-join on the joining machine. Do not share it publicly.");
+                                   "into rrserver --mesh-join on the joining machine. Do not share it publicly.");
    gtk_label_set_line_wrap(GTK_LABEL(hint), TRUE);
    gtk_label_set_line_wrap_mode(GTK_LABEL(hint), PANGO_WRAP_WORD_CHAR);
    gtk_label_set_max_width_chars(GTK_LABEL(hint), 60);
@@ -1473,9 +1460,8 @@ static void frontend_gtk_vfo_snapshot_event(const rr_event_message_t *message, v
    const rrclient_vfo_snapshot_t *snapshot = message->payload;
 
    /* Fixed-size snapshots contain only bounded, NUL-terminated strings. */
-   if (!memchr(snapshot->vfo, 0, sizeof(snapshot->vfo)) ||
-      !memchr(snapshot->mode, 0, sizeof(snapshot->mode)) ||
-      !memchr(snapshot->room, 0, sizeof(snapshot->room)) || !memchr(snapshot->server, 0, sizeof(snapshot->server))) {
+   if (!memchr(snapshot->vfo, 0, sizeof(snapshot->vfo)) || !memchr(snapshot->mode, 0, sizeof(snapshot->mode)) ||
+       !memchr(snapshot->room, 0, sizeof(snapshot->room)) || !memchr(snapshot->server, 0, sizeof(snapshot->server))) {
       return;
    }
    gtk_kiwi_panel_vfo_snapshot(snapshot);
@@ -1528,11 +1514,11 @@ static bool frontend_gtk_init(int *argc, char ***argv) {
    reload_event_add(NULL, frontend_gtk_config_refresh_cb, "refresh cached GTK settings after config reload");
 
    if (gui_init()) {
-      return true;              // gui_init failed; module loader will unload us
+      return true; // gui_init failed; module loader will unload us
    }
    /* The window must exist before the first-run station prompt can be modal.
     * Run it on the GTK loop, never the core transport/event thread. */
-   g_idle_add(frontend_gtk_first_station_setup,NULL);
+   g_idle_add(frontend_gtk_first_station_setup, NULL);
    gtk_clock_init();
    gtk_script_gui_init();
    gtk_scripts_startup_errors_init();
@@ -1697,7 +1683,7 @@ static gboolean frontend_gtk_grab_watchdog(gpointer unused) {
       return G_SOURCE_CONTINUE;
    }
    g_log("RustyRig-GTK", G_LOG_LEVEL_WARNING, "Releasing orphaned GTK input grab: widget=%s mapped=%d visible=%d", G_OBJECT_TYPE_NAME(grab),
-      gtk_widget_get_mapped(grab), gtk_widget_get_visible(grab));
+         gtk_widget_get_mapped(grab), gtk_widget_get_visible(grab));
    gtk_grab_remove(grab);
 
    return G_SOURCE_CONTINUE;
@@ -1774,7 +1760,7 @@ static void frontend_gtk_irc_nick_prompt_owner(const char *profile, const char *
    }
    gui_window_t *main = gui_find_window(NULL, "main");
    GtkWidget *dialog = gtk_dialog_new_with_buttons("IRC nickname already in use", main ? GTK_WINDOW(main->gtk_win) : NULL, GTK_DIALOG_DESTROY_WITH_PARENT,
-      "Wait for suffix", GTK_RESPONSE_CANCEL, "Use nickname", GTK_RESPONSE_OK, NULL);
+                                                   "Wait for suffix", GTK_RESPONSE_CANCEL, "Use nickname", GTK_RESPONSE_OK, NULL);
    GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    char text[512];
    snprintf(text, sizeof(text), "%s: %s is already in use. Enter another nickname.\nAfter 45 seconds, automatic suffix retries begin.", profile, nickname);
@@ -1872,9 +1858,7 @@ static void frontend_gtk_chat_incoming(const char *room, bool query, const char 
    if (rl > UINT32_MAX || tl > UINT32_MAX || nl > UINT32_MAX || rl + tl + nl > 1024 * 1024) {
       return;
    }
-   GtkIncomingChatHeader header = {
-      (uint32_t) rl, (uint32_t) tl, (uint32_t) nl, query
-   };
+   GtkIncomingChatHeader header = {(uint32_t)rl, (uint32_t)tl, (uint32_t)nl, query};
    size_t length = sizeof(header) + rl + tl + nl;
    char *payload = g_malloc(length);
    memcpy(payload, &header, sizeof(header));
@@ -1884,10 +1868,7 @@ static void frontend_gtk_chat_incoming(const char *room, bool query, const char 
    memcpy(p, text ? text : "", tl);
    p += tl;
    memcpy(p, nickname ? nickname : "", nl);
-   rr_event_message_t message = {
-      .name = "client.ui.chat.incoming",
-      .payload = payload, .length = length
-   };
+   rr_event_message_t message = {.name = "client.ui.chat.incoming", .payload = payload, .length = length};
    event_emit_message(&message);
    g_free(payload);
 }
@@ -1939,17 +1920,13 @@ static void frontend_gtk_supervision_result(const char *data, rrconn_t *connecti
    if (pl > 4096 || dl > 1024 * 1024) {
       return;
    }
-   GtkSupervisionMessage header = {
-      (uint32_t) pl, (uint32_t) dl
-   };
+   GtkSupervisionMessage header = {(uint32_t)pl, (uint32_t)dl};
    size_t length = sizeof(header) + pl + dl;
    char *payload = g_malloc(length);
    memcpy(payload, &header, sizeof(header));
    memcpy(payload + sizeof(header), profile, pl);
    memcpy(payload + sizeof(header) + pl, data ? data : "", dl);
-   rr_event_message_t message = {
-      .name = "client.ui.supervision.result", .payload = payload, .length = length
-   };
+   rr_event_message_t message = {.name = "client.ui.supervision.result", .payload = payload, .length = length};
    event_emit_message(&message);
    g_free(payload);
 }
@@ -1971,17 +1948,13 @@ static void frontend_gtk_admin_result(const char *data, rrconn_t *connection) {
    if (pl > 4096 || dl > 1024 * 1024) {
       return;
    }
-   GtkAdminResultHeader h = {
-      (uint32_t) pl, (uint32_t) dl
-   };
+   GtkAdminResultHeader h = {(uint32_t)pl, (uint32_t)dl};
    size_t length = sizeof(h) + pl + dl;
    char *payload = g_malloc(length);
    memcpy(payload, &h, sizeof(h));
    memcpy(payload + sizeof(h), profile, pl);
    memcpy(payload + sizeof(h) + pl, data ? data : "", dl);
-   rr_event_message_t event = {
-      .name = "client.ui.admin.result", .payload = payload, .length = length
-   };
+   rr_event_message_t event = {.name = "client.ui.admin.result", .payload = payload, .length = length};
    event_emit_message(&event);
    g_free(payload);
 }
@@ -2009,38 +1982,37 @@ static void frontend_gtk_admin_result_event(const rr_event_message_t *event, voi
 }
 
 /* Adapt GTK gboolean APIs to the core frontend's ISO C bool contract. */
-static bool gtk_script_panel_find(const char *pattern,const char *location,
-                                  char **id,char **title,char **where) {
-   return rr_floating_panel_find_match(pattern,location,id,title,where) != FALSE;
+static bool gtk_script_panel_find(const char *pattern, const char *location, char **id, char **title, char **where) {
+   return rr_floating_panel_find_match(pattern, location, id, title, where) != FALSE;
 }
-static bool gtk_script_panel_move(const char *id,const char *location,int x,int y) {
-   return rr_floating_panel_move_named(id,location,x,y) != FALSE;
+static bool gtk_script_panel_move(const char *id, const char *location, int x, int y) {
+   return rr_floating_panel_move_named(id, location, x, y) != FALSE;
 }
-static bool gtk_script_panel_zoom(const char *id,int percent) {
-   return rr_floating_panel_zoom_named(id,percent) != FALSE;
+static bool gtk_script_panel_zoom(const char *id, int percent) {
+   return rr_floating_panel_zoom_named(id, percent) != FALSE;
 }
-static bool gtk_script_panel_opacity(const char *id,int percent) {
-   return rr_floating_panel_opacity_named(id,percent) != FALSE;
+static bool gtk_script_panel_opacity(const char *id, int percent) {
+   return rr_floating_panel_opacity_named(id, percent) != FALSE;
 }
 
-static bool gtk_script_annotation_get(const char *uuid,
-   char **text,char **font,double *x,double *y,double *wrap,bool *underline) {
-   return gtk_audio_routing_annotation_get(uuid,text,font,x,y,wrap,underline)!=FALSE;
+static bool gtk_script_annotation_get(const char *uuid, char **text, char **font, double *x, double *y, double *wrap, bool *underline) {
+   return gtk_audio_routing_annotation_get(uuid, text, font, x, y, wrap, underline) != FALSE;
 }
-static bool gtk_script_annotation_update(const char *uuid,const char *text,
-   const char *font,double wrap,bool underline) {
-   return gtk_audio_routing_annotation_update(uuid,text,font,wrap,underline)!=FALSE;
+static bool gtk_script_annotation_update(const char *uuid, const char *text, const char *font, double wrap, bool underline) {
+   return gtk_audio_routing_annotation_update(uuid, text, font, wrap, underline) != FALSE;
 }
-static bool gtk_script_annotation_move(const char *uuid,double x,double y) {
-   return gtk_audio_routing_annotation_move(uuid,x,y)!=FALSE;
+static bool gtk_script_annotation_move(const char *uuid, double x, double y) {
+   return gtk_audio_routing_annotation_move(uuid, x, y) != FALSE;
 }
 static bool gtk_script_annotation_remove(const char *uuid) {
-   return gtk_audio_routing_annotation_remove(uuid)!=FALSE;
+   return gtk_audio_routing_annotation_remove(uuid) != FALSE;
 }
 static bool gtk_script_annotation_editor_active(bool active) {
-   return gtk_audio_routing_annotation_editor_active(active)!=FALSE;
+   return gtk_audio_routing_annotation_editor_active(active) != FALSE;
 }
-static bool gtk_script_gui_available(void) { return TRUE; }
+static bool gtk_script_gui_available(void) {
+   return TRUE;
+}
 
 const rr_frontend_ops_t gtk_frontend_ops = {
    .script_gui_available = gtk_script_gui_available,
@@ -2137,7 +2109,7 @@ void gtk_frontend_stop(void) {
    // Stop the 1hz timer and quit the main loop if running. The main window
    // "destroy" signal handler runs gtk_main_quit when the user closes the
    // window; this path is for shutdown initiated from the core.
-   extern void gtk_userlist_stop_timers(void);  // gtk.userlist.c
+   extern void gtk_userlist_stop_timers(void); // gtk.userlist.c
 
    if (frontend_gtk_update_source) {
       g_source_remove(frontend_gtk_update_source);
@@ -2157,7 +2129,7 @@ void gtk_frontend_stop(void) {
    extern void gtk_chat_typing_stop_timers(void);
    gtk_chat_typing_stop_timers();
    gtk_userlist_stop_timers();
-   extern void gtk_winmgr_stop_sources(void);   // gtk.winmgr.c
+   extern void gtk_winmgr_stop_sources(void); // gtk.winmgr.c
    gtk_winmgr_stop_sources();
 
    if (main_window && GTK_IS_WINDOW(main_window)) {

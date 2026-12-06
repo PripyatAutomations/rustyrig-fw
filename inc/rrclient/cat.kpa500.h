@@ -4,7 +4,7 @@
 // https://github.com/pripyatautomations/rustyrig-fw
 //
 // SPDX-License-Identifier: GPL-2.0-only
-#if     !defined(_rr_cat_kpa500_h)
+#if !defined(_rr_cat_kpa500_h)
 #define _rr_cat_kpa500_h
 #include <librustyaxe/config.h>
 

@@ -17,7 +17,7 @@ static bool in_group(const char *group, void *context) {
       return false;
    }
 
-   for (const char *p = account->privs ; *p ; ) {
+   for (const char *p = account->privs; *p;) {
       p += strspn(p, ", \t");
       size_t length = strcspn(p, ", \t");
 
@@ -54,13 +54,13 @@ acl_result_t rrserver_acl_check(const char *section, const char *ip, const http_
    }
    subject.ignore_case = true;
 
-   for (int i = 0 ; i < count ; i++) {
+   for (int i = 0; i < count; i++) {
       snprintf(key, sizeof(key), "acl:%s.%03d", name, i);
       const char *stored = cfg_get(key);
       acl_rule_t rule;
 
       if (!stored || (strncmp(stored, "allow=", 6) && strncmp(stored, "deny=", 5)) ||
-         !acl_rule_parse(&rule, !strncmp(stored, "allow=", 6), stored + (!strncmp(stored, "allow=", 6) ? 6 : 5))) {
+          !acl_rule_parse(&rule, !strncmp(stored, "allow=", 6), stored + (!strncmp(stored, "allow=", 6) ? 6 : 5))) {
          return ACL_DENY;
       }
       acl_result_t result = acl_rule_match(&rule, &subject);
@@ -81,7 +81,7 @@ static void admission(const char *event, const void *data, size_t length, rrconn
    if (length != sizeof(rr_server_admission_t)) {
       return;
    }
-   rr_server_admission_t *request = (rr_server_admission_t *) data;
+   rr_server_admission_t *request = (rr_server_admission_t *)data;
    char section[64];
    snprintf(section, sizeof(section), "listener:%s", request->listener);
    acl_result_t result = rrserver_acl_check(section, request->ip, request->account, request->account ? request->account->name : NULL);

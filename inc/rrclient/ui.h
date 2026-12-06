@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-only
 //
-#if     !defined(__rrclient_ui_h)
+#if !defined(__rrclient_ui_h)
 #define __rrclient_ui_h
 #include <librustyaxe/config.h>
 #include <librustyaxe/struct.h>
@@ -15,7 +15,7 @@
 #include <rrclient/ui.statusbar.h>
 
 enum GuiMode {
-   UI_MODE_NONE = 0,            // in help, show for all modes
+   UI_MODE_NONE = 0, // in help, show for all modes
    UI_MODE_TUI,
    UI_MODE_GTK
 };
@@ -24,7 +24,7 @@ enum GuiMode {
 extern void win32_check_darkmode(void);
 #endif // WIN32
 
-extern enum GuiMode ui_mode;    // in ui.c
+extern enum GuiMode ui_mode; // in ui.c
 
 extern bool ui_print(const char *window, const char *fmt, ...);
 /* Current conversation destination or NULL when the status/log view is active. */
@@ -33,7 +33,7 @@ extern const char *ui_active_window_name(void);
 extern rrconn_t *rrclient_active_connection(void);
 extern const char *rrclient_active_room(void);
 /* Synchronous input context for asynchronous producers; does not focus a tab. */
-void rrclient_input_dispatch(rrconn_t *connection, const char *room, void (*callback) (void *), void *data);
+void rrclient_input_dispatch(rrconn_t *connection, const char *room, void (*callback)(void *), void *data);
 extern void ui_message_bell(void);
 extern void ui_message_notify(const char *title, const char *message);
 extern void show_server_chooser(void);

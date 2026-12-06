@@ -46,7 +46,6 @@ extern void rrclient_userlist_context_free(void *) __attribute__((weak));
 extern void rrclient_vfo_context_free(void *) __attribute__((weak));
 extern void rrclient_objects_context_free(void *) __attribute__((weak));
 
-
 #ifndef USE_MONGOOSE
 typedef struct rrclient_native_connection rrclient_native_connection_t;
 extern bool rrclient_native_text_receive(rrconn_t *cptr, const uint8_t *data, size_t len);
@@ -58,8 +57,8 @@ typedef struct client_server {
    char domain[254], server_uuid[37];
    char pending_tls_pin[65], temporary_tls_pin[65];
    bool pending_tls_pin_confirmation;
-   bool learn_verified_spki;    /* CA-verified initial connection; persist only after authenticated node identity */
-   char *pending_password_change;   /* zeroed and released on reply or disconnect */
+   bool learn_verified_spki;      /* CA-verified initial connection; persist only after authenticated node identity */
+   char *pending_password_change; /* zeroed and released on reply or disconnect */
    bool password_prompt_open;
 #ifndef USE_MONGOOSE
    char *native_proxy_override;
@@ -94,7 +93,7 @@ static bool reconnect_attempting;
 #define RRC_MAX_RECONNECTS 10
 
 static client_server_t *find_server(const char *name) {
-   for (client_server_t *s = servers ; s ; s = s->next) {
+   for (client_server_t *s = servers; s; s = s->next) {
       if (name && !strcmp(s->name, name)) {
          return s;
       }
@@ -162,7 +161,7 @@ const char *rrclient_selected_server(void) {
 }
 
 const char *rrclient_connection_name(const rrconn_t *connection) {
-   for (client_server_t *s = servers ; s ; s = s->next) {
+   for (client_server_t *s = servers; s; s = s->next) {
       if (s->connection == connection) {
          return s->name;
       }
@@ -205,7 +204,7 @@ void rrclient_connection_count_traffic(const rrconn_t *connection, uint64_t rx, 
       return;
    }
 
-   for (client_server_t *s = servers ; s ; s = s->next) {
+   for (client_server_t *s = servers; s; s = s->next) {
       if (s->connection == connection) {
          s->traffic_rx += rx;
          s->traffic_tx += tx;
@@ -221,7 +220,7 @@ static bool rrclient_server_uuid_valid(const char *uuid) {
       return false;
    }
 
-   for (size_t i = 0 ; i < 36 ; ++i) {
+   for (size_t i = 0; i < 36; ++i) {
       if (i == 8 || i == 13 || i == 18 || i == 23) {
          if (uuid[i] != '-') {
             return false;
@@ -239,7 +238,7 @@ bool rrclient_connection_expected_node_matches(rrconn_t *connection, const char 
       return false;
    }
 
-   for (client_server_t *server = servers ; server ; server = server->next) {
+   for (client_server_t *server = servers; server; server = server->next) {
       if (server->connection != connection) {
          continue;
       }
@@ -249,12 +248,12 @@ bool rrclient_connection_expected_node_matches(rrconn_t *connection, const char 
          return true;
       }
       const char *dot = strchr(expected, '.');
-      bool matches = dot && station && *station && domain && *domain &&
-         (size_t)(dot - expected) == strlen(station) && !g_ascii_strncasecmp(expected, station, strlen(station)) && !g_ascii_strcasecmp(dot + 1, domain);
+      bool matches = dot && station && *station && domain && *domain && (size_t)(dot - expected) == strlen(station) &&
+                     !g_ascii_strncasecmp(expected, station, strlen(station)) && !g_ascii_strcasecmp(dot + 1, domain);
 
       if (!matches) {
-         Log(LOG_WARN, "client.identity", "Node identity mismatch for %s: expected %s, announced station=%s domain=%s", server->name, expected, station ?
-            station : "(missing)", domain ? domain : "(missing)");
+         Log(LOG_WARN, "client.identity", "Node identity mismatch for %s: expected %s, announced station=%s domain=%s", server->name, expected,
+             station ? station : "(missing)", domain ? domain : "(missing)");
 
          if (connection->native_transport) {
             rr_transport_close(connection->native_transport);
@@ -272,7 +271,7 @@ void rrclient_connection_set_identity(rrconn_t *connection, const char *domain, 
       return;
    }
 
-   for (client_server_t *s = servers ; s ; s = s->next) {
+   for (client_server_t *s = servers; s; s = s->next) {
       if (s->connection != connection) {
          continue;
       }
@@ -281,7 +280,7 @@ void rrclient_connection_set_identity(rrconn_t *connection, const char *domain, 
          return;
       }
 
-      for (const unsigned char *p = (const unsigned char *)domain ; *p ; ++p) {
+      for (const unsigned char *p = (const unsigned char *)domain; *p; ++p) {
          if (!(g_ascii_isalnum(*p) || *p == '.' || *p == '-' || *p == '_')) {
             return;
          }
@@ -294,7 +293,7 @@ void rrclient_connection_set_identity(rrconn_t *connection, const char *domain, 
       }
       g_strlcpy(s->domain, domain, sizeof(s->domain));
 
-      for (char *p = s->domain ; *p ; ++p) {
+      for (char *p = s->domain; *p; ++p) {
          *p = g_ascii_tolower(*p);
       }
 
@@ -310,21 +309,21 @@ void rrclient_connection_set_identity(rrconn_t *connection, const char *domain, 
 void rrclient_connection_learn_expected_node(rrconn_t *connection, const char *station, const char *domain, const char *server_uuid) {
 #ifndef USE_MONGOOSE
 
-   if (!connection || !connection->authenticated || !connection->native_transport ||
-      !station || !*station || !domain || !*domain || !server_uuid || !rrclient_server_uuid_valid(server_uuid)) {
+   if (!connection || !connection->authenticated || !connection->native_transport || !station || !*station || !domain || !*domain || !server_uuid ||
+       !rrclient_server_uuid_valid(server_uuid)) {
       return;
    }
    client_server_t *s = NULL;
 
-   for (client_server_t *it = servers ; it ; it = it->next) {
+   for (client_server_t *it = servers; it; it = it->next) {
       if (it->connection == connection) {
          s = it;
          break;
       }
    }
 
-   if (!s || s->pending_tls_pin_confirmation || !s->server_uuid[0] || g_ascii_strcasecmp(s->domain, domain) || g_ascii_strcasecmp(s->server_uuid, server_uuid))
-   {
+   if (!s || s->pending_tls_pin_confirmation || !s->server_uuid[0] || g_ascii_strcasecmp(s->domain, domain) ||
+       g_ascii_strcasecmp(s->server_uuid, server_uuid)) {
       return;
    }
    const char *existing = get_server_property(s->name, "server.node-name");
@@ -340,7 +339,7 @@ void rrclient_connection_learn_expected_node(rrconn_t *connection, const char *s
       return;
    }
 
-   for (const unsigned char *p = (const unsigned char *)name ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)name; *p; p++) {
       if (!(g_ascii_isalnum(*p) || *p == '.' || *p == '-')) {
          return;
       }
@@ -355,7 +354,7 @@ void rrclient_connection_learn_expected_node(rrconn_t *connection, const char *s
    gboolean matched = FALSE;
    gchar **tokens = g_strsplit_set(sans, ",; \t\r\n", -1);
 
-   for (gsize i = 0 ; tokens[i] && !matched ; i++) {
+   for (gsize i = 0; tokens[i] && !matched; i++) {
       const char *dns = tokens[i];
 
       if (!g_ascii_strncasecmp(dns, "DNS:", 4)) {
@@ -387,7 +386,7 @@ void rrclient_connection_learn_expected_node(rrconn_t *connection, const char *s
 }
 
 const char *rrclient_connection_domain(const rrconn_t *connection) {
-   for (client_server_t *s = servers ; s ; s = s->next) {
+   for (client_server_t *s = servers; s; s = s->next) {
       if (s->connection == connection) {
          return s->domain[0] ? s->domain : NULL;
       }
@@ -397,7 +396,7 @@ const char *rrclient_connection_domain(const rrconn_t *connection) {
 }
 
 const char *rrclient_connection_server_uuid(const rrconn_t *connection) {
-   for (client_server_t *s = servers ; s ; s = s->next) {
+   for (client_server_t *s = servers; s; s = s->next) {
       if (s->connection == connection) {
          return s->server_uuid[0] ? s->server_uuid : NULL;
       }
@@ -435,7 +434,7 @@ int rrclient_connection_state(const char *name) {
 }
 
 const char *rrclient_connection_iter(unsigned index) {
-   for (client_server_t *s = servers ; s ; s = s->next) {
+   for (client_server_t *s = servers; s; s = s->next) {
       if (!index--) {
          return s->name;
       }
@@ -448,13 +447,13 @@ rrconn_t *rrclient_connection_context(void) {
    return context ? context->connection : NULL;
 }
 
-void rrclient_connection_dispatch(rrconn_t *connection, void (*callback) (void *), void *data) {
+void rrclient_connection_dispatch(rrconn_t *connection, void (*callback)(void *), void *data) {
    if (!callback) {
       return;
    }
    client_server_t *target = NULL;
 
-   for (client_server_t *s = servers ; s ; s = s->next) {
+   for (client_server_t *s = servers; s; s = s->next) {
       if (connection && s->connection == connection) {
          target = s;
          break;
@@ -527,20 +526,32 @@ bool rrclient_connection_cycle(void) {
 /* Reverse server cycling without changing the linked-list order. Skip
  * disconnected profiles exactly as the forward cycle does. */
 bool rrclient_connection_cycle_reverse(void) {
-   if (!servers) { return false; }
-   client_server_t *last=NULL,*previous=NULL;
-   for (client_server_t *s=servers;s;s=s->next) {
-      if (s->connected<=0) { continue; }
-      last=s;
-      if (s==selected) { break; }
-      previous=s;
+   if (!servers) {
+      return false;
    }
-   if (!selected) { return last && rrclient_connection_select(last->name); }
-   if (previous) { return rrclient_connection_select(previous->name); }
+   client_server_t *last = NULL, *previous = NULL;
+   for (client_server_t *s = servers; s; s = s->next) {
+      if (s->connected <= 0) {
+         continue;
+      }
+      last = s;
+      if (s == selected) {
+         break;
+      }
+      previous = s;
+   }
+   if (!selected) {
+      return last && rrclient_connection_select(last->name);
+   }
+   if (previous) {
+      return rrclient_connection_select(previous->name);
+   }
    /* Selected was first, or isn't currently online: wrap to last online. */
-   last=NULL;
-   for (client_server_t *s=servers;s;s=s->next) {
-      if (s->connected>0) { last=s; }
+   last = NULL;
+   for (client_server_t *s = servers; s; s = s->next) {
+      if (s->connected > 0) {
+         last = s;
+      }
    }
    return last && rrclient_connection_select(last->name);
 }
@@ -578,7 +589,7 @@ const char *rrclient_window_name(const char *room) {
 
    /* Output callers may already have resolved a connection-owned window.
     * Preserve its identity even when another server is currently selected. */
-   for (client_window_t *w = windows ; w ; w = w->next) {
+   for (client_window_t *w = windows; w; w = w->next) {
       if (!strcmp(w->key, room)) {
          return w->key;
       }
@@ -588,7 +599,7 @@ const char *rrclient_window_name(const char *room) {
       return room;
    }
 
-   for (client_window_t *w = windows ; w ; w = w->next) {
+   for (client_window_t *w = windows; w; w = w->next) {
       if (w->server == context && window_room_equal(w, room)) {
          return w->key;
       }
@@ -615,7 +626,7 @@ const char *rrclient_window_find_for_connection(const rrconn_t *connection, cons
       return NULL;
    }
 
-   for (client_window_t *w = windows ; w ; w = w->next) {
+   for (client_window_t *w = windows; w; w = w->next) {
       if (w->server && w->server->connection == connection && window_room_equal(w, room)) {
          return w->key;
       }
@@ -632,7 +643,7 @@ void rrclient_server_status_window(const char *room) {
       return;
    }
 
-   for (client_window_t *w = windows ; w ; w = w->next) {
+   for (client_window_t *w = windows; w; w = w->next) {
       if (w->server == context && !strcmp(w->key, key)) {
          w->server_status = true;
 
@@ -642,7 +653,7 @@ void rrclient_server_status_window(const char *room) {
 }
 
 const char *rrclient_window_room(const char *window) {
-   for (client_window_t *w = windows ; w ; w = w->next) {
+   for (client_window_t *w = windows; w; w = w->next) {
       if (window && !strcmp(w->key, window)) {
          return w->room;
       }
@@ -656,7 +667,7 @@ rrconn_t *rrclient_connection_for_window(const char *window) {
       return NULL;
    }
 
-   for (client_window_t *w = windows ; w ; w = w->next) {
+   for (client_window_t *w = windows; w; w = w->next) {
       if (!strcmp(w->key, window)) {
          return w->server->connection;
       }
@@ -666,7 +677,7 @@ rrconn_t *rrclient_connection_for_window(const char *window) {
 }
 
 bool rrclient_window_is_status(const char *window) {
-   for (client_window_t *w = windows ; w ; w = w->next) {
+   for (client_window_t *w = windows; w; w = w->next) {
       if (window && !strcmp(w->key, window)) {
          return w->server_status;
       }
@@ -676,7 +687,7 @@ bool rrclient_window_is_status(const char *window) {
 }
 
 const char *rrclient_window_server(const char *window) {
-   for (client_window_t *w = windows ; w ; w = w->next) {
+   for (client_window_t *w = windows; w; w = w->next) {
       if (window && !strcmp(w->key, window)) {
          return w->server->name;
       }
@@ -690,7 +701,7 @@ void rrclient_connection_select_window(const char *window) {
       return;
    }
 
-   for (client_window_t *w = windows ; w ; w = w->next) {
+   for (client_window_t *w = windows; w; w = w->next) {
       if (window && !strcmp(w->key, window)) {
          rrclient_connection_select(w->server->name);
 
@@ -715,17 +726,13 @@ static void auth_failure_report(client_server_t *s, const char *reason) {
    }
    s->login_challenge_pending = false;
    cancel_reconnect(s);
-   rrclient_auth_failure_alert_t alert = {
-      0
-   };
+   rrclient_auth_failure_alert_t alert = {0};
    g_strlcpy(alert.profile, s->name ? s->name : "(unknown)", sizeof(alert.profile));
-   g_strlcpy(alert.reason, reason && *reason ? reason :
-      "Login rejected or connection closed during authentication. Check your username/password.", sizeof(alert.reason));
+   g_strlcpy(alert.reason, reason && *reason ? reason : "Login rejected or connection closed during authentication. Check your username/password.",
+             sizeof(alert.reason));
    Log(LOG_WARN, "auth.ws", "Authentication failed for profile %s; automatic reconnection disabled: %s", alert.profile, alert.reason);
    ui_print(NULL, "%sAuthentication failed for %s: %s (automatic reconnect stopped)", get_chat_ts(now), alert.profile, alert.reason);
-   event_emit_message(&(rr_event_message_t) {
-      .name = RRCLIENT_AUTH_FAILURE_ALERT_EVENT, .sender = "core", .payload = &alert, .length = sizeof(alert)
-   });
+   event_emit_message(&(rr_event_message_t){.name = RRCLIENT_AUTH_FAILURE_ALERT_EVENT, .sender = "core", .payload = &alert, .length = sizeof(alert)});
 }
 
 static void nick_prompt_close(client_server_t *s) {
@@ -764,13 +771,12 @@ static void nick_try_suffix(client_server_t *s) {
 bool rrclient_irc_nick_submit(const char *profile, const char *nick) {
    client_server_t *s = find_server(profile);
 
-   if (!s || !s->connection || s->connection->is_ws || !nick || !*nick ||
-      strlen(nick) > NICKLEN || strpbrk(nick, " \t\r\n,*?!@:") ||
-      !((nick[0] >= 'A' && nick[0] <= 'Z') || (nick[0] >= 'a' && nick[0] <= 'z') || strchr("_{}[]^\\`", nick[0]))) {
+   if (!s || !s->connection || s->connection->is_ws || !nick || !*nick || strlen(nick) > NICKLEN || strpbrk(nick, " \t\r\n,*?!@:") ||
+       !((nick[0] >= 'A' && nick[0] <= 'Z') || (nick[0] >= 'a' && nick[0] <= 'z') || strchr("_{}[]^\\`", nick[0]))) {
       return false;
    }
 
-   for (const unsigned char *p = (const unsigned char *)nick ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)nick; *p; p++) {
       if (!((*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') || strchr("_{}[]-^\\`|", *p))) {
          return false;
       }
@@ -802,7 +808,7 @@ static void nick_accepted(const char *event, const char *data, rrconn_t *connect
    size_t length = strcspn(prefix, "!");
 
    if (length == strlen(connection->nick) && !strncasecmp(prefix, connection->nick, length)) {
-      for (client_server_t *s = servers ; s ; s = s->next) {
+      for (client_server_t *s = servers; s; s = s->next) {
          if (s->connection == connection) {
             nick_prompt_close(s);
             s->nick_recovering = false;
@@ -817,7 +823,7 @@ static void nick_in_use(const char *event, const char *data, rrconn_t *cptr, voi
    (void)user;
    client_server_t *s = NULL;
 
-   for (client_server_t *entry = servers ; entry ; entry = entry->next) {
+   for (client_server_t *entry = servers; entry; entry = entry->next) {
       if (entry->connection == cptr) {
          s = entry;
       }
@@ -858,20 +864,20 @@ static void schedule_reconnect(client_server_t *s) {
    if (s->reconnect_tries >= RRC_MAX_RECONNECTS) {
       cancel_reconnect(s);
       ui_print(NULL, "%s: Giving up after %u reconnect attempts", s->name, RRC_MAX_RECONNECTS);
-       return;
+      return;
    }
    s->reconnect_tries++;
    /* PARITY: rustyrig-www/js/webui.js exponential reconnect base interval precedence. */
    const char *override = get_server_property(s->name, "server.reconnect-interval");
    char *end = NULL;
    long interval = override && *override ? strtol(override, &end, 10) : cfg_get_int("server.reconnect-interval", 2);
-    if (interval < 1 || interval > 60 || (end && *end)) {
+   if (interval < 1 || interval > 60 || (end && *end)) {
       interval = 1;
    }
-    for (unsigned i = 1 ; i < s->reconnect_tries && interval < 60 ; i++) {
+   for (unsigned i = 1; i < s->reconnect_tries && interval < 60; i++) {
       interval *= 2;
    }
-    if (interval > 60) {
+   if (interval > 60) {
       interval = 60;
    }
    s->reconnect_pending = true;
@@ -939,8 +945,8 @@ static void connection_event(const char *event, const char *data, rrconn_t *cptr
       s->login_challenge_pending = true;
    } else if (!strcmp(event, "disconnected") && s->login_challenge_pending && cptr && cptr->is_ws) {
       auth_failure_report(s, NULL);
-   } else if ((!strcmp(event, "disconnected") || !strcmp(event, "irc.disconnected") ||
-      !strcmp(event, "http.error")) && s->reconnect_enabled && !s->reconnect_pending && !dying) {
+   } else if ((!strcmp(event, "disconnected") || !strcmp(event, "irc.disconnected") || !strcmp(event, "http.error")) && s->reconnect_enabled &&
+              !s->reconnect_pending && !dying) {
       /* A protocol 'error' is not a transport failure. In particular, password-change-required errors must not tear down an authenticated session while the
        * user is being prompted to rotate credentials. */
       schedule_reconnect(s);
@@ -973,8 +979,8 @@ static void tls_pin_reply_event(const rr_event_message_t *message, void *unused)
    rrclient_tls_pin_request_t request;
    memcpy(&request, message->payload, sizeof(request));
 
-   if (!memchr(request.profile, 0, sizeof(request.profile)) ||
-      !memchr(request.old_pin, 0, sizeof(request.old_pin)) || !memchr(request.new_pin, 0, sizeof(request.new_pin))) {
+   if (!memchr(request.profile, 0, sizeof(request.profile)) || !memchr(request.old_pin, 0, sizeof(request.old_pin)) ||
+       !memchr(request.new_pin, 0, sizeof(request.new_pin))) {
       return;
    }
    client_server_t *server = find_server(request.profile);
@@ -1034,9 +1040,7 @@ static void password_secret_clear(client_server_t *s) {
 }
 
 static void password_change_result(client_server_t *s, bool success, const char *reason) {
-   rrclient_password_change_t reply = {
-      0
-   };
+   rrclient_password_change_t reply = {0};
    g_strlcpy(reply.profile, s->name, sizeof(reply.profile));
 
    if (s->connection && s->connection->server) {
@@ -1044,9 +1048,7 @@ static void password_change_result(client_server_t *s, bool success, const char 
    }
    reply.success = success;
    g_strlcpy(reply.reason, reason ? reason : "", sizeof(reply.reason));
-   event_emit_message(&(rr_event_message_t) {
-      .name = RRCLIENT_PASSWORD_RESULT_EVENT, .sender = "core", .payload = &reply, .length = sizeof(reply)
-   });
+   event_emit_message(&(rr_event_message_t){.name = RRCLIENT_PASSWORD_RESULT_EVENT, .sender = "core", .payload = &reply, .length = sizeof(reply)});
 }
 
 static void password_change_required(const char *event, const char *data, rrconn_t *conn, void *user) {
@@ -1058,16 +1060,12 @@ static void password_change_required(const char *event, const char *data, rrconn
    if (!s || !conn || s->connection != conn || !conn->authenticated || !conn->is_ws || s->password_prompt_open) {
       return;
    }
-   rrclient_password_change_t request = {
-      0
-   };
+   rrclient_password_change_t request = {0};
    g_strlcpy(request.profile, s->name, sizeof(request.profile));
    g_strlcpy(request.username, conn->server ? conn->server->nick : "", sizeof(request.username));
    /* The username is the account from the connected server, never an arbitrary user-controlled target in the password rotation request. */
    s->password_prompt_open = true;
-   event_emit_message(&(rr_event_message_t) {
-      .name = RRCLIENT_PASSWORD_PROMPT_EVENT, .sender = "core", .payload = &request, .length = sizeof(request)
-   });
+   event_emit_message(&(rr_event_message_t){.name = RRCLIENT_PASSWORD_PROMPT_EVENT, .sender = "core", .payload = &request, .length = sizeof(request)});
 }
 
 static void password_change_retry(const rr_event_message_t *msg, void *ignored) {
@@ -1087,18 +1085,14 @@ static void password_change_retry(const rr_event_message_t *msg, void *ignored) 
    if (!s || !s->connection || !s->connection->authenticated || !s->connection->is_ws || s->pending_password_change) {
       return;
    }
-   rrclient_password_change_t prompt = {
-      0
-   };
+   rrclient_password_change_t prompt = {0};
    g_strlcpy(prompt.profile, s->name, sizeof(prompt.profile));
 
    if (s->connection->server) {
       g_strlcpy(prompt.username, s->connection->server->nick, sizeof(prompt.username));
    }
    s->password_prompt_open = true;
-   event_emit_message(&(rr_event_message_t) {
-      .name = RRCLIENT_PASSWORD_PROMPT_EVENT, .sender = "core", .payload = &prompt, .length = sizeof(prompt)
-   });
+   event_emit_message(&(rr_event_message_t){.name = RRCLIENT_PASSWORD_PROMPT_EVENT, .sender = "core", .payload = &prompt, .length = sizeof(prompt)});
 }
 
 static void password_change_submit(const rr_event_message_t *msg, void *ignored) {
@@ -1110,8 +1104,8 @@ static void password_change_submit(const rr_event_message_t *msg, void *ignored)
    rrclient_password_change_t request;
    memcpy(&request, msg->payload, sizeof(request));
 
-   if (!memchr(request.profile, 0, sizeof(request.profile)) ||
-      !memchr(request.username, 0, sizeof(request.username)) || !memchr(request.password, 0, sizeof(request.password))) {
+   if (!memchr(request.profile, 0, sizeof(request.profile)) || !memchr(request.username, 0, sizeof(request.username)) ||
+       !memchr(request.password, 0, sizeof(request.password))) {
       goto done;
    }
    client_server_t *s = find_server(request.profile);
@@ -1288,9 +1282,9 @@ static void rrclient_transport_handler(struct mg_connection *c, int ev, void *da
 
       if (bytes > 0) {
          if (ev == MG_EV_READ) {
-            control_rx_bytes += (uint64_t) bytes;
+            control_rx_bytes += (uint64_t)bytes;
          } else {
-            control_tx_bytes += (uint64_t) bytes;
+            control_tx_bytes += (uint64_t)bytes;
          }
       }
    }
@@ -1471,27 +1465,27 @@ void rrclient_connection_pin_verified_identity(rrconn_t *connection, const char 
    }
    client_server_t *s = NULL;
 
-   for (client_server_t *it = servers ; it ; it = it->next) {
+   for (client_server_t *it = servers; it; it = it->next) {
       if (it->connection == connection) {
          s = it;
          break;
       }
    }
 
-   if (!s || !s->native || !s->learn_verified_spki ||
-      s->pending_tls_pin_confirmation || !s->server_uuid[0] || g_ascii_strcasecmp(s->domain, domain) || g_ascii_strcasecmp(s->server_uuid, server_uuid)) {
+   if (!s || !s->native || !s->learn_verified_spki || s->pending_tls_pin_confirmation || !s->server_uuid[0] || g_ascii_strcasecmp(s->domain, domain) ||
+       g_ascii_strcasecmp(s->server_uuid, server_uuid)) {
       return;
    }
    const char *expected = get_server_property(s->name, "server.node-name");
    char name[254];
    int n = snprintf(name, sizeof(name), "%s.%s", station, domain);
 
-   if (n <= 0 || (size_t)n >= sizeof(name) || !g_ascii_isalnum(station[0]) ||
-      strlen(station) > 63 || station[strlen(station) - 1] == '-' || (expected && *expected && g_ascii_strcasecmp(name, expected))) {
+   if (n <= 0 || (size_t)n >= sizeof(name) || !g_ascii_isalnum(station[0]) || strlen(station) > 63 || station[strlen(station) - 1] == '-' ||
+       (expected && *expected && g_ascii_strcasecmp(name, expected))) {
       return;
    }
 
-   for (const unsigned char *p = (const unsigned char *)name ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)name; *p; p++) {
       if (!(g_ascii_isalnum(*p) || *p == '.' || *p == '-')) {
          return;
       }
@@ -1504,7 +1498,7 @@ void rrclient_connection_pin_verified_identity(rrconn_t *connection, const char 
    if (pin && *pin) {
       s->learn_verified_spki = false;
 
-      return;                   /* Never replace a stored key without explicit approval. */
+      return; /* Never replace a stored key without explicit approval. */
    }
    const char *observed = rr_transport_wss_peer_spki_sha256(connection->native_transport);
 
@@ -1533,16 +1527,14 @@ static bool native_tls_verification_error(const uint8_t *data, size_t len) {
    }
    const char *reason = (const char *)data;
 
-   return g_strstr_len(reason, len, "TLS verification failed") ||
-          g_strstr_len(reason, len, "certificate verify failed") ||
-          g_strstr_len(reason, len, "certificate verification failed") ||
-          g_strstr_len(reason, len, "hostname mismatch") ||
-          g_strstr_len(reason, len, "TLS certificate name does not match") ||
-          g_strstr_len(reason, len, "TLS_PIN_MISMATCH:") || g_strstr_len(reason, len, "TLS_TRUST_REQUIRED:");
+   return g_strstr_len(reason, len, "TLS verification failed") || g_strstr_len(reason, len, "certificate verify failed") ||
+          g_strstr_len(reason, len, "certificate verification failed") || g_strstr_len(reason, len, "hostname mismatch") ||
+          g_strstr_len(reason, len, "TLS certificate name does not match") || g_strstr_len(reason, len, "TLS_PIN_MISMATCH:") ||
+          g_strstr_len(reason, len, "TLS_TRUST_REQUIRED:");
 }
 
-static void native_event(rr_transport_t *transport, enum rr_transport_event event, rr_transport_channel_t *channel, const uint8_t *data, size_t len, void *user)
-{
+static void native_event(rr_transport_t *transport, enum rr_transport_event event, rr_transport_channel_t *channel, const uint8_t *data, size_t len,
+                         void *user) {
    (void)channel;
    (void)transport;
    rrclient_native_connection_t *native = user;
@@ -1605,17 +1597,15 @@ static void native_event(rr_transport_t *transport, enum rr_transport_event even
       }
 
       if (changed || first) {
-         rrclient_tls_pin_request_t request = {
-            0
-         };
+         rrclient_tls_pin_request_t request = {0};
          const char *previous = get_server_property(s->name, "server.tls-spki-sha256");
          const char *enabled = get_server_property(s->name, "server.tls-trust-on-first-use");
          bool tofu = enabled && (!g_ascii_strcasecmp(enabled, "true") || !strcmp(enabled, "1"));
          const char *presented = (const char *)data + (changed ? sizeof(mismatch) - 1 : sizeof(unknown) - 1);
 
          /* A changed persistent key always requires explicit reapproval, including profiles initially verified through a public CA. */
-         if ((changed || (first && tofu)) &&
-            strlen(s->name) < sizeof(request.profile) && strspn(presented, "0123456789abcdef") >= 64 && !s->pending_tls_pin_confirmation) {
+         if ((changed || (first && tofu)) && strlen(s->name) < sizeof(request.profile) && strspn(presented, "0123456789abcdef") >= 64 &&
+             !s->pending_tls_pin_confirmation) {
             g_strlcpy(request.profile, s->name, sizeof(request.profile));
 
             if (previous) {
@@ -1651,9 +1641,7 @@ static void native_event(rr_transport_t *transport, enum rr_transport_event even
             s->reconnect_pending = false;
             s->reconnect_enabled = false;
             Log(LOG_WARN, "connman", "TLS trust decision required for %s (%s key)", s->name, changed ? "changed" : "unknown");
-            event_emit_message(&(rr_event_message_t) {
-               .name = RRCLIENT_TLS_PIN_PROMPT_EVENT, .payload = &request, .length = sizeof(request)
-            });
+            event_emit_message(&(rr_event_message_t){.name = RRCLIENT_TLS_PIN_PROMPT_EVENT, .payload = &request, .length = sizeof(request)});
          }
       } else {
          Log(LOG_WARN, "connman", "Native connection to %s: %.*s", s->name, (int)MIN(len, (size_t)240), data ? (const char *)data : "");
@@ -1689,7 +1677,7 @@ static void native_event(rr_transport_t *transport, enum rr_transport_event even
       if (s->pending_password_change) {
          password_secret_clear(s);
          s->password_prompt_open = false;
-         cancel_reconnect(s);   /* The server may have changed it; don't retry the old password. */
+         cancel_reconnect(s); /* The server may have changed it; don't retry the old password. */
          password_change_result(s, false, "Disconnected before the server confirmed the password change. Your saved password was not modified.");
       }
 
@@ -1729,16 +1717,16 @@ static void native_event(rr_transport_t *transport, enum rr_transport_event even
 void rrclient_poll_events_reconnect(void) {
 #ifndef USE_MONGOOSE
 
-   for (client_server_t *s = servers ; s ; s = s->next) {
+   for (client_server_t *s = servers; s; s = s->next) {
       rrclient_native_connection_t *native = s->native;
 
       if (native && native->transport) {
          rr_transport_poll(native->transport, 0);
          /* Native IRC has no Mongoose MG_EV_POLL callback: advance its
           * per-connection, nonblocking 2.5s JOIN queue here instead. */
-         if(native->irc && !native->closed &&
-            rr_transport_state(native->transport)==RR_TRANSPORT_OPEN)
+         if (native->irc && !native->closed && rr_transport_state(native->transport) == RR_TRANSPORT_OPEN) {
             irc_capabilities_poll(&native->connection);
+         }
 
          if (native->closed || rr_transport_state(native->transport) == RR_TRANSPORT_CLOSED) {
             if (native->irc) {
@@ -1785,7 +1773,7 @@ void rrclient_poll_events_reconnect(void) {
 
 #else
 
-   for (client_server_t *s = servers ; s ; s = s->next) {
+   for (client_server_t *s = servers; s; s = s->next) {
       if (s->nick_deadline && now >= s->nick_deadline) {
          nick_prompt_close(s);
          nick_try_suffix(s);
@@ -1877,10 +1865,9 @@ bool connect_server(const char *name) {
 static bool same_url(const char *a, const char *b) {
    rr_server_url_t left, right;
 
-   return rr_server_url_parse(a, &left) && rr_server_url_parse(b, &right) &&
-          left.transport == right.transport && left.port == right.port &&
-          left.credentials == right.credentials && !strcmp(left.user, right.user) && !strcmp(left.pass, right.pass) &&
-          !strcasecmp(left.host, right.host) && (left.irc || !strcmp(left.path, right.path));
+   return rr_server_url_parse(a, &left) && rr_server_url_parse(b, &right) && left.transport == right.transport && left.port == right.port &&
+          left.credentials == right.credentials && !strcmp(left.user, right.user) && !strcmp(left.pass, right.pass) && !strcasecmp(left.host, right.host) &&
+          (left.irc || !strcmp(left.path, right.path));
 }
 
 #endif
@@ -1893,8 +1880,8 @@ bool rrclient_connect_url_proxy(const char *profile, const char *url, const char
    rr_server_url_t endpoint;
 
    if (profile && (!url || !*url)) {
-      ui_print(NULL, "No server.url for profile '%s' in %s; use /server to list loaded profiles", profile, config_file ? config_file :
-         "the loaded configuration");
+      ui_print(NULL, "No server.url for profile '%s' in %s; use /server to list loaded profiles", profile,
+               config_file ? config_file : "the loaded configuration");
 
       return true;
    }
@@ -1972,9 +1959,9 @@ bool rrclient_connect_url_proxy(const char *profile, const char *url, const char
       return true;
    }
 
-   if (s && proxy_pending && (!s->proxy || (proxy_override &&
-      (strcmp(s->proxy->url, socks.url) || strcmp(s->proxy->user, socks.user) || strcmp(s->proxy->pass, socks.pass)))) &&
-      s->connection && s->connection->conn) {
+   if (s && proxy_pending &&
+       (!s->proxy || (proxy_override && (strcmp(s->proxy->url, socks.url) || strcmp(s->proxy->user, socks.user) || strcmp(s->proxy->pass, socks.pass)))) &&
+       s->connection && s->connection->conn) {
       s->connection->conn->is_closing = 1;
    }
 
@@ -2078,7 +2065,7 @@ bool rrclient_connect_url_proxy(const char *profile, const char *url, const char
    }
 
    if (strlen(nick) >= sizeof(t->connection.nick) || (pass && strlen(pass) >= sizeof(t->server.pass)) ||
-      (autojoin && strlen(autojoin) >= sizeof(t->server.autojoin))) {
+       (autojoin && strlen(autojoin) >= sizeof(t->server.autojoin))) {
       free(t);
 
       return true;
@@ -2096,8 +2083,8 @@ bool rrclient_connect_url_proxy(const char *profile, const char *url, const char
          mechanism = "PLAIN";
       }
 
-      if ((sasl_user && strlen(sasl_user) >= sizeof(t->server.sasl_user)) ||
-         (sasl_pass && strlen(sasl_pass) >= sizeof(t->server.sasl_pass)) || (strcasecmp(mechanism, "PLAIN") && strcasecmp(mechanism, "EXTERNAL"))) {
+      if ((sasl_user && strlen(sasl_user) >= sizeof(t->server.sasl_user)) || (sasl_pass && strlen(sasl_pass) >= sizeof(t->server.sasl_pass)) ||
+          (strcasecmp(mechanism, "PLAIN") && strcasecmp(mechanism, "EXTERNAL"))) {
          ui_print(NULL, "Invalid IRC SASL settings for %s", s->name);
          free(t);
 
@@ -2117,7 +2104,7 @@ bool rrclient_connect_url_proxy(const char *profile, const char *url, const char
    rrconn_t *old = s->connection;
    s->connection = &t->connection;
 
-   for (client_window_t *w = windows ; w ; w = w->next) {
+   for (client_window_t *w = windows; w; w = w->next) {
       if (w->server == s) {
          tui_window_t *window = tui_window_find(w->key);
 
@@ -2148,7 +2135,7 @@ bool rrclient_connect_url_proxy(const char *profile, const char *url, const char
    char connect_url[2048];
    const char *scheme = endpoint.irc ? (endpoint.tls ? "tls" : "tcp") : (endpoint.tls ? "wss" : "ws");
    int length = snprintf(connect_url, sizeof(connect_url), "%s://%s%s%s:%u%s", scheme, endpoint.ipv6 ? "[" : "", endpoint.host, endpoint.ipv6 ? "]" : "",
-      endpoint.port, endpoint.irc ? "" : endpoint.path);
+                         endpoint.port, endpoint.irc ? "" : endpoint.path);
 
    if (length < 0 || (size_t)length >= sizeof(connect_url)) {
       free(t);
@@ -2167,8 +2154,8 @@ bool rrclient_connect_url_proxy(const char *profile, const char *url, const char
    }
    ui_print(NULL, "%sConnecting to %s", get_chat_ts(now), endpoint.credentials ? connect_url : url);
    const char *socket_url = t->proxy_pending ? t->socks.url : connect_url;
-   struct mg_connection *c = endpoint.irc ? mg_connect(&mgr, socket_url, rrclient_transport_handler, t) :
-      mg_ws_connect(&mgr, socket_url, rrclient_transport_handler, t, "Sec-WebSocket-Protocol: " RR_WS_SUBPROTOCOL "\r\n");
+   struct mg_connection *c = endpoint.irc ? mg_connect(&mgr, socket_url, rrclient_transport_handler, t)
+                                          : mg_ws_connect(&mgr, socket_url, rrclient_transport_handler, t, "Sec-WebSocket-Protocol: " RR_WS_SUBPROTOCOL "\r\n");
 
    if (c && t->proxy_pending && !endpoint.irc) {
       /* Keep Mongoose's WebSocket parser without running it on SOCKS replies. Its initial request describes the proxy; replace it with the destination. */
@@ -2178,9 +2165,10 @@ bool rrclient_connect_url_proxy(const char *profile, const char *url, const char
       char nonce[16], key[30];
       mg_random(nonce, sizeof(nonce));
       mg_base64_encode((unsigned char *)nonce, sizeof(nonce), key, sizeof(key));
-      mg_printf(c, "GET %s HTTP/1.1\r\nHost: %s%s%s:%u\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-         "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: " RR_WS_SUBPROTOCOL "\r\nSec-WebSocket-Key: %s\r\n\r\n", endpoint.path, endpoint.ipv6 ? "[" : "",
-         endpoint.host, endpoint.ipv6 ? "]" : "", endpoint.port, key);
+      mg_printf(c,
+                "GET %s HTTP/1.1\r\nHost: %s%s%s:%u\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: " RR_WS_SUBPROTOCOL "\r\nSec-WebSocket-Key: %s\r\n\r\n",
+                endpoint.path, endpoint.ipv6 ? "[" : "", endpoint.host, endpoint.ipv6 ? "]" : "", endpoint.port, key);
       t->websocket_request = c->send;
       memset(&c->send, 0, sizeof(c->send));
       c->send.align = t->websocket_request.align;
@@ -2329,14 +2317,13 @@ bool rrclient_connect_url_proxy(const char *profile, const char *url, const char
    g_strlcpy(native->server.pass, password ? password : "", sizeof(native->server.pass));
    /* Native IRC must receive the same channel list as Mongoose IRC.
     * librustyirc handles 2.5-second JOIN pacing after welcome numeric 001. */
-   const char *autojoin=get_server_property(s->name,"autojoin");
-   if(autojoin && strlen(autojoin)>=sizeof(native->server.autojoin)) {
-      Log(LOG_WARN,"irc.autojoin","Auto-join list too long for %s",s->name);
+   const char *autojoin = get_server_property(s->name, "autojoin");
+   if (autojoin && strlen(autojoin) >= sizeof(native->server.autojoin)) {
+      Log(LOG_WARN, "irc.autojoin", "Auto-join list too long for %s", s->name);
       free(native);
       return true;
    }
-   g_strlcpy(native->server.autojoin,autojoin?autojoin:"",
-             sizeof(native->server.autojoin));
+   g_strlcpy(native->server.autojoin, autojoin ? autojoin : "", sizeof(native->server.autojoin));
    const char *ca = get_server_property(s->name, "server.tls-ca");
 
    if (!ca || !*ca) {
@@ -2365,24 +2352,23 @@ bool rrclient_connect_url_proxy(const char *profile, const char *url, const char
    const char *pin = s->temporary_tls_pin[0] ? s->temporary_tls_pin : get_server_property(s->name, "server.tls-spki-sha256");
 
    if (endpoint.irc) {
-      Log(LOG_INFO, "connman", "Native IRC profile=%s endpoint=%s:%u tls=%s trust-mode=%s verify-name=%s", s->name, endpoint.host, endpoint.port, endpoint.tls ?
-         "yes" : "no", endpoint.tls ? "CA/hostname" : "none (plaintext)", tls_name && *tls_name ? tls_name : endpoint.host);
+      Log(LOG_INFO, "connman", "Native IRC profile=%s endpoint=%s:%u tls=%s trust-mode=%s verify-name=%s", s->name, endpoint.host, endpoint.port,
+          endpoint.tls ? "yes" : "no", endpoint.tls ? "CA/hostname" : "none (plaintext)", tls_name && *tls_name ? tls_name : endpoint.host);
    } else {
       Log(LOG_INFO, "connman", "Native WSS profile=%s endpoint=%s:%u trust-mode=%s pin=%s cert-name=%s expected-node=%s", s->name, endpoint.host, endpoint.port,
-         !tofu ? "CA/hostname" : "SPKI/approval", pin && *pin ? "present" : "unapproved", tls_name && *tls_name ? tls_name : "(learn on first trust)",
-         expected_node && *expected_node ? expected_node : "(not configured)");
+          !tofu ? "CA/hostname" : "SPKI/approval", pin && *pin ? "present" : "unapproved", tls_name && *tls_name ? tls_name : "(learn on first trust)",
+          expected_node && *expected_node ? expected_node : "(not configured)");
    }
-   rr_wss_client_options_secure_t opts = {
-      .user_agent = "RustyRig/1.0",
-      .subprotocol = RR_WS_SUBPROTOCOL,
-      .ca_file = ca,
-      .tls_server_name = tls_name && *tls_name ? tls_name : NULL,
-      .tls_peer_spki_sha256 = pin && *pin ? pin : NULL,
-      .tls_trust_on_first_use = tofu && (!pin || !*pin)
-   };
+   rr_wss_client_options_secure_t opts = {.user_agent = "RustyRig/1.0",
+                                          .subprotocol = RR_WS_SUBPROTOCOL,
+                                          .ca_file = ca,
+                                          .tls_server_name = tls_name && *tls_name ? tls_name : NULL,
+                                          .tls_peer_spki_sha256 = pin && *pin ? pin : NULL,
+                                          .tls_trust_on_first_use = tofu && (!pin || !*pin)};
    char connect_url[2048];
-   snprintf(connect_url, sizeof(connect_url), "%s://%s%s%s:%u%s", endpoint.irc ? (endpoint.tls ? "ircs" : "irc") : (endpoint.tls ? "wss" : "ws"), endpoint.ipv6
-      ? "[" : "", endpoint.host, endpoint.ipv6 ? "]" : "", endpoint.port, endpoint.irc ? "" : (!strcmp(endpoint.path, "/") ? "/ws" : endpoint.path));
+   snprintf(connect_url, sizeof(connect_url), "%s://%s%s%s:%u%s", endpoint.irc ? (endpoint.tls ? "ircs" : "irc") : (endpoint.tls ? "wss" : "ws"),
+            endpoint.ipv6 ? "[" : "", endpoint.host, endpoint.ipv6 ? "]" : "", endpoint.port,
+            endpoint.irc ? "" : (!strcmp(endpoint.path, "/") ? "/ws" : endpoint.path));
 
    if (endpoint.irc) {
       const char *sasl_user = get_server_property(s->name, "server.sasl.user");
@@ -2397,17 +2383,17 @@ bool rrclient_connect_url_proxy(const char *profile, const char *url, const char
          g_strlcpy(native->server.sasl_pass, sasl_pass, sizeof(native->server.sasl_pass));
       }
       g_strlcpy(native->server.sasl_mechanism, mechanism && *mechanism ? mechanism : "PLAIN", sizeof(native->server.sasl_mechanism));
-      rr_tcp_client_options_t tcp = {
-         .host = endpoint.host, .port = endpoint.port, .tls = endpoint.tls,
-         .ca_file = ca, .tls_server_name = tls_name, .proxy_url = proxy,
-         .proxy_user = proxy_user, .proxy_pass = proxy_pass
-      };
+      rr_tcp_client_options_t tcp = {.host = endpoint.host,
+                                     .port = endpoint.port,
+                                     .tls = endpoint.tls,
+                                     .ca_file = ca,
+                                     .tls_server_name = tls_name,
+                                     .proxy_url = proxy,
+                                     .proxy_user = proxy_user,
+                                     .proxy_pass = proxy_pass};
       native->transport = rr_transport_tcp_connect(&tcp, native_event, native);
    } else {
-      rr_wss_client_options_proxy_t proxied = {
-         .secure = opts, .proxy_url = proxy,
-         .proxy_user = proxy_user, .proxy_pass = proxy_pass
-      };
+      rr_wss_client_options_proxy_t proxied = {.secure = opts, .proxy_url = proxy, .proxy_user = proxy_user, .proxy_pass = proxy_pass};
       native->transport = rr_transport_wss_connect_proxy(connect_url, &proxied, native_event, native);
    }
    /* A temporary approval authorizes this single connection attempt only. */
@@ -2473,52 +2459,55 @@ bool connect_or_disconnect(const char *name) {
 /* Honor both the historical global comma/space-separated startup list
  * and per-server Auto-Connect flags. Never dial a profile twice. */
 void connman_autoconnect(void) {
-   char *list=(char *)cfg_get_exp("server.auto-connect");
-   GHashTable *queued=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+   char *list = (char *)cfg_get_exp("server.auto-connect");
+   GHashTable *queued = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
    if (list && *list) {
-      char *save=NULL;
-      for(char *name=strtok_r(list,", \t",&save);name;name=strtok_r(NULL,", \t",&save)) {
-         if (get_server_property(name,"server.url") &&
-             *get_server_property(name,"server.url")) {
-            g_hash_table_add(queued,g_strdup(name));
+      char *save = NULL;
+      for (char *name = strtok_r(list, ", \t", &save); name; name = strtok_r(NULL, ", \t", &save)) {
+         if (get_server_property(name, "server.url") && *get_server_property(name, "server.url")) {
+            g_hash_table_add(queued, g_strdup(name));
          }
       }
    }
    free(list);
-   int rank=0;
-   const char *key=NULL;
-   char *value=NULL;
-   if (!cfg_get_bool("server.auto-connect.cli-override",false)) {
-   while((rank=dict_enumerate(cfg,rank,&key,&value))>=0) {
-      char name[512];
-      if(!rrclient_server_profile_name(key,name,sizeof(name))) { continue; }
-      const char *enabled=get_server_property(name,"server.auto-connect");
-      if(enabled && (!g_ascii_strcasecmp(enabled,"true") ||
-                     !g_ascii_strcasecmp(enabled,"yes") ||
-                     !strcmp(enabled,"1"))) {
-         g_hash_table_add(queued,g_strdup(name));
+   int rank = 0;
+   const char *key = NULL;
+   char *value = NULL;
+   if (!cfg_get_bool("server.auto-connect.cli-override", false)) {
+      while ((rank = dict_enumerate(cfg, rank, &key, &value)) >= 0) {
+         char name[512];
+         if (!rrclient_server_profile_name(key, name, sizeof(name))) {
+            continue;
+         }
+         const char *enabled = get_server_property(name, "server.auto-connect");
+         if (enabled && (!g_ascii_strcasecmp(enabled, "true") || !g_ascii_strcasecmp(enabled, "yes") || !strcmp(enabled, "1"))) {
+            g_hash_table_add(queued, g_strdup(name));
+         }
       }
    }
-   }
-   bool any=g_hash_table_size(queued)>0;
+   bool any = g_hash_table_size(queued) > 0;
    GHashTableIter iter;
    gpointer profile;
-   g_hash_table_iter_init(&iter,queued);
-   while(g_hash_table_iter_next(&iter,&profile,NULL)) {
+   g_hash_table_iter_init(&iter, queued);
+   while (g_hash_table_iter_next(&iter, &profile, NULL)) {
       connect_server((const char *)profile);
    }
    g_hash_table_unref(queued);
-   if(!any) { show_server_chooser(); }
+   if (!any) {
+      show_server_chooser();
+   }
 }
 
 /* /quit supplies the reason before the common shutdown path runs. */
 static bool quit_started;
 void rrclient_quit_servers(const char *reason) {
-   if (quit_started) return;
+   if (quit_started) {
+      return;
+   }
    quit_started = true;
 #ifdef USE_MONGOOSE
 
-   for (client_server_t *s = servers ; s ; s = s->next) {
+   for (client_server_t *s = servers; s; s = s->next) {
       rrconn_t *c = s->connection;
       cancel_reconnect(s);
 
@@ -2544,15 +2533,16 @@ void rrclient_quit_servers(const char *reason) {
 
 #else
 
-   for (client_server_t *s = servers ; s ; s = s->next) {
+   for (client_server_t *s = servers; s; s = s->next) {
       cancel_reconnect(s);
 
       if (s->native && s->native->transport) {
          if (s->native->irc) {
             if (s->connection && s->connection->sent_login) {
                if (!irc_send(s->connection, "QUIT :%s", reason ? reason : "Client exiting")) {
-                  if (!irc_send(s->connection, "QUIT :Client exiting"))
+                  if (!irc_send(s->connection, "QUIT :Client exiting")) {
                      Log(LOG_WARN, "connman", "Unable to queue IRC QUIT for %s", s->name);
+                  }
                }
             }
          } else if (s->connection && s->connection->authenticated) {
@@ -2580,14 +2570,16 @@ void rrclient_flush_quit(void) {
    gint64 deadline = g_get_monotonic_time() + G_TIME_SPAN_SECOND;
    do {
       bool pending = false;
-      for (client_server_t *s = servers ; s ; s = s->next) {
-         if (!s->native || !s->native->transport) continue;
+      for (client_server_t *s = servers; s; s = s->next) {
+         if (!s->native || !s->native->transport) {
+            continue;
+         }
          rr_transport_t *t = s->native->transport;
          if (rr_transport_state(t) == RR_TRANSPORT_OPEN) {
             rr_transport_poll(t, 0);
-            if (rr_transport_state(t) == RR_TRANSPORT_OPEN &&
-                !rr_transport_queued_bytes(t))
+            if (rr_transport_state(t) == RR_TRANSPORT_OPEN && !rr_transport_queued_bytes(t)) {
                rr_transport_close(t);
+            }
          } else if (rr_transport_state(t) != RR_TRANSPORT_CLOSED) {
             rr_transport_close(t);
          }
@@ -2596,15 +2588,20 @@ void rrclient_flush_quit(void) {
             pending = pending || rr_transport_state(t) != RR_TRANSPORT_CLOSED;
          }
       }
-      if (!pending) break;
+      if (!pending) {
+         break;
+      }
       g_usleep(10000);
    } while (g_get_monotonic_time() < deadline);
-   for (client_server_t *s = servers ; s ; s = s->next) {
-      if (!s->native || !s->native->transport) continue;
+   for (client_server_t *s = servers; s; s = s->next) {
+      if (!s->native || !s->native->transport) {
+         continue;
+      }
       rr_transport_t *t = s->native->transport;
       if (rr_transport_state(t) != RR_TRANSPORT_CLOSED) {
-         if (rr_transport_queued_bytes(t))
+         if (rr_transport_queued_bytes(t)) {
             Log(LOG_WARN, "connman", "QUIT drain timed out for %s", s->name);
+         }
          rr_transport_close(t);
          rr_transport_poll(t, 0);
       }
@@ -2615,7 +2612,7 @@ void rrclient_flush_quit(void) {
    while (mg_millis() < deadline) {
       bool pending = false;
 
-      for (client_server_t *s = servers ; s ; s = s->next) {
+      for (client_server_t *s = servers; s; s = s->next) {
          rrconn_t *c = s->connection;
 
          if (c && c->conn && ((!c->is_ws && c->conn->is_draining) || (c->is_ws && c->conn->send.len))) {
@@ -2677,10 +2674,11 @@ void connman_shutdown(void) {
             rr_transport_poll(servers->native->transport, 0);
 
             if (rr_transport_state(servers->native->transport) == RR_TRANSPORT_CLOSED) {
-               if (servers->native->irc)
+               if (servers->native->irc) {
                   rr_transport_tcp_release(servers->native->transport);
-               else
+               } else {
                   rr_transport_wss_release(servers->native->transport);
+               }
             }
          }
          free(servers->native);

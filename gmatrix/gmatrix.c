@@ -10,7 +10,7 @@
 #define HOT_CORNER 48
 
 typedef struct {
-   gint64 head;                 /* Position in thousandths of a pixel. */
+   gint64 head; /* Position in thousandths of a pixel. */
    guint rate, length, seed;
 } MatrixColumn;
 
@@ -26,7 +26,7 @@ typedef struct {
 static void matrix_free(gpointer data) {
    Matrix *m = data;
 
-   for (guint i = 0 ; i < GLYPHS ; i++) {
+   for (guint i = 0; i < GLYPHS; i++) {
       if (m->glyph_masks[i]) {
          cairo_surface_destroy(m->glyph_masks[i]);
       }
@@ -41,7 +41,7 @@ static void matrix_reset_column(MatrixColumn *col, gint height) {
    col->rate = g_random_int_range(35, 100);
    col->length = g_random_int_range(6, 24);
    col->seed = g_random_int();
-   col->head = -(gint64) g_random_int_range(1, MAX(height, 2)) * 1000;
+   col->head = -(gint64)g_random_int_range(1, MAX(height, 2)) * 1000;
 }
 
 static void matrix_resize(Matrix *m, gint width, gint height) {
@@ -52,7 +52,7 @@ static void matrix_resize(Matrix *m, gint width, gint height) {
    }
    m->columns = g_renew(MatrixColumn, m->columns, count);
 
-   for (guint i = m->count ; i < count ; i++) {
+   for (guint i = m->count; i < count; i++) {
       matrix_reset_column(&m->columns[i], height);
    }
 
@@ -67,17 +67,17 @@ static gboolean matrix_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
    cairo_set_source_rgb(cr, 0, 0, 0);
    cairo_paint(cr);
 
-   for (guint x = 0 ; x < m->count ; x++) {
+   for (guint x = 0; x < m->count; x++) {
       MatrixColumn *col = &m->columns[x];
       gint head = col->head / 1000;
 
-      for (guint tail = 0 ; tail < col->length ; tail++) {
-         gint y = head - (gint) tail * CELL_H;
+      for (guint tail = 0; tail < col->length; tail++) {
+         gint y = head - (gint)tail * CELL_H;
 
          if (y < -CELL_H || y >= height) {
             continue;
          }
-         guint row = (guint) ((col->head / (1000 * CELL_H)) - tail);
+         guint row = (guint)((col->head / (1000 * CELL_H)) - tail);
          guint hash = col->seed ^ (row * 2654435761u);
          hash ^= hash >> 16;
          double light = m->brightness / 100.0;
@@ -118,11 +118,11 @@ static gboolean matrix_tick(GtkWidget *widget, GdkFrameClock *clock, gpointer da
    gint height = gtk_widget_get_allocated_height(widget);
    matrix_resize(m, gtk_widget_get_allocated_width(widget), height);
 
-   for (guint i = 0 ; i < m->count ; i++) {
+   for (guint i = 0; i < m->count; i++) {
       MatrixColumn *col = &m->columns[i];
       col->head += elapsed * col->rate * m->speed / 100000;
 
-      if (col->head / 1000 > height + (gint) col->length * CELL_H) {
+      if (col->head / 1000 > height + (gint)col->length * CELL_H) {
          matrix_reset_column(col, height / 2);
       }
    }
@@ -144,9 +144,7 @@ static gboolean matrix_motion(GtkWidget *widget, GdkEventMotion *event, gpointer
    gint height = gtk_widget_get_allocated_height(widget);
 
    if (event->x < HOT_CORNER && event->y >= height - HOT_CORNER) {
-      GdkRectangle rect = {
-         0, MAX(0, height - HOT_CORNER), HOT_CORNER, HOT_CORNER
-      };
+      GdkRectangle rect = {0, MAX(0, height - HOT_CORNER), HOT_CORNER, HOT_CORNER};
       gtk_popover_set_pointing_to(GTK_POPOVER(m->popover), &rect);
       gtk_widget_show(m->popover);
    }
@@ -183,8 +181,8 @@ static void matrix_options_changed(GtkRange *range, gpointer data) {
    (void)range;
    Matrix *m = data;
    gtk_widget_set_opacity(m->canvas, gtk_range_get_value(GTK_RANGE(m->scales[0])) / 100.0);
-   m->brightness = (guint) gtk_range_get_value(GTK_RANGE(m->scales[1]));
-   m->speed = (guint) gtk_range_get_value(GTK_RANGE(m->scales[2]));
+   m->brightness = (guint)gtk_range_get_value(GTK_RANGE(m->scales[1]));
+   m->speed = (guint)gtk_range_get_value(GTK_RANGE(m->scales[2]));
    gtk_widget_queue_draw(m->canvas);
 }
 
@@ -200,10 +198,8 @@ GtkWidget *rr_gtk_matrix_new(void) {
    PangoFontDescription *font = pango_font_description_from_string("Monospace");
    pango_font_description_set_absolute_size(font, 16 * PANGO_SCALE);
 
-   for (guint i = 0 ; i < GLYPHS ; i++) {
-      gchar text[8] = {
-         0
-      };
+   for (guint i = 0; i < GLYPHS; i++) {
+      gchar text[8] = {0};
       /* Halfwidth katakana plus ASCII digits, with Pango font fallback. */
       g_unichar_to_utf8(i < 54 ? 0xff66 + i : '0' + i - 54, text);
       m->glyphs[i] = gtk_widget_create_pango_layout(m->canvas, text);
@@ -226,11 +222,9 @@ GtkWidget *rr_gtk_matrix_new(void) {
    gtk_grid_set_column_spacing(GTK_GRID(grid), 8);
    gtk_grid_set_row_spacing(GTK_GRID(grid), 6);
    gtk_container_add(GTK_CONTAINER(m->popover), grid);
-   const char *names[] = {
-      "Opacity", "Brightness", "Speed"
-   };
+   const char *names[] = {"Opacity", "Brightness", "Speed"};
 
-   for (guint i = 0 ; i < 3 ; i++) {
+   for (guint i = 0; i < 3; i++) {
       GtkWidget *label = gtk_label_new(names[i]);
       m->scales[i] = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0, i == 2 ? 450 : 100, 1);
       gtk_scale_set_digits(GTK_SCALE(m->scales[i]), 0);
@@ -243,7 +237,7 @@ GtkWidget *rr_gtk_matrix_new(void) {
 
    gtk_widget_show_all(grid);
 
-   for (guint i = 0 ; i < 3 ; i++) {
+   for (guint i = 0; i < 3; i++) {
       g_signal_connect(m->scales[i], "value-changed", G_CALLBACK(matrix_options_changed), m);
    }
 

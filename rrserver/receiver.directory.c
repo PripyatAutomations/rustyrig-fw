@@ -22,7 +22,7 @@
 #define DIR_CHUNK 12000u
 #define DIR_TTL (24 * 3600)
 #define DIR_RETRY (3600)
-#define DIR_STALE (6 * 3600)    /* Upstream publication warning threshold */
+#define DIR_STALE (6 * 3600) /* Upstream publication warning threshold */
 static sqlite3 *db;
 static char *snapshot, *source_url, *validator, *modified;
 static char digest[65];
@@ -51,8 +51,8 @@ static bool source_allowed(const char *url) {
       return false;
    }
    const char *host = g_uri_get_host(uri);
-   bool ok = host && *host && !g_str_has_suffix(host, "kiwisdr.com") &&
-      !g_str_has_suffix(host, ".kiwisdr.com") && !g_uri_get_userinfo(uri) && !g_uri_get_fragment(uri);
+   bool ok = host && *host && !g_str_has_suffix(host, "kiwisdr.com") && !g_str_has_suffix(host, ".kiwisdr.com") && !g_uri_get_userinfo(uri) &&
+             !g_uri_get_fragment(uri);
    g_uri_unref(uri);
 
    return ok;
@@ -82,7 +82,7 @@ static time_t publication_time(const char *data) {
    }
    const char *stamp = dict_get(doc, "fetched_at", "");
    GDateTime *date = *stamp ? g_date_time_new_from_iso8601(stamp, NULL) : NULL;
-   time_t value = date ? (time_t) g_date_time_to_unix(date) : 0;
+   time_t value = date ? (time_t)g_date_time_to_unix(date) : 0;
 
    if (date) {
       g_date_time_unref(date);
@@ -103,12 +103,12 @@ static void save_snapshot(void) {
    sqlite3_stmt *stmt = NULL;
 
    if (sqlite3_prepare_v2(db,
-      "INSERT OR REPLACE INTO snapshots(id,source,payload,digest,generation,fetched,next_fetch,etag,modified) VALUES(1,?,?,?,?,?,?,?,?)", -1, &stmt, NULL) ==
-      SQLITE_OK) {
+                          "INSERT OR REPLACE INTO snapshots(id,source,payload,digest,generation,fetched,next_fetch,etag,modified) VALUES(1,?,?,?,?,?,?,?,?)",
+                          -1, &stmt, NULL) == SQLITE_OK) {
       sqlite3_bind_text(stmt, 1, source_url ? source_url : "", -1, SQLITE_TRANSIENT);
       sqlite3_bind_text(stmt, 2, snapshot ? snapshot : "", -1, SQLITE_TRANSIENT);
       sqlite3_bind_text(stmt, 3, digest, -1, SQLITE_TRANSIENT);
-      sqlite3_bind_int64(stmt, 4, (sqlite3_int64) generation);
+      sqlite3_bind_int64(stmt, 4, (sqlite3_int64)generation);
       sqlite3_bind_int64(stmt, 5, fetched_at);
       sqlite3_bind_int64(stmt, 6, next_fetch);
       sqlite3_bind_text(stmt, 7, validator ? validator : "", -1, SQLITE_TRANSIENT);
@@ -249,11 +249,11 @@ static void complete_download(void) {
       generation++;
       make_digest();
       Log(LOG_INFO, "receiver.directory", "SDR directory generation %llu: %zu bytes, upstream publication %lld seconds old", (unsigned long long)generation,
-         strlen(snapshot), (long long)publication_age(current));
+          strlen(snapshot), (long long)publication_age(current));
    } else if (request.result == CURLE_OK && request.http_status == 304 && snapshot) {
-      fetched_at = current;     /* Revalidated cache, not newly published data. */
-      Log(LOG_INFO, "receiver.directory", "SDR directory HTTP 304: cached generation %llu revalidated, publication age %lld seconds", (unsigned long long)
-         generation, (long long)publication_age(current));
+      fetched_at = current; /* Revalidated cache, not newly published data. */
+      Log(LOG_INFO, "receiver.directory", "SDR directory HTTP 304: cached generation %llu revalidated, publication age %lld seconds",
+          (unsigned long long)generation, (long long)publication_age(current));
    } else if (request.result != CURLE_OK || request.http_status != 304) {
       Log(LOG_WARN, "receiver.directory", "Server directory update failed: curl=%d HTTP=%ld (retaining snapshot)", (int)request.result, request.http_status);
    }
@@ -263,8 +263,8 @@ static void complete_download(void) {
    bool stale = !published_at || publication_age(current) > DIR_STALE;
 
    if (verified && stale) {
-      Log(LOG_WARN, "receiver.directory", "Upstream Kiwi directory published %lld minutes ago (source %s, HTTP %ld); retrying in one hour", (long long)(
-         publication_age(current) / 60), source_url ? source_url : "(unknown)", request.http_status);
+      Log(LOG_WARN, "receiver.directory", "Upstream Kiwi directory published %lld minutes ago (source %s, HTTP %ld); retrying in one hour",
+          (long long)(publication_age(current) / 60), source_url ? source_url : "(unknown)", request.http_status);
    }
 
    if (verified && !published_at) {
@@ -284,7 +284,7 @@ static void start_fetch(bool forced) {
       return;
    }
 
-   g_autofree char *directory_url=rr_directory_source_url("kiwi",cfg_get("receiver-directory.url"));
+   g_autofree char *directory_url = rr_directory_source_url("kiwi", cfg_get("receiver-directory.url"));
    if (!source_allowed(directory_url)) {
       /* Don't spin in server.poll when the operator disables the URL or supplies an invalid origin; keep existing cached data. */
       if (next_fetch <= time(NULL)) {
@@ -369,10 +369,9 @@ static void request_handler(const char *event, const void *data, size_t length, 
    if (!client || !client->authenticated || length != sizeof(rr_server_io_t)) {
       return;
    }
-   rr_server_io_t *io = (rr_server_io_t *) data;
+   rr_server_io_t *io = (rr_server_io_t *)data;
 
-   if (strcmp(dict_get(io->message, "msg.type", ""), "receiver-directory") ||
-       strcmp(dict_get(io->message, "directory.provider", "kiwi"), "kiwi")) {
+   if (strcmp(dict_get(io->message, "msg.type", ""), "receiver-directory") || strcmp(dict_get(io->message, "directory.provider", "kiwi"), "kiwi")) {
       return;
    }
    io->handled = true;
@@ -409,7 +408,7 @@ static void request_handler(const char *event, const void *data, size_t length, 
       size_t start = (size_t)page * 8;
       size_t stop = MIN(start + 8, chunks);
 
-      for (size_t i = start ; i < stop ; i++) {
+      for (size_t i = start; i < stop; i++) {
          size_t offset = i * DIR_CHUNK;
          size_t length = MIN(DIR_CHUNK, len - offset);
          char *encoded = g_base64_encode((const guchar *)snapshot + offset, length);
@@ -438,17 +437,15 @@ static void request_handler(const char *event, const void *data, size_t length, 
       /* Never trust the frontend for authorization. Cached list/status remain
        * readable to all authenticated clients; only designated operators can
        * bypass the upstream TTL. */
-      if (!client->user || !has_priv(client->user->uid,
-                                   "owner|admin|kiwi.dir.refresh")) {
-         dict *denied=dict_new();
+      if (!client->user || !has_priv(client->user->uid, "owner|admin|kiwi.dir.refresh")) {
+         dict *denied = dict_new();
          if (denied) {
-            dict_add(denied,"msg.type","receiver-directory");
-            dict_add(denied,"directory.cmd","denied");
-            dict_add(denied,"directory.provider","kiwi");
-            dict_add(denied,"directory.request",nonce);
-            dict_add(denied,"directory.error",
-                     "Owner, admin or kiwi.dir.refresh privilege required");
-            ws_send_dict(NULL,client,denied,WEBSOCKET_OP_TEXT);
+            dict_add(denied, "msg.type", "receiver-directory");
+            dict_add(denied, "directory.cmd", "denied");
+            dict_add(denied, "directory.provider", "kiwi");
+            dict_add(denied, "directory.request", nonce);
+            dict_add(denied, "directory.error", "Owner, admin or kiwi.dir.refresh privilege required");
+            ws_send_dict(NULL, client, denied, WEBSOCKET_OP_TEXT);
             dict_free(denied);
          }
          return;
@@ -458,7 +455,7 @@ static void request_handler(const char *event, const void *data, size_t length, 
       if (!request.thread && time(NULL) - last_attempt >= 60) {
          start_fetch(true);
       }
-      respond(client,"status",nonce);
+      respond(client, "status", nonce);
    }
 }
 
@@ -478,8 +475,7 @@ static void poll_dir(const char *event, const char *data, rrconn_t *client, void
 bool rrserver_receiver_directory_init(void) {
    const char *configured = cfg_get("receiver-directory.cache");
    /* Expand configured paths before creating directories or opening SQLite. */
-   db_path = configured && *configured ? expand_path(configured)
-      : g_build_filename(g_get_user_cache_dir(), "rustyrig", "server-receivers.sqlite3", NULL);
+   db_path = configured && *configured ? expand_path(configured) : g_build_filename(g_get_user_cache_dir(), "rustyrig", "server-receivers.sqlite3", NULL);
 
    if (!db_path || !g_path_is_absolute(db_path)) {
       g_free(db_path);
@@ -500,14 +496,16 @@ bool rrserver_receiver_directory_init(void) {
    g_chmod(db_path, 0600);
 
    if (sqlite3_exec(db,
-      "CREATE TABLE IF NOT EXISTS snapshots(id INTEGER PRIMARY KEY CHECK(id=1),source TEXT,payload TEXT,digest TEXT,generation INTEGER,fetched INTEGER,next_fetch INTEGER,etag TEXT,modified TEXT)",
-      NULL, NULL, NULL) != SQLITE_OK) {
+                    "CREATE TABLE IF NOT EXISTS snapshots(id INTEGER PRIMARY KEY CHECK(id=1),source TEXT,payload TEXT,digest TEXT,generation INTEGER,fetched "
+                    "INTEGER,next_fetch INTEGER,etag TEXT,modified TEXT)",
+                    NULL, NULL, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_stmt *stmt = NULL;
 
    if (sqlite3_prepare_v2(db, "SELECT source,payload,digest,generation,fetched,next_fetch,etag,modified FROM snapshots WHERE id=1", -1, &stmt, NULL) ==
-      SQLITE_OK && sqlite3_step(stmt) == SQLITE_ROW) {
+          SQLITE_OK &&
+       sqlite3_step(stmt) == SQLITE_ROW) {
       source_url = g_strdup((const char *)sqlite3_column_text(stmt, 0));
       snapshot = g_strdup((const char *)sqlite3_column_text(stmt, 1));
       generation = sqlite3_column_int64(stmt, 3);
@@ -524,12 +522,11 @@ bool rrserver_receiver_directory_init(void) {
       }
       make_digest();
       published_at = publication_time(snapshot);
-      g_autofree char *configured_url=rr_directory_source_url("kiwi",cfg_get("receiver-directory.url"));
+      g_autofree char *configured_url = rr_directory_source_url("kiwi", cfg_get("receiver-directory.url"));
 
       if (snapshot && next_fetch > time(NULL) &&
-         ((!source_url || g_strcmp0(configured_url, source_url)) || !published_at || publication_age(time(NULL)) > DIR_STALE)) {
-         next_fetch = time(NULL);   /* Revalidate stale/unverifiable or changed origins. */
-
+          ((!source_url || g_strcmp0(configured_url, source_url)) || !published_at || publication_age(time(NULL)) > DIR_STALE)) {
+         next_fetch = time(NULL); /* Revalidate stale/unverifiable or changed origins. */
       }
 
       if (snapshot) {
@@ -538,8 +535,8 @@ bool rrserver_receiver_directory_init(void) {
    }
    sqlite3_finalize(stmt);
    Log(LOG_INFO, "receiver.directory", "SDR directory cache %s: generation=%llu, fetched=%lld, upstream-published=%lld (%lld minutes old), next-check=%lld",
-      db_path, (unsigned long long)generation, (long long)fetched_at, (long long)published_at, (long long)(publication_age(time(NULL)) / 60), (long long)
-      next_fetch);
+       db_path, (unsigned long long)generation, (long long)fetched_at, (long long)published_at, (long long)(publication_age(time(NULL)) / 60),
+       (long long)next_fetch);
    event_on_binary(RR_SERVER_ROUTE_EVENT, request_handler, NULL);
    event_on("server.poll", poll_dir, NULL);
 

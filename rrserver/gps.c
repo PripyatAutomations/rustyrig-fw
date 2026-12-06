@@ -31,7 +31,7 @@ struct gps_source {
    char alias[64], config_alias[64];
    struct rr_mediachan *channel, *nmea_channel;
    bool own_input, fixed, published, received, valid, manual;
-   int32_t lat, lon;            // degrees * 10^7
+   int32_t lat, lon; // degrees * 10^7
    uint64_t sent_at;
    int32_t sent_lat, sent_lon;
    uint8_t sent_flags;
@@ -81,7 +81,7 @@ static bool coordinate(const char **cursor, int32_t *result, unsigned maximum) {
    if (whole == maximum && fraction) {
       return false;
    }
-   *result = (int32_t) (whole * 10000000 + fraction);
+   *result = (int32_t)(whole * 10000000 + fraction);
 
    if (negative) {
       *result = -*result;
@@ -111,7 +111,7 @@ bool rrserver_gps_position_parse(const char *text, int32_t *lat, int32_t *lon) {
 }
 
 static struct gps_source *find(const char *alias) {
-   for (unsigned i = 0 ; i < count ; i++) {
+   for (unsigned i = 0; i < count; i++) {
       if (!strcmp(sources[i].alias, alias) || (sources[i].config_alias[0] && !strcmp(sources[i].config_alias, alias))) {
          return &sources[i];
       }
@@ -154,12 +154,17 @@ static void send_position(struct gps_source *source, rrconn_t *client) {
       return;
    }
 
-   uint32_t lat = (uint32_t) position->lat, lon = (uint32_t) position->lon;
+   uint32_t lat = (uint32_t)position->lat, lon = (uint32_t)position->lon;
    uint8_t payload[RR_GPS_POSITION_PAYLOAD_LEN] = {
-      (uint8_t) (lat >> 24), (uint8_t) (lat >> 16), (uint8_t) (lat >> 8), (uint8_t) lat,
-      (uint8_t) (lon >> 24), (uint8_t) (lon >> 16), (uint8_t) (lon >> 8), (uint8_t) lon,
-      (uint8_t) ((position->valid || position->fixed ? RR_GPS_POSITION_VALID : 0) | (position->manual || position->fixed ? RR_GPS_POSITION_MANUAL : 0))
-   };
+      (uint8_t)(lat >> 24),
+      (uint8_t)(lat >> 16),
+      (uint8_t)(lat >> 8),
+      (uint8_t)lat,
+      (uint8_t)(lon >> 24),
+      (uint8_t)(lon >> 16),
+      (uint8_t)(lon >> 8),
+      (uint8_t)lon,
+      (uint8_t)((position->valid || position->fixed ? RR_GPS_POSITION_VALID : 0) | (position->manual || position->fixed ? RR_GPS_POSITION_MANUAL : 0))};
    /* The first GPS position is a subscription snapshot, not lossy
     * realtime audio. Deliver it with the reliable setup-frame allowance;
     * subsequent periodic position changes remain ordinary media frames. */
@@ -214,7 +219,7 @@ static bool receiver_angle(const char *text, const char *hemisphere, bool latitu
    }
    unsigned degrees = 0;
 
-   for (unsigned i = 0 ; i < degree_digits ; i++) {
+   for (unsigned i = 0; i < degree_digits; i++) {
       if (!isdigit((unsigned char)text[i])) {
          return false;
       }
@@ -316,7 +321,7 @@ static void gps_input(const char *event, const char *data, rrconn_t *client, voi
 
       // Forward every validated sentence, including non-position records, to
       // outputs using this receiver (and rigs inheriting the station receiver).
-      for (unsigned i = 0 ; i < count ; i++) {
+      for (unsigned i = 0; i < count; i++) {
          if (effective(&sources[i]) != source) {
             continue;
          }
@@ -346,13 +351,13 @@ static void gps_input(const char *event, const char *data, rrconn_t *client, voi
 static void poll_gps(const char *event, const char *data, rrconn_t *client, void *user) {
    uint64_t time = mono_us();
 
-   for (unsigned i = 0 ; i < count ; i++) {
+   for (unsigned i = 0; i < count; i++) {
       struct gps_source *source = &sources[i];
       const struct gps_source *position = effective(source);
       uint8_t flags = (position->valid || position->fixed ? RR_GPS_POSITION_VALID : 0) | (position->manual || position->fixed ? RR_GPS_POSITION_MANUAL : 0);
 
-      if (!source->published || source->sent_lat != position->lat ||
-         source->sent_lon != position->lon || source->sent_flags != flags || time - source->sent_at >= UINT64_C(300000000)) {
+      if (!source->published || source->sent_lat != position->lat || source->sent_lon != position->lon || source->sent_flags != flags ||
+          time - source->sent_at >= UINT64_C(300000000)) {
          publish(source, NULL);
       }
    }
@@ -366,11 +371,10 @@ static void subscribed(const char *event, const char *data, rrconn_t *client, vo
    }
    const char *uuid = dict_get(d, "media.chan-uuid", "");
 
-   for (unsigned i = 0 ; i < count ; i++) {
+   for (unsigned i = 0; i < count; i++) {
       if (sources[i].channel && (!strcmp(sources[i].channel->uuid, uuid) || (sources[i].nmea_channel && !strcmp(sources[i].nmea_channel->uuid, uuid)))) {
          const struct gps_source *position = effective(&sources[i]);
-         Log(LOG_INFO, "gps", "GPS subscription snapshot: source=%s available=%s channel=%s", sources[i].alias,
-            available(position) ? "yes" : "no", uuid);
+         Log(LOG_INFO, "gps", "GPS subscription snapshot: source=%s available=%s channel=%s", sources[i].alias, available(position) ? "yes" : "no", uuid);
          publish(&sources[i], client);
       }
    }
@@ -408,7 +412,7 @@ bool rrserver_gps_websdr_grid(rr_server_rig_t *radio, const char *grid, const ch
       snprintf(source->alias, sizeof(source->alias), "%s", alias);
       snprintf(source->config_alias, sizeof(source->config_alias), "%s", rr_rig_registry_alias(rig.rigs, radio));
       source->channel = media_chan_add(RR_BINFRAME_SUBSYS_MODEM, RR_BINFRAME_DIR_RX, RR_BINFRAME_VFO_NA, rr_rig_registry_media_index(rig.rigs, radio),
-         RR_GPS_FRAME_CODEC, "Approximate WebSDR GPS position (grid center)");
+                                       RR_GPS_FRAME_CODEC, "Approximate WebSDR GPS position (grid center)");
 
       if (!source->channel) {
          memset(source, 0, sizeof(*source));
@@ -429,15 +433,15 @@ bool rrserver_gps_websdr_grid(rr_server_rig_t *radio, const char *grid, const ch
       created = true;
    }
    snprintf(source->channel->room, sizeof(source->channel->room), "%s", room);
-   source->lat = (int32_t) llround(location.latitude * 10000000.0);
-   source->lon = (int32_t) llround(location.longitude * 10000000.0);
+   source->lat = (int32_t)llround(location.latitude * 10000000.0);
+   source->lon = (int32_t)llround(location.longitude * 10000000.0);
    source->own_input = true;
    source->fixed = true;
    source->manual = true;
    source->valid = true;
    source->published = false;
-   Log(LOG_INFO, "gps", "%s: WebSDR GPSP from Maidenhead %.10s (approximate %.6f, %.6f)%s", alias, grid, location.latitude, location.longitude, created ?
-      " channel created" : " updated");
+   Log(LOG_INFO, "gps", "%s: WebSDR GPSP from Maidenhead %.10s (approximate %.6f, %.6f)%s", alias, grid, location.latitude, location.longitude,
+       created ? " channel created" : " updated");
 
    return true;
 }
@@ -448,9 +452,9 @@ void rrserver_gps_websdr_remove(const char *rig_uuid) {
       return;
    }
 
-   for (unsigned i = 1 ; i < count ; i++) {
+   for (unsigned i = 1; i < count; i++) {
       if (sources[i].channel && !strcmp(sources[i].channel->rig_uuid, rig_uuid)) {
-         for (unsigned j = i + 1 ; j < count ; j++) {
+         for (unsigned j = i + 1; j < count; j++) {
             sources[j - 1] = sources[j];
          }
 
@@ -508,7 +512,7 @@ static bool add_rig(rr_server_rig_t *radio, void *user) {
    const char *public = rr_rig_registry_public_alias(rig.rigs, radio);
    snprintf(source->alias, sizeof(source->alias), "%s", public);
    source->channel = media_chan_add(RR_BINFRAME_SUBSYS_MODEM, RR_BINFRAME_DIR_RX, RR_BINFRAME_VFO_NA, rr_rig_registry_media_index(rig.rigs, radio),
-      RR_GPS_FRAME_CODEC, "Rig GPS position");
+                                    RR_GPS_FRAME_CODEC, "Rig GPS position");
 
    if (source->channel) {
       snprintf(source->channel->name, sizeof(source->channel->name), "%s.gps.rx", public);
@@ -529,8 +533,8 @@ static void add_nmea_channel(struct gps_source *source) {
    if (!position) {
       return;
    }
-   source->nmea_channel = media_chan_add(RR_BINFRAME_SUBSYS_MODEM, RR_BINFRAME_DIR_RX, RR_BINFRAME_VFO_NA, position->rig, RR_NMEA_FRAME_CODEC,
-      "Complete GPS receiver NMEA");
+   source->nmea_channel =
+      media_chan_add(RR_BINFRAME_SUBSYS_MODEM, RR_BINFRAME_DIR_RX, RR_BINFRAME_VFO_NA, position->rig, RR_NMEA_FRAME_CODEC, "Complete GPS receiver NMEA");
 
    if (!source->nmea_channel) {
       return;
@@ -540,9 +544,8 @@ static void add_nmea_channel(struct gps_source *source) {
    snprintf(source->nmea_channel->room, sizeof(source->nmea_channel->room), "%s", position->room);
    snprintf(source->nmea_channel->rig_uuid, sizeof(source->nmea_channel->rig_uuid), "%s", position->rig_uuid);
 
-   if (!(position->rig_uuid[0] ?
-      rrserver_media_uuid_assign(source->nmea_channel, position->rig_uuid, "gps.nmea") :
-      rrserver_media_uuid_assign_node(source->nmea_channel, "station.gps.nmea"))) {
+   if (!(position->rig_uuid[0] ? rrserver_media_uuid_assign(source->nmea_channel, position->rig_uuid, "gps.nmea")
+                               : rrserver_media_uuid_assign_node(source->nmea_channel, "station.gps.nmea"))) {
       Log(LOG_CRIT, "gps", "Unable to assign stable NMEA stream UUID");
    }
 }
@@ -560,19 +563,19 @@ void rrserver_gps_inventory_position(dict *row, const char *scope) {
    }
    int64_t lat = position->lat, lon = position->lon;
    char coordinates[64];
-   snprintf(coordinates, sizeof(coordinates), "%s%lld.%07lld,%s%lld.%07lld", lat < 0 ? "-" : "", (long long)(llabs(lat) / 10000000), (long long)(llabs(lat) %
-      10000000), lon < 0 ? "-" : "", (long long)(llabs(lon) / 10000000), (long long)(llabs(lon) % 10000000));
+   snprintf(coordinates, sizeof(coordinates), "%s%lld.%07lld,%s%lld.%07lld", lat < 0 ? "-" : "", (long long)(llabs(lat) / 10000000),
+            (long long)(llabs(lat) % 10000000), lon < 0 ? "-" : "", (long long)(llabs(lon) / 10000000), (long long)(llabs(lon) % 10000000));
    dict_add(row, "inventory.coordinates", coordinates);
 }
 
-static void inventory_gps_rows(rrconn_t *client, const char *scope, const char *request, unsigned depth, const rr_inventory_catalog_t *catalog, const char *
-   parent) {
+static void inventory_gps_rows(rrconn_t *client, const char *scope, const char *request, unsigned depth, const rr_inventory_catalog_t *catalog,
+                               const char *parent) {
    struct gps_source *source = find(scope);
 
    if (source) {
       const struct gps_source *position = effective(source);
 
-      for (unsigned output = 0 ; output < 3 ; output++) {
+      for (unsigned output = 0; output < 3; output++) {
          char name[80];
          snprintf(name, sizeof(name), output == 2 ? "%s.nmea-%s" : "%s.gps-%s", scope, output ? "out" : "in");
          struct rr_mediachan *channel = output == 2 ? source->nmea_channel : source->channel;
@@ -585,12 +588,19 @@ static void inventory_gps_rows(rrconn_t *client, const char *scope, const char *
          if (parent && *parent) {
             dict_add(row, "inventory.parent", parent);
          }
-         dict_add(row, "inventory.state", output ?
-            (position->fixed ? "static" : available(position) && position->valid ? "position-known" : "no-fix") :
-            source->fixed ? "disabled-by-fixed-position" : source->own_input ? "receiver" : source == sources ? "unconfigured" : "station-fallback");
+         dict_add(row, "inventory.state",
+                  output              ? (position->fixed                          ? "static"
+                                         : available(position) && position->valid ? "position-known"
+                                                                                  : "no-fix")
+                  : source->fixed     ? "disabled-by-fixed-position"
+                  : source->own_input ? "receiver"
+                  : source == sources ? "unconfigured"
+                                      : "station-fallback");
          dict_add(row, "inventory.source", position->alias);
-         dict_add(row, "inventory.action", output ==
-            2 ? "/media subscribe|unsubscribe <uuid>" : output ? "/gps subscribe|unsubscribe <scope>" : "server-config-only");
+         dict_add(row, "inventory.action",
+                  output == 2 ? "/media subscribe|unsubscribe <uuid>"
+                  : output    ? "/gps subscribe|unsubscribe <scope>"
+                              : "server-config-only");
 
          if (output && channel) {
             dict_add(row, "inventory.room", channel->room);
@@ -617,7 +627,7 @@ static void inventory_gps(const char *event, const char *data, rrconn_t *client,
       return;
    }
    inventory_gps_rows(client, dict_get(request, "inventory.scope", ""), dict_get(request, "request.id", ""), dict_get_uint(request, "inventory.depth", 1), NULL,
-      dict_get(request, "inventory.parent", ""));
+                      dict_get(request, "inventory.parent", ""));
    dict_free(request);
 }
 
@@ -633,8 +643,8 @@ bool rrserver_gps_init(void) {
    memset(sources, 0, sizeof(sources));
    count = 1;
    snprintf(sources[0].alias, sizeof(sources[0].alias), "station");
-   sources[0].channel = media_chan_add(RR_BINFRAME_SUBSYS_MODEM, RR_BINFRAME_DIR_RX, RR_BINFRAME_VFO_NA, RR_BINFRAME_RIG_NA, RR_GPS_FRAME_CODEC,
-      "Station GPS position");
+   sources[0].channel =
+      media_chan_add(RR_BINFRAME_SUBSYS_MODEM, RR_BINFRAME_DIR_RX, RR_BINFRAME_VFO_NA, RR_BINFRAME_RIG_NA, RR_GPS_FRAME_CODEC, "Station GPS position");
 
    if (sources[0].channel) {
       snprintf(sources[0].channel->name, sizeof(sources[0].channel->name), "station.gps.rx");
@@ -653,7 +663,7 @@ bool rrserver_gps_init(void) {
       return true;
    }
 
-   for (unsigned i = 0 ; i < count ; i++) {
+   for (unsigned i = 0; i < count; i++) {
       add_nmea_channel(&sources[i]);
    }
 
@@ -678,7 +688,7 @@ void rrserver_gps_fini(void) {
    event_off_token(subscribed_token);
    subscribed_token = NULL;
 
-   for (unsigned i = 0 ; i < count ; i++) {
+   for (unsigned i = 0; i < count; i++) {
       if (sources[i].channel) {
          media_send_chan_removed_all(sources[i].channel);
          media_chan_remove(sources[i].channel->uuid);

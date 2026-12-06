@@ -79,9 +79,7 @@ bool rrclient_core_loop_post(GSourceFunc callback, gpointer payload, GDestroyNot
       return false;
    }
    CoreCommand *cmd = g_new(CoreCommand, 1);
-   *cmd = (CoreCommand) {
-      callback, payload, destroy
-   };
+   *cmd = (CoreCommand){callback, payload, destroy};
    g_mutex_lock(&core_lock);
 
    if (!core_context || !core_thread) {

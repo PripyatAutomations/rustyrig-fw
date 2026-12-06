@@ -11,9 +11,7 @@ static void redraw(void) {
    redraws++;
 }
 
-static const rr_frontend_ops_t frontend = {
-   .userlist_redraw = redraw
-};
+static const rr_frontend_ops_t frontend = {.userlist_redraw = redraw};
 const rr_frontend_ops_t *frontend_ops(void) {
    return &frontend;
 }
@@ -35,11 +33,7 @@ static void deliver(rrconn_t *connection, const char *room, const char *name, co
 }
 
 int main(void) {
-   rrconn_t first = {
-      0
-   }, second = {
-      0
-   };
+   rrconn_t first = {0}, second = {0};
    first.is_ws = second.is_ws = true;
    const char *old = "00000000-0000-4000-8000-000000000001";
    const char *fresh = "00000000-0000-4000-8000-000000000002";

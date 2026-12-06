@@ -7,27 +7,33 @@
 
 static void gate_test(void) {
    rr_audio_gate_t g;
-   rr_audio_gate_init(&g,16000,1);
-   rr_audio_gate_set(&g,-30.f,-36.f,1.f,20.f,5.f);
-   float in[320],out[320];
-   for(unsigned i=0;i<320;i++) { in[i]=.25f; }
-   for(unsigned n=0;n<6;n++) {
-      rr_audio_gate_process(&g,in,out,320,-1.f);
+   rr_audio_gate_init(&g, 16000, 1);
+   rr_audio_gate_set(&g, -30.f, -36.f, 1.f, 20.f, 5.f);
+   float in[320], out[320];
+   for (unsigned i = 0; i < 320; i++) {
+      in[i] = .25f;
    }
-   assert(g.open && g.gain>.95f && out[319]>.20f);
-   for(unsigned i=0;i<320;i++) { in[i]=0.f; }
-   for(unsigned n=0;n<20;n++) {
-      rr_audio_gate_process(&g,in,out,320,-1.f);
+   for (unsigned n = 0; n < 6; n++) {
+      rr_audio_gate_process(&g, in, out, 320, -1.f);
    }
-   assert(!g.open && g.gain<.01f);
-   rr_audio_squelch_set(&g,.6f,.4f);
-   for(unsigned i=0;i<320;i++) { in[i]=.25f; }
-   for(unsigned n=0;n<6;n++) {
-      rr_audio_gate_process(&g,in,out,320,.9f);
+   assert(g.open && g.gain > .95f && out[319] > .20f);
+   for (unsigned i = 0; i < 320; i++) {
+      in[i] = 0.f;
    }
-   assert(g.open && g.gain>.95f);
-   for(unsigned n=0;n<20;n++) {
-      rr_audio_gate_process(&g,in,out,320,0.f);
+   for (unsigned n = 0; n < 20; n++) {
+      rr_audio_gate_process(&g, in, out, 320, -1.f);
+   }
+   assert(!g.open && g.gain < .01f);
+   rr_audio_squelch_set(&g, .6f, .4f);
+   for (unsigned i = 0; i < 320; i++) {
+      in[i] = .25f;
+   }
+   for (unsigned n = 0; n < 6; n++) {
+      rr_audio_gate_process(&g, in, out, 320, .9f);
+   }
+   assert(g.open && g.gain > .95f);
+   for (unsigned n = 0; n < 20; n++) {
+      rr_audio_gate_process(&g, in, out, 320, 0.f);
    }
    assert(!g.open);
 }
@@ -36,290 +42,321 @@ static void gate_test(void) {
  * the audio itself is loud enough to defeat an ordinary noise gate. */
 static void squelch_cos_test(void) {
    rr_audio_inline_gate_t sq;
-   rr_audio_inline_gate_init(&sq,16000,1,1234u);
-   rr_audio_squelch_set(&sq.gate,.6f,.4f);
-   float input[320],output[320];
-   for(unsigned i=0;i<320;i++)input[i]=.3f;
-   for(unsigned frame=0;frame<30;frame++)
-      rr_audio_inline_gate_process(&sq,input,output,320,0.f);
-   assert(!sq.gate.open && sq.gate.gain<.01f);
-   for(unsigned frame=0;frame<10;frame++)
-      rr_audio_inline_gate_process(&sq,input,output,320,1.f);
-   assert(sq.gate.open && sq.gate.gain>.95f && output[319]>.25f);
-   for(unsigned frame=0;frame<30;frame++)
-      rr_audio_inline_gate_process(&sq,input,output,320,0.f);
-   assert(!sq.gate.open && sq.gate.gain<.01f);
+   rr_audio_inline_gate_init(&sq, 16000, 1, 1234u);
+   rr_audio_squelch_set(&sq.gate, .6f, .4f);
+   float input[320], output[320];
+   for (unsigned i = 0; i < 320; i++) {
+      input[i] = .3f;
+   }
+   for (unsigned frame = 0; frame < 30; frame++) {
+      rr_audio_inline_gate_process(&sq, input, output, 320, 0.f);
+   }
+   assert(!sq.gate.open && sq.gate.gain < .01f);
+   for (unsigned frame = 0; frame < 10; frame++) {
+      rr_audio_inline_gate_process(&sq, input, output, 320, 1.f);
+   }
+   assert(sq.gate.open && sq.gate.gain > .95f && output[319] > .25f);
+   for (unsigned frame = 0; frame < 30; frame++) {
+      rr_audio_inline_gate_process(&sq, input, output, 320, 0.f);
+   }
+   assert(!sq.gate.open && sq.gate.gain < .01f);
 }
 static void switch_test(void) {
    rr_audio_switch_t s;
-   rr_audio_switch_init(&s,48000,2);
-   rr_audio_switch_set(&s,.65f,.35f,1.f);
-   float a[960],b[960],out[960];
-   for(unsigned i=0;i<960;i++) { a[i]=.1f;b[i]=-.5f; }
-   rr_audio_switch_process(&s,a,b,out,480,1.f);
-   assert(s.select_b && s.blend>.99f);
-   assert(out[958]<-.49f);
-   rr_audio_switch_process(&s,a,b,out,480,.5f);
+   rr_audio_switch_init(&s, 48000, 2);
+   rr_audio_switch_set(&s, .65f, .35f, 1.f);
+   float a[960], b[960], out[960];
+   for (unsigned i = 0; i < 960; i++) {
+      a[i] = .1f;
+      b[i] = -.5f;
+   }
+   rr_audio_switch_process(&s, a, b, out, 480, 1.f);
+   assert(s.select_b && s.blend > .99f);
+   assert(out[958] < -.49f);
+   rr_audio_switch_process(&s, a, b, out, 480, .5f);
    assert(s.select_b); /* hysteresis */
-   rr_audio_switch_process(&s,a,b,out,480,0.f);
-   assert(!s.select_b && s.blend<.01f);
-   assert(out[958]>.09f);
+   rr_audio_switch_process(&s, a, b, out, 480, 0.f);
+   assert(!s.select_b && s.blend < .01f);
+   assert(out[958] > .09f);
 }
 static void speech_test(void) {
    rr_speech_detector_t vad;
-   rr_speech_detector_init(&vad,16000);
-   float silence[320]={0};
-   for(unsigned n=0;n<30;n++) {
-      rr_speech_detector_process(&vad,silence,320);
+   rr_speech_detector_init(&vad, 16000);
+   float silence[320] = {0};
+   for (unsigned n = 0; n < 30; n++) {
+      rr_speech_detector_process(&vad, silence, 320);
    }
-   assert(rr_speech_level(vad.score)==RR_SPEECH_NONE);
-   assert(rr_speech_level(.1f)==RR_SPEECH_NONE);
-   assert(rr_speech_level(.3f)==RR_SPEECH_MAYBE);
-   assert(rr_speech_level(.6f)==RR_SPEECH_PROBABLY);
-   assert(rr_speech_level(.7f)==RR_SPEECH_YES);
-   assert(rr_speech_level(.9f)==RR_SPEECH_DEFINITELY);
-   assert(rr_speech_level(.55f)==RR_SPEECH_PROBABLY);
-   assert(rr_speech_level(.84f)==RR_SPEECH_YES);
-   assert(rr_speech_level(.85f)==RR_SPEECH_DEFINITELY);
-   assert(rr_speech_level_name(RR_SPEECH_YES)[0]=='S');
+   assert(rr_speech_level(vad.score) == RR_SPEECH_NONE);
+   assert(rr_speech_level(.1f) == RR_SPEECH_NONE);
+   assert(rr_speech_level(.3f) == RR_SPEECH_MAYBE);
+   assert(rr_speech_level(.6f) == RR_SPEECH_PROBABLY);
+   assert(rr_speech_level(.7f) == RR_SPEECH_YES);
+   assert(rr_speech_level(.9f) == RR_SPEECH_DEFINITELY);
+   assert(rr_speech_level(.55f) == RR_SPEECH_PROBABLY);
+   assert(rr_speech_level(.84f) == RR_SPEECH_YES);
+   assert(rr_speech_level(.85f) == RR_SPEECH_DEFINITELY);
+   assert(rr_speech_level_name(RR_SPEECH_YES)[0] == 'S');
    float voice_like[320];
-   for(unsigned i=0;i<320;i++) {
-      voice_like[i]=.35f*sinf(2.f*3.14159265358979323846f*180.f*i/16000.f);
+   for (unsigned i = 0; i < 320; i++) {
+      voice_like[i] = .35f * sinf(2.f * 3.14159265358979323846f * 180.f * i / 16000.f);
    }
-   for(unsigned n=0;n<30;n++) {
-      rr_speech_detector_process(&vad,voice_like,320);
+   for (unsigned n = 0; n < 30; n++) {
+      rr_speech_detector_process(&vad, voice_like, 320);
    }
-   assert(vad.score>.2f);
+   assert(vad.score > .2f);
    /* Typical received AM voice may have a very modest audio RMS; it must
     * register without turning quiet broadband receiver hiss into speech. */
-   rr_speech_detector_init(&vad,16000);
-   for(unsigned n=0;n<30;n++) {
-      for(unsigned i=0;i<320;i++) {
-         voice_like[i]=.0045f*sinf(2.f*3.14159265358979323846f*
-                                  180.f*(i+320u*n)/16000.f);
+   rr_speech_detector_init(&vad, 16000);
+   for (unsigned n = 0; n < 30; n++) {
+      for (unsigned i = 0; i < 320; i++) {
+         voice_like[i] = .0045f * sinf(2.f * 3.14159265358979323846f * 180.f * (i + 320u * n) / 16000.f);
       }
-      rr_speech_detector_process(&vad,voice_like,320);
+      rr_speech_detector_process(&vad, voice_like, 320);
    }
-   assert(rr_speech_level(vad.score)>=RR_SPEECH_MAYBE);
-   rr_speech_detector_init(&vad,16000);
-   uint32_t seed=0x12345678u;
-   for(unsigned n=0;n<30;n++) {
-      for(unsigned i=0;i<320;i++) {
-         seed^=seed<<13;
-         seed^=seed>>17;
-         seed^=seed<<5;
-         voice_like[i]=.04f*((float)(seed&65535u)/32768.f-1.f);
+   assert(rr_speech_level(vad.score) >= RR_SPEECH_MAYBE);
+   rr_speech_detector_init(&vad, 16000);
+   uint32_t seed = 0x12345678u;
+   for (unsigned n = 0; n < 30; n++) {
+      for (unsigned i = 0; i < 320; i++) {
+         seed ^= seed << 13;
+         seed ^= seed >> 17;
+         seed ^= seed << 5;
+         voice_like[i] = .04f * ((float)(seed & 65535u) / 32768.f - 1.f);
       }
-      rr_speech_detector_process(&vad,voice_like,320);
+      rr_speech_detector_process(&vad, voice_like, 320);
    }
-   assert(rr_speech_level(vad.score)==RR_SPEECH_NONE);
+   assert(rr_speech_level(vad.score) == RR_SPEECH_NONE);
 }
 static void comfort_test(void) {
-   rr_comfort_noise_t a,b;
-   rr_comfort_noise_init(&a,16000,1,0x10203040u);
-   rr_comfort_noise_init(&b,16000,1,0x50607080u);
-   rr_comfort_noise_set(&a,-45.f,5.f);
-   rr_comfort_noise_set(&b,-45.f,5.f);
-   float x[320],y[320];
-   rr_comfort_noise_process(&a,x,320,true);
-   rr_comfort_noise_process(&b,y,320,true);
-   double power=0.;
-   bool different=false;
-   for(size_t i=0;i<320;i++) {
-      assert(isfinite(x[i]) && fabsf(x[i])<.03f);
-      power+=(double)x[i]*x[i];
-      if(fabsf(x[i]-y[i])>1e-8f) { different=true; }
+   rr_comfort_noise_t a, b;
+   rr_comfort_noise_init(&a, 16000, 1, 0x10203040u);
+   rr_comfort_noise_init(&b, 16000, 1, 0x50607080u);
+   rr_comfort_noise_set(&a, -45.f, 5.f);
+   rr_comfort_noise_set(&b, -45.f, 5.f);
+   float x[320], y[320];
+   rr_comfort_noise_process(&a, x, 320, true);
+   rr_comfort_noise_process(&b, y, 320, true);
+   double power = 0.;
+   bool different = false;
+   for (size_t i = 0; i < 320; i++) {
+      assert(isfinite(x[i]) && fabsf(x[i]) < .03f);
+      power += (double)x[i] * x[i];
+      if (fabsf(x[i] - y[i]) > 1e-8f) {
+         different = true;
+      }
    }
-   assert(different && power>1e-9);
-   rr_comfort_noise_process(&a,x,320,false);
-   float halfway=a.gain;
-   assert(halfway>0.f && halfway<1.f);
-   for(unsigned n=0;n<20;n++) {
-      rr_comfort_noise_process(&a,x,320,false);
+   assert(different && power > 1e-9);
+   rr_comfort_noise_process(&a, x, 320, false);
+   float halfway = a.gain;
+   assert(halfway > 0.f && halfway < 1.f);
+   for (unsigned n = 0; n < 20; n++) {
+      rr_comfort_noise_process(&a, x, 320, false);
    }
-   assert(a.gain<.001f);
+   assert(a.gain < .001f);
 
    rr_audio_gate_t gate;
-   rr_audio_gate_init(&gate,16000,1);
+   rr_audio_gate_init(&gate, 16000, 1);
    float speech[320];
-   for(size_t i=0;i<320;i++) { speech[i]=.2f; }
-   gate.open=true;
-   rr_audio_squelch_comfort(&a,&gate,speech,320,true);
-   for(size_t i=0;i<320;i++) { assert(fabsf(speech[i]-.2f)<1e-6f); }
-   gate.open=false;
-   for(size_t i=0;i<320;i++) { speech[i]=0.f; }
-   rr_audio_squelch_comfort(&a,&gate,speech,320,true);
-   double bed=0.;
-   for(size_t i=0;i<320;i++) { bed+=speech[i]*speech[i]; }
-   assert(bed>1e-10);
+   for (size_t i = 0; i < 320; i++) {
+      speech[i] = .2f;
+   }
+   gate.open = true;
+   rr_audio_squelch_comfort(&a, &gate, speech, 320, true);
+   for (size_t i = 0; i < 320; i++) {
+      assert(fabsf(speech[i] - .2f) < 1e-6f);
+   }
+   gate.open = false;
+   for (size_t i = 0; i < 320; i++) {
+      speech[i] = 0.f;
+   }
+   rr_audio_squelch_comfort(&a, &gate, speech, 320, true);
+   double bed = 0.;
+   for (size_t i = 0; i < 320; i++) {
+      bed += speech[i] * speech[i];
+   }
+   assert(bed > 1e-10);
 }
 static void inline_gate_test(void) {
    rr_audio_inline_gate_t block;
-   rr_audio_inline_gate_init(&block,16000,1,0x39afe120u);
-   rr_audio_squelch_set(&block.gate,.60f,.40f);
-   rr_audio_gate_set(&block.gate,block.gate.threshold_open_db,
-                     block.gate.threshold_close_db,1.f,15.f,10.f);
-   rr_comfort_noise_set(&block.noise,-42.f,10.f);
-   block.comfort_enabled=true;
-   float in[320],out[320];
-   for(size_t i=0;i<320;i++) { in[i]=.24f; }
-   for(unsigned k=0;k<10;k++) {
-      rr_audio_inline_gate_process(&block,in,out,320,.95f);
+   rr_audio_inline_gate_init(&block, 16000, 1, 0x39afe120u);
+   rr_audio_squelch_set(&block.gate, .60f, .40f);
+   rr_audio_gate_set(&block.gate, block.gate.threshold_open_db, block.gate.threshold_close_db, 1.f, 15.f, 10.f);
+   rr_comfort_noise_set(&block.noise, -42.f, 10.f);
+   block.comfort_enabled = true;
+   float in[320], out[320];
+   for (size_t i = 0; i < 320; i++) {
+      in[i] = .24f;
    }
-   assert(block.gate.open && block.gate.gain>.999f);
-   assert(block.noise.gain<.001f);
-   assert(fabsf(out[319]-.24f)<.001f);
+   for (unsigned k = 0; k < 10; k++) {
+      rr_audio_inline_gate_process(&block, in, out, 320, .95f);
+   }
+   assert(block.gate.open && block.gate.gain > .999f);
+   assert(block.noise.gain < .001f);
+   assert(fabsf(out[319] - .24f) < .001f);
    /* Closed squelch produces an audible bed instead of hard silence. */
-   for(size_t i=0;i<320;i++) { in[i]=0.f; }
-   for(unsigned k=0;k<20;k++) {
-      rr_audio_inline_gate_process(&block,in,out,320,0.f);
+   for (size_t i = 0; i < 320; i++) {
+      in[i] = 0.f;
    }
-   assert(!block.gate.open && block.gate.gain<.001f);
-   assert(block.noise.gain>.99f);
-   double power=0.;
-   for(size_t i=0;i<320;i++) { power+=out[i]*out[i]; }
-   assert(power>1e-10);
+   for (unsigned k = 0; k < 20; k++) {
+      rr_audio_inline_gate_process(&block, in, out, 320, 0.f);
+   }
+   assert(!block.gate.open && block.gate.gain < .001f);
+   assert(block.noise.gain > .99f);
+   double power = 0.;
+   for (size_t i = 0; i < 320; i++) {
+      power += out[i] * out[i];
+   }
+   assert(power > 1e-10);
    /* Reopening smoothly fades the noise away and restores speech PCM. */
-   for(size_t i=0;i<320;i++) { in[i]=.24f; }
-   for(unsigned k=0;k<10;k++) {
-      rr_audio_inline_gate_process(&block,in,out,320,.95f);
+   for (size_t i = 0; i < 320; i++) {
+      in[i] = .24f;
    }
-   assert(block.gate.open && block.gate.gain>.999f);
-   assert(block.noise.gain<.001f);
-   assert(fabsf(out[319]-.24f)<.001f);
+   for (unsigned k = 0; k < 10; k++) {
+      rr_audio_inline_gate_process(&block, in, out, 320, .95f);
+   }
+   assert(block.gate.open && block.gate.gain > .999f);
+   assert(block.noise.gain < .001f);
+   assert(fabsf(out[319] - .24f) < .001f);
    /* Explicit disable returns to a fully silent closed squelch. */
-   block.comfort_enabled=false;
-   for(size_t i=0;i<320;i++) { in[i]=0.f; }
-   for(unsigned k=0;k<20;k++) {
-      rr_audio_inline_gate_process(&block,in,out,320,0.f);
+   block.comfort_enabled = false;
+   for (size_t i = 0; i < 320; i++) {
+      in[i] = 0.f;
    }
-   assert(block.noise.gain<.001f);
-   assert(fabsf(out[319])<.0001f);
+   for (unsigned k = 0; k < 20; k++) {
+      rr_audio_inline_gate_process(&block, in, out, 320, 0.f);
+   }
+   assert(block.noise.gain < .001f);
+   assert(fabsf(out[319]) < .0001f);
    /* In-place processing is supported, including stereo channels. */
-   rr_audio_inline_gate_init(&block,48000,2,0x9a62d4f1u);
+   rr_audio_inline_gate_init(&block, 48000, 2, 0x9a62d4f1u);
    float stereo[960];
-   for(size_t i=0;i<480;i++) {
-      stereo[2*i]=.3f;
-      stereo[2*i+1]=-.3f;
+   for (size_t i = 0; i < 480; i++) {
+      stereo[2 * i] = .3f;
+      stereo[2 * i + 1] = -.3f;
    }
-   for(unsigned k=0;k<10;k++) {
-      for(size_t i=0;i<480;i++) {
-         stereo[2*i]=.3f;
-         stereo[2*i+1]=-.3f;
+   for (unsigned k = 0; k < 10; k++) {
+      for (size_t i = 0; i < 480; i++) {
+         stereo[2 * i] = .3f;
+         stereo[2 * i + 1] = -.3f;
       }
-      rr_audio_inline_gate_process(&block,stereo,stereo,480,-1.f);
+      rr_audio_inline_gate_process(&block, stereo, stereo, 480, -1.f);
    }
    assert(block.gate.open);
-   assert(stereo[958]>.29f && stereo[959]<-.29f);
+   assert(stereo[958] > .29f && stereo[959] < -.29f);
 }
 static void adaptive_comfort_test(void) {
-   rr_audio_inline_gate_t quiet,loud;
-   rr_audio_inline_gate_init(&quiet,16000,1,0xabc12345u);
-   rr_audio_inline_gate_init(&loud,16000,1,0xabc12345u);
-   rr_audio_squelch_set(&quiet.gate,.6f,.4f);
-   rr_audio_squelch_set(&loud.gate,.6f,.4f);
-   quiet.comfort_enabled=true;
-   loud.comfort_enabled=true;
-   rr_audio_inline_gate_set_adaptive(&quiet,true,15.f);
-   rr_audio_inline_gate_set_adaptive(&loud,true,15.f);
-   float low[320],high[320],out_low[320],out_high[320];
-   for(size_t i=0;i<320;i++) {
-      low[i]=.02f;
-      high[i]=.16f;
+   rr_audio_inline_gate_t quiet, loud;
+   rr_audio_inline_gate_init(&quiet, 16000, 1, 0xabc12345u);
+   rr_audio_inline_gate_init(&loud, 16000, 1, 0xabc12345u);
+   rr_audio_squelch_set(&quiet.gate, .6f, .4f);
+   rr_audio_squelch_set(&loud.gate, .6f, .4f);
+   quiet.comfort_enabled = true;
+   loud.comfort_enabled = true;
+   rr_audio_inline_gate_set_adaptive(&quiet, true, 15.f);
+   rr_audio_inline_gate_set_adaptive(&loud, true, 15.f);
+   float low[320], high[320], out_low[320], out_high[320];
+   for (size_t i = 0; i < 320; i++) {
+      low[i] = .02f;
+      high[i] = .16f;
    }
-   for(unsigned n=0;n<30;n++) {
-      rr_audio_inline_gate_process(&quiet,low,out_low,320,.95f);
-      rr_audio_inline_gate_process(&loud,high,out_high,320,.95f);
+   for (unsigned n = 0; n < 30; n++) {
+      rr_audio_inline_gate_process(&quiet, low, out_low, 320, .95f);
+      rr_audio_inline_gate_process(&loud, high, out_high, 320, .95f);
    }
    assert(quiet.recent_valid && loud.recent_valid);
-   assert(rr_audio_inline_gate_recent_db(&loud)>
-          rr_audio_inline_gate_recent_db(&quiet)+17.f);
-   const float held_low=quiet.recent_power;
-   const float held_high=loud.recent_power;
-   for(size_t i=0;i<320;i++) {
-      low[i]=0.f;
-      high[i]=0.f;
+   assert(rr_audio_inline_gate_recent_db(&loud) > rr_audio_inline_gate_recent_db(&quiet) + 17.f);
+   const float held_low = quiet.recent_power;
+   const float held_high = loud.recent_power;
+   for (size_t i = 0; i < 320; i++) {
+      low[i] = 0.f;
+      high[i] = 0.f;
    }
-   for(unsigned n=0;n<35;n++) {
-      rr_audio_inline_gate_process(&quiet,low,out_low,320,0.f);
-      rr_audio_inline_gate_process(&loud,high,out_high,320,0.f);
+   for (unsigned n = 0; n < 35; n++) {
+      rr_audio_inline_gate_process(&quiet, low, out_low, 320, 0.f);
+      rr_audio_inline_gate_process(&loud, high, out_high, 320, 0.f);
    }
    assert(!quiet.gate.open && !loud.gate.open);
-   assert(fabsf(quiet.recent_power-held_low)<1e-7f);
-   assert(fabsf(loud.recent_power-held_high)<1e-7f);
-   double power_low=0.,power_high=0.;
-   for(size_t i=0;i<320;i++) {
-      power_low+=(double)out_low[i]*out_low[i];
-      power_high+=(double)out_high[i]*out_high[i];
+   assert(fabsf(quiet.recent_power - held_low) < 1e-7f);
+   assert(fabsf(loud.recent_power - held_high) < 1e-7f);
+   double power_low = 0., power_high = 0.;
+   for (size_t i = 0; i < 320; i++) {
+      power_low += (double)out_low[i] * out_low[i];
+      power_high += (double)out_high[i] * out_high[i];
    }
-   assert(power_low>1e-11);
-   assert(power_high>power_low*10.);
-   assert(power_high<.02);
-   rr_audio_inline_gate_set_adaptive(&quiet,false,15.f);
+   assert(power_low > 1e-11);
+   assert(power_high > power_low * 10.);
+   assert(power_high < .02);
+   rr_audio_inline_gate_set_adaptive(&quiet, false, 15.f);
    assert(!quiet.comfort_adaptive);
 }
 static void shared_stereo_comfort_test(void) {
    rr_comfort_noise_t source;
-   rr_comfort_noise_init(&source,16000,2,0x12345678u);
-   rr_comfort_noise_set(&source,-45.f,5.f);
+   rr_comfort_noise_init(&source, 16000, 2, 0x12345678u);
+   rr_comfort_noise_set(&source, -45.f, 5.f);
    float out[640];
-   rr_comfort_noise_process(&source,out,320,true);
-   for(size_t i=0;i<320;i++) {
-      assert(out[2*i]==out[2*i+1]);
+   rr_comfort_noise_process(&source, out, 320, true);
+   for (size_t i = 0; i < 320; i++) {
+      assert(out[2 * i] == out[2 * i + 1]);
    }
 
    rr_audio_inline_gate_t block;
-   rr_audio_inline_gate_init(&block,16000,2,0xaabbccdd);
-   rr_audio_gate_set(&block.gate,-36.f,-42.f,5.f,30.f,20.f);
-   rr_audio_inline_gate_set_adaptive(&block,false,15.f);
-   block.comfort_enabled=true;
-   float input[640]={0};
-   for(unsigned n=0;n<30;n++) {
-      rr_audio_inline_gate_process(&block,input,out,320,-1.f);
+   rr_audio_inline_gate_init(&block, 16000, 2, 0xaabbccdd);
+   rr_audio_gate_set(&block.gate, -36.f, -42.f, 5.f, 30.f, 20.f);
+   rr_audio_inline_gate_set_adaptive(&block, false, 15.f);
+   block.comfort_enabled = true;
+   float input[640] = {0};
+   for (unsigned n = 0; n < 30; n++) {
+      rr_audio_inline_gate_process(&block, input, out, 320, -1.f);
    }
-   assert(block.noise.gain>.9f);
-   for(size_t i=0;i<320;i++) {
-      assert(out[2*i]==out[2*i+1]);
+   assert(block.noise.gain > .9f);
+   for (size_t i = 0; i < 320; i++) {
+      assert(out[2 * i] == out[2 * i + 1]);
    }
-   for(size_t i=0;i<640;i++) { input[i]=.2f; }
-   for(unsigned n=0;n<15;n++) {
-      rr_audio_inline_gate_process(&block,input,out,320,-1.f);
+   for (size_t i = 0; i < 640; i++) {
+      input[i] = .2f;
+   }
+   for (unsigned n = 0; n < 15; n++) {
+      rr_audio_inline_gate_process(&block, input, out, 320, -1.f);
    }
    assert(block.gate.open);
-   assert(block.noise.gain<.01f);
-   assert(fabsf(out[638]-.2f)<.005f);
+   assert(block.noise.gain < .01f);
+   assert(fabsf(out[638] - .2f) < .005f);
 }
 static void limiter_test(void) {
    rr_audio_limiter_t limiter;
-   rr_audio_limiter_init(&limiter,48000,2);
-   rr_audio_limiter_set(&limiter,RR_AUDIO_LIMITER,-6.f,100.f);
-   float in[960],out[960];
-   for(size_t i=0;i<480;i++) {
-      in[2*i]=1.5f;
-      in[2*i+1]=-.75f;
+   rr_audio_limiter_init(&limiter, 48000, 2);
+   rr_audio_limiter_set(&limiter, RR_AUDIO_LIMITER, -6.f, 100.f);
+   float in[960], out[960];
+   for (size_t i = 0; i < 480; i++) {
+      in[2 * i] = 1.5f;
+      in[2 * i + 1] = -.75f;
    }
-   rr_audio_limiter_process(&limiter,in,out,480);
-   const float ceiling=powf(10.f,-6.f/20.f);
-   for(size_t i=0;i<960;i++) {
-      assert(isfinite(out[i]) && fabsf(out[i])<=ceiling+1e-6f);
+   rr_audio_limiter_process(&limiter, in, out, 480);
+   const float ceiling = powf(10.f, -6.f / 20.f);
+   for (size_t i = 0; i < 960; i++) {
+      assert(isfinite(out[i]) && fabsf(out[i]) <= ceiling + 1e-6f);
    }
-   assert(out[958]>0.f && out[959]<0.f);
-   assert(fabsf(out[958]/out[959]+2.f)<.01f);
-   for(size_t i=0;i<960;i++) { in[i]=.05f; }
-   float previous=limiter.gain;
-   rr_audio_limiter_process(&limiter,in,out,480);
-   assert(limiter.gain>previous && limiter.gain<=1.f);
-   rr_audio_limiter_set(&limiter,RR_AUDIO_CLIP_HARD,-6.f,0.f);
-   for(size_t i=0;i<960;i++) { in[i]=(i&1)?-2.f:2.f; }
-   rr_audio_limiter_process(&limiter,in,out,480);
-   assert(fabsf(out[0]-ceiling)<1e-5f);
-   assert(fabsf(out[1]+ceiling)<1e-5f);
-   rr_audio_limiter_set(&limiter,RR_AUDIO_CLIP_SOFT,-6.f,0.f);
-   rr_audio_limiter_process(&limiter,in,out,480);
-   assert(out[0]>0.f && out[0]<ceiling);
-   assert(out[1]<0.f && out[1]>-ceiling);
-   rr_audio_limiter_process(&limiter,in,in,480);
-   assert(isfinite(in[0]) && in[0]<ceiling);
+   assert(out[958] > 0.f && out[959] < 0.f);
+   assert(fabsf(out[958] / out[959] + 2.f) < .01f);
+   for (size_t i = 0; i < 960; i++) {
+      in[i] = .05f;
+   }
+   float previous = limiter.gain;
+   rr_audio_limiter_process(&limiter, in, out, 480);
+   assert(limiter.gain > previous && limiter.gain <= 1.f);
+   rr_audio_limiter_set(&limiter, RR_AUDIO_CLIP_HARD, -6.f, 0.f);
+   for (size_t i = 0; i < 960; i++) {
+      in[i] = (i & 1) ? -2.f : 2.f;
+   }
+   rr_audio_limiter_process(&limiter, in, out, 480);
+   assert(fabsf(out[0] - ceiling) < 1e-5f);
+   assert(fabsf(out[1] + ceiling) < 1e-5f);
+   rr_audio_limiter_set(&limiter, RR_AUDIO_CLIP_SOFT, -6.f, 0.f);
+   rr_audio_limiter_process(&limiter, in, out, 480);
+   assert(out[0] > 0.f && out[0] < ceiling);
+   assert(out[1] < 0.f && out[1] > -ceiling);
+   rr_audio_limiter_process(&limiter, in, in, 480);
+   assert(isfinite(in[0]) && in[0] < ceiling);
 }
 int main(void) {
    gate_test();

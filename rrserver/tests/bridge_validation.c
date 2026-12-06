@@ -11,15 +11,22 @@ struct GlobalState rig;
  * Assert rather than silently accepting unexpected RF/media operations. */
 rrconn_t *http_client_list;
 uint8_t rr_rig_registry_media_index(const rr_rig_registry_t *registry, const rr_server_rig_t *radio) {
-   (void)registry; (void)radio;
+   (void)registry;
+   (void)radio;
    return 0;
 }
 const char *rr_rig_registry_room(const rr_rig_registry_t *registry, const rr_server_rig_t *radio) {
-   (void)registry; (void)radio;
+   (void)registry;
+   (void)radio;
    return "#bridge-test";
 }
 struct rr_mediachan *media_chan_add(uint8_t subsystem, uint8_t direction, uint8_t vfo, uint8_t rig, const char *codec, const char *descr) {
-   (void)subsystem; (void)direction; (void)vfo; (void)rig; (void)codec; (void)descr;
+   (void)subsystem;
+   (void)direction;
+   (void)vfo;
+   (void)rig;
+   (void)codec;
+   (void)descr;
    assert(!"unexpected media channel allocation");
    return NULL;
 }
@@ -29,16 +36,20 @@ bool media_send_available_all(rrconn_t *client) {
    return false;
 }
 bool ws_client_in_room(const rrconn_t *client, const char *room) {
-   (void)client; (void)room;
+   (void)client;
+   (void)room;
    return false;
 }
 bool ws_send_error(rrconn_t *client, const char *fmt, ...) {
-   (void)client; (void)fmt;
+   (void)client;
+   (void)fmt;
    assert(!"unexpected WebSocket error");
    return false;
 }
 void ws_broadcast_room_dict(rrconn_t *sender, dict *message, const char *room) {
-   (void)sender; (void)message; (void)room;
+   (void)sender;
+   (void)message;
+   (void)room;
    /* No subscribers in this IPC/control fixture. */
 }
 const char *rr_rig_registry_public_alias(const rr_rig_registry_t *registry, const rr_server_rig_t *radio) {
@@ -139,22 +150,18 @@ int main(void) {
    assert(radio);
    rr_server_vfo_t *vfo = rr_server_vfo_add(radio, "test-vfo", "A", "A", RR_VFO_PERSISTENT);
    assert(vfo && !rr_rig_define_vfo_properties(radio, 'A'));
-   rr_backend_t backend = {
-      .owner = radio
-   };
-   struct bridge_child b = {
-      .name = "east", .driver = "mock", .backend = &backend, .process = SUBPROC_INIT, .fd = -1, .media_fd = -1
-   };
+   rr_backend_t backend = {.owner = radio};
+   struct bridge_child b = {.name = "east", .driver = "mock", .backend = &backend, .process = SUBPROC_INIT, .fd = -1, .media_fd = -1};
    boolean(radio, "online", false);
    rrp_bridge_ipc_message_t m;
    message(&b, &m, RRP_BRIDGE_IPC_CAPABILITIES);
-   assert(!handle(&b, &m));     // No capabilities before HELLO.
+   assert(!handle(&b, &m)); // No capabilities before HELLO.
    message(&b, &m, RRP_BRIDGE_IPC_HELLO);
    strcpy(m.driver, "wrong");
    assert(!handle(&b, &m));
    strcpy(m.driver, "mock");
    assert(handle(&b, &m));
-   assert(!handle(&b, &m));     // No duplicate HELLO.
+   assert(!handle(&b, &m)); // No duplicate HELLO.
    message(&b, &m, RRP_BRIDGE_IPC_CAPABILITIES);
    m.flags = RRP_BRIDGE_RX;
    m.rx_min_hz = 100000;
@@ -181,9 +188,7 @@ int main(void) {
    assert(!socketpair(AF_UNIX, SOCK_SEQPACKET, 0, fd));
    b.fd = fd[0];
    rr_control_request_t r = {
-      .rig = radio, .vfo = vfo, .property = RR_PROP_VFO_FREQUENCY,
-      .value_type = VAL_LONG, .value.l = 7100000, .complete = done, .complete_user = &completed
-   };
+      .rig = radio, .vfo = vfo, .property = RR_PROP_VFO_FREQUENCY, .value_type = VAL_LONG, .value.l = 7100000, .complete = done, .complete_user = &completed};
    assert(control(&r, &b) == RR_CONTROL_PENDING);
    assert(control(&r, &b) == RR_CONTROL_BACKEND_FAILED); // Bounded one-command queue.
    assert(rrp_bridge_ipc_recv(fd[1], &m) == 1 && m.type == RRP_BRIDGE_IPC_SET && m.frequency_hz == 7100000);

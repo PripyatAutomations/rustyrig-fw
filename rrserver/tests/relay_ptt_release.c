@@ -26,9 +26,7 @@ void ws_release_ptt_on_disconnect(rrconn_t *client) {
 }
 
 int main(void) {
-   struct remote_session session = {
-      0
-   };
+   struct remote_session session = {0};
    strcpy(session.client.ptt_room, "#test-rig0");
    session.client.is_ptt = true;
    media_ready = true;
@@ -60,9 +58,7 @@ int main(void) {
    retry_remote_ptt(&session, 3000400);
    assert(releases == 4 && !session.client.is_ptt);
    /* Proxy key-down gets only three seconds of grace; subscription alone cannot keep TX keyed, and a lost subscription/room cannot retain the grace. */
-   http_user_t account = {
-      .uid = 1, .enabled = true
-   };
+   http_user_t account = {.uid = 1, .enabled = true};
    http_users[1] = account;
    strcpy(http_users[1].privs, "tx");
    session.client.authenticated = true;
@@ -79,9 +75,7 @@ int main(void) {
    assert(!strcmp(rrserver_relay_client_server(NULL), "rig-site"));
    strcpy(session.origin, "11111111-1111-1111-1111-111111111111");
    assert(!strcmp(rrserver_relay_client_server(&session.client), session.origin));
-   struct catalog home = {
-      0
-   };
+   struct catalog home = {0};
    strcpy(home.owner, session.origin);
    home.descriptor = dict_new();
    dict_add(home.descriptor, "object.type", "node");

@@ -36,7 +36,7 @@
 extern time_t now;
 
 // This defines a hard-coded fallback path for httpd root, if not set in config
-#ifdef  HOST_POSIX
+#ifdef HOST_POSIX
 #ifndef INSTALL_PREFIX
 #define WWW_ROOT_FALLBACK "./www"
 #define WWW_404_FALLBACK "./www/404.html"
@@ -52,7 +52,7 @@ char www_headers[32768];
 char www_404_path[PATH_MAX];
 rrconn_t *http_client_list = NULL;
 
-#if     defined(USE_MONGOOSE)
+#if defined(USE_MONGOOSE)
 extern struct mg_mgr mg_mgr;
 extern struct mg_tls_opts tls_opts;
 #endif // USE_MONGOOSE
@@ -61,74 +61,28 @@ static const char s_content_type[] = "Content-Type: ";
 static const struct {
    const char *shortname;
    const char *msg;
-} http_res_types[] = {
-   {
-      "7z", "application/x-7z-compressed\r\n"
-   },
-   {
-      "css", "text/css\r\n"
-   },
-   {
-      "htm", "text/html\r\n"
-   },
-   {
-      "html", "text/html\r\n"
-   },
-   {
-      "ico", "image/x-icon\r\n"
-   },
-   {
-      "js", "application/javascript\r\n"
-   },
-   {
-      "json", "application/json\r\n"
-   },
-   {
-      "jpg", "image/jpeg\r\n"
-   },
-   {
-      "mp3", "audio/mpeg\r\n"
-   },
-   {
-      "ogg", "audio/ogg\r\n"
-   },
-   {
-      "otf", "font/otf\r\n"
-   },
-   {
-      "png", "image/png\r\n"
-   },
-   {
-      "svg", "image/svg\r\n"
-   },
-   {
-      "tar", "application/x-tar\r\n"
-   },
-   {
-      "ttf", "font/ttf\r\n"
-   },
-   {
-      "txt", "text/plain\r\n"
-   },
-   {
-      "wasm", "application/wasm\r\n"
-   },
-   {
-      "webp", "image/webp\r\n"
-   },
-   {
-      "woff", "font/woff\r\n"
-   },
-   {
-      "woff2", "font/woff2\r\n"
-   },
-   {
-      "zip", "application/zip\r\n"
-   },
-   {
-      NULL, NULL
-   }
-};
+} http_res_types[] = {{"7z", "application/x-7z-compressed\r\n"},
+                      {"css", "text/css\r\n"},
+                      {"htm", "text/html\r\n"},
+                      {"html", "text/html\r\n"},
+                      {"ico", "image/x-icon\r\n"},
+                      {"js", "application/javascript\r\n"},
+                      {"json", "application/json\r\n"},
+                      {"jpg", "image/jpeg\r\n"},
+                      {"mp3", "audio/mpeg\r\n"},
+                      {"ogg", "audio/ogg\r\n"},
+                      {"otf", "font/otf\r\n"},
+                      {"png", "image/png\r\n"},
+                      {"svg", "image/svg\r\n"},
+                      {"tar", "application/x-tar\r\n"},
+                      {"ttf", "font/ttf\r\n"},
+                      {"txt", "text/plain\r\n"},
+                      {"wasm", "application/wasm\r\n"},
+                      {"webp", "image/webp\r\n"},
+                      {"woff", "font/woff\r\n"},
+                      {"woff2", "font/woff2\r\n"},
+                      {"zip", "application/zip\r\n"},
+                      {NULL, NULL}};
 
 // Perform various checks on synthesized URLs to make sure the user isn't up to
 // anything shady...
@@ -137,7 +91,7 @@ bool check_url(const char *path) {
       return true;
    }
 
-   for (const unsigned char *p = (const unsigned char *)path ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)path; *p; p++) {
       if (*p < 32 || *p == 127 || *p == '\\' || (*p == '.' && (p == (const unsigned char *)path || p[-1] == '/'))) {
          return true;
       }
@@ -154,7 +108,7 @@ const char *http_content_type(const char *type) {
 
    int items = (sizeof(http_res_types) / sizeof(http_res_types[0]));
 
-   for (int i = 0 ; i < items ; i++) {
+   for (int i = 0; i < items; i++) {
       // end of table marker?
       if (!http_res_types[i].shortname && !http_res_types[i].msg) {
          break;
@@ -173,7 +127,7 @@ const char *http_content_type(const char *type) {
    return "text/plain\r\n";
 }
 
-#ifdef  USE_MONGOOSE
+#ifdef USE_MONGOOSE
 // Filesystem bindings are local configuration; clients cannot escape their root
 // through encoded traversal, hidden metadata, or a symlink to another directory.
 static bool http_static_contained(const char *path) {
@@ -229,11 +183,9 @@ bool http_static(struct mg_http_message *msg, rrconn_t *cptr) {
    }
    // Mongoose may select these index/gzip alternatives when serving a
    // directory or compressed resource. Check those symlinks as well.
-   const char *suffixes[] = {
-      ".gz", "/index.html", "/index.shtml", "/index.html.gz"
-   };
+   const char *suffixes[] = {".gz", "/index.html", "/index.shtml", "/index.html.gz"};
 
-   for (size_t i = 0 ; i < sizeof(suffixes) / sizeof(suffixes[0]) ; i++) {
+   for (size_t i = 0; i < sizeof(suffixes) / sizeof(suffixes[0]); i++) {
       char candidate[8192];
       int length = snprintf(candidate, sizeof(candidate), "%s%s", real_path, suffixes[i]);
 
@@ -286,7 +238,7 @@ static bool ws_handle_pong(rrconn_t *cptr, dict *d) {
       long long rtt_us = current_mono - ping_mono;
 
       if (rtt_us < 0) {
-         rtt_us = 0;            // shouldn't happen on a monotonic clock
+         rtt_us = 0; // shouldn't happen on a monotonic clock
       }
       long long rtt = rtt_us / 1000;
       cptr->latency_ms = rtt > INT_MAX ? INT_MAX : (int)rtt;
@@ -327,7 +279,7 @@ cleanup:
 #ifdef HOST_POSIX
 #define RR_VOICE_MAX_CALLS 32
 struct voice_invite {
-   rrconn_t *caller,*callee;
+   rrconn_t *caller, *callee;
    char id[33];
    time_t expires;
    bool accepted;
@@ -335,133 +287,173 @@ struct voice_invite {
    unsigned window_frames[2];
 };
 static struct voice_invite voice_invites[RR_VOICE_MAX_CALLS];
-static void voice_notify(rrconn_t *receiver,const char *cmd,const char *id,
-                         const char *other) {
-   if(!receiver || !receiver->authenticated || !receiver->is_ws)return;
-   dict *reply=dict_new();
-   if(!reply)return;
-   dict_add(reply,"msg.type","voice");
-   dict_add(reply,"voice.cmd",cmd);
-   dict_add(reply,"voice.call-id",id);
-   dict_add(reply,"voice.peer",other);
-   if(!strcmp(cmd,"accepted")) {
-      for(unsigned i=0;i<RR_VOICE_MAX_CALLS;i++) {
-         const struct voice_invite *v=&voice_invites[i];
-         if(strcmp(v->id,id) || !v->accepted)continue;
-         unsigned base=192u+2u*i;
-         bool caller=receiver==v->caller;
-         if(!caller && receiver!=v->callee)break;
-         dict_add_uint(reply,"voice.tx-stream",base+(caller?0u:1u));
-         dict_add_uint(reply,"voice.rx-stream",base+(caller?1u:0u));
-         dict_add(reply,"voice.transport","proxy-media");
+static void voice_notify(rrconn_t *receiver, const char *cmd, const char *id, const char *other) {
+   if (!receiver || !receiver->authenticated || !receiver->is_ws) {
+      return;
+   }
+   dict *reply = dict_new();
+   if (!reply) {
+      return;
+   }
+   dict_add(reply, "msg.type", "voice");
+   dict_add(reply, "voice.cmd", cmd);
+   dict_add(reply, "voice.call-id", id);
+   dict_add(reply, "voice.peer", other);
+   if (!strcmp(cmd, "accepted")) {
+      for (unsigned i = 0; i < RR_VOICE_MAX_CALLS; i++) {
+         const struct voice_invite *v = &voice_invites[i];
+         if (strcmp(v->id, id) || !v->accepted) {
+            continue;
+         }
+         unsigned base = 192u + 2u * i;
+         bool caller = receiver == v->caller;
+         if (!caller && receiver != v->callee) {
+            break;
+         }
+         dict_add_uint(reply, "voice.tx-stream", base + (caller ? 0u : 1u));
+         dict_add_uint(reply, "voice.rx-stream", base + (caller ? 1u : 0u));
+         dict_add(reply, "voice.transport", "proxy-media");
          break;
       }
    }
-   ws_send_dict(NULL,receiver,reply,WEBSOCKET_OP_TEXT);
+   ws_send_dict(NULL, receiver, reply, WEBSOCKET_OP_TEXT);
    dict_free(reply);
 }
 static bool voice_online(rrconn_t *c) {
-   if(!c)return false;
-   for(rrconn_t *cur=http_client_list;cur;cur=cur->next)
-      if(cur==c)return c->authenticated && c->is_ws && c->user &&
-         c->user->enabled;
+   if (!c) {
+      return false;
+   }
+   for (rrconn_t *cur = http_client_list; cur; cur = cur->next) {
+      if (cur == c) {
+         return c->authenticated && c->is_ws && c->user && c->user->enabled;
+      }
+   }
    return false;
 }
 static void voice_expire(void) {
-   for(unsigned i=0;i<RR_VOICE_MAX_CALLS;i++) {
-      struct voice_invite *v=&voice_invites[i];
-      if(!v->id[0])continue;
-      if(v->expires<=now || !voice_online(v->caller) ||
-         !voice_online(v->callee)) {
-         if(voice_online(v->caller))
-            voice_notify(v->caller,"ended",v->id,"");
-         if(voice_online(v->callee))
-            voice_notify(v->callee,"ended",v->id,"");
-         memset(v,0,sizeof(*v));
+   for (unsigned i = 0; i < RR_VOICE_MAX_CALLS; i++) {
+      struct voice_invite *v = &voice_invites[i];
+      if (!v->id[0]) {
+         continue;
+      }
+      if (v->expires <= now || !voice_online(v->caller) || !voice_online(v->callee)) {
+         if (voice_online(v->caller)) {
+            voice_notify(v->caller, "ended", v->id, "");
+         }
+         if (voice_online(v->callee)) {
+            voice_notify(v->callee, "ended", v->id, "");
+         }
+         memset(v, 0, sizeof(*v));
       }
    }
 }
-static bool voice_signal(rrconn_t *sender,dict *request) {
-   if(!sender || !sender->authenticated || !sender->user ||
-      !sender->user->enabled)return false;
+static bool voice_signal(rrconn_t *sender, dict *request) {
+   if (!sender || !sender->authenticated || !sender->user || !sender->user->enabled) {
+      return false;
+   }
    voice_expire();
-   const char *cmd=dict_get(request,"voice.cmd","");
-   if(!strcmp(cmd,"offer")) {
-      const char *target=dict_get(request,"voice.target","");
-      if(!*target || strlen(target)>63 ||
-         !strcasecmp(target,sender->user->name))return false;
-      rrconn_t *callee=NULL;
-      for(rrconn_t *c=http_client_list;c;c=c->next) {
-         if(c!=sender && voice_online(c) && c->user &&
-            !strcasecmp(c->user->name,target)) {callee=c;break;}
-      }
-      if(!callee) {
-         ws_send_error(sender,"Voice recipient is not online on this server");
+   const char *cmd = dict_get(request, "voice.cmd", "");
+   if (!strcmp(cmd, "offer")) {
+      const char *target = dict_get(request, "voice.target", "");
+      if (!*target || strlen(target) > 63 || !strcasecmp(target, sender->user->name)) {
          return false;
       }
-      unsigned caller_pending=0;
-      for(unsigned i=0;i<RR_VOICE_MAX_CALLS;i++) {
-         struct voice_invite *v=&voice_invites[i];
-         if(v->id[0] && v->caller==sender)caller_pending++;
-         if(v->id[0] && v->caller==sender && v->callee==callee) {
-            voice_notify(sender,v->accepted?"accepted":"ringing",v->id,target);
+      rrconn_t *callee = NULL;
+      for (rrconn_t *c = http_client_list; c; c = c->next) {
+         if (c != sender && voice_online(c) && c->user && !strcasecmp(c->user->name, target)) {
+            callee = c;
+            break;
+         }
+      }
+      if (!callee) {
+         ws_send_error(sender, "Voice recipient is not online on this server");
+         return false;
+      }
+      unsigned caller_pending = 0;
+      for (unsigned i = 0; i < RR_VOICE_MAX_CALLS; i++) {
+         struct voice_invite *v = &voice_invites[i];
+         if (v->id[0] && v->caller == sender) {
+            caller_pending++;
+         }
+         if (v->id[0] && v->caller == sender && v->callee == callee) {
+            voice_notify(sender, v->accepted ? "accepted" : "ringing", v->id, target);
             return true;
          }
       }
       /* One caller cannot exhaust the global invitation pool. */
-      if(caller_pending>=2) {
-         ws_send_error(sender,"Voice call offer limit reached");
+      if (caller_pending >= 2) {
+         ws_send_error(sender, "Voice call offer limit reached");
          return false;
       }
-      struct voice_invite *slot=NULL;
-      for(unsigned i=0;i<RR_VOICE_MAX_CALLS;i++)
-         if(!voice_invites[i].id[0]) {slot=&voice_invites[i];break;}
-      if(!slot)return false;
+      struct voice_invite *slot = NULL;
+      for (unsigned i = 0; i < RR_VOICE_MAX_CALLS; i++) {
+         if (!voice_invites[i].id[0]) {
+            slot = &voice_invites[i];
+            break;
+         }
+      }
+      if (!slot) {
+         return false;
+      }
       unsigned char random[16];
       /* /dev/urandom avoids getrandom() feature-test-macro dependencies
        * while still providing unpredictable, non-reusable call IDs. */
-      int fd=open("/dev/urandom",O_RDONLY|O_CLOEXEC);
-      if(fd<0)return false;
-      size_t got=0;
-      while(got<sizeof(random)) {
-         ssize_t count=read(fd,random+got,sizeof(random)-got);
-         if(count<0 && errno==EINTR)continue;
-         if(count<=0)break;
-         got+=(size_t)count;
+      int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+      if (fd < 0) {
+         return false;
+      }
+      size_t got = 0;
+      while (got < sizeof(random)) {
+         ssize_t count = read(fd, random + got, sizeof(random) - got);
+         if (count < 0 && errno == EINTR) {
+            continue;
+         }
+         if (count <= 0) {
+            break;
+         }
+         got += (size_t)count;
       }
       close(fd);
-      if(got!=sizeof(random))return false;
-      for(unsigned i=0;i<sizeof(random);i++)
-         snprintf(slot->id+i*2,3,"%02x",random[i]);
-      slot->caller=sender;slot->callee=callee;
-      slot->expires=now+60;
-      voice_notify(sender,"ringing",slot->id,target);
-      voice_notify(callee,"offer",slot->id,sender->user->name);
+      if (got != sizeof(random)) {
+         return false;
+      }
+      for (unsigned i = 0; i < sizeof(random); i++) {
+         snprintf(slot->id + i * 2, 3, "%02x", random[i]);
+      }
+      slot->caller = sender;
+      slot->callee = callee;
+      slot->expires = now + 60;
+      voice_notify(sender, "ringing", slot->id, target);
+      voice_notify(callee, "offer", slot->id, sender->user->name);
       return true;
    }
-   const char *id=dict_get(request,"voice.call-id","");
-   if(strlen(id)!=32)return false;
-   for(unsigned i=0;i<RR_VOICE_MAX_CALLS;i++) {
-      struct voice_invite *v=&voice_invites[i];
-      if(strcmp(v->id,id))continue;
-      if(sender!=v->caller && sender!=v->callee)return false;
-      const char *other=sender==v->caller?v->callee->user->name:
-                            v->caller->user->name;
-      if(!strcmp(cmd,"accept") && sender==v->callee) {
-         v->accepted=true;
-         v->expires=now+300;
-         voice_notify(v->caller,"accepted",v->id,v->callee->user->name);
-         voice_notify(v->callee,"accepted",v->id,v->caller->user->name);
+   const char *id = dict_get(request, "voice.call-id", "");
+   if (strlen(id) != 32) {
+      return false;
+   }
+   for (unsigned i = 0; i < RR_VOICE_MAX_CALLS; i++) {
+      struct voice_invite *v = &voice_invites[i];
+      if (strcmp(v->id, id)) {
+         continue;
+      }
+      if (sender != v->caller && sender != v->callee) {
+         return false;
+      }
+      const char *other = sender == v->caller ? v->callee->user->name : v->caller->user->name;
+      if (!strcmp(cmd, "accept") && sender == v->callee) {
+         v->accepted = true;
+         v->expires = now + 300;
+         voice_notify(v->caller, "accepted", v->id, v->callee->user->name);
+         voice_notify(v->callee, "accepted", v->id, v->caller->user->name);
          /* Intentionally no media grant until the private call channel
           * registry exists. Signaling alone never opens a microphone. */
          return true;
       }
-      if(!strcmp(cmd,"decline") || !strcmp(cmd,"hangup")) {
-         rrconn_t *other_client=sender==v->caller?v->callee:v->caller;
-         voice_notify(other_client,!strcmp(cmd,"decline")?
-            "declined":"ended",v->id,sender->user->name);
-         voice_notify(sender,"ended",v->id,other);
-         memset(v,0,sizeof(*v));
+      if (!strcmp(cmd, "decline") || !strcmp(cmd, "hangup")) {
+         rrconn_t *other_client = sender == v->caller ? v->callee : v->caller;
+         voice_notify(other_client, !strcmp(cmd, "decline") ? "declined" : "ended", v->id, sender->user->name);
+         voice_notify(sender, "ended", v->id, other);
+         memset(v, 0, sizeof(*v));
          return true;
       }
       return false;
@@ -471,53 +463,59 @@ static bool voice_signal(rrconn_t *sender,dict *request) {
 /* A strictly call-scoped WS media path. Stream IDs 192..255 are
  * independent of rig media channels (1..MAX_MEDIA_CHANNELS). RTP grants
  * are not yet implemented; this is the bounded proxy-media fallback. */
-static bool voice_media_frame(rrconn_t *sender,const struct rr_binframe *f) {
-   if(!sender || !f || !sender->authenticated || !sender->user ||
-      f->hdr.subsystem!=RR_BINFRAME_SUBSYS_AUDIO ||
-      f->hdr.direction!=RR_BINFRAME_DIR_TX ||
-      f->hdr.vfo!=RR_BINFRAME_VFO_NA ||
-      f->hdr.rig!=RR_BINFRAME_RIG_NA ||
-      memcmp(f->hdr.codec,"v0s1",4) ||
-      f->len==0 || f->len>640 || (f->len&1u) ||
-      f->hdr.stream<192)return false;
-   unsigned index=(unsigned)(f->hdr.stream-192)/2u;
-   if(index>=RR_VOICE_MAX_CALLS)return false;
-   struct voice_invite *v=&voice_invites[index];
-   if(!v->accepted || !v->id[0] || v->expires<=now ||
-      !voice_online(v->caller) || !voice_online(v->callee))return false;
-   unsigned side=(unsigned)(f->hdr.stream-192)%2u;
-   rrconn_t *source=side?v->callee:v->caller;
-   rrconn_t *recipient=side?v->caller:v->callee;
-   if(sender!=source || !recipient->is_ws)return false;
-   uint64_t at=mono_us();
-   if(!v->window_started[side] || at-v->window_started[side]>=1000000u) {
-      v->window_started[side]=at;
-      v->window_frames[side]=0;
+static bool voice_media_frame(rrconn_t *sender, const struct rr_binframe *f) {
+   if (!sender || !f || !sender->authenticated || !sender->user || f->hdr.subsystem != RR_BINFRAME_SUBSYS_AUDIO || f->hdr.direction != RR_BINFRAME_DIR_TX ||
+       f->hdr.vfo != RR_BINFRAME_VFO_NA || f->hdr.rig != RR_BINFRAME_RIG_NA || memcmp(f->hdr.codec, "v0s1", 4) || f->len == 0 || f->len > 640 ||
+       (f->len & 1u) || f->hdr.stream < 192) {
+      return false;
+   }
+   unsigned index = (unsigned)(f->hdr.stream - 192) / 2u;
+   if (index >= RR_VOICE_MAX_CALLS) {
+      return false;
+   }
+   struct voice_invite *v = &voice_invites[index];
+   if (!v->accepted || !v->id[0] || v->expires <= now || !voice_online(v->caller) || !voice_online(v->callee)) {
+      return false;
+   }
+   unsigned side = (unsigned)(f->hdr.stream - 192) % 2u;
+   rrconn_t *source = side ? v->callee : v->caller;
+   rrconn_t *recipient = side ? v->caller : v->callee;
+   if (sender != source || !recipient->is_ws) {
+      return false;
+   }
+   uint64_t at = mono_us();
+   if (!v->window_started[side] || at - v->window_started[side] >= 1000000u) {
+      v->window_started[side] = at;
+      v->window_frames[side] = 0;
    }
    /* Cap traffic to 64 PCM frames/s (20 ms nominal) per direction. */
-   if(++v->window_frames[side]>64)return false;
-   uint8_t *packet=NULL;
-   int n=rr_binframe_frame(&packet,RR_BINFRAME_SUBSYS_AUDIO,"v0s1",
-      RR_BINFRAME_DIR_RX,RR_BINFRAME_VFO_NA,RR_BINFRAME_RIG_NA,
-      f->hdr.stream,f->hdr.seq,at,f->data,f->len);
-   if(n<0 || !packet)return false;
-   bool sent=false;
-   if(recipient->native_transport &&
-      rr_transport_state(recipient->native_transport)==RR_TRANSPORT_OPEN) {
-      size_t queued=rr_transport_queued_bytes(recipient->native_transport);
-      if((size_t)n<=8192u && queued<=8192u-(size_t)n)
-         sent=rr_transport_send_binary_message(recipient->native_transport,
-            packet,(size_t)n)==RR_TRANSPORT_OK;
+   if (++v->window_frames[side] > 64) {
+      return false;
+   }
+   uint8_t *packet = NULL;
+   int n = rr_binframe_frame(&packet, RR_BINFRAME_SUBSYS_AUDIO, "v0s1", RR_BINFRAME_DIR_RX, RR_BINFRAME_VFO_NA, RR_BINFRAME_RIG_NA, f->hdr.stream, f->hdr.seq,
+                             at, f->data, f->len);
+   if (n < 0 || !packet) {
+      return false;
+   }
+   bool sent = false;
+   if (recipient->native_transport && rr_transport_state(recipient->native_transport) == RR_TRANSPORT_OPEN) {
+      size_t queued = rr_transport_queued_bytes(recipient->native_transport);
+      if ((size_t)n <= 8192u && queued <= 8192u - (size_t)n) {
+         sent = rr_transport_send_binary_message(recipient->native_transport, packet, (size_t)n) == RR_TRANSPORT_OK;
+      }
    }
 #ifdef USE_MONGOOSE
-   else if(recipient->conn) {
-      struct mg_str frame={(char *)packet,(size_t)n};
+   else if (recipient->conn) {
+      struct mg_str frame = {(char *)packet, (size_t)n};
       /* The shared send helper enforces the realtime 8 KB queue bound. */
-      sent=ws_send_to_cptr(NULL,recipient,&frame,WEBSOCKET_OP_BINARY);
+      sent = ws_send_to_cptr(NULL, recipient, &frame, WEBSOCKET_OP_BINARY);
    }
 #endif
    free(packet);
-   if(sent)v->expires=now+300;
+   if (sent) {
+      v->expires = now + 300;
+   }
    return sent;
 }
 #endif
@@ -527,7 +525,7 @@ static bool voice_media_frame(rrconn_t *sender,const struct rr_binframe *f) {
 //
 bool ws_process_dict(rrconn_t *cptr, dict *d) {
    bool result = false;
-   bool ping_pong = false;      // ping?/pong! message?
+   bool ping_pong = false; // ping?/pong! message?
    const char *msg_type = dict_get(d, "msg.type", NULL);
    time_t msg_ts = dict_get_ulong(d, "msg.ts", 0);
 
@@ -579,10 +577,10 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
    // version negotiation on connect). Everything else - including client
    // pings, which are an easy DoS/amplification vector - is denied.
    // PARITY: rustyrig-www/js/webui.js (send_ping / webui.auth.js login flow)
-   if (!cptr->authenticated && strcasecmp(msg_type, "auth") != 0 && strcasecmp(msg_type, "pong") != 0 && strcasecmp(msg_type, "hello") != 0
-      && strcasecmp(msg_type, "cap") != 0) {
-      Log(LOG_AUDIT, "auth", "Denied %s from unauthenticated client %s on cptr:<%p> from %s:%d", msg_type, (cptr->chatname[0] != '\0' ? cptr->chatname :
-         "(unknown)"), cptr, cptr->user_ip, cptr->user_port);
+   if (!cptr->authenticated && strcasecmp(msg_type, "auth") != 0 && strcasecmp(msg_type, "pong") != 0 && strcasecmp(msg_type, "hello") != 0 &&
+       strcasecmp(msg_type, "cap") != 0) {
+      Log(LOG_AUDIT, "auth", "Denied %s from unauthenticated client %s on cptr:<%p> from %s:%d", msg_type,
+          (cptr->chatname[0] != '\0' ? cptr->chatname : "(unknown)"), cptr, cptr->user_ip, cptr->user_port);
 
       // Don't reply to ping at all (no amplification); tell the client
       // why anything else was rejected.
@@ -592,9 +590,7 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
       goto cleanup;
    }
 
-   rr_server_io_t route = {
-      .message = d
-   };
+   rr_server_io_t route = {.message = d};
    event_emit_binary(RR_SERVER_ROUTE_EVENT, cptr, &route, sizeof(route));
 
    if (route.handled) {
@@ -617,9 +613,7 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
          dict_add(answer, "cap.features", "wire.json-v2 binframe.v2 object.inventory-v2");
       } else if (!strcmp(cmd, "req")) {
          /* v2 baseline features can be negotiated individually. Unknown names are rejected, never silently treated as supported. */
-         const char *supported[] = {
-            "wire.json-v2", "binframe.v2", "object.inventory-v2"
-         };
+         const char *supported[] = {"wire.json-v2", "binframe.v2", "object.inventory-v2"};
          bool valid = dict_get_int(d, "cap.version", 0) == RR_PROTOCOL_VERSION;
          char *copy = strdup(requested), *save = NULL;
 
@@ -628,10 +622,10 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
             goto cleanup;
          }
 
-         for (char *item = strtok_r(copy, " ", &save) ; item ; item = strtok_r(NULL, " ", &save)) {
+         for (char *item = strtok_r(copy, " ", &save); item; item = strtok_r(NULL, " ", &save)) {
             bool known = false;
 
-            for (unsigned i = 0 ; i < sizeof(supported) / sizeof(supported[0]) ; i++) {
+            for (unsigned i = 0; i < sizeof(supported) / sizeof(supported[0]); i++) {
                if (!strcmp(item, supported[i])) {
                   known = true;
                   break;
@@ -708,8 +702,8 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
       event_emit_dict("hello", cptr, d);
       result = (cptr->cli_version != NULL);
 #ifdef HOST_POSIX
-   } else if (!strcmp(msg_type,"voice")) {
-      result=voice_signal(cptr,d);
+   } else if (!strcmp(msg_type, "voice")) {
+      result = voice_signal(cptr, d);
 #endif
    } else if (strcasecmp(msg_type, "media") == 0) {
       // AUDIO/VIDEO MEDIA RELATED. media.cmd values are handled by the
@@ -725,11 +719,9 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
       // Channel subscription commands: list/subscribe/unsubscribe and the
       // media source registration/receiver feedback and codec capabilities.
       // codecneg/ws.media paths.
-      if (strcasecmp(media_cmd, "capab") == 0 || strcasecmp(media_cmd, "list") == 0 ||
-         strcasecmp(media_cmd, "subscribe") == 0 ||
-         strcasecmp(media_cmd, "unsubscribe") == 0 ||
-         strcasecmp(media_cmd, "source") == 0 || strcasecmp(media_cmd, "profile") == 0 || strcasecmp(media_cmd, "feedback") == 0
-         || strcasecmp(media_cmd, "codec") == 0) {
+      if (strcasecmp(media_cmd, "capab") == 0 || strcasecmp(media_cmd, "list") == 0 || strcasecmp(media_cmd, "subscribe") == 0 ||
+          strcasecmp(media_cmd, "unsubscribe") == 0 || strcasecmp(media_cmd, "source") == 0 || strcasecmp(media_cmd, "profile") == 0 ||
+          strcasecmp(media_cmd, "feedback") == 0 || strcasecmp(media_cmd, "codec") == 0) {
          result = ws_handle_mediachan_msg(cptr, d);
          goto cleanup;
       }
@@ -767,7 +759,7 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
       // PARITY: rustyrig-www/js/webui (send msg.type:rehash on /rehash)
       if (!cptr->authenticated || !cptr->user || !(has_priv(cptr->user->uid, "admin|owner"))) {
          Log(LOG_AUDIT, "auth", "Denied rehash request from %s on cptr:<%p> from %s:%d", (cptr->chatname[0] != '\0' ? cptr->chatname : "(unauthenticated)"),
-            cptr, cptr->user_ip, cptr->user_port);
+             cptr, cptr->user_ip, cptr->user_port);
          dict *err = dict_new();
          dict_add(err, "msg.type", "error");
          dict_add(err, "error.msg", "You don't have permission to rehash");
@@ -817,9 +809,8 @@ bool ws_binframe_process_mg(rrconn_t *client, const char *data, size_t len) {
    }
 
    if (frame.hdr.subsystem == RR_BINFRAME_SUBSYS_MODEM && !memcmp(frame.hdr.codec, RR_SERIAL_FRAME_CODEC, 4)) {
-      if (!client->authenticated ||
-         frame.hdr.direction != RR_BINFRAME_DIR_TX ||
-         frame.hdr.vfo != RR_BINFRAME_VFO_NA || frame.hdr.rig != RR_BINFRAME_RIG_NA || !frame.hdr.stream || !frame.len || frame.len > RR_SERIAL_BLOCK_MAX) {
+      if (!client->authenticated || frame.hdr.direction != RR_BINFRAME_DIR_TX || frame.hdr.vfo != RR_BINFRAME_VFO_NA || frame.hdr.rig != RR_BINFRAME_RIG_NA ||
+          !frame.hdr.stream || !frame.len || frame.len > RR_SERIAL_BLOCK_MAX) {
          return false;
       }
       event_emit_binary(RR_SERIAL_FRAME_EVENT, client, data, len);
@@ -830,11 +821,8 @@ bool ws_binframe_process_mg(rrconn_t *client, const char *data, size_t len) {
    if (frame.hdr.subsystem == RR_BINFRAME_SUBSYS_FILE) {
       /* Upload data only: no room-based fanout or synthetic peer routing may
        * inject FILE frames directly into an owner-side filesystem. */
-      if (!client->authenticated || !client->native_transport ||
-          frame.hdr.direction != RR_BINFRAME_DIR_TX ||
-          frame.hdr.vfo != RR_BINFRAME_VFO_NA || frame.hdr.rig != RR_BINFRAME_RIG_NA ||
-          frame.hdr.stream != RR_BINFRAME_STREAM_NONE ||
-          memcmp(frame.hdr.codec, "fl01", 4)) {
+      if (!client->authenticated || !client->native_transport || frame.hdr.direction != RR_BINFRAME_DIR_TX || frame.hdr.vfo != RR_BINFRAME_VFO_NA ||
+          frame.hdr.rig != RR_BINFRAME_RIG_NA || frame.hdr.stream != RR_BINFRAME_STREAM_NONE || memcmp(frame.hdr.codec, "fl01", 4)) {
          return false;
       }
       event_emit_binary("media.frame.file.upload", client, frame.data, frame.len);
@@ -842,12 +830,10 @@ bool ws_binframe_process_mg(rrconn_t *client, const char *data, size_t len) {
    }
 
 #ifdef HOST_POSIX
-   if(frame.hdr.subsystem==RR_BINFRAME_SUBSYS_AUDIO &&
-      frame.hdr.stream>=192 && frame.hdr.direction==RR_BINFRAME_DIR_TX &&
-      frame.hdr.rig==RR_BINFRAME_RIG_NA &&
-      frame.hdr.vfo==RR_BINFRAME_VFO_NA &&
-      !memcmp(frame.hdr.codec,"v0s1",4))
-      return voice_media_frame(client,&frame);
+   if (frame.hdr.subsystem == RR_BINFRAME_SUBSYS_AUDIO && frame.hdr.stream >= 192 && frame.hdr.direction == RR_BINFRAME_DIR_TX &&
+       frame.hdr.rig == RR_BINFRAME_RIG_NA && frame.hdr.vfo == RR_BINFRAME_VFO_NA && !memcmp(frame.hdr.codec, "v0s1", 4)) {
+      return voice_media_frame(client, &frame);
+   }
 #endif
    if (frame.hdr.subsystem == RR_BINFRAME_SUBSYS_AUDIO && frame.hdr.direction == RR_BINFRAME_DIR_TX) {
       if (!client->authenticated) {
@@ -956,18 +942,14 @@ void ws_http_cb(struct mg_connection *c, int ev, void *ev_data) {
 
       if (cptr->conn->is_tls) {
          Log(LOG_DEBUG, "http", "Initializing TLS");
-         struct mg_tls_opts opts = {
-            0
-         };
+         struct mg_tls_opts opts = {0};
          opts.ca = mg_str("*");
          mg_tls_init(cptr->conn, &opts);
       }
    } else if (ev == MG_EV_ACCEPT) {
       char peer_ip[64];
       mg_snprintf(peer_ip, sizeof(peer_ip), "%M", mg_print_ip, &c->rem);
-      rr_server_admission_t admission = {
-         c->fn_data ? "https" : "http", peer_ip, NULL, true
-      };
+      rr_server_admission_t admission = {c->fn_data ? "https" : "http", peer_ip, NULL, true};
       event_emit_binary(RR_SERVER_ADMISSION_EVENT, cptr, &admission, sizeof(admission));
 
       if (!admission.allowed) {
@@ -1034,9 +1016,7 @@ void ws_http_cb(struct mg_connection *c, int ev, void *ev_data) {
          return;
       }
 
-      rr_server_http_t request = {
-         .connection = c, .request = hm
-      };
+      rr_server_http_t request = {.connection = c, .request = hm};
       event_emit_binary(RR_SERVER_HTTP_EVENT, cptr, &request, sizeof(request));
 
       if (request.handled) {

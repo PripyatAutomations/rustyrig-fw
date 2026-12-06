@@ -12,8 +12,12 @@
 
 static unsigned zoom_percent = 100;
 static unsigned geometry_percent = 100, font_percent = 100;
-double gtk_ui_font_scale(void) { return font_percent / 100.; }
-double gtk_ui_geometry_scale(void) { return geometry_percent / 100.; }
+double gtk_ui_font_scale(void) {
+   return font_percent / 100.;
+}
+double gtk_ui_geometry_scale(void) {
+   return geometry_percent / 100.;
+}
 static int base_dpi;
 static GtkCssProvider *zoom_theme_provider;
 static GtkWidget *zoom_window, *zoom_viewport;
@@ -34,9 +38,7 @@ gboolean gtk_ui_zoom_key_release(GtkWidget *widget, GdkEventKey *event, gpointer
 static guint map_signal;
 static gulong map_hook;
 
-enum {
-   WIDTH, HEIGHT, LEFT, RIGHT, TOP, BOTTOM, SPACING, ROW, COLUMN, ICON, PACKING, METRICS
-};
+enum { WIDTH, HEIGHT, LEFT, RIGHT, TOP, BOTTOM, SPACING, ROW, COLUMN, ICON, PACKING, METRICS };
 struct zoom_geometry {
    int base[METRICS], applied[METRICS];
 };
@@ -45,7 +47,7 @@ static int zoom_dimension(int value, unsigned percent) {
    if (value < 0) {
       return value;
    }
-   int64_t scaled = ((int64_t) value * percent + 50) / 100;
+   int64_t scaled = ((int64_t)value * percent + 50) / 100;
 
    return scaled > G_MAXINT ? G_MAXINT : (int)scaled;
 }
@@ -94,8 +96,8 @@ char *gtk_zoom_css(const char *css) {
                break;
             }
          } while (*p);
-      } else if (g_ascii_isalpha(*p) || *p == '_' || *p == '#' ||
-         (*p == '.' && !g_ascii_isdigit(p[1])) || (*p == '-' && (p[1] == '-' || g_ascii_isalpha(p[1])))) {
+      } else if (g_ascii_isalpha(*p) || *p == '_' || *p == '#' || (*p == '.' && !g_ascii_isdigit(p[1])) ||
+                 (*p == '-' && (p[1] == '-' || g_ascii_isalpha(p[1])))) {
          g_string_append_c(out, *p++);
          while (g_ascii_isalnum(*p) || *p == '_' || *p == '-') {
             g_string_append_c(out, *p++);
@@ -176,9 +178,7 @@ static void zoom_theme(GtkSettings *settings) {
 
 static void zoom_widget(GtkWidget *widget, gpointer data) {
    (void)data;
-   int values[METRICS] = {
-      0
-   };
+   int values[METRICS] = {0};
    gtk_widget_get_size_request(widget, &values[WIDTH], &values[HEIGHT]);
    values[LEFT] = gtk_widget_get_margin_start(widget);
    values[RIGHT] = gtk_widget_get_margin_end(widget);
@@ -224,7 +224,7 @@ static void zoom_widget(GtkWidget *widget, gpointer data) {
       g_object_set_data_full(G_OBJECT(widget), "rr-zoom-geometry", geometry, g_free);
    }
 
-   for (int i = 0 ; i < METRICS ; i++) {
+   for (int i = 0; i < METRICS; i++) {
       // A caller can replace a size request after construction/config reload.
       if (values[i] != geometry->applied[i]) {
          geometry->base[i] = values[i];
@@ -331,17 +331,17 @@ static void zoom_width_diagnostic(GtkWidget *widget, GdkRectangle *allocation, g
       gtk_widget_get_preferred_width(child, &minimum, &natural);
    }
    Log(LOG_DEBUG, "gtk.zoom",
-      "Main content exceeds viewport by %d px (available=%d, child minimum=%d natural=%d); a notebook page may need internal horizontal scrolling", pixels,
-      allocation->width, minimum, natural);
+       "Main content exceeds viewport by %d px (available=%d, child minimum=%d natural=%d); a notebook page may need internal horizontal scrolling", pixels,
+       allocation->width, minimum, natural);
 }
 
 void gtk_ui_zoom_attach(GtkWidget *window, GtkWidget *content) {
    zoom_window = window;
-   g_object_add_weak_pointer(G_OBJECT(window), (gpointer *) &zoom_window);
+   g_object_add_weak_pointer(G_OBJECT(window), (gpointer *)&zoom_window);
    // A viewport removes the notebook's natural minimum from the window's
    // resize constraints. Scrollbars retain access at the minimum zoom limit.
    zoom_viewport = gtk_scrolled_window_new(NULL, NULL);
-   g_object_add_weak_pointer(G_OBJECT(zoom_viewport), (gpointer *) &zoom_viewport);
+   g_object_add_weak_pointer(G_OBJECT(zoom_viewport), (gpointer *)&zoom_viewport);
    gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(zoom_viewport), 320);
    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(zoom_viewport), 180);
    /* Scrolling belongs to per-page chat/log views, not the outer notebook. Never pan the entire client in either axis.\n the notebook width; wide children must
@@ -396,13 +396,13 @@ void gtk_ui_zoom_apply(void) {
     * GDK_SCALE again. Xft DPI is the desktop's logical font-size hint.
     * Scale authored pixel geometry by that hint, but point fonts only
     * by the user's relative zoom (their system DPI is already applied). */
-   double system_scale=CLAMP(base_dpi/(96.*1024.),.75,3.);
-   unsigned widget_adjust=CLAMP(cfg_get_int("ui.gtk.widget-scale",100),50,200);
-   unsigned font_adjust=CLAMP(cfg_get_int("ui.gtk.font-scale",100),50,200);
-   geometry_percent=(unsigned)CLAMP(round(system_scale*zoom_percent*widget_adjust/100.),25.,600.);
-   font_percent=(unsigned)CLAMP(round(system_scale*zoom_percent*font_adjust/100.),25.,600.);
+   double system_scale = CLAMP(base_dpi / (96. * 1024.), .75, 3.);
+   unsigned widget_adjust = CLAMP(cfg_get_int("ui.gtk.widget-scale", 100), 50, 200);
+   unsigned font_adjust = CLAMP(cfg_get_int("ui.gtk.font-scale", 100), 50, 200);
+   geometry_percent = (unsigned)CLAMP(round(system_scale * zoom_percent * widget_adjust / 100.), 25., 600.);
+   font_percent = (unsigned)CLAMP(round(system_scale * zoom_percent * font_adjust / 100.), 25., 600.);
    zoom_theme(settings);
-   g_object_set(settings, "gtk-xft-dpi", zoom_dimension(base_dpi, (unsigned)CLAMP(round(zoom_percent*font_adjust/100.),25.,600.)), NULL);
+   g_object_set(settings, "gtk-xft-dpi", zoom_dimension(base_dpi, (unsigned)CLAMP(round(zoom_percent * font_adjust / 100.), 25., 600.)), NULL);
 
    if (!map_hook) {
       gpointer widget_class = g_type_class_ref(GTK_TYPE_WIDGET);
@@ -412,7 +412,7 @@ void gtk_ui_zoom_apply(void) {
    }
    GList *windows = gtk_window_list_toplevels();
 
-   for (GList *it = windows ; it ; it = it->next) {
+   for (GList *it = windows; it; it = it->next) {
       zoom_touch_bind(it->data);
       zoom_widget(it->data, NULL);
    }
@@ -460,12 +460,12 @@ static void zoom_touch_begin(GtkGesture *gesture, GdkEventSequence *sequence, gp
       touch->points[0] = points->data == sequence ? points->next->data : points->data;
       touch->points[1] = sequence;
 
-      for (int i = 0 ; i < 2 ; i++) {
+      for (int i = 0; i < 2; i++) {
          touch->tap &= gtk_gesture_get_point(gesture, touch->points[i], &touch->x[i], &touch->y[i]);
       }
 
       const GdkEvent *first = gtk_gesture_get_last_event(gesture, touch->points[0]);
-      GtkWidget *hit = first ? gtk_get_event_widget((GdkEvent *) first) : NULL;
+      GtkWidget *hit = first ? gtk_get_event_widget((GdkEvent *)first) : NULL;
       while (hit && !g_object_get_data(G_OBJECT(hit), "rr-touch-context")) {
          hit = gtk_widget_get_parent(hit);
       }
@@ -508,7 +508,7 @@ static void zoom_touch_update(GtkGesture *gesture, GdkEventSequence *sequence, g
       return;
    }
 
-   for (int i = 0 ; i < 2 ; i++) {
+   for (int i = 0; i < 2; i++) {
       double x, y;
 
       if (gtk_gesture_get_point(gesture, touch->points[i], &x, &y) && ((x - touch->x[i]) * (x - touch->x[i]) + (y - touch->y[i]) * (y - touch->y[i]) > 100)) {
@@ -570,7 +570,7 @@ static gboolean zoom_touch_finish(gpointer data) {
       const GtkTouchContextFunc *menu = g_object_get_data(G_OBJECT(touch->target), "rr-touch-context");
 
       if (menu && *menu) {
-         (*menu) (touch->target, touch->menu_x, touch->menu_y, GDK_CURRENT_TIME);
+         (*menu)(touch->target, touch->menu_x, touch->menu_y, GDK_CURRENT_TIME);
       }
    }
    zoom_touch_clear(touch);
@@ -616,8 +616,8 @@ static void zoom_touch_free(gpointer data) {
 }
 
 static void zoom_touch_bind(GtkWidget *window) {
-   if (!GTK_IS_WINDOW(window) || gtk_window_get_window_type(GTK_WINDOW(window)) != GTK_WINDOW_TOPLEVEL || g_object_get_data(G_OBJECT(window), "rr-touch-zoom"))
-   {
+   if (!GTK_IS_WINDOW(window) || gtk_window_get_window_type(GTK_WINDOW(window)) != GTK_WINDOW_TOPLEVEL ||
+       g_object_get_data(G_OBJECT(window), "rr-touch-zoom")) {
       return;
    }
    zoom_touch_t *touch = g_new0(zoom_touch_t, 1);
@@ -666,12 +666,12 @@ void gtk_ui_zoom_shutdown(void) {
    }
 
    if (zoom_window) {
-      g_object_remove_weak_pointer(G_OBJECT(zoom_window), (gpointer *) &zoom_window);
+      g_object_remove_weak_pointer(G_OBJECT(zoom_window), (gpointer *)&zoom_window);
       zoom_window = NULL;
    }
 
    if (zoom_viewport) {
-      g_object_remove_weak_pointer(G_OBJECT(zoom_viewport), (gpointer *) &zoom_viewport);
+      g_object_remove_weak_pointer(G_OBJECT(zoom_viewport), (gpointer *)&zoom_viewport);
       zoom_viewport = NULL;
    }
 

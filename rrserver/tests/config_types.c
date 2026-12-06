@@ -17,14 +17,14 @@ int main(void) {
    cfg = dict_new();
    assert(cfg);
 
-   for (size_t i = 0 ; defcfg[i].key ; i++) {
+   for (size_t i = 0; defcfg[i].key; i++) {
       assert(defcfg[i].help && defcfg[i].help[0]);
 
       if (defcfg[i].type == DEFCONFIG_ENUM) {
          assert(defcfg[i].choices && defcfg[i].choices[0]);
       }
 
-      for (size_t j = i + 1 ; defcfg[j].key ; j++) {
+      for (size_t j = i + 1; defcfg[j].key; j++) {
          assert(strcmp(defcfg[i].key, defcfg[j].key) != 0);
       }
    }

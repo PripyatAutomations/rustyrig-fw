@@ -40,7 +40,7 @@ static struct video_viewer {
 } webcam_viewers[WEBCAM_MAX_VIEWERS];
 
 static int viewer_profile(rrconn_t *client) {
-   for (unsigned i = 0 ; i < WEBCAM_MAX_VIEWERS ; i++) {
+   for (unsigned i = 0; i < WEBCAM_MAX_VIEWERS; i++) {
       if (webcam_viewers[i].client == client) {
          return webcam_viewers[i].profile;
       }
@@ -57,7 +57,7 @@ static void profile_output(const char *name, const void *data, size_t len, void 
       return;
    }
 
-   for (rrconn_t *client = http_client_list ; client ; client = client->next) {
+   for (rrconn_t *client = http_client_list; client; client = client->next) {
       if (viewer_profile(client) == index && chan_id_in_array(client->rx_channels, MAX_RX_CHANNELS, webcam_chan - media_channels + 1)) {
          ws_media_send_frame(webcam_chan, client, data, len, profile->codec);
       }
@@ -77,7 +77,7 @@ static void profile_request(const char *event, const void *data, size_t len, rrc
    const char *name = dict_get(request->message, "media.profile", "");
    int index = -1;
 
-   for (unsigned i = 0 ; i < webcam_profile_count ; i++) {
+   for (unsigned i = 0; i < webcam_profile_count; i++) {
       if (!strcmp(name, webcam_profiles[i].name)) {
          index = i;
       }
@@ -90,7 +90,7 @@ static void profile_request(const char *event, const void *data, size_t len, rrc
    }
    unsigned slot;
 
-   for (slot = 0 ; slot < WEBCAM_MAX_VIEWERS ; slot++) {
+   for (slot = 0; slot < WEBCAM_MAX_VIEWERS; slot++) {
       if (!webcam_viewers[slot].client || webcam_viewers[slot].client == client) {
          break;
       }
@@ -112,9 +112,7 @@ static void profile_request(const char *event, const void *data, size_t len, rrc
       }
       profile->active = true;
    }
-   webcam_viewers[slot] = (struct video_viewer) {
-      client, index
-   };
+   webcam_viewers[slot] = (struct video_viewer){client, index};
    dict *reply = dict_new();
    dict_add(reply, "msg.type", "media");
    dict_add(reply, "media.cmd", "profile");
@@ -127,7 +125,7 @@ static void profile_request(const char *event, const void *data, size_t len, rrc
 }
 
 static void profile_closed(const char *event, const char *data, rrconn_t *client, void *user) {
-   for (unsigned i = 0 ; i < WEBCAM_MAX_VIEWERS ; i++) {
+   for (unsigned i = 0; i < WEBCAM_MAX_VIEWERS; i++) {
       if (webcam_viewers[i].client == client) {
          webcam_viewers[i].client = NULL;
       }
@@ -177,11 +175,9 @@ static void profile_poll(const char *event, const char *data, rrconn_t *client, 
       webcam_fwdsp_chan = -1;
    }
    unsigned channel = webcam_chan - media_channels + 1;
-   bool needed[WEBCAM_MAX_PROFILES] = {
-      0
-   };
+   bool needed[WEBCAM_MAX_PROFILES] = {0};
 
-   for (unsigned i = 0 ; i < WEBCAM_MAX_VIEWERS ; i++) {
+   for (unsigned i = 0; i < WEBCAM_MAX_VIEWERS; i++) {
       struct video_viewer *viewer = &webcam_viewers[i];
 
       if (!viewer->client) {
@@ -199,7 +195,7 @@ static void profile_poll(const char *event, const char *data, rrconn_t *client, 
       }
    }
 
-   for (unsigned i = 0 ; i < webcam_profile_count ; i++) {
+   for (unsigned i = 0; i < webcam_profile_count; i++) {
       if (webcam_profiles[i].active && !needed[i]) {
          fwdsp_codec_stop_channel_immediate(webcam_profiles[i].codec, true, webcam_profiles[i].identity);
          webcam_profiles[i].active = false;
@@ -252,13 +248,13 @@ static void webcam_frame_cb(const char *event, const void *data, size_t len, rrc
    // The caller hands us the raw frame; the media channel layer owns the wire header
    // (PARITY: librrprotocol/ws.mediachan.c)
    if (webcam_chan && data && len > 0 && len <= RR_BINFRAME_MAX_PAYLOAD) {
-      for (rrconn_t *client = http_client_list ; client ; client = client->next) {
+      for (rrconn_t *client = http_client_list; client; client = client->next) {
          if (chan_id_in_array(client->rx_channels, MAX_RX_CHANNELS, webcam_chan - media_channels + 1) && viewer_profile(client) < 0) {
             ws_media_send_frame(webcam_chan, client, data, len, webcam_codec);
          }
       }
 
-      for (unsigned i = 0 ; i < webcam_profile_count ; i++) {
+      for (unsigned i = 0; i < webcam_profile_count; i++) {
          if (webcam_profiles[i].active) {
             if (!fwdsp_write_channel_samples(webcam_profiles[i].codec, true, webcam_profiles[i].identity, data, len)) {
                webcam_profiles[i].active = false;
@@ -314,7 +310,6 @@ void webcam_init(void) {
    memset(event_name, 0, sizeof(event_name));
    snprintf(event_name, sizeof(event_name), "fwdsp.frame.%.4s", webcam_codec);
    event_on_binary(event_name, webcam_frame_cb, NULL);
-
 }
 
 // Stop the capture subprocess; used on shutdown
@@ -328,7 +323,7 @@ void webcam_shutdown(void) {
    event_off("protocol.object.close", profile_closed, NULL);
    event_off_binary("media.profile.request", profile_request, NULL);
 
-   for (unsigned i = 0 ; i < webcam_profile_count ; i++) {
+   for (unsigned i = 0; i < webcam_profile_count; i++) {
       if (webcam_profiles[i].active) {
          fwdsp_codec_stop_channel_immediate(webcam_profiles[i].codec, true, webcam_profiles[i].identity);
       }

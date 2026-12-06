@@ -19,7 +19,7 @@ bool rrclient_database_config_store(void) {
 bool rrclient_database_config_overlay_into(dict *target) {
    /* Reproduce an older Save Config snapshot that overrides a freshly
     * edited rrclient.cfg. Only an explicit file log.file should win. */
-   dict_add(target,"log.file","/tmp/stale-db-rrclient.log");
+   dict_add(target, "log.file", "/tmp/stale-db-rrclient.log");
    return true;
 }
 
@@ -45,10 +45,10 @@ int main(void) {
    assert(merged);
    assert(!strcmp(dict_get(merged, "log.level", ""), "info"));
    assert(rrclient_config_file_log_explicit());
-   assert(!strcmp(dict_get(merged,"log.file",""),"~/rrclient.log"));
+   assert(!strcmp(dict_get(merged, "log.file", ""), "~/rrclient.log"));
    assert(rrclient_database_config_overlay_into(merged));
    rrclient_config_restore_file_log(merged);
-   assert(!strcmp(dict_get(merged,"log.file",""),"~/rrclient.log"));
+   assert(!strcmp(dict_get(merged, "log.file", ""), "~/rrclient.log"));
    assert(!strcmp(dict_get(merged, "server:site.server.url", ""), "ws://example.test/ws/"));
    assert(!strcmp(dict_get(merged, "server:site.server.user", ""), "personal-user"));
    assert(!strcmp(dict_get(merged, "server:site.server.pass", ""), "personal-secret"));
@@ -58,7 +58,7 @@ int main(void) {
    snprintf(site_path, sizeof(site_path), "%s", site);
    assert(rrclient_config_reload(config_file));
    assert(!strcmp(dict_get(cfg, "server:site.server.pass", ""), "personal-secret"));
-   assert(!strcmp(dict_get(cfg,"log.file",""),"~/rrclient.log"));
+   assert(!strcmp(dict_get(cfg, "log.file", ""), "~/rrclient.log"));
    unlink(user);
    assert(rrclient_config_reload(config_file));
    assert(!strcmp(dict_get(cfg, "server:site.server.user", ""), "site-user"));
@@ -74,16 +74,15 @@ int main(void) {
    dict_free(merged);
    /* Without an explicit file value, a destination saved in the client
     * database remains effective. Packaged defaults don't suppress it. */
-   file=fopen(site,"w");
+   file = fopen(site, "w");
    assert(file);
-   fputs("[general]\nlog.level=info\n",file);
+   fputs("[general]\nlog.level=info\n", file);
    fclose(file);
-   merged=read_layers(site,user);
+   merged = read_layers(site, user);
    assert(merged && !rrclient_config_file_log_explicit());
    assert(rrclient_database_config_overlay_into(merged));
    rrclient_config_restore_file_log(merged);
-   assert(!strcmp(dict_get(merged,"log.file",""),
-      "/tmp/stale-db-rrclient.log"));
+   assert(!strcmp(dict_get(merged, "log.file", ""), "/tmp/stale-db-rrclient.log"));
    dict_free(merged);
    unlink(site);
    rmdir(directory);

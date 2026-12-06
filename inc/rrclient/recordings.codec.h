@@ -15,7 +15,8 @@ typedef struct rr_recording_decoder rr_recording_decoder;
 /* These objects are owned exclusively by their worker thread. */
 rr_recording_encoder *rr_recording_encoder_open(const char *ogg_path, const char *flac_path, const rr_recording_tags *tags, const char *id);
 rr_recording_encoder *rr_recording_encoder_open_rate(const char *ogg_path, const char *flac_path, const rr_recording_tags *tags, const char *id, unsigned rate);
-rr_recording_encoder *rr_recording_encoder_open_format(const char *ogg_path,const char *flac_path,const rr_recording_tags *tags,const char *id,unsigned rate,unsigned channels);
+rr_recording_encoder *rr_recording_encoder_open_format(const char *ogg_path, const char *flac_path, const rr_recording_tags *tags, const char *id,
+                                                       unsigned rate, unsigned channels);
 /* Input remains interleaved stereo; mono encoding consumes its left leg. */
 gboolean rr_recording_encoder_write(rr_recording_encoder *, const int16_t *pcm, size_t frames);
 gboolean rr_recording_encoder_close(rr_recording_encoder *);

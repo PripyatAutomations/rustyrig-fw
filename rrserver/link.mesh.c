@@ -19,7 +19,7 @@ static int index_of(const rr_mesh_t *m, const char *id) {
       return -1;
    }
 
-   for (size_t i = 0 ; i < m->count ; ++i) {
+   for (size_t i = 0; i < m->count; ++i) {
       if (!strcmp(id, m->id[i])) {
          return (int)i;
       }
@@ -34,7 +34,7 @@ static bool valid(const char *id) {
    }
 
    /* The mesh catalog uses lowercase UUIDs as canonical node keys. */
-   for (const char *p = id ; *p ; p++) {
+   for (const char *p = id; *p; p++) {
       if (*p >= 'A' && *p <= 'F') {
          return false;
       }
@@ -121,11 +121,9 @@ static bool dijkstra_excluding(const rr_mesh_t *m, const char *destination, cons
    uint64_t dist[RR_MESH_MAX_NODES];
    unsigned hops[RR_MESH_MAX_NODES];
    int first[RR_MESH_MAX_NODES];
-   bool visited[RR_MESH_MAX_NODES] = {
-      0
-   };
+   bool visited[RR_MESH_MAX_NODES] = {0};
 
-   for (size_t i = 0 ; i < m->count ; ++i) {
+   for (size_t i = 0; i < m->count; ++i) {
       dist[i] = UINT64_MAX;
       hops[i] = UINT_MAX;
       first[i] = -1;
@@ -134,10 +132,10 @@ static bool dijkstra_excluding(const rr_mesh_t *m, const char *destination, cons
    dist[0] = 0;
    hops[0] = 0;
 
-   for (size_t step = 0 ; step < m->count ; ++step) {
+   for (size_t step = 0; step < m->count; ++step) {
       int u = -1;
 
-      for (size_t i = 0 ; i < m->count ; ++i) {
+      for (size_t i = 0; i < m->count; ++i) {
          if (!visited[i] && dist[i] != UINT64_MAX && (u < 0 || dist[i] < dist[u] || (dist[i] == dist[u] && strcmp(m->id[i], m->id[u]) < 0))) {
             u = (int)i;
          }
@@ -148,7 +146,7 @@ static bool dijkstra_excluding(const rr_mesh_t *m, const char *destination, cons
       }
       visited[u] = true;
 
-      for (size_t v = 1 ; v < m->count ; ++v) {
+      for (size_t v = 1; v < m->count; ++v) {
          uint32_t weight = m->edge[u][v];
 
          if (!weight || visited[v] || (u == 0 && excluded && excluded[v]) || dist[u] > UINT64_MAX - weight) {
@@ -190,11 +188,9 @@ bool rr_mesh_route_avoiding_many(const rr_mesh_t *m, const char *destination, co
    if (!m || !out || !destination || (excluded_count && !excluded_hops) || excluded_count > RR_MESH_MAX_NODES) {
       return false;
    }
-   bool excluded[RR_MESH_MAX_NODES] = {
-      0
-   };
+   bool excluded[RR_MESH_MAX_NODES] = {0};
 
-   for (size_t i = 0 ; i < excluded_count ; ++i) {
+   for (size_t i = 0; i < excluded_count; ++i) {
       int n = index_of(m, excluded_hops[i]);
 
       if (n <= 0 || !m->edge[0][n]) {
@@ -203,9 +199,7 @@ bool rr_mesh_route_avoiding_many(const rr_mesh_t *m, const char *destination, co
       excluded[n] = true;
    }
 
-   rr_mesh_route_t proposal = {
-      0
-   };
+   rr_mesh_route_t proposal = {0};
 
    if (!dijkstra_excluding(m, destination, excluded, &proposal) || !rr_mesh_edge_cost(m, m->id[0], proposal.next_hop)) {
       return false;
@@ -219,18 +213,12 @@ bool rr_mesh_route_avoiding(const rr_mesh_t *m, const char *destination, const c
    if (!excluded_next_hop) {
       return false;
    }
-   const char *excluded[] = {
-      excluded_next_hop
-   };
+   const char *excluded[] = {excluded_next_hop};
 
    return rr_mesh_route_avoiding_many(m, destination, excluded, 1, out);
 }
 
-const rr_mesh_router_t rr_mesh_router_dijkstra = {
-   .abi_version = RR_MESH_ROUTER_ABI,
-   .name = "dijkstra",
-   .route = route_dijkstra
-};
+const rr_mesh_router_t rr_mesh_router_dijkstra = {.abi_version = RR_MESH_ROUTER_ABI, .name = "dijkstra", .route = route_dijkstra};
 bool rr_mesh_set_router(rr_mesh_t *m, const rr_mesh_router_t *router, void *context) {
    if (!m) {
       return false;
@@ -264,9 +252,7 @@ bool rr_mesh_route(const rr_mesh_t *m, const char *destination, rr_mesh_route_t 
       return false;
    }
    const rr_mesh_router_t *router = m->router ? m->router : &rr_mesh_router_dijkstra;
-   rr_mesh_route_t proposed = {
-      0
-   };
+   rr_mesh_route_t proposed = {0};
 
    if (!router->route(m, destination, &proposed, m->router_context)) {
       return false;

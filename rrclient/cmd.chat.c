@@ -38,7 +38,7 @@ extern time_t now;
 static bool cmd_irc_chat(rrconn_t *connection, const char *target, const char *kind, int argc, char **args, int first) {
    size_t length = 0;
 
-   for (int i = first ; i < argc ; i++) {
+   for (int i = first; i < argc; i++) {
       size_t part = args[i] ? strlen(args[i]) : 0;
 
       if (part >= SIZE_MAX - length - 1) {
@@ -58,7 +58,7 @@ static bool cmd_irc_chat(rrconn_t *connection, const char *target, const char *k
    }
    char *out = text;
 
-   for (int i = first ; i < argc ; i++) {
+   for (int i = first; i < argc; i++) {
       if (i > first) {
          *out++ = ' ';
       }
@@ -101,7 +101,7 @@ bool cmd_room(int argc, char **args) {
    }
    char data[512] = "";
 
-   for (int i = 1 ; i < argc ; i++) {
+   for (int i = 1; i < argc; i++) {
       if (i > 1) {
          strlcat(data, " ", sizeof(data));
       }
@@ -179,7 +179,7 @@ bool cmd_query(int argc, char **args) {
       return true;
    }
 
-   for (const unsigned char *p = (const unsigned char *)args[1] ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)args[1]; *p; p++) {
       if (*p <= ' ' || *p == 127 || (p == (const unsigned char *)args[1] && *p == ':')) {
          ui_print(ui_active_window_name(), "Usage: /query user [message]");
 
@@ -255,7 +255,7 @@ bool cmd_me(int argc, char **args) {
    memset(buf, 0, 1024);
    size_t pos = 0;
 
-   for (int i = 1 ; i < argc ; i++) {
+   for (int i = 1; i < argc; i++) {
       int n = snprintf(buf + pos, sizeof(buf) - pos, "%s%s", (i > 1 ? " " : ""), args[i] ? args[i] : "");
 
       if (n < 0 || (size_t)n >= sizeof(buf) - pos) {
@@ -341,7 +341,7 @@ bool cmd_msg(int argc, char **args) {
    memset(fullmsg, 0, sizeof(fullmsg));
    size_t pos = 0;
 
-   for (int i = 2 ; i < argc ; i++) {
+   for (int i = 2; i < argc; i++) {
       int n = snprintf(fullmsg + pos, sizeof(fullmsg) - pos, "%s%s", (i > 2 ? " " : ""), args[i] ? args[i] : "");
 
       if (n < 0 || (size_t)n >= sizeof(fullmsg) - pos) {
@@ -407,7 +407,7 @@ bool cmd_notice(int argc, char **args) {
    memset(notice_msg, 0, sizeof(notice_msg));
    size_t pos = 0;
 
-   for (int i = 2 ; i < argc ; i++) {
+   for (int i = 2; i < argc; i++) {
       int n = snprintf(notice_msg + pos, sizeof(notice_msg) - pos, "%s%s", (i > 2 ? " " : ""), args[i] ? args[i] : "");
 
       if (n < 0 || (size_t)n >= sizeof(notice_msg) - pos) {
@@ -554,16 +554,13 @@ bool cmd_names(int argc, char **args) {
          room = args[1];
       } else if (ui_mode == UI_MODE_TUI) {
          tui_window_t *window = tui_active_window();
-         room = window && window->title[0] ?
-            rrclient_window_room(window->title) : NULL;
+         room = window && window->title[0] ? rrclient_window_room(window->title) : NULL;
       } else if (frontend_ops() && frontend_ops()->chat_current_room) {
          room = frontend_ops()->chat_current_room();
       }
 
-      if (!room || (room[0] != '#' && room[0] != '&') ||
-          strpbrk(room, " ,\t\r\n")) {
-         ui_print(ui_active_window_name(),
-            "\00308Select a channel tab or use /names #channel\017");
+      if (!room || (room[0] != '#' && room[0] != '&') || strpbrk(room, " ,\t\r\n")) {
+         ui_print(ui_active_window_name(), "\00308Select a channel tab or use /names #channel\017");
          return true;
       }
       return !irc_send(connection, "NAMES %s", room);
@@ -579,7 +576,7 @@ bool cmd_names(int argc, char **args) {
 
    int count = 0;
 
-   for (struct rr_user *c = global_userlist ; c ; c = c->next) {
+   for (struct rr_user *c = global_userlist; c; c = c->next) {
       if (c->room[0] && room && strcasecmp(c->room, room) != 0) {
          continue;
       }
@@ -627,7 +624,7 @@ bool cmd_topic(int argc, char **args) {
       }
       char topic[IRC_MSGLEN] = "";
 
-      for (int i = 1 ; i < argc ; i++) {
+      for (int i = 1; i < argc; i++) {
          if ((i > 1 && strlcat(topic, " ", sizeof(topic)) >= sizeof(topic)) || strlcat(topic, args[i], sizeof(topic)) >= sizeof(topic)) {
             ui_print(ui_active_window_name(), "IRC topic is too long");
 
@@ -663,7 +660,7 @@ bool cmd_topic(int argc, char **args) {
    if (argc > 1) {
       char topic[512] = "";
 
-      for (int i = 1 ; i < argc ; i++) {
+      for (int i = 1; i < argc; i++) {
          if (i > 1) {
             strlcat(topic, " ", sizeof(topic));
          }

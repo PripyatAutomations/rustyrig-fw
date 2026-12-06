@@ -31,7 +31,7 @@ typedef struct yaesu_model_profile {
    const char *model;
    const yaesu_menu_entry_t *menu;
    size_t menu_count;
-   bool ft891_controls;         /* Until other models' control mappings are verified. */
+   bool ft891_controls; /* Until other models' control mappings are verified. */
 } yaesu_model_profile_t;
 
 typedef struct yaesu_state {
@@ -120,9 +120,7 @@ static bool cat(yaesu_state_t *s, const char *command, const char *prefix, char 
    size_t remaining = strlen(command);
    const char *p = command;
    while (remaining) {
-      struct pollfd fd = {
-         .fd = s->fd, .events = POLLOUT
-      };
+      struct pollfd fd = {.fd = s->fd, .events = POLLOUT};
 
       if (poll(&fd, 1, 350) <= 0) {
          goto fail;
@@ -146,10 +144,8 @@ static bool cat(yaesu_state_t *s, const char *command, const char *prefix, char 
    size_t used = 0;
 
    /* Discard unsolicited frames, accept only the requested command prefix. */
-   for (int attempts = 0 ; attempts < 120 ; attempts++) {
-      struct pollfd fd = {
-         .fd = s->fd, .events = POLLIN
-      };
+   for (int attempts = 0; attempts < 120; attempts++) {
+      struct pollfd fd = {.fd = s->fd, .events = POLLIN};
 
       if (poll(&fd, 1, 25) <= 0) {
          continue;
@@ -189,7 +185,7 @@ fail:
 static bool decimal(const char *str, int n, int *value) {
    int x = 0;
 
-   for (int i = 0 ; i < n ; i++) {
+   for (int i = 0; i < n; i++) {
       if (!isdigit((unsigned char)str[i])) {
          return false;
       }
@@ -209,7 +205,7 @@ static bool get_dimmer(yaesu_state_t *s) {
    }
    int values[4];
 
-   for (int i = 0 ; i < 4 ; i++) {
+   for (int i = 0; i < 4; i++) {
       if (!decimal(reply + 2 + i * 2, 2, &values[i])) {
          return false;
       }
@@ -247,75 +243,31 @@ typedef struct yaesu_control_spec {
    int minimum, maximum, digits;
 } yaesu_control_spec_t;
 static const yaesu_control_spec_t yaesu_controls[] = {
-   {
-      "receiver.rf-gain", "RG0", 0, 30, 3
-   },
-   {
-      "receiver.attenuator", "RA0", 0, 1, 1
-   },
-   {
-      "receiver.noise-blanker", "NB0", 0, 1, 1
-   },
-   {
-      "receiver.noise-blanker-level", "NL0", 0, 10, 3
-   },
-   {
-      "receiver.noise-reduction", "NR0", 0, 1, 1
-   },
-   {
-      "receiver.noise-reduction-level", "RL0", 1, 15, 2
-   },
-   {
-      "transmit.mic-gain", "MG", 0, 100, 3
-   },
-   {
-      "transmit.power", "PC", 5, 100, 3
-   },
-   {
-      "receiver.squelch", "SQ0", 0, 100, 3
-   },
-   {
-      "receiver.ipo", "PA0", 0, 1, 1
-   },
-   {
-      "receiver.auto-notch", "BC0", 0, 1, 1
-   },
-   {
-      "receiver.narrow", "NA0", 0, 1, 1
-   },
-   {
-      "receiver.agc", "GT0", 0, 4, 1
-   },
-   {
-      "cw.keyer", "KR", 0, 1, 1
-   },
-   {
-      "cw.speed", "KS", 4, 60, 3
-   },
-   {
-      "cw.pitch", "KP", 0, 75, 2
-   },
-   {
-      "cw.break-in", "BI", 0, 1, 1
-   },
-   {
-      "transmit.monitor-level", "ML", 0, 100, 3
-   },
-   {
-      "transmit.processor-level", "PL", 0, 100, 3
-   },
-   {
-      "transmit.vox", "VX", 0, 1, 1
-   },
-   {
-      "transmit.vox-gain", "VG", 0, 100, 3
-   },
-   {
-      "panel.dial-lock", "LK", 0, 1, 1
-   },
+   {"receiver.rf-gain", "RG0", 0, 30, 3},
+   {"receiver.attenuator", "RA0", 0, 1, 1},
+   {"receiver.noise-blanker", "NB0", 0, 1, 1},
+   {"receiver.noise-blanker-level", "NL0", 0, 10, 3},
+   {"receiver.noise-reduction", "NR0", 0, 1, 1},
+   {"receiver.noise-reduction-level", "RL0", 1, 15, 2},
+   {"transmit.mic-gain", "MG", 0, 100, 3},
+   {"transmit.power", "PC", 5, 100, 3},
+   {"receiver.squelch", "SQ0", 0, 100, 3},
+   {"receiver.ipo", "PA0", 0, 1, 1},
+   {"receiver.auto-notch", "BC0", 0, 1, 1},
+   {"receiver.narrow", "NA0", 0, 1, 1},
+   {"receiver.agc", "GT0", 0, 4, 1},
+   {"cw.keyer", "KR", 0, 1, 1},
+   {"cw.speed", "KS", 4, 60, 3},
+   {"cw.pitch", "KP", 0, 75, 2},
+   {"cw.break-in", "BI", 0, 1, 1},
+   {"transmit.monitor-level", "ML", 0, 100, 3},
+   {"transmit.processor-level", "PL", 0, 100, 3},
+   {"transmit.vox", "VX", 0, 1, 1},
+   {"transmit.vox-gain", "VG", 0, 100, 3},
+   {"panel.dial-lock", "LK", 0, 1, 1},
 };
 static const yaesu_control_spec_t *yaesu_control_find(const char *name) {
-   for (size_t i = 0 ; i < sizeof(yaesu_controls) / sizeof(yaesu_controls[0]) ; ++i) {
+   for (size_t i = 0; i < sizeof(yaesu_controls) / sizeof(yaesu_controls[0]); ++i) {
       if (!strcmp(name, yaesu_controls[i].name)) {
          return &yaesu_controls[i];
       }
@@ -347,9 +299,7 @@ static bool yaesu_control_read(yaesu_state_t *s, const yaesu_control_spec_t *spe
 }
 
 static void observe(rr_backend_t *b, const char *name, int percent) {
-   dict_value_t value = {
-      .i = percent
-   };
+   dict_value_t value = {.i = percent};
    rr_backend_property_observe(b, NULL, name, VAL_INT, &value);
 }
 
@@ -362,8 +312,11 @@ static bool control(rr_backend_t *b, const char *name, int percent) {
    char command[40];
 
    /* DA fields: P1 contrast (1..15), P2 key backlight, P3 LCD, P4 TX/BUSY indicator. Read-modify-write retains untouched fields. */
-   int field = !strcmp(name, "display.contrast") ? 0 :
-      !strcmp(name, "display.key-backlight") ? 1 : !strcmp(name, RR_PROP_DISPLAY_BRIGHTNESS) ? 2 : !strcmp(name, "display.tx-indicator") ? 3 : -1;
+   int field = !strcmp(name, "display.contrast")           ? 0
+               : !strcmp(name, "display.key-backlight")    ? 1
+               : !strcmp(name, RR_PROP_DISPLAY_BRIGHTNESS) ? 2
+               : !strcmp(name, "display.tx-indicator")     ? 3
+                                                           : -1;
 
    if (field >= 0) {
       if (!get_dimmer(s)) {
@@ -513,8 +466,8 @@ static bool mode_set(rr_backend_t *b, rr_server_vfo_t *v, rr_mode_t mode) {
       char bfo[24], md[24];
       char desired = (mode == MODE_LSB || mode == MODE_ML) ? '1' : '0';
 
-      if (!cat(s, desired == '1' ? "EX11071;" : "EX11070;", NULL, NULL, 0) ||
-         !cat(s, "EX1107;", "EX1107", bfo, sizeof(bfo)) || strlen(bfo) != 7 || bfo[6] != desired) {
+      if (!cat(s, desired == '1' ? "EX11071;" : "EX11070;", NULL, NULL, 0) || !cat(s, "EX1107;", "EX1107", bfo, sizeof(bfo)) || strlen(bfo) != 7 ||
+          bfo[6] != desired) {
          rr_backend_log(b, LOG_WARN, "backend.yaesu", "FT-891 SSB BFO change not confirmed for %s", vfo_mode_name(mode));
 
          return true;
@@ -565,9 +518,7 @@ static rr_vfo_data_t *state(rr_backend_t *b, rr_server_vfo_t *v) {
       char split_reply[24];
 
       if (cat(s, "ST;", "ST", split_reply, sizeof(split_reply)) && strlen(split_reply) == 3 && (split_reply[2] == '0' || split_reply[2] == '1')) {
-         dict_value_t split = {
-            .i = split_reply[2] == '1'
-         };
+         dict_value_t split = {.i = split_reply[2] == '1'};
          rr_backend_property_observe(b, v, "split", VAL_INT, &split);
       }
       char md[24];
@@ -592,23 +543,19 @@ static rr_vfo_data_t *state(rr_backend_t *b, rr_server_vfo_t *v) {
             /* DFM and M* select an audio-processing location while CAT reports only the underlying RF modulation. Preserve the software mode until a real RF
              * mode change is observed. */
             rr_mode_t logical = s->mode[index];
-            bool matches = (parsed == MODE_FM &&
-               (logical == MODE_DFM || logical == MODE_MFM)) || (parsed == MODE_USB && logical == MODE_MU) || (parsed == MODE_LSB && logical == MODE_ML);
+            bool matches = (parsed == MODE_FM && (logical == MODE_DFM || logical == MODE_MFM)) || (parsed == MODE_USB && logical == MODE_MU) ||
+                           (parsed == MODE_LSB && logical == MODE_ML);
 
             if (matches) {
                parsed = logical;
             }
             s->mode[index] = parsed;
-            dict_value_t m = {
-               .s = vfo_mode_name(parsed)
-            };
+            dict_value_t m = {.s = vfo_mode_name(parsed)};
             rr_backend_property_observe(b, v, RR_PROP_VFO_MODE, VAL_STR, &m);
          }
       }
    }
-   dict_value_t observed = {
-      .l = frequency
-   };
+   dict_value_t observed = {.l = frequency};
    rr_backend_property_observe(b, v, RR_PROP_VFO_FREQUENCY, VAL_LONG, &observed);
 
    /* Control properties are advertised during create(), not queried during frequency/mode polling. A future per-property read subscription can refresh only
@@ -627,36 +574,26 @@ static rr_vfo_data_t *state(rr_backend_t *b, rr_server_vfo_t *v) {
 
 /* SH filter codes, from FT-891 and FT-991A CAT references. SH0ncc (891: narrow flag + code), SH0cc (991A: code). These modes share the documented SSB/CW/data
  * lookup tables. */
-static const int sh_ssb_narrow[] = {
-   1500, 200, 400, 600, 850, 1100, 1350, 1500, 1650, 1800
-};
+static const int sh_ssb_narrow[] = {1500, 200, 400, 600, 850, 1100, 1350, 1500, 1650, 1800};
 
-static const int sh_ssb_wide[] = {
-   2400, 0, 0, 0, 0, 0, 0, 0, 0, 1800, 1950, 2100, 2200, 2300, 2400, 2500, 2600, 2700, 2800, 2900, 3000, 3200
-};
+static const int sh_ssb_wide[] = {2400, 0, 0, 0, 0, 0, 0, 0, 0, 1800, 1950, 2100, 2200, 2300, 2400, 2500, 2600, 2700, 2800, 2900, 3000, 3200};
 
-static const int sh_cw_narrow[] = {
-   500, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500
-};
+static const int sh_cw_narrow[] = {500, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500};
 
-static const int sh_cw_wide[] = {
-   2400, 0, 0, 0, 0, 0, 0, 0, 0, 0, 500, 800, 1200, 1400, 1700, 2000, 2400, 3000
-};
+static const int sh_cw_wide[] = {2400, 0, 0, 0, 0, 0, 0, 0, 0, 0, 500, 800, 1200, 1400, 1700, 2000, 2400, 3000};
 
-static const int sh_data_narrow[] = {
-   300, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500
-};
+static const int sh_data_narrow[] = {300, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500};
 
-static const int sh_data_wide[] = {
-   500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 500, 800, 1200, 1400, 1700, 2000, 2400, 3000
-};
+static const int sh_data_wide[] = {500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 500, 800, 1200, 1400, 1700, 2000, 2400, 3000};
 
 static bool sh_table(rr_mode_t mode, bool narrow, const int **values, size_t *count) {
    const int *v = NULL;
    size_t n = 0;
-#define SH_PICK(a) do { \
-           v = a; n = sizeof(a) / sizeof((a)[0]); \
-} while (0)
+#define SH_PICK(a)                                                                                                                                             \
+   do {                                                                                                                                                        \
+      v = a;                                                                                                                                                   \
+      n = sizeof(a) / sizeof((a)[0]);                                                                                                                          \
+   } while (0)
 
    switch (mode) {
       case MODE_LSB:
@@ -710,8 +647,8 @@ static int sh_read(rr_backend_t *b, rr_server_vfo_t *v) {
    rr_vfo_t index;
    char reply[32];
 
-   if (!s || !s->profile || !index_of(v, &index) || index != b->active_vfo ||
-      !sh_table(s->mode[index], false, &(const int *) { NULL }, &(size_t) { 0 }) || !cat(s, "SH0;", "SH0", reply, sizeof(reply))) {
+   if (!s || !s->profile || !index_of(v, &index) || index != b->active_vfo || !sh_table(s->mode[index], false, &(const int *){NULL}, &(size_t){0}) ||
+       !cat(s, "SH0;", "SH0", reply, sizeof(reply))) {
       return 0;
    }
    size_t len = strlen(reply);
@@ -736,9 +673,7 @@ static int sh_read(rr_backend_t *b, rr_server_vfo_t *v) {
    int hz = sh_decode(s->mode[index], narrow != 0, code);
 
    if (hz > 0) {
-      dict_value_t value = {
-         .i = hz
-      };
+      dict_value_t value = {.i = hz};
       rr_backend_property_observe(b, v, RR_PROP_VFO_WIDTH, VAL_INT, &value);
    }
 
@@ -746,7 +681,7 @@ static int sh_read(rr_backend_t *b, rr_server_vfo_t *v) {
 }
 
 static uint16_t width_get(rr_backend_t *b, rr_server_vfo_t *v) {
-   return (uint16_t) sh_read(b, v);
+   return (uint16_t)sh_read(b, v);
 }
 
 static int widths_get(rr_backend_t *b, rr_server_vfo_t *v, int *widths, int max) {
@@ -765,12 +700,12 @@ static int widths_get(rr_backend_t *b, rr_server_vfo_t *v, int *widths, int max)
    }
    int low = current, high = current;
 
-   for (int narrow = 0 ; narrow <= 1 ; narrow++) {
+   for (int narrow = 0; narrow <= 1; narrow++) {
       if (!sh_table(s->mode[index], narrow != 0, &values, &count)) {
          continue;
       }
 
-      for (size_t i = 0 ; i < count ; i++) {
+      for (size_t i = 0; i < count; i++) {
          if (values[i] > 0 && values[i] < low) {
             low = values[i];
          }
@@ -817,12 +752,12 @@ static bool width_set(rr_backend_t *b, rr_server_vfo_t *v, const char *width) {
    }
    int best_diff = 0x7fffffff, best_code = -1, best_narrow = 0;
 
-   for (int narrow = 0 ; narrow <= 1 ; narrow++) {
+   for (int narrow = 0; narrow <= 1; narrow++) {
       if (!sh_table(s->mode[index], narrow != 0, &values, &count)) {
          continue;
       }
 
-      for (size_t i = 0 ; i < count ; i++) {
+      for (size_t i = 0; i < count; i++) {
          if (values[i] <= 0) {
             continue;
          }
@@ -873,9 +808,7 @@ static bool split_mode(rr_backend_t *b, rr_server_vfo_t *v, const char *value) {
 
       return true;
    }
-   dict_value_t observed = {
-      .i = value[0] == '1'
-   };
+   dict_value_t observed = {.i = value[0] == '1'};
    rr_backend_property_observe(b, v, "split", VAL_INT, &observed);
    rr_backend_log(b, LOG_INFO, "backend.yaesu", "FT-891 split %s confirmed", value[0] == '1' ? "ON" : "OFF");
 
@@ -1033,7 +966,7 @@ static bool yaesu_power_apply(rr_backend_t *b, yaesu_state_t *s, rr_vfo_t i) {
    int target = yaesu_power_target(b, s, i);
 
    if (!target) {
-      return true;              /* No operator preference: leave hardware alone. */
+      return true; /* No operator preference: leave hardware alone. */
    }
    int actual, verified;
 
@@ -1049,7 +982,7 @@ static bool yaesu_power_apply(rr_backend_t *b, yaesu_state_t *s, rr_vfo_t i) {
       return false;
    }
    rr_backend_log(b, LOG_INFO, "backend.yaesu", "%s power applied mode=%s band=%d target=%d W previous=%d W", s->profile ? s->profile->model : "Yaesu",
-      vfo_mode_name(s->mode[i]), yaesu_power_band(s, i), target, actual);
+                  vfo_mode_name(s->mode[i]), yaesu_power_band(s, i), target, actual);
 
    return true;
 }
@@ -1163,543 +1096,193 @@ static const char *mode_get_str(rr_backend_t *b, rr_server_vfo_t *v) {
 #define ARRAY_COUNT(x) (sizeof(x) / sizeof((x)[0]))
 static const yaesu_menu_entry_t ft891_menu[] = {
    /* 01 AGC */
-   {
-      "0101", "AGC FAST DELAY"
-   },
-   {
-      "0102", "AGC MID DELAY"
-   },
-   {
-      "0103", "AGC SLOW DELAY"
-   },
+   {"0101", "AGC FAST DELAY"},
+   {"0102", "AGC MID DELAY"},
+   {"0103", "AGC SLOW DELAY"},
    /* 02 DISPLAY */
-   {
-      "0201", "LCD CONTRAST"
-   },
-   {
-      "0202", "DIMMER BACKLIT"
-   },
-   {
-      "0203", "DIMMER LCD"
-   },
-   {
-      "0204", "DIMMER TX/BUSY"
-   },
-   {
-      "0205", "PEAK HOLD"
-   },
-   {
-      "0206", "ZIN LED"
-   },
-   {
-      "0207", "POP-UP MENU"
-   },
+   {"0201", "LCD CONTRAST"},
+   {"0202", "DIMMER BACKLIT"},
+   {"0203", "DIMMER LCD"},
+   {"0204", "DIMMER TX/BUSY"},
+   {"0205", "PEAK HOLD"},
+   {"0206", "ZIN LED"},
+   {"0207", "POP-UP MENU"},
    /* 03 DVS */
-   {
-      "0301", "DVS RX OUT LVL"
-   },
-   {
-      "0302", "DVS TX OUT LVL"
-   },
+   {"0301", "DVS RX OUT LVL"},
+   {"0302", "DVS TX OUT LVL"},
    /* 04 KEYER */
-   {
-      "0401", "KEYER TYPE"
-   },
-   {
-      "0402", "KEYER DOT/DASH"
-   },
-   {
-      "0403", "CW WEIGHT"
-   },
-   {
-      "0404", "BEACON INTERVAL"
-   },
-   {
-      "0405", "NUMBER STYLE"
-   },
-   {
-      "0406", "CONTEST NUMBER"
-   },
-   {
-      "0407", "CW MEMORY 1"
-   },
-   {
-      "0408", "CW MEMORY 2"
-   },
-   {
-      "0409", "CW MEMORY 3"
-   },
-   {
-      "0410", "CW MEMORY 4"
-   },
-   {
-      "0411", "CW MEMORY 5"
-   },
+   {"0401", "KEYER TYPE"},
+   {"0402", "KEYER DOT/DASH"},
+   {"0403", "CW WEIGHT"},
+   {"0404", "BEACON INTERVAL"},
+   {"0405", "NUMBER STYLE"},
+   {"0406", "CONTEST NUMBER"},
+   {"0407", "CW MEMORY 1"},
+   {"0408", "CW MEMORY 2"},
+   {"0409", "CW MEMORY 3"},
+   {"0410", "CW MEMORY 4"},
+   {"0411", "CW MEMORY 5"},
    /* 05 GENERAL */
-   {
-      "0501", "NB WIDTH"
-   },
-   {
-      "0502", "NB REJECTION"
-   },
-   {
-      "0503", "NB LEVEL"
-   },
-   {
-      "0504", "BEEP LEVEL"
-   },
-   {
-      "0505", "RF/SQL VR"
-   },
-   {
-      "0506", "CAT RATE"
-   },
-   {
-      "0507", "CAT TOT"
-   },
-   {
-      "0508", "CAT RTS"
-   },
-   {
-      "0509", "MEM GROUP"
-   },
-   {
-      "0510", "FM SETTING"
-   },
-   {
-      "0511", "REC SETTING"
-   },
-   {
-      "0512", "ATAS SETTING"
-   },
-   {
-      "0513", "QUICK SPL FREQ"
-   },
-   {
-      "0514", "TX TOT"
-   },
-   {
-      "0515", "MIC SCAN"
-   },
-   {
-      "0516", "MIC SCAN RESUME"
-   },
-   {
-      "0517", "REF FREQ ADJ"
-   },
-   {
-      "0518", "CLAR SELECT"
-   },
-   {
-      "0519", "APO"
-   },
-   {
-      "0520", "FAN CONTROL"
-   },
+   {"0501", "NB WIDTH"},
+   {"0502", "NB REJECTION"},
+   {"0503", "NB LEVEL"},
+   {"0504", "BEEP LEVEL"},
+   {"0505", "RF/SQL VR"},
+   {"0506", "CAT RATE"},
+   {"0507", "CAT TOT"},
+   {"0508", "CAT RTS"},
+   {"0509", "MEM GROUP"},
+   {"0510", "FM SETTING"},
+   {"0511", "REC SETTING"},
+   {"0512", "ATAS SETTING"},
+   {"0513", "QUICK SPL FREQ"},
+   {"0514", "TX TOT"},
+   {"0515", "MIC SCAN"},
+   {"0516", "MIC SCAN RESUME"},
+   {"0517", "REF FREQ ADJ"},
+   {"0518", "CLAR SELECT"},
+   {"0519", "APO"},
+   {"0520", "FAN CONTROL"},
    /* 06 MODE AM */
-   {
-      "0601", "AM LCUT FREQ"
-   },
-   {
-      "0602", "AM LCUT SLOPE"
-   },
-   {
-      "0603", "AM HCUT FREQ"
-   },
-   {
-      "0604", "AM HCUT SLOPE"
-   },
-   {
-      "0605", "AM MIC SELECT"
-   },
-   {
-      "0606", "AM OUT LEVEL"
-   },
-   {
-      "0607", "AM PTT SELECT"
-   },
+   {"0601", "AM LCUT FREQ"},
+   {"0602", "AM LCUT SLOPE"},
+   {"0603", "AM HCUT FREQ"},
+   {"0604", "AM HCUT SLOPE"},
+   {"0605", "AM MIC SELECT"},
+   {"0606", "AM OUT LEVEL"},
+   {"0607", "AM PTT SELECT"},
    /* 07 MODE CW */
-   {
-      "0701", "CW LCUT FREQ"
-   },
-   {
-      "0702", "CW LCUT SLOPE"
-   },
-   {
-      "0703", "CW HCUT FREQ"
-   },
-   {
-      "0704", "CW HCUT SLOPE"
-   },
-   {
-      "0705", "CW OUT LEVEL"
-   },
-   {
-      "0706", "CW AUTO MODE"
-   },
-   {
-      "0707", "CW BFO"
-   },
-   {
-      "0708", "CW BK-IN TYPE"
-   },
-   {
-      "0709", "CW BK-IN DELAY"
-   },
-   {
-      "0710", "CW WAVE SHAPE"
-   },
-   {
-      "0711", "CW FREQ DISPLAY"
-   },
-   {
-      "0712", "PC KEYING"
-   },
-   {
-      "0713", "QSK DELAY TIME"
-   },
+   {"0701", "CW LCUT FREQ"},
+   {"0702", "CW LCUT SLOPE"},
+   {"0703", "CW HCUT FREQ"},
+   {"0704", "CW HCUT SLOPE"},
+   {"0705", "CW OUT LEVEL"},
+   {"0706", "CW AUTO MODE"},
+   {"0707", "CW BFO"},
+   {"0708", "CW BK-IN TYPE"},
+   {"0709", "CW BK-IN DELAY"},
+   {"0710", "CW WAVE SHAPE"},
+   {"0711", "CW FREQ DISPLAY"},
+   {"0712", "PC KEYING"},
+   {"0713", "QSK DELAY TIME"},
    /* 08 MODE DAT */
-   {
-      "0801", "DATA MODE"
-   },
-   {
-      "0802", "PSK TONE"
-   },
-   {
-      "0803", "OTHER DISP"
-   },
-   {
-      "0804", "OTHER SHIFT"
-   },
-   {
-      "0805", "DATA LCUT FREQ"
-   },
-   {
-      "0806", "DATA LCUT SLOPE"
-   },
-   {
-      "0807", "DATA HCUT FREQ"
-   },
-   {
-      "0808", "DATA HCUT SLOPE"
-   },
-   {
-      "0809", "DATA IN SELECT"
-   },
-   {
-      "0810", "DATA PTT SELECT"
-   },
-   {
-      "0811", "DATA OUT LEVEL"
-   },
-   {
-      "0812", "DATA BFO"
-   },
+   {"0801", "DATA MODE"},
+   {"0802", "PSK TONE"},
+   {"0803", "OTHER DISP"},
+   {"0804", "OTHER SHIFT"},
+   {"0805", "DATA LCUT FREQ"},
+   {"0806", "DATA LCUT SLOPE"},
+   {"0807", "DATA HCUT FREQ"},
+   {"0808", "DATA HCUT SLOPE"},
+   {"0809", "DATA IN SELECT"},
+   {"0810", "DATA PTT SELECT"},
+   {"0811", "DATA OUT LEVEL"},
+   {"0812", "DATA BFO"},
    /* 09 MODE FM */
-   {
-      "0901", "FM MIC SELECT"
-   },
-   {
-      "0902", "FM OUT LEVEL"
-   },
-   {
-      "0903", "PKT PTT SELECT"
-   },
-   {
-      "0904", "RPT SHIFT 28MHz"
-   },
-   {
-      "0905", "RPT SHIFT 50MHz"
-   },
-   {
-      "0906", "DCS POLARITY"
-   },
+   {"0901", "FM MIC SELECT"},
+   {"0902", "FM OUT LEVEL"},
+   {"0903", "PKT PTT SELECT"},
+   {"0904", "RPT SHIFT 28MHz"},
+   {"0905", "RPT SHIFT 50MHz"},
+   {"0906", "DCS POLARITY"},
    /* 10 MODE RTY */
-   {
-      "1001", "RTTY LCUT FREQ"
-   },
-   {
-      "1002", "RTTY LCUT SLOPE"
-   },
-   {
-      "1003", "RTTY HCUT FREQ"
-   },
-   {
-      "1004", "RTTY HCUT SLOPE"
-   },
-   {
-      "1005", "RTTY SHIFT PORT"
-   },
-   {
-      "1006", "RTTY POLARITY-R"
-   },
-   {
-      "1007", "RTTY POLARITY-T"
-   },
-   {
-      "1008", "RTTY OUT LEVEL"
-   },
-   {
-      "1009", "RTTY SHIFT FREQ"
-   },
-   {
-      "1010", "RTTY MARK FREQ"
-   },
-   {
-      "1011", "RTTY BFO"
-   },
+   {"1001", "RTTY LCUT FREQ"},
+   {"1002", "RTTY LCUT SLOPE"},
+   {"1003", "RTTY HCUT FREQ"},
+   {"1004", "RTTY HCUT SLOPE"},
+   {"1005", "RTTY SHIFT PORT"},
+   {"1006", "RTTY POLARITY-R"},
+   {"1007", "RTTY POLARITY-T"},
+   {"1008", "RTTY OUT LEVEL"},
+   {"1009", "RTTY SHIFT FREQ"},
+   {"1010", "RTTY MARK FREQ"},
+   {"1011", "RTTY BFO"},
    /* 11 MODE SSB */
-   {
-      "1101", "SSB LCUT FREQ"
-   },
-   {
-      "1102", "SSB LCUT SLOPE"
-   },
-   {
-      "1103", "SSB HCUT FREQ"
-   },
-   {
-      "1104", "SSB HCUT SLOPE"
-   },
-   {
-      "1105", "SSB MIC SELECT"
-   },
-   {
-      "1106", "SSB OUT LEVEL"
-   },
-   {
-      "1107", "SSB BFO"
-   },
-   {
-      "1108", "SSB PTT SELECT"
-   },
-   {
-      "1109", "SSB TX BPF"
-   },
+   {"1101", "SSB LCUT FREQ"},
+   {"1102", "SSB LCUT SLOPE"},
+   {"1103", "SSB HCUT FREQ"},
+   {"1104", "SSB HCUT SLOPE"},
+   {"1105", "SSB MIC SELECT"},
+   {"1106", "SSB OUT LEVEL"},
+   {"1107", "SSB BFO"},
+   {"1108", "SSB PTT SELECT"},
+   {"1109", "SSB TX BPF"},
    /* 12 RX DSP */
-   {
-      "1201", "APF WIDTH"
-   },
-   {
-      "1202", "CONTOUR LEVEL"
-   },
-   {
-      "1203", "CONTOUR WIDTH"
-   },
-   {
-      "1204", "IF NOTCH WIDTH"
-   },
+   {"1201", "APF WIDTH"},
+   {"1202", "CONTOUR LEVEL"},
+   {"1203", "CONTOUR WIDTH"},
+   {"1204", "IF NOTCH WIDTH"},
    /* 13 SCOPE */
-   {
-      "1301", "SCP START CYCLE"
-   },
-   {
-      "1302", "SCP SPAN FREQ"
-   },
+   {"1301", "SCP START CYCLE"},
+   {"1302", "SCP SPAN FREQ"},
    /* 14 TUNING */
-   {
-      "1401", "QUICK DIAL"
-   },
-   {
-      "1402", "SSB DIAL STEP"
-   },
-   {
-      "1403", "AM DIAL STEP"
-   },
-   {
-      "1404", "FM DIAL STEP"
-   },
-   {
-      "1405", "DIAL STEP"
-   },
-   {
-      "1406", "AM CH STEP"
-   },
-   {
-      "1407", "FM CH STEP"
-   },
+   {"1401", "QUICK DIAL"},
+   {"1402", "SSB DIAL STEP"},
+   {"1403", "AM DIAL STEP"},
+   {"1404", "FM DIAL STEP"},
+   {"1405", "DIAL STEP"},
+   {"1406", "AM CH STEP"},
+   {"1407", "FM CH STEP"},
    /* 15 TX AUDIO */
-   {
-      "1501", "EQ1 FREQ"
-   },
-   {
-      "1502", "EQ1 LEVEL"
-   },
-   {
-      "1503", "EQ1 BWTH"
-   },
-   {
-      "1504", "EQ2 FREQ"
-   },
-   {
-      "1505", "EQ2 LEVEL"
-   },
-   {
-      "1506", "EQ2 BWTH"
-   },
-   {
-      "1507", "EQ3 FREQ"
-   },
-   {
-      "1508", "EQ3 LEVEL"
-   },
-   {
-      "1509", "EQ3 BWTH"
-   },
-   {
-      "1510", "P-EQ1 FREQ"
-   },
-   {
-      "1511", "P-EQ1 LEVEL"
-   },
-   {
-      "1512", "P-EQ1 BWTH"
-   },
-   {
-      "1513", "P-EQ2 FREQ"
-   },
-   {
-      "1514", "P-EQ2 LEVEL"
-   },
-   {
-      "1515", "P-EQ2 BWTH"
-   },
-   {
-      "1516", "P-EQ3 FREQ"
-   },
-   {
-      "1517", "P-EQ3 LEVEL"
-   },
-   {
-      "1518", "P-EQ3 BWTH"
-   },
+   {"1501", "EQ1 FREQ"},
+   {"1502", "EQ1 LEVEL"},
+   {"1503", "EQ1 BWTH"},
+   {"1504", "EQ2 FREQ"},
+   {"1505", "EQ2 LEVEL"},
+   {"1506", "EQ2 BWTH"},
+   {"1507", "EQ3 FREQ"},
+   {"1508", "EQ3 LEVEL"},
+   {"1509", "EQ3 BWTH"},
+   {"1510", "P-EQ1 FREQ"},
+   {"1511", "P-EQ1 LEVEL"},
+   {"1512", "P-EQ1 BWTH"},
+   {"1513", "P-EQ2 FREQ"},
+   {"1514", "P-EQ2 LEVEL"},
+   {"1515", "P-EQ2 BWTH"},
+   {"1516", "P-EQ3 FREQ"},
+   {"1517", "P-EQ3 LEVEL"},
+   {"1518", "P-EQ3 BWTH"},
    /* 16 TX GNRL */
-   {
-      "1601", "HF SSB PWR"
-   },
-   {
-      "1602", "HF AM PWR"
-   },
-   {
-      "1603", "HF PWR"
-   },
-   {
-      "1604", "50M SSB PWR"
-   },
-   {
-      "1605", "50M AM PWR"
-   },
-   {
-      "1606", "50M PWR"
-   },
-   {
-      "1607", "SSB MIC GAIN"
-   },
-   {
-      "1608", "AM MIC GAIN"
-   },
-   {
-      "1609", "FM MIC GAIN"
-   },
-   {
-      "1610", "DATA MIC GAIN"
-   },
-   {
-      "1611", "SSB DATA GAIN"
-   },
-   {
-      "1612", "AM DATA GAIN"
-   },
-   {
-      "1613", "FM DATA GAIN"
-   },
-   {
-      "1614", "DATA DATA GAIN"
-   },
-   {
-      "1615", "TUNER SELECT"
-   },
-   {
-      "1616", "VOX SELECT"
-   },
-   {
-      "1617", "VOX GAIN"
-   },
-   {
-      "1618", "VOX DELAY"
-   },
-   {
-      "1619", "ANTI VOX GAIN"
-   },
-   {
-      "1620", "DATA VOX GAIN"
-   },
-   {
-      "1621", "DATA VOX DELAY"
-   },
-   {
-      "1622", "ANTI DVOX GAIN"
-   },
-   {
-      "1623", "EMERGENCY FREQ"
-   },
+   {"1601", "HF SSB PWR"},
+   {"1602", "HF AM PWR"},
+   {"1603", "HF PWR"},
+   {"1604", "50M SSB PWR"},
+   {"1605", "50M AM PWR"},
+   {"1606", "50M PWR"},
+   {"1607", "SSB MIC GAIN"},
+   {"1608", "AM MIC GAIN"},
+   {"1609", "FM MIC GAIN"},
+   {"1610", "DATA MIC GAIN"},
+   {"1611", "SSB DATA GAIN"},
+   {"1612", "AM DATA GAIN"},
+   {"1613", "FM DATA GAIN"},
+   {"1614", "DATA DATA GAIN"},
+   {"1615", "TUNER SELECT"},
+   {"1616", "VOX SELECT"},
+   {"1617", "VOX GAIN"},
+   {"1618", "VOX DELAY"},
+   {"1619", "ANTI VOX GAIN"},
+   {"1620", "DATA VOX GAIN"},
+   {"1621", "DATA VOX DELAY"},
+   {"1622", "ANTI DVOX GAIN"},
+   {"1623", "EMERGENCY FREQ"},
    /* 17 RESET */
-   {
-      "1701", "RESET"
-   },
+   {"1701", "RESET"},
    /* 18 VERSION */
-   {
-      "1801", "MAIN VERSION"
-   },
-   {
-      "1802", "DSP VERSION"
-   },
-   {
-      "1803", "LCD VERSION"
-   },
+   {"1801", "MAIN VERSION"},
+   {"1802", "DSP VERSION"},
+   {"1803", "LCD VERSION"},
 };
 
-static const yaesu_menu_entry_t ft991a_menu[] = {
-   {
-      "001", "AGC Fast Delay"
-   }, {
-      "002", "AGC Mid Delay"
-   },
-   {
-      "003", "AGC Slow Delay"
-   }, {
-      "006", "Display Color"
-   },
-   {
-      "007", "LED Dimmer"
-   }, {
-      "008", "TFT Dimmer"
-   },
-   {
-      "009", "Meter Peak Hold"
-   }, {
-      "012", "Keyer Type"
-   },
-   {
-      "023", "Noise Blanker Width"
-   }, {
-      "024", "Noise Blanker Rejection"
-   },
-   {
-      "025", "Noise Blanker Level"
-   }
-};
+static const yaesu_menu_entry_t ft991a_menu[] = {{"001", "AGC Fast Delay"},          {"002", "AGC Mid Delay"},      {"003", "AGC Slow Delay"},
+                                                 {"006", "Display Color"},           {"007", "LED Dimmer"},         {"008", "TFT Dimmer"},
+                                                 {"009", "Meter Peak Hold"},         {"012", "Keyer Type"},         {"023", "Noise Blanker Width"},
+                                                 {"024", "Noise Blanker Rejection"}, {"025", "Noise Blanker Level"}};
 
-static const yaesu_model_profile_t yaesu_models[] = {
-   {
-      650, "FT-891", ft891_menu, ARRAY_COUNT(ft891_menu), true
-   },
-   {
-      670, "FT-991A", ft991a_menu, ARRAY_COUNT(ft991a_menu), false
-   }
-};
+static const yaesu_model_profile_t yaesu_models[] = {{650, "FT-891", ft891_menu, ARRAY_COUNT(ft891_menu), true},
+                                                     {670, "FT-991A", ft991a_menu, ARRAY_COUNT(ft991a_menu), false}};
 static const yaesu_model_profile_t *yaesu_model_by_id(int id) {
-   for (size_t i = 0 ; i < ARRAY_COUNT(yaesu_models) ; i++) {
+   for (size_t i = 0; i < ARRAY_COUNT(yaesu_models); i++) {
       if (yaesu_models[i].cat_id == id) {
          return &yaesu_models[i];
       }
@@ -1708,14 +1291,14 @@ static const yaesu_model_profile_t *yaesu_model_by_id(int id) {
    return NULL;
 }
 
-static void yaesu_menu_foreach(rr_backend_t *b, void (*emit) (const char *id, const char *label, void *user), void *user) {
+static void yaesu_menu_foreach(rr_backend_t *b, void (*emit)(const char *id, const char *label, void *user), void *user) {
    yaesu_state_t *s = ys(b);
 
    if (!s || !s->profile || !emit) {
       return;
    }
 
-   for (size_t i = 0 ; i < s->profile->menu_count ; i++) {
+   for (size_t i = 0; i < s->profile->menu_count; i++) {
       emit(s->profile->menu[i].id, s->profile->menu[i].label, user);
    }
 }
@@ -1729,7 +1312,7 @@ static bool yaesu_menu_read(rr_backend_t *b, const char *id, char *value, size_t
    }
    bool advertised = false;
 
-   for (size_t i = 0 ; i < s->profile->menu_count ; ++i) {
+   for (size_t i = 0; i < s->profile->menu_count; ++i) {
       if (!strcmp(id, s->profile->menu[i].id)) {
          advertised = true;
          break;
@@ -1764,7 +1347,7 @@ static bool yaesu_menu_write(rr_backend_t *b, const char *id, const char *value)
    }
    bool advertised = false;
 
-   for (size_t i = 0 ; i < s->profile->menu_count ; ++i) {
+   for (size_t i = 0; i < s->profile->menu_count; ++i) {
       if (!strcmp(id, s->profile->menu[i].id)) {
          advertised = true;
          break;
@@ -1788,7 +1371,7 @@ static bool yaesu_menu_write(rr_backend_t *b, const char *id, const char *value)
       return false;
    }
 
-   for (size_t i = 0 ; i < width ; ++i) {
+   for (size_t i = 0; i < width; ++i) {
       if (!isdigit((unsigned char)current[i]) || !isdigit((unsigned char)value[i])) {
          return false;
       }
@@ -1827,47 +1410,11 @@ typedef struct {
    const char *id, *label, *target;
    unsigned maximum;
 } yaesu_audio_setting_t;
-static const yaesu_audio_setting_t ft891_audio_menu[] = {
-   {
-      "0809", "DATA input", "1", 1
-   },
-   {
-      "0901", "FM mic", "1", 1
-   },
-   {
-      "1105", "SSB mic", "1", 1
-   },
-   {
-      "0810", "DATA PTT", "0", 2
-   },
-   {
-      "0903", "FM PTT", "0", 2
-   },
-   {
-      "1108", "SSB PTT", "0", 2
-   }
-};
+static const yaesu_audio_setting_t ft891_audio_menu[] = {{"0809", "DATA input", "1", 1}, {"0901", "FM mic", "1", 1}, {"1105", "SSB mic", "1", 1},
+                                                         {"0810", "DATA PTT", "0", 2},   {"0903", "FM PTT", "0", 2}, {"1108", "SSB PTT", "0", 2}};
 
-static const yaesu_audio_setting_t ft991a_audio_menu[] = {
-   {
-      "070", "DATA input", "1", 1
-   },
-   {
-      "074", "FM mic", "1", 1
-   },
-   {
-      "106", "SSB mic", "1", 1
-   },
-   {
-      "071", "DATA PTT", "0", 2
-   },
-   {
-      "076", "FM PTT", "0", 2
-   },
-   {
-      "108", "SSB PTT", "0", 2
-   }
-};
+static const yaesu_audio_setting_t ft991a_audio_menu[] = {{"070", "DATA input", "1", 1}, {"074", "FM mic", "1", 1}, {"106", "SSB mic", "1", 1},
+                                                          {"071", "DATA PTT", "0", 2},   {"076", "FM PTT", "0", 2}, {"108", "SSB PTT", "0", 2}};
 static bool ft891_menu_get_raw(yaesu_state_t *s, const char *id, char *result, size_t length) {
    char command[16], prefix[16], reply[128];
    snprintf(prefix, sizeof(prefix), "EX%s", id);
@@ -1900,7 +1447,7 @@ static void ft891_audio_start(rr_backend_t *b, yaesu_state_t *s) {
    const yaesu_audio_setting_t *menu = s->model_id == 650 ? ft891_audio_menu : ft991a_audio_menu;
    const char *model = s->model_id == 650 ? "FT-891" : "FT-991A";
 
-   for (size_t i = 0 ; i < 6 ; i++) {
+   for (size_t i = 0; i < 6; i++) {
       const char *id = menu[i].id;
       char before[16], after[16];
 
@@ -1918,7 +1465,7 @@ static void ft891_audio_start(rr_backend_t *b, yaesu_state_t *s) {
 
       if (!ft891_menu_set_raw(s, id, menu[i].target) || !ft891_menu_get_raw(s, id, after, sizeof(after)) || strcmp(after, menu[i].target)) {
          rr_backend_log(b, LOG_WARN, "backend.yaesu", "%s %s (%s): write or verification failed; restore on shutdown will be attempted", model, menu[i].label,
-            id);
+                        id);
          s->changed_audio_menu[i] = true;
          continue;
       }
@@ -1934,15 +1481,15 @@ static void ft891_audio_restore(rr_backend_t *b, yaesu_state_t *s) {
    const yaesu_audio_setting_t *menu = s->model_id == 650 ? ft891_audio_menu : ft991a_audio_menu;
    const char *model = s->model_id == 650 ? "FT-891" : "FT-991A";
 
-   for (size_t i = 6 ; i-- > 0 ; ) {
+   for (size_t i = 6; i-- > 0;) {
       if (!s->saved_audio_valid[i] || !s->changed_audio_menu[i]) {
          continue;
       }
       char after[16];
-      bool ok = ft891_menu_set_raw(s, menu[i].id, s->saved_audio_menu[i]) &&
-         ft891_menu_get_raw(s, menu[i].id, after, sizeof(after)) && !strcmp(after, s->saved_audio_menu[i]);
-      rr_backend_log(b, ok ? LOG_INFO : LOG_WARN, "backend.yaesu", "%s %s (%s): restore %s %s", model, menu[i].label, menu[i].id, s->saved_audio_menu[i], ok ?
-         "confirmed" : "FAILED");
+      bool ok = ft891_menu_set_raw(s, menu[i].id, s->saved_audio_menu[i]) && ft891_menu_get_raw(s, menu[i].id, after, sizeof(after)) &&
+                !strcmp(after, s->saved_audio_menu[i]);
+      rr_backend_log(b, ok ? LOG_INFO : LOG_WARN, "backend.yaesu", "%s %s (%s): restore %s %s", model, menu[i].label, menu[i].id, s->saved_audio_menu[i],
+                     ok ? "confirmed" : "FAILED");
    }
 }
 
@@ -1999,49 +1546,59 @@ static bool create(rr_backend_t *b) {
          s->model_id = 670;
       } else {
          rr_backend_log(b, LOG_WARN, "backend.yaesu",
-            "Yaesu CAT ID unavailable; set yaesu.model=FT-891 or FT-991A to expose model controls before CAT identification");
+                        "Yaesu CAT ID unavailable; set yaesu.model=FT-891 or FT-991A to expose model controls before CAT identification");
       }
    }
    ft891_audio_start(b, s);
-   const char *props[] = {
-      "display.contrast", "display.key-backlight", RR_PROP_DISPLAY_BRIGHTNESS,
-      "display.tx-indicator", RR_PROP_SPEAKER_VOLUME
-   };
+   const char *props[] = {"display.contrast", "display.key-backlight", RR_PROP_DISPLAY_BRIGHTNESS, "display.tx-indicator", RR_PROP_SPEAKER_VOLUME};
 
-   for (unsigned i = 0 ; s->profile && s->profile->ft891_controls && i < sizeof(props) / sizeof(props[0]) ; i++) {
-      rr_property_descriptor_t d = {
-         .name = props[i], .type = VAL_INT, .readable = true,
-         .writable = true, .unit = "%", .has_min = true, .has_max = true, .has_step = true,
-         .minimum.i = 0, .maximum.i = 100, .step.i = 1
-      };
+   for (unsigned i = 0; s->profile && s->profile->ft891_controls && i < sizeof(props) / sizeof(props[0]); i++) {
+      rr_property_descriptor_t d = {.name = props[i],
+                                    .type = VAL_INT,
+                                    .readable = true,
+                                    .writable = true,
+                                    .unit = "%",
+                                    .has_min = true,
+                                    .has_max = true,
+                                    .has_step = true,
+                                    .minimum.i = 0,
+                                    .maximum.i = 100,
+                                    .step.i = 1};
       rr_rig_property_define(b->owner, &d);
    }
 
-   for (size_t i = 0 ; s->profile && s->profile->ft891_controls && i < sizeof(yaesu_controls) / sizeof(yaesu_controls[0]) ; ++i) {
-      rr_property_descriptor_t d = {
-         .name = yaesu_controls[i].name, .type = VAL_INT, .readable = true,
-         .writable = true, .unit = "%", .has_min = true, .has_max = true, .has_step = true,
-         .minimum.i = 0, .maximum.i = 100, .step.i = 1
-      };
+   for (size_t i = 0; s->profile && s->profile->ft891_controls && i < sizeof(yaesu_controls) / sizeof(yaesu_controls[0]); ++i) {
+      rr_property_descriptor_t d = {.name = yaesu_controls[i].name,
+                                    .type = VAL_INT,
+                                    .readable = true,
+                                    .writable = true,
+                                    .unit = "%",
+                                    .has_min = true,
+                                    .has_max = true,
+                                    .has_step = true,
+                                    .minimum.i = 0,
+                                    .maximum.i = 100,
+                                    .step.i = 1};
       rr_rig_property_define(b->owner, &d);
    }
 
    if (s->profile && s->model_id == 650) {
-      for (size_t i = 0 ; i < s->profile->menu_count ; ++i) {
+      for (size_t i = 0; i < s->profile->menu_count; ++i) {
          char property[32];
          snprintf(property, sizeof(property), "menu.%s", s->profile->menu[i].id);
-         rr_property_descriptor_t d = {
-            .name = property, .type = VAL_STR, .readable = true,
-            .writable = true
-         };
+         rr_property_descriptor_t d = {.name = property, .type = VAL_STR, .readable = true, .writable = true};
          rr_rig_property_define(b->owner, &d);
       }
    }
-   rr_property_descriptor_t meter = {
-      .name = "meter.signal", .type = VAL_INT, .readable = true,
-      .writable = false, .unit = "%", .has_min = true, .has_max = true,
-      .minimum.i = 0, .maximum.i = 100
-   };
+   rr_property_descriptor_t meter = {.name = "meter.signal",
+                                     .type = VAL_INT,
+                                     .readable = true,
+                                     .writable = false,
+                                     .unit = "%",
+                                     .has_min = true,
+                                     .has_max = true,
+                                     .minimum.i = 0,
+                                     .maximum.i = 100};
 
    if (s->profile && s->profile->ft891_controls) {
       rr_rig_property_define(b->owner, &meter);
@@ -2080,22 +1637,32 @@ static const char *model_name(rr_backend_t *b) {
    return s && s->profile ? s->profile->model : "Unknown Yaesu";
 }
 
-static const rr_backend_funcs_t api = {
-   .create = create, .destroy = destroy, .poll_state = state, .vfo_supported = supported,
-   .freq_set = frequency_set, .freq_get = frequency_get,
-   .split_mode = split_mode,
-   .width_set = width_set, .width_get = width_get, .widths_get = widths_get,
-   .ptt_set = ptt_set, .ptt_get = ptt_get,
-   .power_set = power_set, .power_get = power_get, .power_max = power_max,
-   .mode_get = mode_get, .mode_get_str = mode_get_str, .mode_set = mode_set,
-   .rig_control_set = control, .manufacturer = manufacturer, .model_name = model_name,
-   .menu_foreach = yaesu_menu_foreach, .menu_read = yaesu_menu_read, .menu_write = yaesu_menu_write
-};
+static const rr_backend_funcs_t api = {.create = create,
+                                       .destroy = destroy,
+                                       .poll_state = state,
+                                       .vfo_supported = supported,
+                                       .freq_set = frequency_set,
+                                       .freq_get = frequency_get,
+                                       .split_mode = split_mode,
+                                       .width_set = width_set,
+                                       .width_get = width_get,
+                                       .widths_get = widths_get,
+                                       .ptt_set = ptt_set,
+                                       .ptt_get = ptt_get,
+                                       .power_set = power_set,
+                                       .power_get = power_get,
+                                       .power_max = power_max,
+                                       .mode_get = mode_get,
+                                       .mode_get_str = mode_get_str,
+                                       .mode_set = mode_set,
+                                       .rig_control_set = control,
+                                       .manufacturer = manufacturer,
+                                       .model_name = model_name,
+                                       .menu_foreach = yaesu_menu_foreach,
+                                       .menu_read = yaesu_menu_read,
+                                       .menu_write = yaesu_menu_write};
 
-const rr_backend_type_t rr_backend_yaesu = {
-   .name = "yaesu", .description = "Native Yaesu FT-891 CAT",
-   .uses_property_state = true, .api = &api
-};
+const rr_backend_type_t rr_backend_yaesu = {.name = "yaesu", .description = "Native Yaesu FT-891 CAT", .uses_property_state = true, .api = &api};
 void rr_backend_yaesu_register(void) {
    rr_backend_type_register(&rr_backend_yaesu);
 }

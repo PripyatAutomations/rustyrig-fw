@@ -5,25 +5,17 @@
 //
 // SPDX-License-Identifier: GPL-2.0-only
 //
-#if     !defined(__rrclient_userlist_h)
+#if !defined(__rrclient_userlist_h)
 #define __rrclient_userlist_h
 
 #include <librustyaxe/core.h>
 #include <librrprotocol/rrprotocol.h>
 #include <rrclient/irc.h>
-#if     defined(USE_GTK)
+#if defined(USE_GTK)
 #include <gtk/gtk.h>
 #endif
 
-enum {
-   COL_PRIV_ICON,
-   COL_USERNAME,
-   COL_TALK_ICON,
-   COL_MUTE_ICON,
-   COL_ELMERNOOB_ICON,
-   COL_DISPLAY_NAME,
-   NUM_COLS
-};
+enum { COL_PRIV_ICON, COL_USERNAME, COL_TALK_ICON, COL_MUTE_ICON, COL_ELMERNOOB_ICON, COL_DISPLAY_NAME, NUM_COLS };
 
 /* Native IRC display uses normalized channel status plus session oper knowledge. */
 extern const char *userlist_irc_prefix(const struct rr_user *user);
@@ -63,11 +55,11 @@ static inline const char *select_elmernoob_icon(struct rr_user *cptr) {
 extern struct rr_user *global_userlist;
 extern bool userlist_add_or_update(dict *d);
 extern bool userlist_remove_by_name(const char *name);
-extern bool userlist_update_sessions(const char *name,const char *room,int sessions);
+extern bool userlist_update_sessions(const char *name, const char *room, int sessions);
 extern bool userlist_remove_by_name_room(const char *name, const char *room);
 extern void userlist_remove_room(const char *room);
 extern struct rr_user *userlist_find_in_room(const char *name, const char *room);
-extern void userlist_clear_all(void);  // destroys the list
+extern void userlist_clear_all(void); // destroys the list
 extern struct rr_user *userlist_find(const char *name);
 extern int userlist_compare(const struct rr_user *left, const struct rr_user *right);
 extern void userlist_sort(void);
@@ -83,14 +75,13 @@ extern void userlist_names_end(const char *room);
 extern bool userlist_names_pending(const char *room);
 extern void userlist_redraw_gtk(void);
 
-
 extern struct rr_user *find_client(const char *name);
 extern struct rr_user *find_or_create_client(const char *name);
 extern bool delete_client(struct rr_user *cptr);
 extern bool clear_client_list(void);
 extern struct rr_user *userlist_find(const char *name);
 
-#if     defined(USE_GTK)
+#if defined(USE_GTK)
 extern GtkWidget *userlist_create(void);
 extern void userlist_dock_into(GtkPaned *paned);
 extern void userlist_dock_room_into(GtkPaned *paned, const char *room);
@@ -99,8 +90,8 @@ extern void userlist_room_state_changed(const char *room);
 extern void userlist_room_vfos_changed(const char *room);
 extern void on_toggle_userlist_clicked(GtkButton *button, gpointer user_data);
 extern void userlist_set_visible(bool visible);
-extern void userlist_refocus_main(void);  // return focus to main after showing userlist
-#endif // defined(USE_GTK)
+extern void userlist_refocus_main(void); // return focus to main after showing userlist
+#endif                                   // defined(USE_GTK)
 
 #include <librrprotocol/client-flags.h>
 

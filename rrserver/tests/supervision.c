@@ -8,22 +8,34 @@
 http_user_t http_users[HTTP_MAX_USERS];
 
 bool has_priv(int uid, const char *roles) {
-   if (uid < 0 || uid >= HTTP_MAX_USERS || !roles) return false;
+   if (uid < 0 || uid >= HTTP_MAX_USERS || !roles) {
+      return false;
+   }
    const char *granted = http_users[uid].privs;
    for (const char *r = roles; *r;) {
       const char *end = strchr(r, '|');
       size_t len = end ? (size_t)(end - r) : strlen(r);
       const char *p = granted;
       while (*p) {
-         while (*p == ',' || *p == ' ') ++p;
+         while (*p == ',' || *p == ' ') {
+            ++p;
+         }
          const char *next = strchr(p, ',');
          size_t n = next ? (size_t)(next - p) : strlen(p);
-         while (n && p[n - 1] == ' ') --n;
-         if (len == n && !strncmp(p, r, len)) return true;
-         if (!next) break;
+         while (n && p[n - 1] == ' ') {
+            --n;
+         }
+         if (len == n && !strncmp(p, r, len)) {
+            return true;
+         }
+         if (!next) {
+            break;
+         }
          p = next + 1;
       }
-      if (!end) break;
+      if (!end) {
+         break;
+      }
       r = end + 1;
    }
    return false;
@@ -39,8 +51,8 @@ rrconn_t *http_client_list;
 static unsigned offers, releases, grants, revoked;
 static bool fail_release;
 static rrconn_t noob, second, elmer, other;
-void rrserver_relay_visit_sessions(void (*visitor) (rrconn_t *, void *), void *data) {
-   visitor(&other, data);       /* A remote elmer is equally eligible. */
+void rrserver_relay_visit_sessions(void (*visitor)(rrconn_t *, void *), void *data) {
+   visitor(&other, data); /* A remote elmer is equally eligible. */
 }
 
 bool rr_ptt_set_all_off_reason(const char *reason) {
@@ -82,7 +94,7 @@ bool ws_send_error(rrconn_t *client, const char *format, ...) {
  * handler with the actual request payload instead.
  */
 static bool test_supervision_allowed(rrconn_t *client, const char *room, bool request) {
-   rr_server_supervision_t query = { .room = room, .request = request };
+   rr_server_supervision_t query = {.room = room, .request = request};
    check("supervision.check", &query, sizeof(query), client, NULL);
    return query.allowed;
 }
@@ -113,9 +125,7 @@ static void touch(rrconn_t *client, const char *type, const char *cmd) {
    dict *d = dict_new();
    dict_add(d, "msg.type", type);
    dict_add(d, "talk.cmd", cmd);
-   rr_server_io_t io = {
-      .message = d
-   };
+   rr_server_io_t io = {.message = d};
    activity("", &io, sizeof(io), client, NULL);
    dict_free(d);
 }
@@ -160,7 +170,7 @@ int main(void) {
    fail_release = false;
    rrserver_supervision_tick();
    assert(!noob.is_ptt);
-   respond(&other, "accept", id);   /* Expired invitation cannot restore consent. */
+   respond(&other, "accept", id); /* Expired invitation cannot restore consent. */
    assert(!test_supervision_allowed(&noob, "#test-rig0", false));
    assert(!test_supervision_allowed(&noob, "#test-rig0", true));
    assert(strcmp(id, requests[0].id));

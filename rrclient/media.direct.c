@@ -61,7 +61,7 @@ struct direct_channel {
    uint64_t rtp_rx_bytes, rtp_tx_bytes;
    rr_media_transport_t mode;
    bool failed, requested, preference, reported_active;
-   unsigned route;              /* 0: owner RTP, 1: connected-server RTP, 2: WebSocket. */
+   unsigned route; /* 0: owner RTP, 1: connected-server RTP, 2: WebSocket. */
    bool remote;
    uint8_t stream, owner_stream, direction;
    uint32_t subsystem;
@@ -71,7 +71,7 @@ static rr_rtp_socket_t *media_socket;
 static struct direct_channel *find(rrconn_t *client, const char *uuid, bool create) {
    struct direct_channel *empty = NULL;
 
-   for (unsigned i = 0 ; i < MAX_DIRECT_CHANNELS ; i++) {
+   for (unsigned i = 0; i < MAX_DIRECT_CHANNELS; i++) {
       if (channels[i].client == client && !strcmp(channels[i].uuid, uuid)) {
          return &channels[i];
       }
@@ -212,7 +212,7 @@ static void load_candidates(struct direct_channel *channel, const char *list, co
    }
    char *save = NULL;
 
-   for (char *p = strtok_r(copy, ",", &save) ; p && channel->candidate_count < 8 ; p = strtok_r(NULL, ",", &save)) {
+   for (char *p = strtok_r(copy, ",", &save); p && channel->candidate_count < 8; p = strtok_r(NULL, ",", &save)) {
       if (strlen(p) >= sizeof(channel->candidates[0]) || strncmp(p, "rtp://", 6)) {
          continue;
       }
@@ -236,7 +236,7 @@ static uint64_t direct_renew_delay(dict *grant) {
       margin = 5;
    }
 
-   return (uint64_t) (lifetime - margin) * UINT64_C(1000000);
+   return (uint64_t)(lifetime - margin) * UINT64_C(1000000);
 }
 
 static bool hex_key(const char *text, uint8_t *key) {
@@ -244,7 +244,7 @@ static bool hex_key(const char *text, uint8_t *key) {
       return false;
    }
 
-   for (unsigned i = 0 ; i < RR_RTP_KEY_LEN ; i++) {
+   for (unsigned i = 0; i < RR_RTP_KEY_LEN; i++) {
       unsigned a, b;
       char c = text[i * 2], d = text[i * 2 + 1];
       a = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : 99;
@@ -290,12 +290,9 @@ void rrclient_direct_message(rrconn_t *client, dict *d) {
       unsigned long ssrc = dict_get_ulong(d, "media.direct-ssrc", 0);
       const char *endpoint = dict_get(d, "media.direct", "");
       /* A periodic four-minute grant refresh is not a disconnect. Keep an already-active RTP attachment if the server renewed the same grant. */
-      bool unchanged_grant = channel->attachment &&
-         rr_rtp_socket_active(channel->attachment, mono_us()) &&
-         ssrc == channel->grant_ssrc &&
-         encrypted == channel->grant_encrypted &&
-         hex_key(dict_get(d, "media.direct-key", ""), key) &&
-         memcmp(key, channel->grant_key, sizeof(key)) == 0 && (!*endpoint || !strcmp(endpoint, channel->endpoint));
+      bool unchanged_grant = channel->attachment && rr_rtp_socket_active(channel->attachment, mono_us()) && ssrc == channel->grant_ssrc &&
+                             encrypted == channel->grant_encrypted && hex_key(dict_get(d, "media.direct-key", ""), key) &&
+                             memcmp(key, channel->grant_key, sizeof(key)) == 0 && (!*endpoint || !strcmp(endpoint, channel->endpoint));
       load_candidates(channel, dict_get(d, "media.direct-candidates", ""), endpoint);
 
       if (unchanged_grant) {
@@ -323,15 +320,14 @@ void rrclient_direct_message(rrconn_t *client, dict *d) {
          return;
       }
 
-      if ((channel->mode == RR_MEDIA_AUTO && !preferred(client)) || !rr_rtp_supported(encrypted) ||
-         (!encrypted && strcmp(security, "null-sha1-80")) || !ssrc || ssrc > UINT32_MAX || !channel->candidate_count
-         || !hex_key(dict_get(d, "media.direct-key", ""), key)) {
+      if ((channel->mode == RR_MEDIA_AUTO && !preferred(client)) || !rr_rtp_supported(encrypted) || (!encrypted && strcmp(security, "null-sha1-80")) || !ssrc ||
+          ssrc > UINT32_MAX || !channel->candidate_count || !hex_key(dict_get(d, "media.direct-key", ""), key)) {
          if (channel->mode == RR_MEDIA_DIRECT) {
             direct_failed(channel, "the owner did not provide a usable RTP referral");
          } else if (preferred(client)) {
-            const char *reason = !*endpoint ? "unavailable: server supplied no RTP endpoint; falling back" :
-               !rr_rtp_supported(encrypted) ? "unavailable: RTP security not supported by this build; falling back" :
-               "unavailable: invalid RTP grant; falling back";
+            const char *reason = !*endpoint                     ? "unavailable: server supplied no RTP endpoint; falling back"
+                                 : !rr_rtp_supported(encrypted) ? "unavailable: RTP security not supported by this build; falling back"
+                                                                : "unavailable: invalid RTP grant; falling back";
             report_route(channel, reason, true);
             next_route(channel);
          } else {
@@ -346,7 +342,7 @@ void rrclient_direct_message(rrconn_t *client, dict *d) {
       }
       memcpy(channel->grant_key, key, sizeof(key));
       memset(key, 0, sizeof(key));
-      channel->grant_ssrc = (uint32_t) ssrc;
+      channel->grant_ssrc = (uint32_t)ssrc;
       channel->grant_encrypted = encrypted;
       channel->renew_at = mono_us() + direct_renew_delay(d);
 
@@ -382,8 +378,8 @@ static bool received(void *user, const uint8_t *data, size_t length) {
    }
    struct rr_binframe frame;
 
-   if (!channel->client || channel->direction != RR_BINFRAME_DIR_RX || rr_binframe_parse(data, length, &frame) ||
-      frame.hdr.stream != channel->owner_stream || frame.hdr.direction != RR_BINFRAME_DIR_RX || frame.hdr.subsystem != RR_BINFRAME_SUBSYS_AUDIO) {
+   if (!channel->client || channel->direction != RR_BINFRAME_DIR_RX || rr_binframe_parse(data, length, &frame) || frame.hdr.stream != channel->owner_stream ||
+       frame.hdr.direction != RR_BINFRAME_DIR_RX || frame.hdr.subsystem != RR_BINFRAME_SUBSYS_AUDIO) {
       return false;
    }
    uint8_t *copy = malloc(length);
@@ -395,9 +391,7 @@ static bool received(void *user, const uint8_t *data, size_t length) {
    copy[11] = channel->stream;
    channel->rtp_rx_bytes += length;
    rr_traffic_count(channel->client, false, true, length);
-   struct received_frame received = {
-      channel->client, (const char *)copy, length, false
-   };
+   struct received_frame received = {channel->client, (const char *)copy, length, false};
    uint64_t dispatch_started = mono_us();
    rrclient_connection_dispatch(channel->client, dispatch_received, &received);
    uint64_t dispatch_elapsed = mono_us() - dispatch_started;
@@ -439,8 +433,8 @@ void rrclient_direct_poll(void) {
 
    if (now - diag_at >= UINT64_C(10000000)) {
       if (gaps_over_40ms || gaps_over_100ms) {
-         Log(LOG_WARN, "profile.media.rtp", "RTP main-loop poll gaps/10s: >40ms=%llu >100ms=%llu max=%lluus", (unsigned long long)gaps_over_40ms, (unsigned long
-            long)gaps_over_100ms, (unsigned long long)max_gap_us);
+         Log(LOG_WARN, "profile.media.rtp", "RTP main-loop poll gaps/10s: >40ms=%llu >100ms=%llu max=%lluus", (unsigned long long)gaps_over_40ms,
+             (unsigned long long)gaps_over_100ms, (unsigned long long)max_gap_us);
       }
       unsigned queue_high_water = 0;
       uint64_t queue_max_age_us = 0;
@@ -448,14 +442,14 @@ void rrclient_direct_poll(void) {
 
       if (queue_high_water || queue_max_age_us >= 40000) {
          Log(queue_max_age_us >= 100000 ? LOG_WARN : LOG_INFO, "profile.media.rtp", "RTP ingress backlog/10s: peak=%u/256 max-queue-delay=%lluus",
-            queue_high_water, (unsigned long long)queue_max_age_us);
+             queue_high_water, (unsigned long long)queue_max_age_us);
       }
       max_gap_us = gaps_over_40ms = gaps_over_100ms = 0;
       diag_at = now;
    }
    rr_rtp_socket_poll(media_socket, now, NULL, received);
 
-   for (unsigned i = 0 ; i < MAX_DIRECT_CHANNELS ; i++) {
+   for (unsigned i = 0; i < MAX_DIRECT_CHANNELS; i++) {
       struct direct_channel *c = &channels[i];
 
       if (c->attachment && c->connect_deadline && now >= c->connect_deadline && !rr_rtp_socket_active(c->attachment, now)) {
@@ -492,7 +486,7 @@ bool rrclient_direct_traffic(rrconn_t *client, uint64_t *rx, uint64_t *tx) {
    uint64_t incoming = 0, outgoing = 0;
    bool active = false;
 
-   for (unsigned i = 0 ; i < MAX_DIRECT_CHANNELS ; ++i) {
+   for (unsigned i = 0; i < MAX_DIRECT_CHANNELS; ++i) {
       struct direct_channel *c = &channels[i];
 
       if (c->client != client) {
@@ -518,7 +512,7 @@ bool rrclient_direct_traffic(rrconn_t *client, uint64_t *rx, uint64_t *tx) {
 }
 
 void rrclient_direct_apply_preferences(void) {
-   for (unsigned i = 0 ; i < MAX_DIRECT_CHANNELS ; i++) {
+   for (unsigned i = 0; i < MAX_DIRECT_CHANNELS; i++) {
       struct direct_channel *c = &channels[i];
 
       if (!c->client) {
@@ -559,7 +553,7 @@ static void request(const char *event, const void *data, size_t length, rrconn_t
    if (length != sizeof(rr_server_io_t)) {
       return;
    }
-   dict *d = ((rr_server_io_t *) data)->message;
+   dict *d = ((rr_server_io_t *)data)->message;
    struct direct_channel *c = find(client, dict_get(d, "media.chan-uuid", ""), false);
 
    if (!c) {
@@ -603,14 +597,14 @@ static void binary(const char *event, const void *data, size_t length, rrconn_t 
    if (length != sizeof(rr_media_binary_t)) {
       return;
    }
-   rr_media_binary_t *io = (rr_media_binary_t *) data;
+   rr_media_binary_t *io = (rr_media_binary_t *)data;
    struct rr_binframe frame;
 
    if (io->setup || rr_binframe_parse(io->frame, io->length, &frame) || frame.hdr.direction != RR_BINFRAME_DIR_TX) {
       return;
    }
 
-   for (unsigned i = 0 ; i < MAX_DIRECT_CHANNELS ; i++) {
+   for (unsigned i = 0; i < MAX_DIRECT_CHANNELS; i++) {
       struct direct_channel *c = &channels[i];
 
       if (c->client != client || c->direction != RR_BINFRAME_DIR_TX || c->stream != frame.hdr.stream) {
@@ -654,7 +648,7 @@ static void closed(const char *event, const char *data, rrconn_t *client, void *
    (void)data;
    (void)user;
 
-   for (unsigned i = 0 ; i < MAX_DIRECT_CHANNELS ; i++) {
+   for (unsigned i = 0; i < MAX_DIRECT_CHANNELS; i++) {
       if (channels[i].client == client) {
          rr_rtp_socket_detach(channels[i].attachment);
          memset(&channels[i], 0, sizeof(channels[i]));

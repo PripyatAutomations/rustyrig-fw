@@ -7,38 +7,13 @@ bool dying, restarting;
 time_t now;
 struct rr_user *global_userlist;
 rrconn_t *ws_conn;
-client_cmd_t client_cmds[] = {
-   {
-      .cmd = "disconnect"
-   }, {
-      .cmd = "server"
-   }, {
-      .cmd = "object"
-   }, {
-      .cmd = "rig"
-   }, {
-      .cmd = "gps"
-   }, {
-      .cmd = "sercom"
-   }, {
-      .cmd = "rxcodec"
-   }, {
-      .cmd = "txcodec"
-   }, {
-      .cmd = "dcc"
-   }, {
-      .cmd = "media"
-   }, {
-      .cmd = "room"
-   },
-   {
-      .cmd = "kick", .admin = true
-   }, {
-      .cmd = "user"
-   }, {
-      0
-   }
-};
+client_cmd_t client_cmds[] = {{.cmd = "disconnect"}, {.cmd = "server"},
+                              {.cmd = "object"},     {.cmd = "rig"},
+                              {.cmd = "gps"},        {.cmd = "sercom"},
+                              {.cmd = "rxcodec"},    {.cmd = "txcodec"},
+                              {.cmd = "dcc"},        {.cmd = "media"},
+                              {.cmd = "room"},       {.cmd = "kick", .admin = true},
+                              {.cmd = "user"},       {0}};
 
 static const char *active_window;
 const char *ui_active_window_name(void) {
@@ -55,40 +30,30 @@ const char *media_get_common_codecs(void) {
 }
 
 const char *rrclient_room_iter(unsigned int index) {
-   static const char *joined[] = {
-      "#station-rig0", "&local-room", "alice"
-   };
+   static const char *joined[] = {"#station-rig0", "&local-room", "alice"};
 
    return index < sizeof(joined) / sizeof(joined[0]) ? joined[index] : NULL;
 }
 
 const char *rrclient_room_available_iter(unsigned int index) {
-   static const char *available[] = {
-      "#discovered-room", "#station-rig0", "not-a-channel"
-   };
+   static const char *available[] = {"#discovered-room", "#station-rig0", "not-a-channel"};
 
    return index < sizeof(available) / sizeof(available[0]) ? available[index] : NULL;
 }
 
-static struct rr_client_media_chan channels[] = {
-   {
-      .uuid = "rx-active", .name = "rig0.vfo_a.rx", .descr = "Main receiver", .codec = "opus", .room = "#station-rig0", .joined = true, .subsystem = 1, .
-      direction =
-         0, .subscribed = true
-   },
-   {
-      .uuid = "rx-disabled", .subsystem = 1, .direction = 0, .disabled = true
-   },
-   {
-      .uuid = "tx-active", .subsystem = 1, .direction = 1, .subscribed = true
-   },
-   {
-      .uuid = "video", .subsystem = 2, .direction = 0, .subscribed = true
-   },
-   {
-      .uuid = "rx-other", .name = "rig1.vfo_a.rx", .subsystem = 1, .direction = 0
-   }
-};
+static struct rr_client_media_chan channels[] = {{.uuid = "rx-active",
+                                                  .name = "rig0.vfo_a.rx",
+                                                  .descr = "Main receiver",
+                                                  .codec = "opus",
+                                                  .room = "#station-rig0",
+                                                  .joined = true,
+                                                  .subsystem = 1,
+                                                  .direction = 0,
+                                                  .subscribed = true},
+                                                 {.uuid = "rx-disabled", .subsystem = 1, .direction = 0, .disabled = true},
+                                                 {.uuid = "tx-active", .subsystem = 1, .direction = 1, .subscribed = true},
+                                                 {.uuid = "video", .subsystem = 2, .direction = 0, .subscribed = true},
+                                                 {.uuid = "rx-other", .name = "rig1.vfo_a.rx", .subsystem = 1, .direction = 0}};
 const struct rr_client_media_chan *rrclient_media_chan_iter(int i, int *number) {
    *number = i + 1;
 
@@ -117,7 +82,7 @@ static void check(const char *line, const char *word, const char *expected) {
    char **matches = client_cmd_completions(line, word);
    bool found = false;
 
-   for (int i = 0 ; matches && matches[i] ; i++) {
+   for (int i = 0; matches && matches[i]; i++) {
       if (expected && !strcmp(matches[i], expected)) {
          found = true;
       }
@@ -147,9 +112,7 @@ int main(void) {
    check("/disconnect li", "li", "libera");
    check("/server irc.", "irc.", "irc.example.org");
    check("/server invalid", "invalid", NULL);
-   struct rr_user user = {
-      0
-   };
+   struct rr_user user = {0};
    snprintf(user.name, sizeof(user.name), "alice");
    global_userlist = &user;
    check("/dcc a", "a", "AUDIO");
@@ -188,7 +151,7 @@ int main(void) {
    assert(strstr(label, "Main transceiver"));
    char **names = client_cmd_completions("/media SUB ", "");
 
-   for (int i = 0 ; names && names[i] ; i++) {
+   for (int i = 0; names && names[i]; i++) {
       assert(strcmp(names[i], "rx-active") && strcmp(names[i], "rx-other"));
    }
 
@@ -247,31 +210,21 @@ int main(void) {
    active_window = "#station-rig0.rx";
    check("/media SUB ", "", "rig0.vfo_a.rx");
    active_window = NULL;
-   struct rr_user rob = {
-      .name = "Rob", .room = "#chat"
-   };
-   struct rr_user robert = {
-      .name = "Robert", .room = "#chat"
-   };
-   struct rr_user elsewhere = {
-      .name = "Robin", .room = "#elsewhere"
-   };
+   struct rr_user rob = {.name = "Rob", .room = "#chat"};
+   struct rr_user robert = {.name = "Robert", .room = "#chat"};
+   struct rr_user elsewhere = {.name = "Robin", .room = "#elsewhere"};
    rob.next = &robert;
    robert.next = &elsewhere;
    global_userlist = &rob;
    active_window = "#chat";
-   const char *nick_commands[] = {
-      "/msg Ro", "/whois Ro", "/kick Ro", "/mute Ro", "/unmute Ro"
-   };
+   const char *nick_commands[] = {"/msg Ro", "/whois Ro", "/kick Ro", "/mute Ro", "/unmute Ro"};
 
-   for (unsigned i = 0 ; i < 5 ; i++) {
+   for (unsigned i = 0; i < 5; i++) {
       check(nick_commands[i], "Ro", "Rob");
    }
 
    check("/whois Robi", "Robi", NULL);
-   rrconn_t irc = {
-      .fd = -1
-   };
+   rrconn_t irc = {.fd = -1};
    ws_conn = &irc;
    check("/ki", "/ki", "/kick");
    check("/help ki", "ki", "kick");

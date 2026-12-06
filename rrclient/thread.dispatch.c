@@ -51,9 +51,7 @@ bool rr_thread_dispatch_post(rr_thread_dispatch_t *dispatch, GSourceFunc fn, gpo
       return false;
    }
    rr_dispatch_command_t *command = g_new(rr_dispatch_command_t, 1);
-   *command = (rr_dispatch_command_t) {
-      fn, data, destroy
-   };
+   *command = (rr_dispatch_command_t){fn, data, destroy};
    g_mutex_lock(&dispatch->lock);
 
    if (dispatch->closed) {

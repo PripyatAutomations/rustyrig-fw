@@ -23,8 +23,8 @@
 #include <rrclient/vfo.h>
 #include <rrclient/gtk/gtk.core.h>
 
-GtkWidget *rx_vol_slider = NULL; // gstreamer volume
-GtkWidget *rx_rig_vol_slider = NULL;   // Rig side setting
+GtkWidget *rx_vol_slider = NULL;     // gstreamer volume
+GtkWidget *rx_rig_vol_slider = NULL; // Rig side setting
 
 void on_rx_volume_changed(GtkRange *range, gpointer user_data) {
    (void)user_data;
@@ -44,10 +44,10 @@ static const char *rig_volume_owner(void) {
    }
    const char *vfo = rrclient_media_vfo_uuid(room, vfo_state_get_active());
    const dict *descriptor = rrclient_object_descriptor(vfo);
-   const char *owner = descriptor ? dict_get((dict *) descriptor, "object.owner", NULL) : NULL;
+   const char *owner = descriptor ? dict_get((dict *)descriptor, "object.owner", NULL) : NULL;
    const dict *rig = rrclient_object_descriptor(owner);
 
-   return rig && !strcmp(dict_get((dict *) rig, "object.type", ""), "rig") ? owner : NULL;
+   return rig && !strcmp(dict_get((dict *)rig, "object.type", ""), "rig") ? owner : NULL;
 }
 
 static void on_rig_volume_changed(GtkRange *range, gpointer unused) {
@@ -56,8 +56,8 @@ static void on_rig_volume_changed(GtkRange *range, gpointer unused) {
    rrconn_t *connection = rrclient_active_connection();
 
    if (!owner || !connection || !connection->authenticated || !connection->is_ws) {
-      Log(LOG_WARN, "ui.gtk", "Rig volume not sent: room=%s rig=%s connection=%s", rrclient_media_active_room() ? rrclient_media_active_room() : "(none)", owner
-         ? owner : "(unresolved)", connection ? "unauthenticated/non-WebSocket" : "(none)");
+      Log(LOG_WARN, "ui.gtk", "Rig volume not sent: room=%s rig=%s connection=%s", rrclient_media_active_room() ? rrclient_media_active_room() : "(none)",
+          owner ? owner : "(unresolved)", connection ? "unauthenticated/non-WebSocket" : "(none)");
 
       return;
    }
@@ -91,12 +91,12 @@ static gboolean rig_volume_refresh(gpointer widget) {
    }
    const char *owner = rig_volume_owner();
    const dict *state = owner ? rrclient_object_property(owner, "audio.speaker.volume") : NULL;
-   gboolean supported = state != NULL && dict_get_bool((dict *) state, "property.available", true);
+   gboolean supported = state != NULL && dict_get_bool((dict *)state, "property.available", true);
    gtk_widget_set_sensitive(slider, supported);
 
-   if (supported && dict_get_bool((dict *) state, "property.known", false) && !gtk_widget_has_focus(slider)) {
-      int volume = dict_get_int((dict *) state, "property.value", 0);
-      gulong handler = (gulong) GPOINTER_TO_SIZE(g_object_get_data(G_OBJECT(slider), "rig-volume-handler"));
+   if (supported && dict_get_bool((dict *)state, "property.known", false) && !gtk_widget_has_focus(slider)) {
+      int volume = dict_get_int((dict *)state, "property.value", 0);
+      gulong handler = (gulong)GPOINTER_TO_SIZE(g_object_get_data(G_OBJECT(slider), "rig-volume-handler"));
 
       if (handler) {
          g_signal_handler_block(slider, handler);

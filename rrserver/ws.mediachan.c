@@ -51,9 +51,9 @@ const char *media_chan_description(const struct rr_mediachan *channel, const cha
       snprintf(vfo, sizeof(vfo), ".vfo-%c", 'a' + channel->vfo);
    }
    snprintf(fallback, sizeof(fallback), "rig%u%s.%s", channel->rig, vfo, channel->direction == RR_BINFRAME_DIR_TX ? "tx" : "rx");
-   snprintf(out, capacity, "%s%s%s (room=%s codec=%s uuid=%s)", station && *station ? station : "", station
-      && *station ? "." : "", channel->name[0] ? channel->name : fallback, channel->room[0] ? channel->room : "unassigned", channel->codec[0] ? channel->codec :
-      "unknown", channel->uuid);
+   snprintf(out, capacity, "%s%s%s (room=%s codec=%s uuid=%s)", station && *station ? station : "", station && *station ? "." : "",
+            channel->name[0] ? channel->name : fallback, channel->room[0] ? channel->room : "unassigned", channel->codec[0] ? channel->codec : "unknown",
+            channel->uuid);
 
    return out;
 }
@@ -115,13 +115,13 @@ static bool media_channel_all_clients_support(struct rr_mediachan *cp, const cha
       return false;
    }
 
-   u_int32_t chan_id = (u_int32_t) (cp - media_channels) + 1;
+   u_int32_t chan_id = (u_int32_t)(cp - media_channels) + 1;
    rrconn_t *cur = http_client_list;
    while (cur) {
       // TX audio is a shared VFO stream. Only clients subscribed to this
       // concrete media channel and its room constrain its codec.
-      bool relevant = cp->direction == RR_BINFRAME_DIR_TX ?
-         chan_id_in_array(cur->tx_channels, MAX_TX_CHANNELS, chan_id) : chan_id_in_array(cur->rx_channels, MAX_RX_CHANNELS, chan_id);
+      bool relevant = cp->direction == RR_BINFRAME_DIR_TX ? chan_id_in_array(cur->tx_channels, MAX_TX_CHANNELS, chan_id)
+                                                          : chan_id_in_array(cur->rx_channels, MAX_RX_CHANNELS, chan_id);
 
       if (relevant && media_client_in_channel_room(cur, cp) && !media_client_supports_codec(cur, codec)) {
          return false;
@@ -146,16 +146,14 @@ static const char *media_client_channel_room(const rrconn_t *client, const struc
    }
    /* The physical RTL-SDR waterfall can be viewed from any of its slice
     * rooms, but remains one media channel/UUID per hardware IQ source. */
-   if(channel->subsystem==RR_BINFRAME_SUBSYS_WATERFALL &&
-      strstr(channel->name,".waterfall")) {
-      selected[0]=0;
-      return rrserver_sdr_local_waterfall_room(channel->name,client->rooms,
-                                                selected,sizeof(selected))?
-                                                selected:NULL;
+   if (channel->subsystem == RR_BINFRAME_SUBSYS_WATERFALL && strstr(channel->name, ".waterfall")) {
+      selected[0] = 0;
+      return rrserver_sdr_local_waterfall_room(channel->name, client->rooms, selected, sizeof(selected)) ? selected : NULL;
    }
 
-   if (channel->direction != RR_BINFRAME_DIR_RX || (channel->subsystem != RR_BINFRAME_SUBSYS_AUDIO &&
-      !(channel->subsystem == RR_BINFRAME_SUBSYS_MODEM && (!strcmp(channel->codec, "nmea") || !strcmp(channel->codec, "gpsp"))))) {
+   if (channel->direction != RR_BINFRAME_DIR_RX ||
+       (channel->subsystem != RR_BINFRAME_SUBSYS_AUDIO &&
+        !(channel->subsystem == RR_BINFRAME_SUBSYS_MODEM && (!strcmp(channel->codec, "nmea") || !strcmp(channel->codec, "gpsp"))))) {
       return ws_client_in_room(client, channel->room) ? channel->room : NULL;
    }
    char joined[AUTOJOIN_LEN];
@@ -163,14 +161,13 @@ static const char *media_client_channel_room(const rrconn_t *client, const struc
    selected[0] = '\0';
    char *save = NULL;
 
-   for (char *room = strtok_r(joined, ",", &save) ; room ; room = strtok_r(NULL, ",", &save)) {
+   for (char *room = strtok_r(joined, ",", &save); room; room = strtok_r(NULL, ",", &save)) {
       if (!strcasecmp(room, channel->room) ||
-         (ws_room_same_rig(room, channel->room) && channel->subsystem == RR_BINFRAME_SUBSYS_AUDIO &&
-         channel->vfo == RR_BINFRAME_VFO_NA && ws_room_vfo_mask(room)) ||
-         (ws_room_same_rig(room, channel->room) && channel->vfo < 32 &&
-         (ws_room_vfo_mask(room) & (UINT32_C(1) << channel->vfo))) ||
-         (ws_room_same_rig(room, channel->room) && channel->subsystem == RR_BINFRAME_SUBSYS_MODEM &&
-         (!strcmp(channel->codec, "nmea") || !strcmp(channel->codec, "gpsp")))) {
+          (ws_room_same_rig(room, channel->room) && channel->subsystem == RR_BINFRAME_SUBSYS_AUDIO && channel->vfo == RR_BINFRAME_VFO_NA &&
+           ws_room_vfo_mask(room)) ||
+          (ws_room_same_rig(room, channel->room) && channel->vfo < 32 && (ws_room_vfo_mask(room) & (UINT32_C(1) << channel->vfo))) ||
+          (ws_room_same_rig(room, channel->room) && channel->subsystem == RR_BINFRAME_SUBSYS_MODEM &&
+           (!strcmp(channel->codec, "nmea") || !strcmp(channel->codec, "gpsp")))) {
          snprintf(selected, sizeof(selected), "%s", room);
       }
    }
@@ -182,10 +179,8 @@ bool media_client_in_channel_room(const rrconn_t *cptr, const struct rr_mediacha
    if (!media_client_channel_room(cptr, cp)) {
       return false;
    }
-   rr_media_access_t access = {
-      .channel = cp, .allowed = true
-   };
-   event_emit_binary(RR_MEDIA_ACCESS_EVENT, (rrconn_t *) cptr, &access, sizeof(access));
+   rr_media_access_t access = {.channel = cp, .allowed = true};
+   event_emit_binary(RR_MEDIA_ACCESS_EVENT, (rrconn_t *)cptr, &access, sizeof(access));
 
    return access.allowed;
 }
@@ -217,9 +212,7 @@ static bool media_init_channel_codec(rrconn_t *cptr, struct rr_mediachan *cp) {
       return false;
    }
 
-   char codec[5] = {
-      0
-   };
+   char codec[5] = {0};
    const char *selected = common;
 
    if (cp->direction == RR_BINFRAME_DIR_TX && codec_is_test_variant(selected)) {
@@ -257,8 +250,8 @@ static bool media_init_channel_codec(rrconn_t *cptr, struct rr_mediachan *cp) {
    }
    snprintf(cp->codec, sizeof(cp->codec), "%s", codec);
    char description[512];
-   Log(LOG_INFO, "ws.media", "Selected initial codec %s for channel %s from %s's negotiated capabilities", cp->codec, media_chan_description(cp, NULL,
-      description, sizeof(description)), cptr->chatname[0] ? cptr->chatname : "client");
+   Log(LOG_INFO, "ws.media", "Selected initial codec %s for channel %s from %s's negotiated capabilities", cp->codec,
+       media_chan_description(cp, NULL, description, sizeof(description)), cptr->chatname[0] ? cptr->chatname : "client");
 
    return true;
 }
@@ -274,7 +267,7 @@ struct rr_mediachan media_channels[MAX_MEDIA_CHANNELS];
 static void media_gen_uuid(char *out, size_t len) {
    static uint64_t counter = 0;
    uint64_t serial = counter++;
-   snprintf(out, len, "%llx-%04llx", (unsigned long long)now, (unsigned long long)((uintptr_t) &media_channels[serial % MAX_MEDIA_CHANNELS] + serial));
+   snprintf(out, len, "%llx-%04llx", (unsigned long long)now, (unsigned long long)((uintptr_t)&media_channels[serial % MAX_MEDIA_CHANNELS] + serial));
 }
 
 struct rr_mediachan *media_chan_add(uint8_t subsystem, uint8_t direction, uint8_t vfo, uint8_t rig, const char *codec, const char *descr) {
@@ -285,11 +278,11 @@ struct rr_mediachan *media_chan_add(uint8_t subsystem, uint8_t direction, uint8_
    if (subsystem == RR_BINFRAME_SUBSYS_MODEM && codec) {
       cp = NULL;
 
-      for (int i = 0 ; i < MAX_MEDIA_CHANNELS ; i++) {
+      for (int i = 0; i < MAX_MEDIA_CHANNELS; i++) {
          struct rr_mediachan *candidate = &media_channels[i];
 
-         if (candidate->uuid[0] && candidate->subsystem == subsystem &&
-            candidate->direction == direction && candidate->vfo == vfo && candidate->rig == rig && !strcmp(candidate->codec, codec)) {
+         if (candidate->uuid[0] && candidate->subsystem == subsystem && candidate->direction == direction && candidate->vfo == vfo && candidate->rig == rig &&
+             !strcmp(candidate->codec, codec)) {
             cp = candidate;
             break;
          }
@@ -300,7 +293,7 @@ struct rr_mediachan *media_chan_add(uint8_t subsystem, uint8_t direction, uint8_
       return cp;
    }
 
-   for (int i = 0 ; i < MAX_MEDIA_CHANNELS ; i++) {
+   for (int i = 0; i < MAX_MEDIA_CHANNELS; i++) {
       if (media_channels[i].uuid[0] != '\0') {
          continue;
       }
@@ -328,8 +321,9 @@ struct rr_mediachan *media_chan_add(uint8_t subsystem, uint8_t direction, uint8_
          snprintf(cp->descr, sizeof(cp->descr), "%s", descr);
       }
       char description[512];
-      Log(LOG_DEBUG, "ws.media", "Added media channel %s: subsys 0x%02X dir %s vfo %u rig %u (%s)", media_chan_description(cp, NULL, description, sizeof(
-         description)), subsystem, (direction == RR_BINFRAME_DIR_TX ? "tx" : "rx"), vfo, rig, (descr ? descr : "-"));
+      Log(LOG_DEBUG, "ws.media", "Added media channel %s: subsys 0x%02X dir %s vfo %u rig %u (%s)",
+          media_chan_description(cp, NULL, description, sizeof(description)), subsystem, (direction == RR_BINFRAME_DIR_TX ? "tx" : "rx"), vfo, rig,
+          (descr ? descr : "-"));
 
       return cp;
    }
@@ -340,7 +334,7 @@ struct rr_mediachan *media_chan_add(uint8_t subsystem, uint8_t direction, uint8_
 }
 
 struct rr_mediachan *media_chan_find(uint8_t subsystem, uint8_t direction, uint8_t vfo, uint8_t rig) {
-   for (int i = 0 ; i < MAX_MEDIA_CHANNELS ; i++) {
+   for (int i = 0; i < MAX_MEDIA_CHANNELS; i++) {
       struct rr_mediachan *cp = &media_channels[i];
 
       if (cp->uuid[0] == '\0') {
@@ -360,7 +354,7 @@ struct rr_mediachan *media_chan_find_uuid(const char *uuid) {
       return NULL;
    }
 
-   for (int i = 0 ; i < MAX_MEDIA_CHANNELS ; i++) {
+   for (int i = 0; i < MAX_MEDIA_CHANNELS; i++) {
       if (media_channels[i].uuid[0] != '\0' && strcasecmp(media_channels[i].uuid, uuid) == 0) {
          return &media_channels[i];
       }
@@ -382,8 +376,9 @@ bool media_chan_remove(const char *uuid) {
       return true;
    }
    char description[512];
-   Log(LOG_INFO, "ws.media", "Removed media channel %s (subsys 0x%02X dir %s vfo %u rig %u)", media_chan_description(cp, NULL, description, sizeof(description))
-      , cp->subsystem, (cp->direction == RR_BINFRAME_DIR_TX ? "tx" : "rx"), cp->vfo, cp->rig);
+   Log(LOG_INFO, "ws.media", "Removed media channel %s (subsys 0x%02X dir %s vfo %u rig %u)",
+       media_chan_description(cp, NULL, description, sizeof(description)), cp->subsystem, (cp->direction == RR_BINFRAME_DIR_TX ? "tx" : "rx"), cp->vfo,
+       cp->rig);
    memset(cp, 0, sizeof(*cp));
 
    return false;
@@ -410,9 +405,7 @@ void media_send_chan_removed_all(struct rr_mediachan *cp) {
    if (!cp || cp->uuid[0] == '\0') {
       return;
    }
-   rr_media_catalog_t change = {
-      .channel = cp, .removed = true
-   };
+   rr_media_catalog_t change = {.channel = cp, .removed = true};
    event_emit_binary(RR_MEDIA_CATALOG_EVENT, NULL, &change, sizeof(change));
    rrconn_t *cur = http_client_list;
 
@@ -467,26 +460,24 @@ bool media_send_available(rrconn_t *cptr, struct rr_mediachan *cp) {
    }
    /* This RX-only channel is a complete per-slice VFO endpoint. Export
     * observed tuning for ordinary client VFO widgets, scoped to its room. */
-   const char *suffix=".transport.rx";
-   const size_t suffix_len=strlen(suffix);
-   const size_t name_len=strlen(cp->name);
-   if(cp->subsystem==RR_BINFRAME_SUBSYS_AUDIO &&
-      cp->direction==RR_BINFRAME_DIR_RX &&
-      name_len>suffix_len &&
-      !strcmp(cp->name+name_len-suffix_len,suffix)) {
-      char slice[64]={0};
-      size_t n=name_len-suffix_len;
-      if(n<sizeof(slice)) {
-         memcpy(slice,cp->name,n);
-         struct rr_server_sdr_config config={0};
-         if(rrserver_sdr_local_slice_state(slice,&config)) {
+   const char *suffix = ".transport.rx";
+   const size_t suffix_len = strlen(suffix);
+   const size_t name_len = strlen(cp->name);
+   if (cp->subsystem == RR_BINFRAME_SUBSYS_AUDIO && cp->direction == RR_BINFRAME_DIR_RX && name_len > suffix_len &&
+       !strcmp(cp->name + name_len - suffix_len, suffix)) {
+      char slice[64] = {0};
+      size_t n = name_len - suffix_len;
+      if (n < sizeof(slice)) {
+         memcpy(slice, cp->name, n);
+         struct rr_server_sdr_config config = {0};
+         if (rrserver_sdr_local_slice_state(slice, &config)) {
             char number[32];
-            dict_add(d,"media.sdr-name",slice);
-            dict_add(d,"media.sdr-mode",config.mode);
-            g_snprintf(number,sizeof(number),"%u",config.center_hz);
-            dict_add(d,"media.sdr-center",number);
-            g_snprintf(number,sizeof(number),"%u",config.tune_hz);
-            dict_add(d,"media.sdr-frequency",number);
+            dict_add(d, "media.sdr-name", slice);
+            dict_add(d, "media.sdr-mode", config.mode);
+            g_snprintf(number, sizeof(number), "%u", config.center_hz);
+            dict_add(d, "media.sdr-center", number);
+            g_snprintf(number, sizeof(number), "%u", config.tune_hz);
+            dict_add(d, "media.sdr-frequency", number);
          }
       }
    }
@@ -510,9 +501,7 @@ bool media_send_available(rrconn_t *cptr, struct rr_mediachan *cp) {
 
 bool media_send_available_all(rrconn_t *cptr) {
    if (!cptr) {
-      rr_media_catalog_t change = {
-         0
-      };
+      rr_media_catalog_t change = {0};
       event_emit_binary(RR_MEDIA_CATALOG_EVENT, NULL, &change, sizeof(change));
       rrconn_t *cur = http_client_list;
       while (cur) {
@@ -526,7 +515,7 @@ bool media_send_available_all(rrconn_t *cptr) {
       return false;
    }
 
-   for (int i = 0 ; i < MAX_MEDIA_CHANNELS ; i++) {
+   for (int i = 0; i < MAX_MEDIA_CHANNELS; i++) {
       if (media_channels[i].uuid[0] != '\0') {
          media_send_available(cptr, &media_channels[i]);
       }
@@ -547,7 +536,7 @@ bool chan_id_in_array(u_int32_t *arr, int max, u_int32_t chan_id) {
       return false;
    }
 
-   for (int i = 0 ; i < max ; i++) {
+   for (int i = 0; i < max; i++) {
       if (arr[i] == chan_id) {
          return true;
       }
@@ -559,10 +548,10 @@ bool chan_id_in_array(u_int32_t *arr, int max, u_int32_t chan_id) {
 // Helper: store chan_id in the first free slot of the user's channel array
 static bool chan_add_to_array(u_int32_t *arr, int max, u_int32_t chan_id) {
    if (chan_in_array(arr, max, chan_id)) {
-      return false;             // already subscribed
+      return false; // already subscribed
    }
 
-   for (int i = 0 ; i < max ; i++) {
+   for (int i = 0; i < max; i++) {
       if (arr[i] == 0) {
          arr[i] = chan_id;
 
@@ -575,7 +564,7 @@ static bool chan_add_to_array(u_int32_t *arr, int max, u_int32_t chan_id) {
 
 // Helper: remove chan_id from the user's channel array
 static void chan_del_from_array(u_int32_t *arr, int max, u_int32_t chan_id) {
-   for (int i = 0 ; i < max ; i++) {
+   for (int i = 0; i < max; i++) {
       if (arr[i] == chan_id) {
          arr[i] = 0;
 
@@ -590,7 +579,7 @@ void media_part_room(rrconn_t *cptr, const char *room) {
       return;
    }
 
-   for (int i = 0 ; i < MAX_MEDIA_CHANNELS ; i++) {
+   for (int i = 0; i < MAX_MEDIA_CHANNELS; i++) {
       struct rr_mediachan *cp = &media_channels[i];
 
       if (!cp->uuid[0] || !cp->room[0]) {
@@ -627,20 +616,18 @@ bool ws_media_channel_has_subscribers(const struct rr_mediachan *cp) {
    if (!cp || cp->uuid[0] == '\0') {
       return false;
    }
-   u_int32_t chan_id = (u_int32_t) (cp - media_channels) + 1;
+   u_int32_t chan_id = (u_int32_t)(cp - media_channels) + 1;
    rrconn_t *cur = http_client_list;
    while (cur) {
-      bool subscribed = cp->direction == RR_BINFRAME_DIR_TX ?
-         chan_id_in_array(cur->tx_channels, MAX_TX_CHANNELS, chan_id) : chan_id_in_array(cur->rx_channels, MAX_RX_CHANNELS, chan_id);
+      bool subscribed = cp->direction == RR_BINFRAME_DIR_TX ? chan_id_in_array(cur->tx_channels, MAX_TX_CHANNELS, chan_id)
+                                                            : chan_id_in_array(cur->rx_channels, MAX_RX_CHANNELS, chan_id);
 
       if (cur->is_ws && cur->authenticated && subscribed && media_client_in_channel_room(cur, cp)) {
          return true;
       }
       cur = cur->next;
    }
-   rr_media_demand_t query = {
-      .channel = cp
-   };
+   rr_media_demand_t query = {.channel = cp};
    event_emit_binary(RR_MEDIA_DEMAND_EVENT, NULL, &query, sizeof(query));
 
    return query.interested;
@@ -651,15 +638,13 @@ bool ws_media_broadcast_subscribed(struct rr_mediachan *cp, const uint8_t *paylo
 }
 
 static bool ws_media_send_frame_filtered(struct rr_mediachan *cp, rrconn_t *target, rrconn_t *exclude, const uint8_t *payload, size_t len, const char codec[4],
-   bool setup) {
+                                         bool setup) {
    if (!cp || cp->uuid[0] == '\0' || !payload || len > RR_BINFRAME_MAX_PAYLOAD) {
       return true;
    }
 
-   u_int32_t chan_id = (u_int32_t) (cp - media_channels) + 1;
-   char codecbuf[4] = {
-      0
-   };
+   u_int32_t chan_id = (u_int32_t)(cp - media_channels) + 1;
+   char codecbuf[4] = {0};
 
    if (codec && codec[0] != '\0') {
       memcpy(codecbuf, codec, 4);
@@ -667,27 +652,23 @@ static bool ws_media_send_frame_filtered(struct rr_mediachan *cp, rrconn_t *targ
       memcpy(codecbuf, cp->codec, 4);
    }
    uint8_t *frame = NULL;
-   int flen = rr_binframe_frame(&frame, cp->subsystem, codecbuf, cp->direction, cp->vfo, cp->rig, (uint8_t) (chan_id & 0xFF), 0, mono_us(), payload, len);
+   int flen = rr_binframe_frame(&frame, cp->subsystem, codecbuf, cp->direction, cp->vfo, cp->rig, (uint8_t)(chan_id & 0xFF), 0, mono_us(), payload, len);
 
    if (flen < 0) {
       return true;
    }
 
-   rr_media_fanout_t fanout = {
-      .channel = cp, .frame = frame, .length = flen,
-      .target = target, .exclude = exclude, .setup = setup
-   };
+   rr_media_fanout_t fanout = {.channel = cp, .frame = frame, .length = flen, .target = target, .exclude = exclude, .setup = setup};
    event_emit_binary(RR_MEDIA_FANOUT_EVENT, NULL, &fanout, sizeof(fanout));
    rrconn_t *cur = target ? target : http_client_list;
    const bool gps_snapshot = target && cp->subsystem == RR_BINFRAME_SUBSYS_MODEM && !memcmp(codecbuf, "gpsp", 4);
    unsigned snapshot_sent = 0;
    while (cur) {
-      if ((!target || cur == target) && cur != exclude && cur->is_ws &&
-         cur->authenticated && cur->native_transport &&
-         rr_transport_state(cur->native_transport) == RR_TRANSPORT_OPEN &&
-         ((cp->direction == RR_BINFRAME_DIR_TX &&
-         chan_id_in_array(cur->tx_channels, MAX_TX_CHANNELS, chan_id)) ||
-         (cp->direction == RR_BINFRAME_DIR_RX && chan_id_in_array(cur->rx_channels, MAX_RX_CHANNELS, chan_id))) && media_client_in_channel_room(cur, cp)) {
+      if ((!target || cur == target) && cur != exclude && cur->is_ws && cur->authenticated && cur->native_transport &&
+          rr_transport_state(cur->native_transport) == RR_TRANSPORT_OPEN &&
+          ((cp->direction == RR_BINFRAME_DIR_TX && chan_id_in_array(cur->tx_channels, MAX_TX_CHANNELS, chan_id)) ||
+           (cp->direction == RR_BINFRAME_DIR_RX && chan_id_in_array(cur->rx_channels, MAX_RX_CHANNELS, chan_id))) &&
+          media_client_in_channel_room(cur, cp)) {
          struct rr_binframe parsed;
          rr_binframe_parse(frame, flen, &parsed);
          uint32_t sequence = rr_media_next_sequence(cur, &parsed.hdr);
@@ -713,12 +694,10 @@ static bool ws_media_send_frame_filtered(struct rr_mediachan *cp, rrconn_t *targ
       /* A targeted GPSP snapshot is a control-state delivery, not audio. This
        * single diagnostic distinguishes missing subscription, room access,
        * transport failure and a successfully queued frame. */
-      Log(snapshot_sent ? LOG_INFO : LOG_WARN, "ws.media",
-         "GPSP snapshot dispatch: channel=%s subscribed=%s room-access=%s transport=%s queued=%zu sent=%u",
-         cp->name, chan_id_in_array(target->rx_channels, MAX_RX_CHANNELS, chan_id) ? "yes" : "no",
-         media_client_in_channel_room(target, cp) ? "yes" : "no",
-         target->native_transport && rr_transport_state(target->native_transport) == RR_TRANSPORT_OPEN ? "open" : "closed",
-         target->native_transport ? rr_transport_queued_bytes(target->native_transport) : 0, snapshot_sent);
+      Log(snapshot_sent ? LOG_INFO : LOG_WARN, "ws.media", "GPSP snapshot dispatch: channel=%s subscribed=%s room-access=%s transport=%s queued=%zu sent=%u",
+          cp->name, chan_id_in_array(target->rx_channels, MAX_RX_CHANNELS, chan_id) ? "yes" : "no", media_client_in_channel_room(target, cp) ? "yes" : "no",
+          target->native_transport && rr_transport_state(target->native_transport) == RR_TRANSPORT_OPEN ? "open" : "closed",
+          target->native_transport ? rr_transport_queued_bytes(target->native_transport) : 0, snapshot_sent);
    }
    free(frame);
 
@@ -772,9 +751,7 @@ bool ws_handle_mediachan_msg(rrconn_t *cptr, dict *d) {
       if (!chan_id_in_array(cptr->rx_channels, MAX_RX_CHANNELS, cp - media_channels + 1)) {
          return false;
       }
-      rr_media_profile_request_t request = {
-         .message = d
-      };
+      rr_media_profile_request_t request = {.message = d};
       event_emit_binary("media.profile.request", cptr, &request, sizeof(request));
 
       if (!request.handled) {
@@ -792,9 +769,9 @@ bool ws_handle_mediachan_msg(rrconn_t *cptr, dict *d) {
       }
       struct rr_mediachan *channel = &media_channels[stream - 1];
 
-      if (!channel->uuid[0] || channel->subsystem != RR_BINFRAME_SUBSYS_AUDIO ||
-         channel->direction != RR_BINFRAME_DIR_RX || !chan_id_in_array(cptr->rx_channels, MAX_RX_CHANNELS, stream) ||
-         !media_client_in_channel_room(cptr, channel) || !rr_media_feedback(cptr, d, stream, channel->direction, channel->codec, mono_us())) {
+      if (!channel->uuid[0] || channel->subsystem != RR_BINFRAME_SUBSYS_AUDIO || channel->direction != RR_BINFRAME_DIR_RX ||
+          !chan_id_in_array(cptr->rx_channels, MAX_RX_CHANNELS, stream) || !media_client_in_channel_room(cptr, channel) ||
+          !rr_media_feedback(cptr, d, stream, channel->direction, channel->codec, mono_us())) {
          return false;
       }
 
@@ -828,9 +805,7 @@ bool ws_handle_mediachan_msg(rrconn_t *cptr, dict *d) {
       dict_add(ack, "msg.type", "media");
       dict_add(ack, "media.cmd", "isupport");
       dict_add(ack, "media.codecs", common);
-      char preferred[5] = {
-         0
-      };
+      char preferred[5] = {0};
       memcpy(preferred, common, 4);
       dict_add(ack, "media.preferred", preferred);
       ws_send_dict(NULL, cptr, ack, WEBSOCKET_OP_TEXT);
@@ -847,8 +822,8 @@ bool ws_handle_mediachan_msg(rrconn_t *cptr, dict *d) {
       // Generic sources need media.source. A connection claiming the
       // video-source role also needs the account's video-src privilege.
       if (!media_source_authorized(cptr)) {
-         Log(LOG_AUDIT, "auth", "Denied media.source from %s on cptr:<%p> (missing media.source/video-src privilege or unauthenticated)", (cptr->chatname[0] !=
-            '\0' ? cptr->chatname : "(unknown)"), cptr);
+         Log(LOG_AUDIT, "auth", "Denied media.source from %s on cptr:<%p> (missing media.source/video-src privilege or unauthenticated)",
+             (cptr->chatname[0] != '\0' ? cptr->chatname : "(unknown)"), cptr);
          ws_send_error(cptr, "media.source denied: account requires media.source, and video-src for a video source");
 
          return false;
@@ -856,7 +831,7 @@ bool ws_handle_mediachan_msg(rrconn_t *cptr, dict *d) {
       // No uuid = register as a source for all channels (like media.available
       // suggests); with a uuid, register for that one channel.
       client_set_flag(cptr, FLAG_MEDIA_SOURCE); // redundant; belt & braces
-      cptr->connection_type = CONN_AUDIO_RX; // legacy marker: feeds media
+      cptr->connection_type = CONN_AUDIO_RX;    // legacy marker: feeds media
 
       if (uuid && uuid[0] != '\0') {
          struct rr_mediachan *cp = media_chan_find_uuid(uuid);
@@ -867,13 +842,15 @@ bool ws_handle_mediachan_msg(rrconn_t *cptr, dict *d) {
             return false;
          }
          // A source subscribes to its feed channel in the push direction
-         u_int32_t chan_id = (u_int32_t) (cp - media_channels) + 1;
-         bool oom = (cp->direction == RR_BINFRAME_DIR_TX ?
-            chan_add_to_array(cptr->tx_channels, MAX_TX_CHANNELS, chan_id) : chan_add_to_array(cptr->rx_channels, MAX_RX_CHANNELS, chan_id));
+         u_int32_t chan_id = (u_int32_t)(cp - media_channels) + 1;
+         bool oom = (cp->direction == RR_BINFRAME_DIR_TX ? chan_add_to_array(cptr->tx_channels, MAX_TX_CHANNELS, chan_id)
+                                                         : chan_add_to_array(cptr->rx_channels, MAX_RX_CHANNELS, chan_id));
 
          if (oom) {
-            ws_send_error(cptr, "media.%s: subscription limit reached for channel %s; unsubscribe another channel "
-               "first", media_cmd, uuid ? uuid : "(requested routing)");
+            ws_send_error(cptr,
+                          "media.%s: subscription limit reached for channel %s; unsubscribe another channel "
+                          "first",
+                          media_cmd, uuid ? uuid : "(requested routing)");
 
             return false;
          }
@@ -930,15 +907,14 @@ bool ws_handle_mediachan_msg(rrconn_t *cptr, dict *d) {
          // Validate before inserting anything into the shared registry. An
          // omitted codec is negotiated below, just like a UUID subscription.
          if (codec && (!media_codec_valid(codec) ||
-            (subsys == RR_BINFRAME_SUBSYS_AUDIO &&
-            (!media_server_supports_codec(codec) ||
-            !media_client_supports_codec(cptr, codec) || (dir == RR_BINFRAME_DIR_TX && codec_is_test_variant(codec)))))) {
+                       (subsys == RR_BINFRAME_SUBSYS_AUDIO && (!media_server_supports_codec(codec) || !media_client_supports_codec(cptr, codec) ||
+                                                               (dir == RR_BINFRAME_DIR_TX && codec_is_test_variant(codec)))))) {
             ws_send_error(cptr, "media.subscribe: unsupported codec %s", codec ? codec : "(missing)");
 
             return false;
          }
 
-         cp = media_chan_add((uint8_t) subsys, (uint8_t) dir, (uint8_t) vfo, (uint8_t) rig, codec, descr);
+         cp = media_chan_add((uint8_t)subsys, (uint8_t)dir, (uint8_t)vfo, (uint8_t)rig, codec, descr);
 
          if (!cp) {
             Log(LOG_WARN, "ws.media", "Subscribe-create failed for %s (table full?)", cptr->chatname);
@@ -964,7 +940,7 @@ bool ws_handle_mediachan_msg(rrconn_t *cptr, dict *d) {
          return false;
       }
       media_send_available_all(NULL);
-      u_int32_t chan_id = (u_int32_t) (cp - media_channels) + 1;
+      u_int32_t chan_id = (u_int32_t)(cp - media_channels) + 1;
       bool is_tx = (cp->direction == RR_BINFRAME_DIR_TX);
 
       if (cp->subsystem == RR_BINFRAME_SUBSYS_AUDIO && cp->codec[0] && !media_client_supports_codec(cptr, cp->codec)) {
@@ -977,10 +953,12 @@ bool ws_handle_mediachan_msg(rrconn_t *cptr, dict *d) {
 
       if (oom) {
          char description[512];
-         Log(LOG_WARN, "ws.media", "No free channel slots for %s subscribing to %s", cptr->chatname, media_chan_description(cp, NULL, description, sizeof(
-            description)));
-         ws_send_error(cptr, "media.%s: subscription limit reached for channel %s; unsubscribe another channel " "first", media_cmd, uuid ? uuid :
-            "(requested routing)");
+         Log(LOG_WARN, "ws.media", "No free channel slots for %s subscribing to %s", cptr->chatname,
+             media_chan_description(cp, NULL, description, sizeof(description)));
+         ws_send_error(cptr,
+                       "media.%s: subscription limit reached for channel %s; unsubscribe another channel "
+                       "first",
+                       media_cmd, uuid ? uuid : "(requested routing)");
 
          return false;
       }
@@ -1010,7 +988,7 @@ bool ws_handle_mediachan_msg(rrconn_t *cptr, dict *d) {
       dict_free(sub);
       char description[512];
       Log(LOG_DEBUG, "ws.media", "Subscribed %s to channel %s (stream %u)", cptr->chatname, media_chan_description(cp, NULL, description, sizeof(description)),
-         chan_id);
+          chan_id);
       // A new subscriber may change the set of codecs that can safely be
       // used for a shared TX stream. Re-announce the channel state so every
       // client refreshes its capability view.
@@ -1026,7 +1004,7 @@ bool ws_handle_mediachan_msg(rrconn_t *cptr, dict *d) {
          return false;
       }
 
-      u_int32_t chan_id = (u_int32_t) (cp - media_channels) + 1;
+      u_int32_t chan_id = (u_int32_t)(cp - media_channels) + 1;
 
       if (cp->direction == RR_BINFRAME_DIR_TX) {
          chan_del_from_array(cptr->tx_channels, MAX_TX_CHANNELS, chan_id);
@@ -1062,17 +1040,15 @@ bool ws_handle_mediachan_msg(rrconn_t *cptr, dict *d) {
 
       if (cp && !codec_authorized && cptr->authenticated && cptr->user) {
          /* The application owns remote-resource authorization. The protocol asks through the synchronous event boundary; default deny. */
-         rr_media_access_t request = {
-            .channel = cp, .allowed = false
-         };
+         rr_media_access_t request = {.channel = cp, .allowed = false};
          event_emit_binary(RR_MEDIA_CODEC_PRIVILEGE_EVENT, cptr, &request, sizeof(request));
          codec_authorized = request.allowed;
       }
 
       if (cp && !codec_authorized) {
-         ws_send_error(cptr,
-            "Codec selection denied: channel %s (%s), room %s, direction %s; requires a local %s account privilege or a destination-side resource grant", cp->
-            name, cp->uuid, cp->room, cp->direction == RR_BINFRAME_DIR_TX ? "TX" : "RX", cp->direction == RR_BINFRAME_DIR_TX ? "tx" : "rx");
+         ws_send_error(
+            cptr, "Codec selection denied: channel %s (%s), room %s, direction %s; requires a local %s account privilege or a destination-side resource grant",
+            cp->name, cp->uuid, cp->room, cp->direction == RR_BINFRAME_DIR_TX ? "TX" : "RX", cp->direction == RR_BINFRAME_DIR_TX ? "tx" : "rx");
 
          return false;
       }
@@ -1119,9 +1095,7 @@ bool ws_handle_mediachan_msg(rrconn_t *cptr, dict *d) {
          return false;
       }
 
-      char old_codec[5] = {
-         0
-      };
+      char old_codec[5] = {0};
 
       if (cp->codec[0] != '\0') {
          memcpy(old_codec, cp->codec, 4);
@@ -1135,18 +1109,18 @@ bool ws_handle_mediachan_msg(rrconn_t *cptr, dict *d) {
 
       /* The encoder belongs to the shared channel, not the requesting client. Never change its wire format while another listener is attached. */
       if (cp->subsystem == RR_BINFRAME_SUBSYS_AUDIO && old_codec[0]) {
-         u_int32_t chan_id = (u_int32_t) (cp - media_channels) + 1;
+         u_int32_t chan_id = (u_int32_t)(cp - media_channels) + 1;
 
-         for (rrconn_t *peer = http_client_list ; peer ; peer = peer->next) {
+         for (rrconn_t *peer = http_client_list; peer; peer = peer->next) {
             if (peer == cptr || !media_client_in_channel_room(peer, cp)) {
                continue;
             }
-            bool subscribed = cp->direction == RR_BINFRAME_DIR_TX ?
-               chan_id_in_array(peer->tx_channels, MAX_TX_CHANNELS, chan_id) : chan_id_in_array(peer->rx_channels, MAX_RX_CHANNELS, chan_id);
+            bool subscribed = cp->direction == RR_BINFRAME_DIR_TX ? chan_id_in_array(peer->tx_channels, MAX_TX_CHANNELS, chan_id)
+                                                                  : chan_id_in_array(peer->rx_channels, MAX_RX_CHANNELS, chan_id);
 
             if (subscribed) {
                ws_send_error(cptr, "Codec %s is already shared by other listeners on channel %s (%s); cannot switch to %s while they are subscribed", old_codec,
-                  cp->name, cp->uuid, codec);
+                             cp->name, cp->uuid, codec);
 
                return false;
             }

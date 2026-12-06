@@ -28,7 +28,7 @@ char *ws_chat_whois_rooms(const rrconn_t *target) {
       return NULL;
    }
 
-   for (rrconn_t *session = http_client_list ; session ; session = session->next) {
+   for (rrconn_t *session = http_client_list; session; session = session->next) {
       if (!session->authenticated || !session->user || session->user->uid != target->user->uid) {
          continue;
       }
@@ -36,7 +36,7 @@ char *ws_chat_whois_rooms(const rrconn_t *target) {
       strlcpy(copy, session->rooms, sizeof(copy));
       char *save = NULL;
 
-      for (char *room = strtok_r(copy, ",", &save) ; room ; room = strtok_r(NULL, ",", &save)) {
+      for (char *room = strtok_r(copy, ",", &save); room; room = strtok_r(NULL, ",", &save)) {
          char folded[128];
 
          if (!ws_room_name_valid(room)) {
@@ -44,7 +44,7 @@ char *ws_chat_whois_rooms(const rrconn_t *target) {
          }
          strlcpy(folded, room, sizeof(folded));
 
-         for (char *p = folded ; *p ; p++) {
+         for (char *p = folded; *p; p++) {
             *p = tolower((unsigned char)*p);
          }
 

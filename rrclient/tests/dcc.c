@@ -42,9 +42,7 @@ static void chat(const char *event, const char *data, rrconn_t *client, void *us
 static unsigned free_port(void) {
    int fd = socket(AF_INET, SOCK_STREAM, 0);
    assert(fd >= 0);
-   struct sockaddr_in address = {
-      .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)
-   };
+   struct sockaddr_in address = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
    assert(!bind(fd, (struct sockaddr *)&address, sizeof(address)));
    socklen_t length = sizeof(address);
    assert(!getsockname(fd, (struct sockaddr *)&address, &length));
@@ -57,9 +55,7 @@ static unsigned free_port(void) {
 static irc_dcc_options_t options(void) {
    unsigned port = free_port();
 
-   return (irc_dcc_options_t) {
-             .bind = "127.0.0.1", .host = "127.0.0.1", .port_min = port, .port_max = port
-   };
+   return (irc_dcc_options_t){.bind = "127.0.0.1", .host = "127.0.0.1", .port_min = port, .port_max = port};
 }
 
 static void deliver(int fd) {
@@ -78,7 +74,7 @@ static void deliver(int fd) {
 }
 
 static void polls(unsigned count) {
-   for (unsigned i = 0 ; i < count ; i++) {
+   for (unsigned i = 0; i < count; i++) {
       irc_dcc_poll();
    }
 }
@@ -106,13 +102,9 @@ static int raw_connect(unsigned id) {
    assert(s);
    int fd = socket(AF_INET, SOCK_STREAM, 0);
    assert(fd >= 0);
-   struct timeval timeout = {
-      .tv_sec = 2
-   };
+   struct timeval timeout = {.tv_sec = 2};
    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
-   struct sockaddr_in address = {
-      .sin_family = AF_INET, .sin_port = htons(s->info.port), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)
-   };
+   struct sockaddr_in address = {.sin_family = AF_INET, .sin_port = htons(s->info.port), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
    assert(!connect(fd, (struct sockaddr *)&address, sizeof(address)));
    polls(2);
 
@@ -127,26 +119,21 @@ int main(void) {
    event_on(IRC_DCC_CHAT_EVENT, chat, NULL);
    int irc[2];
    assert(!socketpair(AF_UNIX, SOCK_STREAM, 0, irc));
-   alice = (rrconn_t) {
-      .fd = irc[0], .connected = true, .authenticated = true
-   };
+   alice = (rrconn_t){.fd = irc[0], .connected = true, .authenticated = true};
    strcpy(alice.nick, "alice");
-   bob = (rrconn_t) {
-      .fd = -1, .connected = true, .authenticated = true
-   };
+   bob = (rrconn_t){.fd = -1, .connected = true, .authenticated = true};
    strcpy(bob.nick, "bob");
    irc_dcc_session_t parsed;
    assert(irc_dcc_decode("\001DCC CHAT chat 2130706433 12345\001", &parsed) && !strcmp(parsed.ip, "127.0.0.1"));
    assert(irc_dcc_decode("\001DCC SEND \"file with spaces.bin\" 127.0.0.1 12345 0\001", &parsed) && parsed.size_known && !parsed.size);
    assert(irc_dcc_decode("\001DCC SEND old.bin 2130706433 12345\001", &parsed) && !parsed.size_known);
-   const char *bad[] = {
-      "\001DCC CHAT chat 2130706433 0\001", "\001DCC CHAT chat host 4\001", "\001DCC SEND ../file 2130706433 5 1\001",
-      "\001DCC SEND \"missing quote 2130706433 5 1\001", "\001DCC SEND f 2130706433 5 -1\001",
-      "\001DCC SEND f 4294967296 5 1\001", "\001DCC SEND f 2130706433 65536 1\001",
-      "\001DCC SEND f 2130706433 5 9223372036854775808\001", "\001DCC SEND f 2130706433 5 1 extra\001"
-   };
+   const char *bad[] = {"\001DCC CHAT chat 2130706433 0\001",      "\001DCC CHAT chat host 4\001",
+                        "\001DCC SEND ../file 2130706433 5 1\001", "\001DCC SEND \"missing quote 2130706433 5 1\001",
+                        "\001DCC SEND f 2130706433 5 -1\001",      "\001DCC SEND f 4294967296 5 1\001",
+                        "\001DCC SEND f 2130706433 65536 1\001",   "\001DCC SEND f 2130706433 5 9223372036854775808\001",
+                        "\001DCC SEND f 2130706433 5 1 extra\001"};
 
-   for (unsigned i = 0 ; i < sizeof(bad) / sizeof(bad[0]) ; i++) {
+   for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
       assert(!irc_dcc_decode(bad[i], &parsed));
    }
 
@@ -176,7 +163,7 @@ int main(void) {
    int source = temporary(), destination = temporary();
    unsigned char data[90000], copy[sizeof(data)];
 
-   for (unsigned i = 0 ; i < sizeof(data) ; i++) {
+   for (unsigned i = 0; i < sizeof(data); i++) {
       data[i] = i * 31;
    }
 
@@ -188,7 +175,7 @@ int main(void) {
    deliver(irc[1]);
    assert(irc_dcc_accept(&bob, incoming, destination));
 
-   for (unsigned i = 0 ; i < 5000 && session_count() ; i++) {
+   for (unsigned i = 0; i < 5000 && session_count(); i++) {
       polls(1);
       usleep(100);
    }
@@ -219,12 +206,12 @@ int main(void) {
    assert(recv(peer, bytes, 3, MSG_WAITALL) == 3 && !memcmp(data, bytes, 3));
    uint32_t ack = htonl(3);
 
-   for (unsigned i = 0 ; i < 4 ; i++) {
+   for (unsigned i = 0; i < 4; i++) {
       assert(send(peer, (char *)&ack + i, 1, 0) == 1);
       polls(1);
    }
 
-   for (unsigned i = 0 ; i < 100 && session_count() ; i++) {
+   for (unsigned i = 0; i < 100 && session_count(); i++) {
       polls(1);
       usleep(1000);
    }
@@ -242,9 +229,9 @@ int main(void) {
    polls(1);
    unsigned before = chats;
    const char *tail = " line\r\nsecond\n\001ACTION waves\001\n";
-   assert(send(peer, tail, strlen(tail), 0) == (ssize_t) strlen(tail));
+   assert(send(peer, tail, strlen(tail), 0) == (ssize_t)strlen(tail));
 
-   for (unsigned i = 0 ; i < 100 && chats < before + 3 ; i++) {
+   for (unsigned i = 0; i < 100 && chats < before + 3; i++) {
       polls(1);
       usleep(1000);
    }
@@ -269,9 +256,7 @@ int main(void) {
    close(peer);
    int listener = socket(AF_INET, SOCK_STREAM, 0);
    assert(listener >= 0);
-   struct sockaddr_in address = {
-      .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)
-   };
+   struct sockaddr_in address = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
    assert(!bind(listener, (struct sockaddr *)&address, sizeof(address)) && !listen(listener, 1));
    socklen_t address_size = sizeof(address);
    assert(!getsockname(listener, (struct sockaddr *)&address, &address_size));
@@ -351,13 +336,13 @@ int main(void) {
    /* Pending cap, expiration and session loss release listeners and descriptors. */
    char offer[] = ":alice!u@host PRIVMSG bob :\001DCC CHAT chat 2130706433 12345\001";
 
-   for (unsigned i = 0 ; i < IRC_DCC_MAX_SESSIONS + 3 ; i++) {
+   for (unsigned i = 0; i < IRC_DCC_MAX_SESSIONS + 3; i++) {
       assert(!irc_process_message(&bob, offer));
    }
 
    assert(session_count() == IRC_DCC_MAX_SESSIONS);
 
-   for (unsigned i = 0 ; i < IRC_DCC_MAX_SESSIONS ; i++) {
+   for (unsigned i = 0; i < IRC_DCC_MAX_SESSIONS; i++) {
       sessions[i].deadline = mono_us() - 1;
    }
 

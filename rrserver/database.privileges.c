@@ -20,23 +20,25 @@
  * Evaluate direct grants and privilege-set membership together. Explicit deny beats allow, across both sources. No matching rule denies. This deliberately does
  * NOT fall back to users.permissions; core privileges and resource authorization are separate security domains.
  */
-rr_resource_access_t db_resource_access_named(sqlite3 *db, const char *subject_user, const char *subject_host, const char *resource_kind, const char *
-   resource_uuid, const char *privilege, time_t now, const char *symbolic_name) {
-   if (!db || !subject_user || !*subject_user || !subject_host || !resource_kind || !*resource_kind || !resource_uuid || !*resource_uuid || !privilege
-      || !*privilege) {
+rr_resource_access_t db_resource_access_named(sqlite3 *db, const char *subject_user, const char *subject_host, const char *resource_kind,
+                                              const char *resource_uuid, const char *privilege, time_t now, const char *symbolic_name) {
+   if (!db || !subject_user || !*subject_user || !subject_host || !resource_kind || !*resource_kind || !resource_uuid || !*resource_uuid || !privilege ||
+       !*privilege) {
       return RR_RESOURCE_DENY;
    }
 
    static const char sql[] =
       "SELECT effect FROM resource_privileges "
       "WHERE subject_user=?1 COLLATE NOCASE AND (subject_host=?2 COLLATE NOCASE OR (?2!='' AND subject_host='*')) "
-      "AND resource_kind=?3 AND (resource_uuid=?4 OR (resource_kind IN (\'rig\',\'room\',\'file\') AND resource_uuid=\'*\') OR (length(?7)>0 AND resource_uuid=?7 COLLATE NOCASE)) AND (privilege=?5 OR (resource_kind=\'rig\' AND privilege=\'rig.full\')) "
+      "AND resource_kind=?3 AND (resource_uuid=?4 OR (resource_kind IN (\'rig\',\'room\',\'file\') AND resource_uuid=\'*\') OR (length(?7)>0 AND "
+      "resource_uuid=?7 COLLATE NOCASE)) AND (privilege=?5 OR (resource_kind=\'rig\' AND privilege=\'rig.full\')) "
       "AND (expires_at IS NULL OR expires_at>?6) AND (?2='' OR remote_allowed=1) "
       "UNION ALL "
       "SELECT e.effect FROM privilege_set_assignments AS a "
       "JOIN privilege_set_entries AS e ON e.set_id=a.set_id "
       "WHERE a.subject_user=?1 COLLATE NOCASE AND (a.subject_host=?2 COLLATE NOCASE OR (?2!='' AND a.subject_host='*')) "
-      "AND a.resource_kind=?3 AND (a.resource_uuid=?4 OR (a.resource_kind IN (\'rig\',\'room\',\'file\') AND a.resource_uuid=\'*\') OR (length(?7)>0 AND a.resource_uuid=?7 COLLATE NOCASE)) AND (e.privilege=?5 OR (a.resource_kind=\'rig\' AND e.privilege=\'rig.full\')) "
+      "AND a.resource_kind=?3 AND (a.resource_uuid=?4 OR (a.resource_kind IN (\'rig\',\'room\',\'file\') AND a.resource_uuid=\'*\') OR (length(?7)>0 AND "
+      "a.resource_uuid=?7 COLLATE NOCASE)) AND (e.privilege=?5 OR (a.resource_kind=\'rig\' AND e.privilege=\'rig.full\')) "
       "AND (a.expires_at IS NULL OR a.expires_at>?6) AND (?2='' OR a.remote_allowed=1) "
       "UNION ALL "
       "SELECT gp.effect FROM user_group_members gm "
@@ -69,7 +71,7 @@ rr_resource_access_t db_resource_access_named(sqlite3 *db, const char *subject_u
    }
 
    if (rc == SQLITE_OK) {
-      rc = sqlite3_bind_int64(stmt, 6, (sqlite3_int64) now);
+      rc = sqlite3_bind_int64(stmt, 6, (sqlite3_int64)now);
    }
 
    if (rc == SQLITE_OK) {
@@ -106,7 +108,7 @@ rr_resource_access_t db_resource_access_named(sqlite3 *db, const char *subject_u
 }
 
 rr_resource_access_t db_resource_access(sqlite3 *db, const char *subject_user, const char *subject_host, const char *resource_kind, const char *resource_uuid,
-   const char *privilege, time_t now) {
+                                        const char *privilege, time_t now) {
    return db_resource_access_named(db, subject_user, subject_host, resource_kind, resource_uuid, privilege, now, NULL);
 }
 

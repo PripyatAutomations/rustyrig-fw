@@ -45,14 +45,12 @@ static void rr_list_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell,
    }
 }
 
-enum {
-   NAME, PATH, DIRECTORY, SIZE, READABLE, WRITABLE, LOADED, COLS
-};
+enum { NAME, PATH, DIRECTORY, SIZE, READABLE, WRITABLE, LOADED, COLS };
 static struct {
    GtkWidget *window, *tree, *server, *status;
    GtkTreeStore *store;
    GHashTable *requests;
-   GHashTable *site_requests;   /* discovery request ID -> home server profile */
+   GHashTable *site_requests; /* discovery request ID -> home server profile */
    GHashTable *connected_sites;
    guint timer;
    gulong server_changed_handler;
@@ -99,7 +97,7 @@ static gboolean listing_expired(gpointer unused) {
    while (g_hash_table_iter_next(&iterator, &key, &value)) {
       struct listing *r = value;
 
-      if ((uint64_t) mono_us() - r->started > 30000000) {
+      if ((uint64_t)mono_us() - r->started > 30000000) {
          GtkTreePath *path = gtk_tree_row_reference_get_path(r->row);
          GtkTreeIter iter;
 
@@ -142,11 +140,11 @@ static char *selected_profile(void) {
    }
    const char *sep = strchr(id, '|');
 
-   return sep ? g_strndup(id, (gsize) (sep - id)) : g_strdup(id);
+   return sep ? g_strndup(id, (gsize)(sep - id)) : g_strdup(id);
 }
 
-static gboolean command_request(const char *profile, const char *operation, const char *command, const char *path, const char *dest, const char *local, gboolean
-   upload, gboolean overwrite, const char *request_id) {
+static gboolean command_request(const char *profile, const char *operation, const char *command, const char *path, const char *dest, const char *local,
+                                gboolean upload, gboolean overwrite, const char *request_id) {
    if (!profile || !*profile || !request_id || !*request_id) {
       return FALSE;
    }
@@ -553,8 +551,8 @@ static void command_result(const char *event, const char *text, rrconn_t *unused
          }
          g_hash_table_remove(browser.requests, id);
       }
-      status(!strcmp(operation, "transfer") ? "Cannot start file transfer; check the connection and current transfer." :
-         "File request rejected; reconnect and try again.");
+      status(!strcmp(operation, "transfer") ? "Cannot start file transfer; check the connection and current transfer."
+                                            : "File request rejected; reconnect and try again.");
    }
    dict_free(reply);
 }
@@ -650,7 +648,7 @@ static void row(const char *event, const char *text, rrconn_t *c, void *data) {
          gboolean directory = !strcmp(dict_get(d, "file.kind", ""), "directory");
          gtk_tree_store_append(browser.store, &child, &parent);
          gtk_tree_store_set(browser.store, &child, NAME, name, PATH, full, DIRECTORY, directory, SIZE, dict_get_ullong(d, "file.size", 0), READABLE,
-            dict_get_bool(d, "file.readable", false), WRITABLE, dict_get_bool(d, "file.writable", false), -1);
+                            dict_get_bool(d, "file.readable", false), WRITABLE, dict_get_bool(d, "file.writable", false), -1);
          remove_placeholders(&parent);
 
          if (directory) {
@@ -756,16 +754,15 @@ static void action(GtkButton *button, gpointer data) {
          pending_edit->path = g_strdup(path);
          pending_edit->profile = g_strdup(profile);
       } else {
-         GtkWidget *dialog =
-            gtk_file_chooser_dialog_new("Download", GTK_WINDOW(main_window), GTK_FILE_CHOOSER_ACTION_SAVE, "Cancel", GTK_RESPONSE_CANCEL, "Save",
-            GTK_RESPONSE_ACCEPT, NULL);
+         GtkWidget *dialog = gtk_file_chooser_dialog_new("Download", GTK_WINDOW(main_window), GTK_FILE_CHOOSER_ACTION_SAVE, "Cancel", GTK_RESPONSE_CANCEL,
+                                                         "Save", GTK_RESPONSE_ACCEPT, NULL);
          gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(dialog), TRUE);
          /* Keep file-share downloads separate from receiver image decodes.
           * A user-selected destination still takes precedence. */
-         char *directory=g_build_filename(g_get_home_dir(),
-            "rrfiles","Downloads",NULL);
-         if(g_mkdir_with_parents(directory,0700)==0)
-            gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(dialog),directory);
+         char *directory = g_build_filename(g_get_home_dir(), "rrfiles", "Downloads", NULL);
+         if (g_mkdir_with_parents(directory, 0700) == 0) {
+            gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(dialog), directory);
+         }
          g_free(directory);
          char *base = g_path_get_basename(path);
          gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(dialog), base);
@@ -797,7 +794,7 @@ static void action(GtkButton *button, gpointer data) {
          goto done;
       }
       GtkWidget *dialog = gtk_file_chooser_dialog_new("Upload", GTK_WINDOW(main_window), GTK_FILE_CHOOSER_ACTION_OPEN, "Cancel", GTK_RESPONSE_CANCEL, "Open",
-         GTK_RESPONSE_ACCEPT, NULL);
+                                                      GTK_RESPONSE_ACCEPT, NULL);
 
       if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
          char *local = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dialog));
@@ -943,11 +940,9 @@ static void open_browser(const char *event, const char *text, rrconn_t *c, void 
    gtk_tree_sortable_set_sort_column_id(GTK_TREE_SORTABLE(browser.store), NAME, GTK_SORT_ASCENDING);
    browser.tree = gtk_tree_view_new_with_model(GTK_TREE_MODEL(browser.store));
    rr_gtk_tree_style(browser.tree);
-   const char *labels[] = {
-      "Name", "Path", "Directory", "Bytes", "Read", "Write"
-   };
+   const char *labels[] = {"Name", "Path", "Directory", "Bytes", "Read", "Write"};
 
-   for (int col = 0 ; col < 6 ; col++) {
+   for (int col = 0; col < 6; col++) {
       /* Readability remains in the model for authorization and actions, but displaying a Read checkbox adds no useful information. */
       if (col == PATH || col == DIRECTORY || col == READABLE) {
          continue;
@@ -957,8 +952,8 @@ static void open_browser(const char *event, const char *text, rrconn_t *c, void 
       if (col == READABLE || col == WRITABLE) {
          g_object_set(cell, "activatable", FALSE, NULL);
       }
-      GtkTreeViewColumn *column = gtk_tree_view_column_new_with_attributes(labels[col], cell, col == READABLE
-         || col == WRITABLE ? "active" : "text", col, NULL);
+      GtkTreeViewColumn *column =
+         gtk_tree_view_column_new_with_attributes(labels[col], cell, col == READABLE || col == WRITABLE ? "active" : "text", col, NULL);
       g_object_set_data(G_OBJECT(column), "rr-zebra-view", browser.tree);
 
       gtk_tree_view_column_set_cell_data_func(column, cell, col == SIZE ? size_cell : rr_list_zebra_cell, NULL, NULL);
@@ -986,13 +981,10 @@ static void open_browser(const char *event, const char *text, rrconn_t *c, void 
    gtk_box_pack_start(GTK_BOX(box), scroll, TRUE, TRUE, 0);
    GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
    gtk_box_pack_start(GTK_BOX(box), buttons, FALSE, FALSE, 0);
-   const char *names[] = {
-      "Refresh", "Upload", "Download", "Move / Rename", "Edit", "New Dir", "Delete"
-   }, *ops[] = {
-      "refresh", "upload", "download", "move", "edit", "mkdir", "delete"
-   };
+   const char *names[] = {"Refresh", "Upload", "Download", "Move / Rename", "Edit", "New Dir", "Delete"},
+              *ops[] = {"refresh", "upload", "download", "move", "edit", "mkdir", "delete"};
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(names) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(names); i++) {
       /* Four visual groups: refresh/transfers | editing | moving/creation |
        * destructive action. Keep the gaps stretch-free. */
       if (i == 3 || i == 5 || i == 6) {
@@ -1002,7 +994,7 @@ static void open_browser(const char *event, const char *text, rrconn_t *c, void 
       }
       GtkWidget *button = gtk_button_new_with_label(names[i]);
       gtk_box_pack_start(GTK_BOX(buttons), button, FALSE, FALSE, 0);
-      g_signal_connect(button, "clicked", G_CALLBACK(action), (gpointer) ops[i]);
+      g_signal_connect(button, "clicked", G_CALLBACK(action), (gpointer)ops[i]);
    }
 
    browser.status = gtk_label_new("Ready");

@@ -8,7 +8,7 @@
 //
 // Licensed under MIT license, if built without mongoose or GPL if built with.
 
-#include "build_config.h"       /* VERSION/HARDWARE come from the client profile. */
+#include "build_config.h" /* VERSION/HARDWARE come from the client profile. */
 #include <stddef.h>
 #include <stdarg.h>
 #include <stdlib.h>
@@ -24,7 +24,7 @@
 extern dict *cfg;
 extern time_t now;
 extern const char *server_name;
-extern char session_token[HTTP_TOKEN_LEN + 1];  // Compatibility view of the selected native connection
+extern char session_token[HTTP_TOKEN_LEN + 1]; // Compatibility view of the selected native connection
 
 bool ws_handle_client_auth_msg(rrconn_t *cptr, dict *d) {
    bool rv = true;
@@ -133,8 +133,8 @@ bool ws_send_login(rrconn_t *cptr, const char *login_user) {
 /* No reusable password verifier or legacy SHA-1 wire response is sent. The initial password is delivered once over an authenticated TLS channel.
  */
 bool ws_send_passwd(rrconn_t *cptr, const char *user, const char *passwd, const char *nonce) {
-   if (!cptr || !user || !passwd || !nonce || !*nonce ||
-      strlen(passwd) > 256 || !cptr->native_transport || !(rr_transport_capabilities(cptr->native_transport) & RR_TRANSPORT_TLS_AUTHENTICATED)) {
+   if (!cptr || !user || !passwd || !nonce || !*nonce || strlen(passwd) > 256 || !cptr->native_transport ||
+       !(rr_transport_capabilities(cptr->native_transport) & RR_TRANSPORT_TLS_AUTHENTICATED)) {
       Log(LOG_WARN, "auth", "TLS-verified connection and valid password are required");
 
       return false;

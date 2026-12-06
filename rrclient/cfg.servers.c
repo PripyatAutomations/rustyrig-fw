@@ -29,7 +29,7 @@ static server_cfg_t *server_list = NULL;
 static rrlist_t *client_conns = NULL;
 
 void rr_set_irc_conn_pool(void) {
-//   irc_set_conn_pool(client_conns);
+   //   irc_set_conn_pool(client_conns);
 }
 
 static void parse_server_opts(server_cfg_t *cfg, const char *opts) {
@@ -182,7 +182,7 @@ static bool config_servers_save_cb(FILE *fp, const char *path) {
       return true;
    }
 
-   for (server_cfg_t *sp = server_list ; sp ; sp = sp->next) {
+   for (server_cfg_t *sp = server_list; sp; sp = sp->next) {
       fprintf(fp, "[network:%s]\n", sp->network);
 
       fprintf(fp, "%s", sp->tls ? "ircs://" : "irc://");

@@ -3,7 +3,7 @@
 //    This is part of rustyrig-fw. https://github.com/pripyatautomations/rustyrig-fw
 //
 // SPDX-License-Identifier: GPL-2.0-only
-#if     !defined(__rr_dds_h)
+#if !defined(__rr_dds_h)
 #define __rr_dds_h
 #include <stdio.h>
 #include <stddef.h>

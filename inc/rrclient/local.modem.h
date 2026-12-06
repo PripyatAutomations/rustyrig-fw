@@ -22,7 +22,7 @@ typedef struct {
 typedef struct {
    unsigned slot;
    char source[64], engine[16], mode[24];
-   uint64_t frequency_hz;       /* RF dial frequency at decode time; 0 = unavailable. */
+   uint64_t frequency_hz; /* RF dial frequency at decode time; 0 = unavailable. */
    char line[RR_LOCAL_MODEM_TEXT];
 } rr_local_modem_decode_t;
 typedef enum {
@@ -42,21 +42,21 @@ typedef enum {
 } rr_local_modem_action_t;
 typedef struct {
    rr_local_modem_action_t action;
-   unsigned slot;               /* 1..8; 0 = first free slot on START */
+   unsigned slot; /* 1..8; 0 = first free slot on START */
    char source[64];
-   char engine[16];             /* psk / olivia / ft8 / rtty / etc. */
-   char option[24];             /* BPSK31 or Olivia tones */
-   unsigned value;              /* carrier Hz or Olivia bandwidth */
-   int time_offset_ms;          /* SET_TIME_OFFSET: signed local FT8 slot correction */
-   bool tx_enabled;             /* Opt-in TX routing; does not authorize PTT */
-   char text[256];              /* SEND_TEXT / STREAM_DATA: bounded UTF-8 payload */
+   char engine[16];    /* psk / olivia / ft8 / rtty / etc. */
+   char option[24];    /* BPSK31 or Olivia tones */
+   unsigned value;     /* carrier Hz or Olivia bandwidth */
+   int time_offset_ms; /* SET_TIME_OFFSET: signed local FT8 slot correction */
+   bool tx_enabled;    /* Opt-in TX routing; does not authorize PTT */
+   char text[256];     /* SEND_TEXT / STREAM_DATA: bounded UTF-8 payload */
 } rr_local_modem_request_t;
 typedef struct {
    unsigned slot, value;
    bool running, tx_enabled, stream_active, tx_on;
    char source[64], engine[16], option[24];
    guint64 drops, received;
-   gint64 tx_started_us; /* Monotonic clock of confirmed key-down; zero in RX */
+   gint64 tx_started_us;    /* Monotonic clock of confirmed key-down; zero in RX */
    gint64 tx_release_at_us; /* Confirmed waveform drain + unkey delay; 0 until scheduled */
    gint64 tx_timeout_at_us; /* Absolute safety timeout for this keyed session */
    char text[RR_LOCAL_MODEM_TEXT];
@@ -82,8 +82,7 @@ int64_t rr_local_modem_corrected_time_us(void);
 void rr_local_modem_init(void);
 void rr_local_modem_feed(const char *source, const int16_t *pcm, size_t frames);
 /* Capture-clock-aware input: no implicit 16k-to-HQ upsampling. */
-void rr_local_modem_feed_rate(const char *source, const int16_t *pcm,
-                              size_t frames,unsigned rate_hz);
+void rr_local_modem_feed_rate(const char *source, const int16_t *pcm, size_t frames, unsigned rate_hz);
 /* Core-only: true when a live modem is wired to the named capture port. */
 bool rr_local_modem_source_wants(const char *source);
 void rr_local_modem_shutdown(void);
@@ -98,8 +97,8 @@ typedef struct {
    bool available;
 } rr_local_modem_worker_t;
 size_t rr_local_modem_registry_count(void);
-bool rr_local_modem_registry_at(size_t index,rr_local_modem_worker_t *out);
-bool rr_local_modem_engine_cap(const char *engine,unsigned capability);
+bool rr_local_modem_registry_at(size_t index, rr_local_modem_worker_t *out);
+bool rr_local_modem_engine_cap(const char *engine, unsigned capability);
 /* True when an executable decoder worker is installed locally. */
 bool rr_local_modem_worker_available(const char *engine);
 /* Atomic signal: local modem owns the TX encoder, so mic PCM must be muted. */

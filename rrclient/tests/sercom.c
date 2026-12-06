@@ -21,12 +21,24 @@ static char test_site_room[128] = "#site";
 void ws_set_authoritative_room(const char *room) {
    g_strlcpy(test_site_room, room, sizeof(test_site_room));
 }
-const char *ws_authoritative_room(void) { return test_site_room; }
-bool rrclient_local_bridge_gps_active(void) { return false; }
-void rrclient_media_emit_gps_for_room(const char *room) { (void)room; }
-GMainContext *rrclient_core_context(void) { return g_main_context_default(); }
-const char *rrclient_selected_server(void) { return "test"; }
-const char *rrclient_media_active_room(void) { return "#site-rig0"; }
+const char *ws_authoritative_room(void) {
+   return test_site_room;
+}
+bool rrclient_local_bridge_gps_active(void) {
+   return false;
+}
+void rrclient_media_emit_gps_for_room(const char *room) {
+   (void)room;
+}
+GMainContext *rrclient_core_context(void) {
+   return g_main_context_default();
+}
+const char *rrclient_selected_server(void) {
+   return "test";
+}
+const char *rrclient_media_active_room(void) {
+   return "#site-rig0";
+}
 time_t now;
 bool dying, restarting;
 rrconn_t *ws_conn;
@@ -38,32 +50,34 @@ static unsigned sends, gps_inputs, serial_lists, local_rows;
 static bool serial_send_ok = true;
 static unsigned modem_lists, modem_subscribes, decoder_events, decoder_resets;
 static unsigned decoder_slot;
-static void decoded_remote(const rr_event_message_t *message,void *unused) {
+static void decoded_remote(const rr_event_message_t *message, void *unused) {
    (void)unused;
-   assert(message && message->payload &&
-          message->length==sizeof(rr_local_modem_decode_t));
-   const rr_local_modem_decode_t *d=message->payload;
-   assert(d->slot>RR_LOCAL_MODEM_MAX && d->slot<=RR_LOCAL_MODEM_MAX+RR_REMOTE_MODEM_SLOTS);
-   decoder_slot=d->slot;
+   assert(message && message->payload && message->length == sizeof(rr_local_modem_decode_t));
+   const rr_local_modem_decode_t *d = message->payload;
+   assert(d->slot > RR_LOCAL_MODEM_MAX && d->slot <= RR_LOCAL_MODEM_MAX + RR_REMOTE_MODEM_SLOTS);
+   decoder_slot = d->slot;
    decoder_events++;
 }
-static void reset_remote(const rr_event_message_t *message,void *unused) {
+static void reset_remote(const rr_event_message_t *message, void *unused) {
    (void)unused;
-   assert(message && message->payload && message->length==sizeof(unsigned));
-   assert(*(const unsigned *)message->payload>RR_LOCAL_MODEM_MAX);
+   assert(message && message->payload && message->length == sizeof(unsigned));
+   assert(*(const unsigned *)message->payload > RR_LOCAL_MODEM_MAX);
    decoder_resets++;
 }
-static void modem_notify(rrconn_t *conn,const char *cmd,const char *port,
-                         const char *line,unsigned seq) {
-   dict *d=dict_new();
+static void modem_notify(rrconn_t *conn, const char *cmd, const char *port, const char *line, unsigned seq) {
+   dict *d = dict_new();
    assert(d);
-   dict_add(d,"msg.type","modem");
-   dict_add(d,"modem.cmd",cmd);
-   dict_add(d,"modem.port",port);
-   dict_add(d,"modem.engine",strstr(port,"SSTV")?"sstv":"wefax");
-   if(line) dict_add(d,"modem.line",line);
-   if(seq) dict_add_uint(d,"modem.seq",seq);
-   event_emit_dict("ws.msg.modem",conn,d);
+   dict_add(d, "msg.type", "modem");
+   dict_add(d, "modem.cmd", cmd);
+   dict_add(d, "modem.port", port);
+   dict_add(d, "modem.engine", strstr(port, "SSTV") ? "sstv" : "wefax");
+   if (line) {
+      dict_add(d, "modem.line", line);
+   }
+   if (seq) {
+      dict_add_uint(d, "modem.seq", seq);
+   }
+   event_emit_dict("ws.msg.modem", conn, d);
    dict_free(d);
 }
 
@@ -120,7 +134,7 @@ bool vfo_state_get_bool(const char *vfo, const char *key, bool fallback) {
 
 char vfo_state_get_active(void) {
    return 'Z';
-}                               // Must never affect endpoint CAT.
+} // Must never affect endpoint CAT.
 
 void ui_print(const char *win, const char *fmt, ...) {
    (void)win;
@@ -133,9 +147,13 @@ void ui_print(const char *win, const char *fmt, ...) {
 bool ws_send_dict(rrconn_t *sender, rrconn_t *dest, dict *d, int type) {
    (void)sender;
    (void)type;
-   if(!strcmp(dict_get(d,"msg.type",""),"modem")) {
-      if(!strcmp(dict_get(d,"modem.cmd",""),"list")) modem_lists++;
-      if(!strcmp(dict_get(d,"modem.cmd",""),"subscribe")) modem_subscribes++;
+   if (!strcmp(dict_get(d, "msg.type", ""), "modem")) {
+      if (!strcmp(dict_get(d, "modem.cmd", ""), "list")) {
+         modem_lists++;
+      }
+      if (!strcmp(dict_get(d, "modem.cmd", ""), "subscribe")) {
+         modem_subscribes++;
+      }
       return true;
    }
    assert(dest == ws_conn);
@@ -195,7 +213,7 @@ void rrclient_send_ptt_command(rrconn_t *connection, const char *vfo, bool on, c
 }
 
 static void pump(void) {
-   for (int i = 0 ; i < 30 ; i++) {
+   for (int i = 0; i < 30; i++) {
       while (g_main_context_iteration(NULL, false)) {
       }
       g_usleep(1000);
@@ -215,10 +233,14 @@ static void expect(int fd, const char *text) {
          break;
       }
    }
-   if (len < 0) fprintf(stderr, "No serial reply (fd=%d, expected=%s, errno=%d)\\n", fd, text, errno);
+   if (len < 0) {
+      fprintf(stderr, "No serial reply (fd=%d, expected=%s, errno=%d)\\n", fd, text, errno);
+   }
    assert(len >= 0);
    buffer[len] = '\0';
-   if (strcmp(buffer, text)) fprintf(stderr, "Serial response mismatch: got <%s>, expected <%s>\\n", buffer, text);
+   if (strcmp(buffer, text)) {
+      fprintf(stderr, "Serial response mismatch: got <%s>, expected <%s>\\n", buffer, text);
+   }
    assert(!strcmp(buffer, text));
 }
 
@@ -235,10 +257,10 @@ bool rrclient_database_setting_set(const char *key, const char *value) {
    return true;
 }
 static rr_sercom_vrig_bind_result_t last_vrig_result;
-static void vrig_result_received(const rr_event_message_t *msg,void *unused) {
+static void vrig_result_received(const rr_event_message_t *msg, void *unused) {
    (void)unused;
-   assert(msg && msg->payload && msg->length==sizeof(last_vrig_result));
-   memcpy(&last_vrig_result,msg->payload,sizeof(last_vrig_result));
+   assert(msg && msg->payload && msg->length == sizeof(last_vrig_result));
+   memcpy(&last_vrig_result, msg->payload, sizeof(last_vrig_result));
 }
 static void vrig_request(unsigned pins, const char *rig) {
    rr_sercom_vrig_bind_t req = {.slot = 7, .pins = pins};
@@ -246,15 +268,14 @@ static void vrig_request(unsigned pins, const char *rig) {
       g_strlcpy(req.profile, "test", sizeof(req.profile));
       g_strlcpy(req.rig, rig, sizeof(req.rig));
    }
-   rr_event_message_t msg = {
-      .name = RR_SERCOM_VRIG_BIND_REQUEST, .payload = &req, .length = sizeof(req)
-   };
-   memset(&last_vrig_result,0,sizeof(last_vrig_result));
+   rr_event_message_t msg = {.name = RR_SERCOM_VRIG_BIND_REQUEST, .payload = &req, .length = sizeof(req)};
+   memset(&last_vrig_result, 0, sizeof(last_vrig_result));
    event_emit_message(&msg);
    pump();
-   if(!last_vrig_result.success)
-      fprintf(stderr,"vrig7 binding failed: %s\\n",last_vrig_result.detail);
-   assert(last_vrig_result.slot==7 && last_vrig_result.success);
+   if (!last_vrig_result.success) {
+      fprintf(stderr, "vrig7 binding failed: %s\\n", last_vrig_result.detail);
+   }
+   assert(last_vrig_result.slot == 7 && last_vrig_result.success);
 }
 static rr_sercom_serial_bytes_t serial_received;
 static void serial_test_input(const rr_event_message_t *msg, void *unused) {
@@ -267,13 +288,13 @@ static void test_serial_wire(const char *directory) {
    g_snprintf(path, sizeof(path), "%s/ttyMODEM7", directory);
    dict_add(cfg, "serial:ttyMODEM7.path", path);
    rr_event_token_t token = event_on_message_domain_token(RR_SERCOM_SERIAL_MODEM_INPUT, serial_test_input, NULL, "core");
-   rr_sercom_serial_wire_t wire = {.vrig=7,.modem=2,.to_modem=true};
-   rr_event_message_t request = {.name=RR_SERCOM_SERIAL_WIRE_REQUEST,.payload=&wire,.length=sizeof(wire)};
+   rr_sercom_serial_wire_t wire = {.vrig = 7, .modem = 2, .to_modem = true};
+   rr_event_message_t request = {.name = RR_SERCOM_SERIAL_WIRE_REQUEST, .payload = &wire, .length = sizeof(wire)};
    event_emit_message(&request);
    pump();
    int fd = open(path, O_RDWR | O_NOCTTY | O_NONBLOCK);
    assert(fd >= 0);
-   const unsigned char bytes[] = {0xc0,0,0xdb,0xff};
+   const unsigned char bytes[] = {0xc0, 0, 0xdb, 0xff};
    assert(write(fd, bytes, sizeof(bytes)) == sizeof(bytes));
    pump();
    assert(serial_received.modem == 2 && serial_received.length == sizeof(bytes));
@@ -282,13 +303,13 @@ static void test_serial_wire(const char *directory) {
    wire.modem = 3;
    event_emit_message(&request);
    pump();
-   rr_sercom_serial_bytes_t output = {.modem=3,.length=sizeof(bytes)};
+   rr_sercom_serial_bytes_t output = {.modem = 3, .length = sizeof(bytes)};
    memcpy(output.bytes, bytes, sizeof(bytes));
-   event_emit_message(&(rr_event_message_t){.name=RR_SERCOM_SERIAL_MODEM_OUTPUT,.payload=&output,.length=sizeof(output)});
+   event_emit_message(&(rr_event_message_t){.name = RR_SERCOM_SERIAL_MODEM_OUTPUT, .payload = &output, .length = sizeof(output)});
    pump();
    unsigned char result[sizeof(bytes)];
-   assert(read(fd,result,sizeof(result)) == sizeof(result));
-   assert(!memcmp(result,bytes,sizeof(bytes)));
+   assert(read(fd, result, sizeof(result)) == sizeof(result));
+   assert(!memcmp(result, bytes, sizeof(bytes)));
    wire.modem = 0;
    event_emit_message(&request);
    pump();
@@ -301,7 +322,7 @@ static void test_serial_wire(const char *directory) {
    event_off_token(token);
 }
 static void test_vrig_connections(const char *directory) {
-   rr_event_token_t bind_result_token=event_on_message_domain_token(RR_SERCOM_VRIG_BIND_RESULT,vrig_result_received,NULL,"core");
+   rr_event_token_t bind_result_token = event_on_message_domain_token(RR_SERCOM_VRIG_BIND_RESULT, vrig_result_received, NULL, "core");
    char cat[512], gps[512];
    g_snprintf(cat, sizeof(cat), "%s/ttyCAT7", directory);
    g_snprintf(gps, sizeof(gps), "%s/ttyGPS7", directory);
@@ -361,7 +382,7 @@ int main(int argc, char **argv) {
    cfg = dict_new();
    ws_set_authoritative_room("#site");
 
-   for (int i = 0 ; i < 2 ; i++) {
+   for (int i = 0; i < 2; i++) {
       radios[i] = dict_new();
       test_vfos[i] = dict_new();
       properties[i] = dict_new();
@@ -386,60 +407,54 @@ int main(int argc, char **argv) {
    dict_add(cfg, "serial:testGPS1.path", output);
    assert(rr_sercom_init());
    assert(!strcmp(rr_sercom_binding("testCAT0"), "rig0.cat"));
-   char *list_args[] = {
-      "sercom", "list"
-   }, *remote_args[] = {
-      "sercom", "remote"
-   };
-   assert(!cmd_sercom(1, list_args));  // Local listings work while offline.
+   char *list_args[] = {"sercom", "list"}, *remote_args[] = {"sercom", "remote"};
+   assert(!cmd_sercom(1, list_args)); // Local listings work while offline.
    const unsigned rows_per_list = local_rows;
    /* Numbered test CAT0 plus three always-present floating endpoints. */
    assert(rows_per_list >= 4 && serial_lists == 0);
-   rrconn_t connection = {
-      0
-   };
+   rrconn_t connection = {0};
    connection.authenticated = true;
    connection.is_ws = true;
    ws_conn = &connection;
-   event_on_message_domain_token(RR_LOCAL_MODEM_DECODE,decoded_remote,NULL,"core");
-   event_on_message_domain_token(RR_LOCAL_MODEM_REMOTE_RESET,reset_remote,NULL,"core");
-   event_emit("authorized",&connection,NULL);
-   assert(modem_lists==1);
-   modem_notify(&connection,"available","ttyMODEM0",NULL,0);
-   assert(modem_subscribes==1);
-   modem_notify(&connection,"subscribed","ttyMODEM0",NULL,0);
-   modem_notify(&connection,"event","ttyMODEM0","WEFAX_BEGIN 1 2 1 576 120",1);
-   unsigned first_slot=decoder_slot;
-   modem_notify(&connection,"event","ttyMODEM0","WEFAX_LINE 1 0 2 0 2 10fe",2);
-   modem_notify(&connection,"event","ttyMODEM0","WEFAX_END 1",3);
-   assert(decoder_events==3 && decoder_slot==first_slot);
+   event_on_message_domain_token(RR_LOCAL_MODEM_DECODE, decoded_remote, NULL, "core");
+   event_on_message_domain_token(RR_LOCAL_MODEM_REMOTE_RESET, reset_remote, NULL, "core");
+   event_emit("authorized", &connection, NULL);
+   assert(modem_lists == 1);
+   modem_notify(&connection, "available", "ttyMODEM0", NULL, 0);
+   assert(modem_subscribes == 1);
+   modem_notify(&connection, "subscribed", "ttyMODEM0", NULL, 0);
+   modem_notify(&connection, "event", "ttyMODEM0", "WEFAX_BEGIN 1 2 1 576 120", 1);
+   unsigned first_slot = decoder_slot;
+   modem_notify(&connection, "event", "ttyMODEM0", "WEFAX_LINE 1 0 2 0 2 10fe", 2);
+   modem_notify(&connection, "event", "ttyMODEM0", "WEFAX_END 1", 3);
+   assert(decoder_events == 3 && decoder_slot == first_slot);
    /* A second authenticated server may expose the same port name. */
-   rrconn_t another={0};
-   another.authenticated=another.is_ws=true;
-   event_emit("authorized",&another,NULL);
-   assert(modem_lists==2);
-   modem_notify(&another,"available","ttyMODEM0",NULL,0);
-   modem_notify(&another,"subscribed","ttyMODEM0",NULL,0);
-   modem_notify(&another,"event","ttyMODEM0","WEFAX_BEGIN 7 2 1 576 120",1);
-   assert(decoder_events==4 && decoder_slot!=first_slot);
-   event_emit("disconnected",&connection,NULL);
-   assert(decoder_resets==1);
-   modem_notify(&another,"event","ttyMODEM0","WEFAX_LINE 7 0 2 0 2 10fe",2);
-   assert(decoder_events==5);
+   rrconn_t another = {0};
+   another.authenticated = another.is_ws = true;
+   event_emit("authorized", &another, NULL);
+   assert(modem_lists == 2);
+   modem_notify(&another, "available", "ttyMODEM0", NULL, 0);
+   modem_notify(&another, "subscribed", "ttyMODEM0", NULL, 0);
+   modem_notify(&another, "event", "ttyMODEM0", "WEFAX_BEGIN 7 2 1 576 120", 1);
+   assert(decoder_events == 4 && decoder_slot != first_slot);
+   event_emit("disconnected", &connection, NULL);
+   assert(decoder_resets == 1);
+   modem_notify(&another, "event", "ttyMODEM0", "WEFAX_LINE 7 0 2 0 2 10fe", 2);
+   assert(decoder_events == 5);
    /* SSTV shares the subscription protocol, but uses RGB packets. A
     * sequence gap must discard its partial chart until a fresh BEGIN. */
-   modem_notify(&another,"available","ttySSTV0",NULL,0);
-   modem_notify(&another,"subscribed","ttySSTV0",NULL,0);
-   modem_notify(&another,"event","ttySSTV0","SSTV_BEGIN 9 2 1 44 m1",1);
-   assert(decoder_events==6);
-   modem_notify(&another,"event","ttySSTV0","SSTV_LINE 9 0 2 0 2 ff000000ff00",3);
-   assert(decoder_events==6 && decoder_resets==2);
-   modem_notify(&another,"event","ttySSTV0","SSTV_BEGIN 10 2 1 44 m1",4);
-   modem_notify(&another,"event","ttySSTV0","SSTV_LINE 10 0 2 0 2 ff000000ff00",5);
-   modem_notify(&another,"event","ttySSTV0","SSTV_END 10",6);
-   assert(decoder_events==9);
-   event_emit("disconnected",&another,NULL);
-   assert(decoder_resets==4);
+   modem_notify(&another, "available", "ttySSTV0", NULL, 0);
+   modem_notify(&another, "subscribed", "ttySSTV0", NULL, 0);
+   modem_notify(&another, "event", "ttySSTV0", "SSTV_BEGIN 9 2 1 44 m1", 1);
+   assert(decoder_events == 6);
+   modem_notify(&another, "event", "ttySSTV0", "SSTV_LINE 9 0 2 0 2 ff000000ff00", 3);
+   assert(decoder_events == 6 && decoder_resets == 2);
+   modem_notify(&another, "event", "ttySSTV0", "SSTV_BEGIN 10 2 1 44 m1", 4);
+   modem_notify(&another, "event", "ttySSTV0", "SSTV_LINE 10 0 2 0 2 ff000000ff00", 5);
+   modem_notify(&another, "event", "ttySSTV0", "SSTV_END 10", 6);
+   assert(decoder_events == 9);
+   event_emit("disconnected", &another, NULL);
+   assert(decoder_resets == 4);
    assert(!cmd_sercom(1, list_args));
    assert(local_rows == 2 * rows_per_list && serial_lists == 1);
    assert(!cmd_sercom(2, list_args));
@@ -466,9 +481,7 @@ int main(int argc, char **argv) {
    assert(write(fd0, "IF;", 3) == 3);
    expect(fd0, "IF000014075000+000000200000;");
 
-   struct rr_user talker = {
-      .is_ptt = true
-   };
+   struct rr_user talker = {.is_ptt = true};
    snprintf(talker.ptt_room, sizeof(talker.ptt_room), "#site-rig1");
    global_userlist = &talker;
    assert(write(fd0, "TX;", 3) == 3);
@@ -489,7 +502,7 @@ int main(int argc, char **argv) {
    // Oversized commands must be dropped through their terminator, not executed as tails.
    char overrun[600];
    memset(overrun, 'X', sizeof(overrun));
-   assert(write(fd1, overrun, sizeof(overrun)) == (ssize_t) sizeof(overrun));
+   assert(write(fd1, overrun, sizeof(overrun)) == (ssize_t)sizeof(overrun));
    assert(write(fd1, "FA146000000;FA;", 15) == 15);
    expect(fd1, "FA145000000;");
    assert(sends == 1);
@@ -575,12 +588,8 @@ int main(int argc, char **argv) {
    char command_path[512];
    snprintf(command_path, sizeof(command_path), "%s/runtime", argv[1]);
    dict_add(cfg, "serial:runtime.path", command_path);
-   char *attach_args[] = {
-      "sercom", "attach", "runtime", "rig1.cat"
-   };
-   char *disconnect_args[] = {
-      "sercom", "disconnect", "runtime"
-   };
+   char *attach_args[] = {"sercom", "attach", "runtime", "rig1.cat"};
+   char *disconnect_args[] = {"sercom", "disconnect", "runtime"};
    assert(!cmd_sercom(4, attach_args) && rr_serial_find("runtime"));
    assert(!cmd_sercom(3, disconnect_args) && !rr_serial_find("runtime"));
    rr_sercom_shutdown();
@@ -612,13 +621,12 @@ int main(int argc, char **argv) {
    dict_add(cfg, "serial:capture.path", capture);
    assert(rr_sercom_attach("capture", "00112233-4455-6677-8899-aabbccddeeff.gps-out", NULL));
    event_emit("serial.gps.output", NULL,
-      "{\"gps.channel-uuid\":\"00112233-4455-6677-8899-aabbccddeeff\",\"gps.source\":\"station\",\"gps.nmea\":\"$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W*6A\"}");
+              "{\"gps.channel-uuid\":\"00112233-4455-6677-8899-aabbccddeeff\",\"gps.source\":\"station\",\"gps.nmea\":\"$GPRMC,123519,A,4807.038,N,01131.000,E,"
+              "022.4,084.4,230394,003.1,W*6A\"}");
    pump();
    assert(rr_sercom_disconnect("capture"));
    capture_fd = open(capture, O_RDONLY);
-   char recorded[512] = {
-      0
-   };
+   char recorded[512] = {0};
    assert(read(capture_fd, recorded, sizeof(recorded) - 1) > 9);
    close(capture_fd);
    assert(g_str_has_prefix(recorded, "existing\n$GPRMC,"));
@@ -635,7 +643,7 @@ int main(int argc, char **argv) {
    dict_free(cfg);
    cfg = NULL;
 
-   for (int i = 0 ; i < 2 ; i++) {
+   for (int i = 0; i < 2; i++) {
       dict_free(radios[i]);
       dict_free(test_vfos[i]);
       dict_free(properties[i]);

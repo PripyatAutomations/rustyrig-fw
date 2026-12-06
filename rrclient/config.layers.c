@@ -22,19 +22,20 @@ static bool ignore_db_config;
  * whole-config SQLite snapshot. Packaged defaults do not count. */
 static char *file_log_value;
 bool rrclient_config_file_log_explicit(void) {
-   return file_log_value!=NULL;
+   return file_log_value != NULL;
 }
 static void rrclient_config_note_file_log(const dict *loaded) {
    free(file_log_value);
-   const char *value=loaded?dict_get((dict *)loaded,"log.file",NULL):NULL;
-   file_log_value=value?strdup(value):NULL;
+   const char *value = loaded ? dict_get((dict *)loaded, "log.file", NULL) : NULL;
+   file_log_value = value ? strdup(value) : NULL;
 }
 /* Config-file log.file is explicit intent; restore it after a general
  * DB snapshot overlays all settings. No-op if only packaged defaults
  * provided log.file, so a GUI-saved destination still works in that case. */
 void rrclient_config_restore_file_log(dict *target) {
-   if(target && file_log_value)
-      dict_add(target,"log.file",file_log_value);
+   if (target && file_log_value) {
+      dict_add(target, "log.file", file_log_value);
+   }
 }
 void rrclient_config_set_ignore_db(bool ignore) {
    ignore_db_config = ignore;
@@ -81,37 +82,39 @@ static void log_level_apply_request(const rr_event_message_t *message, void *use
    rrclient_config_mark_dirty();
    log_clear_filters();
    load_log_filters_from_config();
-   rr_event_message_t applied = { .name = RRCLIENT_LOG_LEVEL_APPLIED };
+   rr_event_message_t applied = {.name = RRCLIENT_LOG_LEVEL_APPLIED};
    event_emit_message(&applied);
    Log(LOG_INFO, "client.log", "Applied local client log.level filter (config marked dirty)");
 }
 
-static void log_file_apply_request(const rr_event_message_t *message,void *unused) {
+static void log_file_apply_request(const rr_event_message_t *message, void *unused) {
    (void)unused;
-   if(!message || !message->payload ||
-      message->length!=sizeof(rrclient_log_file_request_t))return;
-   const rrclient_log_file_request_t *request=message->payload;
-   if(!memchr(request->path,0,sizeof(request->path)))return;
-   const char *input=request->path;
-   rrclient_log_file_applied_t result={0};
-   g_strlcpy(result.path,input,sizeof(result.path));
-   if(*input && strcmp(input,"-")) {
-      char *path=expand_path(input);
-      if(path && *path && logger_reopen(path)) {
-         dict_add(cfg,"log.file",input);
+   if (!message || !message->payload || message->length != sizeof(rrclient_log_file_request_t)) {
+      return;
+   }
+   const rrclient_log_file_request_t *request = message->payload;
+   if (!memchr(request->path, 0, sizeof(request->path))) {
+      return;
+   }
+   const char *input = request->path;
+   rrclient_log_file_applied_t result = {0};
+   g_strlcpy(result.path, input, sizeof(result.path));
+   if (*input && strcmp(input, "-")) {
+      char *path = expand_path(input);
+      if (path && *path && logger_reopen(path)) {
+         dict_add(cfg, "log.file", input);
          rrclient_config_mark_dirty();
-         result.success=true;
-         Log(LOG_INFO,"client.log","Reopened log.file at %s",path);
+         result.success = true;
+         Log(LOG_INFO, "client.log", "Reopened log.file at %s", path);
       }
       g_free(path);
    }
-   rr_event_message_t reply={.name=RRCLIENT_LOG_FILE_APPLIED,
-      .payload=&result,.length=sizeof(result)};
+   rr_event_message_t reply = {.name = RRCLIENT_LOG_FILE_APPLIED, .payload = &result, .length = sizeof(result)};
    event_emit_message(&reply);
 }
 void rrclient_log_level_register(void) {
    event_on_message_domain_token(RRCLIENT_LOG_LEVEL_REQUEST, log_level_apply_request, NULL, "core");
-   event_on_message_domain_token(RRCLIENT_LOG_FILE_REQUEST,log_file_apply_request,NULL,"core");
+   event_on_message_domain_token(RRCLIENT_LOG_FILE_REQUEST, log_file_apply_request, NULL, "core");
 }
 
 /* The host builds default_cfg before loading any file. Preserve it as the lowest-precedence layer without mutating the shared defaults table. */
@@ -222,7 +225,9 @@ static dict *read_layers(const char *system_path, const char *user_path) {
       dict_free(override);
    }
 
-   if(combined)rrclient_config_note_file_log(combined);
+   if (combined) {
+      rrclient_config_note_file_log(combined);
+   }
    return with_defaults(combined);
 }
 
@@ -230,7 +235,7 @@ bool rrclient_config_load(void) {
    layered = false;
 
    if (config_file) {
-      dict *loaded=cfg_load(config_file);
+      dict *loaded = cfg_load(config_file);
       rrclient_config_note_file_log(loaded);
       cfg = with_defaults(loaded);
 
@@ -250,7 +255,7 @@ bool rrclient_config_load(void) {
       return false;
    }
    config_file = path;
-   dict *loaded=cfg_load(path);
+   dict *loaded = cfg_load(path);
    rrclient_config_note_file_log(loaded);
    cfg = with_defaults(loaded);
 
@@ -279,9 +284,9 @@ bool rrclient_config_reload_mode(const char *path, bool include_db_overrides) {
       replacement = read_layers(RRCLIENT_SYSTEM_CONFIG_PATH, config_file);
    } else {
       const char *source = path ? path : config_file;
-      dict *loaded=source?cfg_load(source):NULL;
+      dict *loaded = source ? cfg_load(source) : NULL;
       rrclient_config_note_file_log(loaded);
-      replacement=with_defaults(loaded);
+      replacement = with_defaults(loaded);
    }
 
    if (!replacement) {

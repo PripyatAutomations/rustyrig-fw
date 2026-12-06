@@ -38,8 +38,6 @@ static void resource_selection(GtkTreeSelection *selection, gpointer data);
 static gboolean resource_tick(gpointer data);
 static void resource_refresh(resource_branch *branch);
 
-
-
 GtkTreePath *resource_view_path(GtkTreePath *child_path) {
    if (!child_path || !browser) {
       return NULL;
@@ -125,7 +123,7 @@ static resource_branch *resource_branch_get(const char *profile) {
    }
    branch = g_new0(resource_branch, 1);
    branch->profile = g_strdup(profile);
-   branch->irc_rows = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify) gtk_tree_row_reference_free);
+   branch->irc_rows = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify)gtk_tree_row_reference_free);
    /* Display topology is domain -> nodes, regardless of the relay route. */
    gtk_tree_store_insert_before(browser->store, &branch->domain_root, NULL, &browser->local_root);
    gtk_tree_store_set(browser->store, &branch->domain_root, NAME, "Domain (discovering…)", KIND, "domain", PROFILE, "", STATE, "Discovering", -1);
@@ -154,7 +152,7 @@ static resource_branch *resource_irc_branch_get(const char *profile) {
    branch = g_new0(resource_branch, 1);
    branch->profile = g_strdup(profile);
    branch->irc = true;
-   branch->irc_rows = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify) gtk_tree_row_reference_free);
+   branch->irc_rows = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify)gtk_tree_row_reference_free);
    branch->domain_root = browser->irc_root;
    gtk_tree_store_append(browser->store, &branch->root, &browser->irc_root);
    gtk_tree_store_set(browser->store, &branch->root, NAME, profile, KIND, "server", PROFILE, profile, STATE, "Connected (IRC)", -1);
@@ -225,7 +223,6 @@ static void resource_branch_remove(resource_branch *branch) {
 
 /* Domain identity comes from the authenticated server's inventory, never the transport address or the route through the mesh. Until known, each profile has a
  * separate provisional domain row. */
-
 
 /* Domain changes on reconnect must never move the old domain's other nodes. Keep a shared root per verified domain and discard unused old roots. */
 void resource_domain_assign(resource_branch *branch, const char *identity) {
@@ -320,7 +317,7 @@ static void resource_expansion_walk(GtkTreeIter *parent, const char *prefix, GHa
    GtkTreeModel *model = GTK_TREE_MODEL(browser->store);
    GtkTreeIter child;
 
-   for (gboolean more = gtk_tree_model_iter_children(model, &child, parent) ; more ; more = gtk_tree_model_iter_next(model, &child)) {
+   for (gboolean more = gtk_tree_model_iter_children(model, &child, parent); more; more = gtk_tree_model_iter_next(model, &child)) {
       char *key = resource_row_key(model, &child, prefix);
       GtkTreePath *child_path = gtk_tree_model_get_path(model, &child);
       GtkTreePath *path = resource_view_path(child_path);
@@ -367,7 +364,7 @@ static void resource_collapse_settings(GtkTreeIter *parent) {
    GtkTreeModel *model = GTK_TREE_MODEL(browser->store);
    GtkTreeIter child;
 
-   for (gboolean more = gtk_tree_model_iter_children(model, &child, parent) ; more ; more = gtk_tree_model_iter_next(model, &child)) {
+   for (gboolean more = gtk_tree_model_iter_children(model, &child, parent); more; more = gtk_tree_model_iter_next(model, &child)) {
       resource_collapse_settings(&child);
       char *kind = NULL, *name = NULL;
       gtk_tree_model_get(model, &child, KIND, &kind, NAME, &name, -1);
@@ -498,7 +495,7 @@ static void resource_update_rows(resource_branch *branch, GtkTreeIter *parent) {
    GtkTreeIter iter;
    GtkTreeModel *model = GTK_TREE_MODEL(browser->store);
 
-   for (gboolean more = gtk_tree_model_iter_children(model, &iter, parent) ; more ; more = gtk_tree_model_iter_next(model, &iter)) {
+   for (gboolean more = gtk_tree_model_iter_children(model, &iter, parent); more; more = gtk_tree_model_iter_next(model, &iter)) {
       char *kind, *uuid, *room, *service, *state, *snapshot_text;
       gtk_tree_model_get(model, &iter, KIND, &kind, UUID, &uuid, ROOM, &room, SERVICE, &service, SERVER_STATE, &state, CLIENT_SNAPSHOT, &snapshot_text, -1);
       dict *snapshot = snapshot_text ? json2dict(snapshot_text) : NULL;
@@ -545,9 +542,8 @@ static void resource_update_rows(resource_branch *branch, GtkTreeIter *parent) {
             strlcpy(ours, "Available in server inventory · Not subscribed", sizeof(ours));
          }
       } else if (kind && (!strcmp(kind, "site") || !strcmp(kind, "rig") || !strcmp(kind, "vfo"))) {
-         snprintf(ours, sizeof(ours), "%s%s%s", room
-            && *room ? joined ? "Room joined · " : "Room not joined · " : "", "Updates: ", branch->online ? dict_get(snapshot, "client.objects.subscription",
-            "Not subscribed") : "Disconnected");
+         snprintf(ours, sizeof(ours), "%s%s%s", room && *room ? joined ? "Room joined · " : "Room not joined · " : "",
+                  "Updates: ", branch->online ? dict_get(snapshot, "client.objects.subscription", "Not subscribed") : "Disconnected");
       } else if (room && *room) {
          strlcpy(ours, joined ? "Joined" : "Not joined", sizeof(ours));
 
@@ -577,7 +573,7 @@ static void resource_update_rows(resource_branch *branch, GtkTreeIter *parent) {
       }
       char *display = g_strdup(availability);
 
-      for (char *p = display ; *p ; p++) {
+      for (char *p = display; *p; p++) {
          if (*p == '-' || *p == '_') {
             *p = ' ';
          }
@@ -671,13 +667,14 @@ static void resource_irc_row(const char *event, const char *payload, rrconn_t *c
    const char *seen = dict_get(snapshot, "seen", "0");
    const char *sent = dict_get(snapshot, "sent", "0");
    const char *highlights = dict_get(snapshot, "highlights", "0");
-   char *details = joined ?
-      g_strdup_printf(
-      "Joined: %s (%lluh %llum %llus)\nUsers: %u%s; IRC opers: %u; channel ops: %u; voices: %u; regular: %u\nLines seen: %s; sent: %s; highlights: %s",
-      joined_at, duration / 3600, duration / 60 % 60, duration % 60, users, names_pending ? " (NAMES pending)" : "", opers, ops, voices, regular, seen, sent,
-      highlights) :
-      g_strdup_printf("LIST users: %s%u\nTopic: %s\nSession lines seen: %s; sent: %s; highlights: %s", listed ? "" : "unknown; last count ", listed_users, topic
-      , seen, sent, highlights);
+   char *details =
+      joined
+         ? g_strdup_printf(
+              "Joined: %s (%lluh %llum %llus)\nUsers: %u%s; IRC opers: %u; channel ops: %u; voices: %u; regular: %u\nLines seen: %s; sent: %s; highlights: %s",
+              joined_at, duration / 3600, duration / 60 % 60, duration % 60, users, names_pending ? " (NAMES pending)" : "", opers, ops, voices, regular, seen,
+              sent, highlights)
+         : g_strdup_printf("LIST users: %s%u\nTopic: %s\nSession lines seen: %s; sent: %s; highlights: %s", listed ? "" : "unknown; last count ", listed_users,
+                           topic, seen, sent, highlights);
    resource_set_string(&iter, DETAILS, details);
    resource_set_string(&iter, STATE, branch->online ? joined ? "Joined" : listed ? "Available (cached LIST)" : "Previously observed" : "Server offline");
    resource_set_string(&iter, OURS, joined ? "Joined" : "Not joined");
@@ -709,7 +706,7 @@ static void resource_irc_complete(const char *event, const char *payload, rrconn
    if (branch && branch->irc && branch->online) {
       char *details =
          g_strdup_printf("IRC channels: %u known; %u joined; %u in cached LIST. Counts cover this client session; IRC oper knowledge may be incomplete.",
-         dict_get_uint(snapshot, "total", 0), dict_get_uint(snapshot, "joined", 0), dict_get_uint(snapshot, "listed", 0));
+                         dict_get_uint(snapshot, "total", 0), dict_get_uint(snapshot, "joined", 0), dict_get_uint(snapshot, "listed", 0));
       resource_set_string(&branch->root, DETAILS, details);
       g_free(details);
    }
@@ -724,7 +721,7 @@ void resource_update_branch(resource_branch *branch) {
    GtkTreeModel *model = GTK_TREE_MODEL(browser->store);
    GtkTreeIter node;
 
-   for (gboolean ok = gtk_tree_model_iter_children(model, &node, &branch->domain_root) ; ok ; ok = gtk_tree_model_iter_next(model, &node)) {
+   for (gboolean ok = gtk_tree_model_iter_children(model, &node, &branch->domain_root); ok; ok = gtk_tree_model_iter_next(model, &node)) {
       char *profile = NULL;
       gtk_tree_model_get(model, &node, PROFILE, &profile, -1);
       resource_branch *source = profile ? g_hash_table_lookup(browser->branches, profile) : NULL;
@@ -784,7 +781,7 @@ static void resource_subtree_action(GtkMenuItem *item, gpointer unused) {
 static void resource_subtree_menu_item(GtkWidget *menu, GtkTreeModel *model, GtkTreePath *path, const char *label, gboolean collapse) {
    GtkWidget *item = gtk_menu_item_new_with_label(label);
    GtkTreeRowReference *ref = gtk_tree_row_reference_new(model, path);
-   g_object_set_data_full(G_OBJECT(item), "resource-row", ref, (GDestroyNotify) gtk_tree_row_reference_free);
+   g_object_set_data_full(G_OBJECT(item), "resource-row", ref, (GDestroyNotify)gtk_tree_row_reference_free);
    g_object_set_data(G_OBJECT(item), "collapse", GINT_TO_POINTER(collapse));
    g_signal_connect(item, "activate", G_CALLBACK(resource_subtree_action), NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
@@ -841,7 +838,7 @@ static gboolean resource_uuid_context(GtkWidget *tree, GdkEventButton *event, gp
    }
    gtk_widget_show_all(menu);
    g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
-   gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *) event);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
 
    return TRUE;
 }
@@ -939,7 +936,7 @@ static void resource_selection(GtkTreeSelection *selection, gpointer data) {
    GtkTreeModel *model;
    GtkTreeIter iter;
 
-   for (unsigned i = 0 ; i < BUTTONS ; i++) {
+   for (unsigned i = 0; i < BUTTONS; i++) {
       gtk_widget_set_sensitive(browser->buttons[i], FALSE);
    }
 
@@ -950,31 +947,34 @@ static void resource_selection(GtkTreeSelection *selection, gpointer data) {
    }
    char *profile, *kind, *room, *uuid, *service, *binding, *state, *ours, *details;
    gtk_tree_model_get(model, &iter, PROFILE, &profile, KIND, &kind, ROOM, &room, UUID, &uuid, SERVICE, &service, BINDING, &binding, STATE, &state, OURS, &ours,
-      DETAILS, &details, -1);
+                      DETAILS, &details, -1);
    resource_branch *selected_branch = profile ? g_hash_table_lookup(browser->branches, profile) : NULL;
    bool online = selected_branch && selected_branch->online;
    gboolean joined = FALSE;
    gtk_tree_model_get(model, &iter, JOINED, &joined, -1);
-   gtk_button_set_label(GTK_BUTTON(browser->buttons[ROOM_BUTTON]), !strcmp(kind, "irc-channel") ? joined ? "Leave channel" : "Join channel" : joined ?
-      "Leave room" : "Join room");
+   gtk_button_set_label(GTK_BUTTON(browser->buttons[ROOM_BUTTON]), !strcmp(kind, "irc-channel") ? joined ? "Leave channel" : "Join channel"
+                                                                   : joined                     ? "Leave room"
+                                                                                                : "Join room");
    gtk_widget_set_sensitive(browser->buttons[ROOM_BUTTON], online && room && *room);
    bool media = uuid && *uuid && (!strcmp(kind, "media") || !strcmp(kind, "gps"));
    bool objects = !strcmp(kind, "site") || !strcmp(kind, "rig") || !strcmp(kind, "vfo") || !strcmp(kind, "server");
    bool subscribed = ours && (strstr(ours, "Subscribed") || !strcmp(ours, "Subscribed"));
-   gtk_button_set_label(GTK_BUTTON(browser->buttons[SUB_BUTTON]), objects ? subscribed ? "Stop server object updates" : "Subscribe server object updates" :
-      subscribed ? "Unsubscribe media" : "Subscribe media");
-   gtk_widget_set_tooltip_text(browser->buttons[SUB_BUTTON], objects ? "Object updates cover this whole server; media subscriptions are separate." :
-      "Manage the selected stream.");
+   gtk_button_set_label(GTK_BUTTON(browser->buttons[SUB_BUTTON]), objects      ? subscribed ? "Stop server object updates" : "Subscribe server object updates"
+                                                                  : subscribed ? "Unsubscribe media"
+                                                                               : "Subscribe media");
+   gtk_widget_set_tooltip_text(browser->buttons[SUB_BUTTON],
+                               objects ? "Object updates cover this whole server; media subscriptions are separate." : "Manage the selected stream.");
    gtk_widget_set_sensitive(browser->buttons[SUB_BUTTON], online && (objects || (media && !(ours && strstr(ours, "Not discovered")))));
    bool local_port = !strcmp(kind, "local") || !strcmp(kind, "local-port") || !strcmp(kind, "device");
-   gtk_button_set_label(GTK_BUTTON(browser->buttons[SERIAL_BUTTON]), local_port ? "Configure local port…" : binding
-      && *binding ? "Disconnect serial" : "Connect serial…");
-   gtk_widget_set_sensitive(browser->buttons[SERIAL_BUTTON], local_port || (binding && *binding) || (online && service && *service
-      && g_ascii_strcasecmp(state ? state : "", "busy")));
+   gtk_button_set_label(GTK_BUTTON(browser->buttons[SERIAL_BUTTON]), local_port            ? "Configure local port…"
+                                                                     : binding && *binding ? "Disconnect serial"
+                                                                                           : "Connect serial…");
+   gtk_widget_set_sensitive(browser->buttons[SERIAL_BUTTON],
+                            local_port || (binding && *binding) || (online && service && *service && g_ascii_strcasecmp(state ? state : "", "busy")));
    gtk_button_set_label(GTK_BUTTON(browser->buttons[TERMINAL_BUTTON]), "Open Terminal…");
    gtk_widget_set_sensitive(browser->buttons[TERMINAL_BUTTON], (!strcmp(kind, "device")) ||
-      (!strcmp(kind, "local-port") && rr_serial_find(binding && *binding ? binding : "")) ||
-      (binding && *binding && rr_serial_find(binding)) || (online && service && *service));
+                                                                  (!strcmp(kind, "local-port") && rr_serial_find(binding && *binding ? binding : "")) ||
+                                                                  (binding && *binding && rr_serial_find(binding)) || (online && service && *service));
    gtk_button_set_label(GTK_BUTTON(browser->buttons[SERVER_BUTTON]), online ? "Disconnect server" : "Connect server");
    gtk_widget_set_sensitive(browser->buttons[SERVER_BUTTON], profile && *profile);
    GString *text = g_string_new(details ? details : "");
@@ -1098,8 +1098,8 @@ static void resource_clicked(GtkButton *button, gpointer data) {
                human = g_strdup(resource_name);
             }
          }
-         char *label = g_strdup_printf("%s%s%s%s%s", profile && *profile ? profile : "Local", room && *room ? " / " : "", room && *room ? room : "", human
-            && *human ? " / " : "", human && *human ? human : "");
+         char *label = g_strdup_printf("%s%s%s%s%s", profile && *profile ? profile : "Local", room && *room ? " / " : "", room && *room ? room : "",
+                                       human && *human ? " / " : "", human && *human ? human : "");
          gtk_terminal_open_endpoint_labeled(endpoint, label);
          g_free(label);
          g_free(human);
@@ -1132,9 +1132,7 @@ static void resource_clicked(GtkButton *button, gpointer data) {
    } else if (which == SERIAL_BUTTON && service && *service) {
       refresh_after = gtk_serial_attach(resource_parent(), profile, service);
    } else {
-      struct resource_action action = {
-         0
-      };
+      struct resource_action action = {0};
       bool objects = !strcmp(kind, "site") || !strcmp(kind, "rig") || !strcmp(kind, "vfo") || !strcmp(kind, "server");
 
       if (which == ROOM_BUTTON) {
@@ -1236,13 +1234,13 @@ static gboolean resource_tick(gpointer data) {
    while (g_hash_table_iter_next(&it, &key, &value)) {
       resource_branch *branch = value;
 
-      if (branch->loading && (uint64_t) mono_us() - branch->requested_at >= UINT64_C(15000000)) {
+      if (branch->loading && (uint64_t)mono_us() - branch->requested_at >= UINT64_C(15000000)) {
          branch->loading = false;
          branch->loaded = true;
          gtk_label_set_text(GTK_LABEL(browser->status), "Resource refresh timed out. Use Refresh all to try again.");
       }
 
-      if (!branch->loading && branch->online && (!branch->loaded || (uint64_t) mono_us() - branch->requested_at >= UINT64_C(30000000))) {
+      if (!branch->loading && branch->online && (!branch->loaded || (uint64_t)mono_us() - branch->requested_at >= UINT64_C(30000000))) {
          resource_refresh(branch);
       }
    }
@@ -1264,14 +1262,14 @@ static void resource_create(void) {
    browser->zebra_dirty = TRUE;
    browser->branches = g_hash_table_new_full(g_str_hash, g_str_equal, NULL, branch_free);
    browser->domains = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
-   browser->local_rows = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify) gtk_tree_row_reference_free);
+   browser->local_rows = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify)gtk_tree_row_reference_free);
    browser->health_events = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, resource_health_queue_free);
    browser->health_last = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
-   browser->property_snapshots = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify) dict_free);
+   browser->property_snapshots = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify)dict_free);
    /* Explorer is a persistent main-notebook tool page, selected from the toolbar. Keep its tree and subscriptions alive when another page wins. */
    browser->page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
    g_object_set_data(G_OBJECT(browser->page), "rr-tab-hidden", GINT_TO_POINTER(1));
-    g_object_set_data(G_OBJECT(browser->page), "rr-main-zoom", GINT_TO_POINTER(1));
+   g_object_set_data(G_OBJECT(browser->page), "rr-main-zoom", GINT_TO_POINTER(1));
    GtkWidget *label = gtk_label_new("Explorer");
    gtk_notebook_append_page(GTK_NOTEBOOK(main_notebook), browser->page, label);
    gtk_widget_set_no_show_all(label, TRUE);
@@ -1297,11 +1295,9 @@ static void resource_create(void) {
    gtk_entry_set_max_width_chars(GTK_ENTRY(search), 24);
    gtk_entry_set_placeholder_text(GTK_ENTRY(search), "Find path, name, description…");
    gtk_container_add(GTK_CONTAINER(toolbar), search);
-   const char *tools[] = {
-      "Refresh all", "Expand all", "Collapse all"
-   };
+   const char *tools[] = {"Refresh all", "Expand all", "Collapse all"};
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(tools) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(tools); i++) {
       GtkWidget *button = gtk_button_new_with_label(tools[i]);
       gtk_container_add(GTK_CONTAINER(toolbar), button);
 
@@ -1312,7 +1308,6 @@ static void resource_create(void) {
          g_signal_connect(button, "clicked", G_CALLBACK(resource_expand), NULL);
       }
    }
-
 
    GtkWidget *types = gtk_menu_button_new();
    gtk_button_set_label(GTK_BUTTON(types), "Types");
@@ -1330,65 +1325,35 @@ static void resource_create(void) {
    gtk_container_add(GTK_CONTAINER(type_popover), type_grid);
    static const struct {
       const char *type, *label;
-   } choices[] = {
-      {
-         "site", "Sites"
-      }, {
-         "server", "Servers"
-      }, {
-         "network-service", "Network services"
-      }, {
-         "rig", "Rigs"
-      }, {
-         "vfo", "VFOs"
-      },
-      {
-         "room", "Rooms"
-      }, {
-         "irc-channel", "IRC channels"
-      }, {
-         "media", "Media"
-      },
-      {
-         "gps", "GPS"
-      }, {
-         "control", "Controls"
-      }, {
-         "serial", "Serial"
-      },
-      {
-         "file", "Files"
-      }, {
-         "bridge", "Bridges"
-      }, {
-         "local", "Local resources"
-      },
-      {
-         "local-port", "Local ports"
-      }, {
-         "device", "Devices"
-      }, {
-         "sdr-device", "RTL-SDR hardware"
-      }, {
-         "audio-card", "Sound cards"
-      }, {
-         "audio-source", "Audio inputs"
-      }, {
-         "audio-sink", "Audio outputs"
-      }, {
-         "attachment", "Attachments"
-      },
-      {
-         "other", "Other types"
-      }
-   };
+   } choices[] = {{"site", "Sites"},
+                  {"server", "Servers"},
+                  {"network-service", "Network services"},
+                  {"rig", "Rigs"},
+                  {"vfo", "VFOs"},
+                  {"room", "Rooms"},
+                  {"irc-channel", "IRC channels"},
+                  {"media", "Media"},
+                  {"gps", "GPS"},
+                  {"control", "Controls"},
+                  {"serial", "Serial"},
+                  {"file", "Files"},
+                  {"bridge", "Bridges"},
+                  {"local", "Local resources"},
+                  {"local-port", "Local ports"},
+                  {"device", "Devices"},
+                  {"sdr-device", "RTL-SDR hardware"},
+                  {"audio-card", "Sound cards"},
+                  {"audio-source", "Audio inputs"},
+                  {"audio-sink", "Audio outputs"},
+                  {"attachment", "Attachments"},
+                  {"other", "Other types"}};
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(choices) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(choices); i++) {
       g_hash_table_add(browser->enabled_kinds, g_strdup(choices[i].type));
       GtkWidget *check = gtk_check_button_new_with_label(choices[i].label);
-      g_object_set_data(G_OBJECT(check), "rr-kind", (gpointer) choices[i].type);
+      g_object_set_data(G_OBJECT(check), "rr-kind", (gpointer)choices[i].type);
       gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(check), TRUE);
-      g_signal_connect(check, "toggled", G_CALLBACK(resource_type_changed), (gpointer) choices[i].type);
+      g_signal_connect(check, "toggled", G_CALLBACK(resource_type_changed), (gpointer)choices[i].type);
       gtk_grid_attach(GTK_GRID(type_grid), check, i / 10, i % 10, 1, 1);
       g_ptr_array_add(browser->type_checks, check);
    }
@@ -1397,7 +1362,7 @@ static void resource_create(void) {
    gtk_widget_set_tooltip_text(browser->type_toggle_all, "When any types are selected, clear all; when none are selected, select all.");
    /* GtkGrid coordinates are (column, row). Put the bulk toggle on its own row below both columns, never over the final choices. */
    gtk_widget_set_halign(browser->type_toggle_all, GTK_ALIGN_CENTER);
-   gtk_grid_attach(GTK_GRID(type_grid), browser->type_toggle_all, 0, 10, (G_N_ELEMENTS(choices)+9)/10, 1);
+   gtk_grid_attach(GTK_GRID(type_grid), browser->type_toggle_all, 0, 10, (G_N_ELEMENTS(choices) + 9) / 10, 1);
    g_signal_connect(browser->type_toggle_all, "toggled", G_CALLBACK(resource_type_toggle_all), NULL);
    resource_type_sync_all();
    /* Show the checklist children, but never map the popover at startup.
@@ -1416,10 +1381,11 @@ static void resource_create(void) {
    gtk_label_set_line_wrap(GTK_LABEL(hint), TRUE);
    gtk_label_set_max_width_chars(GTK_LABEL(hint), 36);
    gtk_container_add(GTK_CONTAINER(toolbar), hint);
-   browser->store = gtk_tree_store_new(COLUMNS, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING,
-      G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_BOOLEAN, G_TYPE_STRING, G_TYPE_UINT, G_TYPE_STRING);
+   browser->store =
+      gtk_tree_store_new(COLUMNS, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING,
+                         G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_BOOLEAN, G_TYPE_STRING, G_TYPE_UINT, G_TYPE_STRING);
 
-   for (int field = NAME ; field <= DETAILS ; field++) {
+   for (int field = NAME; field <= DETAILS; field++) {
       gtk_tree_sortable_set_sort_func(GTK_TREE_SORTABLE(browser->store), field, resource_tree_compare, GINT_TO_POINTER(field), NULL);
    }
 
@@ -1439,11 +1405,9 @@ static void resource_create(void) {
    gtk_tree_view_set_search_column(GTK_TREE_VIEW(browser->tree), NAME);
    gtk_tree_view_set_search_equal_func(GTK_TREE_VIEW(browser->tree), resource_search_equal, NULL, NULL);
    gtk_tree_view_set_search_entry(GTK_TREE_VIEW(browser->tree), GTK_ENTRY(search));
-   const char *titles[] = {
-      "Resource", "Type", "Resource status", "Your connection / subscription", "Details"
-   };
+   const char *titles[] = {"Resource", "Type", "Resource status", "Your connection / subscription", "Details"};
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(titles) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(titles); i++) {
       int field = (int)i;
       GtkCellRenderer *renderer = gtk_cell_renderer_text_new();
       g_object_set(renderer, "ypad", 3, "ellipsize", PANGO_ELLIPSIZE_END, "single-paragraph-mode", TRUE, NULL);
@@ -1529,11 +1493,9 @@ static void resource_create(void) {
    gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(actions), 20);
    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(actions), 6);
    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(actions), 4);
-   const char *labels[] = {
-      "Join room", "Subscribe", "Connect serial…", "Connect server", "Open Terminal…"
-   };
+   const char *labels[] = {"Join room", "Subscribe", "Connect serial…", "Connect server", "Open Terminal…"};
 
-   for (unsigned i = 0 ; i < BUTTONS ; i++) {
+   for (unsigned i = 0; i < BUTTONS; i++) {
       browser->buttons[i] = gtk_button_new_with_label(labels[i]);
       gtk_widget_set_sensitive(browser->buttons[i], FALSE);
       g_object_set_data(G_OBJECT(browser->buttons[i]), "resource-action", GINT_TO_POINTER(i));
@@ -1565,8 +1527,8 @@ static void resource_show(const char *event, const void *data, size_t length, rr
    }
    const rrclient_resource_view_t *request = data;
 
-   if (!memchr(request->profile, 0, sizeof(request->profile)) ||
-      !memchr(request->request, 0, sizeof(request->request)) || !memchr(request->kind, 0, sizeof(request->kind))) {
+   if (!memchr(request->profile, 0, sizeof(request->profile)) || !memchr(request->request, 0, sizeof(request->request)) ||
+       !memchr(request->kind, 0, sizeof(request->kind))) {
       return;
    }
    const char *profile = request->profile;
@@ -1641,8 +1603,8 @@ static void resource_reply(const char *event, const char *payload, rrconn_t *unu
 
    if (!strcmp(event, "client.resources.action-result")) {
       bool failed = dict_get_bool(reply, "failed", true);
-      gtk_label_set_text(GTK_LABEL(browser->status), failed ?
-         "Unable to send the action. Check the server status tab for details." : "Request sent. Your state updates when the server confirms it.");
+      gtk_label_set_text(GTK_LABEL(browser->status), failed ? "Unable to send the action. Check the server status tab for details."
+                                                            : "Request sent. Your state updates when the server confirms it.");
 
       if (!failed) {
          resource_branch *branch = g_hash_table_lookup(browser->branches, profile);
@@ -1744,9 +1706,13 @@ static void resource_status(const char *event, const char *payload, rrconn_t *co
                }
             }
          }
-         resource_set_string(&branch->root, STATE, irc ?
-            (authenticated ? "Connected (IRC)" : !strcmp(state, "connecting") ? "Connecting (IRC)" : "Disconnected (IRC)") :
-            (reachable ? "Connected" : !strcmp(state, "connecting") ? "Connecting" : "Disconnected"));
+         resource_set_string(&branch->root, STATE,
+                             irc ? (authenticated                  ? "Connected (IRC)"
+                                    : !strcmp(state, "connecting") ? "Connecting (IRC)"
+                                                                   : "Disconnected (IRC)")
+                                 : (reachable                      ? "Connected"
+                                    : !strcmp(state, "connecting") ? "Connecting"
+                                                                   : "Disconnected"));
 
          if (reachable || irc) {
             resource_set_string(&branch->root, OURS, irc ? (authenticated ? "Connected" : "Disconnected") : branch->subscription);
@@ -1767,21 +1733,23 @@ static void resource_changed(const char *event, const char *text, rrconn_t *conn
       return;
    }
 
-   if (!strcmp(event,"client.resources.sdr-hardware-changed")) {
+   if (!strcmp(event, "client.resources.sdr-hardware-changed")) {
       /* Invalidate stale hardware from all online authenticated profiles,
        * including linked nodes. The completed signed snapshot will replace
        * the cache. Cluster Directory is notified immediately to drop old
        * entries while a fresh inventory is in flight. */
       GHashTableIter it;
       gpointer value;
-      g_hash_table_iter_init(&it,browser->branches);
-      while(g_hash_table_iter_next(&it,NULL,&value)) {
-         resource_branch *branch=value;
-         if(!branch || !branch->online || branch->irc)continue;
-         branch->loaded=false;
+      g_hash_table_iter_init(&it, browser->branches);
+      while (g_hash_table_iter_next(&it, NULL, &value)) {
+         resource_branch *branch = value;
+         if (!branch || !branch->online || branch->irc) {
+            continue;
+         }
+         branch->loaded = false;
          resource_refresh(branch);
       }
-      event_emit("client.resources.inventory-updated",NULL,NULL);
+      event_emit("client.resources.inventory-updated", NULL, NULL);
       return;
    }
 
@@ -1855,24 +1823,28 @@ static void resource_changed(const char *event, const char *text, rrconn_t *conn
  * users find them in Explorer. The server already advertises room identity
  * in its authenticated resource inventory; no inferred receiver URL or
  * synthetic slice name is involved. */
-void gtk_resources_foreach_sdr_room(GtkCatalogSdrRoomVisit visit,void *user) {
-   if(!visit || !browser || !browser->branches)return;
+void gtk_resources_foreach_sdr_room(GtkCatalogSdrRoomVisit visit, void *user) {
+   if (!visit || !browser || !browser->branches) {
+      return;
+   }
    GHashTableIter it;
    gpointer value;
-   g_hash_table_iter_init(&it,browser->branches);
-   while(g_hash_table_iter_next(&it,NULL,&value)) {
-      resource_branch *branch=value;
-      if(!branch || !branch->online || !branch->loaded ||
-         !branch->inventory)continue;
-      for(guint i=0;i<branch->inventory->len;i++) {
-         const char *wire=g_ptr_array_index(branch->inventory,i);
-         dict *row=wire?json2dict(wire):NULL;
-         if(!row)continue;
-         const char *kind=dict_get(row,"inventory.kind","");
-         const char *room=dict_get(row,"inventory.name","");
-         if(!strcmp(kind,"room") && g_str_has_prefix(room,"#sdr-") &&
-            ws_room_name_valid(room)) {
-            visit(branch->profile,room,branch->profile,user);
+   g_hash_table_iter_init(&it, browser->branches);
+   while (g_hash_table_iter_next(&it, NULL, &value)) {
+      resource_branch *branch = value;
+      if (!branch || !branch->online || !branch->loaded || !branch->inventory) {
+         continue;
+      }
+      for (guint i = 0; i < branch->inventory->len; i++) {
+         const char *wire = g_ptr_array_index(branch->inventory, i);
+         dict *row = wire ? json2dict(wire) : NULL;
+         if (!row) {
+            continue;
+         }
+         const char *kind = dict_get(row, "inventory.kind", "");
+         const char *room = dict_get(row, "inventory.name", "");
+         if (!strcmp(kind, "room") && g_str_has_prefix(room, "#sdr-") && ws_room_name_valid(room)) {
+            visit(branch->profile, room, branch->profile, user);
          }
          dict_free(row);
       }
@@ -1882,58 +1854,69 @@ void gtk_resources_foreach_sdr_room(GtkCatalogSdrRoomVisit visit,void *user) {
  * asynchronous resource pipeline for missing snapshots; never fetch public
  * SDR directories or synchronously block GTK here. */
 void gtk_resources_ensure_sdr_inventory(void) {
-   if(!browser)return;
-   event_emit("client.resources.status-request",NULL,NULL);
+   if (!browser) {
+      return;
+   }
+   event_emit("client.resources.status-request", NULL, NULL);
    GHashTableIter it;
    gpointer value;
-   g_hash_table_iter_init(&it,browser->branches);
-   while(g_hash_table_iter_next(&it,NULL,&value)) {
-      resource_branch *branch=value;
-      if(branch && branch->online && !branch->irc && !branch->loading &&
-         !branch->loaded)resource_refresh(branch);
+   g_hash_table_iter_init(&it, browser->branches);
+   while (g_hash_table_iter_next(&it, NULL, &value)) {
+      resource_branch *branch = value;
+      if (branch && branch->online && !branch->irc && !branch->loading && !branch->loaded) {
+         resource_refresh(branch);
+      }
    }
 }
 /* Read only already-delivered inventory. Never issue a network request while
  * opening or rebuilding the SDR directory; use the same signed catalog
  * projection that Explorer already owns. */
-void gtk_resources_foreach_sdr_device(GtkCatalogSdrVisit visit,void *user) {
-   if(!visit || !browser || !browser->branches)return;
+void gtk_resources_foreach_sdr_device(GtkCatalogSdrVisit visit, void *user) {
+   if (!visit || !browser || !browser->branches) {
+      return;
+   }
    GHashTableIter iter;
    gpointer value;
-   g_hash_table_iter_init(&iter,browser->branches);
-   while(g_hash_table_iter_next(&iter,NULL,&value)) {
-      resource_branch *branch=value;
-      if(!branch || !branch->online || !branch->loaded ||
-         !branch->inventory)continue;
-      for(guint i=0;i<branch->inventory->len;i++) {
-         const char *wire=g_ptr_array_index(branch->inventory,i);
-         dict *row=wire?json2dict(wire):NULL;
-         if(!row)continue;
-         if(!strcmp(dict_get(row,"inventory.kind",""),"sdr-device")) {
-            const char *serial=dict_get(row,"inventory.serial","");
-            const char *name=dict_get(row,"inventory.name","");
-            const char *model=dict_get(row,"inventory.model","");
+   g_hash_table_iter_init(&iter, browser->branches);
+   while (g_hash_table_iter_next(&iter, NULL, &value)) {
+      resource_branch *branch = value;
+      if (!branch || !branch->online || !branch->loaded || !branch->inventory) {
+         continue;
+      }
+      for (guint i = 0; i < branch->inventory->len; i++) {
+         const char *wire = g_ptr_array_index(branch->inventory, i);
+         dict *row = wire ? json2dict(wire) : NULL;
+         if (!row) {
+            continue;
+         }
+         if (!strcmp(dict_get(row, "inventory.kind", ""), "sdr-device")) {
+            const char *serial = dict_get(row, "inventory.serial", "");
+            const char *name = dict_get(row, "inventory.name", "");
+            const char *model = dict_get(row, "inventory.model", "");
             /* Services are children of the actual USB owner node, even when
              * this inventory arrived via an intermediate linked server. */
-            const char *owner=dict_get(row,"inventory.parent","");
-            if(*serial && g_uuid_string_is_valid(owner)) {
+            const char *owner = dict_get(row, "inventory.parent", "");
+            if (*serial && g_uuid_string_is_valid(owner)) {
                /* The connection profile is routing metadata, not the
                 * owning server's display identity (e.g. localhost). */
-               const char *site_name="";
-               for(guint j=0;j<branch->inventory->len;j++) {
-                  const char *site_wire=g_ptr_array_index(branch->inventory,j);
-                  dict *site=site_wire?json2dict(site_wire):NULL;
-                  if(!site)continue;
-                  if(!strcmp(dict_get(site,"inventory.kind",""),"site") &&
-                     !strcmp(dict_get(site,"inventory.uuid",""),owner)) {
-                     const char *label=dict_get(site,"inventory.name","");
-                     if(*label)site_name=g_intern_string(label);
+               const char *site_name = "";
+               for (guint j = 0; j < branch->inventory->len; j++) {
+                  const char *site_wire = g_ptr_array_index(branch->inventory, j);
+                  dict *site = site_wire ? json2dict(site_wire) : NULL;
+                  if (!site) {
+                     continue;
+                  }
+                  if (!strcmp(dict_get(site, "inventory.kind", ""), "site") && !strcmp(dict_get(site, "inventory.uuid", ""), owner)) {
+                     const char *label = dict_get(site, "inventory.name", "");
+                     if (*label) {
+                        site_name = g_intern_string(label);
+                     }
                      dict_free(site);
                      break;
                   }
                   dict_free(site);
                }
-               visit(branch->profile,name,serial,model,owner,site_name,user);
+               visit(branch->profile, name, serial, model, owner, site_name, user);
             }
          }
          dict_free(row);
@@ -1952,13 +1935,10 @@ void gtk_resources_init(void) {
    property_token = event_on_domain_token("client.resources.property-result", resource_property_result, NULL, "gtk");
    irc_row_token = event_on_domain_token("client.resources.irc.row", resource_irc_row, NULL, "gtk");
    irc_complete_token = event_on_domain_token("client.resources.irc.complete", resource_irc_complete, NULL, "gtk");
-   const char *events[] = {
-      "client.resources.connection-state", "client.objects.changed",
-      "client.explorer.control.result", "client.resources.request-failed",
-      "client.resources.sdr-hardware-changed"
-   };
+   const char *events[] = {"client.resources.connection-state", "client.objects.changed", "client.explorer.control.result", "client.resources.request-failed",
+                           "client.resources.sdr-hardware-changed"};
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(events) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(events); i++) {
       changed_tokens[i] = event_on_domain_token(events[i], resource_changed, NULL, "gtk");
    }
 }
@@ -2003,7 +1983,7 @@ void gtk_resources_shutdown(void) {
       event_off_token(open_token);
    }
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(changed_tokens) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(changed_tokens); i++) {
       if (changed_tokens[i]) {
          event_off_token(changed_tokens[i]);
       }

@@ -41,8 +41,7 @@ void ws_broadcast_dict(rrconn_t *sender, dict *message, int opcode) {
    (void)opcode;
 }
 
-bool db_add_audit_event_session(sqlite3 *db, const char *username, const char *event_type,
-                                const char *details, const char *session_id) {
+bool db_add_audit_event_session(sqlite3 *db, const char *username, const char *event_type, const char *details, const char *session_id) {
    (void)db;
    (void)username;
    (void)event_type;
@@ -81,11 +80,11 @@ const char *rrserver_relay_client_server(const rrconn_t *client) {
 }
 
 rr_server_rig_t *rr_rig_registry_default(const rr_rig_registry_t *registry) {
-   return (rr_server_rig_t *) 1;
+   return (rr_server_rig_t *)1;
 }
 
 rr_server_vfo_t *rr_server_vfo_find_alias(const rr_server_rig_t *radio, const char *alias) {
-   return *alias == 'A' ? (rr_server_vfo_t *) 1 : NULL;
+   return *alias == 'A' ? (rr_server_vfo_t *)1 : NULL;
 }
 
 bool rr_vfo_property_read(const rr_server_vfo_t *vfo, const char *name, rr_property_snapshot_t *state) {
@@ -97,14 +96,12 @@ bool rr_backend_vfo_supported(rr_server_rig_t *radio, rr_server_vfo_t *object) {
 }
 
 static bool use_worker;
-static rr_backend_t fixture_backend = {
-   .owner = (rr_server_rig_t *) 1, .worker = (struct rr_backend_worker *)1
-};
+static rr_backend_t fixture_backend = {.owner = (rr_server_rig_t *)1, .worker = (struct rr_backend_worker *)1};
 
 static rr_backend_completion_fn queued_completion;
 static void *queued_user;
-bool rr_backend_worker_submit(rr_backend_t *backend, rr_server_vfo_t *vfo, rr_backend_operation_t operation, dict_value_t value, rr_backend_completion_fn
-   complete, void *user) {
+bool rr_backend_worker_submit(rr_backend_t *backend, rr_server_vfo_t *vfo, rr_backend_operation_t operation, dict_value_t value,
+                              rr_backend_completion_fn complete, void *user) {
    assert(use_worker && backend == &fixture_backend && operation == RR_BACKEND_PTT && !value.i);
    assert(complete);
    queued_completion = complete;
@@ -157,7 +154,7 @@ bool au_recording_generate_id(char *buffer, size_t len) {
 }
 
 int db_ptt_start(sqlite3 *db, const char *user, const char *vfo, double frequency, const char *mode, int width, float power, const char *file, const char *id,
-   const char *server) {
+                 const char *server) {
    assert(false);
 
    return -1;
@@ -167,9 +164,9 @@ void rrserver_supervision_snapshot(rrconn_t *client, const char *room, struct rr
    memset(out, 0, sizeof(*out));
 }
 
-int db_ptt_start_supervised(sqlite3 *db, const char *user, const char *vfo, double frequency, const char *mode, int width, float power, const char *file, const
-   char *id, const char *server, const char *ticket, const char *elmers) {
-   assert(false);               /* Release-only fixture must never create an accounting row. */
+int db_ptt_start_supervised(sqlite3 *db, const char *user, const char *vfo, double frequency, const char *mode, int width, float power, const char *file,
+                            const char *id, const char *server, const char *ticket, const char *elmers) {
+   assert(false); /* Release-only fixture must never create an accounting row. */
 
    return -1;
 }
@@ -222,7 +219,7 @@ int main(void) {
    assert(rr_ptt_accounting_locked());
    rr_ptt_set_blocked(false);
    dict_add(cfg, "accounting.strict", "false");
-   assert(rr_ptt_check_blocked());  // neither admin unblock nor rehash clears latch
+   assert(rr_ptt_check_blocked()); // neither admin unblock nor rehash clears latch
    assert(rr_ptt_request(VFO_A, true, "locked"));
    assert(!rr_ptt_request(VFO_A, false, "safe-release"));
    assert(applied == 4);
@@ -241,14 +238,14 @@ int main(void) {
    void *first_release = queued_user;
    assert(!rr_ptt_request(VFO_A, false, "duplicate-queued-release"));
    assert(queued_user == first_release);
-   queued_completion(&fixture_backend, (rr_server_vfo_t *) 1, false, queued_user);
+   queued_completion(&fixture_backend, (rr_server_vfo_t *)1, false, queued_user);
    assert(applied == before && global_tot_time == 0);
    global_tot_time = 456;
    assert(!rr_ptt_request(VFO_A, false, "failed-queued-release"));
-   queued_completion(&fixture_backend, (rr_server_vfo_t *) 1, true, queued_user);
+   queued_completion(&fixture_backend, (rr_server_vfo_t *)1, true, queued_user);
    assert(global_tot_time == 456 && rr_ptt_check_blocked());
    assert(!rr_ptt_request(VFO_A, false, "retry-queued-release"));
-   queued_completion(&fixture_backend, (rr_server_vfo_t *) 1, false, queued_user);
+   queued_completion(&fixture_backend, (rr_server_vfo_t *)1, false, queued_user);
    assert(global_tot_time == 0);
    puts("PASS: asynchronous PTT release updates confirmed state only after completion and retains safety lockout on failure");
    puts("PASS: TX lockout blocks key-down but permits safety key-up");

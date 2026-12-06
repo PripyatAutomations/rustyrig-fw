@@ -17,40 +17,33 @@
 #include "../../rrserver/hamlib.ipc.h"
 #include "../../rrserver/hamlib.transport.h"
 
-static void command(rr_hamlib_transport_t *t, uint8_t op, uint8_t vfo,
-   uint32_t value, uint8_t result[RR_HAMLIB_IPC_RESULT_SIZE]) {
-   uint8_t payload[RR_HAMLIB_IPC_COMMAND_SIZE] = { 0 };
+static void command(rr_hamlib_transport_t *t, uint8_t op, uint8_t vfo, uint32_t value, uint8_t result[RR_HAMLIB_IPC_RESULT_SIZE]) {
+   uint8_t payload[RR_HAMLIB_IPC_COMMAND_SIZE] = {0};
    payload[0] = op;
    payload[1] = vfo;
    rr_hamlib_ipc_put32(payload + 4, value);
    uint32_t size = 0;
-   if (!rr_hamlib_transport_exchange(t, RR_HAMLIB_IPC_REQUEST,
-         payload, sizeof(payload), RR_HAMLIB_IPC_REPLY,
-         result, &size, RR_HAMLIB_IPC_RESULT_SIZE, 5000)) {
+   if (!rr_hamlib_transport_exchange(t, RR_HAMLIB_IPC_REQUEST, payload, sizeof(payload), RR_HAMLIB_IPC_REPLY, result, &size, RR_HAMLIB_IPC_RESULT_SIZE, 5000)) {
       fprintf(stderr, "FAIL: IPC transport failed for operation %u\n", op);
       exit(1);
    }
    if (size != RR_HAMLIB_IPC_RESULT_SIZE || result[0]) {
-      fprintf(stderr, "FAIL: Hamlib rejected operation %u: length=%u status=%u\n",
-         op, size, result[0]);
+      fprintf(stderr, "FAIL: Hamlib rejected operation %u: length=%u status=%u\n", op, size, result[0]);
       exit(1);
    }
 }
 static void release(rr_hamlib_transport_t *t) {
    uint8_t status = 255;
    uint32_t length = 0;
-   assert(rr_hamlib_transport_exchange(t, RR_HAMLIB_IPC_RELEASE, NULL, 0,
-      RR_HAMLIB_IPC_RELEASE_RESULT, &status, &length, 1, 5000));
+   assert(rr_hamlib_transport_exchange(t, RR_HAMLIB_IPC_RELEASE, NULL, 0, RR_HAMLIB_IPC_RELEASE_RESULT, &status, &length, 1, 5000));
    assert(length == 1 && status == 0);
 }
-static void verify_poll(rr_hamlib_transport_t *t, uint32_t desired_freq,
-   uint32_t desired_mode) {
+static void verify_poll(rr_hamlib_transport_t *t, uint32_t desired_freq, uint32_t desired_mode) {
    uint8_t r[RR_HAMLIB_IPC_RESULT_SIZE];
    command(t, RR_HAMLIB_OP_POLL, 0, 0, r);
    uint32_t frequency = rr_hamlib_ipc_get32(r + 4);
    uint32_t mode = rr_hamlib_ipc_get32(r + 8);
-   fprintf(stderr, "dummy poll: freq=%" PRIu32 " mode=%" PRIu32 " ptt=%u\n",
-      frequency, mode, r[1]);
+   fprintf(stderr, "dummy poll: freq=%" PRIu32 " mode=%" PRIu32 " ptt=%u\n", frequency, mode, r[1]);
    assert(r[1] == 0);
    assert(frequency == desired_freq);
    assert(mode == desired_mode);
@@ -78,12 +71,11 @@ int main(int argc, char **argv) {
    if (!strcmp(scenario, "slow")) {
       /* Test-only worker stalls each CAT poll for 1.35s. With inline CAT
        * I/O, PONG processing stalled and the child latched a false fault. */
-      verify_poll(&t,14074000,RR_HAMLIB_MODE_USB);
-      uint8_t approved=1;
-      uint32_t size=0;
-      assert(rr_hamlib_transport_exchange(&t,RR_HAMLIB_IPC_LEASE_RENEW,
-         NULL,0,RR_HAMLIB_IPC_REPLY,&approved,&size,1,2000));
-      assert(size==1 && approved==0);
+      verify_poll(&t, 14074000, RR_HAMLIB_MODE_USB);
+      uint8_t approved = 1;
+      uint32_t size = 0;
+      assert(rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_LEASE_RENEW, NULL, 0, RR_HAMLIB_IPC_REPLY, &approved, &size, 1, 2000));
+      assert(size == 1 && approved == 0);
       release(&t);
       rr_hamlib_transport_close(&t);
       puts("PASS: slow CAT poll does not starve IPC PONG or latch TX fault");
@@ -95,12 +87,10 @@ int main(int argc, char **argv) {
       /* EOF must invalidate every subsequent control request. It must
        * never treat a dead worker as a successful PTT release.
        */
-      uint8_t payload[RR_HAMLIB_IPC_COMMAND_SIZE] = { 0 };
+      uint8_t payload[RR_HAMLIB_IPC_COMMAND_SIZE] = {0};
       payload[0] = RR_HAMLIB_OP_POLL;
       uint32_t length = 0;
-      assert(!rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_REQUEST,
-         payload, sizeof(payload), RR_HAMLIB_IPC_REPLY,
-         result, &length, sizeof(result), 3000));
+      assert(!rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_REQUEST, payload, sizeof(payload), RR_HAMLIB_IPC_REPLY, result, &length, sizeof(result), 3000));
       assert(!rr_hamlib_transport_ready(&t));
       rr_hamlib_transport_close(&t);
       puts("PASS: killed real rrhamlib causes fail-closed IPC");
@@ -113,8 +103,7 @@ int main(int argc, char **argv) {
        */
       uint8_t approved = 1;
       uint32_t size = 0;
-      assert(rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_LEASE_RENEW,
-         NULL, 0, RR_HAMLIB_IPC_REPLY, &approved, &size, 1, 2000));
+      assert(rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_LEASE_RENEW, NULL, 0, RR_HAMLIB_IPC_REPLY, &approved, &size, 1, 2000));
       assert(size == 1 && approved == 0);
       command(&t, RR_HAMLIB_OP_PTT_ON, 0, 0, result);
       command(&t, RR_HAMLIB_OP_POLL, 0, 0, result);
@@ -129,8 +118,7 @@ int main(int argc, char **argv) {
       assert(result[1] == 0);
       approved = 0;
       size = 0;
-      assert(rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_LEASE_RENEW,
-         NULL, 0, RR_HAMLIB_IPC_REPLY, &approved, &size, 1, 2000));
+      assert(rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_LEASE_RENEW, NULL, 0, RR_HAMLIB_IPC_REPLY, &approved, &size, 1, 2000));
       assert(size == 1 && approved != 0);
       release(&t);
       rr_hamlib_transport_close(&t);
@@ -146,14 +134,12 @@ int main(int argc, char **argv) {
       uint8_t key_without_lease[RR_HAMLIB_IPC_COMMAND_SIZE] = {0};
       key_without_lease[0] = RR_HAMLIB_OP_PTT_ON;
       uint32_t denied_length = 0;
-      assert(rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_REQUEST,
-         key_without_lease, sizeof(key_without_lease), RR_HAMLIB_IPC_REPLY,
-         result, &denied_length, sizeof(result), 2000));
+      assert(rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_REQUEST, key_without_lease, sizeof(key_without_lease), RR_HAMLIB_IPC_REPLY, result, &denied_length,
+                                          sizeof(result), 2000));
       assert(denied_length == sizeof(result) && result[0] != 0);
       uint8_t approved = 1;
       uint32_t size = 0;
-      assert(rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_LEASE_RENEW,
-         NULL, 0, RR_HAMLIB_IPC_REPLY, &approved, &size, 1, 2000));
+      assert(rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_LEASE_RENEW, NULL, 0, RR_HAMLIB_IPC_REPLY, &approved, &size, 1, 2000));
       assert(size == 1 && approved == 0);
       command(&t, RR_HAMLIB_OP_PTT_ON, 0, 0, result);
       command(&t, RR_HAMLIB_OP_POLL, 0, 0, result);
@@ -163,8 +149,7 @@ int main(int argc, char **argv) {
          usleep(400000);
          approved = 1;
          size = 0;
-         assert(rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_LEASE_RENEW,
-            NULL, 0, RR_HAMLIB_IPC_REPLY, &approved, &size, 1, 2000));
+         assert(rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_LEASE_RENEW, NULL, 0, RR_HAMLIB_IPC_REPLY, &approved, &size, 1, 2000));
          assert(size == 1 && approved == 0);
       }
       command(&t, RR_HAMLIB_OP_POLL, 0, 0, result);
@@ -175,13 +160,11 @@ int main(int argc, char **argv) {
       assert(result[1] == 0);
       approved = 0;
       size = 0;
-      assert(rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_LEASE_RENEW,
-         NULL, 0, RR_HAMLIB_IPC_REPLY, &approved, &size, 1, 2000));
+      assert(rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_LEASE_RENEW, NULL, 0, RR_HAMLIB_IPC_REPLY, &approved, &size, 1, 2000));
       assert(size == 1 && approved != 0);
       denied_length = 0;
-      assert(rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_REQUEST,
-         key_without_lease, sizeof(key_without_lease), RR_HAMLIB_IPC_REPLY,
-         result, &denied_length, sizeof(result), 2000));
+      assert(rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_REQUEST, key_without_lease, sizeof(key_without_lease), RR_HAMLIB_IPC_REPLY, result, &denied_length,
+                                          sizeof(result), 2000));
       assert(denied_length == sizeof(result) && result[0] != 0);
       release(&t);
       rr_hamlib_transport_close(&t);
@@ -191,12 +174,10 @@ int main(int argc, char **argv) {
    if (!strcmp(scenario, "restart")) {
       pid_t first_pid = t.pid;
       assert(first_pid > 0 && kill(first_pid, SIGKILL) == 0);
-      uint8_t payload[RR_HAMLIB_IPC_COMMAND_SIZE] = { 0 };
+      uint8_t payload[RR_HAMLIB_IPC_COMMAND_SIZE] = {0};
       payload[0] = RR_HAMLIB_OP_POLL;
       uint32_t size = 0;
-      assert(!rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_REQUEST,
-         payload, sizeof(payload), RR_HAMLIB_IPC_REPLY,
-         result, &size, sizeof(result), 3000));
+      assert(!rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_REQUEST, payload, sizeof(payload), RR_HAMLIB_IPC_REPLY, result, &size, sizeof(result), 3000));
       assert(!rr_hamlib_transport_ready(&t));
       rr_hamlib_transport_close(&t);
       /* Explicit recovery creates a clean process/session and requires a
@@ -220,12 +201,10 @@ int main(int argc, char **argv) {
          rr_hamlib_transport_close(&t);
          return 3;
       }
-      uint8_t payload[RR_HAMLIB_IPC_COMMAND_SIZE] = { 0 };
+      uint8_t payload[RR_HAMLIB_IPC_COMMAND_SIZE] = {0};
       payload[0] = RR_HAMLIB_OP_POLL;
       uint32_t size = 0;
-      bool ok = rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_REQUEST,
-         payload, sizeof(payload), RR_HAMLIB_IPC_REPLY,
-         result, &size, sizeof(result), 5000);
+      bool ok = rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_REQUEST, payload, sizeof(payload), RR_HAMLIB_IPC_REPLY, result, &size, sizeof(result), 5000);
       /* CAT can return a protocol-level error while IPC itself remains
        * connected. Either is acceptable; a valid poll is not.
        */
@@ -233,9 +212,7 @@ int main(int argc, char **argv) {
       /* The child cannot truthfully confirm a PTT release after CAT loss. */
       uint8_t ptt_result = 255;
       size = 0;
-      ok = rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_RELEASE,
-         NULL, 0, RR_HAMLIB_IPC_RELEASE_RESULT,
-         &ptt_result, &size, 1, 5000);
+      ok = rr_hamlib_transport_exchange(&t, RR_HAMLIB_IPC_RELEASE, NULL, 0, RR_HAMLIB_IPC_RELEASE_RESULT, &ptt_result, &size, 1, 5000);
       assert(!ok || size != 1 || ptt_result != 0);
       rr_hamlib_transport_close(&t);
       puts("PASS: CAT endpoint disappearance never yields confirmed poll/PTT release");

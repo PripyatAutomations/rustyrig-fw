@@ -22,7 +22,7 @@ static const char *soak_codec;
 static bool remote_subscribed;
 static void remote_demand(const char *event, const void *data, size_t len, rrconn_t *client, void *user) {
    assert(len == sizeof(rr_media_demand_t));
-   rr_media_demand_t *query = (rr_media_demand_t *) data;
+   rr_media_demand_t *query = (rr_media_demand_t *)data;
    assert(query->channel == &media_channels[0]);
    query->interested = remote_subscribed;
 }
@@ -33,7 +33,9 @@ static void soak_pcm(const char *name, const void *data, size_t len, void *user)
 
 const char *cfg_get(const char *key) {
    /* The manager now resolves fwdsp:path via cfg_get(), not cfg_get_exp(). */
-   if (!strcmp(key, "fwdsp:path")) return fwdsp_test_binary;
+   if (!strcmp(key, "fwdsp:path")) {
+      return fwdsp_test_binary;
+   }
    if (!strcmp(key, "fwdsp:subproc.max")) {
       return "16";
    }
@@ -88,7 +90,7 @@ struct rr_mediachan *media_chan_find(uint8_t s, uint8_t d, uint8_t v, uint8_t r)
 /* The DSP manager requires both installed channel membership hooks before
  * enabling server-side delivery. These are part of the native media API. */
 bool chan_id_in_array(u_int32_t *channels, int capacity, u_int32_t id) {
-   for (int i = 0 ; channels && i < capacity ; ++i) {
+   for (int i = 0; channels && i < capacity; ++i) {
       if (channels[i] == id) {
          return true;
       }
@@ -100,15 +102,14 @@ bool ws_media_channel_has_subscribers(const struct rr_mediachan *channel) {
    if (channel != &media_channels[0] || !channel->uuid[0]) {
       return false;
    }
-   for (rrconn_t *client = http_client_list ; client ; client = client->next) {
-      if (client->is_ws && client->authenticated &&
-          chan_id_in_array(client->rx_channels, MAX_RX_CHANNELS, 1)) {
+   for (rrconn_t *client = http_client_list; client; client = client->next) {
+      if (client->is_ws && client->authenticated && chan_id_in_array(client->rx_channels, MAX_RX_CHANNELS, 1)) {
          return true;
       }
    }
    /* Mirror the production subscriber query: relayed listeners have no
     * entry in http_client_list, so ask the mesh demand event subscribers. */
-   rr_media_demand_t query = { .channel = channel };
+   rr_media_demand_t query = {.channel = channel};
    event_emit_binary(RR_MEDIA_DEMAND_EVENT, NULL, &query, sizeof(query));
    return query.interested;
 }
@@ -181,16 +182,14 @@ int main(int argc, char **argv) {
    assert(local->process.pid == decoder_pid && local->refcount == 1);
    assert(fwdsp_codec_stop_channel_immediate("pc16", false, "client-rx-test") >= 0);
    puts("PASS: client-owned decoder survives server subscriber sweeps until explicitly released");
-   const char *codecs[] = {
-      "pc16", "g722", "mu08", "mu16", "opus", "oggv"
-   };
+   const char *codecs[] = {"pc16", "g722", "mu08", "mu16", "opus", "oggv"};
    const char *old = NULL;
 
    /* Two full rounds plus the initial pc16 decoder and late Ogg restart
     * exercise warm switching without exceeding the production 3-start/30s
     * per-codec crash-loop guard, which remains enforced. */
-   for (unsigned round = 0 ; round < 2 ; round++) {
-      for (unsigned i = 0 ; i < 6 ; i++) {
+   for (unsigned round = 0; round < 2; round++) {
+      for (unsigned i = 0; i < 6; i++) {
          const char *codec = codecs[i];
          assert(fwdsp_codec_switch(old, codec, true, "channel") >= 0);
          assert(fwdsp_codec_switch(old, codec, false, NULL) >= 0);
@@ -202,7 +201,7 @@ int main(int argc, char **argv) {
 
          if (!strcmp(codec, "oggv")) {
             assert(fwdsp_codec_set_pcm_callback("oggv", NULL, soak_pcm, NULL));
-            for (unsigned attempt = 0 ; attempt < 10 && decoded_samples <= 1000 ; attempt++) {
+            for (unsigned attempt = 0; attempt < 10 && decoded_samples <= 1000; attempt++) {
                poll_for(250);
             }
 
@@ -221,12 +220,10 @@ int main(int argc, char **argv) {
     * new instance's tap before replaying encoder setup to a late joiner. */
    assert(fwdsp_codec_set_pcm_callback("oggv", NULL, soak_pcm, NULL));
    decoded_samples = 0;
-   rrconn_t late_listener = {
-      0
-   };
+   rrconn_t late_listener = {0};
    fwdsp_send_stream_headers("channel", &late_listener);
 
-   for (unsigned attempt = 0 ; attempt < 10 && decoded_samples <= 1000 ; attempt++) {
+   for (unsigned attempt = 0; attempt < 10 && decoded_samples <= 1000; attempt++) {
       poll_for(250);
    }
 
@@ -235,9 +232,7 @@ int main(int argc, char **argv) {
    struct fwdsp_subproc *encoder = fwdsp_find_channel_instance(old, true, "channel");
    fwdsp_idle_pipeline(encoder);
    poll_for(200);
-   rrconn_t listener = {
-      0
-   };
+   rrconn_t listener = {0};
    listener.is_ws = true;
    listener.authenticated = true;
    listener.rx_channels[0] = 1;
@@ -289,7 +284,7 @@ int main(int argc, char **argv) {
       poll_for(1500);
    }
 
-   for (unsigned second = 0 ; second < soak_seconds ; second++) {
+   for (unsigned second = 0; second < soak_seconds; second++) {
       unsigned before_frames = frames_received, before_samples = decoded_samples;
       fwdsp_sweep_expired();
       poll_for(1000);
@@ -306,9 +301,7 @@ int main(int argc, char **argv) {
    struct fwdsp_subproc *decoder = fwdsp_find_instance(old, false);
    feed_decoder = false;
    subproc_t helper = SUBPROC_INIT;
-   const char *helper_args[] = {
-      "/bin/sh", "-c", "exit 7", NULL
-   };
+   const char *helper_args[] = {"/bin/sh", "-c", "exit 7", NULL};
    assert(subproc_spawn_fds(&helper, helper_args[0], helper_args, NULL, 0, NULL, 0));
    kill(decoder->process.pid, SIGKILL);
    poll_for(100);
@@ -318,7 +311,7 @@ int main(int argc, char **argv) {
    assert(WIFEXITED(helper_status) && WEXITSTATUS(helper_status) == 7);
    assert(subproc_stop(&helper, SIGTERM));
 
-   for (int i = 0 ; i < max_subprocs ; i++) {
+   for (int i = 0; i < max_subprocs; i++) {
       fwdsp_destroy(&fwdsp_subprocs[i]);
    }
 
@@ -330,7 +323,8 @@ int main(int argc, char **argv) {
    // The parent's resolved pipeline must override the child's config/defaults.
    // A finite source proves the override was used: the file has an endless tone.
    parent_pipeline = "audiotestsrc num-buffers=5 samplesperbuffer=320 is-live=true ! "
-      "audio/x-raw,format=S16LE,rate=16000,channels=1 ! " "appsink name=tx-sink sync=false";
+                     "audio/x-raw,format=S16LE,rate=16000,channels=1 ! "
+                     "appsink name=tx-sink sync=false";
    memcpy(media_channels[0].codec, "pc1T", 5);
    frames_received = 0;
    assert(fwdsp_codec_start("pc1T", true, "channel") >= 0);

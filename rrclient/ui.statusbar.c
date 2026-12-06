@@ -76,7 +76,7 @@ static const char *topline_value(const char *name, tui_window_t *win, char *valu
       }
       const char *tx_user = NULL;
 
-      for (struct rr_user *u = global_userlist ; u ; u = u->next) {
+      for (struct rr_user *u = global_userlist; u; u = u->next) {
          if (u->room[0] && strcasecmp(u->room, ws_authoritative_room()) != 0) {
             continue;
          }
@@ -88,7 +88,7 @@ static const char *topline_value(const char *name, tui_window_t *win, char *valu
       }
 
       const char active = vfo_state_get_active();
-      const bool ptt = vfo_state_get_bool((char[]) { active, 0 }, "cat.state.ptt", false);
+      const bool ptt = vfo_state_get_bool((char[]){active, 0}, "cat.state.ptt", false);
 
       if (ptt && !tx_user) {
          tx_user = login_user ? login_user : "TX";
@@ -115,9 +115,7 @@ static const char *topline_value(const char *name, tui_window_t *win, char *valu
       return value;
    }
 
-   char vfo[2] = {
-      vfo_state_get_active(), 0
-   };
+   char vfo[2] = {vfo_state_get_active(), 0};
    const char *field;
 
    if (!strncmp(name, "active_", 7)) {
@@ -185,9 +183,8 @@ char *rrclient_tui_topline(tui_window_t *win) {
    // refreshed only when the live config value changes.
    const bool is_room = win && (win->title[0] == '#' || win->title[0] == '&');
    const bool has_vfos = is_room && rrclient_room_vfos(rrclient_window_room(win->title)) && *rrclient_room_vfos(rrclient_window_room(win->title));
-   const char *format = !has_vfos ?
-      rrclient_status_line_template("tui.room-status-line", RRCLIENT_DEFAULT_ROOM_STATUS_LINE, &cached_room_status_line) :
-      rrclient_status_line_template("tui.status-line", RRCLIENT_DEFAULT_STATUS_LINE, &cached_status_line);
+   const char *format = !has_vfos ? rrclient_status_line_template("tui.room-status-line", RRCLIENT_DEFAULT_ROOM_STATUS_LINE, &cached_room_status_line)
+                                  : rrclient_status_line_template("tui.status-line", RRCLIENT_DEFAULT_STATUS_LINE, &cached_status_line);
    /* Chat rooms without a server-side VFO mapping should not imply that their controls are active. Keep the status and connection visible, but reserve the VFO
     * presentation for the rig room (or another mapped room). Custom templates remain untouched. */
    dict *values = dict_new();

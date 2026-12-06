@@ -54,9 +54,7 @@ static void main_window_geometry_clamp(GtkWidget *window, int *w, int *h, int *x
    if (!monitor) {
       return;
    }
-   GdkRectangle work = {
-      0
-   };
+   GdkRectangle work = {0};
    gdk_monitor_get_workarea(monitor, &work);
 
    if (work.width < 1 || work.height < 1) {
@@ -76,7 +74,7 @@ static gboolean on_configure_timeout(gpointer data) {
       return G_SOURCE_REMOVE;
    }
    // Find the GTK window
-   GtkWidget *window = (GtkWidget *) data;
+   GtkWidget *window = (GtkWidget *)data;
 
    // Find our internal window
    gui_window_t *win = gui_find_window(window, NULL);
@@ -157,7 +155,7 @@ gboolean on_window_configure(GtkWidget *widget, GdkEvent *event, gpointer user_d
    }
 
    if (event->type == GDK_CONFIGURE) {
-      GdkEventConfigure *e = (GdkEventConfigure *) event;
+      GdkEventConfigure *e = (GdkEventConfigure *)event;
 
       // Find the GTK window
       GtkWidget *window = widget;
@@ -200,10 +198,10 @@ gui_window_t *gui_find_window(GtkWidget *gtk_win, const char *name) {
 
    // If window is given and matches, return it, regardless of the title match
    if (gtk_win) {
-      for (gui_window_t *p = gui_windows ; p ; p = p->next) {
+      for (gui_window_t *p = gui_windows; p; p = p->next) {
          if (p->gtk_win == gtk_win) {
-//            Log(LOG_CRAZY, "gtk.winmgr", "Returning %s for ptr:<%p>", p->name,
-// gtk_win);
+            //            Log(LOG_CRAZY, "gtk.winmgr", "Returning %s for ptr:<%p>", p->name,
+            // gtk_win);
             return p;
          }
       }
@@ -211,10 +209,10 @@ gui_window_t *gui_find_window(GtkWidget *gtk_win, const char *name) {
 
    // If window can't be found by handle (or NULL handle), search by name
    if (name) {
-      for (gui_window_t *p = gui_windows ; p ; p = p->next) {
+      for (gui_window_t *p = gui_windows; p; p = p->next) {
          if (p && strcmp(p->name, name) == 0) {
-//            Log(LOG_CRAZY, "gtk.winmgr", "Returning %s for name %s", p->name,
-// name);
+            //            Log(LOG_CRAZY, "gtk.winmgr", "Returning %s for name %s", p->name,
+            // name);
             return p;
          }
       }
@@ -249,9 +247,9 @@ bool place_window(GtkWidget *window) {
    // if we have x/y/h/w saved, use them
    if (win->last_h > 0 && win->last_w > 0) {
       Log(LOG_DEBUG, "gtk.winmgr", "place_window |%s| using stored coords (w,h@x,y): %d,%d@%d,%d flags: %s%s%s%s%s%s%s", (*win->name ? win->name : ""), win->w,
-         win->h, win->x, win->y, (win->win_modal ? " modal" : ""), (win->win_raised ? " raised" : ""), (win->win_hidden ? " hidden" : ""), (win->win_minimized ?
-            " minimized" : ""), (win->win_nohide ? " nohide" : ""), (win->win_stashed ? " stashed" : ""), (!win->win_modal && !win->win_raised
-            && !win->win_hidden && !win->win_minimized && !win->win_nohide && !win->win_stashed ? " none" : ""));
+          win->h, win->x, win->y, (win->win_modal ? " modal" : ""), (win->win_raised ? " raised" : ""), (win->win_hidden ? " hidden" : ""),
+          (win->win_minimized ? " minimized" : ""), (win->win_nohide ? " nohide" : ""), (win->win_stashed ? " stashed" : ""),
+          (!win->win_modal && !win->win_raised && !win->win_hidden && !win->win_minimized && !win->win_nohide && !win->win_stashed ? " none" : ""));
    } else if (cfg_full) {
       // If the window doesn't have h/w set, try to get them from the
       // configuration
@@ -317,7 +315,7 @@ bool place_window(GtkWidget *window) {
       const char *opts = strchr(cfg_full, '|');
 
       if (opts) {
-         opts++;                /* skip the '|' */
+         opts++; /* skip the '|' */
 
          while (*opts) {
             const char *end = strchr(opts, '|');
@@ -398,7 +396,6 @@ bool place_window(GtkWidget *window) {
    if (win->x >= 0 && win->y >= 0) {
       gtk_window_set_position(GTK_WINDOW(win->gtk_win), GTK_WIN_POS_NONE);
       gtk_window_move(GTK_WINDOW(win->gtk_win), win->x, win->y);
-
    }
 
    return false;
@@ -417,13 +414,13 @@ bool gui_forget_window(gui_window_t *gw, const char *name) {
          *pp = p->next;
          free(p);
 
-         return true;           // success
+         return true; // success
       }
       pp = &p->next;
    }
    Log(LOG_DEBUG, "gtk.winmgr", "gui_forget_window: no match for gw:%p name:%s", (void *)gw, name ? name : "(null)");
 
-   return false;                // failure
+   return false; // failure
 }
 
 static void on_window_destroy(GtkWidget *w, gpointer user_data) {
@@ -450,7 +447,7 @@ gui_window_t *gui_store_window(GtkWidget *gtk_win, const char *name) {
       return NULL;
    }
 
-   for (gui_window_t *x = gui_windows ; x ; x = x->next) {
+   for (gui_window_t *x = gui_windows; x; x = x->next) {
       if (strcmp(x->name, name) == 0) {
          Log(LOG_DEBUG, "gtk.winmgr", "found window %s at <%p> for gtk_win at <%p>", x->name, x, x->gtk_win);
 
@@ -513,7 +510,7 @@ gboolean on_window_state(GtkWidget *widget, GdkEventWindowState *event, gpointer
 
       if (minimized) {
          // Main window minimized → minimize others
-         for (gui_window_t *p = gui_windows ; p ; p = p->next) {
+         for (gui_window_t *p = gui_windows; p; p = p->next) {
             if (!p->win_nohide && p->gtk_win) {
                p->win_stashed = TRUE;
                gtk_window_iconify(GTK_WINDOW(p->gtk_win));
@@ -521,7 +518,7 @@ gboolean on_window_state(GtkWidget *widget, GdkEventWindowState *event, gpointer
          }
       } else {
          // Main window restored → restore others we minimized
-         for (gui_window_t *p = gui_windows ; p ; p = p->next) {
+         for (gui_window_t *p = gui_windows; p; p = p->next) {
             if (p->win_stashed && p->gtk_win) {
                gtk_window_deiconify(GTK_WINDOW(p->gtk_win));
                p->win_stashed = FALSE;
@@ -585,7 +582,7 @@ gui_widget_t *gui_find_widget(GtkWidget *widget, const char *name) {
 
    // If widget is given and matches, return it, regardless of the title match
    if (widget) {
-      for (gui_widget_t *p = gui_widgets ; p ; p = p->next) {
+      for (gui_widget_t *p = gui_widgets; p; p = p->next) {
          if (p->gtk_widget == widget) {
             Log(LOG_CRAZY, "gtk.winmgr", "find_widget eturning %s for ptr:<%p>", p->name, widget);
 
@@ -596,7 +593,7 @@ gui_widget_t *gui_find_widget(GtkWidget *widget, const char *name) {
 
    // If winget can't be found by handle (or NULL handle), search by name
    if (name) {
-      for (gui_widget_t *p = gui_widgets ; p ; p = p->next) {
+      for (gui_widget_t *p = gui_widgets; p; p = p->next) {
          if (p && strcmp(p->name, name) == 0) {
             Log(LOG_CRAZY, "gtk.winmgr", "Returning %s for name %s", p->name, name);
 
@@ -640,7 +637,7 @@ gui_widget_t *gui_store_widget(GtkWidget *widget, const char *name) {
       return NULL;
    }
 
-   for (gui_widget_t *x = gui_widgets ; x ; x = x->next) {
+   for (gui_widget_t *x = gui_widgets; x; x = x->next) {
       if (strcmp(x->name, name) == 0) {
          Log(LOG_DEBUG, "gtk.winmgr", "found widget %s at <%p> for widget at <%p>", x->name, x, x->gtk_widget);
 
@@ -679,7 +676,7 @@ gui_widget_t *gui_store_widget(GtkWidget *widget, const char *name) {
       }
    }
 
-//   g_signal_connect(widget, "destroy", G_CALLBACK(on_widget_destroy), p);
+   //   g_signal_connect(widget, "destroy", G_CALLBACK(on_widget_destroy), p);
    return p;
 }
 

@@ -24,12 +24,9 @@ typedef struct rr_hamlib_transport {
    uint32_t sequence;
 } rr_hamlib_transport_t;
 
-bool rr_hamlib_transport_open(rr_hamlib_transport_t *t, const char *path,
-   int model, const char *device, int baud, int timeout_ms);
-bool rr_hamlib_transport_exchange(rr_hamlib_transport_t *t, uint16_t type,
-   const void *payload, uint32_t length, uint16_t reply_type,
-   void *reply, uint32_t *reply_length, uint32_t reply_capacity,
-   int timeout_ms);
+bool rr_hamlib_transport_open(rr_hamlib_transport_t *t, const char *path, int model, const char *device, int baud, int timeout_ms);
+bool rr_hamlib_transport_exchange(rr_hamlib_transport_t *t, uint16_t type, const void *payload, uint32_t length, uint16_t reply_type, void *reply,
+                                  uint32_t *reply_length, uint32_t reply_capacity, int timeout_ms);
 bool rr_hamlib_transport_ready(const rr_hamlib_transport_t *t);
 /* Only the backend control worker calls this to service child pings while idle. */
 bool rr_hamlib_transport_service(rr_hamlib_transport_t *t);

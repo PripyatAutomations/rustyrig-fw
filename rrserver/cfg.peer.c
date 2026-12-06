@@ -52,12 +52,11 @@ static bool peer_section(const char *path, int line, const char *section, const 
 
       return true;
    }
-   static const char *keys[] = {
-      "enabled", "autoconnect", "retry-seconds", "server.url", "password", "site.name", "node.uuid", "role", "acl", "leaf-only", "allowed-sites", "max-depth"
-   };
+   static const char *keys[] = {"enabled",   "autoconnect", "retry-seconds", "server.url", "password",      "site.name",
+                                "node.uuid", "role",        "acl",           "leaf-only",  "allowed-sites", "max-depth"};
    bool known = false;
 
-   for (size_t i = 0 ; i < sizeof(keys) / sizeof(keys[0]) ; i++) {
+   for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
       if (!strcmp(key, keys[i])) {
          known = true;
       }

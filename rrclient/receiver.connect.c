@@ -33,20 +33,23 @@ static char *receiver_key(const char *profile, const char *url) {
 /* A server may host many rooms and receiver URL strings may be reused on
  * different servers. Require the exact confirmed profile and room instead
  * of inferring identity from an SDR-looking channel name. */
-char *rrclient_receiver_room_url(const char *profile,const char *room) {
-   if(!profile || !*profile || !room || !*room ||
-      !receiver_rooms || !connected_receivers)return NULL;
-   rrconn_t *connection=rrclient_connection_find(profile);
-   if(!connection || !connection->authenticated ||
-      rrclient_connection_state(profile)!=1)return NULL;
-   const char *binding=g_hash_table_lookup(receiver_rooms,room);
-   if(!binding || !g_hash_table_contains(connected_receivers,binding))
+char *rrclient_receiver_room_url(const char *profile, const char *room) {
+   if (!profile || !*profile || !room || !*room || !receiver_rooms || !connected_receivers) {
       return NULL;
-   const char *sep=strchr(binding,'\n');
-   if(!sep || (size_t)(sep-binding)!=strlen(profile) ||
-      strncmp(binding,profile,(size_t)(sep-binding)) || !sep[1])
+   }
+   rrconn_t *connection = rrclient_connection_find(profile);
+   if (!connection || !connection->authenticated || rrclient_connection_state(profile) != 1) {
       return NULL;
-   return g_strdup(sep+1);
+   }
+   const char *binding = g_hash_table_lookup(receiver_rooms, room);
+   if (!binding || !g_hash_table_contains(connected_receivers, binding)) {
+      return NULL;
+   }
+   const char *sep = strchr(binding, '\n');
+   if (!sep || (size_t)(sep - binding) != strlen(profile) || strncmp(binding, profile, (size_t)(sep - binding)) || !sep[1]) {
+      return NULL;
+   }
+   return g_strdup(sep + 1);
 }
 
 bool rrclient_receiver_is_connected(const char *url) {
@@ -68,7 +71,7 @@ bool rrclient_receiver_is_connected_any(const char *url) {
       return false;
    }
 
-   for (unsigned i = 0 ;; i++) {
+   for (unsigned i = 0;; i++) {
       const char *profile = rrclient_connection_iter(i);
 
       if (!profile) {
@@ -93,23 +96,23 @@ bool rrclient_receiver_is_connected_any(const char *url) {
 
 /* One request ID follows each attachment across preflight, server result
  * and JOIN. Avoid printing receiver URLs: user-supplied URLs may contain tokens. */
-static void receiver_trace(const char *stage,const char *result) {
-   if(!pending.request)return;
-   gint64 elapsed=pending.started?
-      MAX((gint64)0,(gint64)(mono_us()-pending.started)/1000):0;
-   Log(LOG_INFO,"receiver.connect.trace",
-      "id=%s stage=%s elapsed_ms=%" G_GINT64_FORMAT
-      " profile=%s room=%s operation=%s result=%s",
-      pending.request,stage,elapsed,pending.profile?pending.profile:"(none)",
-      pending.room?pending.room:"(none)",
-      pending.release?"disconnect":pending.save?"save":"connect",
-      result?result:"ok");
+static void receiver_trace(const char *stage, const char *result) {
+   if (!pending.request) {
+      return;
+   }
+   gint64 elapsed = pending.started ? MAX((gint64)0, (gint64)(mono_us() - pending.started) / 1000) : 0;
+   Log(LOG_INFO, "receiver.connect.trace", "id=%s stage=%s elapsed_ms=%" G_GINT64_FORMAT " profile=%s room=%s operation=%s result=%s", pending.request, stage,
+       elapsed, pending.profile ? pending.profile : "(none)", pending.room ? pending.room : "(none)",
+       pending.release ? "disconnect"
+       : pending.save  ? "save"
+                       : "connect",
+       result ? result : "ok");
 }
 static void clear_pending(void) {
    if (request_timer) {
       g_source_destroy(request_timer);
       g_source_unref(request_timer);
-      request_timer=NULL;
+      request_timer = NULL;
    }
    g_free(pending.profile);
    g_free(pending.request);
@@ -124,18 +127,18 @@ static void report(const char *message, rrconn_t *connection) {
    event_emit("client.receiver-directory.connection", connection, message);
 }
 
-static void report_failure(const char *message,rrconn_t *connection) {
-   Log(LOG_WARN,"receiver.connect","%s",message);
-   report(message,connection);
-   event_emit("client.receiver-directory.failed",connection,message);
+static void report_failure(const char *message, rrconn_t *connection) {
+   Log(LOG_WARN, "receiver.connect", "%s", message);
+   report(message, connection);
+   event_emit("client.receiver-directory.failed", connection, message);
 }
 static void pending_failure(const char *reason) {
-   receiver_trace("failed",reason);
-   rrconn_t *connection=pending.connection;
-   char *detail=g_strdup_printf("SDR %s on %s: %s",pending.url?pending.url:"(unknown receiver)",
-      pending.profile?pending.profile:"(unknown server)",reason);
+   receiver_trace("failed", reason);
+   rrconn_t *connection = pending.connection;
+   char *detail =
+      g_strdup_printf("SDR %s on %s: %s", pending.url ? pending.url : "(unknown receiver)", pending.profile ? pending.profile : "(unknown server)", reason);
    clear_pending();
-   report_failure(detail,connection);
+   report_failure(detail, connection);
    g_free(detail);
 }
 
@@ -144,8 +147,9 @@ static void pending_failure(const char *reason) {
 static gboolean receiver_request_timeout(gpointer unused) {
    (void)unused;
    if (pending.request) {
-      pending_failure(pending.release?"Disconnect acknowledgement timed out.":
-         pending.room?"Room JOIN confirmation timed out.":"Server attachment reply timed out.");
+      pending_failure(pending.release ? "Disconnect acknowledgement timed out."
+                      : pending.room  ? "Room JOIN confirmation timed out."
+                                      : "Server attachment reply timed out.");
    }
    return G_SOURCE_REMOVE;
 }
@@ -154,9 +158,9 @@ static void start_request_timer(void) {
       g_source_destroy(request_timer);
       g_source_unref(request_timer);
    }
-   request_timer=g_timeout_source_new_seconds(15);
-   g_source_set_callback(request_timer,receiver_request_timeout,NULL,NULL);
-   g_source_attach(request_timer,rrclient_core_context());
+   request_timer = g_timeout_source_new_seconds(15);
+   g_source_set_callback(request_timer, receiver_request_timeout, NULL, NULL);
+   g_source_attach(request_timer, rrclient_core_context());
 }
 
 static bool send_receiver_request(rrconn_t *connection) {
@@ -169,8 +173,7 @@ static bool send_receiver_request(rrconn_t *connection) {
       return false;
    }
    dict_add(message, "msg.type", "bridge");
-   dict_add(message, "bridge.cmd", pending.release ? "disconnect" :
-      pending.save ? "add" : "connect");
+   dict_add(message, "bridge.cmd", pending.release ? "disconnect" : pending.save ? "add" : "connect");
    dict_add(message, "bridge.data", pending.payload);
    bool sent = ws_send_dict(NULL, connection, message, WEBSOCKET_OP_TEXT);
    dict_free(message);
@@ -179,9 +182,10 @@ static bool send_receiver_request(rrconn_t *connection) {
       pending_failure("Unable to send request to the selected server.");
       return false;
    }
-   receiver_trace("server-request-sent",sent?"ok":"send-failed");
-   report(sent ? "SDR stage 2/3: request sent; awaiting server authorization and receiver backend response…" :
-      "SDR request transport failed: unable to send the command to the selected server.", connection);
+   receiver_trace("server-request-sent", sent ? "ok" : "send-failed");
+   report(sent ? "SDR stage 2/3: request sent; awaiting server authorization and receiver backend response…"
+               : "SDR request transport failed: unable to send the command to the selected server.",
+          connection);
 
    return sent;
 }
@@ -193,23 +197,22 @@ static void receiver_room_joined(const char *event, const char *room, rrconn_t *
 
    /* Membership alone is not proof of an accepted attachment. Only a
     * matching result can assign the room; JOIN then completes the request. */
-   if (!pending.request || !pending.room || !room ||
-       connection!=pending.connection || strcasecmp(pending.room,room)) {
+   if (!pending.request || !pending.room || !room || connection != pending.connection || strcasecmp(pending.room, room)) {
       return;
    }
    if (!connected_receivers) {
-      connected_receivers=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+      connected_receivers = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
    }
    if (!receiver_rooms) {
-      receiver_rooms=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
+      receiver_rooms = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
    }
-   char *key=receiver_key(pending.profile,pending.url);
-   g_hash_table_add(connected_receivers,g_strdup(key));
-   g_hash_table_replace(receiver_rooms,g_strdup(room),key);
+   char *key = receiver_key(pending.profile, pending.url);
+   g_hash_table_add(connected_receivers, g_strdup(key));
+   g_hash_table_replace(receiver_rooms, g_strdup(room), key);
    receiver_directory_record_connection(pending.url);
-   receiver_trace("room-joined","complete");
+   receiver_trace("room-joined", "complete");
    clear_pending();
-   report("SDR room joined; receiver attachment confirmed.",connection);
+   report("SDR room joined; receiver attachment confirmed.", connection);
 }
 
 static bool receiver_connect_tuned(const char *url, bool save, const char *room, bool autogenerated, uint64_t hz, const char *mode) {
@@ -252,12 +255,9 @@ static bool receiver_connect_tuned(const char *url, bool save, const char *room,
    dict *fields = dict_new();
    dict_add(fields, "url", receiver ? receiver->url : url);
    dict_add(fields, "driver", receiver ? receiver->driver : "kiwi");
-   if(receiver && receiver->profile && *receiver->profile &&
-      strlen(receiver->profile)<160 &&
-      strspn(receiver->profile,
-         "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.") ==
-      strlen(receiver->profile)) {
-      dict_add(fields,"profile",receiver->profile);
+   if (receiver && receiver->profile && *receiver->profile && strlen(receiver->profile) < 160 &&
+       strspn(receiver->profile, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.") == strlen(receiver->profile)) {
+      dict_add(fields, "profile", receiver->profile);
    }
    dict_add(fields, "request", id);
    if (hz && mode) {
@@ -267,15 +267,10 @@ static bool receiver_connect_tuned(const char *url, bool save, const char *room,
 
    /* Directory information is descriptive, not an authorization source. The server records actual initiator and request time itself. */
    if (receiver) {
-      const char *names[] = {
-         "name", "location", "country", "contact", "antenna", "hardware", "grid"
-      };
-      const char *values[] = {
-         receiver->name, receiver->location, receiver->country,
-         receiver->contact, receiver->antenna, receiver->hardware, receiver->grid
-      };
+      const char *names[] = {"name", "location", "country", "contact", "antenna", "hardware", "grid"};
+      const char *values[] = {receiver->name, receiver->location, receiver->country, receiver->contact, receiver->antenna, receiver->hardware, receiver->grid};
 
-      for (unsigned i = 0 ; i < G_N_ELEMENTS(names) ; i++) {
+      for (unsigned i = 0; i < G_N_ELEMENTS(names); i++) {
          if (values[i] && *values[i]) {
             char key[48];
             snprintf(key, sizeof(key), "directory.%s", names[i]);
@@ -315,7 +310,7 @@ static bool receiver_connect_tuned(const char *url, bool save, const char *room,
    pending.connection = connection;
    pending.started = mono_us();
    pending.save = save;
-   receiver_trace("request-created",autogenerated?"auto-room":"selected-room");
+   receiver_trace("request-created", autogenerated ? "auto-room" : "selected-room");
    start_request_timer();
    pending.payload = dict2json(fields);
    dict_free(fields);
@@ -335,12 +330,13 @@ static bool receiver_connect_tuned(const char *url, bool save, const char *room,
       return false;
    }
 
-   if(!save){
-      char *description=receiver_directory_display(pending.url);
+   if (!save) {
+      char *description = receiver_directory_display(pending.url);
       /* last_connected records history, not whether this attempt is a retry. */
-      char *notice=g_strdup_printf("Connecting to %s via %s",description,profile?profile:"rrserver");
-      report(notice,connection);
-      g_free(notice);g_free(description);
+      char *notice = g_strdup_printf("Connecting to %s via %s", description, profile ? profile : "rrserver");
+      report(notice, connection);
+      g_free(notice);
+      g_free(description);
    }
    return send_receiver_request(connection);
 }
@@ -354,10 +350,8 @@ char *rrclient_receiver_connect_favorite(uint64_t hz, const char *mode) {
    unsigned count = 0;
    for (size_t i = 0; i < receiver_directory_count(); i++) {
       const receiver_directory_entry_t *r = receiver_directory_receiver(i);
-      if (!r || !r->favorite || !receiver_directory_entry_accessible(r) ||
-          (r->low_hz && hz < r->low_hz) || (r->high_hz && hz > r->high_hz) ||
-          (r->users_max > 0 && r->users >= r->users_max) ||
-          rrclient_receiver_is_connected_any(r->url)) {
+      if (!r || !r->favorite || !receiver_directory_entry_accessible(r) || (r->low_hz && hz < r->low_hz) || (r->high_hz && hz > r->high_hz) ||
+          (r->users_max > 0 && r->users >= r->users_max) || rrclient_receiver_is_connected_any(r->url)) {
          continue;
       }
       if (g_random_int_range(0, ++count) == 0) {
@@ -379,16 +373,16 @@ bool rrclient_receiver_disconnect_target(const char *target) {
    if (!target || !*target) {
       return false;
    }
-   if (target[0]!='#') {
+   if (target[0] != '#') {
       return rrclient_receiver_disconnect(target);
    }
-   const char *key=receiver_rooms?g_hash_table_lookup(receiver_rooms,target):NULL;
-   const char *profile=rrclient_selected_server();
-   const char *sep=key?strchr(key,'\n'):NULL;
-   if (!profile || !sep || strlen(profile)!=(size_t)(sep-key) || strncmp(key,profile,sep-key)) {
+   const char *key = receiver_rooms ? g_hash_table_lookup(receiver_rooms, target) : NULL;
+   const char *profile = rrclient_selected_server();
+   const char *sep = key ? strchr(key, '\n') : NULL;
+   if (!profile || !sep || strlen(profile) != (size_t)(sep - key) || strncmp(key, profile, sep - key)) {
       return false;
    }
-   return rrclient_receiver_disconnect(sep+1);
+   return rrclient_receiver_disconnect(sep + 1);
 }
 
 bool rrclient_receiver_disconnect(const char *url) {
@@ -419,7 +413,7 @@ bool rrclient_receiver_disconnect(const char *url) {
    pending.connection = connection;
    pending.started = mono_us();
    pending.release = true;
-   receiver_trace("release-created","ok");
+   receiver_trace("release-created", "ok");
    start_request_timer();
    pending.payload = dict2json(fields);
    dict_free(fields);
@@ -460,8 +454,8 @@ static void receiver_result(const char *event, const char *text, rrconn_t *conne
 
    if (!pending.request || pending.connection != connection || rrclient_connection_find(pending.profile) != connection) {
       if (pending.request) {
-         Log(LOG_WARN, "receiver.connect", "Ignoring SDR admin reply: connection/profile mismatch (request=%s profile=%s)", pending.request, pending.profile ?
-            pending.profile : "(none)");
+         Log(LOG_WARN, "receiver.connect", "Ignoring SDR admin reply: connection/profile mismatch (request=%s profile=%s)", pending.request,
+             pending.profile ? pending.profile : "(none)");
       }
 
       return;
@@ -476,10 +470,9 @@ static void receiver_result(const char *event, const char *text, rrconn_t *conne
    dict *result = json2dict(dict_get(message, "bridge.data", ""));
 
    if (result && !strcmp(dict_get(result, "request", ""), pending.request)) {
-      receiver_trace("server-result",*dict_get(result,"error","")?
-         "rejected":"accepted");
-      Log(LOG_INFO, "receiver.connect", "Received SDR result: request=%s room=%s error=%s", pending.request, dict_get(result, "room", ""), dict_get(result,
-         "error", ""));
+      receiver_trace("server-result", *dict_get(result, "error", "") ? "rejected" : "accepted");
+      Log(LOG_INFO, "receiver.connect", "Received SDR result: request=%s room=%s error=%s", pending.request, dict_get(result, "room", ""),
+          dict_get(result, "error", ""));
       const char *error = dict_get(result, "error", ""), *room = dict_get(result, "room", "");
 
       if (*error) {
@@ -505,8 +498,11 @@ static void receiver_result(const char *event, const char *text, rrconn_t *conne
             report("SDR receiver was already removed by the server; cleared stale connection state.", connection);
          } else {
             char detail[640];
-            snprintf(detail, sizeof(detail), "SDR server rejected %s for %s: %s", pending.release ? "disconnect" : pending.save ? "configuration save" :
-               "receiver attachment", pending.url ? pending.url : "(unknown receiver)", error);
+            snprintf(detail, sizeof(detail), "SDR server rejected %s for %s: %s",
+                     pending.release ? "disconnect"
+                     : pending.save  ? "configuration save"
+                                     : "receiver attachment",
+                     pending.url ? pending.url : "(unknown receiver)", error);
             report_failure(detail, connection);
          }
       } else if (pending.release && dict_get_bool(result, "disconnected", false)) {
@@ -527,7 +523,7 @@ static void receiver_result(const char *event, const char *text, rrconn_t *conne
             }
          }
 
-         for (guint i = 0 ; i < closing->len ; i++) {
+         for (guint i = 0; i < closing->len; i++) {
             const char *closing_room = g_ptr_array_index(closing, i);
             dict *removed = dict_new();
 
@@ -566,14 +562,14 @@ static void receiver_result(const char *event, const char *text, rrconn_t *conne
          report("SDR configuration saved on server; receiver is not connected yet.", connection);
       } else if (ws_room_name_valid(room) && connection->authenticated) {
          g_free(pending.room);
-         pending.room=g_strdup(room);
+         pending.room = g_strdup(room);
          if (rrclient_room_is_joined(room)) {
-            receiver_room_joined(NULL,room,connection,NULL);
+            receiver_room_joined(NULL, room, connection, NULL);
          } else {
-            report("SDR attachment accepted; waiting for room JOIN confirmation…",connection);
-            receiver_trace("room-join-sent","awaiting-confirmation");
+            report("SDR attachment accepted; waiting for room JOIN confirmation…", connection);
+            receiver_trace("room-join-sent", "awaiting-confirmation");
             start_request_timer();
-            if (!join_receiver(connection,room)) {
+            if (!join_receiver(connection, room)) {
                pending_failure("Unable to send JOIN for the assigned receiver room.");
             }
          }
@@ -581,8 +577,8 @@ static void receiver_result(const char *event, const char *text, rrconn_t *conne
          dict_free(message);
          return;
       } else {
-         receiver_trace("server-result","invalid-room");
-         report_failure("SDR server returned an invalid attachment result.",connection);
+         receiver_trace("server-result", "invalid-room");
+         report_failure("SDR server returned an invalid attachment result.", connection);
       }
       clear_pending();
    }
@@ -596,8 +592,8 @@ static void receiver_room_removed(const char *event, const char *data, rrconn_t 
    dict *message = data ? json2dict(data) : NULL;
    const char *room = message ? dict_get(message, "talk.room", NULL) : NULL;
 
-   if (room && pending.room && pending.connection==connection && !strcasecmp(room,pending.room)) {
-      pending_failure(dict_get(message,"talk.reason","Assigned SDR room was removed before joining."));
+   if (room && pending.room && pending.connection == connection && !strcasecmp(room, pending.room)) {
+      pending_failure(dict_get(message, "talk.reason", "Assigned SDR room was removed before joining."));
    }
    if (room && receiver_rooms) {
       gpointer real_key = NULL, value = NULL;
@@ -607,11 +603,11 @@ static void receiver_room_removed(const char *event, const char *data, rrconn_t 
             g_hash_table_remove(connected_receivers, value);
          }
          g_hash_table_remove(receiver_rooms, room);
-         const char *reason=dict_get(message,"talk.reason","");
-         if (*reason && (strstr(reason,"failed") || strstr(reason,"could not connect"))) {
-            report_failure(reason,connection);
+         const char *reason = dict_get(message, "talk.reason", "");
+         if (*reason && (strstr(reason, "failed") || strstr(reason, "could not connect"))) {
+            report_failure(reason, connection);
          } else {
-            report("SDR receiver removed; its room and connection have been released.",connection);
+            report("SDR receiver removed; its room and connection have been released.", connection);
          }
       }
    }
@@ -634,7 +630,7 @@ static void receiver_closed(const char *event, const char *data, rrconn_t *conne
     * reconnecting with JOIN alone would not recreate the receiver. */
    bool server_available = false;
 
-   for (unsigned i = 0 ;; i++) {
+   for (unsigned i = 0;; i++) {
       const char *name = rrclient_connection_iter(i);
 
       if (!name) {
@@ -661,7 +657,7 @@ static void receiver_closed(const char *event, const char *data, rrconn_t *conne
          }
       }
 
-      for (guint i = 0 ; i < closing->len ; i++) {
+      for (guint i = 0; i < closing->len; i++) {
          const char *room = g_ptr_array_index(closing, i);
          dict *notice = dict_new();
 
@@ -706,29 +702,32 @@ static void receiver_connect_request_event(const rr_event_message_t *message, vo
    ReceiverConnectRequest req;
    memcpy(&req, message->payload, sizeof(req));
 
-   if (!memchr(req.url, 0, sizeof(req.url)) || !req.url[0] ||
-      !memchr(req.room, 0, sizeof(req.room)) || (req.save != 0 && req.save != 1) || (req.autogenerated != 0 && req.autogenerated != 1)) {
+   if (!memchr(req.url, 0, sizeof(req.url)) || !req.url[0] || !memchr(req.room, 0, sizeof(req.room)) || (req.save != 0 && req.save != 1) ||
+       (req.autogenerated != 0 && req.autogenerated != 1)) {
       return;
    }
    rrclient_receiver_connect_room_ex(req.url, req.save != 0, req.room[0] ? req.room : NULL, req.autogenerated != 0);
 }
 
 /* GTK map and directory use the core-owned remote receiver lifecycle. */
-static void receiver_disconnect_request_event(const rr_event_message_t *message,
-                                              void *unused) {
+static void receiver_disconnect_request_event(const rr_event_message_t *message, void *unused) {
    (void)unused;
-   if(!message || !message->payload || message->length!=1024)return;
-   const char *url=message->payload;
-   if(!memchr(url,0,message->length) || !url[0])return;
-   if(!rrclient_receiver_disconnect(url))
-      event_emit("client.receiver-directory.failed",NULL,
-         "Could not disconnect SDR on the active receiver server.");
+   if (!message || !message->payload || message->length != 1024) {
+      return;
+   }
+   const char *url = message->payload;
+   if (!memchr(url, 0, message->length) || !url[0]) {
+      return;
+   }
+   if (!rrclient_receiver_disconnect(url)) {
+      event_emit("client.receiver-directory.failed", NULL, "Could not disconnect SDR on the active receiver server.");
+   }
 }
 
 /* Catalog snapshot is assembled on core's event domain. The GUI never traverses the mutable receiver array while the core is updating it. */
 static rr_event_token_t snapshot_token, refresh_token, mutation_token;
 typedef struct {
-   char action;                 /* I import, F favorite, S mark */
+   char action; /* I import, F favorite, S mark */
    char value[1024], state[128];
    char favorite;
 } ReceiverDirectoryMutation;
@@ -763,12 +762,12 @@ static void receiver_directory_mutation(const rr_event_message_t *message, void 
       }
       case 'E':
       case 'J': {
-         bool ok=request.action=='E'?
-            receiver_directory_settings_export(request.value,(unsigned char)request.favorite):
-            receiver_directory_settings_import(request.value,(unsigned char)request.favorite);
-         event_emit("client.receiver-directory.favorites-transfer",NULL,
-            ok?(request.action=='E'?"Portable settings exported to JSON.":"Portable settings imported from JSON. Restart if device or theme preferences changed."):
-               "Portable settings transfer failed. Check file permissions, JSON schema and values.");
+         bool ok = request.action == 'E' ? receiver_directory_settings_export(request.value, (unsigned char)request.favorite)
+                                         : receiver_directory_settings_import(request.value, (unsigned char)request.favorite);
+         event_emit("client.receiver-directory.favorites-transfer", NULL,
+                    ok ? (request.action == 'E' ? "Portable settings exported to JSON."
+                                                : "Portable settings imported from JSON. Restart if device or theme preferences changed.")
+                       : "Portable settings transfer failed. Check file permissions, JSON schema and values.");
          break;
       }
       case 'S': {
@@ -798,8 +797,9 @@ static void receiver_refresh_request(const rr_event_message_t *message, void *un
     * available, then falls back to the persisted standalone SQLite cache.
     * Only an explicit Force Refresh may request upstream network data. */
    if (force) {
-      if (!rrclient_receiver_catalog_request(true))
+      if (!rrclient_receiver_catalog_request(true)) {
          receiver_directory_refresh_force(true);
+      }
    }
    receiver_snapshot_request(NULL, NULL);
 }
@@ -816,7 +816,7 @@ static void receiver_snapshot_request(const rr_event_message_t *message, void *u
    size_t length = sizeof(rr_receiver_directory_snapshot_header_t) + count * sizeof(rr_receiver_directory_snapshot_row_t);
    guint8 *buffer = g_malloc0(length);
    rr_receiver_directory_snapshot_header_t *header = (void *)buffer;
-   header->count = (uint32_t) count;
+   header->count = (uint32_t)count;
    g_strlcpy(header->status, receiver_directory_status(), sizeof(header->status));
    char *info = receiver_directory_info();
    g_strlcpy(header->info, info ? info : "", sizeof(header->info));
@@ -827,7 +827,7 @@ static void receiver_snapshot_request(const rr_event_message_t *message, void *u
    rr_receiver_directory_snapshot_row_t *rows = (void *)(buffer + sizeof(*header));
 #define COPY_FIELD(name) g_strlcpy(dst->name, src->name ? src->name : "", sizeof(dst->name))
 
-   for (size_t i = 0 ; i < count ; i++) {
+   for (size_t i = 0; i < count; i++) {
       const receiver_directory_entry_t *src = receiver_directory_receiver(i);
 
       if (!src) {
@@ -846,7 +846,7 @@ static void receiver_snapshot_request(const rr_event_message_t *message, void *u
       COPY_FIELD(grid);
       COPY_FIELD(profile);
       COPY_FIELD(profile_summary);
-      dst->profile_count=src->profile_count;
+      dst->profile_count = src->profile_count;
       COPY_FIELD(properties);
       COPY_FIELD(local_state);
       COPY_FIELD(local_reason);
@@ -868,9 +868,7 @@ static void receiver_snapshot_request(const rr_event_message_t *message, void *u
    }
 
 #undef COPY_FIELD
-   rr_event_message_t event = {
-      .name = "client.ui.receiver.snapshot", .payload = buffer, .length = length
-   };
+   rr_event_message_t event = {.name = "client.ui.receiver.snapshot", .payload = buffer, .length = length};
    event_emit_message(&event);
    g_free(buffer);
 }
@@ -881,31 +879,32 @@ static guint directory_maintenance_id;
 static time_t catalog_next_check;
 static gboolean receiver_directory_maintenance(gpointer unused) {
    (void)unused;
-   time_t current=time(NULL);
+   time_t current = time(NULL);
    /* Prefer the cluster's verified catalog. While an authenticated server
     * is available, don't make an independent public-directory HTTP fetch. */
-   bool server_available=false;
-   for(unsigned i=0;;i++) {
-      const char *profile=rrclient_connection_iter(i);
-      if(!profile)break;
-      rrconn_t *connection=rrclient_connection_find(profile);
-      if(connection && connection->is_ws && connection->authenticated &&
-         rrclient_connection_state(profile)==1) {
-         server_available=true;
+   bool server_available = false;
+   for (unsigned i = 0;; i++) {
+      const char *profile = rrclient_connection_iter(i);
+      if (!profile) {
+         break;
+      }
+      rrconn_t *connection = rrclient_connection_find(profile);
+      if (connection && connection->is_ws && connection->authenticated && rrclient_connection_state(profile) == 1) {
+         server_available = true;
          break;
       }
    }
-   if(current>=catalog_next_check) {
-      if(server_available && rrclient_receiver_catalog_request(false)) {
-         catalog_next_check=current+6*3600;
+   if (current >= catalog_next_check) {
+      if (server_available && rrclient_receiver_catalog_request(false)) {
+         catalog_next_check = current + 6 * 3600;
       } else {
-         catalog_next_check=current+3600;
+         catalog_next_check = current + 3600;
       }
    }
    /* Standalone clients retain a persistent local list. Fetch public
     * directories only on the existing per-provider daily schedule. */
-   if(!server_available && receiver_directory_refresh_due()) {
-      Log(LOG_INFO,"receiver.directory","Daily standalone SDR directory check is due");
+   if (!server_available && receiver_directory_refresh_due()) {
+      Log(LOG_INFO, "receiver.directory", "Daily standalone SDR directory check is due");
       receiver_directory_refresh();
    }
    return G_SOURCE_CONTINUE;
@@ -937,7 +936,7 @@ void rrclient_receiver_connect_init(void) {
       Log(LOG_WARN, "receiver", "Cannot register catalog snapshot request");
    }
    command_token = event_on_message_domain_token("client.receiver.connect.request", receiver_connect_request_event, NULL, "core");
-   disconnect_request_token = event_on_message_domain_token("client.receiver.disconnect.request",receiver_disconnect_request_event,NULL,"core");
+   disconnect_request_token = event_on_message_domain_token("client.receiver.disconnect.request", receiver_disconnect_request_event, NULL, "core");
 
    if (!command_token) {
       Log(LOG_WARN, "receiver", "Unable to register SDR connect command event");
@@ -974,9 +973,9 @@ void rrclient_receiver_connect_shutdown(void) {
       event_off_token(command_token);
       command_token = 0;
    }
-   if(disconnect_request_token) {
+   if (disconnect_request_token) {
       event_off_token(disconnect_request_token);
-      disconnect_request_token=0;
+      disconnect_request_token = 0;
    }
 
    if (result_token) {

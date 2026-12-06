@@ -69,8 +69,10 @@ static const dict *room_vfo_property(const char *vfo, const char *key, bool *sco
    if (!key) {
       return NULL;
    }
-   const char *property = !strcmp(key, "cat.state.freq") ? "frequency" :
-      !strcmp(key, "cat.state.mode") ? "mode" : !strcmp(key, "cat.state.width") ? "width" : NULL;
+   const char *property = !strcmp(key, "cat.state.freq")    ? "frequency"
+                          : !strcmp(key, "cat.state.mode")  ? "mode"
+                          : !strcmp(key, "cat.state.width") ? "width"
+                                                            : NULL;
 
    if (!property) {
       return NULL;
@@ -83,51 +85,59 @@ static const dict *room_vfo_property(const char *vfo, const char *key, bool *sco
    *scoped = true;
    const dict *state = rrclient_object_property(uuid, property);
 
-   return state && dict_get_bool((dict *) state, "property.known", false) && dict_get_bool((dict *) state, "property.available", false) ? state : NULL;
+   return state && dict_get_bool((dict *)state, "property.known", false) && dict_get_bool((dict *)state, "property.available", false) ? state : NULL;
 }
 
 // Accessors for other modules.  `vfo` is the single upper case VFO letter
 // (see librrprotocol/vfo.h).  These read only the saved state, never the
 // widgets, so both UIs share the same copy of the truth.
-static bool local_vfo_context(void){
-   const char *room=rrclient_media_active_room();
-   return room&&!strcasecmp(room,"&local-sdr");
+static bool local_vfo_context(void) {
+   const char *room = rrclient_media_active_room();
+   return room && !strcasecmp(room, "&local-sdr");
 }
 const char *vfo_state_get(const char *vfo, const char *key, const char *def) {
    /* A subscribed RTL-SDR media stream is a first-class RX VFO. It is
     * intentionally not a rig UUID and cannot inherit another rig's CAT. */
-   if(key && (!strcmp(key,"cat.state.freq") ||
-              !strcmp(key,"cat.state.mode"))) {
-      uint32_t frequency=0;
-      const char *mode=NULL;
-      const char *room=rrclient_media_active_room();
-      if(rrclient_media_sdr_vfo(room,NULL,0,&frequency,NULL,&mode)) {
-         if(!strcmp(key,"cat.state.mode")) {
-            return mode && !strcmp(mode,"NFM")?"FM":mode?mode:def;
+   if (key && (!strcmp(key, "cat.state.freq") || !strcmp(key, "cat.state.mode"))) {
+      uint32_t frequency = 0;
+      const char *mode = NULL;
+      const char *room = rrclient_media_active_room();
+      if (rrclient_media_sdr_vfo(room, NULL, 0, &frequency, NULL, &mode)) {
+         if (!strcmp(key, "cat.state.mode")) {
+            return mode && !strcmp(mode, "NFM") ? "FM" : mode ? mode : def;
          }
          static char sdr_frequency[32];
-         snprintf(sdr_frequency,sizeof(sdr_frequency),"%u",frequency);
+         snprintf(sdr_frequency, sizeof(sdr_frequency), "%u", frequency);
          return sdr_frequency;
       }
    }
-   if(local_vfo_context()){
-      if(!key)return def;
-      uint64_t hz=0;const char *mode=NULL;
-      if(!rrclient_local_bridge_state_vfo(vfo_state_check_id(vfo),&hz,&mode))return def;
-      if(!strcmp(key,"cat.state.mode"))return mode?mode:def;
-      if(!strcmp(key,"cat.state.freq")){
+   if (local_vfo_context()) {
+      if (!key) {
+         return def;
+      }
+      uint64_t hz = 0;
+      const char *mode = NULL;
+      if (!rrclient_local_bridge_state_vfo(vfo_state_check_id(vfo), &hz, &mode)) {
+         return def;
+      }
+      if (!strcmp(key, "cat.state.mode")) {
+         return mode ? mode : def;
+      }
+      if (!strcmp(key, "cat.state.freq")) {
          static char frequency[32];
-         snprintf(frequency,sizeof(frequency),"%llu",(unsigned long long)hz);
+         snprintf(frequency, sizeof(frequency), "%llu", (unsigned long long)hz);
          return frequency;
       }
-      if(!strcmp(key,"cat.state.ptt"))return "false";
+      if (!strcmp(key, "cat.state.ptt")) {
+         return "false";
+      }
       return def;
    }
    bool scoped;
    const dict *state = room_vfo_property(vfo, key, &scoped);
 
    if (scoped) {
-      return state ? dict_get((dict *) state, "property.value", def) : def;
+      return state ? dict_get((dict *)state, "property.value", def) : def;
    }
 
    if (!vfo_state || !key) {
@@ -142,22 +152,21 @@ const char *vfo_state_get(const char *vfo, const char *key, const char *def) {
 }
 
 long vfo_state_get_long(const char *vfo, const char *key, long def) {
-   if(key && !strcmp(key,"cat.state.freq")) {
-      uint32_t frequency=0;
-      if(rrclient_media_sdr_vfo(rrclient_media_active_room(),
-                                 NULL,0,&frequency,NULL,NULL)) {
-         return frequency?(long)frequency:def;
+   if (key && !strcmp(key, "cat.state.freq")) {
+      uint32_t frequency = 0;
+      if (rrclient_media_sdr_vfo(rrclient_media_active_room(), NULL, 0, &frequency, NULL, NULL)) {
+         return frequency ? (long)frequency : def;
       }
    }
-   if(local_vfo_context()){
-      uint64_t hz=0;
-      return key&&!strcmp(key,"cat.state.freq")&&rrclient_local_bridge_state_vfo(vfo_state_check_id(vfo),&hz,NULL)&&hz<=LONG_MAX?(long)hz:def;
+   if (local_vfo_context()) {
+      uint64_t hz = 0;
+      return key && !strcmp(key, "cat.state.freq") && rrclient_local_bridge_state_vfo(vfo_state_check_id(vfo), &hz, NULL) && hz <= LONG_MAX ? (long)hz : def;
    }
    bool scoped;
    const dict *state = room_vfo_property(vfo, key, &scoped);
 
    if (scoped) {
-      return state ? dict_get_long((dict *) state, "property.value", def) : def;
+      return state ? dict_get_long((dict *)state, "property.value", def) : def;
    }
 
    if (!vfo_state || !key) {
@@ -171,7 +180,9 @@ long vfo_state_get_long(const char *vfo, const char *key, long def) {
 }
 
 bool vfo_state_get_bool(const char *vfo, const char *key, bool def) {
-   if(local_vfo_context())return key&&!strcmp(key,"cat.state.ptt")?false:def;
+   if (local_vfo_context()) {
+      return key && !strcmp(key, "cat.state.ptt") ? false : def;
+   }
    if (!vfo_state || !key) {
       return def;
    }
@@ -193,9 +204,13 @@ char vfo_state_get_active(void) {
 void vfo_state_set_active(const char *vfo) {
    char active = vfo_state_check_id(vfo);
    const char *room = rrclient_media_active_room();
-   if(local_vfo_context()){
-      if(!rrclient_local_bridge_select_vfo(active))return;
-   }else rrclient_room_set_active_vfo(room, active);
+   if (local_vfo_context()) {
+      if (!rrclient_local_bridge_select_vfo(active)) {
+         return;
+      }
+   } else {
+      rrclient_room_set_active_vfo(room, active);
+   }
    s_active_vfo = active;
 }
 
@@ -218,10 +233,8 @@ bool vfo_set_dict(const char *vfo, dict *d) {
    if (!vfo_id) {
       vfo_id = vfo_state_check_id(dict_get(d, "cat.state.vfo", NULL));
    }
-   char vfo_str[2] = {
-      vfo_id, 0
-   };
-//   Log(LOG_CRAZY, "vfo", "vfo_set_dict: VFO %c", vfo_id);
+   char vfo_str[2] = {vfo_id, 0};
+   //   Log(LOG_CRAZY, "vfo", "vfo_set_dict: VFO %c", vfo_id);
 
    // Only an explicit acknowledgement changes this session's selection.
    // Hardware-active CAT polls must never move a client's controls.
@@ -247,11 +260,9 @@ bool vfo_set_dict(const char *vfo, dict *d) {
    bool is_active = current_room && (vfo_id == vfo_state_get_active() || vfo_state_get_active() != prev_active);
 
    /* PARITY: rustyrig-www/js/webui.rigctl.js: unavailable observations clear the displayed value rather than leaving the last successful poll live. */
-   const char *fields[] = {
-      "freq", "mode", "width"
-   };
+   const char *fields[] = {"freq", "mode", "width"};
 
-   for (size_t i = 0 ; i < sizeof(fields) / sizeof(fields[0]) ; i++) {
+   for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
       char key[64], flag[80], saved[128];
       snprintf(key, sizeof(key), "cat.state.%s", fields[i]);
       snprintf(flag, sizeof(flag), "%s-available", key);
@@ -346,9 +357,7 @@ bool vfo_set_dict(const char *vfo, dict *d) {
    }
 
    if (current_room && vfo_state_get_active() != prev_active) {
-      char active_str[2] = {
-         vfo_state_get_active(), '\0'
-      };
+      char active_str[2] = {vfo_state_get_active(), '\0'};
       event_emit("client.vfo.changed", NULL, active_str);
    }
 
@@ -372,9 +381,7 @@ bool vfo_update_ui(void) {
       return true;
    }
 
-   char vfo_str[2] = {
-      vfo_state_get_active(), 0
-   };
+   char vfo_str[2] = {vfo_state_get_active(), 0};
    long vfo_freq = vfo_state_get_long(vfo_str, "cat.state.freq", 0);
    const char *vfo_mode = vfo_state_get(vfo_str, "cat.state.mode", NULL);
    int vfo_width = (int)vfo_state_get_long(vfo_str, "cat.state.width", 0);
@@ -403,9 +410,7 @@ bool vfo_update_ui(void) {
       const rr_frontend_ops_t *ops = frontend_ops();
 
       if (ops->name && !strcmp(ops->name, "gtk")) {
-         rrclient_vfo_snapshot_t snapshot = {
-            0
-         };
+         rrclient_vfo_snapshot_t snapshot = {0};
          const char *server = rrclient_selected_server();
          const char *room = rrclient_media_active_room();
          snprintf(snapshot.vfo, sizeof(snapshot.vfo), "%s", vfo_str);
@@ -418,9 +423,7 @@ bool vfo_update_ui(void) {
          snapshot.ptt = vfo_ptt;
          snapshot.has_mode = vfo_mode != NULL;
          snapshot.available = vfo_state_get_long(vfo_str, "cat.state.freq", -1) > 0;
-         event_emit_message(&(rr_event_message_t) {
-            .name = RRCLIENT_VFO_SNAPSHOT_EVENT, .sender = "core", .payload = &snapshot, .length = sizeof(snapshot)
-         });
+         event_emit_message(&(rr_event_message_t){.name = RRCLIENT_VFO_SNAPSHOT_EVENT, .sender = "core", .payload = &snapshot, .length = sizeof(snapshot)});
       } else if (ops->vfo_state) {
          ops->vfo_state(vfo_str, vfo_freq, vfo_mode, vfo_width, vfo_power, vfo_ptt);
       }
@@ -441,7 +444,7 @@ void rrclient_vfo_context_swap(void **saved) {
       if (!*saved) {
          abort();
       }
-      ((rrclient_vfo_context *) *saved)->s_active_vfo = 'A';
+      ((rrclient_vfo_context *)*saved)->s_active_vfo = 'A';
    }
    rrclient_vfo_context *state = *saved;
    {

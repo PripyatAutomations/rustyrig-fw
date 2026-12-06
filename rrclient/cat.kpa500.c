@@ -23,7 +23,7 @@
 #include <librustyaxe/core.h>
 #include <librrprotocol/rrprotocol.h>
 
-#ifdef   CAT_KPA500
+#ifdef CAT_KPA500
 // ALC Threshold: 0-210, per band
 static int32_t rr_cat_kpa500_alc(struct AmpState *amp, char *args) {
    uint32_t alc = amp->alc[amp->current_band];
@@ -250,7 +250,7 @@ static int32_t rr_cat_kpa500_fwversion(struct AmpState *amp, char *args) {
 static int32_t rr_cat_kpa500_serial(struct AmpState *amp, char *args) {
 #ifdef USE_EEPROM
    rr_cat_printf("^SN%05d", get_serial_number());
-#else // USE_EEPROM
+#else  // USE_EEPROM
    const char *s = cfg_get("device.serial");
 
    if (s) {
@@ -337,7 +337,7 @@ static int32_t rr_cat_kpa500_power_info(struct AmpState *amp, char *args) {
       if (tmp > 1) {
          tmp = 1;
       }
-      volts = get_voltage(0);   // in power.c
+      volts = get_voltage(0); // in power.c
       curr = get_current(0);
    }
    rr_cat_printf("^VI%03d %03d", volts, curr);
@@ -361,71 +361,13 @@ static int32_t rr_cat_kpa500_if_mode(struct AmpState *amp, char *args) {
    return 0;
 }
 
-struct rr_cat_cmd cmd_kpa500[] = {
-   {
-      "AL", rr_cat_kpa500_alc, 3, 3
-   },
-   {
-      "AR", rr_cat_kpa500_afr, 4, 4
-   },
-   {
-      "BC", rr_cat_kpa500_bcstandby, 1, 1
-   },
-   {
-      "BN", rr_cat_kpa500_band, 2, 2
-   },
-   {
-      "BRP", rr_cat_kpa500_baud_pc, 1, 1
-   },
-   {
-      "BRX", rr_cat_kpa500_baud_tx, 1, 1
-   },
-   {
-      "DMO", rr_cat_kpa500_demo, 1, 1
-   },
-   {
-      "FC", rr_cat_kpa500_fan, 1, 1
-   },
-   {
-      "FL", rr_cat_kpa500_faults, 1, 1
-   },
-   {
-      "NH", rr_cat_kpa500_inhibit, 1, 1
-   },
-   {
-      "ON", rr_cat_kpa500_power, 1, 1
-   },
-   {
-      "OS", rr_cat_kpa500_standby, 1, 1
-   },
-   {
-      "PJ", rr_cat_kpa500_powerlevel, 3, 3
-   },
-   {
-      "RVM", rr_cat_kpa500_fwversion, 0, 0
-   },
-   {
-      "SN", rr_cat_kpa500_serial, 0, 0
-   },
-   {
-      "SP", rr_cat_kpa500_faultbeep, 0, 0
-   },
-   {
-      "TM", rr_cat_kpa500_get_temp, 0, 0
-   },
-   {
-      "TR", rr_cat_kpa500_trdelay, 1, 2
-   },
-   {
-      "VI", rr_cat_kpa500_power_info, 0, 0
-   },
-   {
-      "WS", rr_cat_kpa500_get_swr, 0, 0
-   },
-   {
-      "XI", rr_cat_kpa500_if_mode, 1, 1
-   }
-};
+struct rr_cat_cmd cmd_kpa500[] = {{"AL", rr_cat_kpa500_alc, 3, 3},        {"AR", rr_cat_kpa500_afr, 4, 4},        {"BC", rr_cat_kpa500_bcstandby, 1, 1},
+                                  {"BN", rr_cat_kpa500_band, 2, 2},       {"BRP", rr_cat_kpa500_baud_pc, 1, 1},   {"BRX", rr_cat_kpa500_baud_tx, 1, 1},
+                                  {"DMO", rr_cat_kpa500_demo, 1, 1},      {"FC", rr_cat_kpa500_fan, 1, 1},        {"FL", rr_cat_kpa500_faults, 1, 1},
+                                  {"NH", rr_cat_kpa500_inhibit, 1, 1},    {"ON", rr_cat_kpa500_power, 1, 1},      {"OS", rr_cat_kpa500_standby, 1, 1},
+                                  {"PJ", rr_cat_kpa500_powerlevel, 3, 3}, {"RVM", rr_cat_kpa500_fwversion, 0, 0}, {"SN", rr_cat_kpa500_serial, 0, 0},
+                                  {"SP", rr_cat_kpa500_faultbeep, 0, 0},  {"TM", rr_cat_kpa500_get_temp, 0, 0},   {"TR", rr_cat_kpa500_trdelay, 1, 2},
+                                  {"VI", rr_cat_kpa500_power_info, 0, 0}, {"WS", rr_cat_kpa500_get_swr, 0, 0},    {"XI", rr_cat_kpa500_if_mode, 1, 1}};
 
 // Here we parse the commands for amplifier controls
 int32_t rr_cat_parse_amp_line(char *line) {

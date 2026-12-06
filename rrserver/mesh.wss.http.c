@@ -38,8 +38,11 @@ bool rr_mesh_upgrade_prepare(struct mesh_wss *c) {
    if (!accept_key(key, c->accept)) {
       return false;
    }
-   c->tx_len = snprintf((char *)c->tx, sizeof(c->tx), "GET /link HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\n"
-      "Connection: Upgrade\r\nSec-WebSocket-Key: %s\r\n" "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: " MESH_PROTOCOL "\r\n\r\n", c->authority, key);
+   c->tx_len = snprintf((char *)c->tx, sizeof(c->tx),
+                        "GET /link HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\n"
+                        "Connection: Upgrade\r\nSec-WebSocket-Key: %s\r\n"
+                        "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: " MESH_PROTOCOL "\r\n\r\n",
+                        c->authority, key);
 
    return c->tx_len < sizeof(c->tx);
 }
@@ -48,7 +51,7 @@ static bool token(const char *value, const char *wanted) {
    gchar **parts = g_strsplit(value, ",", -1);
    bool found = false;
 
-   for (unsigned i = 0 ; parts[i] ; ++i) {
+   for (unsigned i = 0; parts[i]; ++i) {
       if (!g_ascii_strcasecmp(g_strstrip(parts[i]), wanted)) {
          found = true;
       }
@@ -72,15 +75,11 @@ int rr_mesh_upgrade_parse(struct mesh_wss *c) {
    bool client_route = !strcmp(lines[0], "GET /ws HTTP/1.1") || !strcmp(lines[0], "GET /ws/ HTTP/1.1");
    const char *protocol = c->client || mesh ? MESH_PROTOCOL : RR_WS_SUBPROTOCOL;
    bool valid = c->client ? !strcmp(lines[0], "HTTP/1.1 101 Switching Protocols") : mesh || client_route;
-   const char *names[] = {
-      "upgrade", "connection", "sec-websocket-protocol",
-      "sec-websocket-key", "sec-websocket-version", "sec-websocket-accept", "host", "user-agent"
-   };
-   char *values[8] = {
-      0
-   };
+   const char *names[] = {"upgrade", "connection", "sec-websocket-protocol", "sec-websocket-key", "sec-websocket-version", "sec-websocket-accept",
+                          "host",    "user-agent"};
+   char *values[8] = {0};
 
-   for (unsigned i = 1 ; lines[i] ; ++i) {
+   for (unsigned i = 1; lines[i]; ++i) {
       char *colon = strchr(lines[i], ':');
 
       if (!colon || lines[i][0] == ' ' || lines[i][0] == '\t') {
@@ -89,7 +88,7 @@ int rr_mesh_upgrade_parse(struct mesh_wss *c) {
       }
       *colon++ = 0;
 
-      for (unsigned j = 0 ; j < 8 ; ++j) {
+      for (unsigned j = 0; j < 8; ++j) {
          if (g_ascii_strcasecmp(lines[i], names[j])) {
             continue;
          }
@@ -100,14 +99,14 @@ int rr_mesh_upgrade_parse(struct mesh_wss *c) {
          values[j] = g_strstrip(colon);
       }
 
-      if (!g_ascii_strcasecmp(lines[i], "transfer-encoding") ||
-         !g_ascii_strcasecmp(lines[i], "content-length") || (!client_route && !g_ascii_strcasecmp(lines[i], "sec-websocket-extensions"))) {
+      if (!g_ascii_strcasecmp(lines[i], "transfer-encoding") || !g_ascii_strcasecmp(lines[i], "content-length") ||
+          (!client_route && !g_ascii_strcasecmp(lines[i], "sec-websocket-extensions"))) {
          valid = false;
       }
    }
 
-   valid = valid && values[0] && !g_ascii_strcasecmp(values[0], "websocket") &&
-      values[1] && token(values[1], "upgrade") && values[2] && !strcmp(values[2], protocol);
+   valid = valid && values[0] && !g_ascii_strcasecmp(values[0], "websocket") && values[1] && token(values[1], "upgrade") && values[2] &&
+           !strcmp(values[2], protocol);
 
    if (c->client) {
       valid = valid && values[5] && !strcmp(values[5], c->accept);
@@ -134,8 +133,11 @@ int rr_mesh_upgrade_parse(struct mesh_wss *c) {
          if (values[7]) {
             g_strlcpy(c->user_agent, values[7], sizeof(c->user_agent));
          }
-         c->tx_len = snprintf((char *)c->tx, sizeof(c->tx), "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
-            "Connection: Upgrade\r\nSec-WebSocket-Protocol: %s\r\n" "Sec-WebSocket-Accept: %s\r\n\r\n", protocol, c->accept);
+         c->tx_len = snprintf((char *)c->tx, sizeof(c->tx),
+                              "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
+                              "Connection: Upgrade\r\nSec-WebSocket-Protocol: %s\r\n"
+                              "Sec-WebSocket-Accept: %s\r\n\r\n",
+                              protocol, c->accept);
       }
    }
    g_strfreev(lines);
@@ -175,7 +177,7 @@ int rr_native_http_request(struct mesh_wss *c, rr_mesh_http_fn handler) {
    size_t length = 0;
    bool found = false, valid = true, host = false;
 
-   for (unsigned i = 0 ; rows[i] && *rows[i] ; ++i) {
+   for (unsigned i = 0; rows[i] && *rows[i]; ++i) {
       char *colon = strchr(rows[i], ':');
 
       if (!colon || rows[i][0] == ' ' || rows[i][0] == '\t') {
@@ -199,7 +201,7 @@ int rr_native_http_request(struct mesh_wss *c, rr_mesh_http_fn handler) {
          }
          found = true;
 
-         for (const char *p = value ; *p ; ++p) {
+         for (const char *p = value; *p; ++p) {
             if (*p < '0' || *p > '9') {
                valid = false;
             }
@@ -242,8 +244,14 @@ int rr_native_http_request(struct mesh_wss *c, rr_mesh_http_fn handler) {
       reply = g_strdup("Not found\n");
    }
    size_t n = strlen(reply);
-   c->tx_len = snprintf((char *)c->tx, sizeof(c->tx), "HTTP/1.1 %d %s\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\n"
-      "Content-Length: %zu\r\nConnection: close\r\n\r\n%s", status, status == 200 ? "OK" : status == 404 ? "Not Found" : "Forbidden", n, reply);
+   c->tx_len = snprintf((char *)c->tx, sizeof(c->tx),
+                        "HTTP/1.1 %d %s\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\n"
+                        "Content-Length: %zu\r\nConnection: close\r\n\r\n%s",
+                        status,
+                        status == 200   ? "OK"
+                        : status == 404 ? "Not Found"
+                                        : "Forbidden",
+                        n, reply);
    g_free(reply);
    c->http_reply = true;
 

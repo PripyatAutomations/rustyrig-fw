@@ -26,30 +26,20 @@ typedef struct {
 
 static bool transfer(oscillator_t *o, uint8_t reg, uint8_t *bytes, size_t count, bool reading) {
 #ifdef __linux__
-   uint8_t buffer[9] = {
-      reg
-   };
+   uint8_t buffer[9] = {reg};
 
    if (!count || count > 8) {
       errno = EINVAL;
 
       return false;
    }
-   struct i2c_msg messages[2] = {
-      {
-         .addr = o->address, .len = reading ? 1 : count + 1, .buf = buffer
-      },
-      {
-         .addr = o->address, .flags = I2C_M_RD, .len = count, .buf = bytes
-      }
-   };
+   struct i2c_msg messages[2] = {{.addr = o->address, .len = reading ? 1 : count + 1, .buf = buffer},
+                                 {.addr = o->address, .flags = I2C_M_RD, .len = count, .buf = bytes}};
 
    if (!reading) {
       memcpy(buffer + 1, bytes, count);
    }
-   struct i2c_rdwr_ioctl_data transaction = {
-      .msgs = messages, .nmsgs = reading ? 2 : 1
-   };
+   struct i2c_rdwr_ioctl_data transaction = {.msgs = messages, .nmsgs = reading ? 2 : 1};
    int result = ioctl(o->fd, I2C_RDWR, &transaction);
 
    if (result == (int)transaction.nmsgs) {
@@ -73,7 +63,7 @@ static bool read_register(void *context, uint8_t reg, uint8_t *value) {
 }
 
 static bool write_register(void *context, uint8_t reg, const uint8_t *value, size_t count) {
-   return transfer(context, reg, (uint8_t *) value, count, false);
+   return transfer(context, reg, (uint8_t *)value, count, false);
 }
 
 static void wait_register(void *context) {
@@ -102,9 +92,7 @@ static bool claim(void *data, const char *owner) {
    if (ok) {
       ok = ioctl(o->fd, I2C_SLAVE, o->address) == 0;
    }
-   rr_si5351_io_t io = {
-      o, read_register, write_register, wait_register
-   };
+   rr_si5351_io_t io = {o, read_register, write_register, wait_register};
 
    if (ok) {
       ok = rr_si5351_start(&o->clock, &o->config, &io);
@@ -153,9 +141,7 @@ static void destroy(void *data) {
    g_free(o);
 }
 
-static const rr_hardware_driver_t api = {
-   claim, release, destroy
-};
+static const rr_hardware_driver_t api = {claim, release, destroy};
 
 bool rr_si5351_register(rr_hardware_t *r, const char *id, const char *bus, unsigned address, const rr_si5351_config_t *config) {
    rr_si5351_plan_t plan;
@@ -171,7 +157,7 @@ bool rr_si5351_register(rr_hardware_t *r, const char *id, const char *bus, unsig
       return false;
    }
 
-   for (size_t i = 0 ; i < rr_hardware_count(r) ; i++) {
+   for (size_t i = 0; i < rr_hardware_count(r); i++) {
       const rr_hardware_device_t *d = rr_hardware_at(r, i);
 
       if (strcmp(rr_hardware_driver(d), "si5351a")) {
@@ -188,9 +174,7 @@ bool rr_si5351_register(rr_hardware_t *r, const char *id, const char *bus, unsig
    }
 
    if (!rr_hardware_find(r, path)) {
-      rr_hardware_spec_t parent = {
-         .id = path, .kind = "i2c-bus", .driver = "i2c-dev", .path = path
-      };
+      rr_hardware_spec_t parent = {.id = path, .kind = "i2c-bus", .driver = "i2c-dev", .path = path};
 
       if (!rr_hardware_add(r, &parent)) {
          free(path);
@@ -200,12 +184,8 @@ bool rr_si5351_register(rr_hardware_t *r, const char *id, const char *bus, unsig
       }
    }
    oscillator_t *o = g_new0(oscillator_t, 1);
-   *o = (oscillator_t) {
-      .bus = path, .address = address, .fd = -1, .config = *config
-   };
-   rr_hardware_spec_t spec = {
-      .id = id, .kind = "oscillator", .driver = "si5351a", .path = path, .parent = path, .api = &api, .data = o
-   };
+   *o = (oscillator_t){.bus = path, .address = address, .fd = -1, .config = *config};
+   rr_hardware_spec_t spec = {.id = id, .kind = "oscillator", .driver = "si5351a", .path = path, .parent = path, .api = &api, .data = o};
 
    if (rr_hardware_add(r, &spec)) {
       return true;

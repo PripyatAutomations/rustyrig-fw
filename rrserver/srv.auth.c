@@ -26,12 +26,12 @@
 #include <rrserver/database.h>
 
 // This defines a hard-coded fallback path for httpd root, if not set in config
-#ifdef  HOST_POSIX
+#ifdef HOST_POSIX
 #ifndef INSTALL_PREFIX
 #define WWW_ROOT_FALLBACK "./www"
 #define WWW_404_FALLBACK "./www/404.html"
 #endif // !INSTALL_PREFIX
-#else // HOST_POSIX
+#else  // HOST_POSIX
 #define WWW_ROOT_FALLBACK "fs:www/"
 #define WWW_404_FALLBACK "fs:www/404.html"
 #endif // HOST_POSIX.else
@@ -49,11 +49,11 @@ static int generate_random_guest_id(int digits) {
 
 try_again:
 
-   for (int i = 0 ; i < digits ; i++) {
+   for (int i = 0; i < digits; i++) {
       int digit;
       do {
          digit = rand() % 10;
-      } while (digit == prev_digit);   // Ensure no consecutive repeats
+      } while (digit == prev_digit); // Ensure no consecutive repeats
 
       num = num * 10 + digit;
       prev_digit = digit;
@@ -177,7 +177,7 @@ static bool auth_peer_allowed(const char *ip) {
    } peers[128];
    size_t slot = 0;
 
-   for (size_t i = 0 ; i < sizeof(peers) / sizeof(peers[0]) ; i++) {
+   for (size_t i = 0; i < sizeof(peers) / sizeof(peers[0]); i++) {
       if (!strcmp(peers[i].ip, ip ? ip : "unknown")) {
          slot = i;
          break;
@@ -200,9 +200,7 @@ static bool auth_peer_allowed(const char *ip) {
 ///////////////////////////////////////
 /* Persistence belongs to the application; absent listeners retain file-db behavior. */
 bool ws_auth_refresh(rrconn_t *client) {
-   rr_server_auth_refresh_t refresh = {
-      .allowed = true
-   };
+   rr_server_auth_refresh_t refresh = {.allowed = true};
    event_emit_binary(RR_SERVER_AUTH_REFRESH_EVENT, client, &refresh, sizeof(refresh));
 
    return refresh.allowed;
@@ -297,7 +295,7 @@ bool ws_handle_auth_msg(rrconn_t *cptr, dict *d) {
       cptr->user = NULL;
 
       // search for user
-      for (int i = 0 ; i < HTTP_MAX_USERS ; i++) {
+      for (int i = 0; i < HTTP_MAX_USERS; i++) {
          if (strcasecmp(http_users[i].name, user) == 0) {
             cptr->user = &http_users[i];
             break;
@@ -343,8 +341,8 @@ bool ws_handle_auth_msg(rrconn_t *cptr, dict *d) {
 
       if (cptr->user) {
          if (cptr->user->sessions + 1 > cptr->user->max_sessions) {
-            Log(LOG_AUDIT, "auth.users", "User session limit reached for %s: %d sessions exceeds max %d", cptr->user->name, cptr->user->sessions, cptr->user->
-               max_sessions);
+            Log(LOG_AUDIT, "auth.users", "User session limit reached for %s: %d sessions exceeds max %d", cptr->user->name, cptr->user->sessions,
+                cptr->user->max_sessions);
             // Kick the client
             ws_kick_client(cptr, "Too many sessions");
 
@@ -368,9 +366,8 @@ bool ws_handle_auth_msg(rrconn_t *cptr, dict *d) {
       /* Self-service password rotation over the existing verified TLS session. Do not route credentials through chat commands or application logs. */
       const char *replacement = dict_get(d, "auth.new-password", NULL);
 
-      if (!cptr->authenticated || !cptr->user || !auth_tls_connection(cptr) ||
-         !token || strcmp(token, cptr->token) || !user ||
-         strcasecmp(user, cptr->user->name) || !replacement || strlen(replacement) < 8 || strlen(replacement) > 256) {
+      if (!cptr->authenticated || !cptr->user || !auth_tls_connection(cptr) || !token || strcmp(token, cptr->token) || !user ||
+          strcasecmp(user, cptr->user->name) || !replacement || strlen(replacement) < 8 || strlen(replacement) > 256) {
          auth_password_change_reply(cptr, false, "A verified TLS session and 8-256 character password are required");
 
          return false;
@@ -457,9 +454,7 @@ bool ws_handle_auth_msg(rrconn_t *cptr, dict *d) {
 
       if (password_valid) {
          /* Never grant authenticated access on an unresolved ACL decision. The listener event is backend-independent. */
-         rr_server_admission_t admission = {
-            auth_tls_connection(cptr) ? "https" : "http", cptr->user_ip, up, false
-         };
+         rr_server_admission_t admission = {auth_tls_connection(cptr) ? "https" : "http", cptr->user_ip, up, false};
          event_emit_binary(RR_SERVER_ADMISSION_EVENT, cptr, &admission, sizeof(admission));
 
          if (!admission.allowed) {
@@ -483,14 +478,13 @@ bool ws_handle_auth_msg(rrconn_t *cptr, dict *d) {
 
          Log(LOG_AUDIT, "auth", "Verified credentials for %s", up->name);
 
-
          // Store some timestamps such as when user joined & session will
          // forcibly expire
          cptr->session_start = now;
          cptr->last_heard = now;
 
          // XXX: This might be a bad idea
-//         cptr->session_expiry = now + HTTP_SESSION_LIFETIME;
+         //         cptr->session_expiry = now + HTTP_SESSION_LIFETIME;
          ////////////////////
          // Set user flags //
          ////////////////////
@@ -554,9 +548,9 @@ bool ws_handle_auth_msg(rrconn_t *cptr, dict *d) {
          // (http_expire_sessions) sends the first ping HTTP_PING_TIME seconds
          // after last_heard, i.e. once the connection has settled.
 
-         Log(LOG_AUDIT, "auth", "User %s on cptr <%p> logged in from IP %s:%d (session #%d/%d) with privs: %s (client: %s, ua: %s)", cptr->chatname, cptr, cptr
-            ->user_ip, cptr->user_port, cptr->user->sessions, cptr->user->max_sessions, cptr->user->privs, (cptr->cli_version ? cptr->cli_version : "unknown"),
-            (cptr->user_agent ? cptr->user_agent : "unknown"));
+         Log(LOG_AUDIT, "auth", "User %s on cptr <%p> logged in from IP %s:%d (session #%d/%d) with privs: %s (client: %s, ua: %s)", cptr->chatname, cptr,
+             cptr->user_ip, cptr->user_port, cptr->user->sessions, cptr->user->max_sessions, cptr->user->privs,
+             (cptr->cli_version ? cptr->cli_version : "unknown"), (cptr->user_agent ? cptr->user_agent : "unknown"));
 
          // Send our capabilities
          const char *configured_codecs = cfg_get_exp("codecs.allowed");

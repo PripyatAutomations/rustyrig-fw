@@ -10,30 +10,43 @@ rrconn_t *ws_conn;
 int cfg_ui_edit_delay;
 
 /* No connected server or local SDR in this widget-only fixture. */
-bool rrclient_media_sdr_vfo(const char *room,char *slice,size_t capacity,
-   uint32_t *frequency,uint32_t *center,const char **mode) {
-   (void)room;(void)slice;(void)capacity;(void)frequency;(void)center;
+bool rrclient_media_sdr_vfo(const char *room, char *slice, size_t capacity, uint32_t *frequency, uint32_t *center, const char **mode) {
+   (void)room;
+   (void)slice;
+   (void)capacity;
+   (void)frequency;
+   (void)center;
    (void)mode;
    return false;
 }
-bool rrclient_media_sdr_tune(const char *room,uint32_t frequency,
-   const char *mode) {
-   (void)room;(void)frequency;(void)mode;
+bool rrclient_media_sdr_tune(const char *room, uint32_t frequency, const char *mode) {
+   (void)room;
+   (void)frequency;
+   (void)mode;
    assert(!"unexpected SDR tuning in mode widget test");
    return false;
 }
 
-rrconn_t *rrclient_active_connection(void) { return ws_conn; }
-const char *gtk_chat_controls_room(void) { return gtk_chat_current_room(); }
+rrconn_t *rrclient_active_connection(void) {
+   return ws_conn;
+}
+const char *gtk_chat_controls_room(void) {
+   return gtk_chat_current_room();
+}
 bool rrclient_local_bridge_request_tune(rr_local_tune_kind_t kind, char vfo, uint64_t hz, const char *value) {
-   (void)kind; (void)vfo; (void)hz; (void)value;
+   (void)kind;
+   (void)vfo;
+   (void)hz;
+   (void)value;
    assert(!"unexpected local SDR tuning in mode widget test");
    return false;
 }
 void set_combo_box_text_active_by_string(GtkComboBoxText *combo, const char *text) {
    GtkTreeModel *model = gtk_combo_box_get_model(GTK_COMBO_BOX(combo));
    GtkTreeIter iter;
-   if (!gtk_tree_model_get_iter_first(model, &iter)) return;
+   if (!gtk_tree_model_get_iter_first(model, &iter)) {
+      return;
+   }
    int index = 0;
    do {
       char *label = NULL;
@@ -93,9 +106,7 @@ static void selected(GtkWidget *combo, const char *expected) {
 }
 
 static bool key(GtkWidget *combo, guint letter, guint modifiers) {
-   GdkEventKey event = {
-      .keyval = letter, .state = modifiers
-   };
+   GdkEventKey event = {.keyval = letter, .state = modifiers};
 
    return combo == mode_combo ? on_mode_keypress(combo, &event, combo) : on_width_keypress(combo, &event, combo);
 }
@@ -118,20 +129,16 @@ int main(int argc, char **argv) {
    GtkWidget *box = create_mode_box();
    g_object_ref_sink(box);
    /* The VFO selector keeps modulation families together, without headers. */
-   static const char *const grouped_modes[]={
-      "AM","AMN","AMW","QAM","SAL","SAM","SAS","SAU",
-      "CW","CWN","D-L","D-U","DFM","FM","MFM","NBFM","NNFM",
-      "IQ","LSB","LSN","M-L","M-U","USB","USN"
-   };
-   GtkTreeModel *mode_model=gtk_combo_box_get_model(GTK_COMBO_BOX(mode_combo));
-   assert(gtk_tree_model_iter_n_children(mode_model,NULL)==
-      (int)G_N_ELEMENTS(grouped_modes));
-   for(guint i=0;i<G_N_ELEMENTS(grouped_modes);i++) {
+   static const char *const grouped_modes[] = {"AM",  "AMN", "AMW", "QAM",  "SAL",  "SAM", "SAS", "SAU", "CW",  "CWN", "D-L", "D-U",
+                                               "DFM", "FM",  "MFM", "NBFM", "NNFM", "IQ",  "LSB", "LSN", "M-L", "M-U", "USB", "USN"};
+   GtkTreeModel *mode_model = gtk_combo_box_get_model(GTK_COMBO_BOX(mode_combo));
+   assert(gtk_tree_model_iter_n_children(mode_model, NULL) == (int)G_N_ELEMENTS(grouped_modes));
+   for (guint i = 0; i < G_N_ELEMENTS(grouped_modes); i++) {
       GtkTreeIter iter;
-      char *label=NULL;
-      assert(gtk_tree_model_iter_nth_child(mode_model,&iter,NULL,(int)i));
-      gtk_tree_model_get(mode_model,&iter,0,&label,-1);
-      assert(label && !strcmp(label,grouped_modes[i]));
+      char *label = NULL;
+      assert(gtk_tree_model_iter_nth_child(mode_model, &iter, NULL, (int)i));
+      gtk_tree_model_get(mode_model, &iter, 0, &label, -1);
+      assert(label && !strcmp(label, grouped_modes[i]));
       g_free(label);
    }
    modebox_update_state("LSB", 2700);
@@ -143,7 +150,7 @@ int main(int argc, char **argv) {
    g_signal_connect(width_model, "row-deleted", G_CALLBACK(width_row_deleted), NULL);
    gint64 started = g_get_monotonic_time();
 
-   for (int i = 0 ; i < 1000 ; i++) {
+   for (int i = 0; i < 1000; i++) {
       modebox_update_state("LSB", 2700);
    }
 
@@ -168,12 +175,10 @@ int main(int argc, char **argv) {
    assert(key(mode_combo, GDK_KEY_l, 0));
    selected(mode_combo, "LSB");
    connect_popup_keys(GTK_COMBO_BOX(mode_combo));
-   connect_popup_keys(GTK_COMBO_BOX(mode_combo));  // Reopening must not duplicate handlers.
+   connect_popup_keys(GTK_COMBO_BOX(mode_combo)); // Reopening must not duplicate handlers.
    AtkObject *accessible = gtk_combo_box_get_popup_accessible(GTK_COMBO_BOX(mode_combo));
    GtkWidget *popup = gtk_accessible_get_widget(GTK_ACCESSIBLE(accessible));
-   GdkEventKey popup_key = {
-      .type = GDK_KEY_PRESS, .keyval = GDK_KEY_d
-   };
+   GdkEventKey popup_key = {.type = GDK_KEY_PRESS, .keyval = GDK_KEY_d};
    gboolean handled = FALSE;
    g_signal_emit_by_name(popup, "event", &popup_key, &handled);
    assert(handled);
@@ -208,7 +213,7 @@ int main(int argc, char **argv) {
    gtk_widget_destroy(box);
    g_object_unref(box);
    mode_combo = width_combo = NULL;
-   modebox_update_state("USB", 3000);  // Safe before creation and after destruction.
+   modebox_update_state("USB", 3000); // Safe before creation and after destruction.
    puts("PASS: GTK mode/width observations, no command echo, letter cycling and preset shortcuts");
 
    return 0;

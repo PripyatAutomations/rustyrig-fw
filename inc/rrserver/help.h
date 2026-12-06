@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-only
 //
-#if     !defined(__rrserver_help_h)
+#if !defined(__rrserver_help_h)
 #define __rrserver_help_h
 #include <librustyaxe/io.h>
 

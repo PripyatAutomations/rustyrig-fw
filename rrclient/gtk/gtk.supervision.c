@@ -28,16 +28,12 @@ static void supervision_response(RRFloatPanel *dialog, gint response, gpointer d
          char profile[128], room[128], id[96];
          uint8_t accept;
       } SupervisionReply;
-      SupervisionReply reply = {
-         0
-      };
+      SupervisionReply reply = {0};
       snprintf(reply.profile, sizeof(reply.profile), "%s", prompt->profile);
       snprintf(reply.room, sizeof(reply.room), "%s", prompt->room);
       snprintf(reply.id, sizeof(reply.id), "%s", prompt->id);
       reply.accept = response == GTK_RESPONSE_YES ? 1 : 0;
-      rr_event_message_t message = {
-         .name = "client.supervision.reply", .payload = &reply, .length = sizeof(reply)
-      };
+      rr_event_message_t message = {.name = "client.supervision.reply", .payload = &reply, .length = sizeof(reply)};
       event_emit_message(&message);
    }
    supervision_dialogs = g_list_remove(supervision_dialogs, prompt);
@@ -53,7 +49,7 @@ void gtk_supervision_result_profile(const char *data, const char *profile) {
    const char *id = d ? dict_get(d, "talk.target", "") : "";
    const char *action = d ? dict_get(d, "talk.action", "") : "closed";
 
-   for (GList *p = supervision_dialogs, *next ; p ; p = next) {
+   for (GList *p = supervision_dialogs, *next; p; p = next) {
       next = p->next;
       supervision_dialog_t *prompt = p->data;
 

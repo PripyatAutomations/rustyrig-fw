@@ -23,7 +23,7 @@
 #pragma GCC diagnostic ignored "-Wunused-function"
 #pragma GCC diagnostic ignored "-Wunused-variable"
 #include <rrclient/events.c>
-extern rrconn_t *ws_conn;       /* legacy test fixture, not client API */
+extern rrconn_t *ws_conn; /* legacy test fixture, not client API */
 #pragma GCC diagnostic pop
 #undef rrclient_update_connection_ui
 #undef tui_refresh_sb_online
@@ -139,10 +139,12 @@ static void nick_prompt(const char *profile, const char *nickname) {
    }
 }
 
-static const rr_frontend_ops_t ops = {
-   .irc_nick_prompt = nick_prompt, .vprint = capture, .chat_current_room = current_room, .show_server_chooser = chooser, .chat_room_remove =
-      remove_status_tab, .chat_status_active = current_status
-};
+static const rr_frontend_ops_t ops = {.irc_nick_prompt = nick_prompt,
+                                      .vprint = capture,
+                                      .chat_current_room = current_room,
+                                      .show_server_chooser = chooser,
+                                      .chat_room_remove = remove_status_tab,
+                                      .chat_status_active = current_status};
 const rr_frontend_ops_t *frontend_ops(void) {
    return tui_only ? NULL : &ops;
 }
@@ -190,9 +192,7 @@ static void receive(struct mg_connection *c, const char *json) {
    dict *message = json2dict(json);
    char *wire = rr_wire_encode(message);
    assert(wire);
-   struct mg_ws_message m = {
-      .data = mg_str(wire), .flags = WEBSOCKET_OP_TEXT
-   };
+   struct mg_ws_message m = {.data = mg_str(wire), .flags = WEBSOCKET_OP_TEXT};
    c->fn(c, MG_EV_WS_MSG, &m);
    free(wire);
    dict_free(message);
@@ -236,13 +236,9 @@ int main(void) {
    dict_add(cfg, "server:beta.server.user", "bob");
    dict_add(cfg, "server:beta.server.pass", "beta-secret");
    dict_add(cfg, "server:alpha.server.url", "ws://localhost:8420/ws/");
-   char *picker_args[] = {
-      "server"
-   };
+   char *picker_args[] = {"server"};
    assert(cmd_server(1, picker_args) && chooser_calls == 1 && !connection_count);
-   char *unknown_args[] = {
-      "server", "libera"
-   };
+   char *unknown_args[] = {"server", "libera"};
    config_file = "./config/rrclient.cfg";
    assert(cmd_server(2, unknown_args) && !connection_count);
    assert(strstr(last_status, "No server.url for profile 'libera'") && strstr(last_status, config_file));
@@ -254,7 +250,7 @@ int main(void) {
    assert(!strcmp(ws_conn->nick, "w00kien00kie") && !strcmp(server_name, "libera"));
    connman_shutdown();
 
-   for (unsigned i = 0 ; i < connection_count ; i++) {
+   for (unsigned i = 0; i < connection_count; i++) {
       mg_iobuf_free(&connections[i].recv);
       mg_iobuf_free(&connections[i].send);
    }
@@ -304,11 +300,9 @@ int main(void) {
    /* Three system tabs, shared across profiles; tab focus never chooses a different server. Background output cannot capture the prompt/session. */
    ui_mode = UI_MODE_TUI;
    tui_only = true;
-   const char *system_tabs[] = {
-      "status", "client log", "host log"
-   };
+   const char *system_tabs[] = {"status", "client log", "host log"};
 
-   for (unsigned i = 0 ; i < 3 ; i++) {
+   for (unsigned i = 0; i < 3; i++) {
       assert(!strcmp(rrclient_window_name(system_tabs[i]), system_tabs[i]));
       tui_window_t *tab = tui_window_create(system_tabs[i]);
       assert(tab && !tab->cptr);
@@ -333,7 +327,7 @@ int main(void) {
    assert(strstr(tui_window_find("client log")->buffer[0], "|alpha| background-client-log"));
    assert(rrclient_connection_cycle_status(ui_status_active()) && ws_conn == a);
 
-   for (unsigned i = 0 ; i < 3 ; i++) {
+   for (unsigned i = 0; i < 3; i++) {
       tui_window_focus(system_tabs[i]);
       assert(rrclient_active_connection() == a);
       assert(!strcmp(rrclient_tui_prompt(tui_active_window()), ""));
@@ -359,7 +353,7 @@ int main(void) {
    mg_iobuf_del(&ac->send, 0, ac->send.len);
    const char *conflict = "{\"msg.arg2\":\"alice\"}";
 
-   for (unsigned i = 0 ; i < 8 ; i++) {
+   for (unsigned i = 0; i < 8; i++) {
       event_emit("irc.nick-in-use", a, conflict);
    }
 
@@ -390,9 +384,7 @@ int main(void) {
    assert(messages[0] == 1 && ws_conn == a);
    mg_iobuf_del(&ac->send, 0, ac->send.len);
    mg_iobuf_del(&bc->send, 0, bc->send.len);
-   char *join_args[] = {
-      "join", "#only-alpha"
-   };
+   char *join_args[] = {"join", "#only-alpha"};
    assert(!cmd_join(2, join_args));
    assert(ac->send.len == strlen("JOIN #only-alpha\r\n") && !bc->send.len);
    assert(!memcmp(ac->send.buf, "JOIN #only-alpha\r\n", ac->send.len));
@@ -426,7 +418,7 @@ int main(void) {
    assert(!strcmp(login_user, "alpha") && !strcmp(session_token, "token-a"));
    assert(rrclient_connection_cycle() && ws_conn == b);
    assert(!strcmp(login_user, "beta") && !strcmp(session_token, "token-b"));
-   dict_add(cfg, "server.reconnect-interval", "60");  // Migrate the former fixed default.
+   dict_add(cfg, "server.reconnect-interval", "60"); // Migrate the former fixed default.
    ac->fn(ac, MG_EV_ERROR, "alpha failed");
    ac->fn(ac, MG_EV_CLOSE, NULL);
    assert(ws_conn == b && b->conn == bc && !bc->is_closing);
@@ -446,7 +438,7 @@ int main(void) {
    rrclient_poll_events_reconnect();
    assert(rrclient_connection_find("alpha") != retry_alpha);
 
-   for (unsigned delay = 4, attempt = 3 ; attempt <= 10 ; attempt++, delay = delay < 32 ? delay * 2 : 60) {
+   for (unsigned delay = 4, attempt = 3; attempt <= 10; attempt++, delay = delay < 32 ? delay * 2 : 60) {
       retry_alpha = rrclient_connection_find("alpha");
       retry_connection = retry_alpha->conn;
       retry_connection->fn(retry_connection, MG_EV_ERROR, "retry failed");
@@ -468,10 +460,8 @@ int main(void) {
    unsigned before_reset = connection_count;
    now++;
    rrclient_poll_events_reconnect();
-   assert(connection_count > before_reset);  // Successful auth resets the backoff.
-   char *server_args[] = {
-      "server", "irc://adhoc.test"
-   };
+   assert(connection_count > before_reset); // Successful auth resets the backoff.
+   char *server_args[] = {"server", "irc://adhoc.test"};
    assert(!cmd_server(2, server_args));
    assert(!strcmp(server_name, "adhoc.test"));
    ws_conn->conn->fn(ws_conn->conn, MG_EV_CONNECT, NULL);
@@ -514,7 +504,7 @@ int main(void) {
    dict_add(cfg, "server.reconnect-interval", "5");
    dict_add(cfg, "server:proxied.test.server.reconnect-interval", "3");
    event_emit("disconnected", ws_conn, NULL);
-   dict_add(cfg, "server.proxy", "");  /* A retry must keep its original proxy. */
+   dict_add(cfg, "server.proxy", ""); /* A retry must keep its original proxy. */
    unsigned before_retry = connection_count;
    now += 2;
    rrclient_poll_events_reconnect();
@@ -544,20 +534,14 @@ int main(void) {
 
    dict_add(cfg, "server.proxy", "");
    before_retry = connection_count;
-   char *missing_proxy[] = {
-      "server", "-proxy"
-   };
+   char *missing_proxy[] = {"server", "-proxy"};
    assert(cmd_server(2, missing_proxy) && connection_count == before_retry);
-   char *invalid_proxy[] = {
-      "server", "-proxy", "socks4://localhost", "irc://invalid-option.test"
-   };
+   char *invalid_proxy[] = {"server", "-proxy", "socks4://localhost", "irc://invalid-option.test"};
    assert(cmd_server(4, invalid_proxy) && connection_count == before_retry);
    dict_add(cfg, "server:override.server.url", "irc://override.test");
    dict_add(cfg, "server:override.server.proxy", "socks5h://localhost:1082");
    dict_add(cfg, "server.proxy", "socks5h://localhost:1081");
-   char *override_args[] = {
-      "server", "-proxy", "socks5h://localhost:1083", "override"
-   };
+   char *override_args[] = {"server", "-proxy", "socks5h://localhost:1083", "override"};
    assert(!cmd_server(4, override_args));
    assert(!strcmp(last_url, "tcp://localhost:1083"));
    assert(!disconnect_server("override"));
@@ -574,9 +558,7 @@ int main(void) {
    dict_add(cfg, "server.proxy", "");
    assert(!rrclient_connect_url(NULL, "irc://standalone-direct.test"));
    assert(!strcmp(last_url, "tcp://standalone-direct.test:6667"));
-   char *proxy_args[] = {
-      "server", "ircs://inherited.test", "-proxy", "socks5h://localhost:1080"
-   };
+   char *proxy_args[] = {"server", "ircs://inherited.test", "-proxy", "socks5h://localhost:1080"};
    assert(!cmd_server(4, proxy_args));
    assert(!strcmp(last_url, "tcp://localhost:1080") && !ws_conn->sent_login);
    struct mg_connection *failed = ws_conn->conn;
@@ -597,9 +579,7 @@ int main(void) {
    status_active = false;
    assert(rrclient_room_join(active_room));
    mg_iobuf_del(&window_connection->send, 0, window_connection->send.len);
-   char *win_close[] = {
-      "win", "close"
-   };
+   char *win_close[] = {"win", "close"};
    unsigned before_close = closed_status_tabs;
    assert(!cmd_win(2, win_close));
    assert(window_connection->send.len == strlen("PART #closeme\r\n") && !memcmp(window_connection->send.buf, "PART #closeme\r\n", window_connection->send.len));
@@ -622,18 +602,14 @@ int main(void) {
    mg_iobuf_del(&window_connection->send, 0, window_connection->send.len);
    assert(!cmd_win(2, win_close) && !window_connection->send.len);
    assert(closed_status_tabs == before_close + 2);
-   assert(cmd_win(2, win_close));   /* Shared status cannot be closed. */
-   char *win_missing[] = {
-      "win"
-   };
+   assert(cmd_win(2, win_close)); /* Shared status cannot be closed. */
+   char *win_missing[] = {"win"};
    assert(cmd_win(1, win_missing));
 
    /* Diagnostic tabs cannot be removed through either common close entry point. */
-   const char *protected_windows[] = {
-      "status", "client log", "host log"
-   };
+   const char *protected_windows[] = {"status", "client log", "host log"};
 
-   for (unsigned i = 0 ; i < sizeof(protected_windows) / sizeof(protected_windows[0]) ; i++) {
+   for (unsigned i = 0; i < sizeof(protected_windows) / sizeof(protected_windows[0]); i++) {
       active_room = protected_windows[i];
       status_active = false;
       assert(cmd_win(2, win_close) && ui_close_window(active_room));
@@ -642,10 +618,8 @@ int main(void) {
    active_room = NULL;
    status_active = true;
 
-   char *win_force[] = {
-      "win", "close", "-force"
-   };
-   assert(cmd_win(3, win_force));   /* Even force protects shared status. */
+   char *win_force[] = {"win", "close", "-force"};
+   assert(cmd_win(3, win_force)); /* Even force protects shared status. */
    active_room = "#force";
    status_active = false;
    assert(rrclient_room_join(active_room));
@@ -673,25 +647,19 @@ int main(void) {
    assert(!cmd_win(2, win_close));
    ws_connected = 1;
    rrclient_rooms_rejoin_available();
-   assert(!window_connection->send.len);  /* Closed offline room must not rejoin. */
+   assert(!window_connection->send.len); /* Closed offline room must not rejoin. */
 
    active_room = "#stay";
    status_active = false;
-   char *disconnect_current[] = {
-      "disconnect"
-   };
+   char *disconnect_current[] = {"disconnect"};
    assert(cmd_disconnect(1, disconnect_current) && !window_connection->is_closing);
    assert(!rrclient_connect_url("named-disconnect", "irc://named.test"));
    struct mg_connection *named_connection = ws_conn->conn;
    assert(rrclient_connection_select("window"));
-   char *disconnect_named[] = {
-      "disconnect", "named-disconnect"
-   };
+   char *disconnect_named[] = {"disconnect", "named-disconnect"};
    assert(!cmd_disconnect(2, disconnect_named));
    assert(named_connection->is_closing && !window_connection->is_closing && !strcmp(rrclient_selected_server(), "window"));
-   char *disconnect_unknown[] = {
-      "disconnect", "does-not-exist"
-   };
+   char *disconnect_unknown[] = {"disconnect", "does-not-exist"};
    assert(cmd_disconnect(2, disconnect_unknown) && !window_connection->is_closing);
    server_listing[0] = '\0';
    active_room = NULL;
@@ -712,9 +680,7 @@ int main(void) {
    q2->fn(q2, MG_EV_CONNECT, NULL);
    mg_iobuf_del(&q1->send, 0, q1->send.len);
    mg_iobuf_del(&q2->send, 0, q2->send.len);
-   char *quit_args[] = {
-      "QUIT", "-y", "leaving", "now"
-   };
+   char *quit_args[] = {"QUIT", "-y", "leaving", "now"};
    assert(!cmd_quit(4, quit_args) && dying);
    const char *quit_line = "QUIT :leaving now\r\n";
    assert(q1->is_draining && q2->is_draining);
@@ -746,12 +712,12 @@ int main(void) {
    assert(!tui_window_find(saved_notice_key) && tui_window_find("status") == shared_status);
    tui_only = false;
 
-   for (unsigned i = 0 ; i < connection_count ; i++) {
+   for (unsigned i = 0; i < connection_count; i++) {
       mg_iobuf_free(&connections[i].recv);
       mg_iobuf_free(&connections[i].send);
    }
 
-   for (unsigned i = 0 ; rrclient_connection_iter(i) ; i++) {
+   for (unsigned i = 0; rrclient_connection_iter(i); i++) {
       rrconn_t *c = rrclient_connection_find(rrclient_connection_iter(i));
 
       if (c && c->conn) {
@@ -764,7 +730,7 @@ int main(void) {
    nick_conn->connected = now;
    tui_only = true;
 
-   for (unsigned i = 0 ; i < 56 ; i++) {
+   for (unsigned i = 0; i < 56; i++) {
       event_emit("irc.nick-in-use", nick_conn, "{\"msg.arg2\":\"busy\"}");
    }
 
@@ -780,9 +746,7 @@ int main(void) {
    tui_only = false;
    connman_shutdown();
    assert(!ws_conn && !server_name && !login_user);
-   tui_window_t prompt_window = {
-      0
-   };
+   tui_window_t prompt_window = {0};
    strcpy(prompt_window.title, "host log");
    assert(!strcmp(rrclient_tui_prompt(&prompt_window), ""));
    dict_free(cfg);

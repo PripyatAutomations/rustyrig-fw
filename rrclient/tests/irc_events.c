@@ -14,7 +14,7 @@
 #include <rrclient/userlist.h>
 #include <rrclient/connman.h>
 #include <rrclient/irc.whois.h>
-extern rrconn_t *ws_conn;       /* legacy test fixture, not client API */
+extern rrconn_t *ws_conn; /* legacy test fixture, not client API */
 
 extern void rrclient_irc_register_events(void);
 time_t now = 100;
@@ -91,9 +91,7 @@ static void room_add(const char *room) {
    snprintf(added_room, sizeof(added_room), "%s", room);
 }
 
-static const rr_frontend_ops_t redirect_frontend = {
-   .chat_room_add = room_add
-};
+static const rr_frontend_ops_t redirect_frontend = {.chat_room_add = room_add};
 
 static bool use_frontend;
 static char status_text[1024], printed_room[128];
@@ -107,9 +105,7 @@ static bool printed_status;
 static bool quit_test;
 static bool quit_members[3];
 static unsigned quit_notices[3], quit_removals;
-static const char *quit_rooms[] = {
-   "#room", "#other", "&local"
-};
+static const char *quit_rooms[] = {"#room", "#other", "&local"};
 
 static const char *active_window = "status";
 static long long clock_ms = 1000;
@@ -131,18 +127,16 @@ bool ws_send_dict(rrconn_t *sender, rrconn_t *destination, dict *message, int op
 extern bool cmd_whois(int argc, char **args);
 static bool request_whois(const char *nick) {
    char command[] = "whois";
-   char *args[] = {
-      command, (char *)nick
-   };
+   char *args[] = {command, (char *)nick};
 
    return cmd_whois(2, args);
 }
 
 bool ui_print(const char *window, const char *fmt, ...) {
    if (quit_test && window) {
-      for (unsigned i = 0 ; i < 3 ; i++) {
+      for (unsigned i = 0; i < 3; i++) {
          if (!strcmp(window, quit_rooms[i])) {
-            assert(quit_members[i]);   // Notices precede removal.
+            assert(quit_members[i]); // Notices precede removal.
             quit_notices[i]++;
          }
       }
@@ -177,7 +171,7 @@ void rrclient_rooms_rejoin_available(void) {
 }
 
 bool rrclient_room_is_joined(const char *room) {
-   return !strcmp(room,"#room");
+   return !strcmp(room, "#room");
 }
 bool rrclient_room_request_join(const char *room) {
    (void)room;
@@ -189,12 +183,10 @@ const char *rrclient_room_iter(unsigned index) {
    return quit_test ? (index < 3 ? quit_rooms[index] : NULL) : index == 0 ? "#room" : NULL;
 }
 
-static struct rr_user member = {
-   .name = "bob", .room = "#room"
-};
+static struct rr_user member = {.name = "bob", .room = "#room"};
 struct rr_user *userlist_find_in_room(const char *name, const char *room) {
    if (quit_test) {
-      for (unsigned i = 0 ; i < 3 ; i++) {
+      for (unsigned i = 0; i < 3; i++) {
          if (!strcasecmp(name, "bob") && !strcmp(room, quit_rooms[i]) && quit_members[i]) {
             return &member;
          }
@@ -208,7 +200,7 @@ struct rr_user *userlist_find_in_room(const char *name, const char *room) {
 
 bool userlist_remove_by_name_room(const char *name, const char *room) {
    if (quit_test) {
-      for (unsigned i = 0 ; i < 3 ; i++) {
+      for (unsigned i = 0; i < 3; i++) {
          if (!strcasecmp(name, "bob") && (!room || !strcmp(room, quit_rooms[i])) && quit_members[i]) {
             quit_members[i] = false;
             quit_removals++;
@@ -221,11 +213,13 @@ bool userlist_remove_by_name_room(const char *name, const char *room) {
    return false;
 }
 
-static void observe_irc_privmsg(const char *event,const char *data,rrconn_t *connection,void *unused) {
-   (void)event;(void)connection;(void)unused;
-   dict *parsed=json2dict(data);
+static void observe_irc_privmsg(const char *event, const char *data, rrconn_t *connection, void *unused) {
+   (void)event;
+   (void)connection;
+   (void)unused;
+   dict *parsed = json2dict(data);
    assert(parsed);
-   snprintf(irc_last_room,sizeof(irc_last_room),"%s",dict_get(parsed,"talk.room",""));
+   snprintf(irc_last_room, sizeof(irc_last_room), "%s", dict_get(parsed, "talk.room", ""));
    dict_free(parsed);
 }
 static void observe(const char *event, const char *data, rrconn_t *cptr, void *user) {
@@ -249,26 +243,20 @@ static void observe(const char *event, const char *data, rrconn_t *cptr, void *u
 }
 
 int main(void) {
-   server_cfg_t server = {
-      0
-   };
-   rrconn_t client = {
-      .fd = -1, .server = &server
-   };
+   server_cfg_t server = {0};
+   rrconn_t client = {.fd = -1, .server = &server};
    snprintf(client.nick, sizeof(client.nick), "tester");
    ws_conn = &client;
    expected_connection = &client;
    event_init();
    assert(!irc_init());
    rrclient_irc_register_events();
-   event_on("irc.privmsg",observe_irc_privmsg,NULL);
+   event_on("irc.privmsg", observe_irc_privmsg, NULL);
    /* IRC lifecycle must not trigger RustyRig's WebSocket protocol teardown. */
    event_on("disconnected", observe_protocol_disconnect, NULL);
-   const char *observed[] = {
-      "talk.msg", "join", "part", "userinfo", "room.topic", "auth.error"
-   };
+   const char *observed[] = {"talk.msg", "join", "part", "userinfo", "room.topic", "auth.error"};
 
-   for (size_t i = 0 ; i < sizeof(observed) / sizeof(observed[0]) ; i++) {
+   for (size_t i = 0; i < sizeof(observed) / sizeof(observed[0]); i++) {
       event_on(observed[i], observe, NULL);
    }
 
@@ -277,23 +265,19 @@ int main(void) {
    assert(!irc_process_message(&client, ":server PRIVMSG tester :registration message"));
    assert(strstr(status_text, "<server> registration message") && printed_status && !status_windows && !events);
    client.authenticated = true; /* The protocol marks this on welcome numeric 001. */
-   assert(!irc_process_message(&client,
-      ":artist!u@host PRIVMSG #room :\00304,01colored"));
-   assert(!strcmp(irc_last_room,"#room"));
-   assert(!irc_process_message(&client,
-      ":artist!u@host PRIVMSG tester :private"));
-   assert(!strcmp(irc_last_room,"artist"));
+   assert(!irc_process_message(&client, ":artist!u@host PRIVMSG #room :\00304,01colored"));
+   assert(!strcmp(irc_last_room, "#room"));
+   assert(!irc_process_message(&client, ":artist!u@host PRIVMSG tester :private"));
+   assert(!strcmp(irc_last_room, "artist"));
 
    unsigned sends = irc_sends;
    assert(!irc_process_message(&client, ":alice!user@host PRIVMSG tester :\001PING 123 token\001"));
    assert(irc_sends == ++sends && !strcmp(irc_send_buffer, "NOTICE alice :\001PING 123 token\001"));
    assert(!irc_process_message(&client, ":alice!user@host PRIVMSG #room :\001VERSION\001"));
    assert(irc_sends == ++sends && !strcmp(irc_send_buffer, "NOTICE alice :\001VERSION rustyrig rrclient " VERSION "\001"));
-   const char *requests[] = {
-      "CLIENTINFO", "TIME", "SOURCE", "FINGER", "USERINFO"
-   };
+   const char *requests[] = {"CLIENTINFO", "TIME", "SOURCE", "FINGER", "USERINFO"};
 
-   for (size_t i = 0 ; i < sizeof(requests) / sizeof(requests[0]) ; i++) {
+   for (size_t i = 0; i < sizeof(requests) / sizeof(requests[0]); i++) {
       char line[256];
       snprintf(line, sizeof(line), ":alice!user@host PRIVMSG tester :\001%s\001", requests[i]);
       assert(!irc_process_message(&client, line));
@@ -313,77 +297,34 @@ int main(void) {
       const char *line, *first, *second;
    } whois_replies[] = {
       {
-         ":server 311 tester alice ident host.example * :Alice Example", "WHOIS alice!ident@host.example", "Alice Example",
+         ":server 311 tester alice ident host.example * :Alice Example",
+         "WHOIS alice!ident@host.example",
+         "Alice Example",
       },
-      {
-         ":irc.example.com 311 dan mike ~mi localhost * :Mike\'s such a cool person!", "WHOIS mike!~mi@localhost", "Mike\'s such a cool person!"
-      },
-      {
-         ":server 311 tester bob user 2001:db8::1 * :Unknown", "WHOIS bob!user@2001:db8::1", "Unknown"
-      },
-      {
-         ":server 312 tester alice irc.example :Yet another IRC Server running on Debian GNU/Linux", "server irc.example", "Debian GNU/Linux"
-      },
-      {
-         ":server 319 tester alice :@#hamradio +#radio", "WHOIS alice: channels", "@#hamradio +#radio"
-      },
-      {
-         ":server 317 tester alice 123 1700000000 :seconds idle, signon time", "idle 123 seconds; signed on", "1700000000"
-      },
-      {
-         ":server 317 tester alice 5 :seconds idle", "WHOIS alice: idle 5 seconds", "idle"
-      },
-      {
-         ":server 318 tester alice :End of WHOIS list", "WHOIS alice:", "End of WHOIS list"
-      },
-      {
-         ":server 301 tester alice :Away from keyboard", "alice", "Away from keyboard"
-      },
-      {
-         ":server 307 tester alice :is a registered nick", "alice: registered nickname", "registered nick"
-      },
-      {
-         ":server 313 tester alice :is an IRC operator", "alice", "IRC operator"
-      },
-      {
-         ":server 320 tester alice :custom network information", "alice", "custom network information"
-      },
-      {
-         ":server 330 tester alice account-name :is logged in as", "alice: logged in as account-name", "account-name"
-      },
-      {
-         ":server 338 tester alice ident@real.example 192.0.2.1 :actually using host", "alice ident@real.example 192.0.2.1", "actually using host"
-      },
-      {
-         ":server 338 tester alice 192.0.2.1 :actual IP", "alice 192.0.2.1", "actual IP"
-      },
-      {
-         ":server 378 tester alice :is connecting from ident@host.example 192.0.2.1", "alice", "ident@host.example 192.0.2.1"
-      },
-      {
-         ":server 379 tester alice :is using modes +iw", "alice", "+iw"
-      },
-      {
-         ":server 671 tester alice :is using a secure connection", "alice: secure connection", "secure connection"
-      },
-      {
-         ":server 276 tester alice :has client certificate fingerprint ABCDEF", "alice: TLS certificate", "ABCDEF"
-      },
-      {
-         ":server 650 tester alice custom-value :unknown extension", "alice custom-value", "unknown extension"
-      },
-      {
-         ":server 401 tester missing :No such nick/channel", "missing", "No such nick/channel"
-      },
-      {
-         ":server 311 tester alice", "[311] alice", "alice"
-      },
-      {
-         ":server 317 tester alice nope bad-time :malformed idle", "alice nope bad-time", "malformed idle"
-      }
-   };
+      {":irc.example.com 311 dan mike ~mi localhost * :Mike\'s such a cool person!", "WHOIS mike!~mi@localhost", "Mike\'s such a cool person!"},
+      {":server 311 tester bob user 2001:db8::1 * :Unknown", "WHOIS bob!user@2001:db8::1", "Unknown"},
+      {":server 312 tester alice irc.example :Yet another IRC Server running on Debian GNU/Linux", "server irc.example", "Debian GNU/Linux"},
+      {":server 319 tester alice :@#hamradio +#radio", "WHOIS alice: channels", "@#hamradio +#radio"},
+      {":server 317 tester alice 123 1700000000 :seconds idle, signon time", "idle 123 seconds; signed on", "1700000000"},
+      {":server 317 tester alice 5 :seconds idle", "WHOIS alice: idle 5 seconds", "idle"},
+      {":server 318 tester alice :End of WHOIS list", "WHOIS alice:", "End of WHOIS list"},
+      {":server 301 tester alice :Away from keyboard", "alice", "Away from keyboard"},
+      {":server 307 tester alice :is a registered nick", "alice: registered nickname", "registered nick"},
+      {":server 313 tester alice :is an IRC operator", "alice", "IRC operator"},
+      {":server 320 tester alice :custom network information", "alice", "custom network information"},
+      {":server 330 tester alice account-name :is logged in as", "alice: logged in as account-name", "account-name"},
+      {":server 338 tester alice ident@real.example 192.0.2.1 :actually using host", "alice ident@real.example 192.0.2.1", "actually using host"},
+      {":server 338 tester alice 192.0.2.1 :actual IP", "alice 192.0.2.1", "actual IP"},
+      {":server 378 tester alice :is connecting from ident@host.example 192.0.2.1", "alice", "ident@host.example 192.0.2.1"},
+      {":server 379 tester alice :is using modes +iw", "alice", "+iw"},
+      {":server 671 tester alice :is using a secure connection", "alice: secure connection", "secure connection"},
+      {":server 276 tester alice :has client certificate fingerprint ABCDEF", "alice: TLS certificate", "ABCDEF"},
+      {":server 650 tester alice custom-value :unknown extension", "alice custom-value", "unknown extension"},
+      {":server 401 tester missing :No such nick/channel", "missing", "No such nick/channel"},
+      {":server 311 tester alice", "[311] alice", "alice"},
+      {":server 317 tester alice nope bad-time :malformed idle", "alice nope bad-time", "malformed idle"}};
 
-   for (size_t i = 0 ; i < sizeof(whois_replies) / sizeof(whois_replies[0]) ; i++) {
+   for (size_t i = 0; i < sizeof(whois_replies) / sizeof(whois_replies[0]); i++) {
       irc_process_message(&client, whois_replies[i].line);
 
       if (!printed_status || !strstr(status_text, whois_replies[i].first)) {
@@ -395,12 +336,8 @@ int main(void) {
 
    /* Channel errors must be visible in their destination, not the active tab. */
    active_window = "#unrelated";
-   const char *channel_errors[] = {
-      ":server 404 tester #room :Cannot send to channel",
-      ":server 442 tester #room :You're not on that channel",
-      ":server 482 tester #room :You're not channel operator",
-      ":server 404 tester &local :Cannot send to channel"
-   };
+   const char *channel_errors[] = {":server 404 tester #room :Cannot send to channel", ":server 442 tester #room :You're not on that channel",
+                                   ":server 482 tester #room :You're not channel operator", ":server 404 tester &local :Cannot send to channel"};
 
    for (size_t i = 0; i < sizeof(channel_errors) / sizeof(channel_errors[0]); i++) {
       irc_process_message(&client, channel_errors[i]);
@@ -424,7 +361,7 @@ int main(void) {
    assert(!strcmp(printed_room, "#first"));
    irc_process_message(&client, ":server 330 tester bob account :logged in as");
    assert(!strcmp(printed_room, "#second"));
-   assert(request_whois("ALICE"));  /* Avoid ambiguous duplicate lookups. */
+   assert(request_whois("ALICE")); /* Avoid ambiguous duplicate lookups. */
    irc_process_message(&client, ":server 318 tester alice :End of WHOIS");
    assert(!strcmp(printed_room, "#first"));
    irc_process_message(&client, ":server 311 tester alice ident host * :Unsolicited");
@@ -434,7 +371,7 @@ int main(void) {
    assert(!request_whois("bob"));
    rrclient_irc_whois_forget(&client);
 
-   for (unsigned i = 0 ; i < 10 ; i++) {
+   for (unsigned i = 0; i < 10; i++) {
       char nick[24];
       snprintf(nick, sizeof(nick), "pending%u", i);
       assert(!request_whois(nick));
@@ -444,9 +381,7 @@ int main(void) {
    clock_ms += 180000;
    assert(!request_whois("overflow"));
    assert(!rrclient_irc_whois_window(&client, "pending0"));
-   rrconn_t other_server = {
-      .fd = -1
-   };
+   rrconn_t other_server = {.fd = -1};
    expected_connection = &other_server;
    active_window = "#other-server";
    assert(!request_whois("overflow"));
@@ -480,20 +415,15 @@ int main(void) {
    assert(events == delivered);
    irc_send_result = true;
    dict_add(outgoing, "talk.target", "TESTER");
-   const char *self_kinds[] = {
-      "priv", "action", "notice"
-   };
-   const char *self_lines[] = {
-      ":tester!user@host PRIVMSG tester :sent message",
-      ":tester!user@host PRIVMSG tester :\001ACTION sent message\001",
-      ":tester!user@host NOTICE tester :sent message"
-   };
+   const char *self_kinds[] = {"priv", "action", "notice"};
+   const char *self_lines[] = {":tester!user@host PRIVMSG tester :sent message", ":tester!user@host PRIVMSG tester :\001ACTION sent message\001",
+                               ":tester!user@host NOTICE tester :sent message"};
 
-   for (unsigned i = 0 ; i < 3 ; i++) {
+   for (unsigned i = 0; i < 3; i++) {
       dict_add(outgoing, "talk.msg_type", self_kinds[i]);
       delivered = events;
       assert(irc_send_dict(&client, outgoing));
-      assert(events == delivered);  /* No local duplicate for a self-target. */
+      assert(events == delivered); /* No local duplicate for a self-target. */
       assert(!irc_process_message(&client, self_lines[i]));
       assert(events == delivered + 1);
       assert(!strcmp(dict_get(last_talk, "talk.data", ""), "sent message"));
@@ -536,7 +466,7 @@ int main(void) {
    assert(irc_process_message(&client, ":server 470 tester #oldchannel"));
    assert(irc_process_message(&client, ":server 470 tester #oldchannel nickname :Invalid channel"));
    assert(redirects == 2);
-   use_frontend = false;        /* TUI uses ui_print to create the destination window. */
+   use_frontend = false; /* TUI uses ui_print to create the destination window. */
    assert(!irc_process_message(&client, ":server 470 tester #finalchannel &local :Forwarding"));
    assert(redirects == 3 && !strcmp(closed_room, "#finalchannel"));
    assert(!strcmp(printed_room, "&local"));
@@ -586,9 +516,7 @@ int main(void) {
    assert(!irc_process_message(&client, ":server 464 tester :bad password"));
    assert(!strcmp(last_event, "auth.error"));
    unsigned previous = events;
-   rrconn_t stale = {
-      0
-   };
+   rrconn_t stale = {0};
    expected_connection = &stale;
    irc_process_message(&stale, ":alice PRIVMSG tester :stale");
    assert(events == previous);

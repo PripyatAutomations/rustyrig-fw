@@ -15,10 +15,8 @@
 #include <rrserver/database.h>
 #include <rrserver/rig.properties.h>
 
-static const char *keys[] = {
-   "rx-min-hz", "rx-max-hz", "rx-modes", "rx-audio", "rx-iq", "rx-waterfall",
-   "tx-supported", "tx-min-hz", "tx-max-hz", "tx-modes", "tx-audio"
-};
+static const char *keys[] = {"rx-min-hz",    "rx-max-hz", "rx-modes",  "rx-audio", "rx-iq",   "rx-waterfall",
+                             "tx-supported", "tx-min-hz", "tx-max-hz", "tx-modes", "tx-audio"};
 static const char *setting(const char *name, const char *key) {
    const char *value = rrp_bridge_config_get(name, key);
 
@@ -46,11 +44,9 @@ static char *identity(const char *name, const char *driver) {
    if (!sum) {
       return NULL;
    }
-   const char *parts[] = {
-      "bridge-hints-v1", name, driver, host, port
-   };
+   const char *parts[] = {"bridge-hints-v1", name, driver, host, port};
 
-   for (unsigned i = 0 ; i < sizeof(parts) / sizeof(parts[0]) ; i++) {
+   for (unsigned i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) {
       g_checksum_update(sum, (const guchar *)parts[i], strlen(parts[i]) + 1);
    }
 
@@ -64,7 +60,7 @@ static bool canonical_modes(const char *modes) {
    gchar **tokens = g_strsplit(modes, " ", -1);
    bool ok = true;
 
-   for (unsigned i = 0 ; tokens[i] ; i++) {
+   for (unsigned i = 0; tokens[i]; i++) {
       if (!*tokens[i]) {
          continue;
       }
@@ -88,14 +84,10 @@ static bool decode(dict *data, const char *name, const char *driver, rrp_bridge_
    snprintf(out->name, sizeof(out->name), "%s", name);
    snprintf(out->driver, sizeof(out->driver), "%s", driver);
    out->flags = RRP_BRIDGE_RX;
-   uint64_t *numbers[] = {
-      &out->rx_min_hz, &out->rx_max_hz, &out->tx_min_hz, &out->tx_max_hz
-   };
-   const char *number_keys[] = {
-      "rx-min-hz", "rx-max-hz", "tx-min-hz", "tx-max-hz"
-   };
+   uint64_t *numbers[] = {&out->rx_min_hz, &out->rx_max_hz, &out->tx_min_hz, &out->tx_max_hz};
+   const char *number_keys[] = {"rx-min-hz", "rx-max-hz", "tx-min-hz", "tx-max-hz"};
 
-   for (unsigned i = 0 ; i < 4 ; i++) {
+   for (unsigned i = 0; i < 4; i++) {
       const char *value = dict_get(data, number_keys[i], "0");
 
       if (!*value || *value == '-') {
@@ -118,14 +110,10 @@ static bool decode(dict *data, const char *name, const char *driver, rrp_bridge_
    }
    strcpy(out->rx_modes, rx);
    strcpy(out->tx_modes, tx);
-   const char *bits[] = {
-      "rx-audio", "rx-iq", "rx-waterfall", "tx-supported", "tx-audio"
-   };
-   const unsigned flags[] = {
-      RRP_BRIDGE_RX_AUDIO, RRP_BRIDGE_RX_IQ, RRP_BRIDGE_WATERFALL, RRP_BRIDGE_TX, RRP_BRIDGE_TX_AUDIO
-   };
+   const char *bits[] = {"rx-audio", "rx-iq", "rx-waterfall", "tx-supported", "tx-audio"};
+   const unsigned flags[] = {RRP_BRIDGE_RX_AUDIO, RRP_BRIDGE_RX_IQ, RRP_BRIDGE_WATERFALL, RRP_BRIDGE_TX, RRP_BRIDGE_TX_AUDIO};
 
-   for (unsigned i = 0 ; i < 5 ; i++) {
+   for (unsigned i = 0; i < 5; i++) {
       const char *value = dict_get(data, bits[i], "false");
 
       if (!strcasecmp(value, "true") || !strcmp(value, "1")) {
@@ -173,7 +161,7 @@ int rrserver_bridge_hints_load(const char *name, const char *driver, rrp_bridge_
       return -1;
    }
 
-   for (unsigned i = 0 ; i < sizeof(keys) / sizeof(keys[0]) ; i++) {
+   for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
       const char *value = setting(name, keys[i]);
 
       if (value && *value) {
@@ -199,8 +187,8 @@ int rrserver_bridge_hints_load(const char *name, const char *driver, rrp_bridge_
 bool rrserver_bridge_hints_save(const char *name, const char *driver, const rrp_bridge_ipc_message_t *caps) {
 #if defined(USE_SQLITE)
 
-   if (!name || !driver || !caps || caps->type != RRP_BRIDGE_IPC_CAPABILITIES || !rrp_bridge_ipc_valid(caps) ||
-      strcmp(caps->name, name) || strcmp(caps->driver, driver)) {
+   if (!name || !driver || !caps || caps->type != RRP_BRIDGE_IPC_CAPABILITIES || !rrp_bridge_ipc_valid(caps) || strcmp(caps->name, name) ||
+       strcmp(caps->driver, driver)) {
       return false;
    }
    dict *data = dict_new();
@@ -213,14 +201,10 @@ bool rrserver_bridge_hints_save(const char *name, const char *driver, const rrp_
       return false;
    }
    dict_add(data, "schema", "1");
-   const uint64_t numbers[] = {
-      caps->rx_min_hz, caps->rx_max_hz, caps->tx_min_hz, caps->tx_max_hz
-   };
-   const char *number_keys[] = {
-      "rx-min-hz", "rx-max-hz", "tx-min-hz", "tx-max-hz"
-   };
+   const uint64_t numbers[] = {caps->rx_min_hz, caps->rx_max_hz, caps->tx_min_hz, caps->tx_max_hz};
+   const char *number_keys[] = {"rx-min-hz", "rx-max-hz", "tx-min-hz", "tx-max-hz"};
 
-   for (unsigned i = 0 ; i < 4 ; i++) {
+   for (unsigned i = 0; i < 4; i++) {
       char value[32];
       snprintf(value, sizeof(value), "%llu", (unsigned long long)numbers[i]);
       dict_add(data, number_keys[i], value);
@@ -228,14 +212,10 @@ bool rrserver_bridge_hints_save(const char *name, const char *driver, const rrp_
 
    dict_add(data, "rx-modes", caps->rx_modes);
    dict_add(data, "tx-modes", caps->tx_modes);
-   const char *bits[] = {
-      "rx-audio", "rx-iq", "rx-waterfall", "tx-supported", "tx-audio"
-   };
-   const unsigned flags[] = {
-      RRP_BRIDGE_RX_AUDIO, RRP_BRIDGE_RX_IQ, RRP_BRIDGE_WATERFALL, RRP_BRIDGE_TX, RRP_BRIDGE_TX_AUDIO
-   };
+   const char *bits[] = {"rx-audio", "rx-iq", "rx-waterfall", "tx-supported", "tx-audio"};
+   const unsigned flags[] = {RRP_BRIDGE_RX_AUDIO, RRP_BRIDGE_RX_IQ, RRP_BRIDGE_WATERFALL, RRP_BRIDGE_TX, RRP_BRIDGE_TX_AUDIO};
 
-   for (unsigned i = 0 ; i < 5 ; i++) {
+   for (unsigned i = 0; i < 5; i++) {
       dict_add(data, bits[i], caps->flags & flags[i] ? "true" : "false");
    }
 

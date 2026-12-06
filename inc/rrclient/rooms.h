@@ -10,16 +10,16 @@
 bool rrclient_room_join(const char *room);
 bool rrclient_room_request_join(const char *room);
 /* Request a room on its owning connected server, without switching tabs. */
-bool rrclient_room_request_join_on_server(const char *profile,const char *room);
+bool rrclient_room_request_join_on_server(const char *profile, const char *room);
 /* Send a real PART on the owning connection (not just local state removal). */
-bool rrclient_room_request_part_on_server(const char *profile,const char *room);
+bool rrclient_room_request_part_on_server(const char *profile, const char *room);
 bool rrclient_room_part(const char *room);
 bool rrclient_room_offline(const char *room);
 void rrclient_room_set_offline(const char *room, bool offline);
 bool rrclient_chat_input_blocked(const char *text);
 bool rrclient_room_is_joined(const char *room);
 /* Query membership on a specific connected server, not the active tab. */
-bool rrclient_room_is_joined_on_server(const char *profile,const char *room);
+bool rrclient_room_is_joined_on_server(const char *profile, const char *room);
 void rrclient_rooms_clear(void);
 void rrclient_rooms_disconnect(void);
 void rrclient_rooms_rejoin_available(void);

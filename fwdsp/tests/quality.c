@@ -16,7 +16,7 @@ typedef struct {
 G_DEFINE_TYPE(HintEncoder, hint_encoder, GST_TYPE_ELEMENT)
 static void hint_set(GObject *object, guint id, const GValue *value, GParamSpec *spec) {
    (void)spec;
-   HintEncoder *encoder = (HintEncoder *) object;
+   HintEncoder *encoder = (HintEncoder *)object;
 
    if (id == 1) {
       encoder->quality = g_value_get_double(value);
@@ -27,7 +27,7 @@ static void hint_set(GObject *object, guint id, const GValue *value, GParamSpec 
 
 static void hint_get(GObject *object, guint id, GValue *value, GParamSpec *spec) {
    (void)spec;
-   HintEncoder *encoder = (HintEncoder *) object;
+   HintEncoder *encoder = (HintEncoder *)object;
 
    if (id == 1) {
       g_value_set_double(value, encoder->quality);
@@ -41,8 +41,8 @@ static void hint_encoder_class_init(HintEncoderClass *klass) {
    object->set_property = hint_set;
    object->get_property = hint_get;
    g_object_class_install_property(object, 1, g_param_spec_double("quality", "quality", "quality", 0, 1, 0.8, G_PARAM_READWRITE | GST_PARAM_MUTABLE_PLAYING));
-   g_object_class_install_property(object, 2, g_param_spec_int("bitrate", "bitrate", "bitrate", 1000, 100000, 24000, G_PARAM_READWRITE |
-      GST_PARAM_MUTABLE_PLAYING));
+   g_object_class_install_property(object, 2,
+                                   g_param_spec_int("bitrate", "bitrate", "bitrate", 1000, 100000, 24000, G_PARAM_READWRITE | GST_PARAM_MUTABLE_PLAYING));
 }
 
 static void hint_encoder_init(HintEncoder *encoder) {
@@ -80,7 +80,7 @@ int main(int argc, char **argv) {
    assert(bitrate == 6000);
    assert(fwdsp_quality_apply(pipeline, &quality, 100));
    g_object_get(encoder, "bitrate", &bitrate, NULL);
-   assert(bitrate == 24000);    // restore baseline, not a compounded reduction
+   assert(bitrate == 24000); // restore baseline, not a compounded reduction
    gst_object_unref(encoder);
    gst_element_set_state(pipeline, GST_STATE_NULL);
    gst_object_unref(pipeline);
@@ -94,7 +94,7 @@ int main(int argc, char **argv) {
    assert(fwdsp_quality_init(pipeline, &quality));
    assert(!strcmp(quality.property, "quality"));
    assert(fwdsp_quality_apply(pipeline, &quality, 50));
-   assert(hint->quality == 0.4 && hint->bitrate == 24000);  // prefer quality over bitrate
+   assert(hint->quality == 0.4 && hint->bitrate == 24000); // prefer quality over bitrate
    assert(fwdsp_quality_apply(pipeline, &quality, 100));
    assert(hint->quality == 0.8);
    gst_object_unref(pipeline);

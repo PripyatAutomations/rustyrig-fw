@@ -92,9 +92,7 @@ static void check(const char *text, const char *type, unsigned minimum) {
 }
 
 int main(void) {
-   rrconn_t connection = {
-      .fd = -1
-   };
+   rrconn_t connection = {.fd = -1};
    expected = &connection;
    event_init();
    assert(!irc_init());
@@ -111,7 +109,7 @@ int main(void) {
    check(text, "notice", 2);
    char unicode[601];
 
-   for (unsigned i = 0 ; i < 200 ; i++) {
+   for (unsigned i = 0; i < 200; i++) {
       memcpy(unicode + i * 3, "\xe2\x82\xac", 3);
    }
 

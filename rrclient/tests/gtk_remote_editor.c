@@ -85,7 +85,7 @@ static GtkWidget *find_label(GtkWidget *widget, const char *text) {
    GList *children = gtk_container_get_children(GTK_CONTAINER(widget));
    GtkWidget *found = NULL;
 
-   for (GList *item = children ; item && !found ; item = item->next) {
+   for (GList *item = children; item && !found; item = item->next) {
       found = find_label(item->data, text);
    }
 

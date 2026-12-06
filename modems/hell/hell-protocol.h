@@ -17,17 +17,17 @@
 #define RR_HELL_BAUD 122.5
 #define RR_HELL_ROWS 7u
 #define RR_HELL_GLYPH_COLUMNS 7u
-#define RR_HELL_PRINT_ROWS (RR_HELL_ROWS*2u)
+#define RR_HELL_PRINT_ROWS (RR_HELL_ROWS * 2u)
 #define RR_HELL_PAGE_COLUMNS 700u
 #define RR_HELL_DEFAULT_AUDIO_HZ 980u
 
 static inline unsigned rr_hell_raster_row(unsigned scan_row) {
-   return RR_HELL_ROWS-1u-scan_row;
+   return RR_HELL_ROWS - 1u - scan_row;
 }
 static inline unsigned rr_hell_scan_row(unsigned raster_row) {
-   return RR_HELL_ROWS-1u-raster_row;
+   return RR_HELL_ROWS - 1u - raster_row;
 }
-static inline unsigned rr_hell_glyph_element(unsigned column,unsigned scan_row) {
-   return column*RR_HELL_ROWS+scan_row;
+static inline unsigned rr_hell_glyph_element(unsigned column, unsigned scan_row) {
+   return column * RR_HELL_ROWS + scan_row;
 }
 #endif

@@ -10,9 +10,7 @@
 #define IRC_DCC_EVENT "irc.dcc.session"
 #define IRC_DCC_CHAT_EVENT "irc.dcc.chat"
 #include <librustyirc/irc.dcc.h>
-typedef enum {
-   IRC_DCC_PENDING, IRC_DCC_LISTENING, IRC_DCC_CONNECTING, IRC_DCC_ACTIVE
-} irc_dcc_state_t;
+typedef enum { IRC_DCC_PENDING, IRC_DCC_LISTENING, IRC_DCC_CONNECTING, IRC_DCC_ACTIVE } irc_dcc_state_t;
 typedef struct {
    const char *bind, *host;
    unsigned port_min, port_max;

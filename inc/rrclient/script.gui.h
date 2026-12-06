@@ -21,13 +21,29 @@ typedef struct rr_script_diagnostic {
 #define RR_SCRIPT_GUI_PROTOCOL_VERSION 1u
 /* All messages are owned by the event bus; never contain toolkit pointers. */
 enum {
-   RR_GUI_PANEL=1, RR_GUI_DIALOG, RR_GUI_ADD, RR_GUI_SET,
-   RR_GUI_SHOW, RR_GUI_HIDE, RR_GUI_DESTROY, RR_GUI_RELEASE,
+   RR_GUI_PANEL = 1,
+   RR_GUI_DIALOG,
+   RR_GUI_ADD,
+   RR_GUI_SET,
+   RR_GUI_SHOW,
+   RR_GUI_HIDE,
+   RR_GUI_DESTROY,
+   RR_GUI_RELEASE,
    RR_GUI_MESSAGE, /* prebuilt info/confirmation dialog */
    RR_GUI_UTILITY, /* script-owned overlay-only floating panel */
-   RR_GUI_EDIT, /* open local path using the reusable file editor */
-   RR_GUI_BIND, /* bind a numeric widget to an approved live property */
-   RR_GUI_SHRINKWRAP, RR_GUI_SIZE, RR_GUI_PLACE, RR_GUI_ZOOM, RR_GUI_OPACITY, RR_GUI_ROOT, RR_GUI_TAB, RR_GUI_BACKGROUND, RR_GUI_FONT, RR_GUI_TEXT_STYLE, RR_GUI_WRAP
+   RR_GUI_EDIT,    /* open local path using the reusable file editor */
+   RR_GUI_BIND,    /* bind a numeric widget to an approved live property */
+   RR_GUI_SHRINKWRAP,
+   RR_GUI_SIZE,
+   RR_GUI_PLACE,
+   RR_GUI_ZOOM,
+   RR_GUI_OPACITY,
+   RR_GUI_ROOT,
+   RR_GUI_TAB,
+   RR_GUI_BACKGROUND,
+   RR_GUI_FONT,
+   RR_GUI_TEXT_STYLE,
+   RR_GUI_WRAP
 };
 typedef struct rr_script_gui_command {
    uint32_t version;

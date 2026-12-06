@@ -27,9 +27,7 @@ bool rrserver_media_uuid_assign_node(struct rr_mediachan *channel, const char *r
 static struct rr_mediachan channels[6];
 static unsigned sent[3], direct[3];
 static uint8_t payload[3][RR_GPS_POSITION_PAYLOAD_LEN];
-static rr_server_rig_t *radios[2] = {
-   (rr_server_rig_t *) 1, (rr_server_rig_t *) 2
-};
+static rr_server_rig_t *radios[2] = {(rr_server_rig_t *)1, (rr_server_rig_t *)2};
 bool rr_rig_registry_foreach(rr_rig_registry_t *registry, rr_rig_registry_iter_fn cb, void *user) {
    (void)registry;
 
@@ -144,9 +142,7 @@ void rrserver_inventory_send(rrconn_t *client, dict *row) {
 }
 
 static void inventory_check(const char *scope, unsigned index, const char *state, const char *coordinates) {
-   rrconn_t client = {
-      .authenticated = true
-   };
+   rrconn_t client = {.authenticated = true};
    dict *request = dict_new();
    dict_add(request, "inventory.scope", scope);
    event_emit_dict(RR_INVENTORY_EVENT, &client, request);
@@ -159,8 +155,8 @@ static void inventory_check(const char *scope, unsigned index, const char *state
 static const char *sentence(unsigned index) {
    static char text[128];
    uint8_t *p = payload[index];
-   int32_t lat = (int32_t) ((uint32_t) p[0] << 24 | (uint32_t) p[1] << 16 | (uint32_t) p[2] << 8 | p[3]);
-   int32_t lon = (int32_t) ((uint32_t) p[4] << 24 | (uint32_t) p[5] << 16 | (uint32_t) p[6] << 8 | p[7]);
+   int32_t lat = (int32_t)((uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]);
+   int32_t lon = (int32_t)((uint32_t)p[4] << 24 | (uint32_t)p[5] << 16 | (uint32_t)p[6] << 8 | p[7]);
    assert(rr_nmea_rmc(lat, lon, p[8], now, text, sizeof(text)));
    assert(rr_nmea_valid(text));
 
@@ -171,7 +167,7 @@ static void ingest(const char *source, const char *body) {
    char sentence[512];
    unsigned checksum = 0;
 
-   for (const char *p = body ; *p ; p++) {
+   for (const char *p = body; *p; p++) {
       checksum ^= (unsigned char)*p;
    }
 
@@ -188,11 +184,9 @@ int main(void) {
    assert(rrserver_gps_position_parse("38.1234567, -80.7654321", &lat, &lon));
    assert(lat == 381234567 && lon == -807654321);
    assert(rrserver_gps_position_parse("-90,+180", &lat, &lon));
-   const char *invalid[] = {
-      "91,0", "0,-180.1", "38.12345678,-80", "1,2junk", "nan,0", "1e2,0", "1. ,2"
-   };
+   const char *invalid[] = {"91,0", "0,-180.1", "38.12345678,-80", "1,2junk", "nan,0", "1e2,0", "1. ,2"};
 
-   for (unsigned i = 0 ; i < sizeof(invalid) / sizeof(*invalid) ; i++) {
+   for (unsigned i = 0; i < sizeof(invalid) / sizeof(*invalid); i++) {
       assert(!rrserver_gps_position_parse(invalid[i], &lat, &lon));
    }
 
@@ -204,8 +198,8 @@ int main(void) {
    event_emit("server.poll", NULL, NULL);
    assert(sent[0] == 1 && sent[1] == 1 && sent[2] == 1);
    assert(!memcmp(payload[0], payload[1], sizeof(payload[0])) && memcmp(payload[1], payload[2], sizeof(payload[1])));
-   assert((int32_t) ((uint32_t) payload[1][0] << 24 | (uint32_t) payload[1][1] << 16 | (uint32_t) payload[1][2] << 8 | payload[1][3]) == 381234567);
-   assert((int32_t) ((uint32_t) payload[1][4] << 24 | (uint32_t) payload[1][5] << 16 | (uint32_t) payload[1][6] << 8 | payload[1][7]) == -807654321);
+   assert((int32_t)((uint32_t)payload[1][0] << 24 | (uint32_t)payload[1][1] << 16 | (uint32_t)payload[1][2] << 8 | payload[1][3]) == 381234567);
+   assert((int32_t)((uint32_t)payload[1][4] << 24 | (uint32_t)payload[1][5] << 16 | (uint32_t)payload[1][6] << 8 | payload[1][7]) == -807654321);
    assert(payload[1][8] == (RR_GPS_POSITION_VALID | RR_GPS_POSITION_MANUAL));
    inventory_check("station", 0, "static", "38.1234567,-80.7654321");
    inventory_check("rig0", 1, "static", "38.1234567,-80.7654321");
@@ -219,9 +213,7 @@ int main(void) {
    event_emit("server.poll", NULL, NULL);
    assert(sent[1] == 2);
    // Subscribe snapshots are directed only to the changing operator.
-   rrconn_t client = {
-      0
-   };
+   rrconn_t client = {0};
    dict *d = dict_new();
    dict_add(d, "media.chan-uuid", channels[2].uuid);
    event_emit_dict("media.subscribed", &client, d);
@@ -267,7 +259,7 @@ int main(void) {
    inventory_check("station", 0, "static", "41.0000000,-72.0000000");
    rrserver_gps_fini();
 
-   for (unsigned i = 0 ; i < 3 ; i++) {
+   for (unsigned i = 0; i < 3; i++) {
       dict_free(inventory_rows[i]);
    }
 

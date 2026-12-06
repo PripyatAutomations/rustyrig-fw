@@ -94,11 +94,11 @@ static void terminal_populate_menu(GtkWidget *view, GtkWidget *menu) {
    GtkWidget *copy = gtk_menu_item_new_with_label("Copy");
    gtk_widget_set_sensitive(copy,
 #ifdef RR_HAVE_VTE
-      vte_terminal_get_has_selection(VTE_TERMINAL(view))
+                            vte_terminal_get_has_selection(VTE_TERMINAL(view))
 #else
-      gtk_text_buffer_get_has_selection(gtk_text_view_get_buffer(GTK_TEXT_VIEW(view)))
+                            gtk_text_buffer_get_has_selection(gtk_text_view_get_buffer(GTK_TEXT_VIEW(view)))
 #endif
-      );
+   );
    g_signal_connect(copy, "activate", G_CALLBACK(terminal_copy), view);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), copy);
 #ifdef RR_HAVE_VTE
@@ -118,7 +118,7 @@ static gboolean terminal_button_press(GtkWidget *view, GdkEventButton *event, gp
    gtk_widget_grab_focus(view);
    GtkWidget *menu = gtk_menu_new();
    terminal_populate_menu(view, menu);
-   gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *) event);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
    g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
 
    return TRUE;
@@ -136,12 +136,12 @@ static void console_bytes(const char *name, const char *bytes, size_t length, bo
    /* Serial terminal is a raw byte monitor, irrespective of endpoint type. Preserve framing, escape sequences, CR/LF and binary payload unchanged. The serial
     * observer sees both PTY input and output; do not filter one direction or insert CAT-specific labels/newlines into the stream. */
 #ifdef RR_HAVE_VTE
-   vte_terminal_feed(VTE_TERMINAL(session->view), bytes, (gssize) length);
+   vte_terminal_feed(VTE_TERMINAL(session->view), bytes, (gssize)length);
 #else
    GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(session->view));
    GtkTextIter end;
    gtk_text_buffer_get_end_iter(buf, &end);
-   gtk_text_buffer_insert(buf, &end, bytes, (gint) length);
+   gtk_text_buffer_insert(buf, &end, bytes, (gint)length);
 #endif
 }
 
@@ -225,7 +225,7 @@ static void terminal_rx_toggle(GtkToggleButton *button, gpointer user) {
 static GtkWidget *terminal_setting_combo(const char *const *values, guint n, unsigned current, bool numeric) {
    GtkWidget *combo = gtk_combo_box_text_new();
 
-   for (guint i = 0 ; i < n ; i++) {
+   for (guint i = 0; i < n; i++) {
       gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo), values[i], values[i]);
    }
 
@@ -246,31 +246,18 @@ static void terminal_toolbar(terminal_session_t *session) {
    bool physical = service && (!strcmp(service, "local.raw") || g_str_has_prefix(service, "host:"));
 
    if (configured && physical) {
-      static const char *const rates[] = {
-         "300", "1200", "2400", "4800", "9600",
-         "19200", "38400", "57600", "115200", "230400", "460800", "921600"
-      };
-      static const char *const bits[] = {
-         "5", "6", "7", "8"
-      };
-      static const char *const parity[] = {
-         "n", "e", "o"
-      };
-      static const char *const stops[] = {
-         "1", "2"
-      };
+      static const char *const rates[] = {"300", "1200", "2400", "4800", "9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600"};
+      static const char *const bits[] = {"5", "6", "7", "8"};
+      static const char *const parity[] = {"n", "e", "o"};
+      static const char *const stops[] = {"1", "2"};
       session->baud = terminal_setting_combo(rates, G_N_ELEMENTS(rates), settings.baud, true);
       session->bits = terminal_setting_combo(bits, G_N_ELEMENTS(bits), settings.bits, true);
       session->parity = terminal_setting_combo(parity, G_N_ELEMENTS(parity), settings.parity == 'e' ? 1 : settings.parity == 'o' ? 2 : 0, false);
       session->stops = terminal_setting_combo(stops, G_N_ELEMENTS(stops), settings.stops, true);
-      GtkWidget *entries[] = {
-         session->baud, session->bits, session->parity, session->stops
-      };
-      const char *names[] = {
-         "Baud", "Bits", "Parity", "Stop"
-      };
+      GtkWidget *entries[] = {session->baud, session->bits, session->parity, session->stops};
+      const char *names[] = {"Baud", "Bits", "Parity", "Stop"};
 
-      for (guint i = 0 ; i < G_N_ELEMENTS(entries) ; i++) {
+      for (guint i = 0; i < G_N_ELEMENTS(entries); i++) {
          gtk_box_pack_start(GTK_BOX(bar), gtk_label_new(names[i]), FALSE, FALSE, 0);
          gtk_box_pack_start(GTK_BOX(bar), entries[i], FALSE, FALSE, 0);
       }
@@ -323,8 +310,10 @@ static void terminal_configuration(const char *event, const char *data, rrconn_t
       return;
    }
    const char *status = data + n + 1;
-   gtk_label_set_text(GTK_LABEL(session->config_status), !strcmp(status, "confirmed") ? "Confirmed by server" :
-      !strcmp(status, "pending") ? "Awaiting server…" : !strcmp(status, "rejected") ? "Server rejected settings" : status);
+   gtk_label_set_text(GTK_LABEL(session->config_status), !strcmp(status, "confirmed")  ? "Confirmed by server"
+                                                         : !strcmp(status, "pending")  ? "Awaiting server…"
+                                                         : !strcmp(status, "rejected") ? "Server rejected settings"
+                                                                                       : status);
 }
 
 static void terminal_connection(const char *event, const char *data, rrconn_t *connection, void *user) {
@@ -377,13 +366,12 @@ void gtk_terminal_shutdown(void) {
    if (terminal_notebook && GTK_IS_NOTEBOOK(terminal_notebook)) {
       while (gtk_notebook_get_n_pages(GTK_NOTEBOOK(terminal_notebook)) > 0) {
          GtkWidget *page = gtk_notebook_get_nth_page(GTK_NOTEBOOK(terminal_notebook), 0);
-         gtk_widget_destroy(page);  /* Runs terminal_session_destroy synchronously. */
+         gtk_widget_destroy(page); /* Runs terminal_session_destroy synchronously. */
       }
    }
    terminal_notebook = NULL;
    terminal_root = NULL;
    terminal_ports = NULL;
-
 }
 
 static void terminal_close(GtkButton *button, gpointer data) {
@@ -411,7 +399,7 @@ void gtk_terminal_open_endpoint_labeled(const char *name, const char *display_na
       }
    }
 
-   for (int i = 0 ; i < gtk_notebook_get_n_pages(GTK_NOTEBOOK(terminal_notebook)) ; i++) {
+   for (int i = 0; i < gtk_notebook_get_n_pages(GTK_NOTEBOOK(terminal_notebook)); i++) {
       GtkWidget *page = gtk_notebook_get_nth_page(GTK_NOTEBOOK(terminal_notebook), i);
 
       if (!g_strcmp0(g_object_get_data(G_OBJECT(page), "serial-name"), name)) {
@@ -522,18 +510,16 @@ static void terminal_refresh(GtkButton *button, gpointer user) {
    gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(terminal_ports));
    GHashTable *seen = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
    /* Permanent auto-follow endpoints are visible regardless of attach timing. */
-   const char *permanent[] = {
-      "ttyCAT", "ttyGPS", "ttyMODEM"
-   };
+   const char *permanent[] = {"ttyCAT", "ttyGPS", "ttyMODEM"};
 
-   for (guint i = 0 ; i < G_N_ELEMENTS(permanent) ; i++) {
+   for (guint i = 0; i < G_N_ELEMENTS(permanent); i++) {
       gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(terminal_ports), permanent[i]);
       g_hash_table_add(seen, g_strdup(permanent[i]));
    }
 
    GList *configured = gtk_serial_configured_names();
 
-   for (GList *item = configured ; item ; item = item->next) {
+   for (GList *item = configured; item; item = item->next) {
       const char *name = item->data;
 
       if (!g_hash_table_contains(seen, name)) {
@@ -550,7 +536,7 @@ static void terminal_refresh(GtkButton *button, gpointer user) {
    GtkTreeIter iter;
    gboolean restored = FALSE;
 
-   for (gboolean valid = gtk_tree_model_get_iter_first(model, &iter) ; valid ; valid = gtk_tree_model_iter_next(model, &iter)) {
+   for (gboolean valid = gtk_tree_model_get_iter_first(model, &iter); valid; valid = gtk_tree_model_iter_next(model, &iter)) {
       char *name = NULL;
       gtk_tree_model_get(model, &iter, 0, &name, -1);
 
@@ -611,7 +597,7 @@ GtkWidget *init_terminal_tab(void) {
    gtk_notebook_set_scrollable(GTK_NOTEBOOK(terminal_notebook), TRUE);
    gtk_box_pack_start(GTK_BOX(root), terminal_notebook, TRUE, TRUE, 0);
    rr_gtk_modem_terminal_init(terminal_notebook);
-   gtk_decoder_view_init(terminal_notebook,toolbar);
+   gtk_decoder_view_init(terminal_notebook, toolbar);
    g_signal_connect(refresh, "clicked", G_CALLBACK(terminal_refresh), NULL);
    g_signal_connect(open, "clicked", G_CALLBACK(terminal_open), NULL);
    g_signal_connect(configure, "clicked", G_CALLBACK(terminal_configure), NULL);

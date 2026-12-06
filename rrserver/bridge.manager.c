@@ -91,7 +91,7 @@ uint32_t rrserver_bridge_source_rate(const char *rig_uuid) {
       return 0;
    }
 
-   for (struct bridge_child *b = children ; b ; b = b->next) {
+   for (struct bridge_child *b = children; b; b = b->next) {
       if (b->backend && b->backend->owner && !strcmp(rr_server_rig_id(b->backend->owner), rig_uuid)) {
          return b->sample_rate;
       }
@@ -103,7 +103,7 @@ uint32_t rrserver_bridge_source_rate(const char *rig_uuid) {
 size_t rrserver_bridges_stats_snapshot(rr_bridge_worker_stats_t *out, size_t capacity) {
    size_t count = 0;
 
-   for (struct bridge_child *b = children ; b ; b = b->next) {
+   for (struct bridge_child *b = children; b; b = b->next) {
       if (b->process.pid <= 0) {
          continue;
       }
@@ -126,16 +126,16 @@ static bool bridge_private_stats(struct bridge_child *b, const char *key, const 
       int length = 0;
 
       if (sscanf(value, "v1 in=%llu out=%llu pcm_bytes=%llu pcm_frames=%llu errors=%llu%n", &in, &out, &bytes, &frames, &errors, &length) == 5 && length > 0 &&
-         value[length] == '\0') {
-         b->stats.ipc_in = (uint64_t) in;
-         b->stats.ipc_out = (uint64_t) out;
-         b->stats.pcm_bytes = (uint64_t) bytes;
-         b->stats.pcm_frames = (uint64_t) frames;
-         b->stats.errors = (uint64_t) errors;
+          value[length] == '\0') {
+         b->stats.ipc_in = (uint64_t)in;
+         b->stats.ipc_out = (uint64_t)out;
+         b->stats.pcm_bytes = (uint64_t)bytes;
+         b->stats.pcm_frames = (uint64_t)frames;
+         b->stats.errors = (uint64_t)errors;
          b->stats.last_report_us = mono_us();
       }
 
-      return true;              /* Invalid stats must never disconnect radio control. */
+      return true; /* Invalid stats must never disconnect radio control. */
    }
 
    if (!strcmp(key, "traffic.rx") || !strcmp(key, "traffic.tx")) {
@@ -150,7 +150,7 @@ static bool bridge_private_stats(struct bridge_child *b, const char *key, const 
          }
       }
 
-      return true;              /* Kiwi wire counters are not public receiver metadata. */
+      return true; /* Kiwi wire counters are not public receiver metadata. */
    }
 
    return false;
@@ -203,7 +203,7 @@ static bool bridge_rx_requested(struct bridge_child *bridge, uint64_t current) {
       /* A temporary receiver is requested as soon as an authenticated listener joins its assigned SDR room. The media channel may not have a selected codec or
        * subscription yet, so do not wait for either to start the bridge which supplies that channel. */
       if (!bridge->rx_requested && bridge->temporary && bridge->attached_room[0]) {
-         for (rrconn_t *member = http_client_list ; member ; member = member->next) {
+         for (rrconn_t *member = http_client_list; member; member = member->next) {
             if (member->is_ws && member->authenticated && !member->is_server && ws_client_in_room(member, bridge->attached_room)) {
                bridge->rx_requested = true;
                break;
@@ -227,30 +227,49 @@ static void websdr_remove(rr_server_rig_t *radio);
 static void websdr_audit_end(rr_server_rig_t *radio, const char *reason);
 static bool websdr_room_has_other_listeners(const char *room, const rrconn_t *leaving);
 static void capability_source(struct bridge_child *b, const char *source) {
-   rr_property_descriptor_t d = {
-      .name = "capabilities.source", .type = VAL_STR, .readable = true
-   };
+   rr_property_descriptor_t d = {.name = "capabilities.source", .type = VAL_STR, .readable = true};
    rr_property_descriptor_t existing;
 
    if (!rr_rig_property_describe(b->backend->owner, d.name, &existing)) {
       rr_rig_property_define(b->backend->owner, &d);
    }
-   dict_value_t value = {
-      .s = (char *)source
-   };
+   dict_value_t value = {.s = (char *)source};
    rr_rig_property_observe(b->backend->owner, d.name, VAL_STR, &value);
 }
 
-static const char *metadata_fields[] = {
-   "url", "driver", "name", "location", "contact", "antenna", "hardware", "grid", "low_hz", "high_hz", "ext_api", "connected_at", "initiated_by",
-   "requested_at", "directory_name", "directory_location", "directory_country", "directory_contact", "directory_antenna", "directory_hardware",
-   "directory_grid", "directory_coordinates", "directory_location_source", "directory_users", "directory_users_max", "directory_low_hz", "directory_high_hz",
-   "directory_last_seen", "attached_room"
-};
+static const char *metadata_fields[] = {"url",
+                                        "driver",
+                                        "name",
+                                        "location",
+                                        "contact",
+                                        "antenna",
+                                        "hardware",
+                                        "grid",
+                                        "low_hz",
+                                        "high_hz",
+                                        "ext_api",
+                                        "connected_at",
+                                        "initiated_by",
+                                        "requested_at",
+                                        "directory_name",
+                                        "directory_location",
+                                        "directory_country",
+                                        "directory_contact",
+                                        "directory_antenna",
+                                        "directory_hardware",
+                                        "directory_grid",
+                                        "directory_coordinates",
+                                        "directory_location_source",
+                                        "directory_users",
+                                        "directory_users_max",
+                                        "directory_low_hz",
+                                        "directory_high_hz",
+                                        "directory_last_seen",
+                                        "attached_room"};
 static bool publish_metadata(struct bridge_child *b, const char *key, const char *text, bool save) {
    bool known = false;
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(metadata_fields) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(metadata_fields); i++) {
       known |= !strcmp(key, metadata_fields[i]);
    }
 
@@ -259,7 +278,7 @@ static bool publish_metadata(struct bridge_child *b, const char *key, const char
    }
    char *valid = g_utf8_make_valid(text, -1);
 
-   for (char *p = valid ; *p ; p++) {
+   for (char *p = valid; *p; p++) {
       if ((unsigned char)*p < 32 || *p == 127) {
          *p = ' ';
       }
@@ -267,16 +286,12 @@ static bool publish_metadata(struct bridge_child *b, const char *key, const char
 
    char name[64];
    snprintf(name, sizeof(name), "receiver.%s", key);
-   rr_property_descriptor_t d = {
-      .name = name, .type = VAL_STR, .readable = true
-   }, existing;
+   rr_property_descriptor_t d = {.name = name, .type = VAL_STR, .readable = true}, existing;
 
    if (!rr_rig_property_describe(b->backend->owner, name, &existing)) {
       rr_rig_property_define(b->backend->owner, &d);
    }
-   dict_value_t value = {
-      .s = valid
-   };
+   dict_value_t value = {.s = valid};
    rr_rig_property_observe(b->backend->owner, name, VAL_STR, &value);
 
    if (save && !b->temporary && !rrserver_bridge_metadata_set(b->name, b->driver, key, valid)) {
@@ -298,17 +313,13 @@ static void message(struct bridge_child *b, rrp_bridge_ipc_message_t *m, uint32_
 }
 
 static void boolean(rr_server_rig_t *rig, const char *name, bool value) {
-   rr_property_descriptor_t d = {
-      .name = name, .type = VAL_BOOL, .readable = true
-   };
+   rr_property_descriptor_t d = {.name = name, .type = VAL_BOOL, .readable = true};
    rr_property_descriptor_t existing;
 
    if (!rr_rig_property_describe(rig, name, &existing)) {
       rr_rig_property_define(rig, &d);
    }
-   dict_value_t v = {
-      .i = value
-   };
+   dict_value_t v = {.i = value};
    rr_rig_property_observe(rig, name, VAL_BOOL, &v);
 }
 
@@ -374,9 +385,11 @@ static void disconnect(struct bridge_child *b) {
       close(b->media_fd);
    }
    b->media_fd = -1;
-   if(b->iq_fd>=0)close(b->iq_fd);
-   b->iq_fd=-1;
-   memset(&b->iq_dsp,0,sizeof(b->iq_dsp));
+   if (b->iq_fd >= 0) {
+      close(b->iq_fd);
+   }
+   b->iq_fd = -1;
+   memset(&b->iq_dsp, 0, sizeof(b->iq_dsp));
    b->hello = b->ready = false;
 
    if (b->process.pid > 0) {
@@ -385,12 +398,13 @@ static void disconnect(struct bridge_child *b) {
    }
 }
 
-static bool send_setting(struct bridge_child *b, uint64_t hz, const char *mode, void (*callback) (rr_control_result_t, void *), void *user) {
-   const char *reason = !b->ready ? "bridge not ready" :
-      !b->online ? "receiver offline" :
-      b->pending ? "previous tune pending" :
-      hz < b->caps.rx_min_hz || hz > b->caps.rx_max_hz ? "frequency outside receiver range" :
-      !rrp_bridge_mode_valid(b->caps.rx_modes, mode) ? "mode unsupported by receiver" : NULL;
+static bool send_setting(struct bridge_child *b, uint64_t hz, const char *mode, void (*callback)(rr_control_result_t, void *), void *user) {
+   const char *reason = !b->ready                                          ? "bridge not ready"
+                        : !b->online                                       ? "receiver offline"
+                        : b->pending                                       ? "previous tune pending"
+                        : hz < b->caps.rx_min_hz || hz > b->caps.rx_max_hz ? "frequency outside receiver range"
+                        : !rrp_bridge_mode_valid(b->caps.rx_modes, mode)   ? "mode unsupported by receiver"
+                                                                           : NULL;
 
    if (reason) {
       Log(LOG_WARN, "bridge", "SDR %s cannot tune to %llu Hz (%s): %s", b->name, (unsigned long long)hz, mode ? mode : "(unset)", reason);
@@ -448,8 +462,8 @@ static rr_control_result_t control(const rr_control_request_t *r, void *user) {
    /* Rapid slider/digit UI updates have no callback, so intermediate setpoints can be safely superseded while the prior request is awaiting its ACK.
     * Callback-bearing controls continue through the ordinary strict path:
     * never silently discard another caller's completion notification. */
-   if (b->pending && !b->complete && !r->complete && b->ready && b->online &&
-      hz >= b->caps.rx_min_hz && hz <= b->caps.rx_max_hz && rrp_bridge_mode_valid(b->caps.rx_modes, mode)) {
+   if (b->pending && !b->complete && !r->complete && b->ready && b->online && hz >= b->caps.rx_min_hz && hz <= b->caps.rx_max_hz &&
+       rrp_bridge_mode_valid(b->caps.rx_modes, mode)) {
       /* mode may already point at b->queued_mode. snprintf() with
        * overlapping source and destination is undefined and can erase the
        * mode on the third rapid frequency change. */
@@ -488,7 +502,7 @@ static bool create(rr_backend_t *backend) {
       return true;
    }
    b->backend = backend;
-   b->process = (subproc_t) SUBPROC_INIT;
+   b->process = (subproc_t)SUBPROC_INIT;
    b->fd = b->media_fd = b->spectrum_fd = b->iq_fd = -1;
    static unsigned identity;
    snprintf(b->resampler, sizeof(b->resampler), "proc.bridge-%u", ++identity);
@@ -554,17 +568,13 @@ static bool supported(rr_backend_t *backend, rr_server_vfo_t *vfo) {
 }
 
 static bool set_freq(rr_backend_t *backend, rr_server_vfo_t *vfo, int hz) {
-   rr_control_request_t r = {
-      .rig = backend->owner, .vfo = vfo, .property = RR_PROP_VFO_FREQUENCY, .value_type = VAL_LONG, .value.l = hz
-   };
+   rr_control_request_t r = {.rig = backend->owner, .vfo = vfo, .property = RR_PROP_VFO_FREQUENCY, .value_type = VAL_LONG, .value.l = hz};
 
    return rr_rig_control(&r) != RR_CONTROL_PENDING;
 }
 
 static bool set_mode(rr_backend_t *backend, rr_server_vfo_t *vfo, rr_mode_t mode) {
-   rr_control_request_t r = {
-      .rig = backend->owner, .vfo = vfo, .property = RR_PROP_VFO_MODE, .value_type = VAL_STR, .value.s = vfo_mode_name(mode)
-   };
+   rr_control_request_t r = {.rig = backend->owner, .vfo = vfo, .property = RR_PROP_VFO_MODE, .value_type = VAL_STR, .value.s = vfo_mode_name(mode)};
 
    return rr_rig_control(&r) != RR_CONTROL_PENDING;
 }
@@ -605,14 +615,17 @@ static rr_vfo_data_t *poll_state(rr_backend_t *backend, rr_server_vfo_t *vfo) {
    return state;
 }
 
-static const rr_backend_funcs_t api = {
-   .create = create, .destroy = destroy, .vfo_supported = supported, .freq_set = set_freq, .mode_set = set_mode,
-   .freq_get = get_freq, .mode_get = get_mode, .mode_get_str = get_mode_string, .poll_state = poll_state
-};
+static const rr_backend_funcs_t api = {.create = create,
+                                       .destroy = destroy,
+                                       .vfo_supported = supported,
+                                       .freq_set = set_freq,
+                                       .mode_set = set_mode,
+                                       .freq_get = get_freq,
+                                       .mode_get = get_mode,
+                                       .mode_get_str = get_mode_string,
+                                       .poll_state = poll_state};
 
-static const rr_backend_type_t type = {
-   .name = "bridge", .description = "Isolated SDR bridge", .uses_property_state = true, .event_driven = true, .api = &api
-};
+static const rr_backend_type_t type = {.name = "bridge", .description = "Isolated SDR bridge", .uses_property_state = true, .event_driven = true, .api = &api};
 const rr_backend_type_t *rrserver_bridge_backend_type(void) {
    return &type;
 }
@@ -630,7 +643,7 @@ bool rrserver_bridges_prepare(void) {
    GHashTable *seen = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
    gchar **existing = g_strsplit_set(rigs->str, " ,\t\r\n", -1);
 
-   for (int i = 0 ; existing[i] ; i++) {
+   for (int i = 0; existing[i]; i++) {
       if (*existing[i]) {
          g_hash_table_add(seen, g_strdup(existing[i]));
       }
@@ -639,7 +652,7 @@ bool rrserver_bridges_prepare(void) {
    g_strfreev(existing);
    bool ok = true;
 
-   for (int i = 0 ; names[i] && ok ; i++) {
+   for (int i = 0; names[i] && ok; i++) {
       const char *name = names[i];
 
       if (!*name) {
@@ -663,7 +676,7 @@ bool rrserver_bridges_prepare(void) {
       const char *driver = rrp_bridge_config_get(name, "driver");
 
       if (!rr_rig_config_alias_valid(name) || strlen(name) >= 64 || !rr_rig_config_alias_valid(alias) || strlen(alias) >= 64 ||
-         !rr_rig_config_alias_valid(driver) || strlen(driver) >= 64 || g_hash_table_contains(seen, alias)) {
+          !rr_rig_config_alias_valid(driver) || strlen(driver) >= 64 || g_hash_table_contains(seen, alias)) {
          ok = false;
          break;
       }
@@ -703,7 +716,7 @@ static void schedule_retry(struct bridge_child *b) {
    if (b->failures < 6) {
       b->failures++;
    }
-   b->next_retry = mono_us() + (uint64_t) delay * 1000000;
+   b->next_retry = mono_us() + (uint64_t)delay * 1000000;
 }
 
 #ifndef RR_LIBEXECDIR
@@ -735,24 +748,12 @@ static bool spawn_child(struct bridge_child *b) {
 
       return false;
    }
-   const char *argv[] = {
-      path, "--config", b->runtime_config ? b->runtime_config : config_path, "--bridge", b->name, NULL
-   };
-   int sv[2] = {
-      -1, -1
-   }, media[2] = {
-      -1, -1
-   }, spectrum[2] = {
-      -1, -1
-   }, iq[2] = {
-      -1, -1
-   };
+   const char *argv[] = {path, "--config", b->runtime_config ? b->runtime_config : config_path, "--bridge", b->name, NULL};
+   int sv[2] = {-1, -1}, media[2] = {-1, -1}, spectrum[2] = {-1, -1}, iq[2] = {-1, -1};
 
-   if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) ||
-      socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, media) ||
-      socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, spectrum) ||
-      socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, iq)) {
-      for (unsigned i = 0 ; i < 2 ; i++) {
+   if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) || socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, media) ||
+       socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, spectrum) || socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, iq)) {
+      for (unsigned i = 0; i < 2; i++) {
          if (sv[i] >= 0) {
             close(sv[i]);
          }
@@ -764,7 +765,9 @@ static bool spawn_child(struct bridge_child *b) {
          if (spectrum[i] >= 0) {
             close(spectrum[i]);
          }
-         if(iq[i]>=0)close(iq[i]);
+         if (iq[i] >= 0) {
+            close(iq[i]);
+         }
       }
 
       g_free(path);
@@ -775,24 +778,10 @@ static bool spawn_child(struct bridge_child *b) {
    setsockopt(media[1], SOL_SOCKET, SO_SNDBUF, &capacity, sizeof(capacity));
    /* Waterfall is lossy and completely independent of PCM/control. */
    setsockopt(spectrum[1], SOL_SOCKET, SO_SNDBUF, &capacity, sizeof(capacity));
-   int iq_capacity=262144;
-   setsockopt(iq[1],SOL_SOCKET,SO_SNDBUF,&iq_capacity,sizeof(iq_capacity));
-   subproc_fd_t map[] = {
-      {
-         sv[1], RRP_BRIDGE_IPC_FD
-      },
-      {
-         media[1], RRP_BRIDGE_MEDIA_FD
-      },
-      {
-         spectrum[1], RR_BRIDGE_SPECTRUM_FD
-      },
-      {iq[1], RRP_BRIDGE_IQ_FD}
-   };
-   int closes[] = {
-      sv[0], sv[1], media[0], media[1], spectrum[0], spectrum[1],
-      iq[0],iq[1]
-   };
+   int iq_capacity = 262144;
+   setsockopt(iq[1], SOL_SOCKET, SO_SNDBUF, &iq_capacity, sizeof(iq_capacity));
+   subproc_fd_t map[] = {{sv[1], RRP_BRIDGE_IPC_FD}, {media[1], RRP_BRIDGE_MEDIA_FD}, {spectrum[1], RR_BRIDGE_SPECTRUM_FD}, {iq[1], RRP_BRIDGE_IQ_FD}};
+   int closes[] = {sv[0], sv[1], media[0], media[1], spectrum[0], spectrum[1], iq[0], iq[1]};
    const char *profile = cfg_get("scheduler.rrbridge.profile");
 
    if (!profile || !*profile) {
@@ -817,8 +806,8 @@ static bool spawn_child(struct bridge_child *b) {
    b->fd = sv[0];
    b->media_fd = media[0];
    b->spectrum_fd = spectrum[0];
-   b->iq_fd=iq[0];
-   fcntl(b->iq_fd,F_SETFL,fcntl(b->iq_fd,F_GETFL)|O_NONBLOCK);
+   b->iq_fd = iq[0];
+   fcntl(b->iq_fd, F_SETFL, fcntl(b->iq_fd, F_GETFL) | O_NONBLOCK);
    b->spectrum_rows = b->spectrum_invalid = b->spectrum_last_sent = 0;
    b->waterfall_requested = false;
    memset(&b->stats, 0, sizeof(b->stats));
@@ -828,7 +817,7 @@ static bool spawn_child(struct bridge_child *b) {
    b->connection_failure[0] = 0;
    const char *spawn_room = rr_rig_registry_room(rig.rigs, b->backend->owner);
    Log(LOG_INFO, "bridge", "Spawned [%s] pid=%ld driver=%s rig_uuid=%s room=%s ready=no media_fd=%d", bridge_public_name(b), (long)b->process.pid, b->driver,
-      rr_server_rig_id(b->backend->owner), spawn_room ? spawn_room : "(none)", b->media_fd);
+       rr_server_rig_id(b->backend->owner), spawn_room ? spawn_room : "(none)", b->media_fd);
 
    return true;
 }
@@ -839,7 +828,7 @@ bool rrserver_bridges_start(const char *file) {
    }
    stopping = false;
    int idle = cfg_get_int("websdr.idle-timeout", 60);
-   temporary_idle_us = (uint64_t) CLAMP(idle, 1, 3600) * 1000000;
+   temporary_idle_us = (uint64_t)CLAMP(idle, 1, 3600) * 1000000;
 
    if (!file || !(config_path = strdup(file))) {
       return false;
@@ -847,12 +836,12 @@ bool rrserver_bridges_start(const char *file) {
 
    // Backend creation precedes VFO creation. Apply descriptions only once the
    // ordinary rig/VFO schemas exist, before servicing client discovery.
-   for (struct bridge_child *b = children ; b ; b = b->next) {
+   for (struct bridge_child *b = children; b; b = b->next) {
       if (b->hint_source && !capabilities(b, &b->caps)) {
          return false;
       }
 
-      for (unsigned i = 0 ; i < G_N_ELEMENTS(metadata_fields) ; i++) {
+      for (unsigned i = 0; i < G_N_ELEMENTS(metadata_fields); i++) {
          char *value = rrserver_bridge_metadata_get(b->name, b->driver, metadata_fields[i]);
 
          if (value) {
@@ -861,7 +850,7 @@ bool rrserver_bridges_start(const char *file) {
          g_free(value);
       }
 
-      b->ready = false;         // Hints never satisfy the process handshake.
+      b->ready = false; // Hints never satisfy the process handshake.
    }
 
    return true;
@@ -876,7 +865,7 @@ static bool capabilities(struct bridge_child *b, const rrp_bridge_ipc_message_t 
    bool valid = true;
    unsigned count = 0;
 
-   for (int i = 0 ; modes[i] ; i++) {
+   for (int i = 0; modes[i]; i++) {
       if (*modes[i]) {
          rr_mode_t parsed = vfo_parse_mode(modes[i]);
 
@@ -894,17 +883,22 @@ static bool capabilities(struct bridge_child *b, const rrp_bridge_ipc_message_t 
       return false;
    }
    rr_server_vfo_t *vfo = receiver(b);
-   rr_property_descriptor_t d = {
-      .name = RR_PROP_VFO_FREQUENCY, .type = VAL_LONG, .readable = true, .writable = true, .unit = "Hz",
-      .has_min = true, .has_max = true, .has_step = true, .minimum.l = m->rx_min_hz, .maximum.l = m->rx_max_hz, .step.l = 1
-   };
+   rr_property_descriptor_t d = {.name = RR_PROP_VFO_FREQUENCY,
+                                 .type = VAL_LONG,
+                                 .readable = true,
+                                 .writable = true,
+                                 .unit = "Hz",
+                                 .has_min = true,
+                                 .has_max = true,
+                                 .has_step = true,
+                                 .minimum.l = m->rx_min_hz,
+                                 .maximum.l = m->rx_max_hz,
+                                 .step.l = 1};
 
    if (rr_vfo_property_redefine(vfo, &d)) {
       return false;
    }
-   d = (rr_property_descriptor_t) {
-      .name = RR_PROP_VFO_MODE, .type = VAL_STR, .readable = true, .writable = true, .enum_values = m->rx_modes
-   };
+   d = (rr_property_descriptor_t){.name = RR_PROP_VFO_MODE, .type = VAL_STR, .readable = true, .writable = true, .enum_values = m->rx_modes};
 
    if (rr_vfo_property_redefine(vfo, &d)) {
       return false;
@@ -924,8 +918,10 @@ static bool capabilities(struct bridge_child *b, const rrp_bridge_ipc_message_t 
       uint8_t rig_index = rr_rig_registry_media_index(rig.rigs, radio);
       const char *room = rr_rig_registry_room(rig.rigs, radio);
       const char *alias = rr_rig_registry_public_alias(rig.rigs, radio);
-      struct rr_mediachan *rf = rig_index == RR_BINFRAME_RIG_NA || !room ? NULL : media_chan_add(RR_BINFRAME_SUBSYS_WATERFALL, RR_BINFRAME_DIR_RX,
-         RR_BINFRAME_VFO_NA, rig_index, RR_RF_WIRE_CODEC, "RF spectrum (1024-bin receiver waterfall)");
+      struct rr_mediachan *rf = rig_index == RR_BINFRAME_RIG_NA || !room
+                                   ? NULL
+                                   : media_chan_add(RR_BINFRAME_SUBSYS_WATERFALL, RR_BINFRAME_DIR_RX, RR_BINFRAME_VFO_NA, rig_index, RR_RF_WIRE_CODEC,
+                                                    "RF spectrum (1024-bin receiver waterfall)");
 
       if (rf) {
          snprintf(rf->room, sizeof(rf->room), "%s", room);
@@ -936,7 +932,6 @@ static bool capabilities(struct bridge_child *b, const rrp_bridge_ipc_message_t 
          Log(LOG_WARN, "bridge.rf", "[%s] could not provision RF channel", bridge_public_name(b));
       }
    }
-
 
    return true;
 }
@@ -979,10 +974,12 @@ static bool handle(struct bridge_child *b, const rrp_bridge_ipc_message_t *m) {
          Log(LOG_WARN, "sdr.status", "[%s] terminal receiver failure in %s; tearing down temporary SDR attachment", bridge_public_name(b), b->attached_room);
          const char *failure = b->connection_failure[0] ? b->connection_failure : "receiver connection did not complete";
 
-         for (rrconn_t *member = http_client_list ; member ; member = member->next) {
+         for (rrconn_t *member = http_client_list; member; member = member->next) {
             if (member->authenticated && b->attached_room[0] && ws_client_in_room(member, b->attached_room)) {
-               ws_send_error(member, "SDR receiver in %s could not connect after 3 attempts: %s. "
-                  "The failed temporary receiver is being removed; choose another receiver or retry from SDR Directory.", b->attached_room, failure);
+               ws_send_error(member,
+                             "SDR receiver in %s could not connect after 3 attempts: %s. "
+                             "The failed temporary receiver is being removed; choose another receiver or retry from SDR Directory.",
+                             b->attached_room, failure);
             }
          }
 
@@ -1055,8 +1052,8 @@ static bool handle(struct bridge_child *b, const rrp_bridge_ipc_message_t *m) {
       }
       bool was_online = b->online;
       b->online = true;
-      b->actual_hz=m->frequency_hz;
-      snprintf(b->actual_mode,sizeof(b->actual_mode),"%s",m->mode);
+      b->actual_hz = m->frequency_hz;
+      snprintf(b->actual_mode, sizeof(b->actual_mode), "%s", m->mode);
 
       if (!was_online) {
          char stamp[32];
@@ -1070,9 +1067,7 @@ static bool handle(struct bridge_child *b, const rrp_bridge_ipc_message_t *m) {
       }
       boolean(b->backend->owner, "online", true);
       boolean(b->backend->owner, "rx.available", true);
-      dict_value_t value = {
-         .l = m->frequency_hz
-      };
+      dict_value_t value = {.l = m->frequency_hz};
       rr_vfo_property_observe(receiver(b), RR_PROP_VFO_FREQUENCY, VAL_LONG, &value);
       value.s = m->mode;
       rr_vfo_property_observe(receiver(b), RR_PROP_VFO_MODE, VAL_STR, &value);
@@ -1100,11 +1095,10 @@ static bool handle(struct bridge_child *b, const rrp_bridge_ipc_message_t *m) {
          b->desired_hz = m->frequency_hz;
          snprintf(b->desired_mode, sizeof(b->desired_mode), "%s", m->mode);
       } else if (!was_online && !b->pending &&
-                 (b->desired_hz < b->caps.rx_min_hz || b->desired_hz > b->caps.rx_max_hz ||
-                  !rrp_bridge_mode_valid(b->caps.rx_modes,b->desired_mode))) {
+                 (b->desired_hz < b->caps.rx_min_hz || b->desired_hz > b->caps.rx_max_hz || !rrp_bridge_mode_valid(b->caps.rx_modes, b->desired_mode))) {
          Log(LOG_WARN, "bridge", "Initial SDR tuning unsupported by receiver; keeping confirmed state");
          b->desired_hz = m->frequency_hz;
-         snprintf(b->desired_mode,sizeof(b->desired_mode),"%s",m->mode);
+         snprintf(b->desired_mode, sizeof(b->desired_mode), "%s", m->mode);
       } else if (!was_online && !b->pending && !send_setting(b, b->desired_hz, b->desired_mode, NULL, NULL)) {
          return false;
       }
@@ -1147,7 +1141,7 @@ static void decoded_pcm(const char *name, const void *samples, size_t length, vo
 }
 
 static void read_media(struct bridge_child *b) {
-   for (int i = 0 ; i < 8 && b->media_fd >= 0 ; i++) {
+   for (int i = 0; i < 8 && b->media_fd >= 0; i++) {
       struct rrp_bridge_pcm frame;
       int got = rrp_bridge_media_recv(b->media_fd, &frame);
 
@@ -1181,9 +1175,9 @@ static void read_media(struct bridge_child *b) {
       }
       uint8_t pcm[2 * RRP_BRIDGE_MEDIA_SAMPLES];
 
-      for (size_t j = 0 ; j < frame.count ; j++) {
-         pcm[2 * j] = (uint16_t) frame.samples[j];
-         pcm[2 * j + 1] = (uint16_t) frame.samples[j] >> 8;
+      for (size_t j = 0; j < frame.count; j++) {
+         pcm[2 * j] = (uint16_t)frame.samples[j];
+         pcm[2 * j + 1] = (uint16_t)frame.samples[j] >> 8;
       }
 
       if (!fwdsp_processor_write(b->resampler, pcm, frame.count * 2)) {
@@ -1196,54 +1190,52 @@ static void read_media(struct bridge_child *b) {
  * only complex samples and RF clock metadata. A separate bounded FD6 queue
  * prevents IQ backpressure from stalling PCM/control or another receiver. */
 static void read_iq(struct bridge_child *b) {
-   for(unsigned i=0;i<64 && b->iq_fd>=0;i++) {
+   for (unsigned i = 0; i < 64 && b->iq_fd >= 0; i++) {
       rrp_bridge_iq_frame_t frame;
-      int got=rrp_bridge_iq_recv(b->iq_fd,&frame);
-      if(!got)break;
-      if(got<0) {
-         Log(LOG_WARN,"bridge.iq","[%s] malformed/closed IQ channel",
-            bridge_public_name(b));
-         disconnect(b);break;
+      int got = rrp_bridge_iq_recv(b->iq_fd, &frame);
+      if (!got) {
+         break;
       }
-      if(!b->online || !(b->caps.flags & RRP_BRIDGE_RX_IQ))continue;
-      uint64_t tune=b->actual_hz?b->actual_hz:b->desired_hz;
-      const char *mode=*b->actual_mode?b->actual_mode:b->desired_mode;
-      if(!rr_bridge_iq_dsp_configure(&b->iq_dsp,frame.rate,
-         frame.center_hz,tune,mode)) {
+      if (got < 0) {
+         Log(LOG_WARN, "bridge.iq", "[%s] malformed/closed IQ channel", bridge_public_name(b));
+         disconnect(b);
+         break;
+      }
+      if (!b->online || !(b->caps.flags & RRP_BRIDGE_RX_IQ)) {
+         continue;
+      }
+      uint64_t tune = b->actual_hz ? b->actual_hz : b->desired_hz;
+      const char *mode = *b->actual_mode ? b->actual_mode : b->desired_mode;
+      if (!rr_bridge_iq_dsp_configure(&b->iq_dsp, frame.rate, frame.center_hz, tune, mode)) {
          b->iq_rejected++;
-         uint64_t current=mono_us();
-         if(!b->iq_notice_at || current-b->iq_notice_at>=10000000u) {
-            b->iq_notice_at=current;
-            Log(LOG_WARN,"bridge.iq",
-               "[%s] VFO=%llu Hz mode=%s outside available IQ span:"
-               " center=%llu Hz rate=%u (no audio until retuned)",
-               bridge_public_name(b),(unsigned long long)tune,mode,
-               (unsigned long long)frame.center_hz,frame.rate);
+         uint64_t current = mono_us();
+         if (!b->iq_notice_at || current - b->iq_notice_at >= 10000000u) {
+            b->iq_notice_at = current;
+            Log(LOG_WARN, "bridge.iq",
+                "[%s] VFO=%llu Hz mode=%s outside available IQ span:"
+                " center=%llu Hz rate=%u (no audio until retuned)",
+                bridge_public_name(b), (unsigned long long)tune, mode, (unsigned long long)frame.center_hz, frame.rate);
          }
          continue;
       }
       int16_t pcm[RRP_BRIDGE_IQ_SAMPLES];
-      size_t count=rr_bridge_iq_dsp_process(&b->iq_dsp,
-         &frame,pcm,RRP_BRIDGE_IQ_SAMPLES);
-      if(count) {
-         if(b->sample_rate!=16000) {
-            b->sample_rate=16000;
+      size_t count = rr_bridge_iq_dsp_process(&b->iq_dsp, &frame, pcm, RRP_BRIDGE_IQ_SAMPLES);
+      if (count) {
+         if (b->sample_rate != 16000) {
+            b->sample_rate = 16000;
             /* Publish the newly negotiated IQ-derived RX audio channel
              * without reconnecting existing listeners. */
             media_send_available_all(NULL);
          }
-         rrserver_media_rx_pcm(b->backend->owner,pcm,count*sizeof(*pcm));
-         b->iq_pcm_samples+=count;
+         rrserver_media_rx_pcm(b->backend->owner, pcm, count * sizeof(*pcm));
+         b->iq_pcm_samples += count;
       }
       b->iq_frames++;
-      uint64_t current=mono_us();
-      if(!b->iq_report_at || current-b->iq_report_at>=10000000u) {
-         b->iq_report_at=current;
-         Log(LOG_INFO,"bridge.iq",
-            "[%s] IQ blocks=%llu 16k PCM frames=%llu rejected=%llu",
-            bridge_public_name(b),(unsigned long long)b->iq_frames,
-            (unsigned long long)b->iq_pcm_samples,
-            (unsigned long long)b->iq_rejected);
+      uint64_t current = mono_us();
+      if (!b->iq_report_at || current - b->iq_report_at >= 10000000u) {
+         b->iq_report_at = current;
+         Log(LOG_INFO, "bridge.iq", "[%s] IQ blocks=%llu 16k PCM frames=%llu rejected=%llu", bridge_public_name(b), (unsigned long long)b->iq_frames,
+             (unsigned long long)b->iq_pcm_samples, (unsigned long long)b->iq_rejected);
       }
    }
 }
@@ -1264,7 +1256,7 @@ static void bridge_rf_demand(struct bridge_child *b) {
    message(b, &command, RRP_BRIDGE_IPC_WATERFALL);
    command.available = wanted ? 1 : 0;
    command.flags = b->caps.waterfall_zoom_min;
-   command.frequency_hz = 0;    /* follow the receiver's actual W/F range */
+   command.frequency_hz = 0; /* follow the receiver's actual W/F range */
 
    if (rrp_bridge_ipc_send(b->fd, &command)) {
       b->waterfall_requested = wanted;
@@ -1273,7 +1265,7 @@ static void bridge_rf_demand(struct bridge_child *b) {
 
 /* Native row IPC is same-host only. Encode network rows explicitly and bound fanout to 10 frames/second so slow subscribers cannot stall PCM. */
 static void read_spectrum(struct bridge_child *b) {
-   for (unsigned i = 0 ; i < 4 && b->spectrum_fd >= 0 ; i++) {
+   for (unsigned i = 0; i < 4 && b->spectrum_fd >= 0; i++) {
       rr_bridge_spectrum_row row;
       int got = rr_bridge_spectrum_recv(b->spectrum_fd, &row);
 
@@ -1319,7 +1311,7 @@ void rrserver_bridges_poll(void) {
    }
    uint64_t current = mono_us();
 
-   for (struct bridge_child *b = children ; b ; b = b->next) {
+   for (struct bridge_child *b = children; b; b = b->next) {
       bool wanted = !b->terminal_failure && bridge_rx_requested(b, current);
 
       if (wanted) {
@@ -1354,7 +1346,7 @@ void rrserver_bridges_poll(void) {
       }
 
       if (b->fd >= 0) {
-         for (int i = 0 ; i < 8 ; i++) {
+         for (int i = 0; i < 8; i++) {
             rrp_bridge_ipc_message_t m;
             int got = rrp_bridge_ipc_recv(b->fd, &m);
 
@@ -1378,12 +1370,13 @@ void rrserver_bridges_poll(void) {
          }
 
          if ((b->pending && current >= b->deadline) || (!b->ready && current - b->started >= 5000000) || current - b->last_seen >= 10000000) {
-            const char *reason = b->pending && current >= b->deadline ? "control request timed out" :
-               !b->ready && current - b->started >= 5000000 ? "bridge handshake timed out" : "bridge heartbeat timed out";
+            const char *reason = b->pending && current >= b->deadline           ? "control request timed out"
+                                 : !b->ready && current - b->started >= 5000000 ? "bridge handshake timed out"
+                                                                                : "bridge heartbeat timed out";
 
             if (!b->idling && !b->terminal_failure) {
-               Log(LOG_WARN, "bridge", "[%s] %s (ready=%s online=%s); disconnecting", bridge_public_name(b), reason, b->ready ? "yes" : "no", b->online ?
-                  "yes" : "no");
+               Log(LOG_WARN, "bridge", "[%s] %s (ready=%s online=%s); disconnecting", bridge_public_name(b), reason, b->ready ? "yes" : "no",
+                   b->online ? "yes" : "no");
             }
             disconnect(b);
          }
@@ -1397,11 +1390,11 @@ void rrserver_bridges_poll(void) {
       if (b->process.pid > 0 && subproc_reap(&b->process, &status)) {
          if (!b->idling && !b->terminal_failure) {
             if (WIFSIGNALED(status)) {
-               Log(LOG_WARN, "bridge", "[%s] bridge subprocess terminated by signal %d (online=%s)", bridge_public_name(b), WTERMSIG(status), b->online ?
-                  "yes" : "no");
+               Log(LOG_WARN, "bridge", "[%s] bridge subprocess terminated by signal %d (online=%s)", bridge_public_name(b), WTERMSIG(status),
+                   b->online ? "yes" : "no");
             } else if (WIFEXITED(status)) {
-               Log(LOG_WARN, "bridge", "[%s] bridge subprocess exited with status %d (online=%s)", bridge_public_name(b), WEXITSTATUS(status), b->online ?
-                  "yes" : "no");
+               Log(LOG_WARN, "bridge", "[%s] bridge subprocess exited with status %d (online=%s)", bridge_public_name(b), WEXITSTATUS(status),
+                   b->online ? "yes" : "no");
             } else {
                Log(LOG_WARN, "bridge", "[%s] bridge subprocess ended (wait status=%d)", bridge_public_name(b), status);
             }
@@ -1427,7 +1420,9 @@ void rrserver_bridges_poll(void) {
       if (b->ready && b->spectrum_fd >= 0) {
          read_spectrum(b);
       }
-      if(b->ready && b->iq_fd>=0)read_iq(b);
+      if (b->ready && b->iq_fd >= 0) {
+         read_iq(b);
+      }
 
       // Reset backoff only after a stable session, never on a crash loop.
       if (b->ready && current - b->started >= 30000000) {
@@ -1442,7 +1437,7 @@ void rrserver_bridges_poll(void) {
    }
 
    /* One removal per poll keeps iteration and backend ownership straightforward. */
-   for (struct bridge_child *b = children ; b ; b = b->next) {
+   for (struct bridge_child *b = children; b; b = b->next) {
       if (b->temporary && b->terminal_failure && b->process.pid <= 0) {
          websdr_audit_end(b->backend->owner, "connection-failed");
          websdr_remove(b->backend->owner);
@@ -1451,8 +1446,8 @@ void rrserver_bridges_poll(void) {
 
       if (b->temporary && b->idle_since && current - b->idle_since >= temporary_idle_us) {
          Log(LOG_WARN, "sdr.status", "[%s] removing temporary receiver after %llu seconds without RX demand (room=%s joined-listener=%s spawned=%s)",
-            bridge_public_name(b), (unsigned long long)((current - b->idle_since) / 1000000), b->attached_room, websdr_room_has_other_listeners(b->attached_room
-            , NULL) ? "yes" : "no", b->process.pid > 0 ? "yes" : "no");
+             bridge_public_name(b), (unsigned long long)((current - b->idle_since) / 1000000), b->attached_room,
+             websdr_room_has_other_listeners(b->attached_room, NULL) ? "yes" : "no", b->process.pid > 0 ? "yes" : "no");
          websdr_audit_end(b->backend->owner, "idle-timeout");
          websdr_remove(b->backend->owner);
          break;
@@ -1463,7 +1458,7 @@ void rrserver_bridges_poll(void) {
 void rrserver_bridges_stop(void) {
    stopping = true;
 
-   for (struct bridge_child *b = children ; b ; b = b->next) {
+   for (struct bridge_child *b = children; b; b = b->next) {
       if (b->fd >= 0) {
          rrp_bridge_ipc_message_t bye;
          message(b, &bye, RRP_BRIDGE_IPC_SHUTDOWN);
@@ -1477,7 +1472,7 @@ void rrserver_bridges_stop(void) {
    do {
       running = false;
 
-      for (struct bridge_child *b = children ; b ; b = b->next) {
+      for (struct bridge_child *b = children; b; b = b->next) {
          int status;
 
          if (b->process.pid > 0 && !subproc_reap(&b->process, &status)) {
@@ -1490,7 +1485,7 @@ void rrserver_bridges_stop(void) {
       }
    } while (running && mono_us() < deadline);
 
-   for (struct bridge_child *b = children ; b ; b = b->next) {
+   for (struct bridge_child *b = children; b; b = b->next) {
       disconnect(b);
       subproc_stop(&b->process, SIGTERM);
    }
@@ -1515,7 +1510,7 @@ rr_server_rig_t *rrserver_bridge_for_sdr_room(const char *room) {
       return NULL;
    }
 
-   for (struct bridge_child *b = children ; b ; b = b->next) {
+   for (struct bridge_child *b = children; b; b = b->next) {
       if (b->temporary && b->backend && b->backend->owner && !strcasecmp(b->attached_room, room)) {
          return b->backend->owner;
       }
@@ -1525,36 +1520,33 @@ rr_server_rig_t *rrserver_bridge_for_sdr_room(const char *room) {
 }
 
 /* Only explicitly supported receive-only drivers may create upstream endpoints. */
-static bool websdr_endpoint(const char *driver, const char *url,
-                            char **host, unsigned *port, bool *secure) {
-   if (!driver || (strcmp(driver,"kiwi") && strcmp(driver,"openwebrx") && strcmp(driver,"rtl_tcp") &&
-      strcmp(driver,"spyserver")) ||
-       !url || strlen(url) > 512) {
+static bool websdr_endpoint(const char *driver, const char *url, char **host, unsigned *port, bool *secure) {
+   if (!driver || (strcmp(driver, "kiwi") && strcmp(driver, "openwebrx") && strcmp(driver, "rtl_tcp") && strcmp(driver, "spyserver")) || !url ||
+       strlen(url) > 512) {
       return false;
    }
    /* The conventional rtl_tcp:// spelling is not an RFC3986 scheme:
     * GLib rejects '_'. Use a temporary parser alias, not a changed
     * directory identity. */
-   char *parse_url=g_str_has_prefix(url,"rtl_tcp://") ?
-      g_strconcat("rtl-tcp://",url+10,NULL):NULL;
-   GUri *uri=g_uri_parse(parse_url?parse_url:url,G_URI_FLAGS_NONE,NULL);
+   char *parse_url = g_str_has_prefix(url, "rtl_tcp://") ? g_strconcat("rtl-tcp://", url + 10, NULL) : NULL;
+   GUri *uri = g_uri_parse(parse_url ? parse_url : url, G_URI_FLAGS_NONE, NULL);
    g_free(parse_url);
 
    if (!uri) {
       return false;
    }
    const char *name = g_uri_get_host(uri), *scheme = g_uri_get_scheme(uri), *path = g_uri_get_path(uri);
-   bool rtl=!strcmp(driver,"rtl_tcp");
-   bool spy=!strcmp(driver,"spyserver");
-   bool tls=scheme && !strcmp(scheme,"https");
-   bool ok = scheme && (rtl ? !strcmp(scheme,"rtl-tcp") :
-      spy ? !strcmp(scheme,"spyserver") :
-      (!strcmp(scheme, "http") ||
-      (!strcmp(driver,"openwebrx") && tls))) &&
-      name && *name && strlen(name) <= 253 &&
-      !g_uri_get_userinfo(uri) && !g_uri_get_query(uri) && !g_uri_get_fragment(uri) && (!path || !*path || !strcmp(path, "/"));
+   bool rtl = !strcmp(driver, "rtl_tcp");
+   bool spy = !strcmp(driver, "spyserver");
+   bool tls = scheme && !strcmp(scheme, "https");
+   bool ok = scheme &&
+             (rtl   ? !strcmp(scheme, "rtl-tcp")
+              : spy ? !strcmp(scheme, "spyserver")
+                    : (!strcmp(scheme, "http") || (!strcmp(driver, "openwebrx") && tls))) &&
+             name && *name && strlen(name) <= 253 && !g_uri_get_userinfo(uri) && !g_uri_get_query(uri) && !g_uri_get_fragment(uri) &&
+             (!path || !*path || !strcmp(path, "/"));
 
-   for (const char *p = name ; ok && p && *p ; p++) {
+   for (const char *p = name; ok && p && *p; p++) {
       ok = g_ascii_isalnum(*p) || *p == '.' || *p == '-';
    }
 
@@ -1575,9 +1567,8 @@ static bool websdr_endpoint(const char *driver, const char *url,
    return ok;
 }
 
-static struct bridge_child *websdr_find(const char *driver,const char *host,
-                                        unsigned port,bool secure,const char *profile) {
-   for (struct bridge_child *b = children ; b ; b = b->next) {
+static struct bridge_child *websdr_find(const char *driver, const char *host, unsigned port, bool secure, const char *profile) {
+   for (struct bridge_child *b = children; b; b = b->next) {
       const char *name = rrp_bridge_config_get(b->name, "host"), *number = rrp_bridge_config_get(b->name, "port");
 
       if (!name) {
@@ -1589,13 +1580,11 @@ static struct bridge_child *websdr_find(const char *driver,const char *host,
       }
       unsigned configured = number ? strtoul(number, NULL, 10) : 8073;
 
-      const char *tls=rrp_bridge_config_get(b->name,"secure");
-      const char *configured_profile=rrp_bridge_config_get(b->name,"profile");
-      bool is_secure=tls && (!strcasecmp(tls,"true") || !strcmp(tls,"1"));
-      if (!strcmp(b->driver, driver) && name && !g_ascii_strcasecmp(name, host) &&
-          configured == port && secure==is_secure &&
-          !g_strcmp0(configured_profile?configured_profile:"",
-                     profile?profile:"")) {
+      const char *tls = rrp_bridge_config_get(b->name, "secure");
+      const char *configured_profile = rrp_bridge_config_get(b->name, "profile");
+      bool is_secure = tls && (!strcasecmp(tls, "true") || !strcmp(tls, "1"));
+      if (!strcmp(b->driver, driver) && name && !g_ascii_strcasecmp(name, host) && configured == port && secure == is_secure &&
+          !g_strcmp0(configured_profile ? configured_profile : "", profile ? profile : "")) {
          return b;
       }
    }
@@ -1616,7 +1605,7 @@ static void websdr_audit_value(char *out, size_t capacity, const char *value) {
    }
    size_t n = 0;
 
-   for (const unsigned char *p = (const unsigned char *)(value ? value : "") ; *p && n + 1 < capacity && n < 120 ; ++p) {
+   for (const unsigned char *p = (const unsigned char *)(value ? value : ""); *p && n + 1 < capacity && n < 120; ++p) {
       out[n++] = (*p < 32 || *p == 127) ? ' ' : (char)*p;
    }
 
@@ -1677,7 +1666,7 @@ static void websdr_remove(rr_server_rig_t *radio) {
    /* Drop dynamic GPSP bookkeeping before retiring this rig's channels. */
    rrserver_gps_websdr_remove(uuid);
 
-   for (unsigned i = 0 ; i < MAX_MEDIA_CHANNELS ; i++) {
+   for (unsigned i = 0; i < MAX_MEDIA_CHANNELS; i++) {
       if (media_channels[i].uuid[0] && !strcmp(media_channels[i].rig_uuid, uuid)) {
          media_send_chan_removed_all(&media_channels[i]);
 
@@ -1723,12 +1712,10 @@ static void websdr_remove(rr_server_rig_t *radio) {
    }
 #endif
    rr_rig_registry_remove(rig.rigs, uuid);
-   const char *fields[] = {
-      "driver", "host", "port"
-   };
+   const char *fields[] = {"driver", "host", "port"};
    char key[160];
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(fields) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(fields); i++) {
       snprintf(key, sizeof(key), "bridge:%s.%s", alias, fields[i]);
       dict_del(cfg, key);
    }
@@ -1744,7 +1731,7 @@ static bool websdr_autoroom_name(const char *room) {
       return false;
    }
 
-   for (const unsigned char *p = (const unsigned char *)room + 5 ; *p ; ++p) {
+   for (const unsigned char *p = (const unsigned char *)room + 5; *p; ++p) {
       if (!g_ascii_isxdigit(*p)) {
          return false;
       }
@@ -1753,12 +1740,10 @@ static bool websdr_autoroom_name(const char *room) {
    return true;
 }
 
-static struct bridge_child *websdr_create(const char *driver, const char *host,
-                                          unsigned port,bool secure,const char *profile,
-                                          const char *room) {
+static struct bridge_child *websdr_create(const char *driver, const char *host, unsigned port, bool secure, const char *profile, const char *room) {
    unsigned temporary = 0;
 
-   for (struct bridge_child *b = children ; b ; b = b->next) {
+   for (struct bridge_child *b = children; b; b = b->next) {
       temporary += b->temporary;
    }
 
@@ -1776,9 +1761,9 @@ static struct bridge_child *websdr_create(const char *driver, const char *host,
    runtime_setting(alias, "driver", driver);
    runtime_setting(alias, "host", host);
    runtime_setting(alias, "port", number);
-   runtime_setting(alias, "secure", secure ? "true":"false");
-   if(profile && *profile) {
-      runtime_setting(alias,"profile",profile);
+   runtime_setting(alias, "secure", secure ? "true" : "false");
+   if (profile && *profile) {
+      runtime_setting(alias, "profile", profile);
    }
    rr_server_rig_t *radio = rr_rig_registry_add(rig.rigs, uuid, alias, host, &type);
 
@@ -1799,17 +1784,17 @@ static struct bridge_child *websdr_create(const char *driver, const char *host,
    if (user_agent && (strpbrk(user_agent, "\r\n") || strlen(user_agent) > 384)) {
       user_agent = NULL;
    }
-   char *contents = g_strdup_printf("[bridge]\nmodules = %s\nuser-agent = %s\n[bridge:%s]\ndriver = %s\nhost = %s\nport = %u\nsecure = %s\nprofile = %s\n",
-      modules ? modules : "auto",user_agent ? user_agent : "",alias,driver,
-      host,port,secure?"true":"false",profile?profile:"");
-   bool file_ok = fd >= 0 && write(fd, contents, strlen(contents)) == (ssize_t) strlen(contents);
+   char *contents =
+      g_strdup_printf("[bridge]\nmodules = %s\nuser-agent = %s\n[bridge:%s]\ndriver = %s\nhost = %s\nport = %u\nsecure = %s\nprofile = %s\n",
+                      modules ? modules : "auto", user_agent ? user_agent : "", alias, driver, host, port, secure ? "true" : "false", profile ? profile : "");
+   bool file_ok = fd >= 0 && write(fd, contents, strlen(contents)) == (ssize_t)strlen(contents);
 
    if (fd >= 0) {
       close(fd);
    }
    g_free(contents);
-   bool ok = file_ok && rr_server_vfo_add(radio, vfo_uuid, "A", "A", RR_VFO_PERSISTENT) &&
-      !rr_rig_define_vfo_properties(radio, 'A') && !rrserver_rig_room_add_named(radio, room) && !rrserver_media_add_rig(radio);
+   bool ok = file_ok && rr_server_vfo_add(radio, vfo_uuid, "A", "A", RR_VFO_PERSISTENT) && !rr_rig_define_vfo_properties(radio, 'A') &&
+             !rrserver_rig_room_add_named(radio, room) && !rrserver_media_add_rig(radio);
 
    if (!ok) {
       websdr_remove(radio);
@@ -1835,14 +1820,12 @@ static bool websdr_save(struct bridge_child *b) {
       return false;
    }
    const char *host = rrp_bridge_config_get(b->name, "host"), *port = rrp_bridge_config_get(b->name, "port");
-   const char *secure=rrp_bridge_config_get(b->name,"secure");
-   const char *profile=rrp_bridge_config_get(b->name,"profile");
+   const char *secure = rrp_bridge_config_get(b->name, "secure");
+   const char *profile = rrp_bridge_config_get(b->name, "profile");
    const char *roster = cfg_get("bridge.instances");
    char *names = g_strdup_printf("%s %s", roster ? roster : "", b->name);
-   char *updated =
-      g_strdup_printf("%s\n[bridge]\ninstances = %s\n[bridge:%s]\ndriver = %s\nhost = %s\nport = %s\nsecure = %s\nprofile = %s\n",
-      old,names,b->name,b->driver,host,port,secure?secure:"false",
-      profile?profile:"");
+   char *updated = g_strdup_printf("%s\n[bridge]\ninstances = %s\n[bridge:%s]\ndriver = %s\nhost = %s\nport = %s\nsecure = %s\nprofile = %s\n", old, names,
+                                   b->name, b->driver, host, port, secure ? secure : "false", profile ? profile : "");
    bool ok = g_file_set_contents(config_path, updated, -1, NULL);
 
    if (ok) {
@@ -1853,7 +1836,7 @@ static bool websdr_save(struct bridge_child *b) {
          rrserver_bridge_hints_save(b->name, b->driver, &b->caps);
       }
 
-      for (unsigned i = 0 ; i < G_N_ELEMENTS(metadata_fields) ; i++) {
+      for (unsigned i = 0; i < G_N_ELEMENTS(metadata_fields); i++) {
          char property[64];
          snprintf(property, sizeof(property), "receiver.%s", metadata_fields[i]);
          rr_property_snapshot_t value;
@@ -1882,7 +1865,7 @@ static void websdr_request(const char *event, const void *data, size_t length, r
    if (length != sizeof(rr_server_io_t) || !client) {
       return;
    }
-   rr_server_io_t *io = (rr_server_io_t *) data;
+   rr_server_io_t *io = (rr_server_io_t *)data;
 
    if (io->handled || strcmp(dict_get(io->message, "msg.type", ""), "bridge")) {
       return;
@@ -1899,14 +1882,12 @@ static void websdr_request(const char *event, const void *data, size_t length, r
    const char *error = "Invalid or unsupported WebSDR endpoint";
    struct bridge_child *b = NULL;
    char *host = NULL;
-   unsigned port=0;
-   bool secure=false;
+   unsigned port = 0;
+   bool secure = false;
    const char *driver = request ? dict_get(request, "driver", "") : "";
-   const char *profile=request?dict_get(request,"profile",""):"";
-   bool valid_profile=(!*profile ||
-      (!strcmp(driver,"openwebrx") && strlen(profile)<160 &&
-       strspn(profile,
-          "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.")==strlen(profile)));
+   const char *profile = request ? dict_get(request, "profile", "") : "";
+   bool valid_profile = (!*profile || (!strcmp(driver, "openwebrx") && strlen(profile) < 160 &&
+                                       strspn(profile, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.") == strlen(profile)));
    uint64_t initial_hz = request ? dict_get_ulong(request, "initial.frequency", 0) : 0;
    const char *initial_mode = request ? dict_get(request, "initial.mode", "") : "";
    bool initial = initial_hz || *initial_mode;
@@ -1916,7 +1897,7 @@ static void websdr_request(const char *event, const void *data, size_t length, r
 
    if (auto_room) {
       /* The server owns the namespace; test both persistent and transient rooms before choosing an identifier. Never trust a client-generated name. */
-      for (unsigned attempt = 0 ; attempt < 128 ; ++attempt) {
+      for (unsigned attempt = 0; attempt < 128; ++attempt) {
          g_snprintf(generated_room, sizeof(generated_room), "#sdr-%08x", g_random_int());
          bool exists = false, deleted = false;
 
@@ -1928,16 +1909,17 @@ static void websdr_request(const char *event, const void *data, size_t length, r
    }
    const char *requested_room = auto_room ? generated_room : request ? dict_get(request, "room", "") : "";
    Log(LOG_INFO, "sdr.status", "SDR request: action=%s user=%s driver=%s endpoint=%s auto-room=%s requested-room=%s assigned-room=%s", action, client->chatname,
-      driver, request ? dict_get(request, "url", "") : "(missing)", auto_room ? "yes" : "no", request ? dict_get(request, "room", "(none)") : "(no request)", *
-      requested_room ? requested_room : "(none)");
+       driver, request ? dict_get(request, "url", "") : "(missing)", auto_room ? "yes" : "no", request ? dict_get(request, "room", "(none)") : "(no request)",
+       *requested_room ? requested_room : "(none)");
 
    if (!valid_profile) {
-      error="Invalid OpenWebRX profile identifier";
+      error = "Invalid OpenWebRX profile identifier";
    } else if (initial && (!auto_room || initial_hz == 0 ||
-       initial_hz > (!strcmp(driver,"openwebrx") ? UINT64_C(10000000000) :
-          !strcmp(driver,"rtl_tcp") ? UINT64_C(1766000000) :
-          !strcmp(driver,"spyserver") ? UINT64_C(4294967295) : UINT64_C(30000000)) ||
-       !*initial_mode || strlen(initial_mode) >= 16)) {
+                          initial_hz > (!strcmp(driver, "openwebrx")   ? UINT64_C(10000000000)
+                                        : !strcmp(driver, "rtl_tcp")   ? UINT64_C(1766000000)
+                                        : !strcmp(driver, "spyserver") ? UINT64_C(4294967295)
+                                                                       : UINT64_C(30000000)) ||
+                          !*initial_mode || strlen(initial_mode) >= 16)) {
       error = "Invalid initial SDR tuning";
    } else if (auto_room && !*generated_room) {
       error = "Unable to allocate a unique temporary SDR room";
@@ -1947,8 +1929,8 @@ static void websdr_request(const char *event, const void *data, size_t length, r
       error = save ? "Adding receivers requires websdr.admin" : "WebSDR access requires websdr.listen or websdr.connect";
    } else if (!save && !release && (!*requested_room)) {
       /* A live SDR must have a listening room, never an implicit site -rigN. */
-      error =
-         "SDR room allocation failed: no listening room supplied or generated. Client and server may be running incompatible versions; rebuild and restart both.";
+      error = "SDR room allocation failed: no listening room supplied or generated. Client and server may be running incompatible versions; rebuild and "
+              "restart both.";
    } else if (request && websdr_endpoint(driver, dict_get(request, "url", ""), &host, &port, &secure)) {
       b = websdr_find(driver, host, port, secure, profile);
 
@@ -2004,12 +1986,11 @@ static void websdr_request(const char *event, const void *data, size_t length, r
       /* websdr_create() may already register the chosen room before this check. A server-allocated SDR name is owned by this request and must not require the
        * operator to JOIN before successful attachment. */
       bool generated = auto_room && websdr_autoroom_name(selected_room);
-      bool valid = ws_room_name_valid(selected_room) &&
-         db_room_status(masterdb, selected_room, &exists, &deleted) && !deleted &&
-         (generated || (exists ? ws_client_in_room(client, selected_room) : !ws_room_station_scoped(selected_room)));
+      bool valid = ws_room_name_valid(selected_room) && db_room_status(masterdb, selected_room, &exists, &deleted) && !deleted &&
+                   (generated || (exists ? ws_client_in_room(client, selected_room) : !ws_room_station_scoped(selected_room)));
       Log(valid ? LOG_DEBUG : LOG_WARN, "sdr.status", "SDR room validation: room=%s generated=%s exists=%s deleted=%s joined=%s valid=%s", selected_room,
-         generated ? "yes" : "no", exists ? "yes" : "no", deleted ? "yes" : "no", ws_client_in_room(client, selected_room) ? "yes" : "no", valid ? "yes" : "no")
-      ;
+          generated ? "yes" : "no", exists ? "yes" : "no", deleted ? "yes" : "no", ws_client_in_room(client, selected_room) ? "yes" : "no",
+          valid ? "yes" : "no");
       rr_server_vfo_t *vfo = rr_server_vfo_find_alias(b->backend->owner, "A");
 
       if (!valid || !vfo) {
@@ -2019,7 +2000,7 @@ static void websdr_request(const char *event, const void *data, size_t length, r
          /* Persist mapping and temporary lifecycle metadata atomically. */
          bool committed = sqlite3_exec(masterdb, "SAVEPOINT websdr_attach;", NULL, NULL, NULL) == SQLITE_OK;
          bool ok = committed && db_room_ensure(masterdb, selected_room, true, 0, client->chatname) &&
-            db_room_vfo_add(masterdb, selected_room, rr_server_vfo_id(vfo)) && (!generated || db_room_mark_autogenerated(masterdb, selected_room));
+                   db_room_vfo_add(masterdb, selected_room, rr_server_vfo_id(vfo)) && (!generated || db_room_mark_autogenerated(masterdb, selected_room));
 
          if (committed) {
             if (!ok) {
@@ -2046,8 +2027,8 @@ static void websdr_request(const char *event, const void *data, size_t length, r
          if (b->temporary && target_room && strcasecmp(target_room, selected_room)) {
             bool exists = false, deleted = false;
 
-            if (db_room_status(masterdb, target_room, &exists, &deleted) && exists && !deleted && !db_room_delete(masterdb, target_room, "server", true, false))
-            {
+            if (db_room_status(masterdb, target_room, &exists, &deleted) && exists && !deleted &&
+                !db_room_delete(masterdb, target_room, "server", true, false)) {
                Log(LOG_WARN, "bridge", "Could not retire SDR bootstrap room %s", target_room);
             }
          }
@@ -2064,7 +2045,7 @@ static void websdr_request(const char *event, const void *data, size_t length, r
                char topic[513];
                size_t used = 0;
 
-               for (const char *p = valid_text ; *p && used < sizeof(topic) - 1 ; ) {
+               for (const char *p = valid_text; *p && used < sizeof(topic) - 1;) {
                   gunichar ch = g_utf8_get_char(p);
                   char encoded[6];
 
@@ -2152,35 +2133,35 @@ static void websdr_request(const char *event, const void *data, size_t length, r
          const char *rig_uuid = rr_server_rig_id(b->backend->owner);
          unsigned moved = 0;
 
-         for (unsigned i = 0 ; i < MAX_MEDIA_CHANNELS ; i++) {
+         for (unsigned i = 0; i < MAX_MEDIA_CHANNELS; i++) {
             struct rr_mediachan *channel = &media_channels[i];
 
             if (channel->uuid[0] && !strcmp(channel->rig_uuid, rig_uuid) && channel->direction == RR_BINFRAME_DIR_RX) {
-               Log(LOG_INFO, "sdr.status", "SDR RX route: rig=%s channel=%s old-room=%s new-room=%s codec=%s", bridge_public_name(b), channel->uuid, channel->
-                  room, selected_room, channel->codec[0] ? channel->codec : "(unselected)");
+               Log(LOG_INFO, "sdr.status", "SDR RX route: rig=%s channel=%s old-room=%s new-room=%s codec=%s", bridge_public_name(b), channel->uuid,
+                   channel->room, selected_room, channel->codec[0] ? channel->codec : "(unselected)");
                snprintf(channel->room, sizeof(channel->room), "%s", selected_room);
                moved++;
             }
          }
 
          Log(moved ? LOG_INFO : LOG_WARN, "bridge", "[%s] attached receiver room=%s rig_uuid=%s RX-channels=%u%s", bridge_public_name(b), selected_room,
-            rig_uuid, moved, moved ? "" : " (NO RX CHANNELS: audio cannot be advertised)");
+             rig_uuid, moved, moved ? "" : " (NO RX CHANNELS: audio cannot be advertised)");
          /* Force demand reconciliation after the room and receiver are associated; attaching alone must not silently strand the bridge. */
          b->demand_check_at = 0;
          unsigned listeners = 0;
 
-         for (rrconn_t *member = http_client_list ; member ; member = member->next) {
+         for (rrconn_t *member = http_client_list; member; member = member->next) {
             if (member->is_ws && member->authenticated && !member->is_server && ws_client_in_room(member, selected_room)) {
                listeners++;
             }
          }
 
          Log(LOG_INFO, "bridge", "[%s] SDR room demand: room=%s authenticated-listeners=%u (15s connect-request startup grace)", bridge_public_name(b),
-            selected_room, listeners);
+             selected_room, listeners);
          /* The room JOIN preceded this attachment. Notify its members of the newly bound receiver UUID so their VFO panels refresh. */
          char *vfos = db_room_vfo_list(masterdb, selected_room);
-         Log(vfos && *vfos ? LOG_INFO : LOG_WARN, "sdr.status", "SDR attachment %s: receiver=%s room=%s VFO=%s RX-channels=%u", vfos && *vfos ? "bound" :
-            "missing-binding", bridge_public_name(b), selected_room, vfos && *vfos ? vfos : "(none)", moved);
+         Log(vfos && *vfos ? LOG_INFO : LOG_WARN, "sdr.status", "SDR attachment %s: receiver=%s room=%s VFO=%s RX-channels=%u",
+             vfos && *vfos ? "bound" : "missing-binding", bridge_public_name(b), selected_room, vfos && *vfos ? vfos : "(none)", moved);
          dict *update = dict_new();
 
          if (update) {
@@ -2199,7 +2180,7 @@ static void websdr_request(const char *event, const void *data, size_t length, r
          }
          free(vfos);
 
-         for (rrconn_t *member = http_client_list ; member ; member = member->next) {
+         for (rrconn_t *member = http_client_list; member; member = member->next) {
             if (member->authenticated && ws_client_in_room(member, selected_room)) {
                media_send_available_all(member);
             }
@@ -2232,7 +2213,7 @@ static void websdr_request(const char *event, const void *data, size_t length, r
          websdr_audit_value(user, sizeof(user), client->chatname);
          char details[700];
          snprintf(details, sizeof(details), "SDR connected room=%s rig=%.64s backend=%s name=%.100s location=%.100s country=%.80s hardware=%.80s", room,
-            rr_rig_registry_public_alias(rig.rigs, b->backend->owner), backend, name, location, country, hardware);
+                  rr_rig_registry_public_alias(rig.rigs, b->backend->owner), backend, name, location, country, hardware);
          db_add_audit_event_session(masterdb, *user ? user : "server", "sdr.connected", details, b->audit_session_id);
       }
 #endif
@@ -2240,12 +2221,10 @@ static void websdr_request(const char *event, const void *data, size_t length, r
       char timestamp[40];
       snprintf(timestamp, sizeof(timestamp), "%lld", (long long)time(NULL));
       publish_metadata(b, "requested_at", timestamp, false);
-      const char *directory_keys[] = {
-         "name", "location", "country", "contact", "antenna", "hardware",
-         "grid", "users", "users_max", "low_hz", "high_hz", "last_seen"
-      };
+      const char *directory_keys[] = {"name", "location", "country",   "contact", "antenna", "hardware",
+                                      "grid", "users",    "users_max", "low_hz",  "high_hz", "last_seen"};
 
-      for (unsigned i = 0 ; i < G_N_ELEMENTS(directory_keys) ; i++) {
+      for (unsigned i = 0; i < G_N_ELEMENTS(directory_keys); i++) {
          char source_key[64], property_key[64];
          snprintf(source_key, sizeof(source_key), "directory.%s", directory_keys[i]);
          snprintf(property_key, sizeof(property_key), "directory_%s", directory_keys[i]);
@@ -2274,7 +2253,7 @@ static void websdr_request(const char *event, const void *data, size_t length, r
          } else {
             /* Earlier in this handler, RX availability was announced before the directory fields arrived. Announce the newly created GPSP channel to listeners
              * already in the chosen WebSDR room. */
-            for (rrconn_t *member = http_client_list ; member ; member = member->next) {
+            for (rrconn_t *member = http_client_list; member; member = member->next) {
                if (member->authenticated && ws_client_in_room(member, target_room)) {
                   media_send_available_all(member);
                }
@@ -2299,13 +2278,17 @@ static void websdr_request(const char *event, const void *data, size_t length, r
       /* A rejected reply strands the generated-room JOIN. Distinguish a serializer failure from transport/backpressure or remote routing. */
       char *wire = rr_wire_encode(reply);
       Log(LOG_WARN, "sdr.status", "SDR result reply rejected: client=%p ws=%d auth=%d adapter=%p state=%d queued-before=%zu queued-after=%zu wire=%s bytes=%zu",
-         (void *)client, client ? (int)client->is_ws : 0, client ? (int)client->authenticated : 0, client ? (void *)client->native_transport : NULL, client &&
-         client->native_transport ? (int)rr_transport_state(client->native_transport) : -1, queued_before, queued_after, wire ? "encoded" : "FAILED", wire ?
-         strlen(wire) : 0);
+          (void *)client, client ? (int)client->is_ws : 0, client ? (int)client->authenticated : 0, client ? (void *)client->native_transport : NULL,
+          client && client->native_transport ? (int)rr_transport_state(client->native_transport) : -1, queued_before, queued_after, wire ? "encoded" : "FAILED",
+          wire ? strlen(wire) : 0);
       free(wire);
    }
    Log(reply_sent ? LOG_INFO : LOG_WARN, "sdr.status", "SDR result: request=%s room=%s error=%s delivered=%s", request ? dict_get(request, "request", "") : "",
-      b ? target_room : "(none)", release && !*error ? "" : b ? "" : error, reply_sent ? "yes" : "no");
+       b ? target_room : "(none)",
+       release && !*error ? ""
+       : b                ? ""
+                          : error,
+       reply_sent ? "yes" : "no");
    free(json);
    dict_free(result);
    dict_free(reply);
@@ -2316,7 +2299,7 @@ static void websdr_request(const char *event, const void *data, size_t length, r
 /* A temporary receiver belongs to its room, not permanently to its creator. The caller is excluded because room.part is fired after PART, while
  * protocol.session.closed may fire before membership is discarded. */
 static bool websdr_room_has_other_listeners(const char *room, const rrconn_t *leaving) {
-   for (rrconn_t *member = http_client_list ; member ; member = member->next) {
+   for (rrconn_t *member = http_client_list; member; member = member->next) {
       if (member != leaving && member->authenticated && ws_client_in_room(member, room)) {
          return true;
       }
@@ -2334,7 +2317,7 @@ static void websdr_room_part(const char *event, const char *room, rrconn_t *clie
       return;
    }
 
-   for (struct bridge_child *b = children ; b ; b = b->next) {
+   for (struct bridge_child *b = children; b; b = b->next) {
       if (b->temporary && b->attached_room[0] && !strcasecmp(b->attached_room, room) && !websdr_room_has_other_listeners(b->attached_room, client)) {
          websdr_audit_end(b->backend->owner, "last-listener-left-room");
          websdr_remove(b->backend->owner);
@@ -2353,7 +2336,7 @@ static void websdr_creator_disconnected(const char *event, const char *data, rrc
       return;
    }
 
-   for (struct bridge_child *b = children ; b ; b = b->next) {
+   for (struct bridge_child *b = children; b; b = b->next) {
       if (b->temporary && b->attached_room[0] && ws_client_in_room(client, b->attached_room) && !websdr_room_has_other_listeners(b->attached_room, client)) {
          websdr_audit_end(b->backend->owner, "last-listener-disconnected");
          websdr_remove(b->backend->owner);
@@ -2364,14 +2347,26 @@ static void websdr_creator_disconnected(const char *event, const char *data, rrc
 }
 
 void rrserver_websdr_register_events(void) {
-   static const char *demand_events[] = {
-      "room.join", "room.part", "room.add", "room.delete", "room.vfo",
-      "authorized", "protocol.session.closed", "protocol.object.close", "serial.session.closed",
-      "media.subscribed", "media.unsubscribed", "media.codec-select",
-      "authdb.load", "user.cmd", "admin.cmd", "rehash", "server.link.ready", "server.link.lost"
-   };
+   static const char *demand_events[] = {"room.join",
+                                         "room.part",
+                                         "room.add",
+                                         "room.delete",
+                                         "room.vfo",
+                                         "authorized",
+                                         "protocol.session.closed",
+                                         "protocol.object.close",
+                                         "serial.session.closed",
+                                         "media.subscribed",
+                                         "media.unsubscribed",
+                                         "media.codec-select",
+                                         "authdb.load",
+                                         "user.cmd",
+                                         "admin.cmd",
+                                         "rehash",
+                                         "server.link.ready",
+                                         "server.link.lost"};
 
-   for (size_t i = 0 ; i < G_N_ELEMENTS(demand_events) ; i++) {
+   for (size_t i = 0; i < G_N_ELEMENTS(demand_events); i++) {
       event_on(demand_events[i], bridge_demand_changed, NULL);
    }
 

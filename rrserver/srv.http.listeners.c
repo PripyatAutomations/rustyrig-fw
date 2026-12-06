@@ -25,12 +25,12 @@
 extern time_t now;
 
 // In srv.http.c
-#ifdef  USE_MONGOOSE
+#ifdef USE_MONGOOSE
 extern void ws_http_cb(struct mg_connection *c, int ev, void *ev_data);
 #endif // USE_MONGOOSE
 
 // This defines a hard-coded fallback path for httpd root, if not set in config
-#ifdef  HOST_POSIX
+#ifdef HOST_POSIX
 #ifndef INSTALL_PREFIX
 #define WWW_ROOT_FALLBACK "./www"
 #define WWW_404_FALLBACK "./www/404.html"
@@ -73,7 +73,7 @@ static char *http_config_path(const char *key, const char *eeprom_key) {
    return expanded;
 }
 
-#ifdef  USE_MONGOOSE
+#ifdef USE_MONGOOSE
 extern struct mg_mgr mg_mgr;
 
 struct mg_str tls_cert;
@@ -135,7 +135,7 @@ bool http_init(struct mg_mgr *mgr) {
    char *cfg_www_root = http_config_path("net.http.www-root", "net/http/www-root");
    char *cfg_404_path = http_config_path("net.http.404-path", "net/http/404-path");
 
-#if     0                       // XXX: fix this
+#if 0  // XXX: fix this
    // store firmware version in www_fw_ver
    prepare_msg(www_fw_ver, sizeof(www_fw_ver), "X-Version: rustyrig %s on %s", VERSION, HARDWARE);
 
@@ -155,12 +155,9 @@ bool http_init(struct mg_mgr *mgr) {
 #ifdef HOST_POSIX
 
    if (!selected_root) {
-      const char *fallbacks[] = {
-         WWW_ROOT_FALLBACK, "/var/lib/rustyrig/www",
-         "./share/rustyrig/www", NULL
-      };
+      const char *fallbacks[] = {WWW_ROOT_FALLBACK, "/var/lib/rustyrig/www", "./share/rustyrig/www", NULL};
 
-      for (int i = 0 ; fallbacks[i] ; i++) {
+      for (int i = 0; fallbacks[i]; i++) {
          if (is_dir(fallbacks[i])) {
             selected_root = fallbacks[i];
             Log(LOG_INFO, "http.init", "Configured www-root unavailable; using %s", selected_root);
@@ -205,21 +202,19 @@ bool http_init(struct mg_mgr *mgr) {
    {
       int tls_bind_port = cfg_get_int("net.http.tls-port", 4422);
 
-#ifdef  USE_EEPROM
+#ifdef USE_EEPROM
 
       if (!tls_bind_port) {
          tls_bind_port = eeprom_get_int("net/http/tls_port");
       }
 #endif // USE_EEPROM
 
-      struct in_addr sa_tls_bind = {
-         0
-      };
+      struct in_addr sa_tls_bind = {0};
       sa_tls_bind.s_addr = htonl(INADDR_ANY);
       const char *s = cfg_get_exp("net.http.tls-bind");
 
       if (!s || !inet_aton(s, &sa_tls_bind)) {
-#ifdef  USE_EEPROM
+#ifdef USE_EEPROM
          eeprom_get_ip4("net/http/tls-bind", &sa_tls_bind);
 #endif // USE_EEPROM
       }

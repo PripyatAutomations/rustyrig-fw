@@ -23,7 +23,7 @@
 // Create a timer that occurs every interval milliseconds
 // Repeats can be used to create a timer that only happens a few times
 //       Use repeats = 0 for unlimited repeats
-bool timer_create_periodic(const char *name, int interval, int repeats, void (*callback) ()) {
+bool timer_create_periodic(const char *name, int interval, int repeats, void (*callback)()) {
 #ifdef HOST_POSIX
    // Fallback: plain posix timers on linux/glibc and bsd if possible
    // NB: posix timer callback is via a signal, so we need to keep track of the
@@ -34,7 +34,7 @@ bool timer_create_periodic(const char *name, int interval, int repeats, void (*c
    return false;
 }
 
-bool timer_create_oneshot(const char *name, int delay, void (*callback) ()) {
+bool timer_create_oneshot(const char *name, int delay, void (*callback)()) {
    return timer_create_periodic(name, delay, 1, callback);
 }
 

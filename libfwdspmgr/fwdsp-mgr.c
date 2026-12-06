@@ -51,9 +51,8 @@
 #pragma weak media_channels
 #endif
 static bool fwdsp_has_server_media(void) {
-   return media_chan_find_uuid && media_chan_find &&
-          ws_media_send_setup_frame && ws_media_broadcast_subscribed &&
-          ws_media_channel_has_subscribers && chan_id_in_array && (void *)&http_client_list != NULL && (void *)&media_channels != NULL;
+   return media_chan_find_uuid && media_chan_find && ws_media_send_setup_frame && ws_media_broadcast_subscribed && ws_media_channel_has_subscribers &&
+          chan_id_in_array && (void *)&http_client_list != NULL && (void *)&media_channels != NULL;
 }
 
 #define FWDSP_MAX_SUBPROCS 100
@@ -63,9 +62,9 @@ static fwdsp_encoded_output_cb client_encoded_output;
 static void *client_encoded_user;
 static fwdsp_named_encoded_output_cb named_encoded_output;
 static void *named_encoded_user;
-void fwdsp_set_named_encoded_output_callback(fwdsp_named_encoded_output_cb callback,void *user) {
-   named_encoded_output=callback;
-   named_encoded_user=user;
+void fwdsp_set_named_encoded_output_callback(fwdsp_named_encoded_output_cb callback, void *user) {
+   named_encoded_output = callback;
+   named_encoded_user = user;
 }
 void fwdsp_set_encoded_output_callback(fwdsp_encoded_output_cb callback, void *user_data) {
    client_encoded_output = callback;
@@ -79,40 +78,18 @@ void fwdsp_set_reactor_context(GMainContext *context) {
    fwdsp_reactor_context = context ? g_main_context_ref(context) : NULL;
 }
 
-defconfig_t defcfg_fwdsp[] = {
-   {
-      "codecs.allowed", FWDSP_DEFAULT_CODECS, "Preferred codecs"
-   },
+defconfig_t defcfg_fwdsp[] = {{"codecs.allowed", FWDSP_DEFAULT_CODECS, "Preferred codecs"},
 #ifdef _WIN32
-   {
-      "fwdsp:path", "bin/fwdsp.exe", "Path to fwdsp binary"
-   },
+                              {"fwdsp:path", "bin/fwdsp.exe", "Path to fwdsp binary"},
 #endif
-   {
-      "fwdsp:recording.path", "$HOME/recordings", "Path to audio recordings"
-   },
-   {
-      "recording.codec", "ogg", "Recording container/codec: flac or ogg"
-   },
-   {
-      "recording.codec.modem", "flac", "Recording codec for modem recordings: flac or ogg"
-   },
-   {
-      "fwdsp:recording.rx", "false", "Record received audio"
-   },
-   {
-      "fwdsp:recording.tx", "false", "Record transmitted audio"
-   },
-   {
-      "fwdsp:subproc.max", "16", "Maximum allowed de/encoder processes"
-   },
-   {
-      "fwdsp:hangtime", "60", "How long to keep unused encoders alive after last use; decoders stop immediately"
-   },
-   {
-      NULL, NULL, NULL
-   }
-};
+                              {"fwdsp:recording.path", "$HOME/recordings", "Path to audio recordings"},
+                              {"recording.codec", "ogg", "Recording container/codec: flac or ogg"},
+                              {"recording.codec.modem", "flac", "Recording codec for modem recordings: flac or ogg"},
+                              {"fwdsp:recording.rx", "false", "Record received audio"},
+                              {"fwdsp:recording.tx", "false", "Record transmitted audio"},
+                              {"fwdsp:subproc.max", "16", "Maximum allowed de/encoder processes"},
+                              {"fwdsp:hangtime", "60", "How long to keep unused encoders alive after last use; decoders stop immediately"},
+                              {NULL, NULL, NULL}};
 
 /* The package supplies RR_LIBEXECDIR; explicit custom paths remain supported. */
 static char *fwdsp_configured_path(void) {
@@ -153,7 +130,7 @@ static bool fwdsp_spawn_permitted(const struct fwdsp_subproc *sp) {
    uint64_t current = mono_us();
    struct fwdsp_spawn_guard *guard = NULL, *oldest = &spawn_guards[0];
 
-   for (size_t i = 0 ; i < FWDSP_SPAWN_GUARDS ; ++i) {
+   for (size_t i = 0; i < FWDSP_SPAWN_GUARDS; ++i) {
       struct fwdsp_spawn_guard *candidate = &spawn_guards[i];
 
       if (!strcmp(candidate->key, key)) {
@@ -219,7 +196,7 @@ size_t fwdsp_stats_snapshot(fwdsp_worker_stats_t *out, size_t capacity) {
       return 0;
    }
 
-   for (int i = 0 ; i < max_subprocs ; i++) {
+   for (int i = 0; i < max_subprocs; i++) {
       const struct fwdsp_subproc *sp = &fwdsp_subprocs[i];
 
       if (sp->role == FWDSP_ROLE_NONE || sp->process.pid <= 0) {
@@ -277,14 +254,14 @@ static void fwdsp_sigchld(int sig) {
 #define FWDSP_FRAME_LENGTH_MASK 0x1FFFFFFFU
 
 static void frame_length_encode(uint8_t header[FWDSP_FRAME_HEADER_SIZE], uint32_t len) {
-   header[0] = (uint8_t) (len >> 24);
-   header[1] = (uint8_t) (len >> 16);
-   header[2] = (uint8_t) (len >> 8);
-   header[3] = (uint8_t) len;
+   header[0] = (uint8_t)(len >> 24);
+   header[1] = (uint8_t)(len >> 16);
+   header[2] = (uint8_t)(len >> 8);
+   header[3] = (uint8_t)len;
 }
 
 static uint32_t frame_length_decode(const uint8_t header[FWDSP_FRAME_HEADER_SIZE]) {
-   return ((uint32_t) header[0] << 24) | ((uint32_t) header[1] << 16) | ((uint32_t) header[2] << 8) | (uint32_t) header[3];
+   return ((uint32_t)header[0] << 24) | ((uint32_t)header[1] << 16) | ((uint32_t)header[2] << 8) | (uint32_t)header[3];
 }
 
 static bool fwdsp_write_all(int fd, const uint8_t *data, size_t len) {
@@ -305,9 +282,7 @@ static bool fwdsp_write_all(int fd, const uint8_t *data, size_t len) {
 #ifndef _WIN32
          /* Never let a stalled GStreamer child block the server event loop. A media frame may be dropped under backpressure; the caller will retire the
           * unhealthy child and recreate it on the next tick. */
-         struct pollfd pfd = {
-            .fd = fd, .events = POLLOUT
-         };
+         struct pollfd pfd = {.fd = fd, .events = POLLOUT};
          int ready;
          do {
             ready = poll(&pfd, 1, 5);
@@ -333,7 +308,7 @@ static bool fwdsp_write_frame_flags(int fd, const uint8_t *data, size_t len, uin
       return false;
    }
 
-   frame_length_encode(header, (uint32_t) len | flags);
+   frame_length_encode(header, (uint32_t)len | flags);
 
    if (!fwdsp_write_all(fd, header, sizeof(header))) {
       return false;
@@ -376,7 +351,7 @@ void fwdsp_reap_children(void) {
    }
    fwdsp_sigchld_pending = 0;
 
-   for (int i = 0 ; i < max_subprocs ; i++) {
+   for (int i = 0; i < max_subprocs; i++) {
       struct fwdsp_subproc *sp = &fwdsp_subprocs[i];
       int status;
 
@@ -414,7 +389,7 @@ static void fwdsp_replay_stream_headers(struct fwdsp_subproc *sp, struct rr_medi
       return;
    }
 
-   for (size_t pos = 0 ; pos + 4 <= sp->stream_headers_len ; ) {
+   for (size_t pos = 0; pos + 4 <= sp->stream_headers_len;) {
       uint32_t len = frame_length_decode(sp->stream_headers + pos);
       pos += 4;
 
@@ -436,7 +411,7 @@ void fwdsp_replay_client_tx_headers(const char codec[5]) {
       return;
    }
 
-   for (size_t pos = 0 ; pos + FWDSP_FRAME_HEADER_SIZE <= sp->stream_headers_len ; ) {
+   for (size_t pos = 0; pos + FWDSP_FRAME_HEADER_SIZE <= sp->stream_headers_len;) {
       uint32_t length = frame_length_decode(sp->stream_headers + pos);
       pos += FWDSP_FRAME_HEADER_SIZE;
 
@@ -471,14 +446,14 @@ static void fwdsp_parse_read(struct fwdsp_io_conn *ctx) {
    }
 
    if (ctx->is_stderr) {
-      for ( ;; ) {
+      for (;;) {
          uint8_t *newline = memchr(ctx->recv->data, '\n', ctx->recv->len);
 
          if (!newline) {
             break;
          }
 
-         size_t line_len = (size_t)(newline - (uint8_t *) ctx->recv->data);
+         size_t line_len = (size_t)(newline - (uint8_t *)ctx->recv->data);
          size_t consumed = line_len + 1;
 
          if (line_len > 0 && ctx->recv->data[line_len - 1] == '\r') {
@@ -498,12 +473,12 @@ static void fwdsp_parse_read(struct fwdsp_io_conn *ctx) {
 
          /* Versioned stats are consumed by the core, not forwarded as log spam. Ignore malformed records and leave stderr diagnostics intact. */
          if (!strncmp(message, "RRSTAT1 ", 8)) {
-            fwdsp_proc_stats_t next = {
-               0
-            };
+            fwdsp_proc_stats_t next = {0};
             int n = 0;
-            int parsed = sscanf(message, "RRSTAT1 in_bytes=%" SCNu64 " out_bytes=%" SCNu64 " in_frames=%" SCNu64 " out_frames=%" SCNu64 " warnings=%" SCNu64
-               " errors=%" SCNu64 "%n", &next.input_bytes, &next.output_bytes, &next.input_frames, &next.output_frames, &next.warnings, &next.errors, &n);
+            int parsed = sscanf(message,
+                                "RRSTAT1 in_bytes=%" SCNu64 " out_bytes=%" SCNu64 " in_frames=%" SCNu64 " out_frames=%" SCNu64 " warnings=%" SCNu64
+                                " errors=%" SCNu64 "%n",
+                                &next.input_bytes, &next.output_bytes, &next.input_frames, &next.output_frames, &next.warnings, &next.errors, &n);
 
             if (parsed == 6 && n > 0 && message[n] == '\0') {
                next.last_report_us = mono_us();
@@ -515,13 +490,15 @@ static void fwdsp_parse_read(struct fwdsp_io_conn *ctx) {
          }
          /* A pipeline's actual GStreamer failure must never be hidden behind the later EPIPE/decoder restart warning. Other verbose stderr remains at debug
           * level. */
-         bool important = strstr(message, "GStreamer error:") ||
-            strstr(message, "GStreamer pipeline parse error:") ||
-            strstr(message, "GStreamer details:") || strstr(message, "Failed to set pipeline") || strstr(message, "CRIT") || strstr(message, "ERROR");
+         bool important = strstr(message, "GStreamer error:") || strstr(message, "GStreamer pipeline parse error:") || strstr(message, "GStreamer details:") ||
+                          strstr(message, "Failed to set pipeline") || strstr(message, "CRIT") || strstr(message, "ERROR");
 
          if (important) {
-            Log(LOG_WARN, "fwdsp", "[%s.%s pid=%ld stderr] %.700s", ctx->sp->role == FWDSP_ROLE_PROCESSOR ? ctx->sp->processor_name : ctx->sp->pl_id, ctx->sp->
-               role == FWDSP_ROLE_PROCESSOR ? "processor" : ctx->sp->is_tx ? "tx" : "rx", (long)ctx->sp->process.pid, message);
+            Log(LOG_WARN, "fwdsp", "[%s.%s pid=%ld stderr] %.700s", ctx->sp->role == FWDSP_ROLE_PROCESSOR ? ctx->sp->processor_name : ctx->sp->pl_id,
+                ctx->sp->role == FWDSP_ROLE_PROCESSOR ? "processor"
+                : ctx->sp->is_tx                      ? "tx"
+                                                      : "rx",
+                (long)ctx->sp->process.pid, message);
          } else {
             Log(LOG_DEBUG, "fwdsp", "[stderr %s]", message);
          }
@@ -542,8 +519,8 @@ static void fwdsp_parse_read(struct fwdsp_io_conn *ctx) {
          uint32_t frame_len = frame_flags & FWDSP_FRAME_LENGTH_MASK;
 
          if (frame_len == 0 || frame_len > FWDSP_MAX_FRAME_SIZE) {
-            Log(LOG_CRIT, "fwdsp", "Invalid frame length %u from %s.%s", frame_len, ctx->sp->role == FWDSP_ROLE_PROCESSOR ?
-               ctx->sp->processor_name : ctx->sp->pl_id, ctx->sp->is_tx ? "tx" : "rx");
+            Log(LOG_CRIT, "fwdsp", "Invalid frame length %u from %s.%s", frame_len,
+                ctx->sp->role == FWDSP_ROLE_PROCESSOR ? ctx->sp->processor_name : ctx->sp->pl_id, ctx->sp->is_tx ? "tx" : "rx");
             g_byte_array_remove_range(ctx->recv, 0, ctx->recv->len);
             break;
          }
@@ -640,13 +617,11 @@ static void fwdsp_parse_read(struct fwdsp_io_conn *ctx) {
          if (!fwdsp_has_server_media()) {
             /* Client-local fwdsp TX codec frames belong on its negotiated media channel. The caller applies PTT, stream and queue gates. */
             if (ctx->sp->role == FWDSP_ROLE_CODEC && ctx->sp->is_tx && !ctx->sp->is_video && ctx->sp->refcount > 0) {
-               char codec[5] = {
-                  0
-               };
+               char codec[5] = {0};
                memcpy(codec, ctx->sp->pl_id, 4);
                if (ctx->sp->local_lifetime && ctx->sp->channel_uuid[0]) {
                   if (named_encoded_output) {
-                     named_encoded_output(ctx->sp->channel_uuid,codec,ctx->recv->data+FWDSP_FRAME_HEADER_SIZE,frame_len,is_header,named_encoded_user);
+                     named_encoded_output(ctx->sp->channel_uuid, codec, ctx->recv->data + FWDSP_FRAME_HEADER_SIZE, frame_len, is_header, named_encoded_user);
                   }
                } else if (client_encoded_output) {
                   client_encoded_output(codec, ctx->recv->data + FWDSP_FRAME_HEADER_SIZE, frame_len, is_header, client_encoded_user);
@@ -655,9 +630,9 @@ static void fwdsp_parse_read(struct fwdsp_io_conn *ctx) {
             g_byte_array_remove_range(ctx->recv, 0, total_len);
             continue;
          }
-         struct rr_mediachan *channel = ctx->sp->channel_uuid[0] != '\0' ?
-            media_chan_find_uuid(ctx->sp->channel_uuid) :
-            media_chan_find(RR_BINFRAME_SUBSYS_AUDIO, ctx->sp->is_tx ? RR_BINFRAME_DIR_RX : RR_BINFRAME_DIR_TX, 0, 0);
+         struct rr_mediachan *channel = ctx->sp->channel_uuid[0] != '\0'
+                                           ? media_chan_find_uuid(ctx->sp->channel_uuid)
+                                           : media_chan_find(RR_BINFRAME_SUBSYS_AUDIO, ctx->sp->is_tx ? RR_BINFRAME_DIR_RX : RR_BINFRAME_DIR_TX, 0, 0);
 
          if (channel && ctx->sp->refcount > 0 && strncmp(channel->codec, ctx->sp->pl_id, 4) == 0) {
             if (ctx->sp->replay_headers) {
@@ -687,7 +662,6 @@ static void fwdsp_parse_read(struct fwdsp_io_conn *ctx) {
          g_byte_array_remove_range(ctx->recv, 0, total_len);
       }
    }
-
 }
 
 /* Detachment during a media callback cannot free the reader until the current dispatch unwinds. The watch owns neither fd nor buffer. */
@@ -747,7 +721,7 @@ static bool fwdsp_fd_ready(int fd, GIOCondition events, void *arg) {
    ssize_t count = read(fd, buf, sizeof(buf));
 
    if (count > 0 && ctx->sp) {
-      g_byte_array_append(ctx->recv, buf, (guint) count);
+      g_byte_array_append(ctx->recv, buf, (guint)count);
       fwdsp_parse_read(ctx);
    }
    bool done = count == 0 || (count < 0 && errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK);
@@ -891,10 +865,7 @@ bool fwdsp_init(void) {
    // here; the actual waitpid()/cleanup runs in fwdsp_reap_children() from the
    // main event loop. Doing waitpid/Log/memset inside the handler is not
    // async-signal-safe and corrupted the heap when clients connected.
-   struct sigaction sa = {
-      .sa_handler = fwdsp_sigchld,
-      .sa_flags = SA_RESTART | SA_NOCLDSTOP
-   };
+   struct sigaction sa = {.sa_handler = fwdsp_sigchld, .sa_flags = SA_RESTART | SA_NOCLDSTOP};
    sigemptyset(&sa.sa_mask);
    sigaction(SIGCHLD, &sa, NULL);
    /*
@@ -927,7 +898,7 @@ bool fwdsp_fini(void) {
     * headers associated with the slot.
     */
    if (fwdsp_subprocs) {
-      for (int i = 0 ; i < max_subprocs ; i++) {
+      for (int i = 0; i < max_subprocs; i++) {
          if (fwdsp_slot_active(&fwdsp_subprocs[i])) {
             fwdsp_destroy(&fwdsp_subprocs[i]);
          }
@@ -953,7 +924,7 @@ static int fwdsp_find_offset(const char *id, bool is_tx) {
       return -1;
    }
 
-   for (int i = 0 ; i < max_subprocs ; i++) {
+   for (int i = 0; i < max_subprocs; i++) {
       if (fwdsp_subprocs[i].role != FWDSP_ROLE_CODEC || (is_tx && fwdsp_subprocs[i].local_lifetime)) {
          continue;
       }
@@ -971,11 +942,11 @@ struct fwdsp_subproc *fwdsp_find_channel_instance(const char *id, bool is_tx, co
       return NULL;
    }
 
-   for (int i = 0 ; i < max_subprocs ; i++) {
+   for (int i = 0; i < max_subprocs; i++) {
       struct fwdsp_subproc *sp = &fwdsp_subprocs[i];
 
-      if (sp->role == FWDSP_ROLE_CODEC && sp->is_tx == is_tx &&
-         strncmp(sp->pl_id, id, 4) == 0 && strncmp(sp->channel_uuid, channel_uuid, sizeof(sp->channel_uuid)) == 0) {
+      if (sp->role == FWDSP_ROLE_CODEC && sp->is_tx == is_tx && strncmp(sp->pl_id, id, 4) == 0 &&
+          strncmp(sp->channel_uuid, channel_uuid, sizeof(sp->channel_uuid)) == 0) {
          return sp;
       }
    }
@@ -1006,7 +977,7 @@ static struct fwdsp_subproc *fwdsp_create(const char *id, enum fwdsp_io_type io_
       return NULL;
    }
 
-   for (int i = 0 ; i < max_subprocs ; i++) {
+   for (int i = 0; i < max_subprocs; i++) {
       struct fwdsp_subproc *sp = &fwdsp_subprocs[i];
 
       if (sp && sp->role == FWDSP_ROLE_NONE) {
@@ -1101,11 +1072,13 @@ int fwdsp_video_pipeline_start(const char codec[5], const char *identity, bool c
       return -1;
    }
    char key[128];
-   snprintf(key, sizeof(key), "pipeline:%s%s", !strncmp(identity, "video.", 6) ? identity : codec, !strncmp(identity, "video.", 6) ? "" : capture ? ".tx" :
-      ".rx");
+   snprintf(key, sizeof(key), "pipeline:%s%s", !strncmp(identity, "video.", 6) ? identity : codec,
+            !strncmp(identity, "video.", 6) ? ""
+            : capture                       ? ".tx"
+                                            : ".rx");
    const char *pipeline = cfg_get(key);
 
-   if (!pipeline || !*pipeline || strlen(identity) >= sizeof(((struct fwdsp_subproc *) 0)->channel_uuid)) {
+   if (!pipeline || !*pipeline || strlen(identity) >= sizeof(((struct fwdsp_subproc *)0)->channel_uuid)) {
       return -1;
    }
    struct fwdsp_subproc *sp = fwdsp_find_channel_instance(codec, capture, identity);
@@ -1131,11 +1104,13 @@ static bool fwdsp_endpoint_identity(const char *name, const char *default_namesp
    /* Public client graph identities are local.src.*, but fwdsp's worker
     * namespace remains src. Normalise both spellings to the SAME worker
     * identity so start/find/stop/volume/parameter calls all agree. */
-   if (!strncmp(name,"local.src.",10) && name[10]) {
-      const char *suffix=name+10;
-      if(strlen(suffix)+strlen("local.")>=64)return false;
-      g_strlcpy(namespace_out,"src",8);
-      g_snprintf(name_out,64,"local.%s",suffix);
+   if (!strncmp(name, "local.src.", 10) && name[10]) {
+      const char *suffix = name + 10;
+      if (strlen(suffix) + strlen("local.") >= 64) {
+         return false;
+      }
+      g_strlcpy(namespace_out, "src", 8);
+      g_snprintf(name_out, 64, "local.%s", suffix);
       return true;
    }
    const char *dot = strchr(name, '.');
@@ -1179,7 +1154,7 @@ static struct fwdsp_subproc *fwdsp_find_processor(const char *name, const char *
       return NULL;
    }
 
-   for (int i = 0 ; i < max_subprocs ; i++) {
+   for (int i = 0; i < max_subprocs; i++) {
       struct fwdsp_subproc *sp = &fwdsp_subprocs[i];
 
       if (sp->role == FWDSP_ROLE_PROCESSOR && strcmp(sp->processor_namespace, namespace) == 0 && strcmp(sp->processor_name, base) == 0) {
@@ -1190,28 +1165,28 @@ static struct fwdsp_subproc *fwdsp_find_processor(const char *name, const char *
    return NULL;
 }
 
-static bool fwdsp_audio_endpoint_start(const char *name, const char *pipeline, enum fwdsp_processor_io processor_io, fwdsp_processor_output_cb output_cb, void *
-   user_data, unsigned device_rate_hz) {
-   if ((device_rate_hz && device_rate_hz != 44100 && device_rate_hz != 48000) || (device_rate_hz && processor_io != FWDSP_PROCESSOR_IO_CAPTURE
-      && processor_io != FWDSP_PROCESSOR_IO_PLAYBACK)) {
+static bool fwdsp_audio_endpoint_start(const char *name, const char *pipeline, enum fwdsp_processor_io processor_io, fwdsp_processor_output_cb output_cb,
+                                       void *user_data, unsigned device_rate_hz) {
+   if ((device_rate_hz && device_rate_hz != 44100 && device_rate_hz != 48000) ||
+       (device_rate_hz && processor_io != FWDSP_PROCESSOR_IO_CAPTURE && processor_io != FWDSP_PROCESSOR_IO_PLAYBACK)) {
       return false;
    }
 
-   if (!fwdsp_mgr_ready || !name || !*name || strlen(name) >= sizeof(((struct fwdsp_subproc *) 0)->processor_name) || (pipeline
-      && strlen(pipeline) >= sizeof(((struct fwdsp_subproc *) 0)->pipeline)) || (processor_io != FWDSP_PROCESSOR_IO_PLAYBACK && !output_cb)
-      || (processor_io == FWDSP_PROCESSOR_IO_PLAYBACK && output_cb)) {
+   if (!fwdsp_mgr_ready || !name || !*name || strlen(name) >= sizeof(((struct fwdsp_subproc *)0)->processor_name) ||
+       (pipeline && strlen(pipeline) >= sizeof(((struct fwdsp_subproc *)0)->pipeline)) || (processor_io != FWDSP_PROCESSOR_IO_PLAYBACK && !output_cb) ||
+       (processor_io == FWDSP_PROCESSOR_IO_PLAYBACK && output_cb)) {
       return false;
    }
    const char *namespace = processor_io == FWDSP_PROCESSOR_IO_CAPTURE ? "src" : processor_io == FWDSP_PROCESSOR_IO_PLAYBACK ? "sink" : "proc";
    char endpoint_namespace[8];
    char endpoint_name[64];
 
-   if (!fwdsp_endpoint_identity(name, namespace, endpoint_namespace, endpoint_name) ||
-      strcmp(endpoint_namespace, namespace) != 0 || fwdsp_find_processor(name, namespace) || active_slots >= max_subprocs || !fwdsp_subprocs) {
+   if (!fwdsp_endpoint_identity(name, namespace, endpoint_namespace, endpoint_name) || strcmp(endpoint_namespace, namespace) != 0 ||
+       fwdsp_find_processor(name, namespace) || active_slots >= max_subprocs || !fwdsp_subprocs) {
       return false;
    }
 
-   for (const unsigned char *p = (const unsigned char *)endpoint_name ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)endpoint_name; *p; p++) {
       if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '_' || *p == '-' || *p == '.')) {
          Log(LOG_WARN, "fwdsp", "Rejecting invalid processor name '%s'", name);
 
@@ -1219,7 +1194,7 @@ static bool fwdsp_audio_endpoint_start(const char *name, const char *pipeline, e
       }
    }
 
-   for (int i = 0 ; i < max_subprocs ; i++) {
+   for (int i = 0; i < max_subprocs; i++) {
       struct fwdsp_subproc *sp = &fwdsp_subprocs[i];
 
       if (sp->role != FWDSP_ROLE_NONE) {
@@ -1251,8 +1226,11 @@ static bool fwdsp_audio_endpoint_start(const char *name, const char *pipeline, e
 
          return false;
       }
-      Log(LOG_INFO, "fwdsp", "Started %s audio endpoint %s", processor_io == FWDSP_PROCESSOR_IO_CAPTURE ? "capture" :
-         processor_io == FWDSP_PROCESSOR_IO_PLAYBACK ? "playback" : "PCM processor", endpoint_name);
+      Log(LOG_INFO, "fwdsp", "Started %s audio endpoint %s",
+          processor_io == FWDSP_PROCESSOR_IO_CAPTURE    ? "capture"
+          : processor_io == FWDSP_PROCESSOR_IO_PLAYBACK ? "playback"
+                                                        : "PCM processor",
+          endpoint_name);
 
       return true;
    }
@@ -1294,10 +1272,12 @@ bool fwdsp_audio_resampler_start_to(const char *name, unsigned input_rate_hz, un
       return false;
    }
    char pipeline[512];
-   snprintf(pipeline, sizeof(pipeline), "appsrc name=processor-src is-live=true format=time do-timestamp=true "
-      "caps=audio/x-raw,format=S16LE,rate=%u,channels=1,layout=interleaved ! "
-      "audioresample ! audio/x-raw,format=S16LE,rate=%u,channels=1,layout=interleaved ! "
-      "appsink name=processor-sink sync=false max-buffers=8 drop=true", input_rate_hz, output_rate_hz);
+   snprintf(pipeline, sizeof(pipeline),
+            "appsrc name=processor-src is-live=true format=time do-timestamp=true "
+            "caps=audio/x-raw,format=S16LE,rate=%u,channels=1,layout=interleaved ! "
+            "audioresample ! audio/x-raw,format=S16LE,rate=%u,channels=1,layout=interleaved ! "
+            "appsink name=processor-sink sync=false max-buffers=8 drop=true",
+            input_rate_hz, output_rate_hz);
 
    return fwdsp_audio_endpoint_start(name, pipeline, FWDSP_PROCESSOR_IO_RESAMPLE, output_cb, user, 0);
 }
@@ -1313,8 +1293,8 @@ bool fwdsp_processor_write(const char *name, const void *samples, size_t len) {
       sp = fwdsp_find_processor(name, "sink");
    }
 
-   if (!sp || sp->process.pid <= 0 || sp->fw_stdin < 0 || !samples || len == 0 ||
-      sp->processor_io == FWDSP_PROCESSOR_IO_CAPTURE || (len & 1) != 0 || len > FWDSP_MAX_FRAME_SIZE) {
+   if (!sp || sp->process.pid <= 0 || sp->fw_stdin < 0 || !samples || len == 0 || sp->processor_io == FWDSP_PROCESSOR_IO_CAPTURE || (len & 1) != 0 ||
+       len > FWDSP_MAX_FRAME_SIZE) {
       return false;
    }
 
@@ -1345,12 +1325,12 @@ bool fwdsp_processor_setvol(const char *name, int percent) {
       percent = 100;
    }
 
-   return fwdsp_send_control(sp, FWDSP_CTRL_SET_VOLUME, (uint8_t) percent);
+   return fwdsp_send_control(sp, FWDSP_CTRL_SET_VOLUME, (uint8_t)percent);
 }
 
 bool fwdsp_processor_set_property(const char *name, const char *element, const char *property, double value) {
-   if (!name || !*name || !element || !*element || !property || !*property ||
-      strlen(element) >= FWDSP_RECORD_USER_LEN || strlen(property) >= FWDSP_RECORD_ID_LEN || !isfinite(value)) {
+   if (!name || !*name || !element || !*element || !property || !*property || strlen(element) >= FWDSP_RECORD_USER_LEN ||
+       strlen(property) >= FWDSP_RECORD_ID_LEN || !isfinite(value)) {
       return false;
    }
    struct fwdsp_subproc *sp = fwdsp_find_processor(name, "proc");
@@ -1366,34 +1346,35 @@ bool fwdsp_processor_set_property(const char *name, const char *element, const c
    if (!sp || sp->process.pid <= 0 || sp->fw_control < 0 || sp->destroying) {
       return false;
    }
-   struct fwdsp_control_msg msg = {
-      .magic = FWDSP_CTRL_MAGIC, .type = FWDSP_CTRL_SET_PROPERTY
-   };
+   struct fwdsp_control_msg msg = {.magic = FWDSP_CTRL_MAGIC, .type = FWDSP_CTRL_SET_PROPERTY};
    snprintf(msg.record_user, sizeof(msg.record_user), "%s", element);
    snprintf(msg.record_id, sizeof(msg.record_id), "%s", property);
    memcpy(msg.record_file, &value, sizeof(value));
 #ifndef _WIN32
 
-   return send(sp->fw_control, &msg, sizeof(msg), MSG_NOSIGNAL | MSG_DONTWAIT) == (ssize_t) sizeof(msg);
+   return send(sp->fw_control, &msg, sizeof(msg), MSG_NOSIGNAL | MSG_DONTWAIT) == (ssize_t)sizeof(msg);
 #else
 
-   return write(sp->fw_control, &msg, sizeof(msg)) == (ssize_t) sizeof(msg);
+   return write(sp->fw_control, &msg, sizeof(msg)) == (ssize_t)sizeof(msg);
 #endif
 }
 
 bool fwdsp_processor_set_property_string(const char *name, const char *element, const char *property, const char *value) {
-   if (!name || !*name || !element || !*element || !property || !*property || !value ||
-       strlen(element) >= FWDSP_RECORD_USER_LEN || strlen(property) >= FWDSP_RECORD_ID_LEN ||
-       strlen(value) >= FWDSP_RECORD_FILE_LEN) {
+   if (!name || !*name || !element || !*element || !property || !*property || !value || strlen(element) >= FWDSP_RECORD_USER_LEN ||
+       strlen(property) >= FWDSP_RECORD_ID_LEN || strlen(value) >= FWDSP_RECORD_FILE_LEN) {
       return false;
    }
    struct fwdsp_subproc *sp = fwdsp_find_processor(name, "proc");
-   if (!sp) sp = fwdsp_find_processor(name, "src");
-   if (!sp) sp = fwdsp_find_processor(name, "sink");
-   if (!sp || sp->process.pid <= 0 || sp->fw_control < 0 || sp->destroying) return false;
-   struct fwdsp_control_msg msg = {
-      .magic = FWDSP_CTRL_MAGIC, .type = FWDSP_CTRL_SET_PROPERTY_STRING
-   };
+   if (!sp) {
+      sp = fwdsp_find_processor(name, "src");
+   }
+   if (!sp) {
+      sp = fwdsp_find_processor(name, "sink");
+   }
+   if (!sp || sp->process.pid <= 0 || sp->fw_control < 0 || sp->destroying) {
+      return false;
+   }
+   struct fwdsp_control_msg msg = {.magic = FWDSP_CTRL_MAGIC, .type = FWDSP_CTRL_SET_PROPERTY_STRING};
    snprintf(msg.record_user, sizeof(msg.record_user), "%s", element);
    snprintf(msg.record_id, sizeof(msg.record_id), "%s", property);
    snprintf(msg.record_file, sizeof(msg.record_file), "%s", value);
@@ -1508,23 +1489,14 @@ bool fwdsp_spawn(struct fwdsp_subproc *sp) {
    }
    memset(&sp->stats, 0, sizeof(sp->stats));
 
-   int in_pipe[2] = {
-      -1, -1
-   }, out_pipe[2] = {
-      -1, -1
-   };
-   int err_pipe[2] = {
-      -1, -1
-   }, control_pipe[2] = {
-      -1, -1
-   };
+   int in_pipe[2] = {-1, -1}, out_pipe[2] = {-1, -1};
+   int err_pipe[2] = {-1, -1}, control_pipe[2] = {-1, -1};
 
    if (sp->io_type == FW_IO_STDIO) {
 #ifndef _WIN32
 
-      if (socketpair(AF_UNIX, SOCK_STREAM, 0, in_pipe) ||
-         socketpair(AF_UNIX, SOCK_STREAM, 0, out_pipe) ||
-         socketpair(AF_UNIX, SOCK_STREAM, 0, err_pipe) || socketpair(AF_UNIX, SOCK_SEQPACKET, 0, control_pipe)) {
+      if (socketpair(AF_UNIX, SOCK_STREAM, 0, in_pipe) || socketpair(AF_UNIX, SOCK_STREAM, 0, out_pipe) || socketpair(AF_UNIX, SOCK_STREAM, 0, err_pipe) ||
+          socketpair(AF_UNIX, SOCK_SEQPACKET, 0, control_pipe)) {
 #else
 
       if (pipe(in_pipe) || pipe(out_pipe) || pipe(err_pipe) || pipe(control_pipe)) {
@@ -1557,9 +1529,7 @@ bool fwdsp_spawn(struct fwdsp_subproc *sp) {
    }
 
    const char *args[20];
-   char pcm_rate_arg[16] = {
-      0
-   };
+   char pcm_rate_arg[16] = {0};
    size_t n = 0;
    args[n++] = fwdsp_path;
    args[n++] = "-f";
@@ -1568,9 +1538,10 @@ bool fwdsp_spawn(struct fwdsp_subproc *sp) {
    if (sp->role == FWDSP_ROLE_PROCESSOR) {
       args[n++] = "-T";
       args[n++] = "-M";
-      args[n++] =
-         sp->processor_io == FWDSP_PROCESSOR_IO_CAPTURE ? "capture" : sp->processor_io == FWDSP_PROCESSOR_IO_PLAYBACK ? "playback" : sp->processor_io ==
-         FWDSP_PROCESSOR_IO_RESAMPLE ? "resample" : "process";
+      args[n++] = sp->processor_io == FWDSP_PROCESSOR_IO_CAPTURE    ? "capture"
+                  : sp->processor_io == FWDSP_PROCESSOR_IO_PLAYBACK ? "playback"
+                  : sp->processor_io == FWDSP_PROCESSOR_IO_RESAMPLE ? "resample"
+                                                                    : "process";
       args[n++] = "-P";
       args[n++] = pipeline_key + strlen("pipeline:");
 
@@ -1602,30 +1573,21 @@ bool fwdsp_spawn(struct fwdsp_subproc *sp) {
       }
    }
    args[n] = NULL;
-   subproc_fd_t mappings[] = { {
-                                  in_pipe[0], 0
-                               }, {
-                                  out_pipe[1], 1
-                               }, {
-                                  err_pipe[1], 2
-                               }, {
-                                  control_pipe[0], 3
-                               } };
-   int close_fds[] = {
-      in_pipe[0], in_pipe[1], out_pipe[0], out_pipe[1], err_pipe[0], err_pipe[1], control_pipe[0], control_pipe[1]
-   };
+   subproc_fd_t mappings[] = {{in_pipe[0], 0}, {out_pipe[1], 1}, {err_pipe[1], 2}, {control_pipe[0], 3}};
+   int close_fds[] = {in_pipe[0], in_pipe[1], out_pipe[0], out_pipe[1], err_pipe[0], err_pipe[1], control_pipe[0], control_pipe[1]};
 
-   for (size_t i = 0 ; i < 8 ; i++) {
+   for (size_t i = 0; i < 8; i++) {
       if (close_fds[i] >= 0 && fcntl(close_fds[i], F_SETFD, FD_CLOEXEC) < 0) {
          free(fwdsp_path);
          goto failed;
       }
    }
 
-   const char *profile_key = sp->role == FWDSP_ROLE_PROCESSOR ?
-      (sp->processor_io == FWDSP_PROCESSOR_IO_CAPTURE ||
-         sp->processor_io == FWDSP_PROCESSOR_IO_PLAYBACK ?
-         "scheduler.fwdsp.device.profile" : "scheduler.fwdsp.processor.profile") : "scheduler.fwdsp.codec.profile";
+   const char *profile_key =
+      sp->role == FWDSP_ROLE_PROCESSOR
+         ? (sp->processor_io == FWDSP_PROCESSOR_IO_CAPTURE || sp->processor_io == FWDSP_PROCESSOR_IO_PLAYBACK ? "scheduler.fwdsp.device.profile"
+                                                                                                              : "scheduler.fwdsp.processor.profile")
+         : "scheduler.fwdsp.codec.profile";
    const char *profile = cfg_get(profile_key);
 
    if (!profile || !*profile) {
@@ -1668,7 +1630,6 @@ bool fwdsp_spawn(struct fwdsp_subproc *sp) {
 
          return false;
       }
-
    }
 
    if (sp->role == FWDSP_ROLE_PROCESSOR) {
@@ -1682,7 +1643,7 @@ bool fwdsp_spawn(struct fwdsp_subproc *sp) {
    return true;
 failed:
 
-   for (int i = 0 ; i < 2 ; i++) {
+   for (int i = 0; i < 2; i++) {
       if (in_pipe[i] >= 0) {
          close(in_pipe[i]);
       }
@@ -1762,8 +1723,8 @@ bool fwdsp_write_audio_samples(const char codec[5], const char *channel_uuid, co
    /* A partial framed write cannot be skipped; retire the damaged IPC stream. Log the OS failure *before* the reusable slot is cleared. This is the primary
     * clue for distinguishing a crashed pipeline from backpressure. */
    int saved_errno = errno;
-   Log(LOG_WARN, "fwdsp", "Decoder %s.rx identity=%s pid=%ld: failed writing %zu encoded bytes (%s); retiring IPC stream", codec, channel_uuid ? channel_uuid :
-      "(default)", (long)sp->process.pid, len, saved_errno ? strerror(saved_errno) : "unknown write failure");
+   Log(LOG_WARN, "fwdsp", "Decoder %s.rx identity=%s pid=%ld: failed writing %zu encoded bytes (%s); retiring IPC stream", codec,
+       channel_uuid ? channel_uuid : "(default)", (long)sp->process.pid, len, saved_errno ? strerror(saved_errno) : "unknown write failure");
    fwdsp_destroy(sp);
 
    return false;
@@ -1843,13 +1804,9 @@ static bool fwdsp_send_control(struct fwdsp_subproc *sp, uint8_t type, uint8_t v
       return true;
    }
 
-   struct fwdsp_control_msg msg = {
-      .magic = FWDSP_CTRL_MAGIC,
-      .type = type,
-      .value = value
-   };
+   struct fwdsp_control_msg msg = {.magic = FWDSP_CTRL_MAGIC, .type = type, .value = value};
 
-   return send(sp->fw_control, &msg, sizeof(msg), MSG_NOSIGNAL) == (ssize_t) sizeof(msg) ? false : true;
+   return send(sp->fw_control, &msg, sizeof(msg), MSG_NOSIGNAL) == (ssize_t)sizeof(msg) ? false : true;
 }
 
 static int fwdsp_encoder_hangtime(void) {
@@ -1896,7 +1853,7 @@ void fwdsp_sweep_expired(void) {
       return;
    }
 
-   for (int i = 0 ; i < max_subprocs ; i++) {
+   for (int i = 0; i < max_subprocs; i++) {
       struct fwdsp_subproc *sp = &fwdsp_subprocs[i];
 
       if (!fwdsp_slot_active(sp) || sp->role != FWDSP_ROLE_CODEC || sp->process.pid <= 0) {
@@ -1916,7 +1873,7 @@ void fwdsp_sweep_expired(void) {
          continue;
       }
       struct rr_mediachan *channel = media_chan_find_uuid(sp->channel_uuid);
-      u_int32_t chan_id = channel ? (u_int32_t) (channel - media_channels) + 1 : 0;
+      u_int32_t chan_id = channel ? (u_int32_t)(channel - media_channels) + 1 : 0;
       int users = 0;
 
       // A lingering encoder still points at the same channel UUID, but it is
@@ -1927,9 +1884,8 @@ void fwdsp_sweep_expired(void) {
 
       while (active_codec && cur) {
          if (cur->is_ws && cur->authenticated &&
-            ((channel->direction == RR_BINFRAME_DIR_RX &&
-            chan_id_in_array(cur->rx_channels, MAX_RX_CHANNELS, chan_id)) ||
-            (channel->direction == RR_BINFRAME_DIR_TX && chan_id_in_array(cur->tx_channels, MAX_TX_CHANNELS, chan_id)))) {
+             ((channel->direction == RR_BINFRAME_DIR_RX && chan_id_in_array(cur->rx_channels, MAX_RX_CHANNELS, chan_id)) ||
+              (channel->direction == RR_BINFRAME_DIR_TX && chan_id_in_array(cur->tx_channels, MAX_TX_CHANNELS, chan_id)))) {
             users++;
          }
          cur = cur->next;
@@ -2038,7 +1994,7 @@ int fwdsp_codec_stop_channel(const char *codec, bool is_tx, const char *channel_
       /* Older pipelines were created before channel UUIDs were attached. Retire an otherwise unbound legacy instance during renegotiation so it cannot keep
        * emitting packets with no media destination. */
       if (!sp && fwdsp_subprocs) {
-         for (int i = 0 ; i < max_subprocs ; i++) {
+         for (int i = 0; i < max_subprocs; i++) {
             struct fwdsp_subproc *candidate = &fwdsp_subprocs[i];
 
             if (candidate->pl_id[0] && candidate->is_tx == is_tx && !candidate->channel_uuid[0] && !strncmp(candidate->pl_id, codec, 4)) {
@@ -2078,8 +2034,8 @@ int fwdsp_codec_switch(const char *old_codec, const char *new_codec, bool is_tx,
    }
 
    if (old_codec && strlen(old_codec) == 4 && strncmp(old_codec, new_codec, 4) == 0) {
-      struct fwdsp_subproc *sp = channel_uuid && *channel_uuid ?
-         fwdsp_find_channel_instance(new_codec, is_tx, channel_uuid) : fwdsp_find_instance(new_codec, is_tx);
+      struct fwdsp_subproc *sp =
+         channel_uuid && *channel_uuid ? fwdsp_find_channel_instance(new_codec, is_tx, channel_uuid) : fwdsp_find_instance(new_codec, is_tx);
 
       if (sp && sp->process.pid > 0) {
          if (sp->refcount > 0) {
@@ -2097,8 +2053,8 @@ int fwdsp_codec_switch(const char *old_codec, const char *new_codec, bool is_tx,
    }
    // A channel can switch back before the subscriber sweep has paused its
    // old encoder. Its new decoder still needs the cached initialization data.
-   struct fwdsp_subproc *replacement = channel_uuid && *channel_uuid ?
-      fwdsp_find_channel_instance(new_codec, is_tx, channel_uuid) : fwdsp_find_instance(new_codec, is_tx);
+   struct fwdsp_subproc *replacement =
+      channel_uuid && *channel_uuid ? fwdsp_find_channel_instance(new_codec, is_tx, channel_uuid) : fwdsp_find_instance(new_codec, is_tx);
 
    if (replacement && replacement->stream_headers_len) {
       replacement->replay_headers = true;

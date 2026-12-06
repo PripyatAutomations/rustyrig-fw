@@ -5,9 +5,9 @@
 #include <stddef.h>
 #include <stdint.h>
 typedef struct rrsdr_rtl rrsdr_rtl;
-typedef void (*rrsdr_iq_fn)(void *user,const uint8_t *iq,size_t complex_count);
+typedef void (*rrsdr_iq_fn)(void *user, const uint8_t *iq, size_t complex_count);
 /* One hardware owner. Callback executes on the acquisition thread. */
-rrsdr_rtl *rrsdr_rtl_open(const char *serial,uint32_t center,int ppm,int gain_tenths,rrsdr_iq_fn fn,void *user);
+rrsdr_rtl *rrsdr_rtl_open(const char *serial, uint32_t center, int ppm, int gain_tenths, rrsdr_iq_fn fn, void *user);
 bool rrsdr_rtl_running(rrsdr_rtl *r);
 void rrsdr_rtl_close(rrsdr_rtl *r);
 #endif

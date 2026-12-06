@@ -20,17 +20,12 @@ int main(void) {
    assert(!irc_cli_connect(NULL));
    int listener = socket(AF_INET, SOCK_STREAM, 0);
    assert(listener >= 0);
-   struct sockaddr_in address = {
-      .sin_family = AF_INET,
-      .sin_addr.s_addr = htonl(INADDR_LOOPBACK)
-   };
+   struct sockaddr_in address = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
    assert(!bind(listener, (struct sockaddr *)&address, sizeof(address)));
    assert(!listen(listener, 1));
    socklen_t len = sizeof(address);
    assert(!getsockname(listener, (struct sockaddr *)&address, &len));
-   server_cfg_t srv = {
-      0
-   };
+   server_cfg_t srv = {0};
    snprintf(srv.host, sizeof(srv.host), "127.0.0.1");
    srv.port = ntohs(address.sin_port);
    rrconn_t *client = irc_cli_connect(&srv);

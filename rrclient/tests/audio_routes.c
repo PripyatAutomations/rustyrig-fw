@@ -104,7 +104,7 @@ void Log(logpriority_t priority, const char *subsystem, const char *format, ...)
 }
 
 struct fwdsp_subproc *fwdsp_find_channel_instance(const char *codec, bool tx, const char *identity) {
-   for (unsigned i = 0 ; i < 16 ; i++) {
+   for (unsigned i = 0; i < 16; i++) {
       if (used[i] && !strcmp(identity, instances[i].channel_uuid) && !strcmp(codec, instances[i].pl_id)) {
          return &instances[i];
       }
@@ -116,7 +116,7 @@ struct fwdsp_subproc *fwdsp_find_channel_instance(const char *codec, bool tx, co
 int fwdsp_codec_start_local(const char *codec, bool tx, const char *identity) {
    assert(!tx && !fwdsp_find_channel_instance(codec, tx, identity));
 
-   for (unsigned i = 0 ; i < 16 ; i++) {
+   for (unsigned i = 0; i < 16; i++) {
       if (!used[i]) {
          used[i] = true;
          memset(&instances[i], 0, sizeof(instances[i]));
@@ -167,13 +167,11 @@ bool fwdsp_processor_write(const char *name, const void *data, size_t length) {
 }
 
 static void decode_all(void) {
-   int16_t pcm[320] = {
-      0
-   };
+   int16_t pcm[320] = {0};
 
-   for (unsigned i = 0 ; i < 16 ; i++) {
+   for (unsigned i = 0; i < 16; i++) {
       if (used[i]) {
-         for (unsigned j = 0 ; j < 320 ; j++) {
+         for (unsigned j = 0; j < 320; j++) {
             pcm[j] = 1000 * (i + 1);
          }
 
@@ -189,22 +187,18 @@ int main(void) {
    event_init();
    event_on("client.audio.streams.changed", inventory_changed, NULL);
    audio_enabled = true;
-   struct rrclient_rx_audio channels[] = { {
-                                              "rig-a", "g722", "#a"
-                                           }, {
-                                              "rig-b", "opus", "#b"
-                                           } };
+   struct rrclient_rx_audio channels[] = {{"rig-a", "g722", "#a"}, {"rig-b", "opus", "#b"}};
    assert(audio_set_room_route("first", "#a", 'L'));
    assert(audio_set_room_route("first", "#b", 'R'));
    assert(!audio_set_room_route("first", "#a", 'X'));
    audio_sync_rx_channels(channels, 2);
    assert(inventory_events == 1);
    audio_sync_rx_channels(channels, 2);
-   assert(inventory_events == 1);   // No idle redraws for unchanged inventories.
+   assert(inventory_events == 1); // No idle redraws for unchanged inventories.
    decode_all();
    assert(starts == 2 && !stops && decoded == 2 && played == 1);
    assert(last_stereo[0] == 1000 && last_stereo[1] == 2000);
-   selected = "second";         // Selection never changes established output routing.
+   selected = "second"; // Selection never changes established output routing.
    decode_all();
    assert(starts == 2 && !stops && decoded == 4 && played == 2);
    assert(last_stereo[0] == 1000 && last_stereo[1] == 2000);
@@ -216,9 +210,7 @@ int main(void) {
    assert(last_stereo[0] == 1000 && last_stereo[1] == 3000);
    // Same remote room/UUID through another server has independent routing.
    ws_conn = &second;
-   struct rrclient_rx_audio duplicate = {
-      "rig-b", "opus", "#a"
-   };
+   struct rrclient_rx_audio duplicate = {"rig-b", "opus", "#a"};
    assert(audio_set_room_route("second", "#a", 'M'));
    audio_sync_rx_channels(&duplicate, 1);
    decode_all();
@@ -232,7 +224,7 @@ int main(void) {
    audio_rx_streams(streams, 3);
    bool selected_found = false;
 
-   for (size_t i = 0 ; i < 3 ; i++) {
+   for (size_t i = 0; i < 3; i++) {
       if (streams[i].active_rx) {
          assert(!strcmp(streams[i].uuid, "rig-b"));
          selected_found = true;
@@ -242,10 +234,10 @@ int main(void) {
    assert(selected_found);
    char stream_id[64] = "";
 
-   for (size_t i = 0 ; i < 3 ; i++) {
+   for (size_t i = 0; i < 3; i++) {
       assert(streams[i].id[0] && streams[i].server[0] && streams[i].codec[0]);
 
-      for (size_t j = i + 1 ; j < 3 ; j++) {
+      for (size_t j = i + 1; j < 3; j++) {
          assert(strcmp(streams[i].id, streams[j].id));
       }
 
@@ -264,14 +256,14 @@ int main(void) {
    ws_conn = &first;
    audio_sync_rx_channels(channels, 2);
    assert(audio_room_route("first", "#a") == 'L');
-   assert(starts == 3 && !stops);   // UI routing never restarts decoders.
+   assert(starts == 3 && !stops); // UI routing never restarts decoders.
    assert(audio_set_rx_stream_route(stream_id, 'S'));
    ws_conn = &first;
    audio_sync_rx_channels(NULL, 0);
    assert(stops == 2);
    unsigned before = played;
    decode_all();
-   assert(played == before);    // All remaining streams muted: no speaker writes.
+   assert(played == before); // All remaining streams muted: no speaker writes.
    assert(audio_set_room_route("second", "#a", 'S'));
    ws_conn = &second;
    assert(audio_rx_streams(streams, 3) == 1);
@@ -313,17 +305,15 @@ int main(void) {
    rx_route_t *r = rx_routes;
    int16_t loud[2000];
 
-   for (unsigned i = 0 ; i < 2000 ; i++) {
+   for (unsigned i = 0; i < 2000; i++) {
       loud[i] = 30000;
    }
 
    client_channel_pcm("", loud, sizeof(loud), r);
    assert(r->pending_count == MIN(G_N_ELEMENTS(r->pending), G_N_ELEMENTS(loud)));
-   rx_route_t extra = {
-      .output = 'S', .pending_count = 320, .next = r
-   };
+   rx_route_t extra = {.output = 'S', .pending_count = 320, .next = r};
 
-   for (unsigned i = 0 ; i < 320 ; i++) {
+   for (unsigned i = 0; i < 320; i++) {
       extra.pending[i] = 30000;
    }
 
@@ -334,7 +324,7 @@ int main(void) {
    r->pending_count = 0;
    audio_mix_block();
 
-   for (unsigned i = 0 ; i < 640 ; i++) {
+   for (unsigned i = 0; i < 640; i++) {
       assert(last_stereo[i] == 0);
    }
 

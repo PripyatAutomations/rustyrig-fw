@@ -6,9 +6,7 @@
 #include <rrclient/cmd.exec.c>
 time_t now;
 rrconn_t *ws_conn;
-static rrconn_t first = {
-   .authenticated = true
-}, second;
+static rrconn_t first = {.authenticated = true}, second;
 
 static rrconn_t *current = &first;
 static char local[65536], parsed[1024], plain[1024];
@@ -56,7 +54,7 @@ bool ui_print(const char *room, const char *format, ...) {
    return false;
 }
 
-void rrclient_input_dispatch(rrconn_t *connection, const char *room, void (*callback) (void *), void *data) {
+void rrclient_input_dispatch(rrconn_t *connection, const char *room, void (*callback)(void *), void *data) {
    if (connection) {
       assert(connection == &first && !strcmp(room, "#original"));
    }
@@ -79,9 +77,7 @@ bool parse_chat_input_text(const char *text) {
 }
 
 static bool run(const char *text) {
-   char *args[] = {
-      "exec", (char *)text
-   };
+   char *args[] = {"exec", (char *)text};
 
    return cmd_exec(2, args);
 }
@@ -105,7 +101,7 @@ int main(void) {
    int fd = g_mkstemp(filename);
    assert(fd >= 0);
    const char contents[] = "local file line\\n/quit\\n";
-   assert(write(fd, contents, sizeof(contents) - 1) == (ssize_t) (sizeof(contents) - 1));
+   assert(write(fd, contents, sizeof(contents) - 1) == (ssize_t)(sizeof(contents) - 1));
    assert(close(fd) == 0);
    local[0] = 0;
    char cat_command[256];
@@ -139,7 +135,7 @@ int main(void) {
    assert(chat_lines == 1);
    current = &first;
 
-   for (unsigned i = 0 ; i < EXEC_JOBS_MAX ; i++) {
+   for (unsigned i = 0; i < EXEC_JOBS_MAX; i++) {
       assert(!run("sleep 10"));
    }
 
@@ -149,7 +145,7 @@ int main(void) {
    assert(!run("sleep 10"));
    assert(!run("sleep 10"));
    char stop[48];
-   snprintf(stop, sizeof(stop), "-stop %u", ((exec_job_t *) exec_jobs->data)->id);
+   snprintf(stop, sizeof(stop), "-stop %u", ((exec_job_t *)exec_jobs->data)->id);
    assert(!run(stop));
    uint64_t deadline = mono_us() + 1000000;
    while (g_list_length(exec_jobs) == 2 && mono_us() < deadline) {

@@ -84,7 +84,7 @@ static bool proof(rr_transport_t *t, const struct rr_mesh_auth *auth, bool outbo
 }
 
 int rr_mesh_auth_receive(rr_transport_t *t, struct rr_mesh_auth *auth, const uint8_t *data, size_t len, bool outbound, const char *domain, const char *node,
-   const char *site, rr_mesh_identity_fn trust) {
+                         const char *site, rr_mesh_identity_fn trust) {
    if (!data || !len || len > 4096 || memchr(data, 0, len) || auth->verified) {
       return -1;
    }
@@ -111,13 +111,12 @@ int rr_mesh_auth_receive(rr_transport_t *t, struct rr_mesh_auth *auth, const uin
       const char *owner = dict_get(d, "identity.owner", "");
       const char *pub = dict_get(d, "identity.public-key", "");
       const char *remote_site = dict_get(d, "site", "");
-      bool valid = g_uuid_string_is_valid(owner) && strcmp(owner, node) &&
-         *remote_site && strlen(remote_site) < sizeof(auth->site) &&
-         strlen(pub) == 44 && !strcmp(dict_get(d, "identity.domain", ""), domain) &&
-         !strcmp(nonce, auth->challenge) && !strcmp(dict_get(d, "challenge", ""), auth->nonce) &&
-         !strcmp(dict_get(d, "role", ""), outbound ? "acceptor" : "initiator") && rr_mesh_wss_binding(t, binding) && rr_transport_peer_spki_sha256(t, pin);
+      bool valid = g_uuid_string_is_valid(owner) && strcmp(owner, node) && *remote_site && strlen(remote_site) < sizeof(auth->site) && strlen(pub) == 44 &&
+                   !strcmp(dict_get(d, "identity.domain", ""), domain) && !strcmp(nonce, auth->challenge) &&
+                   !strcmp(dict_get(d, "challenge", ""), auth->nonce) && !strcmp(dict_get(d, "role", ""), outbound ? "acceptor" : "initiator") &&
+                   rr_mesh_wss_binding(t, binding) && rr_transport_peer_spki_sha256(t, pin);
 
-      for (const unsigned char *p = (const unsigned char *)remote_site ; valid && *p ; ++p) {
+      for (const unsigned char *p = (const unsigned char *)remote_site; valid && *p; ++p) {
          if (*p < 32 || *p == 127) {
             valid = false;
          }

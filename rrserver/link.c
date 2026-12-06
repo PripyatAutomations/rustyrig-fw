@@ -64,7 +64,7 @@ static void tls_log_existing_certificate(const char *path, const char *expected)
    GString *sans = g_string_new(NULL);
 
    if (names) {
-      for (int i = 0 ; i < sk_GENERAL_NAME_num(names) ; ++i) {
+      for (int i = 0; i < sk_GENERAL_NAME_num(names); ++i) {
          const GENERAL_NAME *entry = sk_GENERAL_NAME_value(names, i);
 
          if (entry->type != GEN_DNS) {
@@ -83,7 +83,7 @@ static void tls_log_existing_certificate(const char *path, const char *expected)
             continue;
          }
 
-         for (int j = 0 ; j < len ; ++j) {
+         for (int j = 0; j < len; ++j) {
             g_string_append_c(sans, bytes[j] >= 33 && bytes[j] <= 126 ? (char)bytes[j] : '?');
          }
       }
@@ -91,8 +91,8 @@ static void tls_log_existing_certificate(const char *path, const char *expected)
       GENERAL_NAMES_free(names);
    }
    bool matches = X509_check_host(cert, expected, 0, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS | X509_CHECK_FLAG_NEVER_CHECK_SUBJECT, NULL) == 1;
-   Log(LOG_CRIT, "mesh.identity", "Existing certificate CN=%s, DNS SANs=%s; expected DNS SAN=%s (%s)", cn, sans->len ? sans->str : "(none)", expected, matches ?
-      "matches" : "MISMATCH");
+   Log(LOG_CRIT, "mesh.identity", "Existing certificate CN=%s, DNS SANs=%s; expected DNS SAN=%s (%s)", cn, sans->len ? sans->str : "(none)", expected,
+       matches ? "matches" : "MISMATCH");
 
    if (!matches) {
       Log(LOG_CRIT, "mesh.identity", "Reissue the certificate for %s using the existing TLS private key to preserve the SPKI identity", expected);
@@ -137,7 +137,6 @@ void fail_cause(struct link_session *session, const char *cause, const char *rea
    if (session->transport) {
       rr_mesh_wss_abort(session->transport, reason);
    }
-
 }
 
 void fail(struct link_session *session, const char *reason) {
@@ -175,11 +174,15 @@ static void health_record(struct link_peer *peer, const char *category, unsigned
       snprintf(rtt_text, sizeof(rtt_text), "unknown");
    }
    /* Do not store peer URLs, passwords, SASL credentials or raw wire data in SQL history. Last RTT of zero denotes unavailable, not zero latency. */
-   snprintf(context, sizeof(context), "peer=%s uuid=%s direction=%s status=%s uptime=%llds last-rx=%llds-ago "
-      "rtt=%s disconnects-5m=%u auth-errors-5m=%u: %.360s", peer->site[0] ? peer->site : "unknown", peer->node[0] ? peer->node : session && session->node[0] ?
-      session->node : "unknown", session ? (session->outbound ? "outbound" : "inbound") : "unknown", session && session->established ? "connected" :
-      "handshake/offline", uptime > 0 ? uptime / 1000 : 0, age > 0 ? age / 1000 : 0, rtt_text, peer->health_flaps, peer->health_auth_errors, reason ? reason :
-      "no details");
+   snprintf(context, sizeof(context),
+            "peer=%s uuid=%s direction=%s status=%s uptime=%llds last-rx=%llds-ago "
+            "rtt=%s disconnects-5m=%u auth-errors-5m=%u: %.360s",
+            peer->site[0] ? peer->site : "unknown",
+            peer->node[0]                 ? peer->node
+            : session && session->node[0] ? session->node
+                                          : "unknown",
+            session ? (session->outbound ? "outbound" : "inbound") : "unknown", session && session->established ? "connected" : "handshake/offline",
+            uptime > 0 ? uptime / 1000 : 0, age > 0 ? age / 1000 : 0, rtt_text, peer->health_flaps, peer->health_auth_errors, reason ? reason : "no details");
    const char *cause = "unknown";
 
    if (!strcmp(category, "link")) {
@@ -194,11 +197,9 @@ static void health_record(struct link_peer *peer, const char *category, unsigned
       if (start) {
          start += 6;
          static const char *const known[] = {
-            "handshake-timeout", "heartbeat-timeout", "http-upgrade-rejected",
-            "transport-error", "administrative-close", "protocol-or-policy", NULL
-         };
+            "handshake-timeout", "heartbeat-timeout", "http-upgrade-rejected", "transport-error", "administrative-close", "protocol-or-policy", NULL};
 
-         for (unsigned i = 0 ; known[i] ; ++i) {
+         for (unsigned i = 0; known[i]; ++i) {
             if (!strncmp(start, known[i], strlen(known[i])) && (start[strlen(known[i])] == ' ' || !start[strlen(known[i])])) {
                cause = known[i];
                break;
@@ -225,12 +226,12 @@ void rrserver_links_health_foreach(rr_link_health_fn emit, void *context) {
       return;
    }
 
-   for (size_t i = 0 ; i < links.peer_count ; ++i) {
+   for (size_t i = 0; i < links.peer_count; ++i) {
       struct link_peer *peer = &links.peers[i];
       health_window(peer);
       long long sum = 0, maximum = 0;
 
-      for (unsigned j = 0 ; j < peer->rtt_count ; ++j) {
+      for (unsigned j = 0; j < peer->rtt_count; ++j) {
          sum += peer->rtt_ring[j];
 
          if (peer->rtt_ring[j] > maximum) {
@@ -238,9 +239,8 @@ void rrserver_links_health_foreach(rr_link_health_fn emit, void *context) {
          }
       }
 
-      emit(*peer->node ? peer->node : peer->site, peer->site, peer->session
-         && peer->session->established, peer->health_flaps, peer->health_auth_errors, peer->health_rtt_ms, peer->rtt_count ? sum / peer->rtt_count : 0, maximum,
-         peer->rtt_count, peer->rtt_high_streak, peer->rtt_degraded, context);
+      emit(*peer->node ? peer->node : peer->site, peer->site, peer->session && peer->session->established, peer->health_flaps, peer->health_auth_errors,
+           peer->health_rtt_ms, peer->rtt_count ? sum / peer->rtt_count : 0, maximum, peer->rtt_count, peer->rtt_high_streak, peer->rtt_degraded, context);
    }
 }
 
@@ -310,7 +310,7 @@ static bool snapshot_policy(const struct link_peer *peer, const rr_link_node_t *
       return false;
    }
 
-   for (size_t i = 0 ; i < count ; i++) {
+   for (size_t i = 0; i < count; i++) {
       if (!strcmp(nodes[i].server, root)) {
          continue;
       }
@@ -328,7 +328,7 @@ static bool snapshot_policy(const struct link_peer *peer, const rr_link_node_t *
          }
          const char *next = NULL;
 
-         for (size_t j = 0 ; j < count ; j++) {
+         for (size_t j = 0; j < count; j++) {
             if (!strcmp(nodes[j].server, parent)) {
                next = nodes[j].parent;
                break;
@@ -357,7 +357,7 @@ static bool introduction_policy(const struct link_session *session, const char *
       rr_link_node_t node;
       bool found = false;
 
-      for (size_t i = 0 ; i < limit ; i++) {
+      for (size_t i = 0; i < limit; i++) {
          if (rr_link_tree_node(links.tree, i, &node) && !strcmp(node.server, current)) {
             current = node.parent;
             found = true;
@@ -381,10 +381,11 @@ static bool defer_message(struct link_session *session, char *wire, size_t lengt
    }
 
    if (!session->deferred_messages || length > MAX_DEFERRED_QUEUE - MIN(session->deferred_bytes, MAX_DEFERRED_QUEUE) ||
-      g_queue_get_length(session->deferred_messages) >= MAX_DEFERRED_FRAMES) {
+       g_queue_get_length(session->deferred_messages) >= MAX_DEFERRED_FRAMES) {
       char reason[256];
-      snprintf(reason, sizeof(reason), "Deferred mesh send queue exhausted: op=%.64s deferred=%zuB frames=%u new=%zuB (limit=%uB/%u frames)", op, session->
-         deferred_bytes, session->deferred_messages ? g_queue_get_length(session->deferred_messages) : 0u, length, MAX_DEFERRED_QUEUE, MAX_DEFERRED_FRAMES);
+      snprintf(reason, sizeof(reason), "Deferred mesh send queue exhausted: op=%.64s deferred=%zuB frames=%u new=%zuB (limit=%uB/%u frames)", op,
+               session->deferred_bytes, session->deferred_messages ? g_queue_get_length(session->deferred_messages) : 0u, length, MAX_DEFERRED_QUEUE,
+               MAX_DEFERRED_FRAMES);
       fail_cause(session, "persistent-backpressure", reason);
 
       return false;
@@ -398,8 +399,9 @@ static bool defer_message(struct link_session *session, char *wire, size_t lengt
    long long at = mono_ms();
 
    if (!session->last_backpressure_log || at - session->last_backpressure_log >= 5000) {
-      Log(LOG_INFO, "link.backpressure", "Deferring mesh output to %s: deferred=%zuB frames=%u transport=%zuB op=%.64s", session->peer ? session->peer->site :
-         "unknown", session->deferred_bytes, g_queue_get_length(session->deferred_messages), rr_mesh_wss_queued(session->transport), op);
+      Log(LOG_INFO, "link.backpressure", "Deferring mesh output to %s: deferred=%zuB frames=%u transport=%zuB op=%.64s",
+          session->peer ? session->peer->site : "unknown", session->deferred_bytes, g_queue_get_length(session->deferred_messages),
+          rr_mesh_wss_queued(session->transport), op);
       session->last_backpressure_log = at;
    }
 
@@ -433,7 +435,7 @@ static void drain_deferred(struct link_session *session) {
 
    if (g_queue_is_empty(session->deferred_messages) && session->deferred_since) {
       Log(LOG_INFO, "link.backpressure", "Mesh output recovered for %s: deferred queue drained in %lldms", session->peer ? session->peer->site : "unknown",
-         mono_ms() - session->deferred_since);
+          mono_ms() - session->deferred_since);
       session->deferred_since = 0;
    }
 }
@@ -538,7 +540,7 @@ const char *rrserver_links_site_name(const char *node) {
    }
    rr_link_node_t entry;
 
-   for (size_t i = 0 ; rr_link_tree_node(links.tree, i, &entry) ; ++i) {
+   for (size_t i = 0; rr_link_tree_node(links.tree, i, &entry); ++i) {
       if (!strcmp(entry.server, node)) {
          return entry.site;
       }
@@ -574,7 +576,7 @@ static void remember_topology_sites(void) {
    }
    rr_link_node_t node;
 
-   for (size_t i = 0 ; rr_link_tree_node(links.tree, i, &node) ; ++i) {
+   for (size_t i = 0; rr_link_tree_node(links.tree, i, &node); ++i) {
       remember_site(node.server, node.site);
    }
 }
@@ -594,7 +596,7 @@ const char *rrserver_links_format_node(const char *node, char *buffer, size_t ca
    if (links.tree) {
       rr_link_node_t peer;
 
-      for (size_t i = 0 ; rr_link_tree_node(links.tree, i, &peer) ; i++) {
+      for (size_t i = 0; rr_link_tree_node(links.tree, i, &peer); i++) {
          if (!strcmp(peer.server, node)) {
             site = peer.site;
             break;
@@ -607,7 +609,7 @@ const char *rrserver_links_format_node(const char *node, char *buffer, size_t ca
    }
 
    if (!site || !*site) {
-      for (size_t i = 0 ; i < links.peer_count ; i++) {
+      for (size_t i = 0; i < links.peer_count; i++) {
          if (!strcmp(node, links.peers[i].node)) {
             site = links.peers[i].site;
             break;
@@ -639,7 +641,7 @@ bool rrserver_links_send(const char *node, dict *d) {
       return false;
    }
 
-   for (struct link_session *s = links.sessions ; s ; s = s->next) {
+   for (struct link_session *s = links.sessions; s; s = s->next) {
       if (s->established && !strcmp(s->node, next)) {
          return send_message(s, d);
       }
@@ -649,7 +651,7 @@ bool rrserver_links_send(const char *node, dict *d) {
 }
 
 void rrserver_links_broadcast(dict *d) {
-   for (struct link_session *s = links.sessions ; s ; s = s->next) {
+   for (struct link_session *s = links.sessions; s; s = s->next) {
       if (s->established && !session_closing(s)) {
          send_message(s, d);
       }
@@ -661,7 +663,7 @@ void rrserver_links_each_neighbor(rr_link_neighbor_fn cb, void *context) {
       return;
    }
 
-   for (struct link_session *s = links.sessions ; s ; s = s->next) {
+   for (struct link_session *s = links.sessions; s; s = s->next) {
       if (s->established && !session_closing(s)) {
          cb(s->node, context);
       }
@@ -674,7 +676,7 @@ void rrserver_links_depart_revoked(const char *uuid, const char *ingress) {
    }
    bool direct = false;
 
-   for (struct link_session *s = links.sessions ; s ; s = s->next) {
+   for (struct link_session *s = links.sessions; s; s = s->next) {
       if (!s->established || strcmp(s->node, uuid) || session_closing(s)) {
          continue;
       }
@@ -713,7 +715,7 @@ void rrserver_links_depart_revoked(const char *uuid, const char *ingress) {
                 * intermediary. */
                struct link_session *exclude = NULL;
 
-               for (struct link_session *peer = links.sessions ; peer ; peer = peer->next) {
+               for (struct link_session *peer = links.sessions; peer; peer = peer->next) {
                   if (ingress && !strcmp(peer->node, ingress)) {
                      exclude = peer;
                      break;
@@ -758,7 +760,7 @@ static void send_identity(struct link_session *session) {
 }
 
 static void broadcast(struct link_session *exclude, dict *d) {
-   for (struct link_session *s = links.sessions ; s ; s = s->next) {
+   for (struct link_session *s = links.sessions; s; s = s->next) {
       if (s != exclude && s->established && !session_closing(s)) {
          send_message(s, d);
       }
@@ -783,7 +785,7 @@ static bool decode_site(const char *hex, char *out, size_t capacity) {
       return false;
    }
 
-   for (size_t i = 0 ; i < n ; i += 2) {
+   for (size_t i = 0; i < n; i += 2) {
       unsigned char a = (unsigned char)hex[i], b = (unsigned char)hex[i + 1];
       int hi = a >= '0' && a <= '9' ? a - '0' : a >= 'a' && a <= 'f' ? a - 'a' + 10 : -1;
       int lo = b >= '0' && b <= '9' ? b - '0' : b >= 'a' && b <= 'f' ? b - 'a' + 10 : -1;
@@ -810,7 +812,7 @@ static void send_snapshot(struct link_session *session) {
    }
    rr_link_node_t node;
 
-   for (size_t i = 0 ; rr_link_tree_node(links.tree, i, &node) ; i++) {
+   for (size_t i = 0; rr_link_tree_node(links.tree, i, &node); i++) {
       size_t n = strlen(nodes);
       char encoded[256];
       encode_site(node.site, encoded);
@@ -873,7 +875,7 @@ static void establish(struct link_session *session) {
    rr_link_node_t remote;
    size_t total = rr_link_tree_count(links.tree);
 
-   for (size_t i = 1 ; rr_link_tree_node(links.tree, i, &remote) ; ++i) {
+   for (size_t i = 1; rr_link_tree_node(links.tree, i, &remote); ++i) {
       const char *route = rr_link_tree_route(links.tree, remote.server);
 
       if (!route || strcmp(route, session->node) || !strcmp(remote.server, session->node)) {
@@ -887,17 +889,15 @@ static void establish(struct link_session *session) {
    }
 
    Log(LOG_INFO, "link", "Linked to %s [%s]; now %zu nodes (%zu remote; behind %s: %s)", session->peer->site, session->node, total, total ? total - 1 : 0,
-      session->peer->site, downstream->len ? downstream->str : "none");
+       session->peer->site, downstream->len ? downstream->str : "none");
    g_string_free(downstream, TRUE);
    /* Publish this component in parent-before-child order. */
-   bool sent[256] = {
-      false
-   };
+   bool sent[256] = {false};
 
-   for (size_t pass = 0 ; pass < rr_link_tree_count(links.tree) ; pass++) {
+   for (size_t pass = 0; pass < rr_link_tree_count(links.tree); pass++) {
       rr_link_node_t node;
 
-      for (size_t i = 1 ; rr_link_tree_node(links.tree, i, &node) ; i++) {
+      for (size_t i = 1; rr_link_tree_node(links.tree, i, &node); i++) {
          const char *route = rr_link_tree_route(links.tree, node.server);
 
          if (sent[i] || !route || strcmp(route, session->node)) {
@@ -909,7 +909,7 @@ static void establish(struct link_session *session) {
          if (!parent_known) {
             rr_link_node_t parent;
 
-            for (size_t j = 1 ; rr_link_tree_node(links.tree, j, &parent) ; j++) {
+            for (size_t j = 1; rr_link_tree_node(links.tree, j, &parent); j++) {
                if (!strcmp(parent.server, node.parent) && sent[j]) {
                   parent_known = true;
                }
@@ -955,7 +955,7 @@ static void handle_hello(struct link_session *session, dict *d) {
    struct link_peer *peer = session->peer;
 
    if (!peer) {
-      for (size_t i = 0 ; i < links.peer_count ; i++) {
+      for (size_t i = 0; i < links.peer_count; i++) {
          if (!strcmp(links.peers[i].site, site)) {
             peer = &links.peers[i];
             break;
@@ -989,15 +989,15 @@ static void handle_hello(struct link_session *session, dict *d) {
          peer->clock_offset_seconds = offset;
          peer->clock_offset_valid = true;
          Log((offset > 5 || offset < -5) ? LOG_WARN : LOG_INFO, "link",
-            "Clock sample from %s [%s]: peer offset approximately %+lld s (one-way handshake estimate); deadline compensation %s, limit %u s", site, node,
-            offset, peer->clock_tolerance_seconds ? "enabled" : "disabled", peer->clock_tolerance_seconds);
+             "Clock sample from %s [%s]: peer offset approximately %+lld s (one-way handshake estimate); deadline compensation %s, limit %u s", site, node,
+             offset, peer->clock_tolerance_seconds ? "enabled" : "disabled", peer->clock_tolerance_seconds);
       }
    }
    char peer_ip[64];
    snprintf(peer_ip, sizeof(peer_ip), "%s", rr_mesh_wss_ip(session->transport));
 
    if (rrserver_acl_check(peer->enrolled ? "listener:link" : peer->section, peer_ip, NULL, peer->site) != ACL_ALLOW ||
-      (!session->outbound && rrserver_acl_check("listener:link", peer_ip, NULL, peer->site) != ACL_ALLOW)) {
+       (!session->outbound && rrserver_acl_check("listener:link", peer_ip, NULL, peer->site) != ACL_ALLOW)) {
       fail(session, "Connection blocked by the access-control rules (ACL); check the peer and link-listener permissions");
 
       return;
@@ -1029,7 +1029,7 @@ static void handle_hello(struct link_session *session, dict *d) {
 
    /* Never export an uncommitted admission in another peer's snapshot. Serialize local admissions; established upstream deltas still invalidate the generation
     * check and cause a clean retry. */
-   for (struct link_session *s = links.sessions ; s ; s = s->next) {
+   for (struct link_session *s = links.sessions; s; s = s->next) {
       if (s != session && !s->established && (s->admitted || (s->hello && !session_closing(s)))) {
          fail(session, "Another server is joining the network; this link will retry after the current join completes");
 
@@ -1071,7 +1071,7 @@ static void handle_snapshot(struct link_session *session, dict *d) {
       return;
    }
 
-   for (char *p = strtok_r(copy, " ", &save) ; p ; p = strtok_r(NULL, " ", &save)) {
+   for (char *p = strtok_r(copy, " ", &save); p; p = strtok_r(NULL, " ", &save)) {
       char *comma = strchr(p, ',');
       char *site = comma ? strchr(comma + 1, ',') : NULL;
 
@@ -1086,15 +1086,13 @@ static void handle_snapshot(struct link_session *session, dict *d) {
          count = 0;
          break;
       }
-      nodes[count] = (rr_link_node_t) {
-         p, !strcmp(comma, "-") ? NULL : comma, sites[count]
-      };
+      nodes[count] = (rr_link_node_t){p, !strcmp(comma, "-") ? NULL : comma, sites[count]};
       count++;
    }
 
    bool named_peer = false;
 
-   for (size_t i = 0 ; i < count ; i++) {
+   for (size_t i = 0; i < count; i++) {
       if (!strcmp(nodes[i].server, session->node)) {
          named_peer = !strcmp(nodes[i].site, session->peer->site);
          break;
@@ -1111,7 +1109,7 @@ static void handle_snapshot(struct link_session *session, dict *d) {
    if (!named_peer || rr_link_tree_attach(links.tree, session->node, nodes, count) != RR_LINK_OK) {
       free(copy);
       fail(session,
-         "Invalid server list (missing station name, duplicate server, routing loop or network size limit); check link protocol versions and topology");
+           "Invalid server list (missing station name, duplicate server, routing loop or network size limit); check link protocol versions and topology");
 
       return;
    }
@@ -1136,7 +1134,7 @@ void handle_frame(struct link_session *session, const char *data, size_t length)
 
    if (!d) {
       Log(LOG_WARN, "link", "Rejected link protocol message from %s (%zu bytes): %s", session->peer ? session->peer->site : "unknown server", length,
-         decode_reason);
+          decode_reason);
 
       fail(session, "Invalid link protocol message");
 
@@ -1169,7 +1167,7 @@ void handle_frame(struct link_session *session, const char *data, size_t length)
 
    if (warn_at && remaining_ttl <= warn_at) {
       Log(LOG_INFO, "mesh.ttl", "Mesh packet near hop limit: op=%s sender=%s remaining=%u warn-at=%u", dict_get(d, "op", ""), dict_get(d, "node", ""),
-         remaining_ttl, warn_at);
+          remaining_ttl, warn_at);
    }
    const char *op = dict_get(d, "op", "");
 
@@ -1191,7 +1189,7 @@ void handle_frame(struct link_session *session, const char *data, size_t length)
 
       if (version[0] != '2' || version[1] != '.') {
          Log(LOG_WARN, "link", "Peer %s [%s] advertises incompatible link protocol version %s; upgrade may be required", session->peer->site, session->node,
-            version);
+             version);
       } else {
          Log(LOG_INFO, "link", "Peer %s [%s] protocol %s capabilities: %s", session->peer->site, session->node, version, features);
 
@@ -1213,8 +1211,8 @@ void handle_frame(struct link_session *session, const char *data, size_t length)
          remember_site(node, site);
          links.generation++;
          broadcast(session, d);
-         Log(LOG_INFO, "link", "Introduced server %s [%s] via %s [%s], servers %zu", site, node, session->peer->site, session->node, rr_link_tree_count(links.
-            tree));
+         Log(LOG_INFO, "link", "Introduced server %s [%s] via %s [%s], servers %zu", site, node, session->peer->site, session->node,
+             rr_link_tree_count(links.tree));
       }
    } else if (session->established && !strcmp(op, "link.goodbye")) {
       if (strcmp(dict_get(d, "node", ""), session->node)) {
@@ -1257,12 +1255,11 @@ void handle_frame(struct link_session *session, const char *data, size_t length)
          dict *signed_data = json2dict(dict_get(d, "payload", ""));
          bool has_signature = signed_data && *dict_get(signed_data, "identity.signature", "");
          bool match = signed_data && !strcmp(dict_get(signed_data, "identity.owner", ""), origin) &&
-            !g_ascii_strcasecmp(dict_get(signed_data, "identity.domain", ""), links.domain) && rr_identity_verify_catalog(signed_data);
+                      !g_ascii_strcasecmp(dict_get(signed_data, "identity.domain", ""), links.domain) && rr_identity_verify_catalog(signed_data);
          /* For live commands, merely verifying a packet-supplied Ed25519 key is not sufficient: the key must be enrolled/pinned for claimed UUID. Catalog
           * discovery/revocation have their own admission paths. */
-         bool control = !strcmp(kind, "request") || !strcmp(kind, "reply") ||
-            !strcmp(kind, "subscribe") || !strcmp(kind, "unsubscribe") ||
-            !strcmp(kind, "state") || !strcmp(kind, "close") || !strcmp(kind, "identity-revocation-ack");
+         bool control = !strcmp(kind, "request") || !strcmp(kind, "reply") || !strcmp(kind, "subscribe") || !strcmp(kind, "unsubscribe") ||
+                        !strcmp(kind, "state") || !strcmp(kind, "close") || !strcmp(kind, "identity-revocation-ack");
          bool trusted = true;
 
          if (match && control) {
@@ -1276,8 +1273,11 @@ void handle_frame(struct link_session *session, const char *data, size_t length)
 
          if (!match || !trusted) {
             rr_mesh_verify_record(session->node, !has_signature ? RR_MESH_VERIFY_UNSIGNED : !match ? RR_MESH_VERIFY_INVALID : RR_MESH_VERIFY_UNTRUSTED);
-            Log(LOG_WARN, "mesh.identity", "Discarded mesh packet: %s for claimed sender %s via %s (kind=%s)", !has_signature ? "unsigned" : !match ?
-               "invalid signature/owner" : "untrusted signer", origin, session->node, kind);
+            Log(LOG_WARN, "mesh.identity", "Discarded mesh packet: %s for claimed sender %s via %s (kind=%s)",
+                !has_signature ? "unsigned"
+                : !match       ? "invalid signature/owner"
+                               : "untrusted signer",
+                origin, session->node, kind);
             dict_free(d);
 
             return;
@@ -1294,9 +1294,9 @@ void handle_frame(struct link_session *session, const char *data, size_t length)
 
       if ((!route || strcmp(route, session->node)) && !revocation) {
          char peer_label[192], origin_label[192], route_label[192];
-         Log(LOG_WARN, "link", "Origin mismatch: peer=%s claimed-origin=%s expected-ingress=%s", rrserver_links_format_node(session->node, peer_label, sizeof(
-            peer_label)), rrserver_links_format_node(origin, origin_label, sizeof(origin_label)), route ? rrserver_links_format_node(route, route_label, sizeof(
-               route_label)) : "(unreachable)");
+         Log(LOG_WARN, "link", "Origin mismatch: peer=%s claimed-origin=%s expected-ingress=%s",
+             rrserver_links_format_node(session->node, peer_label, sizeof(peer_label)), rrserver_links_format_node(origin, origin_label, sizeof(origin_label)),
+             route ? rrserver_links_format_node(route, route_label, sizeof(route_label)) : "(unreachable)");
          rr_mesh_verify_record(session->node, RR_MESH_VERIFY_BAD_ROUTE);
          fail(session, "Message claims to originate from a server outside this peer's network branch");
       } else {
@@ -1336,8 +1336,8 @@ void close_session(struct link_session *session) {
    bool planned_peer_shutdown = session->close_cause && !strcmp(session->close_cause, "peer-graceful-shutdown");
 
    if (session->established && session->peer && planned_peer_shutdown && !links.stopping) {
-      Log(LOG_INFO, "link", "Peer %s [%s] completed graceful WebSocket shutdown; withdrawing its topology without counting a transport fault", session->peer->
-         site, session->node);
+      Log(LOG_INFO, "link", "Peer %s [%s] completed graceful WebSocket shutdown; withdrawing its topology without counting a transport fault",
+          session->peer->site, session->node);
    }
 
    if (session->established && session->peer && !links.stopping && !session->peer->manually_closed && !planned_peer_shutdown) {
@@ -1347,10 +1347,12 @@ void close_session(struct link_session *session) {
       long long connected_ms = session->established_at ? now - session->established_at : 0;
       long long silent_ms = session->last_seen ? now - session->last_seen : 0;
       char reason[512];
-      snprintf(reason, sizeof(reason), "cause=%s unexpected disconnect: peer=%s node=%s direction=%s connected=%llds "
-         "last-message=%llds ago reason=%s", session->close_cause ? session->close_cause : "transport-closed-unknown", session->peer->site, *session->node ?
-         session->node : "unknown", session->outbound ? "outbound" : "inbound", connected_ms > 0 ? connected_ms / 1000 : 0, silent_ms > 0 ? silent_ms / 1000 : 0
-         , *session->close_reason ? session->close_reason : "remote close or transport termination (no reason provided)");
+      snprintf(reason, sizeof(reason),
+               "cause=%s unexpected disconnect: peer=%s node=%s direction=%s connected=%llds "
+               "last-message=%llds ago reason=%s",
+               session->close_cause ? session->close_cause : "transport-closed-unknown", session->peer->site, *session->node ? session->node : "unknown",
+               session->outbound ? "outbound" : "inbound", connected_ms > 0 ? connected_ms / 1000 : 0, silent_ms > 0 ? silent_ms / 1000 : 0,
+               *session->close_reason ? session->close_reason : "remote close or transport termination (no reason provided)");
       health_record(session->peer, "link", session->peer->health_flaps >= 3 ? 2 : 1, session->peer->health_flaps, reason);
       session->peer->health_rtt_ms = 0;
    }
@@ -1376,7 +1378,7 @@ void close_session(struct link_session *session) {
       session->peer->session = NULL;
       /* Independent random holdoff avoids synchronized reconnect storms after a common network outage. retry-seconds is the maximum, not a fixed delay; never
        * retry in a tight loop. */
-      unsigned delay_ms = (unsigned)g_random_int_range(1000, (gint) session->peer->retry_seconds * 1000 + 1);
+      unsigned delay_ms = (unsigned)g_random_int_range(1000, (gint)session->peer->retry_seconds * 1000 + 1);
       session->peer->retry_at = mono_ms() + delay_ms;
 
       if (!links.stopping) {
@@ -1384,15 +1386,13 @@ void close_session(struct link_session *session) {
 
          if (peer->manually_closed || peer->policy_blocked) {
             Log(LOG_WARN, "link", "Peer %s [%s] reconnect suppressed: manual-close=%s topology-blocked=%s autoconnect=%s url-configured=%s; %s", peer->site,
-               peer->section, peer->manually_closed ? "yes" : "no", peer->policy_blocked ? "yes" : "no", peer->autoconnect ? "yes" : "no", peer->url[0] ?
-               "yes" : "no", "use /link open to resume");
+                peer->section, peer->manually_closed ? "yes" : "no", peer->policy_blocked ? "yes" : "no", peer->autoconnect ? "yes" : "no",
+                peer->url[0] ? "yes" : "no", "use /link open to resume");
          } else if (peer->autoconnect && peer->url[0]) {
-            Log(LOG_INFO, "link", "Peer %s [%s] disconnected; randomized autoconnect retry in %u s (maximum %u s)", peer->site, peer->section, (delay_ms + 999u)
-               / 1000u, peer->retry_seconds);
+            Log(LOG_INFO, "link", "Peer %s [%s] disconnected; randomized autoconnect retry in %u s (maximum %u s)", peer->site, peer->section,
+                (delay_ms + 999u) / 1000u, peer->retry_seconds);
          }
       }
-
-
    }
    event_emit("server.link.lost", NULL, session->node);
    struct link_session **p = &links.sessions;
@@ -1496,7 +1496,7 @@ static bool load_peer(const char *section) {
       snprintf(peer->node, sizeof(peer->node), "%s", node);
    }
 
-   for (size_t i = 0 ; i + 1 < links.peer_count ; i++) {
+   for (size_t i = 0; i + 1 < links.peer_count; i++) {
       if (!strcmp(links.peers[i].site, site)) {
          return invalid_peer(section, "site.name", "another enabled peer already uses this remote station name");
       }
@@ -1599,8 +1599,10 @@ bool rrserver_links_init(void) {
       return false;
    }
    snprintf(links.node, sizeof(links.node), "%s", node);
-   Log(LOG_INFO, "mesh.identity", "This server UUID is %s. To join an existing cluster, give this UUID to "
-      "a cluster administrator; they must issue /link invite %s on an existing member.", links.node, links.node);
+   Log(LOG_INFO, "mesh.identity",
+       "This server UUID is %s. To join an existing cluster, give this UUID to "
+       "a cluster administrator; they must issue /link invite %s on an existing member.",
+       links.node, links.node);
    const char *domain = cfg_get("domain");
    size_t domain_len = domain ? strlen(domain) : 0;
 
@@ -1610,7 +1612,7 @@ bool rrserver_links_init(void) {
       return false;
    }
 
-   for (const unsigned char *p = (const unsigned char *)domain ; *p ; ++p) {
+   for (const unsigned char *p = (const unsigned char *)domain; *p; ++p) {
       if (!(g_ascii_isalnum(*p) || *p == '.' || *p == '-' || *p == '_')) {
          Log(LOG_CRIT, "link", "domain must contain only ASCII letters, digits, dots, hyphens or underscores");
 
@@ -1618,7 +1620,7 @@ bool rrserver_links_init(void) {
       }
    }
 
-   for (size_t i = 0 ; i < domain_len ; ++i) {
+   for (size_t i = 0; i < domain_len; ++i) {
       links.domain[i] = g_ascii_tolower(domain[i]);
    }
 
@@ -1659,7 +1661,7 @@ bool rrserver_links_init(void) {
          return false;
       }
 
-      for (const unsigned char *p = (const unsigned char *)site ; *p ; ++p) {
+      for (const unsigned char *p = (const unsigned char *)site; *p; ++p) {
          if (!(g_ascii_isalnum(*p) || *p == '-') || (p == (const unsigned char *)site && *p == '-') || (!p[1] && *p == '-')) {
             Log(LOG_CRIT, "mesh.identity", "Invalid station.name for TLS DNS identity: %s", site);
 
@@ -1689,9 +1691,10 @@ bool rrserver_links_init(void) {
          int cert_errno = errno;
          bool key_exists = lstat(key, &key_st) == 0;
          int key_errno = errno;
-         Log(LOG_CRIT, "mesh.identity", "TLS identity provisioning failed: cert=%s (%s), key=%s (%s), SAN=%s; "
-            "check directory ownership, existing partial/mismatched pair and key mode 0600", cert, cert_exists ? "exists" : g_strerror(cert_errno), key,
-            key_exists ? "exists" : g_strerror(key_errno), name);
+         Log(LOG_CRIT, "mesh.identity",
+             "TLS identity provisioning failed: cert=%s (%s), key=%s (%s), SAN=%s; "
+             "check directory ownership, existing partial/mismatched pair and key mode 0600",
+             cert, cert_exists ? "exists" : g_strerror(cert_errno), key, key_exists ? "exists" : g_strerror(key_errno), name);
 
          if (cert_exists && S_ISREG(cert_st.st_mode)) {
             tls_log_existing_certificate(cert, name);
@@ -1714,8 +1717,8 @@ bool rrserver_links_init(void) {
 
             return false;
          }
-         Log(LOG_INFO, "mesh.identity", "TLS identity ready: node=%s domain=%s SPKI SHA256(base64)=%s; signed catalog binding available", links.node, links.
-            domain, spki);
+         Log(LOG_INFO, "mesh.identity", "TLS identity ready: node=%s domain=%s SPKI SHA256(base64)=%s; signed catalog binding available", links.node,
+             links.domain, spki);
          g_free(binding);
          free(spki);
       } else {
@@ -1746,7 +1749,7 @@ bool rrserver_links_init(void) {
 
       bool exists = false;
 
-      for (size_t i = 0 ; i < count ; i++) {
+      for (size_t i = 0; i < count; i++) {
          if (!strcmp(sections[i], section)) {
             exists = true;
          }
@@ -1763,7 +1766,7 @@ bool rrserver_links_init(void) {
       strcpy(sections[count++], section);
    }
 
-   for (size_t i = 0 ; i < count ; i++) {
+   for (size_t i = 0; i < count; i++) {
       if (!load_peer(sections[i])) {
          Log(LOG_CRIT, "link", "Invalid peer configuration in [%s]", sections[i]);
 
@@ -1780,15 +1783,17 @@ bool rrserver_links_init(void) {
 
       /* Upgrade old enrollment databases without changing identity trust. */
       if (sqlite3_table_column_metadata(masterdb, NULL, "mesh_bootstrap_peers", "node_uuid", NULL, NULL, NULL, NULL, NULL) == SQLITE_OK &&
-         sqlite3_table_column_metadata(masterdb, NULL, "mesh_bootstrap_peers", "site", NULL, NULL, NULL, NULL, NULL) != SQLITE_OK) {
+          sqlite3_table_column_metadata(masterdb, NULL, "mesh_bootstrap_peers", "site", NULL, NULL, NULL, NULL, NULL) != SQLITE_OK) {
          if (sqlite3_exec(masterdb, "ALTER TABLE mesh_bootstrap_peers ADD COLUMN site TEXT NOT NULL DEFAULT ''", NULL, NULL, NULL) != SQLITE_OK) {
             Log(LOG_WARN, "mesh.bootstrap", "Cannot migrate enrolled peer names: %s", sqlite3_errmsg(masterdb));
          }
       }
       bool have_site = sqlite3_table_column_metadata(masterdb, NULL, "mesh_bootstrap_peers", "site", NULL, NULL, NULL, NULL, NULL) == SQLITE_OK;
-      int prepared = sqlite3_prepare_v2(masterdb, have_site ?
-         "SELECT node_uuid,url,catalog_pubkey,tls_spki_sha256,site FROM mesh_bootstrap_peers WHERE domain=?1 AND state='enrolled'" :
-         "SELECT node_uuid,url,catalog_pubkey,tls_spki_sha256,'' FROM mesh_bootstrap_peers WHERE domain=?1 AND state='enrolled'", -1, &stmt, NULL);
+      int prepared = sqlite3_prepare_v2(
+         masterdb,
+         have_site ? "SELECT node_uuid,url,catalog_pubkey,tls_spki_sha256,site FROM mesh_bootstrap_peers WHERE domain=?1 AND state='enrolled'"
+                   : "SELECT node_uuid,url,catalog_pubkey,tls_spki_sha256,'' FROM mesh_bootstrap_peers WHERE domain=?1 AND state='enrolled'",
+         -1, &stmt, NULL);
 
       if (prepared == SQLITE_OK) {
          sqlite3_bind_text(stmt, 1, links.domain, -1, SQLITE_TRANSIENT);
@@ -1801,16 +1806,15 @@ bool rrserver_links_init(void) {
             const char *pub = (const char *)sqlite3_column_text(stmt, 2);
             const char *pin = (const char *)sqlite3_column_text(stmt, 3);
 
-            if (!uuid || !rr_object_uuid_valid(uuid) || !strcmp(uuid, links.node) ||
-               !url || strncmp(url, "wss://", 6) ||
-               !pub || strlen(pub) != 44 || !pin || strlen(pin) != 44 || !rr_identity_trust_verify(masterdb, links.domain, uuid, pub, pin)) {
+            if (!uuid || !rr_object_uuid_valid(uuid) || !strcmp(uuid, links.node) || !url || strncmp(url, "wss://", 6) || !pub || strlen(pub) != 44 || !pin ||
+                strlen(pin) != 44 || !rr_identity_trust_verify(masterdb, links.domain, uuid, pub, pin)) {
                rejected++;
                Log(LOG_WARN, "mesh.bootstrap", "Ignoring malformed/untrusted issuer bootstrap entry for domain %s", links.domain);
                continue;
             }
             bool already_known = false;
 
-            for (size_t i = 0 ; i < links.peer_count ; ++i) {
+            for (size_t i = 0; i < links.peer_count; ++i) {
                if (!strcmp(links.peers[i].node, uuid)) {
                   already_known = true;
                }
@@ -1861,8 +1865,8 @@ bool rrserver_links_init(void) {
             peer->autoconnect = true;
             ++links.peer_count;
             imported++;
-            Log(LOG_INFO, "mesh.bootstrap", "Loaded enrolled issuer %s: historical enrollment URL %s; mesh dial target %s (SPKI %s)", uuid, url, peer->url, pin)
-            ;
+            Log(LOG_INFO, "mesh.bootstrap", "Loaded enrolled issuer %s: historical enrollment URL %s; mesh dial target %s (SPKI %s)", uuid, url, peer->url,
+                pin);
          }
 
          if (step != SQLITE_DONE) {
@@ -1875,7 +1879,7 @@ bool rrserver_links_init(void) {
             sqlite3_stmt *domains = NULL;
 
             if (sqlite3_prepare_v2(masterdb, "SELECT domain, count(*) FROM mesh_bootstrap_peers WHERE state='enrolled' GROUP BY domain", -1, &domains, NULL) ==
-               SQLITE_OK) {
+                SQLITE_OK) {
                bool other_domains = false;
                while (sqlite3_step(domains) == SQLITE_ROW) {
                   const char *stored = (const char *)sqlite3_column_text(domains, 0);
@@ -1928,7 +1932,8 @@ bool rrserver_links_init(void) {
    }
 
    if (!links.tree) {
-      Log(LOG_CRIT, "link", "Cannot initialize mesh topology tree: links.max-servers=%d; verify configured limit and available memory", cfg_get_int("links.max-servers", 128));
+      Log(LOG_CRIT, "link", "Cannot initialize mesh topology tree: links.max-servers=%d; verify configured limit and available memory",
+          cfg_get_int("links.max-servers", 128));
       return false;
    }
 
@@ -1943,7 +1948,6 @@ bool rrserver_links_init(void) {
       Log(LOG_INFO, "link", "Server link node %s [%s], %zu configured peers", links.site, links.node, links.peer_count);
    }
 
-
    event_on("link.cmd", link_command, NULL);
 
    return true;
@@ -1954,7 +1958,7 @@ bool rrserver_links_clock_offset(const char *node, long long *offset_seconds) {
       return false;
    }
 
-   for (size_t i = 0 ; i < links.peer_count ; ++i) {
+   for (size_t i = 0; i < links.peer_count; ++i) {
       const struct link_peer *peer = &links.peers[i];
 
       if (!peer->session || !peer->session->established || strcmp(peer->session->node, node) || !peer->clock_offset_valid || !peer->clock_tolerance_seconds) {
@@ -1979,7 +1983,7 @@ void rrserver_links_poll(void) {
    }
    long long at = mono_ms();
 
-   for (struct link_session *s = links.sessions ; s ; s = s->next) {
+   for (struct link_session *s = links.sessions; s; s = s->next) {
       drain_deferred(s);
 
       if (s->revocation_depart_after && at >= s->revocation_depart_after && (!rr_transport_queued_bytes(s->transport) || at >= s->revocation_depart_deadline)) {
@@ -2023,15 +2027,15 @@ void rrserver_links_poll(void) {
       }
    }
 
-   for (size_t i = 0 ; i < links.peer_count ; i++) {
+   for (size_t i = 0; i < links.peer_count; i++) {
       struct link_peer *peer = &links.peers[i];
 
       if (!peer->spki[0] || !peer->catalog_key) {
          continue;
       }
 
-      if ((at < links.autoconnect_after && !peer->startup_override) || peer->manually_closed || peer->policy_blocked || !peer->autoconnect || !peer->url[0]
-         || peer->session || at < peer->retry_at) {
+      if ((at < links.autoconnect_after && !peer->startup_override) || peer->manually_closed || peer->policy_blocked || !peer->autoconnect || !peer->url[0] ||
+          peer->session || at < peer->retry_at) {
          continue;
       }
 
@@ -2047,7 +2051,7 @@ void rrserver_links_poll(void) {
       const char *host = target ? g_uri_get_host(target) : NULL;
       int port = target ? g_uri_get_port(target) : -1;
       Log(LOG_INFO, "link", "Autoconnect dialing peer %s [%s] at %s:%d (mesh WSS; retry maximum %u s)", peer->site, peer->section, host ? host : "invalid-host",
-         port, peer->retry_seconds);
+          port, peer->retry_seconds);
 
       if (target) {
          g_uri_unref(target);
@@ -2071,13 +2075,10 @@ void rrserver_links_fini(void) {
    rr_mesh_free(links.mesh);
    links.mesh = NULL;
 
-   for (size_t i = 0 ; i < links.peer_count ; i++) {
+   for (size_t i = 0; i < links.peer_count; i++) {
       free(links.peers[i].url);
       free(links.peers[i].password);
       free(links.peers[i].catalog_key);
       free(links.peers[i].allowed_sites);
-
    }
-
-
 }

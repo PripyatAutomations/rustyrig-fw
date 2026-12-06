@@ -24,7 +24,7 @@ static size_t encode_remaining_length(uint8_t *out, size_t value) {
    size_t used = 0;
 
    do {
-      uint8_t byte = (uint8_t) (value % 128);
+      uint8_t byte = (uint8_t)(value % 128);
       value /= 128;
 
       if (value) {
@@ -48,7 +48,7 @@ static uint8_t *make_subscribe_packet(size_t topics, size_t *packet_len) {
    packet[pos + 1] = 1;
    pos += 2;
 
-   for (size_t i = 0 ; i < topics ; i++) {
+   for (size_t i = 0; i < topics; i++) {
       packet[pos + 1] = 1;
       packet[pos + 2] = 'a';
       packet[pos + 3] = 0;
@@ -59,9 +59,7 @@ static uint8_t *make_subscribe_packet(size_t topics, size_t *packet_len) {
 }
 
 static void test_short_subscription(void) {
-   const uint8_t packet[] = {
-      0x82, 0x03, 0x00, 0x01, 0x00
-   };
+   const uint8_t packet[] = {0x82, 0x03, 0x00, 0x01, 0x00};
    struct mg_mqtt_message message;
    assert(mg_mqtt_parse(packet, sizeof(packet), 4, &message) == MQTT_OK);
    assert(mqtt_subscription_start(&message) == 4);
@@ -76,9 +74,7 @@ static void test_subscription_limit_and_cleanup(void) {
    struct mg_mqtt_message message;
    assert(mg_mqtt_parse(packet, packet_len, 4, &message) == MQTT_OK);
 
-   struct mg_connection connection = {
-      0
-   };
+   struct mg_connection connection = {0};
    // The limit test subscribes and unsubscribes MQTT_MAX_SUBSCRIPTIONS_PER_
    // CLIENT+1 topics; each logs at debug. Silence mqtt.req for this section
    // (as test.audit.c does for auth) and restore the filter afterwards.

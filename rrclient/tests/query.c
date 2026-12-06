@@ -7,9 +7,7 @@
 bool dying;
 time_t now;
 enum GuiMode ui_mode = UI_MODE_GTK;
-static rrconn_t connection = {
-   .authenticated = true
-};
+static rrconn_t connection = {.authenticated = true};
 
 rrconn_t *ws_conn = &connection;
 static char query_target[128], sent_target[128], sent_text[1024];
@@ -30,9 +28,7 @@ static void query(const char *name) {
    snprintf(query_target, sizeof(query_target), "%s", name);
 }
 
-static const rr_frontend_ops_t ops = {
-   .chat_query_add = query
-};
+static const rr_frontend_ops_t ops = {.chat_query_add = query};
 const rr_frontend_ops_t *frontend_ops(void) {
    return &ops;
 }
@@ -60,11 +56,9 @@ bool ws_send_dict(rrconn_t *sender, rrconn_t *dest, dict *message, int opcode) {
 }
 
 int main(void) {
-   char *args[] = {
-      "query", "alice", "hello with  spaces and /slashes"
-   };
+   char *args[] = {"query", "alice", "hello with  spaces and /slashes"};
 
-   for (int ws = 0 ; ws < 2 ; ws++) {
+   for (int ws = 0; ws < 2; ws++) {
       connection.is_ws = ws;
       unsigned before = sends;
       assert(!cmd_query(2, args) && sends == before);

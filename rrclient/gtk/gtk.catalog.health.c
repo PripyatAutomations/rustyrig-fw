@@ -24,14 +24,16 @@ static double resource_health_number(const char *description, const char *label)
 /* Older servers reported intentionally disabled optional profiling as
  * Unavailable. Recognize the explicit descriptor, not the generic state,
  * so genuine counter failures remain warnings. */
-static gboolean resource_health_profiling_disabled(const char *name,const char *state,
-   const char *details) {
+static gboolean resource_health_profiling_disabled(const char *name, const char *state, const char *details) {
    (void)name;
-   if(state && !g_ascii_strcasecmp(state,"Disabled")) { return TRUE; }
-   if(!details) { return FALSE; }
-   char *normalized=g_ascii_strdown(details,-1);
-   gboolean disabled=strstr(normalized,"features.profiling") &&
-      strstr(normalized,"disabled");
+   if (state && !g_ascii_strcasecmp(state, "Disabled")) {
+      return TRUE;
+   }
+   if (!details) {
+      return FALSE;
+   }
+   char *normalized = g_ascii_strdown(details, -1);
+   gboolean disabled = strstr(normalized, "features.profiling") && strstr(normalized, "disabled");
    g_free(normalized);
    return disabled;
 }
@@ -51,7 +53,7 @@ static gboolean resource_health_group(GtkTreeIter *node, GtkTreeIter *found, uns
    GtkTreeModel *model = GTK_TREE_MODEL(browser->store);
    GtkTreeIter child;
 
-   for (gboolean ok = gtk_tree_model_iter_children(model, &child, node) ; ok ; ok = gtk_tree_model_iter_next(model, &child)) {
+   for (gboolean ok = gtk_tree_model_iter_children(model, &child, node); ok; ok = gtk_tree_model_iter_next(model, &child)) {
       char *name = NULL, *kind = NULL;
       gtk_tree_model_get(model, &child, NAME, &name, KIND, &kind, -1);
       gboolean group = !g_strcmp0(kind, "group") && !g_strcmp0(name, "Statistics / Performance");
@@ -64,7 +66,7 @@ static gboolean resource_health_group(GtkTreeIter *node, GtkTreeIter *found, uns
       *found = child;
       GtkTreeIter stat;
 
-      for (gboolean have = gtk_tree_model_iter_children(model, &stat, &child) ; have ; have = gtk_tree_model_iter_next(model, &stat)) {
+      for (gboolean have = gtk_tree_model_iter_children(model, &stat, &child); have; have = gtk_tree_model_iter_next(model, &stat)) {
          char *state = NULL, *stat_kind = NULL, *stat_name = NULL, *details = NULL;
          gtk_tree_model_get(model, &stat, KIND, &stat_kind, STATE, &state, NAME, &stat_name, DETAILS, &details, -1);
 
@@ -72,7 +74,7 @@ static gboolean resource_health_group(GtkTreeIter *node, GtkTreeIter *found, uns
             ++*total;
             /* Disabled profiling still appears in Statistics / Performance,
              * but neither pollutes the unavailable count nor raises health. */
-            if(resource_health_profiling_disabled(stat_name,state,details)) {
+            if (resource_health_profiling_disabled(stat_name, state, details)) {
                g_free(state);
                g_free(stat_kind);
                g_free(stat_name);
@@ -211,7 +213,7 @@ static void resource_health_history(const char *key, const char *status, const c
       gtk_tree_store_remove(browser->store, &row);
    }
 
-   for (GList *it = events->head ; it ; it = it->next) {
+   for (GList *it = events->head; it; it = it->next) {
       gtk_tree_store_append(browser->store, &row, &group);
       gtk_tree_store_set(browser->store, &row, NAME, it->data, KIND, "health-event", DETAILS, it->data, -1);
    }
@@ -233,21 +235,19 @@ static void resource_health_link_events(GtkTreeIter *performance, GtkTreeIter *n
    GPtrArray *events = g_ptr_array_new_with_free_func(g_free);
    GtkTreeIter stat;
 
-   for (gboolean ok = gtk_tree_model_iter_children(model, &stat, performance) ; ok ; ok = gtk_tree_model_iter_next(model, &stat)) {
+   for (gboolean ok = gtk_tree_model_iter_children(model, &stat, performance); ok; ok = gtk_tree_model_iter_next(model, &stat)) {
       char *name = NULL, *details = NULL;
       gtk_tree_model_get(model, &stat, NAME, &name, DETAILS, &details, -1);
 
       if (name && g_str_has_prefix(name, "Neighbor ") && g_str_has_suffix(name, " recent events") && details) {
          gchar **lines = g_strsplit(details, "\n", -1);
 
-         for (guint i = 0 ; lines[i] ; ++i) {
+         for (guint i = 0; lines[i]; ++i) {
             const char *line = lines[i];
 
             /* SQLite exporter emits YYYY-MM-DD HH:MM:SSZ; accept T too. */
-            if (strlen(line) < 20 ||
-               !g_ascii_isdigit(line[0]) || !g_ascii_isdigit(line[1]) ||
-               !g_ascii_isdigit(line[2]) || !g_ascii_isdigit(line[3]) ||
-               line[4] != '-' || line[7] != '-' || (line[10] != ' ' && line[10] != 'T') || line[13] != ':' || line[16] != ':') {
+            if (strlen(line) < 20 || !g_ascii_isdigit(line[0]) || !g_ascii_isdigit(line[1]) || !g_ascii_isdigit(line[2]) || !g_ascii_isdigit(line[3]) ||
+                line[4] != '-' || line[7] != '-' || (line[10] != ' ' && line[10] != 'T') || line[13] != ':' || line[16] != ':') {
                continue;
             }
             g_ptr_array_add(events, g_strdup(line));
@@ -262,7 +262,7 @@ static void resource_health_link_events(GtkTreeIter *performance, GtkTreeIter *n
    g_ptr_array_sort(events, resource_health_event_desc);
    GString *report = g_string_new("");
 
-   for (guint i = 0 ; i < events->len ; ++i) {
+   for (guint i = 0; i < events->len; ++i) {
       const char *line = g_ptr_array_index(events, i);
       g_string_append_printf(report, "%s\n", line);
    }
@@ -292,7 +292,7 @@ static void resource_health_link_events(GtkTreeIter *performance, GtkTreeIter *n
          gtk_tree_store_remove(browser->store, &child);
       }
 
-      for (guint i = 0 ; i < events->len ; ++i) {
+      for (guint i = 0; i < events->len; ++i) {
          const char *line = g_ptr_array_index(events, i);
          gtk_tree_store_append(browser->store, &child, &group);
          gtk_tree_store_set(browser->store, &child, NAME, line, KIND, "health-event", DETAILS, line, -1);
@@ -307,7 +307,7 @@ static void resource_health_link_events(GtkTreeIter *performance, GtkTreeIter *n
 static gboolean resource_health_named_child(GtkTreeIter *parent, const char *name, GtkTreeIter *out) {
    GtkTreeModel *model = GTK_TREE_MODEL(browser->store);
 
-   for (gboolean ok = gtk_tree_model_iter_children(model, out, parent) ; ok ; ok = gtk_tree_model_iter_next(model, out)) {
+   for (gboolean ok = gtk_tree_model_iter_children(model, out, parent); ok; ok = gtk_tree_model_iter_next(model, out)) {
       char *current = NULL;
       gtk_tree_model_get(model, out, NAME, &current, -1);
       gboolean match = !g_strcmp0(current, name);
@@ -341,7 +341,7 @@ static void resource_health_performance(GtkTreeIter *source, gboolean available,
    GtkTreeIter src;
    unsigned index = 0;
 
-   for (gboolean ok = gtk_tree_model_iter_children(model, &src, source) ; ok ; ok = gtk_tree_model_iter_next(model, &src)) {
+   for (gboolean ok = gtk_tree_model_iter_children(model, &src, source); ok; ok = gtk_tree_model_iter_next(model, &src)) {
       char *name = NULL, *kind = NULL, *state = NULL, *details = NULL;
       gtk_tree_model_get(model, &src, NAME, &name, KIND, &kind, STATE, &state, DETAILS, &details, -1);
       GtkTreeIter dst;
@@ -351,9 +351,7 @@ static void resource_health_performance(GtkTreeIter *source, gboolean available,
       }
       resource_set_string(&dst, NAME, name);
       resource_set_string(&dst, KIND, kind);
-      resource_set_string(&dst, STATE,
-         resource_health_profiling_disabled(name,state,details) ?
-         "Disabled" : state);
+      resource_set_string(&dst, STATE, resource_health_profiling_disabled(name, state, details) ? "Disabled" : state);
       resource_set_string(&dst, DETAILS, details);
       /* Mirrored diagnostics are read-only: no commands or stale remote resource bindings should be inherited from source rows. */
       ++index;
@@ -369,7 +367,8 @@ static void resource_health_performance(GtkTreeIter *source, gboolean available,
    }
 }
 
-static void resource_health_node(resource_branch *branch, GtkTreeIter *node, gboolean direct, GtkTreeIter *health_root, GHashTable *seen, unsigned *reporting, unsigned *warnings) {
+static void resource_health_node(resource_branch *branch, GtkTreeIter *node, gboolean direct, GtkTreeIter *health_root, GHashTable *seen, unsigned *reporting,
+                                 unsigned *warnings) {
    GtkTreeModel *model = GTK_TREE_MODEL(browser->store);
    char *name = NULL, *uuid = NULL;
    gtk_tree_model_get(model, node, NAME, &name, UUID, &uuid, -1);
@@ -380,8 +379,10 @@ static void resource_health_node(resource_branch *branch, GtkTreeIter *node, gbo
 
    if (direct || available) {
       /* A node identity is scoped to its mesh domain, never globally by display name: two domains may contain identically named stations. */
-      char *key = g_strdup_printf("node|%s|%s", branch->domain ? branch->domain : branch->profile, uuid && *uuid ? uuid : name
-         && *name ? name : branch->profile);
+      char *key = g_strdup_printf("node|%s|%s", branch->domain ? branch->domain : branch->profile,
+                                  uuid && *uuid   ? uuid
+                                  : name && *name ? name
+                                                  : branch->profile);
 
       if (g_hash_table_contains(seen, key)) {
          g_free(key);
@@ -391,7 +392,7 @@ static void resource_health_node(resource_branch *branch, GtkTreeIter *node, gbo
       GtkTreeIter item, child;
       gboolean found = FALSE;
 
-      for (gboolean ok = gtk_tree_model_iter_children(model, &child, health_root) ; ok ; ok = gtk_tree_model_iter_next(model, &child)) {
+      for (gboolean ok = gtk_tree_model_iter_children(model, &child, health_root); ok; ok = gtk_tree_model_iter_next(model, &child)) {
          char *binding = NULL;
          gtk_tree_model_get(model, &child, BINDING, &binding, -1);
          found = !g_strcmp0(key, binding);
@@ -405,12 +406,14 @@ static void resource_health_node(resource_branch *branch, GtkTreeIter *node, gbo
 
       if (!found) {
          gtk_tree_store_append(browser->store, &item, health_root);
-         gtk_tree_store_set(browser->store, &item, KIND, "cluster-node", PROFILE, branch->profile, BINDING, key, ACTION, direct ? "root" : "site", UUID, uuid ?
-            uuid : "", -1);
+         gtk_tree_store_set(browser->store, &item, KIND, "cluster-node", PROFILE, branch->profile, BINDING, key, ACTION, direct ? "root" : "site", UUID,
+                            uuid ? uuid : "", -1);
       }
-      const char *status = !branch->online ? "Offline" :
-         !available || !total ? (branch->loading && !branch->loaded ? "Refreshing" : "No telemetry") :
-         severity == 2 ? "Critical" : severity == 1 ? "Warning" : "Reporting";
+      const char *status = !branch->online        ? "Offline"
+                           : !available || !total ? (branch->loading && !branch->loaded ? "Refreshing" : "No telemetry")
+                           : severity == 2        ? "Critical"
+                           : severity == 1        ? "Warning"
+                                                  : "Reporting";
 
       if (branch->online && total && !severity) {
          ++*reporting;
@@ -419,9 +422,9 @@ static void resource_health_node(resource_branch *branch, GtkTreeIter *node, gbo
       if (!branch->online || severity) {
          ++*warnings;
       }
-      char *details = g_strdup_printf("%s via %s. %u performance entries, %u unavailable. %s%sDouble-click to open Statistics / Performance.", direct ?
-         "Direct connection" : "Linked node", branch->profile, total, bad, reasons->len ? reasons->str : "No threshold violations reported. ", reasons->len ?
-         ". " : "");
+      char *details = g_strdup_printf("%s via %s. %u performance entries, %u unavailable. %s%sDouble-click to open Statistics / Performance.",
+                                      direct ? "Direct connection" : "Linked node", branch->profile, total, bad,
+                                      reasons->len ? reasons->str : "No threshold violations reported. ", reasons->len ? ". " : "");
       resource_set_string(&item, PROFILE, branch->profile);
       resource_set_string(&item, ACTION, direct ? "root" : "site");
       resource_set_string(&item, NAME, name ? name : branch->profile);
@@ -441,7 +444,7 @@ health_children:
    /* Include linked sites, but not rigs, VFOs or unrelated inventory groups. */
    GtkTreeIter child;
 
-   for (gboolean ok = gtk_tree_model_iter_children(model, &child, node) ; ok ; ok = gtk_tree_model_iter_next(model, &child)) {
+   for (gboolean ok = gtk_tree_model_iter_children(model, &child, node); ok; ok = gtk_tree_model_iter_next(model, &child)) {
       char *kind = NULL;
       gtk_tree_model_get(model, &child, KIND, &kind, -1);
 
@@ -463,7 +466,7 @@ static void resource_health_domain(const char *domain, GtkTreeIter *health_root)
    g_hash_table_iter_init(&branches, browser->branches);
 
    /* Direct nodes win over relayed copies regardless of hash iteration order. */
-   for (unsigned pass = 0 ; pass < 2 ; ++pass) {
+   for (unsigned pass = 0; pass < 2; ++pass) {
       g_hash_table_iter_init(&branches, browser->branches);
       while (g_hash_table_iter_next(&branches, NULL, &value)) {
          resource_branch *branch = value;
@@ -486,7 +489,7 @@ static void resource_health_domain(const char *domain, GtkTreeIter *health_root)
             GtkTreeModel *model = GTK_TREE_MODEL(browser->store);
             GtkTreeIter node;
 
-            for (gboolean ok = gtk_tree_model_iter_children(model, &node, &branch->domain_root) ; ok ; ok = gtk_tree_model_iter_next(model, &node)) {
+            for (gboolean ok = gtk_tree_model_iter_children(model, &node, &branch->domain_root); ok; ok = gtk_tree_model_iter_next(model, &node)) {
                char *kind = NULL, *uuid = NULL, *direct_uuid = NULL;
                gtk_tree_model_get(model, &node, KIND, &kind, UUID, &uuid, -1);
                gtk_tree_model_get(model, &branch->root, UUID, &direct_uuid, -1);
@@ -538,7 +541,7 @@ void resource_health_update(void) {
       GtkTreeModel *model = GTK_TREE_MODEL(browser->store);
       gboolean found = FALSE;
 
-      for (gboolean ok = gtk_tree_model_iter_children(model, &health, root) ; ok ; ok = gtk_tree_model_iter_next(model, &health)) {
+      for (gboolean ok = gtk_tree_model_iter_children(model, &health, root); ok; ok = gtk_tree_model_iter_next(model, &health)) {
          char *kind = NULL;
          gtk_tree_model_get(model, &health, KIND, &kind, -1);
          found = !g_strcmp0(kind, "cluster-health");

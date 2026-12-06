@@ -63,12 +63,8 @@ static void parser_tests(rrconn_t *conn) {
    assert(!strcmp(mp->argv[2], "hello world") && !mp->argv[3]);
    irc_message_free(mp);
    assert(irc_dispatch_message(conn, NULL));
-   rr_irc_callback_t first = {
-      .cmd = "CUSTOM", .cb = custom
-   };
-   rr_irc_callback_t second = {
-      .cmd = "CUSTOM", .cb = custom
-   };
+   rr_irc_callback_t first = {.cmd = "CUSTOM", .cb = custom};
+   rr_irc_callback_t second = {.cmd = "CUSTOM", .cb = custom};
    assert(!irc_register_callback(&first));
    assert(!irc_register_callback(&first));
    assert(!irc_register_callback(&second));
@@ -83,9 +79,7 @@ static void parser_tests(rrconn_t *conn) {
 }
 
 static void channel_tests(void) {
-   irc_channel_t chan = {
-      0
-   };
+   irc_channel_t chan = {0};
    irc_message_t *mp = irc_parse_message(":server 353 me = #room :@alice +bob");
    handle_numeric_353(&chan, mp);
    irc_message_free(mp);
@@ -105,13 +99,9 @@ static void channel_tests(void) {
 int main(void) {
    int sockets[2];
    assert(!socketpair(AF_UNIX, SOCK_STREAM, 0, sockets));
-   server_cfg_t server = {
-      0
-   };
+   server_cfg_t server = {0};
    snprintf(server.nick, sizeof(server.nick), "tester");
-   rrconn_t conn = {
-      .fd = sockets[0], .server = &server, .connected = now
-   };
+   rrconn_t conn = {.fd = sockets[0], .server = &server, .connected = now};
    snprintf(conn.nick, sizeof(conn.nick), "%s", server.nick);
    event_init();
    event_on("irc.message", observe, NULL);

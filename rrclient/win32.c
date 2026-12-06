@@ -88,7 +88,7 @@ char *strcasestr(const char *haystack, const char *needle) {
       return NULL;
    }
 
-   for ( ; *haystack ; haystack++) {
+   for (; *haystack; haystack++) {
       const char *h = haystack;
       const char *n = needle;
 
@@ -111,13 +111,13 @@ bool is_windows_dark_mode(void) {
    HKEY hKey;
 
    if (RegOpenKeyExA(HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", 0, KEY_READ, &hKey) == ERROR_SUCCESS) {
-      if (RegQueryValueExA(hKey, "AppsUseLightTheme", NULL, NULL, (LPBYTE) &value, &size) != ERROR_SUCCESS) {
+      if (RegQueryValueExA(hKey, "AppsUseLightTheme", NULL, NULL, (LPBYTE)&value, &size) != ERROR_SUCCESS) {
          value = 1;
       }
       RegCloseKey(hKey);
    }
 
-   return value == 0;           // 0 means dark mode}
+   return value == 0; // 0 means dark mode}
 }
 
 // Ensure windows dark mode

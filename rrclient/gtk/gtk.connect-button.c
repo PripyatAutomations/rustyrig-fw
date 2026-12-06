@@ -32,7 +32,7 @@ static void connection_summary(unsigned *online, bool *trying) {
    *online = 0;
    *trying = false;
 
-   for (unsigned i = 0 ;; i++) {
+   for (unsigned i = 0;; i++) {
       const char *profile = rrclient_connection_iter(i);
 
       if (!profile) {
@@ -49,7 +49,7 @@ static void connection_summary(unsigned *online, bool *trying) {
 }
 
 void rr_connect_button_set_state(GtkWidget *button, int connected) {
-   (void)connected;             /* Summarize every connection, not the selected server. */
+   (void)connected; /* Summarize every connection, not the selected server. */
 
    if (!GTK_IS_BUTTON(button)) {
       return;
@@ -89,7 +89,7 @@ void rr_connect_button_set_state(GtkWidget *button, int connected) {
 }
 
 void rr_connect_button_update_all(int connected) {
-   for (GList *it = instances ; it ; it = it->next) {
+   for (GList *it = instances; it; it = it->next) {
       rr_connect_button_set_state(GTK_WIDGET(it->data), connected);
    }
 }

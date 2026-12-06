@@ -57,79 +57,44 @@ static rr_event_token_t admin_password_notice_token, admin_command_result_token,
 static GtkWidget *admin_account_dialog;
 static char admin_selected_profile[128];
 static admin_table_t tables[] = {
-   {
-      .name = "users", .fields = {
-         "name", "enabled", "permissions", "email", "maxsessions", "password_set", "password_expires", "password_change_required", "uid",
-         "full_rig_access"
-      }
+   {.name = "users",
+    .fields = {"name", "enabled", "permissions", "email", "maxsessions", "password_set", "password_expires", "password_change_required", "uid",
+               "full_rig_access"}
 
    },
-   {
-      .name = "rooms", .fields = {
-         "name", "uuid", "deleted", "topic", "has_vfos", "vfo_mask"
-      }
+   {.name = "rooms", .fields = {"name", "uuid", "deleted", "topic", "has_vfos", "vfo_mask"}
 
    },
    /* PARITY: rustyrig-www/js/webui.admin.js adminTables. Fields come from rrserver/events.c. */
-   {
-      .name = "quotas", .fields = {
-         "name", "tx_remaining", "tx_used", "bandwidth_remaining", "bandwidth_tx_used", "bandwidth_rx_used"
-      }
+   {.name = "quotas", .fields = {"name", "tx_remaining", "tx_used", "bandwidth_remaining", "bandwidth_tx_used", "bandwidth_rx_used"}
 
    },
-   {
-      .name = "audit", .fields = {
-         "id", "timestamp", "username", "event_type", "details", "session_id"
-      }
+   {.name = "audit", .fields = {"id", "timestamp", "username", "event_type", "details", "session_id"}
 
    },
    /* PARITY: rustyrig-www/js/webui.admin.js adminTables.ptt */
-   {
-      .name = "ptt", .fields = {
-         "id", "start_time", "username", "vfo", "frequency", "mode", "duration", "stop_reason", "recording_id", "server"
-      }
+   {.name = "ptt", .fields = {"id", "start_time", "username", "vfo", "frequency", "mode", "duration", "stop_reason", "recording_id", "server"}
 
    },
-   {
-      .name = "sessions", .fields = {
-         "id", "username", "ip", "client", "server", "connected", "kickable", "serial_ports"
-      }
+   {.name = "sessions", .fields = {"id", "username", "ip", "client", "server", "connected", "kickable", "serial_ports"}
 
    },
-   {
-      .name = "privsets", .fields = {
-         "name", "description", "created_by", "created_at", "privileges"
-      }
+   {.name = "privsets", .fields = {"name", "description", "created_by", "created_at", "privileges"}
 
    },
-   {
-      .name = "setentries", .fields = {
-         "set_name", "privilege", "effect"
-      }
+   {.name = "setentries", .fields = {"set_name", "privilege", "effect"}
 
    },
-   {
-      .name = "assignments", .fields = {
-         "set_name", "subject_user", "subject_host", "resource_kind", "resource_uuid", "expires_at", "remote_allowed"
-      }
+   {.name = "assignments", .fields = {"set_name", "subject_user", "subject_host", "resource_kind", "resource_uuid", "expires_at", "remote_allowed"}
 
    },
-   {
-      .name = "grants", .fields = {
-         "subject_user", "subject_host", "resource_kind", "resource_uuid", "privilege", "effect", "expires_at", "remote_allowed"
-      }
+   {.name = "grants", .fields = {"subject_user", "subject_host", "resource_kind", "resource_uuid", "privilege", "effect", "expires_at", "remote_allowed"}
 
    },
-   {
-      .name = "audio-devices", .fields = {
-         "backend", "direction", "name", "description", "state", "card"
-      }
-   },
+   {.name = "audio-devices", .fields = {"backend", "direction", "name", "description", "state", "card"}},
 };
 
-enum {
-   COPY_LABEL, COPY_EMAIL, COPY_REAL, COPY_PHONE, COPY_PRIVS, COPY_IS_USER, COPY_NCOL
-};
+enum { COPY_LABEL, COPY_EMAIL, COPY_REAL, COPY_PHONE, COPY_PRIVS, COPY_IS_USER, COPY_NCOL };
 static GtkTreeStore *copy_user_store;
 static char copy_user_profile[128];
 static GtkWidget *copy_user_tree;
@@ -145,8 +110,8 @@ static void admin_pending_request_free(gpointer data) {
    g_free(pending);
 }
 
-static bool admin_command_queue(admin_table_t *table, GtkWidget *status, const char *profile, const char *command, const char *tail, const char *target, dict *
-   fields) {
+static bool admin_command_queue(admin_table_t *table, GtkWidget *status, const char *profile, const char *command, const char *tail, const char *target,
+                                dict *fields) {
    if (!profile || !*profile) {
       GtkWidget *label = status ? status : table ? table->status : NULL;
 
@@ -173,12 +138,9 @@ static bool admin_command_queue(admin_table_t *table, GtkWidget *status, const c
    dict_add(request, "command", command);
    dict_add(request, "tail", tail ? tail : "");
    dict_add(request, "target", target ? target : "");
-   const char *field_names[] = {
-      "user.email", "user.real_name", "user.phone", "user.maxsessions",
-      "sdr.owner"
-   };
+   const char *field_names[] = {"user.email", "user.real_name", "user.phone", "user.maxsessions", "sdr.owner"};
 
-   for (size_t i = 0 ; fields && i < G_N_ELEMENTS(field_names) ; i++) {
+   for (size_t i = 0; fields && i < G_N_ELEMENTS(field_names); i++) {
       const char *value = dict_get(fields, field_names[i], NULL);
 
       if (value) {
@@ -244,7 +206,7 @@ static void admin_profile_result(const char *event, const char *data, rrconn_t *
       dict_free(reply);
 
       if (changed && admin_view && admin_tab && main_notebook &&
-         gtk_notebook_get_nth_page(GTK_NOTEBOOK(main_notebook), gtk_notebook_get_current_page(GTK_NOTEBOOK(main_notebook))) == admin_tab) {
+          gtk_notebook_get_nth_page(GTK_NOTEBOOK(main_notebook), gtk_notebook_get_current_page(GTK_NOTEBOOK(main_notebook))) == admin_tab) {
          gtk_admin_refresh();
       }
    }
@@ -312,15 +274,11 @@ static void admin_password_notice(const char *event, const char *data, rrconn_t 
    const char *text = notice ? dict_get(notice, "notice.msg", "") : "";
    const char *profile = notice ? dict_get(notice, "profile", "") : "";
 
-   if (g_str_has_prefix(text, "USER: temporary password for ") ||
-      g_str_has_prefix(text, "USER: failed to add ") ||
-      g_str_has_prefix(text, "USER: account already exists: ") ||
-      g_str_has_prefix(text, "USER: no user slots are available") ||
-      g_str_has_prefix(text, "USER: administrators cannot create ") ||
-      (g_str_has_prefix(text, "USER: added ") && strstr(text, " with temporary password ")) ||
-      g_str_has_prefix(text, "USER: password changed for ") ||
-      g_str_has_prefix(text, "USER: failed to reset password for ") ||
-      g_str_has_prefix(text, "USER: failed to change password for ") || g_str_has_prefix(text, "USER: insufficient privilege to modify ")) {
+   if (g_str_has_prefix(text, "USER: temporary password for ") || g_str_has_prefix(text, "USER: failed to add ") ||
+       g_str_has_prefix(text, "USER: account already exists: ") || g_str_has_prefix(text, "USER: no user slots are available") ||
+       g_str_has_prefix(text, "USER: administrators cannot create ") || (g_str_has_prefix(text, "USER: added ") && strstr(text, " with temporary password ")) ||
+       g_str_has_prefix(text, "USER: password changed for ") || g_str_has_prefix(text, "USER: failed to reset password for ") ||
+       g_str_has_prefix(text, "USER: failed to change password for ") || g_str_has_prefix(text, "USER: insufficient privilege to modify ")) {
       const char *server = profile;
 
       if (g_str_has_prefix(text, "USER: added ") && tables[0].store && !g_strcmp0(profile, tables[0].profile)) {
@@ -328,11 +286,11 @@ static void admin_password_notice(const char *event, const char *data, rrconn_t 
          admin_command_profile(&tables[0], profile, "admin", "users", NULL, NULL);
       }
       GtkWidget *dialog = gtk_message_dialog_new(GTK_WINDOW(admin_account_dialog ? admin_account_dialog : main_window), GTK_DIALOG_DESTROY_WITH_PARENT,
-         GTK_MESSAGE_INFO, GTK_BUTTONS_CLOSE, "Account result — %s", server ? server : "server");
+                                                 GTK_MESSAGE_INFO, GTK_BUTTONS_CLOSE, "Account result — %s", server ? server : "server");
       gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "%s", text);
       GList *labels = gtk_container_get_children(GTK_CONTAINER(gtk_message_dialog_get_message_area(GTK_MESSAGE_DIALOG(dialog))));
 
-      for (GList *item = labels ; item ; item = item->next) {
+      for (GList *item = labels; item; item = item->next) {
          if (GTK_IS_LABEL(item->data)) {
             gtk_label_set_selectable(GTK_LABEL(item->data), TRUE);
          }
@@ -386,24 +344,24 @@ static void admin_refresh_profile(admin_table_t *table, const char *profile) {
 
 /* Select a server audio endpoint by its stable Pulse name. Do not connect
  * it to a rig simply because an admin enumerated or copied the row. */
-static void admin_copy_audio_device(GtkButton *button,gpointer userdata) {
+static void admin_copy_audio_device(GtkButton *button, gpointer userdata) {
    (void)button;
-   admin_table_t *table=userdata;
-   if(!table || !table->tree) { return; }
-   GtkTreeModel *model=NULL;
-   GtkTreeIter iter;
-   if(!gtk_tree_selection_get_selected(
-         gtk_tree_view_get_selection(GTK_TREE_VIEW(table->tree)),&model,&iter)) {
-      gtk_label_set_text(GTK_LABEL(table->status),"Select a device row first");
+   admin_table_t *table = userdata;
+   if (!table || !table->tree) {
       return;
    }
-   gchar *name=NULL,*direction=NULL;
-   gtk_tree_model_get(model,&iter,0,&direction,1,&name,-1);
-   if(name && *name) {
-      gtk_clipboard_set_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD),name,-1);
-      char *note=g_strdup_printf("Selected %s (%s); copied stable device ID",
-          name,direction?direction:"device");
-      gtk_label_set_text(GTK_LABEL(table->status),note);
+   GtkTreeModel *model = NULL;
+   GtkTreeIter iter;
+   if (!gtk_tree_selection_get_selected(gtk_tree_view_get_selection(GTK_TREE_VIEW(table->tree)), &model, &iter)) {
+      gtk_label_set_text(GTK_LABEL(table->status), "Select a device row first");
+      return;
+   }
+   gchar *name = NULL, *direction = NULL;
+   gtk_tree_model_get(model, &iter, 0, &direction, 1, &name, -1);
+   if (name && *name) {
+      gtk_clipboard_set_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD), name, -1);
+      char *note = g_strdup_printf("Selected %s (%s); copied stable device ID", name, direction ? direction : "device");
+      gtk_label_set_text(GTK_LABEL(table->status), note);
       g_free(note);
    }
    g_free(name);
@@ -411,25 +369,25 @@ static void admin_copy_audio_device(GtkButton *button,gpointer userdata) {
 }
 /* Purge is deliberately separate from per-room Remove/Restore and operates
  * against the selected server, including deleted rows outside pagination. */
-static void admin_purge_deleted_rooms(GtkButton *button,gpointer data) {
+static void admin_purge_deleted_rooms(GtkButton *button, gpointer data) {
    (void)button;
-   admin_table_t *table=data;
-   if(!table || !*table->profile) {
-      if(table)gtk_label_set_text(GTK_LABEL(table->status),"Select a server first");
+   admin_table_t *table = data;
+   if (!table || !*table->profile) {
+      if (table) {
+         gtk_label_set_text(GTK_LABEL(table->status), "Select a server first");
+      }
       return;
    }
-   GtkWidget *dialog=gtk_message_dialog_new(
-      GTK_WINDOW(main_window),GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
-      GTK_MESSAGE_WARNING,GTK_BUTTONS_OK_CANCEL,
-      "Permanently purge all deleted rooms on %s?",table->profile);
-   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
-      "This deletes every soft-deleted room, its VFO bindings and chat history, "
-      "including deleted rooms not currently loaded in this list. "
-      "Active rooms are unaffected. This cannot be undone.");
-   gboolean yes=gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_OK;
+   GtkWidget *dialog = gtk_message_dialog_new(GTK_WINDOW(main_window), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, GTK_MESSAGE_WARNING,
+                                              GTK_BUTTONS_OK_CANCEL, "Permanently purge all deleted rooms on %s?", table->profile);
+   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "This deletes every soft-deleted room, its VFO bindings and chat history, "
+                                                                        "including deleted rooms not currently loaded in this list. "
+                                                                        "Active rooms are unaffected. This cannot be undone.");
+   gboolean yes = gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_OK;
    gtk_widget_destroy(dialog);
-   if(yes && admin_command(table,"room-purge-deleted","",NULL))
-      gtk_label_set_text(GTK_LABEL(table->status),"Purging deleted rooms…");
+   if (yes && admin_command(table, "room-purge-deleted", "", NULL)) {
+      gtk_label_set_text(GTK_LABEL(table->status), "Purging deleted rooms…");
+   }
 }
 
 static void admin_refresh(GtkButton *button, gpointer data) {
@@ -450,7 +408,7 @@ static void admin_add_privilege(GtkButton *button, gpointer user) {
       return;
    }
    GtkWidget *dialog = gtk_dialog_new_with_buttons("Add Privilege", GTK_WINDOW(main_window), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "Cancel",
-      GTK_RESPONSE_CANCEL, "Grant", GTK_RESPONSE_OK, NULL);
+                                                   GTK_RESPONSE_CANCEL, "Grant", GTK_RESPONSE_OK, NULL);
    GtkWidget *area = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    /* Editable combo offers discovered privilege groups as well as a free-form individual privilege token, e.g. rig.use. */
    GtkWidget *permission = gtk_combo_box_text_new_with_entry();
@@ -462,11 +420,9 @@ static void admin_add_privilege(GtkButton *button, gpointer user) {
    gtk_box_pack_start(GTK_BOX(area), gtk_label_new("Privilege or @group (type or select)"), FALSE, FALSE, 4);
    gtk_box_pack_start(GTK_BOX(area), permission, FALSE, FALSE, 4);
    GtkWidget *scope = gtk_combo_box_text_new();
-   const char *scopes[] = {
-      "site", "rig", "room", "vfo", "media", "serial", "file", "bridge"
-   };
+   const char *scopes[] = {"site", "rig", "room", "vfo", "media", "serial", "file", "bridge"};
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(scopes) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(scopes); i++) {
       gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(scope), scopes[i], scopes[i]);
    }
 
@@ -488,7 +444,7 @@ static void admin_add_privilege(GtkButton *button, gpointer user) {
    gtk_box_pack_start(GTK_BOX(area), remote, FALSE, FALSE, 2);
    g_object_bind_property(deny, "active", remote, "sensitive", G_BINDING_SYNC_CREATE | G_BINDING_INVERT_BOOLEAN);
    GtkWidget *description = gtk_label_new("Grants apply on the selected server. @name assigns an entire privilege group; "
-      "a plain name grants one privilege. Check Remote allowed to permit cross-site access.");
+                                          "a plain name grants one privilege. Check Remote allowed to permit cross-site access.");
    gtk_label_set_line_wrap(GTK_LABEL(description), TRUE);
    gtk_box_pack_start(GTK_BOX(area), description, FALSE, FALSE, 6);
    gtk_widget_set_tooltip_text(deny, "Block this permission even if another rule allows it");
@@ -510,10 +466,13 @@ static void admin_add_privilege(GtkButton *button, gpointer user) {
             gtk_label_set_text(GTK_LABEL(table->status), "Enter a privilege or @group and resource UUID");
          } else {
             gboolean is_group = token[0] == '@';
-            char *args = is_group ? g_strdup_printf("%s %s %s%s", subject, kind, uuid, (!gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(deny)) &&
-               gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(remote))) ? " remote" : "") : g_strdup_printf("%s %s %s %s%s", kind, uuid, token,
-               gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(deny)) ? "deny" : "allow", gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(remote)) ? " remote" :
-               "");
+            char *args =
+               is_group
+                  ? g_strdup_printf(
+                       "%s %s %s%s", subject, kind, uuid,
+                       (!gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(deny)) && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(remote))) ? " remote" : "")
+                  : g_strdup_printf("%s %s %s %s%s", kind, uuid, token, gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(deny)) ? "deny" : "allow",
+                                    gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(remote)) ? " remote" : "");
             gboolean ok = admin_command(table, is_group ? "privset-assign" : "resource-grant", args, is_group ? token + 1 : subject);
             gtk_label_set_text(GTK_LABEL(table->status), ok ? "Grant submitted" : "Unable to submit grant");
             g_free(args);
@@ -528,9 +487,7 @@ static void admin_add_privilege(GtkButton *button, gpointer user) {
    gtk_widget_destroy(dialog);
 }
 
-enum {
-   GROUP_TEXT, GROUP_DETAIL, GROUP_NAME, GROUP_KIND, GROUP_COUNT
-};
+enum { GROUP_TEXT, GROUP_DETAIL, GROUP_NAME, GROUP_KIND, GROUP_COUNT };
 static gboolean admin_group_selected(char **group, char **kind, char **name, char **detail) {
    if (!group_tree) {
       return FALSE;
@@ -589,7 +546,7 @@ static void admin_manage_groups(GtkButton *button, gpointer user) {
       return;
    }
    GtkWidget *dialog = gtk_dialog_new_with_buttons("Manage User Groups", GTK_WINDOW(main_window), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "Cancel",
-      GTK_RESPONSE_CANCEL, "Save Change", GTK_RESPONSE_OK, NULL);
+                                                   GTK_RESPONSE_CANCEL, "Save Change", GTK_RESPONSE_OK, NULL);
    GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    GtkWidget *group = gtk_entry_new();
    gtk_entry_set_placeholder_text(GTK_ENTRY(group), "e.g. club-members");
@@ -601,14 +558,10 @@ static void admin_manage_groups(GtkButton *button, gpointer user) {
    gtk_box_pack_start(GTK_BOX(box), gtk_label_new("Group name (stable symbolic name)"), FALSE, FALSE, 3);
    gtk_box_pack_start(GTK_BOX(box), group, FALSE, FALSE, 3);
    GtkWidget *action = gtk_combo_box_text_new();
-   const char *commands[] = {
-      "group-create", "group-delete", "group-add-user", "group-remove-user", "group-grant", "group-ungrant"
-   };
-   const char *labels[] = {
-      "Create group", "Delete group", "Add user", "Remove user", "Grant resource privilege", "Remove resource privilege"
-   };
+   const char *commands[] = {"group-create", "group-delete", "group-add-user", "group-remove-user", "group-grant", "group-ungrant"};
+   const char *labels[] = {"Create group", "Delete group", "Add user", "Remove user", "Grant resource privilege", "Remove resource privilege"};
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(commands) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(commands); i++) {
       gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(action), commands[i], labels[i]);
    }
 
@@ -687,8 +640,8 @@ static void admin_manage_groups(GtkButton *button, gpointer user) {
          const char *name = gtk_entry_get_text(GTK_ENTRY(resource));
 
          if (name && *name && !strpbrk(name, " \t\r\n")) {
-            args = g_strdup_printf("%s %s %s%s", scope, name, token, !strcmp(op, "group-grant") ? (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(effect)) ?
-               " deny" : " allow") : "");
+            args = g_strdup_printf("%s %s %s%s", scope, name, token,
+                                   !strcmp(op, "group-grant") ? (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(effect)) ? " deny" : " allow") : "");
          }
       }
 
@@ -750,10 +703,10 @@ static void admin_other_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *c
 /* Stages public profile fields and system roles only. Never clones a password, login identity, or source-server resource grant. */
 static void admin_copy_user(GtkWidget *dialog, admin_table_t *table, GtkWidget *email, GtkWidget *real, GtkWidget *phone, GtkWidget *privileges) {
    GtkWidget *picker = gtk_dialog_new_with_buttons("Copy From Network User", GTK_WINDOW(dialog), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "Cancel",
-      GTK_RESPONSE_CANCEL, "Use Selected", GTK_RESPONSE_OK, NULL);
+                                                   GTK_RESPONSE_CANCEL, "Use Selected", GTK_RESPONSE_OK, NULL);
    GtkWidget *area = gtk_dialog_get_content_area(GTK_DIALOG(picker));
-   gtk_box_pack_start(GTK_BOX(area), gtk_label_new("Copy public contact fields and system privileges into this form. Review before creating."), FALSE, FALSE, 5)
-   ;
+   gtk_box_pack_start(GTK_BOX(area), gtk_label_new("Copy public contact fields and system privileges into this form. Review before creating."), FALSE, FALSE,
+                      5);
    copy_user_store = gtk_tree_store_new(COPY_NCOL, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_BOOLEAN);
    copy_user_tree = gtk_tree_view_new_with_model(GTK_TREE_MODEL(copy_user_store));
    rr_gtk_tree_style(copy_user_tree);
@@ -819,7 +772,7 @@ static void admin_create_user(GtkButton *button, gpointer data) {
       admin_refresh(NULL, table);
    }
    GtkWidget *dialog = gtk_dialog_new_with_buttons("Create User", GTK_WINDOW(main_window), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "Cancel",
-      GTK_RESPONSE_CANCEL, "Copy From…", 1004, "Edit Privs", 1003, "Create User", GTK_RESPONSE_OK, NULL);
+                                                   GTK_RESPONSE_CANCEL, "Copy From…", 1004, "Edit Privs", 1003, "Create User", GTK_RESPONSE_OK, NULL);
    GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    char *context = g_strdup_printf("Server: %s\nA temporary password will be shown after creation.", table->profile);
    gtk_box_pack_start(GTK_BOX(box), gtk_label_new(context), FALSE, FALSE, 6);
@@ -885,7 +838,7 @@ static void admin_create_user(GtkButton *button, gpointer data) {
       char *permissions = g_strdup(gtk_entry_get_text(GTK_ENTRY(privileges)));
       char *dst = permissions;
 
-      for (const char *src = permissions ; *src ; src++) {
+      for (const char *src = permissions; *src; src++) {
          if (!g_ascii_isspace(*src)) {
             *dst++ = *src;
          }
@@ -894,7 +847,7 @@ static void admin_create_user(GtkButton *button, gpointer data) {
       *dst = 0;
       bool valid = *username != 0;
 
-      for (const unsigned char *p = (const unsigned char *)username ; *p ; p++) {
+      for (const unsigned char *p = (const unsigned char *)username; *p; p++) {
          if (!g_ascii_isalnum(*p) && *p != '_' && *p != '-') {
             valid = false;
          }
@@ -945,7 +898,7 @@ static void admin_users_menu_action(GtkMenuItem *item, gpointer data) {
       return;
    }
    GtkWidget *button = gtk_button_new();
-   g_object_set_data(G_OBJECT(button), "action", (gpointer) action);
+   g_object_set_data(G_OBJECT(button), "action", (gpointer)action);
    admin_action(GTK_BUTTON(button), table);
    gtk_widget_destroy(button);
 }
@@ -967,31 +920,14 @@ static gboolean admin_users_context_menu(GtkWidget *widget, GdkEventButton *even
    }
    static const struct {
       const char *title, *action;
-   } entries[] = {
-      {
-         "Create User…", "create"
-      }, {
-         "Edit User…", "edit"
-      },
-      {
-         "Lock User", "lock"
-      }, {
-         "Unlock User", "unlock"
-      },
-      {
-         "Remove User", "remove"
-      }, {
-         "Reset Password…", "resetpw"
-      },
-      {
-         "Edit Privileges…", "privileges"
-      }
-   };
+   } entries[] = {{"Create User…", "create"},        {"Edit User…", "edit"},    {"Lock User", "lock"},
+                  {"Unlock User", "unlock"},         {"Remove User", "remove"}, {"Reset Password…", "resetpw"},
+                  {"Edit Privileges…", "privileges"}};
    GtkWidget *menu = gtk_menu_new();
 
-   for (guint i = 0 ; i < G_N_ELEMENTS(entries) ; i++) {
+   for (guint i = 0; i < G_N_ELEMENTS(entries); i++) {
       GtkWidget *item = gtk_menu_item_new_with_label(entries[i].title);
-      g_object_set_data(G_OBJECT(item), "rr-user-action", (gpointer) entries[i].action);
+      g_object_set_data(G_OBJECT(item), "rr-user-action", (gpointer)entries[i].action);
 
       if (!selected && i != 0) {
          gtk_widget_set_sensitive(item, FALSE);
@@ -1002,7 +938,7 @@ static gboolean admin_users_context_menu(GtkWidget *widget, GdkEventButton *even
 
    gtk_widget_show_all(menu);
    g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
-   gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *) event);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
 
    return TRUE;
 }
@@ -1016,7 +952,7 @@ static void admin_table_menu_action(GtkMenuItem *item, gpointer user) {
       return;
    }
    GtkWidget *button = gtk_button_new();
-   g_object_set_data(G_OBJECT(button), "action", (gpointer) action);
+   g_object_set_data(G_OBJECT(button), "action", (gpointer)action);
    admin_action(GTK_BUTTON(button), table);
    gtk_widget_destroy(button);
 }
@@ -1032,7 +968,7 @@ static void admin_table_copy_action(GtkMenuItem *item, gpointer user) {
 
 static void admin_menu_append(GtkWidget *menu, const char *label, const char *action, admin_table_t *table, gboolean enabled) {
    GtkWidget *item = gtk_menu_item_new_with_label(label);
-   g_object_set_data(G_OBJECT(item), "rr-action", (gpointer) action);
+   g_object_set_data(G_OBJECT(item), "rr-action", (gpointer)action);
    gtk_widget_set_sensitive(item, enabled);
    g_signal_connect(item, "activate", G_CALLBACK(admin_table_menu_action), table);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
@@ -1042,7 +978,7 @@ static void admin_menu_append(GtkWidget *menu, const char *label, const char *ac
 static void admin_csv_field(GString *csv, const char *value) {
    g_string_append_c(csv, '"');
 
-   for (const char *p = value ? value : "" ; *p ; ++p) {
+   for (const char *p = value ? value : ""; *p; ++p) {
       if (*p == '"') {
          g_string_append_c(csv, '"');
       }
@@ -1067,7 +1003,7 @@ static gboolean admin_table_context_menu(GtkWidget *widget, GdkEventButton *even
    GtkTreePath *path = NULL;
    GtkTreeViewColumn *column = NULL;
 
-   if (!gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(widget), (gint) event->x, (gint) event->y, &path, &column, NULL, NULL)) {
+   if (!gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(widget), (gint)event->x, (gint)event->y, &path, &column, NULL, NULL)) {
       return FALSE;
    }
    GtkTreeSelection *selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(widget));
@@ -1102,7 +1038,7 @@ static gboolean admin_table_context_menu(GtkWidget *widget, GdkEventButton *even
       int clicked = -1;
       GList *columns = gtk_tree_view_get_columns(GTK_TREE_VIEW(widget));
 
-      for (GList *l = columns ; l ; l = l->next) {
+      for (GList *l = columns; l; l = l->next) {
          if (l->data == column) {
             clicked = g_list_position(columns, l);
             break;
@@ -1113,24 +1049,20 @@ static gboolean admin_table_context_menu(GtkWidget *widget, GdkEventButton *even
 
       /* Column position may differ from backing-store field order (PTT/Rooms). */
       if (!strcmp(table->name, "ptt")) {
-         const int order[] = {
-            0, 9, 1, 2, 3, 4, 5, 6, 7, 8
-         };
+         const int order[] = {0, 9, 1, 2, 3, 4, 5, 6, 7, 8};
 
          if (clicked >= 0 && clicked < (int)G_N_ELEMENTS(order)) {
             clicked = order[clicked];
          }
       } else if (!strcmp(table->name, "rooms")) {
-         const int order[] = {
-            0, 3, 2, 4, 5, 1
-         };
+         const int order[] = {0, 3, 2, 4, 5, 1};
 
          if (clicked >= 0 && clicked < (int)G_N_ELEMENTS(order)) {
             clicked = order[clicked];
          }
       }
 
-      for (int i = 0 ; i < 10 && table->fields[i] ; ++i) {
+      for (int i = 0; i < 10 && table->fields[i]; ++i) {
          char *value = NULL;
          gtk_tree_model_get(model, &iter, i, &value, -1);
 
@@ -1159,7 +1091,7 @@ static gboolean admin_table_context_menu(GtkWidget *widget, GdkEventButton *even
    }
    gtk_widget_show_all(menu);
    g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
-   gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *) event);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
 
    return TRUE;
 }
@@ -1203,15 +1135,14 @@ static void admin_action(GtkButton *button, gpointer data) {
    }
 
    if (!strcmp(table->name, "users") && !strcmp(action, "edit")) {
-      GtkWidget *dialog = gtk_dialog_new_with_buttons("Edit database account", GTK_WINDOW(main_window), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-         "Cancel", GTK_RESPONSE_CANCEL, "Set Password", 1001, "Reset PW", 1002, "Edit Privs", 1003, "Save", GTK_RESPONSE_OK, NULL);
+      GtkWidget *dialog =
+         gtk_dialog_new_with_buttons("Edit database account", GTK_WINDOW(main_window), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "Cancel",
+                                     GTK_RESPONSE_CANCEL, "Set Password", 1001, "Reset PW", 1002, "Edit Privs", 1003, "Save", GTK_RESPONSE_OK, NULL);
       gtk_dialog_add_button(GTK_DIALOG(dialog), "View Sessions…", 1004);
       /* Snapshot the destination before entering the modal dialog: changing the globally selected server must not redirect this edit. */
       char destination[sizeof(table->profile)];
       g_strlcpy(destination, table->profile, sizeof(destination));
-      admin_password_context_t password_context = {
-         .table = table
-      };
+      admin_password_context_t password_context = {.table = table};
       g_strlcpy(password_context.profile, destination, sizeof(password_context.profile));
       gchar *account_uid = NULL;
       gtk_tree_model_get(model, &iter, 8, &account_uid, -1);
@@ -1240,14 +1171,12 @@ static void admin_action(GtkButton *button, gpointer data) {
       admin_account_dialog = dialog;
       GtkWidget *grid = gtk_grid_new(), *entries[10];
       GtkWidget *full_rig_check = NULL;
-      char *original[10] = {
-         0
-      };
+      char *original[10] = {0};
       gtk_grid_set_row_spacing(GTK_GRID(grid), 6);
       gtk_grid_set_column_spacing(GTK_GRID(grid), 12);
       gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), grid);
 
-      for (int col = 0 ; col < 10 && table->fields[col] ; col++) {
+      for (int col = 0; col < 10 && table->fields[col]; col++) {
          gchar *text = NULL;
          gtk_tree_model_get(model, &iter, col, &text, -1);
 
@@ -1309,7 +1238,7 @@ static void admin_action(GtkButton *button, gpointer data) {
          g_free(name);
          g_free(value);
 
-         for (int col = 0 ; col < 10 ; col++) {
+         for (int col = 0; col < 10; col++) {
             g_free(original[col]);
          }
 
@@ -1320,7 +1249,7 @@ static void admin_action(GtkButton *button, gpointer data) {
          /* Never silently send an account edit to a different server after the table changes while the dialog is open. */
          if (g_strcmp0(table->profile, destination)) {
             GtkWidget *error = gtk_message_dialog_new(GTK_WINDOW(dialog), GTK_DIALOG_MODAL, GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE,
-               "Cannot save %s on %s: the selected destination changed while the dialog was open.", name, destination);
+                                                      "Cannot save %s on %s: the selected destination changed while the dialog was open.", name, destination);
             gtk_dialog_run(GTK_DIALOG(error));
             gtk_widget_destroy(error);
             response = GTK_RESPONSE_CANCEL;
@@ -1333,7 +1262,7 @@ static void admin_action(GtkButton *button, gpointer data) {
          if (fields) {
             bool changed = false;
 
-            for (int col = 1 ; col < 10 && table->fields[col] ; col++) {
+            for (int col = 1; col < 10 && table->fields[col]; col++) {
                if (col == 5 || col == 8) {
                   continue;
                }
@@ -1347,9 +1276,8 @@ static void admin_action(GtkButton *button, gpointer data) {
                   }
                   continue;
                }
-               const char *edited = (col == 1 || col == 7)
-                  ? (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(entries[col])) ? "1" : "0")
-                  : gtk_entry_get_text(GTK_ENTRY(entries[col]));
+               const char *edited = (col == 1 || col == 7) ? (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(entries[col])) ? "1" : "0")
+                                                           : gtk_entry_get_text(GTK_ENTRY(entries[col]));
 
                if (g_strcmp0(edited, original[col] ? original[col] : "")) {
                   dict_add(fields, table->fields[col], edited);
@@ -1363,9 +1291,10 @@ static void admin_action(GtkButton *button, gpointer data) {
                gtk_label_set_text(GTK_LABEL(table->status), "No account fields changed");
             } else if (json) {
                GtkWidget *confirm = gtk_message_dialog_new(GTK_WINDOW(dialog), GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_OK_CANCEL,
-                  "Save changes to %s (UID %s) on server %s?", name, account_uid && *account_uid ? account_uid : "unavailable", destination);
+                                                           "Save changes to %s (UID %s) on server %s?", name,
+                                                           account_uid && *account_uid ? account_uid : "unavailable", destination);
                gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(confirm),
-                  "This modifies the account on the named server, not other accounts with the same username.");
+                                                        "This modifies the account on the named server, not other accounts with the same username.");
                gboolean approved = gtk_dialog_run(GTK_DIALOG(confirm)) == GTK_RESPONSE_OK;
                gtk_widget_destroy(confirm);
 
@@ -1384,7 +1313,7 @@ static void admin_action(GtkButton *button, gpointer data) {
       admin_account_dialog = NULL;
       gtk_widget_destroy(dialog);
 
-      for (int col = 0 ; col < 10 ; col++) {
+      for (int col = 0; col < 10; col++) {
          g_free(original[col]);
       }
 
@@ -1396,8 +1325,9 @@ static void admin_action(GtkButton *button, gpointer data) {
       admin_command(table, "room-remove", "", name);
    } else if (!strcmp(action, "edit") || !strcmp(table->name, "quotas")) {
       bool quota = !strcmp(table->name, "quotas");
-      GtkWidget *dialog = gtk_dialog_new_with_buttons(quota ? action : "Edit room topic", GTK_WINDOW(main_window), GTK_DIALOG_MODAL |
-         GTK_DIALOG_DESTROY_WITH_PARENT, "Cancel", GTK_RESPONSE_CANCEL, "Save", GTK_RESPONSE_OK, NULL);
+      GtkWidget *dialog =
+         gtk_dialog_new_with_buttons(quota ? action : "Edit room topic", GTK_WINDOW(main_window), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "Cancel",
+                                     GTK_RESPONSE_CANCEL, "Save", GTK_RESPONSE_OK, NULL);
       GtkWidget *entry = gtk_entry_new();
       gtk_entry_set_text(GTK_ENTRY(entry), quota ? "" : value ? value : "");
       const char *hint = !quota ? "Topic" : strstr(action, "SET") ? "TX: e.g. 30m; BW: e.g. 10M. SET 0 exhausts allowance." : "TX: e.g. 30m; BW: e.g. 10M.";
@@ -1419,7 +1349,7 @@ static void admin_action(GtkButton *button, gpointer data) {
 
       if (!strcmp(action, "remove")) {
          GtkWidget *dialog = gtk_message_dialog_new(GTK_WINDOW(main_window), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, GTK_MESSAGE_WARNING,
-            GTK_BUTTONS_OK_CANCEL, "Remove account %s?", name);
+                                                    GTK_BUTTONS_OK_CANCEL, "Remove account %s?", name);
          confirmed = gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_OK;
          gtk_widget_destroy(dialog);
       }
@@ -1441,18 +1371,19 @@ void gtk_admin_result_profile(const char *data, const char *profile) {
    if (!reply) {
       return;
    }
-   const bool sdr_result=!strcmp(dict_get(reply,"msg.type",""),"sdr");
-   const char *name = dict_get(reply,sdr_result?"sdr.target":"talk.target","");
-   const char *action = dict_get(reply,sdr_result?"sdr.action":"talk.action","");
-   dict *row = json2dict(dict_get(reply,sdr_result?"sdr.data":"talk.data","{}"));
-   if(sdr_result) {
-      if(!gtk_receiver_directory_sdr_result(name,action,row,profile))
-         (void)gtk_server_routing_result(name,action,row,profile);
+   const bool sdr_result = !strcmp(dict_get(reply, "msg.type", ""), "sdr");
+   const char *name = dict_get(reply, sdr_result ? "sdr.target" : "talk.target", "");
+   const char *action = dict_get(reply, sdr_result ? "sdr.action" : "talk.action", "");
+   dict *row = json2dict(dict_get(reply, sdr_result ? "sdr.data" : "talk.data", "{}"));
+   if (sdr_result) {
+      if (!gtk_receiver_directory_sdr_result(name, action, row, profile)) {
+         (void)gtk_server_routing_result(name, action, row, profile);
+      }
       dict_free(row);
       dict_free(reply);
       return;
    }
-   if (gtk_server_routing_result(name,action,row,profile)) {
+   if (gtk_server_routing_result(name, action, row, profile)) {
       dict_free(row);
       dict_free(reply);
       return;
@@ -1470,7 +1401,7 @@ void gtk_admin_result_profile(const char *data, const char *profile) {
             GtkTreeModel *model = GTK_TREE_MODEL(copy_user_store);
             gboolean found = FALSE;
 
-            for (gboolean more = gtk_tree_model_get_iter_first(model, &parent) ; more ; more = gtk_tree_model_iter_next(model, &parent)) {
+            for (gboolean more = gtk_tree_model_get_iter_first(model, &parent); more; more = gtk_tree_model_iter_next(model, &parent)) {
                char *label = NULL;
                gtk_tree_model_get(model, &parent, COPY_LABEL, &label, -1);
 
@@ -1491,7 +1422,7 @@ void gtk_admin_result_profile(const char *data, const char *profile) {
             gtk_tree_store_append(copy_user_store, &child, &parent);
             char *label = g_strdup_printf("%s  •  %s  •  %s", username, dict_get(row, "email", ""), dict_get(row, "privileges", ""));
             gtk_tree_store_set(copy_user_store, &child, COPY_LABEL, label, COPY_EMAIL, dict_get(row, "email", ""), COPY_REAL, dict_get(row, "real_name", ""),
-               COPY_PHONE, dict_get(row, "phone", ""), COPY_PRIVS, dict_get(row, "privileges", ""), COPY_IS_USER, TRUE, -1);
+                               COPY_PHONE, dict_get(row, "phone", ""), COPY_PRIVS, dict_get(row, "privileges", ""), COPY_IS_USER, TRUE, -1);
             g_free(label);
 
             if (copy_user_tree) {
@@ -1538,8 +1469,8 @@ void gtk_admin_result_profile(const char *data, const char *profile) {
       if (!strcmp(action, "begin")) {
          gtk_tree_store_clear(group_store);
       } else if (!strcmp(action, "row")) {
-         admin_group_tree_row(dict_get(row, "group_name", ""), dict_get(row, "entry_type", ""), dict_get(row, "entry_name", ""), dict_get(row, "entry_detail",
-            ""));
+         admin_group_tree_row(dict_get(row, "group_name", ""), dict_get(row, "entry_type", ""), dict_get(row, "entry_name", ""),
+                              dict_get(row, "entry_detail", ""));
       } else if (!strcmp(action, "end") && group_tree) {
          gtk_tree_view_expand_all(GTK_TREE_VIEW(group_tree));
       } else if (!strcmp(action, "updated")) {
@@ -1576,7 +1507,7 @@ void gtk_admin_result_profile(const char *data, const char *profile) {
     * configured profile as well as the current pointer so a valid list response is not silently dropped after connection churn. */
    const char *reply_profile = profile;
 
-   for (size_t i = 0 ; row && i < sizeof(tables) / sizeof(tables[0]) ; i++) {
+   for (size_t i = 0; row && i < sizeof(tables) / sizeof(tables[0]); i++) {
       admin_table_t *table = &tables[i];
 
       if (strcmp(name, table->name) || !table->store || g_strcmp0(reply_profile, table->profile)) {
@@ -1584,10 +1515,11 @@ void gtk_admin_result_profile(const char *data, const char *profile) {
       }
 
       if (!strcmp(action, "confirm") && !strcmp(name, "rooms")) {
-         GtkWidget *dialog = gtk_message_dialog_new(GTK_WINDOW(main_window), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, GTK_MESSAGE_WARNING,
-            GTK_BUTTONS_OK_CANCEL, dict_get_bool(row, "deleted", false)
-            ? "Permanently delete room %s? All chat history will be lost. This cannot be undone."
-            : "Remove room %s? It can be restored later.", dict_get(row, "room", ""));
+         GtkWidget *dialog =
+            gtk_message_dialog_new(GTK_WINDOW(main_window), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, GTK_MESSAGE_WARNING, GTK_BUTTONS_OK_CANCEL,
+                                   dict_get_bool(row, "deleted", false) ? "Permanently delete room %s? All chat history will be lost. This cannot be undone."
+                                                                        : "Remove room %s? It can be restored later.",
+                                   dict_get(row, "room", ""));
 
          if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_OK) {
             admin_command(table, "room-remove", dict_get(row, "confirmation", ""), dict_get(row, "room", ""));
@@ -1597,19 +1529,18 @@ void gtk_admin_result_profile(const char *data, const char *profile) {
          const char *message = dict_get(row, "message", "Account operation failed");
          gtk_label_set_text(GTK_LABEL(table->status), message);
          GtkWidget *dialog = gtk_message_dialog_new(GTK_WINDOW(main_window), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, GTK_MESSAGE_ERROR,
-            GTK_BUTTONS_CLOSE, "%s", message);
+                                                    GTK_BUTTONS_CLOSE, "%s", message);
          gtk_dialog_run(GTK_DIALOG(dialog));
          gtk_widget_destroy(dialog);
       } else if (!strcmp(action, "updated") && !strcmp(table->name, "privsets")) {
          /* A set-entry mutation changes this group's displayed privilege list. */
          admin_command(table, "admin", "privsets", NULL);
-      } else if (!strcmp(action,"purged") && !strcmp(table->name,"rooms")) {
-         guint count=dict_get_uint(row,"count",0);
+      } else if (!strcmp(action, "purged") && !strcmp(table->name, "rooms")) {
+         guint count = dict_get_uint(row, "count", 0);
          char note[100];
-         g_snprintf(note,sizeof(note),"Permanently purged %u deleted room%s",
-            count,count==1?"":"s");
-         gtk_label_set_text(GTK_LABEL(table->status),note);
-         admin_command(table,"admin","rooms",NULL);
+         g_snprintf(note, sizeof(note), "Permanently purged %u deleted room%s", count, count == 1 ? "" : "s");
+         gtk_label_set_text(GTK_LABEL(table->status), note);
+         admin_command(table, "admin", "rooms", NULL);
       } else if (!strcmp(action, "changed")) {
          gtk_label_set_text(GTK_LABEL(table->status), !strcmp(table->name, "rooms") ? "Room updated" : "Account saved");
          admin_command(table, "admin", table->name, NULL);
@@ -1621,7 +1552,7 @@ void gtk_admin_result_profile(const char *data, const char *profile) {
          GtkTreeIter iter;
          gtk_list_store_append(table->store, &iter);
 
-         for (int col = 0 ; col < 10 && table->fields[col] ; col++) {
+         for (int col = 0; col < 10 && table->fields[col]; col++) {
             const char *raw = dict_get(row, table->fields[col], "");
             char *formatted = NULL;
 
@@ -1643,20 +1574,19 @@ void gtk_admin_result_profile(const char *data, const char *profile) {
             g_free(display);
          }
 
-         if (*explorer_target_name && !strcmp(explorer_target_table, table->name) &&
-            !strcmp(explorer_target_profile, table->profile) && !strcmp(dict_get(row, table->fields[0], ""), explorer_target_name)) {
+         if (*explorer_target_name && !strcmp(explorer_target_table, table->name) && !strcmp(explorer_target_profile, table->profile) &&
+             !strcmp(dict_get(row, table->fields[0], ""), explorer_target_name)) {
             g_idle_add(explorer_open_edit_idle, NULL);
             explorer_target_name[0] = 0;
          }
       } else if (!strcmp(action, "end")) {
-         if (!strcmp(table->name,"audio-devices")) {
-            const char *message=dict_get(row,"message","");
+         if (!strcmp(table->name, "audio-devices")) {
+            const char *message = dict_get(row, "message", "");
             if (*message) {
-               gtk_label_set_text(GTK_LABEL(table->status),message);
+               gtk_label_set_text(GTK_LABEL(table->status), message);
             } else {
-               char *info=g_strdup_printf("Found %u server audio devices",
-                   dict_get_uint(row,"count",0));
-               gtk_label_set_text(GTK_LABEL(table->status),info);
+               char *info = g_strdup_printf("Found %u server audio devices", dict_get_uint(row, "count", 0));
+               gtk_label_set_text(GTK_LABEL(table->status), info);
                g_free(info);
             }
          }
@@ -1690,7 +1620,7 @@ static gboolean explorer_open_edit_idle(gpointer unused) {
    GtkTreeModel *model = gtk_tree_view_get_model(GTK_TREE_VIEW(table->tree));
    GtkTreeIter iter;
 
-   for (gboolean ok = gtk_tree_model_get_iter_first(model, &iter) ; ok ; ok = gtk_tree_model_iter_next(model, &iter)) {
+   for (gboolean ok = gtk_tree_model_get_iter_first(model, &iter); ok; ok = gtk_tree_model_iter_next(model, &iter)) {
       gchar *name = NULL;
       gtk_tree_model_get(model, &iter, 0, &name, -1);
       gboolean match = !g_strcmp0(name, explorer_edit_name);
@@ -1763,7 +1693,7 @@ void gtk_admin_open_resource(const char *profile, const char *kind, const char *
 }
 
 void gtk_admin_refresh(void) {
-   for (size_t i = 0 ; i < sizeof(tables) / sizeof(tables[0]) ; i++) {
+   for (size_t i = 0; i < sizeof(tables) / sizeof(tables[0]); i++) {
       admin_refresh(NULL, &tables[i]);
    }
 
@@ -1776,33 +1706,28 @@ void gtk_admin_refresh(void) {
  * At elevated UI zoom, horizontally scroll the actions while keeping the
  * table/content region bounded to its parent allocation. */
 static GtkWidget *admin_toolbar_viewport(GtkWidget *toolbar) {
-   GtkWidget *viewport=gtk_scrolled_window_new(NULL,NULL);
-   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(viewport),
-      GTK_POLICY_AUTOMATIC,GTK_POLICY_NEVER);
-   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(viewport),1);
-   gtk_scrolled_window_set_propagate_natural_width(
-      GTK_SCROLLED_WINDOW(viewport),FALSE);
-   gtk_widget_set_hexpand(viewport,TRUE);
-   gtk_widget_set_halign(toolbar,GTK_ALIGN_START);
-   gtk_container_add(GTK_CONTAINER(viewport),toolbar);
+   GtkWidget *viewport = gtk_scrolled_window_new(NULL, NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(viewport), GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
+   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(viewport), 1);
+   gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(viewport), FALSE);
+   gtk_widget_set_hexpand(viewport, TRUE);
+   gtk_widget_set_halign(toolbar, GTK_ALIGN_START);
+   gtk_container_add(GTK_CONTAINER(viewport), toolbar);
    return viewport;
 }
 /* Large secondary editor pages must not set the minimum height or width
  * for every other Admin notebook page. GTK notebooks take the largest
  * inactive child's requisition, so cap the scrolling child itself. */
 static GtkWidget *admin_bounded_page(GtkWidget *content) {
-   GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
-   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
-      GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
-   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(scroll),1);
-   gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(scroll),1);
-   gtk_scrolled_window_set_propagate_natural_width(
-      GTK_SCROLLED_WINDOW(scroll),FALSE);
-   gtk_scrolled_window_set_propagate_natural_height(
-      GTK_SCROLLED_WINDOW(scroll),FALSE);
-   gtk_widget_set_hexpand(scroll,TRUE);
-   gtk_widget_set_vexpand(scroll,TRUE);
-   gtk_container_add(GTK_CONTAINER(scroll),content);
+   GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(scroll), 1);
+   gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(scroll), 1);
+   gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(scroll), FALSE);
+   gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scroll), FALSE);
+   gtk_widget_set_hexpand(scroll, TRUE);
+   gtk_widget_set_vexpand(scroll, TRUE);
+   gtk_container_add(GTK_CONTAINER(scroll), content);
    return scroll;
 }
 GtkWidget *init_admin_tab(void) {
@@ -1826,7 +1751,7 @@ GtkWidget *init_admin_tab(void) {
 
    GtkWidget *privileges_page = NULL;
 
-   for (size_t i = 0 ; i < sizeof(tables) / sizeof(tables[0]) ; i++) {
+   for (size_t i = 0; i < sizeof(tables) / sizeof(tables[0]); i++) {
       admin_table_t *table = &tables[i];
       GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
       GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
@@ -1846,12 +1771,11 @@ GtkWidget *init_admin_tab(void) {
       g_signal_connect(table->older, "clicked", G_CALLBACK(admin_older), table);
 
       if (!strcmp(table->name, "audio-devices")) {
-         GtkWidget *pick=gtk_button_new_with_label("Copy selected device ID");
-         gtk_widget_set_tooltip_text(pick,
-            "Choose a server Pulse/PipeWire device and copy its stable name "
-            "for the rig audio pipeline configuration. Does not open or key TX.");
-         g_signal_connect(pick,"clicked",G_CALLBACK(admin_copy_audio_device),table);
-         gtk_box_pack_start(GTK_BOX(buttons),pick,FALSE,FALSE,0);
+         GtkWidget *pick = gtk_button_new_with_label("Copy selected device ID");
+         gtk_widget_set_tooltip_text(pick, "Choose a server Pulse/PipeWire device and copy its stable name "
+                                           "for the rig audio pipeline configuration. Does not open or key TX.");
+         g_signal_connect(pick, "clicked", G_CALLBACK(admin_copy_audio_device), table);
+         gtk_box_pack_start(GTK_BOX(buttons), pick, FALSE, FALSE, 0);
       }
 
       if (!strcmp(table->name, "sessions")) {
@@ -1870,21 +1794,16 @@ GtkWidget *init_admin_tab(void) {
          GtkWidget *add = gtk_button_new_with_label("Assign Privilege / Group…");
          g_signal_connect(add, "clicked", G_CALLBACK(admin_add_privilege), table);
          gtk_box_pack_start(GTK_BOX(buttons), add, FALSE, FALSE, 0);
-
       }
 
       if (!strcmp(table->name, "privsets") || !strcmp(table->name, "setentries")) {
-         const char *ops[] = {
-            "privset-create", "privset-delete", "privset-entry", "privset-unentry"
-         };
-         const char *labels[] = {
-            "New Group…", "Delete Group", "Add Privilege", "Remove Privilege"
-         };
+         const char *ops[] = {"privset-create", "privset-delete", "privset-entry", "privset-unentry"};
+         const char *labels[] = {"New Group…", "Delete Group", "Add Privilege", "Remove Privilege"};
          int offset = !strcmp(table->name, "privsets") ? 0 : 2;
 
-         for (int n = offset ; n < offset + 2 ; n++) {
+         for (int n = offset; n < offset + 2; n++) {
             GtkWidget *control = gtk_button_new_with_label(labels[n]);
-            g_object_set_data(G_OBJECT(control), "privgroup-operation", (gpointer) ops[n]);
+            g_object_set_data(G_OBJECT(control), "privgroup-operation", (gpointer)ops[n]);
             g_signal_connect(control, "clicked", G_CALLBACK(gtk_admin_privgroup_edit), table);
 
             if (!strcmp(ops[n], "privset-delete") || !strcmp(ops[n], "privset-unentry")) {
@@ -1916,12 +1835,8 @@ GtkWidget *init_admin_tab(void) {
       }
 
       if (i < 3) {
-         const char *labels[] = {
-            "Edit", i == 0 ? "Lock" : "Remove", i == 0 ? "Unlock" : "Restore", "Remove", "Reset PW", "Edit Privs"
-         };
-         const char *actions[] = {
-            "edit", i == 0 ? "lock" : "remove", i == 0 ? "unlock" : "add", "remove", "resetpw", "privileges"
-         };
+         const char *labels[] = {"Edit", i == 0 ? "Lock" : "Remove", i == 0 ? "Unlock" : "Restore", "Remove", "Reset PW", "Edit Privs"};
+         const char *actions[] = {"edit", i == 0 ? "lock" : "remove", i == 0 ? "unlock" : "add", "remove", "resetpw", "privileges"};
 
          if (i == 2) {
             labels[0] = actions[0] = "TX SET";
@@ -1930,9 +1845,9 @@ GtkWidget *init_admin_tab(void) {
             labels[3] = actions[3] = "BW ADD";
          }
 
-         for (int n = 0 ; n < (i == 0 ? 6 : i == 2 ? 4 : 3) ; n++) {
+         for (int n = 0; n < (i == 0 ? 6 : i == 2 ? 4 : 3); n++) {
             GtkWidget *button = gtk_button_new_with_label(labels[n]);
-            g_object_set_data(G_OBJECT(button), "action", (gpointer) actions[n]);
+            g_object_set_data(G_OBJECT(button), "action", (gpointer)actions[n]);
             g_signal_connect(button, "clicked", G_CALLBACK(admin_action), table);
 
             if (selection_buttons) {
@@ -1947,20 +1862,17 @@ GtkWidget *init_admin_tab(void) {
       gtk_widget_set_hexpand(space, TRUE);
       gtk_box_pack_start(GTK_BOX(buttons), space, TRUE, TRUE, 0);
       gtk_box_reorder_child(GTK_BOX(buttons), space, 4);
-      gtk_box_pack_start(GTK_BOX(box),
-         admin_toolbar_viewport(buttons),FALSE,FALSE,0);
+      gtk_box_pack_start(GTK_BOX(box), admin_toolbar_viewport(buttons), FALSE, FALSE, 0);
 
       if (room_actions) {
-         GtkWidget *purge=gtk_button_new_with_label("Purge Deleted…");
-         gtk_widget_set_tooltip_text(purge,
-            "Permanently erase all deleted rooms and their chat history on the selected server");
-         g_signal_connect(purge,"clicked",G_CALLBACK(admin_purge_deleted_rooms),table);
-         gtk_box_pack_start(GTK_BOX(room_actions),purge,FALSE,FALSE,0);
-         gtk_box_pack_start(GTK_BOX(box),
-            admin_toolbar_viewport(room_actions),FALSE,FALSE,0);
+         GtkWidget *purge = gtk_button_new_with_label("Purge Deleted…");
+         gtk_widget_set_tooltip_text(purge, "Permanently erase all deleted rooms and their chat history on the selected server");
+         g_signal_connect(purge, "clicked", G_CALLBACK(admin_purge_deleted_rooms), table);
+         gtk_box_pack_start(GTK_BOX(room_actions), purge, FALSE, FALSE, 0);
+         gtk_box_pack_start(GTK_BOX(box), admin_toolbar_viewport(room_actions), FALSE, FALSE, 0);
       }
       table->store = gtk_list_store_new(10, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING,
-         G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
+                                        G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
       GtkTreeModel *filtered = gtk_tree_model_filter_new(GTK_TREE_MODEL(table->store), NULL);
       gtk_tree_model_filter_set_visible_func(GTK_TREE_MODEL_FILTER(filtered), gtk_admin_filter_visible, filter, NULL);
       g_signal_connect(filter, "changed", G_CALLBACK(gtk_admin_filter_changed), filtered);
@@ -1998,47 +1910,25 @@ GtkWidget *init_admin_tab(void) {
       g_object_unref(filtered);
 
       if (selection_buttons) {
-         g_object_set_data_full(G_OBJECT(table->tree), "selection-buttons", selection_buttons, (GDestroyNotify) g_ptr_array_unref);
+         g_object_set_data_full(G_OBJECT(table->tree), "selection-buttons", selection_buttons, (GDestroyNotify)g_ptr_array_unref);
          g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(table->tree)), "changed", G_CALLBACK(gtk_admin_action_selection), table);
       }
       g_signal_connect(table->tree, "button-press-event", G_CALLBACK(admin_uuid_menu), table);
 
-      const int user_order[] = {
-         1, 0, 3, 4, 5, 6, 2, 7, 9
-      };
-      const char *user_titles[] = {
-         "Enabled", "Name", "Email", "MaxClones", "Pass Set", "Pass Exp", "Privileges", "Chg Req", "Full Rig Access"
-      };
-      const int room_order[] = {
-         0, 3, 2, 4, 5, 1
-      };
-      const char *room_titles[] = {
-         "Name", "Topic", "Deleted", "HasVFO", "VFOs", "UUID"
-      };
-      const int ptt_order[] = {
-         0, 9, 1, 2, 3, 4, 5, 6, 7, 8
-      };
-      const char *ptt_titles[] = {
-         "ID", "Server", "Start", "User", "VFO", "Frequency", "Mode", "TxLen", "Stop Reason", "Recording"
-      };
-      const char *quota_titles[] = {
-         "name", "TX Min", "TX Used", "BWRemain", "BWTxUsed", "BWRxUsed"
-      };
+      const int user_order[] = {1, 0, 3, 4, 5, 6, 2, 7, 9};
+      const char *user_titles[] = {"Enabled", "Name", "Email", "MaxClones", "Pass Set", "Pass Exp", "Privileges", "Chg Req", "Full Rig Access"};
+      const int room_order[] = {0, 3, 2, 4, 5, 1};
+      const char *room_titles[] = {"Name", "Topic", "Deleted", "HasVFO", "VFOs", "UUID"};
+      const int ptt_order[] = {0, 9, 1, 2, 3, 4, 5, 6, 7, 8};
+      const char *ptt_titles[] = {"ID", "Server", "Start", "User", "VFO", "Frequency", "Mode", "TxLen", "Stop Reason", "Recording"};
+      const char *quota_titles[] = {"name", "TX Min", "TX Used", "BWRemain", "BWTxUsed", "BWRxUsed"};
       bool users = !strcmp(table->name, "users");
       bool quotas = !strcmp(table->name, "quotas"), ptt = !strcmp(table->name, "ptt");
       bool rooms = !strcmp(table->name, "rooms");
-      const char *assignment_titles[] = {
-         "Group", "User", "Host", "Type", "Resource", "Expires", "Remote"
-      };
-      const char *grant_titles[] = {
-         "User", "Host", "Type", "Resource", "Privilege", "Effect", "Expires", "Remote"
-      };
-      const char *group_titles[] = {
-         "Name", "Description", "Created By", "Created", "Privileges"
-      };
-      const char *group_entry_titles[] = {
-         "Group", "Privilege", "Effect"
-      };
+      const char *assignment_titles[] = {"Group", "User", "Host", "Type", "Resource", "Expires", "Remote"};
+      const char *grant_titles[] = {"User", "Host", "Type", "Resource", "Privilege", "Effect", "Expires", "Remote"};
+      const char *group_titles[] = {"Name", "Description", "Created By", "Created", "Privileges"};
+      const char *group_entry_titles[] = {"Group", "Privilege", "Effect"};
       const char **priv_titles = NULL;
 
       if (!strcmp(table->name, "assignments")) {
@@ -2051,16 +1941,20 @@ GtkWidget *init_admin_tab(void) {
          priv_titles = group_entry_titles;
       }
 
-      for (int col = 0 ; col < 10 && table->fields[col] && (!users || col < 9) ; col++) {
+      for (int col = 0; col < 10 && table->fields[col] && (!users || col < 9); col++) {
          int field = users ? user_order[col] : ptt ? ptt_order[col] : rooms ? room_order[col] : col;
          bool privilege_remote = (!strcmp(table->name, "assignments") && field == 6) || (!strcmp(table->name, "grants") && field == 7);
          bool flag = privilege_remote || (users && (field == 1 || field == 7)) || (rooms && (field == 2 || field == 4));
          GtkCellRenderer *renderer = flag ? gtk_cell_renderer_toggle_new() : gtk_cell_renderer_text_new();
          g_object_set(renderer, "ypad", 1, NULL);
          GtkTreeViewColumn *column = gtk_tree_view_column_new();
-         gtk_tree_view_column_set_title(column, !strcmp(table->name, "audit") && field == 5 ? "Session ID" :
-            users ? user_titles[col] : quotas ? quota_titles[col] : ptt ? ptt_titles[col] : rooms ? room_titles[col] :
-            priv_titles ? priv_titles[col] : table->fields[col]);
+         gtk_tree_view_column_set_title(column, !strcmp(table->name, "audit") && field == 5 ? "Session ID"
+                                                : users                                     ? user_titles[col]
+                                                : quotas                                    ? quota_titles[col]
+                                                : ptt                                       ? ptt_titles[col]
+                                                : rooms                                     ? room_titles[col]
+                                                : priv_titles                               ? priv_titles[col]
+                                                                                            : table->fields[col]);
          gtk_tree_view_column_pack_start(column, renderer, TRUE);
 
          /* Preserve existing field renderers, then shade every other row. */
@@ -2068,63 +1962,68 @@ GtkWidget *init_admin_tab(void) {
             g_object_set(renderer, "activatable", FALSE, NULL);
          }
 
-         if ((!strcmp(table->name, "uuid") || !strcmp(table->name, "resource_uuid")) ||
-            !strcmp(table->fields[field], "uuid") || !strcmp(table->fields[field], "resource_uuid")) {
+         if ((!strcmp(table->name, "uuid") || !strcmp(table->name, "resource_uuid")) || !strcmp(table->fields[field], "uuid") ||
+             !strcmp(table->fields[field], "resource_uuid")) {
             g_object_set_data(G_OBJECT(column), "rr-is-uuid", GINT_TO_POINTER(1));
             g_object_set_data(G_OBJECT(column), "rr-uuid-field", GINT_TO_POINTER(field));
          }
          g_object_set_data(G_OBJECT(column), "rr-admin-table", table);
 
          /* A cell data function can coexist with regular model attributes. */
-         if (!((rooms && flag) || (users && (flag || field == 5 || field == 6)) ||
-            (!strcmp(table->name, "sessions") && field == 5) || privilege_remote ||
-            ((!strcmp(table->name, "assignments") && field == 5) || (!strcmp(table->name, "grants") && field == 6)) ||
-            (quotas && field > 0) || (ptt && (field == 3 || field == 4 || field == 9)) ||
-            !strcmp(table->fields[field], "uuid") || !strcmp(table->fields[field], "resource_uuid"))) {
+         if (!((rooms && flag) || (users && (flag || field == 5 || field == 6)) || (!strcmp(table->name, "sessions") && field == 5) || privilege_remote ||
+               ((!strcmp(table->name, "assignments") && field == 5) || (!strcmp(table->name, "grants") && field == 6)) || (quotas && field > 0) ||
+               (ptt && (field == 3 || field == 4 || field == 9)) || !strcmp(table->fields[field], "uuid") || !strcmp(table->fields[field], "resource_uuid"))) {
             gtk_tree_view_column_add_attribute(column, renderer, "text", field);
          }
          gtk_tree_view_column_set_cell_data_func(column, renderer, admin_log_stripe_cell, GINT_TO_POINTER(field), NULL);
 
          /* Keep room inventory rows compact; long topics are available
           * through the edit dialog and do not determine row height. */
-         if(rooms && GTK_IS_CELL_RENDERER_TEXT(renderer))
-            g_object_set(renderer,"wrap-mode",PANGO_WRAP_NONE,
-               "wrap-width",-1,"ellipsize",PANGO_ELLIPSIZE_END,
-               "single-paragraph-mode",TRUE,NULL);
+         if (rooms && GTK_IS_CELL_RENDERER_TEXT(renderer)) {
+            g_object_set(renderer, "wrap-mode", PANGO_WRAP_NONE, "wrap-width", -1, "ellipsize", PANGO_ELLIPSIZE_END, "single-paragraph-mode", TRUE, NULL);
+         }
          /* Fixed column requisitions prevent long database values from widening the notebook. Text wraps and GTK sizes rows naturally. */
          if (GTK_IS_CELL_RENDERER_TEXT(renderer) && !rooms) {
-            g_object_set(renderer, "wrap-mode", PANGO_WRAP_WORD_CHAR, "wrap-width", 112, "ellipsize", PANGO_ELLIPSIZE_NONE, "single-paragraph-mode", FALSE, NULL
-               );
+            g_object_set(renderer, "wrap-mode", PANGO_WRAP_WORD_CHAR, "wrap-width", 112, "ellipsize", PANGO_ELLIPSIZE_NONE, "single-paragraph-mode", FALSE,
+                         NULL);
          }
          gtk_tree_view_column_set_sizing(column, GTK_TREE_VIEW_COLUMN_FIXED);
-         gtk_tree_view_column_set_fixed_width(column, (!strcmp(table->name, "privsets") && field == 0) ? 175 :
-            (!strcmp(table->name, "privsets") && field == 1) ? 440 :
-            (!strcmp(table->name, "privsets") && field == 2) ? 135 :
-            (!strcmp(table->name, "privsets") && field == 3) ? 165 :
-            (!strcmp(table->name, "privsets") && field == 4) ? 260 :
-            (users && field == 1) ? 76 :
-            (users && field == 4) ? 100 :
-            (users && field == 7) ? 88 :
-            (users && field == 9) ? 112 :
-            (users && field == 0) ? 165 :
-            (users && field == 3) ? 180 : quotas ? 110 :
-            rooms ? (field == 0 ? 180 : field == 3 ? 220 : field == 1 ? 96 :
-               field == 2 ? 75 : field == 4 ? 70 : 68) :
-            privilege_remote ? 68 :
-            ((!strcmp(table->name, "assignments") && field == 5) || (!strcmp(table->name, "grants") && field == 6)) ? 176 :
-            (!strcmp(table->name, "ptt") && field == 0) ? 72 :
-            (!strcmp(table->name, "ptt") && field == 3) ? 110 :
-            (!strcmp(table->name, "ptt") && field == 4) ? 68 :
-            (!strcmp(table->name, "ptt") && field == 7) ? 78 :
-            (!strcmp(table->name, "sessions") && field == 5) ? 108 :
-            (!strcmp(table->name, "audit") && field == 5) ? 108 :
-            (!strcmp(table->name, "audit") && field == 4) ? 420 : (!strcmp(table->name, "sessions") && field == 0) ? 280 : 145);
+         gtk_tree_view_column_set_fixed_width(column, (!strcmp(table->name, "privsets") && field == 0)   ? 175
+                                                      : (!strcmp(table->name, "privsets") && field == 1) ? 440
+                                                      : (!strcmp(table->name, "privsets") && field == 2) ? 135
+                                                      : (!strcmp(table->name, "privsets") && field == 3) ? 165
+                                                      : (!strcmp(table->name, "privsets") && field == 4) ? 260
+                                                      : (users && field == 1)                            ? 76
+                                                      : (users && field == 4)                            ? 100
+                                                      : (users && field == 7)                            ? 88
+                                                      : (users && field == 9)                            ? 112
+                                                      : (users && field == 0)                            ? 165
+                                                      : (users && field == 3)                            ? 180
+                                                      : quotas                                           ? 110
+                                                      : rooms                                            ? (field == 0   ? 180
+                                                                                                            : field == 3 ? 220
+                                                                                                            : field == 1 ? 96
+                                                                                                            : field == 2 ? 75
+                                                                                                            : field == 4 ? 70
+                                                                                                                         : 68)
+                                                      : privilege_remote                                 ? 68
+                                                      : ((!strcmp(table->name, "assignments") && field == 5) || (!strcmp(table->name, "grants") && field == 6))
+                                                         ? 176
+                                                      : (!strcmp(table->name, "ptt") && field == 0)      ? 72
+                                                      : (!strcmp(table->name, "ptt") && field == 3)      ? 110
+                                                      : (!strcmp(table->name, "ptt") && field == 4)      ? 68
+                                                      : (!strcmp(table->name, "ptt") && field == 7)      ? 78
+                                                      : (!strcmp(table->name, "sessions") && field == 5) ? 108
+                                                      : (!strcmp(table->name, "audit") && field == 5)    ? 108
+                                                      : (!strcmp(table->name, "audit") && field == 4)    ? 420
+                                                      : (!strcmp(table->name, "sessions") && field == 0) ? 280
+                                                                                                         : 145);
          gtk_tree_view_column_set_min_width(column, 48);
          gtk_tree_view_column_set_resizable(column, TRUE);
-         gtk_tree_view_column_set_expand(column, (users && field == 2) ||
-            ((rooms && field == 3) || (quotas && field == 0)) ||
-            (!strcmp(table->name, "audit") && field == 4) || (!strcmp(table->name, "privsets") && field == 1) ||
-            (!strcmp(table->name, "assignments") && field != 6 && field != 5) || (!strcmp(table->name, "grants") && field != 7 && field != 6));
+         gtk_tree_view_column_set_expand(column, (users && field == 2) || ((rooms && field == 3) || (quotas && field == 0)) ||
+                                                    (!strcmp(table->name, "audit") && field == 4) || (!strcmp(table->name, "privsets") && field == 1) ||
+                                                    (!strcmp(table->name, "assignments") && field != 6 && field != 5) ||
+                                                    (!strcmp(table->name, "grants") && field != 7 && field != 6));
 
          if (GTK_IS_CELL_RENDERER_TEXT(renderer) && !rooms) {
             g_signal_connect(column, "notify::width", G_CALLBACK(admin_column_wrap_width), renderer);
@@ -2157,8 +2056,8 @@ GtkWidget *init_admin_tab(void) {
       gtk_box_pack_start(GTK_BOX(box), scroll, TRUE, TRUE, 0);
       g_signal_connect(box, "destroy", G_CALLBACK(admin_table_destroy), table);
 
-      gboolean privilege_table = !strcmp(table->name, "assignments") ||
-         !strcmp(table->name, "grants") || !strcmp(table->name, "privsets") || !strcmp(table->name, "setentries");
+      gboolean privilege_table =
+         !strcmp(table->name, "assignments") || !strcmp(table->name, "grants") || !strcmp(table->name, "privsets") || !strcmp(table->name, "setentries");
 
       if (privilege_table) {
          if (!privileges_page) {
@@ -2167,16 +2066,22 @@ GtkWidget *init_admin_tab(void) {
             gtk_notebook_set_scrollable(GTK_NOTEBOOK(privileges_page), TRUE);
             gtk_notebook_append_page(GTK_NOTEBOOK(admin_view), admin_bounded_page(privileges_page), gtk_label_new("Privileges"));
          }
-         const char *section = !strcmp(table->name, "assignments") ? "User Groups" :
-            !strcmp(table->name, "grants") ? "Direct Grants" : !strcmp(table->name, "privsets") ? "Groups" : "Group Privileges";
+         const char *section = !strcmp(table->name, "assignments") ? "User Groups"
+                               : !strcmp(table->name, "grants")    ? "Direct Grants"
+                               : !strcmp(table->name, "privsets")  ? "Groups"
+                                                                   : "Group Privileges";
 
          if (strcmp(table->name, "setentries")) {
             gtk_notebook_append_page(GTK_NOTEBOOK(privileges_page), box, gtk_label_new(section));
          }
       } else {
-         gtk_notebook_append_page(GTK_NOTEBOOK(admin_view), box, gtk_label_new(!strcmp(table->name, "audit") ? "Audit Log" :
-            !strcmp(table->name, "ptt") ? "PTT Log" :
-            !strcmp(table->name, "quotas") ? "Quotas" : !strcmp(table->name, "users") ? "Users" : !strcmp(table->name, "sessions") ? "Sessions" : "Rooms"));
+         gtk_notebook_append_page(GTK_NOTEBOOK(admin_view), box,
+                                  gtk_label_new(!strcmp(table->name, "audit")      ? "Audit Log"
+                                                : !strcmp(table->name, "ptt")      ? "PTT Log"
+                                                : !strcmp(table->name, "quotas")   ? "Quotas"
+                                                : !strcmp(table->name, "users")    ? "Users"
+                                                : !strcmp(table->name, "sessions") ? "Sessions"
+                                                                                   : "Rooms"));
       }
    }
 
@@ -2185,15 +2090,13 @@ GtkWidget *init_admin_tab(void) {
    gtk_notebook_append_page(GTK_NOTEBOOK(admin_view), gtk_admin_controls_page(), gtk_label_new("Controls"));
    gtk_notebook_append_page(GTK_NOTEBOOK(admin_view), admin_bounded_page(gtk_admin_security_page()), gtk_label_new("Security & Trust"));
    /* Operator workflow first; diagnostics and history last. */
-   const char *order[] = {
-      "Controls", "Sessions", "Users", "Security & Trust", "Rooms", "Assignments",
-      "Direct Grants", "Privilege Sets", "Quotas", "Audit Log", "PTT Log"
-   };
+   const char *order[] = {"Controls",      "Sessions",       "Users",  "Security & Trust", "Rooms",  "Assignments",
+                          "Direct Grants", "Privilege Sets", "Quotas", "Audit Log",        "PTT Log"};
 
-   for (guint position = 0 ; position < G_N_ELEMENTS(order) ; ++position) {
+   for (guint position = 0; position < G_N_ELEMENTS(order); ++position) {
       gint count = gtk_notebook_get_n_pages(GTK_NOTEBOOK(admin_view));
 
-      for (gint j = position ; j < count ; ++j) {
+      for (gint j = position; j < count; ++j) {
          GtkWidget *page = gtk_notebook_get_nth_page(GTK_NOTEBOOK(admin_view), j);
          GtkWidget *tab = gtk_notebook_get_tab_label(GTK_NOTEBOOK(admin_view), page);
 

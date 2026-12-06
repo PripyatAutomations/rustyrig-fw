@@ -24,8 +24,8 @@ bool rrserver_links_native_pin(const uint8_t pin[32]) {
 #ifdef USE_SQLITE
    sqlite3_stmt *s = NULL;
 
-   if (masterdb && cfg_get_bool("net.mesh-linking", true) && sqlite3_prepare_v2(masterdb,
-      "SELECT 1 FROM mesh_explicit_trust WHERE domain=?1 AND tls_spki_sha256=?2 LIMIT 1", -1, &s, NULL) == SQLITE_OK) {
+   if (masterdb && cfg_get_bool("net.mesh-linking", true) &&
+       sqlite3_prepare_v2(masterdb, "SELECT 1 FROM mesh_explicit_trust WHERE domain=?1 AND tls_spki_sha256=?2 LIMIT 1", -1, &s, NULL) == SQLITE_OK) {
       sqlite3_bind_text(s, 1, links.domain, -1, SQLITE_TRANSIENT);
       sqlite3_bind_text(s, 2, encoded, -1, SQLITE_TRANSIENT);
       allowed = sqlite3_step(s) == SQLITE_ROW;
@@ -33,7 +33,7 @@ bool rrserver_links_native_pin(const uint8_t pin[32]) {
    sqlite3_finalize(s);
 #endif
 
-   for (size_t i = 0 ; !allowed && i < links.peer_count ; ++i) {
+   for (size_t i = 0; !allowed && i < links.peer_count; ++i) {
       const struct link_peer *p = &links.peers[i];
 
       /* Enrolled rows are checked live above, so deletion revokes trust. */
@@ -60,7 +60,7 @@ bool native_identity_trusted(const char *node, const char *key, const char *pin)
    }
 #endif
 
-   for (size_t i = 0 ; i < links.peer_count ; ++i) {
+   for (size_t i = 0; i < links.peer_count; ++i) {
       const struct link_peer *p = &links.peers[i];
 
       if (!p->enrolled && p->catalog_key && !strcmp(p->catalog_key, key) && !strcmp(p->spki, pin) && (!p->node[0] || !strcmp(p->node, node))) {
@@ -80,7 +80,7 @@ static struct link_peer *authenticated_peer(struct link_session *s) {
    }
 
    if (!p) {
-      for (size_t i = 0 ; i < links.peer_count ; ++i) {
+      for (size_t i = 0; i < links.peer_count; ++i) {
          struct link_peer *entry = &links.peers[i];
 
          if (!strcmp(entry->node, a->node) || (!entry->enrolled && !strcmp(entry->site, a->site))) {
@@ -129,9 +129,9 @@ static struct link_peer *authenticated_peer(struct link_session *s) {
       if (masterdb && p->url && *p->url) {
          sqlite3_stmt *stmt = NULL;
          int rc = sqlite3_prepare_v2(masterdb,
-            "UPDATE mesh_bootstrap_peers SET site=?1 WHERE domain=?2 AND node_uuid=?3 "
-            "AND catalog_pubkey=?4 AND tls_spki_sha256=?5 AND state='enrolled' AND site<>?1",
-            -1, &stmt, NULL);
+                                     "UPDATE mesh_bootstrap_peers SET site=?1 WHERE domain=?2 AND node_uuid=?3 "
+                                     "AND catalog_pubkey=?4 AND tls_spki_sha256=?5 AND state='enrolled' AND site<>?1",
+                                     -1, &stmt, NULL);
          if (rc == SQLITE_OK) {
             sqlite3_bind_text(stmt, 1, a->site, -1, SQLITE_TRANSIENT);
             sqlite3_bind_text(stmt, 2, links.domain, -1, SQLITE_TRANSIENT);

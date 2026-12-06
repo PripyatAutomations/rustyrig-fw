@@ -13,30 +13,35 @@ static int errors, notices;
  * events.rooms + SQLite path; no network peers are attached. */
 http_user_t http_users[HTTP_MAX_USERS];
 rrconn_t *http_client_list;
-const char *ws_site_room(void) { return "#testsite"; }
+const char *ws_site_room(void) {
+   return "#testsite";
+}
 bool has_priv(int uid, const char *privilege) {
-   return uid == 1 && privilege && strstr(privilege, "admin") &&
-      strstr(http_users[1].privs, "admin");
+   return uid == 1 && privilege && strstr(privilege, "admin") && strstr(http_users[1].privs, "admin");
 }
 bool ws_room_rig_namespace(const char *room) {
    return room && g_str_has_prefix(room, "#testsite-rig");
 }
 bool ws_room_set_vfo_mask(const char *room, uint32_t mask) {
-   (void)room; (void)mask;
+   (void)room;
+   (void)mask;
    return true;
 }
 void ws_broadcast_room_dict(rrconn_t *sender, dict *message, const char *room) {
-   (void)sender; (void)message; (void)room;
+   (void)sender;
+   (void)message;
+   (void)room;
 }
 bool ws_client_part_room(rrconn_t *client, const char *room) {
-   (void)client; (void)room;
+   (void)client;
+   (void)room;
    return false;
 }
 bool ws_send_dict(rrconn_t *sender, rrconn_t *dest, dict *message, int opcode) {
-   (void)sender; (void)message;
+   (void)sender;
+   (void)message;
    return dest && opcode == WEBSOCKET_OP_TEXT;
 }
-
 
 bool ws_send_error(rrconn_t *client, const char *fmt, ...) {
    (void)client;
@@ -76,16 +81,14 @@ static void remove_room(rrconn_t *client, const char *token) {
 int main(void) {
    assert(sqlite3_open(":memory:", &masterdb) == SQLITE_OK);
    assert(sqlite3_exec(masterdb,
-      "CREATE TABLE rooms(name TEXT PRIMARY KEY,uuid TEXT NOT NULL UNIQUE,has_vfos INTEGER,vfo_mask INTEGER,deleted INTEGER DEFAULT 0); CREATE TABLE audit_log(username "
-      "TEXT,event_type TEXT,details TEXT,session_id TEXT);", NULL, NULL, NULL) == SQLITE_OK);
+                       "CREATE TABLE rooms(name TEXT PRIMARY KEY,uuid TEXT NOT NULL UNIQUE,has_vfos INTEGER,vfo_mask INTEGER,deleted INTEGER DEFAULT 0); "
+                       "CREATE TABLE audit_log(username "
+                       "TEXT,event_type TEXT,details TEXT,session_id TEXT);",
+                       NULL, NULL, NULL) == SQLITE_OK);
    assert(db_room_ensure(masterdb, "#expiry", false, 0, "ADMIN"));
-   http_user_t user = {
-      .uid = 1
-   };
+   http_user_t user = {.uid = 1};
    snprintf(http_users[1].privs, sizeof(http_users[1].privs), "admin");
-   rrconn_t client = {
-      .user = &user, .authenticated = true
-   };
+   rrconn_t client = {.user = &user, .authenticated = true};
    snprintf(client.chatname, sizeof(client.chatname), "ADMIN");
    snprintf(client.token, sizeof(client.token), "first-session");
    now = 1000;

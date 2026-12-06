@@ -68,19 +68,13 @@ static int gtk_letter_window(const GdkEventKey *event) {
    if (!event) {
       return -1;
    }
-   static const guint qwerty[] = {
-      GDK_KEY_q, GDK_KEY_w, GDK_KEY_e, GDK_KEY_r, GDK_KEY_t, GDK_KEY_y, GDK_KEY_u, GDK_KEY_i, GDK_KEY_o, GDK_KEY_p,
-      GDK_KEY_a, GDK_KEY_s, GDK_KEY_d, GDK_KEY_f, GDK_KEY_g, GDK_KEY_h, GDK_KEY_j, GDK_KEY_k, GDK_KEY_l,
-      GDK_KEY_z, GDK_KEY_x, GDK_KEY_c, GDK_KEY_v, GDK_KEY_b, GDK_KEY_n, GDK_KEY_m
-   };
+   static const guint qwerty[] = {GDK_KEY_q, GDK_KEY_w, GDK_KEY_e, GDK_KEY_r, GDK_KEY_t, GDK_KEY_y, GDK_KEY_u, GDK_KEY_i, GDK_KEY_o,
+                                  GDK_KEY_p, GDK_KEY_a, GDK_KEY_s, GDK_KEY_d, GDK_KEY_f, GDK_KEY_g, GDK_KEY_h, GDK_KEY_j, GDK_KEY_k,
+                                  GDK_KEY_l, GDK_KEY_z, GDK_KEY_x, GDK_KEY_c, GDK_KEY_v, GDK_KEY_b, GDK_KEY_n, GDK_KEY_m};
    /* X11/XKB keycodes for the three alphabetic rows. GDK keycodes in Wayland's XKB backend use the same canonical evdev+8 positions. */
-   static const guint hardware[] = {
-      24, 25, 26, 27, 28, 29, 30, 31, 32, 33,
-      38, 39, 40, 41, 42, 43, 44, 45, 46,
-      52, 53, 54, 55, 56, 57, 58
-   };
+   static const guint hardware[] = {24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 38, 39, 40, 41, 42, 43, 44, 45, 46, 52, 53, 54, 55, 56, 57, 58};
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(hardware) ; ++i) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(hardware); ++i) {
       if (event->hardware_keycode == hardware[i]) {
          return (int)i + 11;
       }
@@ -88,7 +82,7 @@ static int gtk_letter_window(const GdkEventKey *event) {
 
    guint key = gdk_keyval_to_lower(event->keyval);
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(qwerty) ; ++i) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(qwerty); ++i) {
       if (key == qwerty[i]) {
          return (int)i + 11;
       }
@@ -179,9 +173,8 @@ static gboolean gtk_server_cycle_page_active(void) {
       return FALSE;
    }
 
-   return gtk_chat_status_active() || page == admin_tab || page == config_tab ||
-          page == log_tab || page == host_log_tab || g_object_get_data(G_OBJECT(page), "rr-room-tab") == NULL ||
-          g_object_get_data(G_OBJECT(page), "rr-tab-hidden") != NULL;
+   return gtk_chat_status_active() || page == admin_tab || page == config_tab || page == log_tab || page == host_log_tab ||
+          g_object_get_data(G_OBJECT(page), "rr-room-tab") == NULL || g_object_get_data(G_OBJECT(page), "rr-tab-hidden") != NULL;
 }
 
 static gboolean gtk_server_cycle_hotkey(void) {
@@ -216,21 +209,16 @@ static gboolean gui_global_hotkey_cb(GtkWidget *widget, GdkEventKey *event, gpoi
 
    /* Dispatch contextual help BEFORE page-local handlers (notably
     * graph zoom and chat history), which may consume punctuation keys. */
-   GdkModifierType help_modifiers=event->state &
-      gtk_accelerator_get_default_mod_mask();
-   if(event->type==GDK_KEY_PRESS &&
-      (help_modifiers&GDK_MOD1_MASK) &&
-      !(help_modifiers&(GDK_CONTROL_MASK|GDK_SUPER_MASK)) &&
-      (event->keyval==GDK_KEY_question ||
-       event->keyval==GDK_KEY_slash)) {
-      gtk_escape_prefix=FALSE;
+   GdkModifierType help_modifiers = event->state & gtk_accelerator_get_default_mod_mask();
+   if (event->type == GDK_KEY_PRESS && (help_modifiers & GDK_MOD1_MASK) && !(help_modifiers & (GDK_CONTROL_MASK | GDK_SUPER_MASK)) &&
+       (event->keyval == GDK_KEY_question || event->keyval == GDK_KEY_slash)) {
+      gtk_escape_prefix = FALSE;
       gtk_help_toggle();
       return TRUE;
    }
 
-   if (event->type == GDK_KEY_PRESS &&
-       (event->keyval == GDK_KEY_Tab || event->keyval == GDK_KEY_KP_Tab) &&
-       (event->state & GDK_CONTROL_MASK) && !(event->state & (GDK_MOD1_MASK | GDK_SHIFT_MASK))) {
+   if (event->type == GDK_KEY_PRESS && (event->keyval == GDK_KEY_Tab || event->keyval == GDK_KEY_KP_Tab) && (event->state & GDK_CONTROL_MASK) &&
+       !(event->state & (GDK_MOD1_MASK | GDK_SHIFT_MASK))) {
       return gtk_server_cycle_hotkey();
    }
 
@@ -244,8 +232,8 @@ static gboolean gui_global_hotkey_cb(GtkWidget *widget, GdkEventKey *event, gpoi
       return TRUE;
    }
 
-   bool admin_active = GTK_IS_NOTEBOOK(main_notebook) && admin_tab
-      && gtk_notebook_get_nth_page(GTK_NOTEBOOK(main_notebook), gtk_notebook_get_current_page(GTK_NOTEBOOK(main_notebook))) == admin_tab;
+   bool admin_active = GTK_IS_NOTEBOOK(main_notebook) && admin_tab &&
+                       gtk_notebook_get_nth_page(GTK_NOTEBOOK(main_notebook), gtk_notebook_get_current_page(GTK_NOTEBOOK(main_notebook))) == admin_tab;
 
    gui_window_t *wp = gui_find_window(NULL, "main");
    GtkWidget *main_win = wp ? wp->gtk_win : NULL;
@@ -257,7 +245,7 @@ static gboolean gui_global_hotkey_cb(GtkWidget *widget, GdkEventKey *event, gpoi
    GdkModifierType modifiers = event->state & gtk_accelerator_get_default_mod_mask();
 
    if (event->type == GDK_KEY_PRESS && (event->keyval == GDK_KEY_c || event->keyval == GDK_KEY_C) &&
-      (modifiers & (GDK_CONTROL_MASK | GDK_SHIFT_MASK)) == (GDK_CONTROL_MASK | GDK_SHIFT_MASK) && !(modifiers & GDK_MOD1_MASK)) {
+       (modifiers & (GDK_CONTROL_MASK | GDK_SHIFT_MASK)) == (GDK_CONTROL_MASK | GDK_SHIFT_MASK) && !(modifiers & GDK_MOD1_MASK)) {
       return gtk_chat_copy_selection();
    }
 
@@ -325,7 +313,6 @@ static gboolean gui_global_hotkey_cb(GtkWidget *widget, GdkEventKey *event, gpoi
       return ptt_button_hotkey_release();
    }
 
-
    if (event->type == GDK_KEY_PRESS && event->keyval == GDK_KEY_F1 && !modifiers) {
       gtk_escape_prefix = FALSE;
       gtk_help_show_general();
@@ -382,9 +369,15 @@ static gboolean gui_global_hotkey_cb(GtkWidget *widget, GdkEventKey *event, gpoi
       const char *keyname = gdk_keyval_name(keyval);
       if (keyname && strlen(keyname) < 40) {
          char sequence[48] = "";
-         if (modifiers & GDK_SHIFT_MASK) strcat(sequence, "_");
-         if (modifiers & GDK_MOD1_MASK) strcat(sequence, "&");
-         if (modifiers & GDK_CONTROL_MASK) strcat(sequence, "^");
+         if (modifiers & GDK_SHIFT_MASK) {
+            strcat(sequence, "_");
+         }
+         if (modifiers & GDK_MOD1_MASK) {
+            strcat(sequence, "&");
+         }
+         if (modifiers & GDK_CONTROL_MASK) {
+            strcat(sequence, "^");
+         }
          strcat(sequence, keyname);
          if (rrclient_script_hotkey(sequence)) {
             return TRUE;

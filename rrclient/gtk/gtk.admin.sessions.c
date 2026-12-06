@@ -6,7 +6,7 @@
 #include <rrclient/gtk/gtk.core.h>
 #include <rrclient/gtk/gtk.admin.sessions.h>
 
-void gtk_admin_session_set_sender(bool (*sender) (admin_table_t *, const char *, const char *));
+void gtk_admin_session_set_sender(bool (*sender)(admin_table_t *, const char *, const char *));
 static bool (*admin_session_sender)(admin_table_t *, const char *, const char *);
 
 static bool admin_session_send(admin_table_t *table, const char *command, const char *id) {
@@ -17,7 +17,7 @@ static bool admin_session_send(admin_table_t *table, const char *command, const 
    return admin_session_sender(table, command, id);
 }
 
-void gtk_admin_session_set_sender(bool (*sender) (admin_table_t *, const char *, const char *)) {
+void gtk_admin_session_set_sender(bool (*sender)(admin_table_t *, const char *, const char *)) {
    admin_session_sender = sender;
 }
 
@@ -45,10 +45,13 @@ void gtk_admin_session_kick(GtkButton *button, gpointer data) {
       }
    }
    GtkWidget *dialog = gtk_message_dialog_new(GTK_WINDOW(main_window), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, GTK_MESSAGE_WARNING,
-      GTK_BUTTONS_OK_CANCEL, all ? "Disconnect all permitted sessions on %s?" : "Disconnect %s on %s?", all ? table->profile : username ? username :
-      "selected session", all ? "" : table->profile);
+                                              GTK_BUTTONS_OK_CANCEL, all ? "Disconnect all permitted sessions on %s?" : "Disconnect %s on %s?",
+                                              all        ? table->profile
+                                              : username ? username
+                                                         : "selected session",
+                                              all ? "" : table->profile);
    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "The server will exclude your session and protected accounts. "
-      "Active radio transmissions must be released by normal disconnect handling.");
+                                                                        "Active radio transmissions must be released by normal disconnect handling.");
 
    if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_OK) {
       admin_session_send(table, all ? "session-kick-all" : "session-kick", all ? NULL : id);
@@ -72,19 +75,16 @@ static void admin_session_info(admin_table_t *table) {
    if (!gtk_tree_selection_get_selected(gtk_tree_view_get_selection(GTK_TREE_VIEW(table->tree)), &model, &iter)) {
       return;
    }
-   static const char *labels[] = {
-      "Session ID", "Username", "IP address", "Client", "Server",
-      "Connected", "Can disconnect", "Serial ports"
-   };
+   static const char *labels[] = {"Session ID", "Username", "IP address", "Client", "Server", "Connected", "Can disconnect", "Serial ports"};
    GtkWidget *dialog = gtk_dialog_new_with_buttons("Session information", GTK_WINDOW(main_window), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "Close",
-      GTK_RESPONSE_CLOSE, NULL);
+                                                   GTK_RESPONSE_CLOSE, NULL);
    GtkWidget *grid = gtk_grid_new();
    gtk_grid_set_row_spacing(GTK_GRID(grid), 7);
    gtk_grid_set_column_spacing(GTK_GRID(grid), 14);
    gtk_container_set_border_width(GTK_CONTAINER(grid), 12);
    gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), grid);
 
-   for (int i = 0 ; i < 8 ; ++i) {
+   for (int i = 0; i < 8; ++i) {
       char *value = NULL;
       gtk_tree_model_get(model, &iter, i, &value, -1);
       GtkWidget *label = gtk_label_new(labels[i]);
@@ -145,7 +145,7 @@ gboolean gtk_admin_session_context_menu(GtkWidget *widget, GdkEventButton *event
    }
    GtkTreePath *path = NULL;
 
-   if (!gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(widget), (gint) event->x, (gint) event->y, &path, NULL, NULL, NULL)) {
+   if (!gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(widget), (gint)event->x, (gint)event->y, &path, NULL, NULL, NULL)) {
       return FALSE;
    }
    GtkTreeSelection *selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(widget));
@@ -169,7 +169,7 @@ gboolean gtk_admin_session_context_menu(GtkWidget *widget, GdkEventButton *event
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), kick);
    gtk_widget_show_all(menu);
    g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
-   gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *) event);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
 
    return TRUE;
 }

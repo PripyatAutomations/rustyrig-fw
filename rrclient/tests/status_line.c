@@ -12,9 +12,7 @@ bool dying, restarting;
 time_t now;
 enum GuiMode ui_mode = UI_MODE_NONE;
 const char *login_user = "operator";
-static rrconn_t connection = {
-   .is_ws = true
-};
+static rrconn_t connection = {.is_ws = true};
 
 rrconn_t *ws_conn = &connection;
 const char *rrclient_selected_server(void) {
@@ -123,9 +121,7 @@ int main(void) {
    server_name = "station";
    ws_connected = 1;
    cfg_tui_colors = false;
-   tui_window_t window = {
-      0
-   };
+   tui_window_t window = {0};
    strcpy(window.title, "chat");
    strcpy(window.status_line, "Test topic");
    char *initial = rrclient_tui_topline(&window);
@@ -240,7 +236,7 @@ int main(void) {
    capture_reset(output);
    ui_mode = UI_MODE_TUI;
    unsigned before = redraws;
-   state("A", 7100456, "LSB");  // inactive VFO still changes top row immediately
+   state("A", 7100456, "LSB"); // inactive VFO still changes top row immediately
    assert(redraws > before);
    screen = capture_read(output);
    assert(strstr(screen, "\033[1;1H TOPMARK B 7100456"));
@@ -248,7 +244,7 @@ int main(void) {
 
    capture_reset(output);
    dict_add(cfg, "tui.status-line", "NEW ${active_mode}");
-   tui_redraw_screen();         // edits/reload picked up without changing render registration
+   tui_redraw_screen(); // edits/reload picked up without changing render registration
    screen = capture_read(output);
    assert(strstr(screen, "\033[1;1H NEW USB"));
    assert(strstr(screen, "BOTTOM-SENTINEL"));
@@ -284,7 +280,7 @@ int main(void) {
    capture_reset(output);
    tui_fini();
    screen = capture_read(output);
-   assert(!*screen);            // shutdown is safe when cleanup and atexit both invoke it
+   assert(!*screen); // shutdown is safe when cleanup and atexit both invoke it
    free(screen);
 
    fflush(stdout);
@@ -311,8 +307,9 @@ int main(void) {
    assert(tab && rig_room && unlisted);
    rrclient_rooms_rejoin_available();
    assert(rejoin_count == 6);
-   for (unsigned i = 0; i < 3; ++i)
+   for (unsigned i = 0; i < 3; ++i) {
       assert(!strcmp(rejoin_targets[i], rejoin_targets[i + 3]));
+   }
    rrclient_rooms_clear();
    extern void rrclient_rooms_context_swap(void **saved);
    void *first = NULL, *second = NULL;

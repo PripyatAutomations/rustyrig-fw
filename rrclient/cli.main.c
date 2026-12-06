@@ -29,7 +29,6 @@
 #include <rrclient/remote.spectrum.h>
 #include <rrbridge/spectrum.wire.h>
 
-
 extern const char *get_server_property(const char *server, const char *prop);
 extern time_t now;
 extern int ws_connected;
@@ -37,17 +36,13 @@ const char *tls_ca_path = NULL;
 bool cfg_http_debug = false;
 const char *server_name = NULL;
 extern bool cfg_show_pings;
-#ifdef  USE_MONGOOSE
+#ifdef USE_MONGOOSE
 struct mg_mgr mgr;
 struct mg_str tls_ca_path_str;
 #endif // USE_MONGOOSE
 
 // At startup, we try to find the distribution's TLS certificate authority trust store
-const char *default_tls_ca_paths[] = {
-   "/etc/ssl/certs/ca-certificates.crt",
-   "/etc/pki/tls/certs/ca-bundle.crt",
-   "/etc/ssl/cert.pem"
-};
+const char *default_tls_ca_paths[] = {"/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/cert.pem"};
 
 //////////////////////
 // Websocket router //
@@ -68,76 +63,41 @@ extern bool ws_handle_talk_msg(rrconn_t *cptr, dict *d);
 extern bool rr_object_client_message(rrconn_t *cptr, dict *d);
 
 struct ws_msg_routes {
-   const char *type;            // auth|ping|talk|cat|alert|error|hello etc
-   bool auth_reqd;              // Is this only for authenticated users?
+   const char *type; // auth|ping|talk|cat|alert|error|hello etc
+   bool auth_reqd;   // Is this only for authenticated users?
    bool (*cb)(rrconn_t *cptr, dict *d);
 };
 
 /* A server-origin rehash is a notification, never a privileged request.
  * Emit the local event so the core/UI inventories can refresh in place. */
-static bool ws_handle_rehash_notice(rrconn_t *cptr,dict *d) {
-   const char *reason=dict_get(d,"rehash.reason","/rehash issued");
-   if(strcmp(reason,"/rehash issued") && strcmp(reason,"SIGHUP received"))
-      reason="/rehash issued";
-   Log(LOG_INFO,"core","Server rehash notification: %s",reason);
-   event_emit("core.rehash",cptr,reason);
+static bool ws_handle_rehash_notice(rrconn_t *cptr, dict *d) {
+   const char *reason = dict_get(d, "rehash.reason", "/rehash issued");
+   if (strcmp(reason, "/rehash issued") && strcmp(reason, "SIGHUP received")) {
+      reason = "/rehash issued";
+   }
+   Log(LOG_INFO, "core", "Server rehash notification: %s", reason);
+   event_emit("core.rehash", cptr, reason);
    return true;
 }
 
-struct ws_msg_routes ws_routes_cli[] = {
-   {
-      .type = "serial", .cb = ws_handle_serial_cli_msg
-   },
-   {
-      .type = "object", .cb = rr_object_client_message
-   },
-   {
-      .type = "property", .cb = rr_object_client_message
-   },
-   {
-      .type = "alert", .cb = ws_handle_alert_msg
-   },
-   {
-      .type = "auth", .cb = ws_handle_client_auth_msg
-   },
-   {
-      .type = "cat", .cb = ws_handle_rigctl_cli_msg
-   },
-   {
-      .type = "callsign", .cb = ws_handle_callsign_msg
-   },
-   {
-      .type = "error", .cb = ws_handle_error_msg
-   },
-   {
-      .type = "hello", .cb = ws_handle_hello_msg
-   },
-//   { .type = "irc",   .cb = ws_handle_irc_msg },
-   {
-      .type = "media", .cb = ws_handle_media_msg
-   },
-   {
-      .type = "notice", .cb = ws_handle_notice_msg
-   },
-   {
-      .type = "rehash", .cb = ws_handle_rehash_notice
-   },
-   {
-      .type = "ping", .cb = ws_handle_ping_msg
-   },
-   {
-      .type = "pong", .cb = ws_handle_pong_msg
-   },
-   {
-      .type = "syslog", .cb = ws_handle_syslog_msg
-   },
-   {
-      .type = "talk", .cb = ws_handle_talk_msg
-   },
-   {
-      .type = NULL, .cb = NULL
-   }
-};
+struct ws_msg_routes ws_routes_cli[] = {{.type = "serial", .cb = ws_handle_serial_cli_msg},
+                                        {.type = "object", .cb = rr_object_client_message},
+                                        {.type = "property", .cb = rr_object_client_message},
+                                        {.type = "alert", .cb = ws_handle_alert_msg},
+                                        {.type = "auth", .cb = ws_handle_client_auth_msg},
+                                        {.type = "cat", .cb = ws_handle_rigctl_cli_msg},
+                                        {.type = "callsign", .cb = ws_handle_callsign_msg},
+                                        {.type = "error", .cb = ws_handle_error_msg},
+                                        {.type = "hello", .cb = ws_handle_hello_msg},
+                                        //   { .type = "irc",   .cb = ws_handle_irc_msg },
+                                        {.type = "media", .cb = ws_handle_media_msg},
+                                        {.type = "notice", .cb = ws_handle_notice_msg},
+                                        {.type = "rehash", .cb = ws_handle_rehash_notice},
+                                        {.type = "ping", .cb = ws_handle_ping_msg},
+                                        {.type = "pong", .cb = ws_handle_pong_msg},
+                                        {.type = "syslog", .cb = ws_handle_syslog_msg},
+                                        {.type = "talk", .cb = ws_handle_talk_msg},
+                                        {.type = NULL, .cb = NULL}};
 
 bool ws_handle_hello_msg(rrconn_t *cptr, dict *d) {
    if (!cptr || !d) {
@@ -178,8 +138,8 @@ static bool ws_txtframe_dispatch(rrconn_t *cptr, dict *d) {
    if (msg_type && !strcmp(msg_type, "cap")) {
       const char *cmd = dict_get(d, "cap.cmd", "");
       const char *features = dict_get(d, "cap.features", "");
-      bool agreed = !strcmp(cmd, "ack") &&
-         dict_get_int(d, "cap.version", 0) == RR_PROTOCOL_VERSION && strstr(features, "wire.json-v2") && strstr(features, "binframe.v2");
+      bool agreed =
+         !strcmp(cmd, "ack") && dict_get_int(d, "cap.version", 0) == RR_PROTOCOL_VERSION && strstr(features, "wire.json-v2") && strstr(features, "binframe.v2");
 
       if (!agreed) {
          Log(LOG_WARN, "ws.cap", "Server rejected required v2 capabilities (%s)", cmd);
@@ -203,11 +163,8 @@ static bool ws_txtframe_dispatch(rrconn_t *cptr, dict *d) {
       return true;
    }
 
-   if (msg_type && (!strcmp(msg_type,"voice") ||
-                    !strcmp(msg_type,"file") ||
-                    !strcmp(msg_type,"sdr") ||
-                    !strcmp(msg_type,"bridge") ||
-                    !strcmp(msg_type,"modem"))) {
+   if (msg_type &&
+       (!strcmp(msg_type, "voice") || !strcmp(msg_type, "file") || !strcmp(msg_type, "sdr") || !strcmp(msg_type, "bridge") || !strcmp(msg_type, "modem"))) {
       /* Delivered through ws.msg.* to the owning application subsystem. */
       return true;
    }
@@ -262,9 +219,7 @@ bool rrclient_native_text_receive(rrconn_t *cptr, const uint8_t *data, size_t le
    } else {
       /* Wire-schema rejection is not a malformed WebSocket frame. Only print JSON key names; values may contain passwords or tokens. */
       dict *raw = json2dict(buf);
-      char keys[512] = {
-         0
-      };
+      char keys[512] = {0};
       const char *key = NULL;
       char *value = NULL;
       int rank = 0;
@@ -291,8 +246,8 @@ bool rrclient_native_text_receive(rrconn_t *cptr, const uint8_t *data, size_t le
          }
          dict_free(raw);
       }
-      Log(LOG_WARN, "ws", "Rejected native WebSocket TEXT payload by strict wire decoder (%zu bytes, fields=%u, keys=%s)", len, fields, keys[0] ? keys :
-         "(not a JSON dictionary)");
+      Log(LOG_WARN, "ws", "Rejected native WebSocket TEXT payload by strict wire decoder (%zu bytes, fields=%u, keys=%s)", len, fields,
+          keys[0] ? keys : "(not a JSON dictionary)");
    }
    free(buf);
 
@@ -317,18 +272,13 @@ bool ws_binframe_process_client(rrconn_t *client, const char *data, size_t len) 
    }
    /* Accepted peer calls have independent reserved streams and cannot
     * enter rig audio routing or be treated as an unsolicited radio RX. */
-   if(f.hdr.subsystem==RR_BINFRAME_SUBSYS_AUDIO && f.hdr.stream>=192 &&
-      f.hdr.rig==RR_BINFRAME_RIG_NA &&
-      f.hdr.vfo==RR_BINFRAME_VFO_NA &&
-      !memcmp(f.hdr.codec,"v0s1",4)) {
-      if(!client || !client->authenticated ||
-         f.hdr.direction!=RR_BINFRAME_DIR_RX ||
-         f.hdr.rig!=RR_BINFRAME_RIG_NA ||
-         f.hdr.vfo!=RR_BINFRAME_VFO_NA ||
-         memcmp(f.hdr.codec,"v0s1",4) ||
-         !f.len || f.len>640 || (f.len&1u) ||
-         len!=RR_BINFRAME_HDR_LEN+f.len)return false;
-      event_emit_binary("voice.frame",client,data,len);
+   if (f.hdr.subsystem == RR_BINFRAME_SUBSYS_AUDIO && f.hdr.stream >= 192 && f.hdr.rig == RR_BINFRAME_RIG_NA && f.hdr.vfo == RR_BINFRAME_VFO_NA &&
+       !memcmp(f.hdr.codec, "v0s1", 4)) {
+      if (!client || !client->authenticated || f.hdr.direction != RR_BINFRAME_DIR_RX || f.hdr.rig != RR_BINFRAME_RIG_NA || f.hdr.vfo != RR_BINFRAME_VFO_NA ||
+          memcmp(f.hdr.codec, "v0s1", 4) || !f.len || f.len > 640 || (f.len & 1u) || len != RR_BINFRAME_HDR_LEN + f.len) {
+         return false;
+      }
+      event_emit_binary("voice.frame", client, data, len);
       return true;
    }
 
@@ -343,8 +293,8 @@ bool ws_binframe_process_client(rrconn_t *client, const char *data, size_t len) 
 
    // Complete receiver NMEA is an opt-in, read-only media stream.
    if (f.hdr.subsystem == RR_BINFRAME_SUBSYS_MODEM && !memcmp(f.hdr.codec, RR_NMEA_FRAME_CODEC, 4)) {
-      if (f.hdr.direction != RR_BINFRAME_DIR_RX || f.hdr.vfo != RR_BINFRAME_VFO_NA ||
-         !f.hdr.stream || !f.len || f.len > 509 || len != RR_BINFRAME_HDR_LEN + f.len) {
+      if (f.hdr.direction != RR_BINFRAME_DIR_RX || f.hdr.vfo != RR_BINFRAME_VFO_NA || !f.hdr.stream || !f.len || f.len > 509 ||
+          len != RR_BINFRAME_HDR_LEN + f.len) {
          return false;
       }
       event_emit_binary(RR_NMEA_FRAME_EVENT, client, data, len);
@@ -354,12 +304,12 @@ bool ws_binframe_process_client(rrconn_t *client, const char *data, size_t len) 
 
    // GPS position records are fixed-size, read-only MODEM media frames.
    if (f.hdr.subsystem == RR_BINFRAME_SUBSYS_MODEM && !memcmp(f.hdr.codec, RR_GPS_FRAME_CODEC, 4)) {
-      if (f.hdr.direction != RR_BINFRAME_DIR_RX || f.hdr.vfo != RR_BINFRAME_VFO_NA ||
-         !f.hdr.stream || f.len != RR_GPS_POSITION_PAYLOAD_LEN || len != RR_BINFRAME_HDR_LEN + f.len) {
+      if (f.hdr.direction != RR_BINFRAME_DIR_RX || f.hdr.vfo != RR_BINFRAME_VFO_NA || !f.hdr.stream || f.len != RR_GPS_POSITION_PAYLOAD_LEN ||
+          len != RR_BINFRAME_HDR_LEN + f.len) {
          return false;
       }
-      int64_t lat = (int32_t) ((uint32_t) f.data[0] << 24 | (uint32_t) f.data[1] << 16 | (uint32_t) f.data[2] << 8 | f.data[3]);
-      int64_t lon = (int32_t) ((uint32_t) f.data[4] << 24 | (uint32_t) f.data[5] << 16 | (uint32_t) f.data[6] << 8 | f.data[7]);
+      int64_t lat = (int32_t)((uint32_t)f.data[0] << 24 | (uint32_t)f.data[1] << 16 | (uint32_t)f.data[2] << 8 | f.data[3]);
+      int64_t lon = (int32_t)((uint32_t)f.data[4] << 24 | (uint32_t)f.data[5] << 16 | (uint32_t)f.data[6] << 8 | f.data[7]);
 
       if (lat < -900000000 || lat > 900000000 || lon < -1800000000 || lon > 1800000000 || (f.data[8] & ~(RR_GPS_POSITION_VALID | RR_GPS_POSITION_MANUAL))) {
          return false;
@@ -372,13 +322,10 @@ bool ws_binframe_process_client(rrconn_t *client, const char *data, size_t len) 
    /* RF is a fixed-format receiver-only media stream, never raw native bridge IPC. Check the exact subscribed stream and originating server before publishing
     * an immutable spectrum row to GTK. */
    if (f.hdr.subsystem == RR_BINFRAME_SUBSYS_WATERFALL) {
-      rr_remote_rf_row_t row = {
-         0
-      };
+      rr_remote_rf_row_t row = {0};
 
-      if (f.hdr.direction != RR_BINFRAME_DIR_RX ||
-         memcmp(f.hdr.codec, RR_RF_WIRE_CODEC, 4) ||
-         !rrclient_media_remote_rf_for_stream(client, f.hdr.stream, f.hdr.codec, row.id, sizeof(row.id)) || !rr_rf_wire_unpack(&row.row, f.data, f.len)) {
+      if (f.hdr.direction != RR_BINFRAME_DIR_RX || memcmp(f.hdr.codec, RR_RF_WIRE_CODEC, 4) ||
+          !rrclient_media_remote_rf_for_stream(client, f.hdr.stream, f.hdr.codec, row.id, sizeof(row.id)) || !rr_rf_wire_unpack(&row.row, f.data, f.len)) {
          return false;
       }
       event_emit_binary(RR_REMOTE_RF_ROW_EVENT, client, &row, sizeof(row));
@@ -390,12 +337,8 @@ bool ws_binframe_process_client(rrconn_t *client, const char *data, size_t len) 
       /* A file frame may only originate from an authenticated server and
        * carry a bounded reliable-download payload. Never emit unknown FILE
        * codecs to application handlers. */
-      if (!client || !client->authenticated ||
-          f.hdr.direction != RR_BINFRAME_DIR_RX ||
-          f.hdr.vfo != RR_BINFRAME_VFO_NA ||
-          f.hdr.rig != RR_BINFRAME_RIG_NA ||
-          f.hdr.stream != RR_BINFRAME_STREAM_NONE ||
-          memcmp(f.hdr.codec, "fl01", 4)) {
+      if (!client || !client->authenticated || f.hdr.direction != RR_BINFRAME_DIR_RX || f.hdr.vfo != RR_BINFRAME_VFO_NA || f.hdr.rig != RR_BINFRAME_RIG_NA ||
+          f.hdr.stream != RR_BINFRAME_STREAM_NONE || memcmp(f.hdr.codec, "fl01", 4)) {
          return false;
       }
    }
@@ -421,7 +364,7 @@ bool ws_binframe_process(const char *data, size_t len) {
    return ws_binframe_process_client(NULL, data, len);
 }
 
-#ifdef  USE_MONGOOSE
+#ifdef USE_MONGOOSE
 void http_handler(struct mg_connection *c, int ev, void *ev_data) {
    if (!c) {
       return;
@@ -430,7 +373,7 @@ void http_handler(struct mg_connection *c, int ev, void *ev_data) {
    rrconn_t *cptr = NULL;
 
    if (c->fn_data) {
-      cptr = (rrconn_t *) c->fn_data;
+      cptr = (rrconn_t *)c->fn_data;
    } else {
       Log(LOG_CRIT, "rrproto.cli.main", "No fn_data in mg_conn:<%p>", c);
 
@@ -438,7 +381,7 @@ void http_handler(struct mg_connection *c, int ev, void *ev_data) {
    }
 
    if (ev == MG_EV_OPEN) {
-#ifdef  HTTP_DEBUG_CRAZY
+#ifdef HTTP_DEBUG_CRAZY
 
       if (cfg_http_debug) {
          c->is_hexdumping = 1;
@@ -450,9 +393,7 @@ void http_handler(struct mg_connection *c, int ev, void *ev_data) {
       const char *url = get_server_property(profile, "server.url");
 
       if (c->is_tls) {
-         struct mg_tls_opts opts = {
-            .name = cptr->server ? mg_str(cptr->server->host) : mg_url_host(url)
-         };
+         struct mg_tls_opts opts = {.name = cptr->server ? mg_str(cptr->server->host) : mg_url_host(url)};
 
          if (tls_ca_path) {
             opts.ca = tls_ca_path_str;
@@ -621,19 +562,19 @@ void ws_client_init(void) {
    }
    free((void *)log_http_crazy);
 
-#ifdef  USE_MONGOOSE
+#ifdef USE_MONGOOSE
    mg_mgr_init(&mgr);
 #endif // USE_MONGOOSE
 
-// XXX: Fix this
-//   tls_ca_path = find_file_by_list(default_tls_ca_paths,
-// sizeof(default_tls_ca_paths) / sizeof(char *));
+   // XXX: Fix this
+   //   tls_ca_path = find_file_by_list(default_tls_ca_paths,
+   // sizeof(default_tls_ca_paths) / sizeof(char *));
    if (!tls_ca_path) {
       tls_ca_path = strdup("*");
    }
 
    if (tls_ca_path) {
-#ifdef  USE_MONGOOSE
+#ifdef USE_MONGOOSE
       // turn it into a mongoose string
       tls_ca_path_str = mg_str(tls_ca_path);
       Log(LOG_DEBUG, "ws", "Setting TLS CA path to <%p> %s with target mg_str at <%p>", tls_ca_path, tls_ca_path, tls_ca_path_str);
@@ -649,7 +590,7 @@ void ws_client_init(void) {
 // NB: rrproto_ws_connect() removed - a stub that did nothing; connection
 // setup is client behavior and lives in rrclient/ (connman.c, rrclient.c)
 
-#ifdef  USE_MONGOOSE
+#ifdef USE_MONGOOSE
 bool ws_init(struct mg_mgr *mgr) {
    if (!mgr) {
       Log(LOG_CRIT, "ws", "ws_init called with NULL mgr");
@@ -669,9 +610,7 @@ void ws_fini(struct mg_mgr *mgr) {
 // Send to a specific, authenticated websocket session
 static bool ws_send_frame(rrconn_t *sender, rrconn_t *cptr, struct mg_str *msg_data, int data_type, bool setup) {
    if (cptr && msg_data && msg_data->buf && data_type == WEBSOCKET_OP_BINARY) {
-      rr_media_binary_t io = {
-         .frame = (const uint8_t *)msg_data->buf, .length = msg_data->len, .setup = setup
-      };
+      rr_media_binary_t io = {.frame = (const uint8_t *)msg_data->buf, .length = msg_data->len, .setup = setup};
       event_emit_binary(RR_MEDIA_BINARY_EVENT, cptr, &io, sizeof(io));
 
       if (io.handled) {
@@ -690,8 +629,8 @@ static bool ws_send_frame(rrconn_t *sender, rrconn_t *cptr, struct mg_str *msg_d
       size_t queued = rr_transport_queued_bytes(cptr->native_transport);
       struct rr_binframe frame;
       bool realtime = data_type == WEBSOCKET_OP_BINARY && msg_data->len >= RR_BINFRAME_HDR_LEN &&
-         !rr_binframe_parse((const uint8_t *)msg_data->buf, msg_data->len, &frame) &&
-         (frame.hdr.subsystem == RR_BINFRAME_SUBSYS_AUDIO || frame.hdr.subsystem == RR_BINFRAME_SUBSYS_VIDEO);
+                      !rr_binframe_parse((const uint8_t *)msg_data->buf, msg_data->len, &frame) &&
+                      (frame.hdr.subsystem == RR_BINFRAME_SUBSYS_AUDIO || frame.hdr.subsystem == RR_BINFRAME_SUBSYS_VIDEO);
       size_t limit = realtime && !setup ? (frame.hdr.subsystem == RR_BINFRAME_SUBSYS_AUDIO ? 8192 : 262144) : 262144;
 
       if (realtime) {
@@ -725,9 +664,8 @@ static bool ws_send_frame(rrconn_t *sender, rrconn_t *cptr, struct mg_str *msg_d
 
          return false;
       }
-      int result = data_type == WEBSOCKET_OP_TEXT ?
-         rr_transport_send_message(cptr->native_transport, msg_data->buf, msg_data->len) :
-         rr_transport_send_binary_message(cptr->native_transport, msg_data->buf, msg_data->len);
+      int result = data_type == WEBSOCKET_OP_TEXT ? rr_transport_send_message(cptr->native_transport, msg_data->buf, msg_data->len)
+                                                  : rr_transport_send_binary_message(cptr->native_transport, msg_data->buf, msg_data->len);
 
       if (result != RR_TRANSPORT_OK) {
          return false;
@@ -737,9 +675,8 @@ static bool ws_send_frame(rrconn_t *sender, rrconn_t *cptr, struct mg_str *msg_d
       return true;
    }
 
-   if (!cptr || !cptr->conn || !msg_data || !msg_data->buf ||
-      (data_type != WEBSOCKET_OP_TEXT && data_type != WEBSOCKET_OP_BINARY) ||
-      (cptr->server && !cptr->is_ws) || cptr->conn->is_closing || cptr->conn->is_draining) {
+   if (!cptr || !cptr->conn || !msg_data || !msg_data->buf || (data_type != WEBSOCKET_OP_TEXT && data_type != WEBSOCKET_OP_BINARY) ||
+       (cptr->server && !cptr->is_ws) || cptr->conn->is_closing || cptr->conn->is_draining) {
       return false;
    }
    struct mg_connection *c = cptr->conn;
@@ -747,8 +684,8 @@ static bool ws_send_frame(rrconn_t *sender, rrconn_t *cptr, struct mg_str *msg_d
    /* Keep control traffic reliable and bound realtime media latency. Never trim a partially written frame, and never disconnect merely for pressure. */
    struct rr_binframe frame;
    bool realtime = data_type == WEBSOCKET_OP_BINARY && msg_data->len >= RR_BINFRAME_HDR_LEN &&
-      !rr_binframe_parse((const uint8_t *)msg_data->buf, msg_data->len, &frame) &&
-      (frame.hdr.subsystem == RR_BINFRAME_SUBSYS_AUDIO || frame.hdr.subsystem == RR_BINFRAME_SUBSYS_VIDEO);
+                   !rr_binframe_parse((const uint8_t *)msg_data->buf, msg_data->len, &frame) &&
+                   (frame.hdr.subsystem == RR_BINFRAME_SUBSYS_AUDIO || frame.hdr.subsystem == RR_BINFRAME_SUBSYS_VIDEO);
    size_t limit = realtime && !setup ? (frame.hdr.subsystem == RR_BINFRAME_SUBSYS_AUDIO ? 8192 : 262144) : 1048576;
 
    if (realtime) {
@@ -778,8 +715,8 @@ static bool ws_send_frame(rrconn_t *sender, rrconn_t *cptr, struct mg_str *msg_d
    if (msg_data->len > limit - header || c->send.len > limit - header - msg_data->len) {
       if (!cptr->queue_warned || now < cptr->queue_warned || now - cptr->queue_warned >= 5) {
          cptr->queue_warned = now;
-         Log(LOG_WARN, "ws", "%s under pressure: %zu queued bytes, %zu byte frame", realtime ? "Skipping realtime media" : "Rejecting control enqueue", c->send.
-            len, msg_data->len);
+         Log(LOG_WARN, "ws", "%s under pressure: %zu queued bytes, %zu byte frame", realtime ? "Skipping realtime media" : "Rejecting control enqueue",
+             c->send.len, msg_data->len);
 
          if (!realtime) {
             event_emit("protocol.backpressure", cptr, "Outgoing control queue full");
@@ -834,15 +771,11 @@ bool rrclient_send_tx_audio_frame(rrconn_t *connection, const void *frame, size_
       return false;
    }
 #ifdef USE_MONGOOSE
-   struct mg_str msg = {
-      .buf = (char *)frame, .len = length
-   };
+   struct mg_str msg = {.buf = (char *)frame, .len = length};
 
    return ws_send_frame(NULL, connection, &msg, WEBSOCKET_OP_BINARY, setup);
 #else
-   rr_media_binary_t io = {
-      .frame = frame, .length = length, .setup = setup
-   };
+   rr_media_binary_t io = {.frame = frame, .length = length, .setup = setup};
    event_emit_binary(RR_MEDIA_BINARY_EVENT, connection, &io, sizeof(io));
 
    if (io.handled) {
@@ -916,7 +849,7 @@ bool ws_send_alert(rrconn_t *cptr, const char *fmt, ...) {
    dict *alert_msg = dict_new();
    dict_add(alert_msg, "msg.type", "alert");
    dict_add(alert_msg, "alert.msg", escaped_msg);
-   dict_add_ulong(alert_msg, "alert.ts", now);  // clients read alert.ts (see
+   dict_add_ulong(alert_msg, "alert.ts", now); // clients read alert.ts (see
    // send_global_alert)
    bool sent = ws_send_dict(NULL, cptr, alert_msg, WEBSOCKET_OP_TEXT);
    free(escaped_msg);

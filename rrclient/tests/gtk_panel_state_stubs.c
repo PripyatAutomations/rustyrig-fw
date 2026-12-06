@@ -15,24 +15,31 @@ char *rrclient_database_setting_get(const char *key) {
 }
 
 bool rrclient_database_setting_set(const char *key, const char *value) {
-   if (!key) return false;
-   if (!settings)
+   if (!key) {
+      return false;
+   }
+   if (!settings) {
       settings = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
-   if (value)
+   }
+   if (value) {
       g_hash_table_replace(settings, g_strdup(key), g_strdup(value));
-   else
+   } else {
       g_hash_table_remove(settings, key);
+   }
    return true;
 }
 
-bool rrclient_database_setting_defer(const char *key,const char *value) {
-   return rrclient_database_setting_set(key,value);
+bool rrclient_database_setting_defer(const char *key, const char *value) {
+   return rrclient_database_setting_set(key, value);
 }
 
 bool rrclient_database_window_save(const char *id, const rrclient_window_state_t *state) {
-   if (!id || !state) return false;
-   if (!windows)
+   if (!id || !state) {
+      return false;
+   }
+   if (!windows) {
       windows = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+   }
    rrclient_window_state_t *copy = g_new(rrclient_window_state_t, 1);
    *copy = *state;
    g_hash_table_replace(windows, g_strdup(id), copy);
@@ -41,7 +48,9 @@ bool rrclient_database_window_save(const char *id, const rrclient_window_state_t
 
 bool rrclient_database_window_load(const char *id, rrclient_window_state_t *out) {
    const rrclient_window_state_t *saved = windows && id ? g_hash_table_lookup(windows, id) : NULL;
-   if (!saved || !out) return false;
+   if (!saved || !out) {
+      return false;
+   }
    *out = *saved;
    return true;
 }

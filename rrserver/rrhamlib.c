@@ -27,35 +27,52 @@
 
 enum { WORKER_FD = 3, MAX_PACKET = RR_HAMLIB_IPC_HEADER_SIZE + RR_HAMLIB_IPC_MAX_PAYLOAD };
 static volatile sig_atomic_t quitting;
-static void stop_signal(int sig) { (void)sig; quitting = 1; }
+static void stop_signal(int sig) {
+   (void)sig;
+   quitting = 1;
+}
 static int64_t monotonic_ms(void) {
    struct timespec now;
-   if (clock_gettime(CLOCK_MONOTONIC, &now)) return -1;
+   if (clock_gettime(CLOCK_MONOTONIC, &now)) {
+      return -1;
+   }
    return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 static int send_packet(int fd, uint16_t type, uint32_t sequence, const uint8_t *payload, uint32_t len) {
-   if (len > RR_HAMLIB_IPC_MAX_PAYLOAD) return -1;
+   if (len > RR_HAMLIB_IPC_MAX_PAYLOAD) {
+      return -1;
+   }
    uint8_t packet[MAX_PACKET];
-   rr_hamlib_ipc_header_t h = { .magic = RR_HAMLIB_IPC_MAGIC, .version = RR_HAMLIB_IPC_VERSION,
-      .type = type, .sequence = sequence, .payload_size = len };
-   if (!rr_hamlib_ipc_encode(packet, sizeof(packet), &h)) return -1;
-   if (len && payload) memcpy(packet + RR_HAMLIB_IPC_HEADER_SIZE, payload, len);
+   rr_hamlib_ipc_header_t h = {.magic = RR_HAMLIB_IPC_MAGIC, .version = RR_HAMLIB_IPC_VERSION, .type = type, .sequence = sequence, .payload_size = len};
+   if (!rr_hamlib_ipc_encode(packet, sizeof(packet), &h)) {
+      return -1;
+   }
+   if (len && payload) {
+      memcpy(packet + RR_HAMLIB_IPC_HEADER_SIZE, payload, len);
+   }
    ssize_t sent = send(fd, packet, RR_HAMLIB_IPC_HEADER_SIZE + len, MSG_NOSIGNAL | MSG_DONTWAIT);
    return sent == (ssize_t)(RR_HAMLIB_IPC_HEADER_SIZE + len) ? 0 : -1;
 }
 static int receive_packet(int fd, rr_hamlib_ipc_header_t *h, uint8_t *packet, size_t cap) {
-   struct iovec iov = { .iov_base = packet, .iov_len = cap };
-   struct msghdr msg = { .msg_iov = &iov, .msg_iovlen = 1 };
+   struct iovec iov = {.iov_base = packet, .iov_len = cap};
+   struct msghdr msg = {.msg_iov = &iov, .msg_iovlen = 1};
    ssize_t got = recvmsg(fd, &msg, MSG_DONTWAIT);
-   if (got <= 0 || (msg.msg_flags & (MSG_TRUNC | MSG_CTRUNC))) return -1;
-   if (!rr_hamlib_ipc_decode(h, packet, (size_t)got)) return -1;
+   if (got <= 0 || (msg.msg_flags & (MSG_TRUNC | MSG_CTRUNC))) {
+      return -1;
+   }
+   if (!rr_hamlib_ipc_decode(h, packet, (size_t)got)) {
+      return -1;
+   }
    return 0;
 }
 static int ptt_release_verified(RIG *rig) {
-   if (rig_set_ptt(rig, RIG_VFO_CURR, RIG_PTT_OFF) != RIG_OK) return -1;
-   ptt_t state = RIG_PTT_ON;
-   if (rig_get_ptt(rig, RIG_VFO_CURR, &state) != RIG_OK || state != RIG_PTT_OFF)
+   if (rig_set_ptt(rig, RIG_VFO_CURR, RIG_PTT_OFF) != RIG_OK) {
       return -1;
+   }
+   ptt_t state = RIG_PTT_ON;
+   if (rig_get_ptt(rig, RIG_VFO_CURR, &state) != RIG_OK || state != RIG_PTT_OFF) {
+      return -1;
+   }
    return 0;
 }
 static vfo_t physical_vfo(uint8_t index) {
@@ -63,24 +80,46 @@ static vfo_t physical_vfo(uint8_t index) {
 }
 static rmode_t physical_mode(uint32_t mode) {
    switch (mode) {
-      case RR_HAMLIB_MODE_CW: return RIG_MODE_CW;
-      case RR_HAMLIB_MODE_AM: return RIG_MODE_AM;
-      case RR_HAMLIB_MODE_LSB: return RIG_MODE_LSB;
-      case RR_HAMLIB_MODE_USB: return RIG_MODE_USB;
-      case RR_HAMLIB_MODE_FM: return RIG_MODE_FM;
-      case RR_HAMLIB_MODE_PKTUSB: return RIG_MODE_PKTUSB;
-      case RR_HAMLIB_MODE_PKTLSB: return RIG_MODE_PKTLSB;
-      default: return RIG_MODE_NONE;
+      case RR_HAMLIB_MODE_CW:
+         return RIG_MODE_CW;
+      case RR_HAMLIB_MODE_AM:
+         return RIG_MODE_AM;
+      case RR_HAMLIB_MODE_LSB:
+         return RIG_MODE_LSB;
+      case RR_HAMLIB_MODE_USB:
+         return RIG_MODE_USB;
+      case RR_HAMLIB_MODE_FM:
+         return RIG_MODE_FM;
+      case RR_HAMLIB_MODE_PKTUSB:
+         return RIG_MODE_PKTUSB;
+      case RR_HAMLIB_MODE_PKTLSB:
+         return RIG_MODE_PKTLSB;
+      default:
+         return RIG_MODE_NONE;
    }
 }
 static uint32_t wire_mode(rmode_t mode) {
-   if (mode == RIG_MODE_CW) return RR_HAMLIB_MODE_CW;
-   if (mode == RIG_MODE_AM) return RR_HAMLIB_MODE_AM;
-   if (mode == RIG_MODE_LSB) return RR_HAMLIB_MODE_LSB;
-   if (mode == RIG_MODE_USB) return RR_HAMLIB_MODE_USB;
-   if (mode == RIG_MODE_FM) return RR_HAMLIB_MODE_FM;
-   if (mode == RIG_MODE_PKTUSB) return RR_HAMLIB_MODE_PKTUSB;
-   if (mode == RIG_MODE_PKTLSB) return RR_HAMLIB_MODE_PKTLSB;
+   if (mode == RIG_MODE_CW) {
+      return RR_HAMLIB_MODE_CW;
+   }
+   if (mode == RIG_MODE_AM) {
+      return RR_HAMLIB_MODE_AM;
+   }
+   if (mode == RIG_MODE_LSB) {
+      return RR_HAMLIB_MODE_LSB;
+   }
+   if (mode == RIG_MODE_USB) {
+      return RR_HAMLIB_MODE_USB;
+   }
+   if (mode == RIG_MODE_FM) {
+      return RR_HAMLIB_MODE_FM;
+   }
+   if (mode == RIG_MODE_PKTUSB) {
+      return RR_HAMLIB_MODE_PKTUSB;
+   }
+   if (mode == RIG_MODE_PKTLSB) {
+      return RR_HAMLIB_MODE_PKTLSB;
+   }
    return RR_HAMLIB_MODE_NONE;
 }
 /* A CAT call may block the IPC loop. A separate thread owns lease expiry;
@@ -108,12 +147,14 @@ static void *tx_watchdog_main(void *arg) {
       if (atomic_load(&watch->control_active)) {
          /* A PONG must come from the normal rrserver control reader. */
          if (now < 0 || now - atomic_load(&watch->last_pong_ms) > PING_TIMEOUT_MS) {
-            if (!atomic_exchange(&watch->fault, true))
+            if (!atomic_exchange(&watch->fault, true)) {
                fprintf(stderr, "rrhamlib: rrserver control ping timed out; PTT OFF requested\n");
+            }
             atomic_store(&watch->expires_ms, 0);
-         } else if (!atomic_load(&watch->awaiting_ping) &&
-                    now - last_ping_ms >= PING_INTERVAL_MS) {
-            if (++sequence == 0) ++sequence;
+         } else if (!atomic_load(&watch->awaiting_ping) && now - last_ping_ms >= PING_INTERVAL_MS) {
+            if (++sequence == 0) {
+               ++sequence;
+            }
             atomic_store(&watch->awaiting_ping, sequence);
             last_ping_ms = now;
             if (send_packet(watch->fd, RR_HAMLIB_IPC_PING, sequence, NULL, 0)) {
@@ -125,14 +166,16 @@ static void *tx_watchdog_main(void *arg) {
       }
       int64_t deadline = atomic_load(&watch->expires_ms);
       if (deadline > 0 && now >= deadline) {
-         if (!atomic_exchange(&watch->fault, true))
+         if (!atomic_exchange(&watch->fault, true)) {
             fprintf(stderr, "rrhamlib: TX lease expired; forcing PTT OFF\n");
+         }
          atomic_store(&watch->expires_ms, 0);
       }
       /* A CAT failure can prevent physical dekey even if watchdog runs. */
-      if (atomic_load(&watch->fault) && ptt_release_verified(watch->rig))
+      if (atomic_load(&watch->fault) && ptt_release_verified(watch->rig)) {
          fprintf(stderr, "rrhamlib: watchdog PTT release UNCONFIRMED\n");
-      struct timespec pause = { .tv_sec = 0, .tv_nsec = 100000000L };
+      }
+      struct timespec pause = {.tv_sec = 0, .tv_nsec = 100000000L};
       nanosleep(&pause, NULL);
    }
    return NULL;
@@ -145,16 +188,18 @@ static void execute_command(RIG *rig, tx_watchdog_t *watch, const uint8_t *comma
    uint8_t operation = command[0], index = command[1];
    vfo_t vfo = physical_vfo(index);
    uint32_t requested = rr_hamlib_ipc_get32(command + 4);
-   if (vfo == RIG_VFO_NONE || command[2] || command[3] ||
-       rr_hamlib_ipc_get32(command + 8) != 0) return;
+   if (vfo == RIG_VFO_NONE || command[2] || command[3] || rr_hamlib_ipc_get32(command + 8) != 0) {
+      return;
+   }
    int rc = -RIG_EINVAL;
    /* Physical CAT state is authoritative. Never change a VFO or controls
     * while transmitting, including external/manual PTT not initiated here.
     */
    if (operation != RR_HAMLIB_OP_POLL) {
       ptt_t keyed = RIG_PTT_ON;
-      if (rig_get_ptt(rig, RIG_VFO_CURR, &keyed) != RIG_OK ||
-          keyed != RIG_PTT_OFF) return;
+      if (rig_get_ptt(rig, RIG_VFO_CURR, &keyed) != RIG_OK || keyed != RIG_PTT_OFF) {
+         return;
+      }
       /* Prevent a misdirected write if Hamlib cannot actually address the
        * selected logical VFO. Never reinterpret ENAVAIL as permission to
        * write to the currently active bank.
@@ -163,8 +208,9 @@ static void execute_command(RIG *rig, tx_watchdog_t *watch, const uint8_t *comma
          int selected = rig_set_vfo(rig, vfo);
          if (selected != RIG_OK) {
             vfo_t active = RIG_VFO_NONE;
-            if (rig_get_vfo(rig, &active) != RIG_OK || active != vfo)
+            if (rig_get_vfo(rig, &active) != RIG_OK || active != vfo) {
                return;
+            }
          }
       }
    }
@@ -175,27 +221,23 @@ static void execute_command(RIG *rig, tx_watchdog_t *watch, const uint8_t *comma
          pbwidth_t width = 0;
          rc = rig_get_freq(rig, vfo, &freq);
          if (rc != RIG_OK || freq < 0 || freq > UINT32_MAX) {
-            fprintf(stderr,"rrhamlib: poll VFO %c frequency failed: %s (Hz=%.0f)\n",
-               index==0?'A':'B',rigerror(rc),(double)freq);
+            fprintf(stderr, "rrhamlib: poll VFO %c frequency failed: %s (Hz=%.0f)\n", index == 0 ? 'A' : 'B', rigerror(rc), (double)freq);
             return;
          }
          rc = rig_get_mode(rig, vfo, &mode, &width);
          if (rc != RIG_OK) {
-            fprintf(stderr,"rrhamlib: poll VFO %c mode failed: %s\n",
-               index==0?'A':'B',rigerror(rc));
+            fprintf(stderr, "rrhamlib: poll VFO %c mode failed: %s\n", index == 0 ? 'A' : 'B', rigerror(rc));
             return;
          }
          ptt_t ptt = RIG_PTT_ON;
          rc = rig_get_ptt(rig, vfo, &ptt);
          if (rc != RIG_OK) {
-            fprintf(stderr,"rrhamlib: poll VFO %c PTT failed: %s\n",
-               index==0?'A':'B',rigerror(rc));
+            fprintf(stderr, "rrhamlib: poll VFO %c PTT failed: %s\n", index == 0 ? 'A' : 'B', rigerror(rc));
             return;
          }
          rr_hamlib_ipc_put32(reply + 4, (uint32_t)freq);
          rr_hamlib_ipc_put32(reply + 8, wire_mode(mode));
-         rr_hamlib_ipc_put32(reply + 12, width > 0 && (uint64_t)width <= UINT32_MAX ?
-            (uint32_t)width : 0);
+         rr_hamlib_ipc_put32(reply + 12, width > 0 && (uint64_t)width <= UINT32_MAX ? (uint32_t)width : 0);
          reply[1] = ptt == RIG_PTT_OFF ? 0 : 1;
          break;
       }
@@ -204,15 +246,18 @@ static void execute_command(RIG *rig, tx_watchdog_t *watch, const uint8_t *comma
           * The parent must obtain a fresh lease before issuing PTT_ON.
           */
          int64_t expiry = atomic_load(&watch->expires_ms);
-         if (requested != 0 || atomic_load(&watch->fault) ||
-             !atomic_load(&watch->control_active) ||
-             monotonic_ms() - atomic_load(&watch->last_pong_ms) > PING_TIMEOUT_MS ||
-             expiry <= monotonic_ms()) return;
-         ptt_t state = RIG_PTT_ON;
-         if (rig_get_ptt(rig, vfo, &state) != RIG_OK || state != RIG_PTT_OFF)
+         if (requested != 0 || atomic_load(&watch->fault) || !atomic_load(&watch->control_active) ||
+             monotonic_ms() - atomic_load(&watch->last_pong_ms) > PING_TIMEOUT_MS || expiry <= monotonic_ms()) {
             return;
+         }
+         ptt_t state = RIG_PTT_ON;
+         if (rig_get_ptt(rig, vfo, &state) != RIG_OK || state != RIG_PTT_OFF) {
+            return;
+         }
          rc = rig_set_ptt(rig, vfo, RIG_PTT_ON);
-         if (rc != RIG_OK) return;
+         if (rc != RIG_OK) {
+            return;
+         }
          state = RIG_PTT_OFF;
          rc = rig_get_ptt(rig, vfo, &state);
          if (rc != RIG_OK || state != RIG_PTT_ON) {
@@ -220,8 +265,7 @@ static void execute_command(RIG *rig, tx_watchdog_t *watch, const uint8_t *comma
             atomic_store(&watch->fault, true);
             return;
          }
-         if (atomic_load(&watch->fault) ||
-             atomic_load(&watch->expires_ms) <= monotonic_ms()) {
+         if (atomic_load(&watch->fault) || atomic_load(&watch->expires_ms) <= monotonic_ms()) {
             atomic_store(&watch->fault, true);
             (void)ptt_release_verified(rig);
             return;
@@ -233,14 +277,18 @@ static void execute_command(RIG *rig, tx_watchdog_t *watch, const uint8_t *comma
          break;
       case RR_HAMLIB_OP_MODE_SET: {
          rmode_t mode = physical_mode(requested);
-         if (mode == RIG_MODE_NONE) return;
+         if (mode == RIG_MODE_NONE) {
+            return;
+         }
          rc = rig_set_mode(rig, vfo, mode, RIG_PASSBAND_NORMAL);
          break;
       }
       case RR_HAMLIB_OP_WIDTH_SET: {
          rmode_t mode = RIG_MODE_NONE;
          pbwidth_t old_width = 0;
-         if (!requested || rig_get_mode(rig, vfo, &mode, &old_width) != RIG_OK) return;
+         if (!requested || rig_get_mode(rig, vfo, &mode, &old_width) != RIG_OK) {
+            return;
+         }
          rc = rig_set_mode(rig, vfo, mode, requested);
          break;
       }
@@ -248,9 +296,10 @@ static void execute_command(RIG *rig, tx_watchdog_t *watch, const uint8_t *comma
          rc = rig_vfo_op(rig, RIG_VFO_A, RIG_OP_XCHG);
          break;
       case RR_HAMLIB_OP_SPLIT_SET:
-         if (requested > 1) return;
-         rc = rig_set_split_vfo(rig, vfo, requested ? RIG_SPLIT_ON : RIG_SPLIT_OFF,
-            index == 0 ? RIG_VFO_B : RIG_VFO_A);
+         if (requested > 1) {
+            return;
+         }
+         rc = rig_set_split_vfo(rig, vfo, requested ? RIG_SPLIT_ON : RIG_SPLIT_OFF, index == 0 ? RIG_VFO_B : RIG_VFO_A);
          break;
       /* POWER_SET requires capability calibration and cannot safely use a
        * generic uncalibrated value. Refuse until that mapping is migrated. */
@@ -271,74 +320,72 @@ typedef struct {
    uint8_t command[RR_HAMLIB_IPC_COMMAND_SIZE];
    uint8_t result[RR_HAMLIB_IPC_RESULT_SIZE];
    uint16_t type;
-   uint32_t sequence,result_size;
-   bool pending,busy,complete,stopping;
+   uint32_t sequence, result_size;
+   bool pending, busy, complete, stopping;
 } cat_task_t;
 static void *cat_task_main(void *user) {
-   cat_task_t *task=user;
-   for(;;) {
+   cat_task_t *task = user;
+   for (;;) {
       pthread_mutex_lock(&task->mutex);
-      while(!task->pending && !task->stopping) {
-         pthread_cond_wait(&task->wake,&task->mutex);
+      while (!task->pending && !task->stopping) {
+         pthread_cond_wait(&task->wake, &task->mutex);
       }
-      if(task->stopping) {
+      if (task->stopping) {
          pthread_mutex_unlock(&task->mutex);
          break;
       }
-      uint16_t type=task->type;
+      uint16_t type = task->type;
       uint8_t command[RR_HAMLIB_IPC_COMMAND_SIZE];
-      memcpy(command,task->command,sizeof(command));
-      task->pending=false;
+      memcpy(command, task->command, sizeof(command));
+      task->pending = false;
       pthread_mutex_unlock(&task->mutex);
 
-      uint8_t result[RR_HAMLIB_IPC_RESULT_SIZE]={0};
-      uint32_t size=type==RR_HAMLIB_IPC_REQUEST?
-         RR_HAMLIB_IPC_RESULT_SIZE:1;
-      int64_t started=monotonic_ms();
+      uint8_t result[RR_HAMLIB_IPC_RESULT_SIZE] = {0};
+      uint32_t size = type == RR_HAMLIB_IPC_REQUEST ? RR_HAMLIB_IPC_RESULT_SIZE : 1;
+      int64_t started = monotonic_ms();
 #if defined(RR_HAMLIB_TEST_SLOW_IO)
       /* Test-only slow CAT operation: prove PONG processing is independent
        * of the Hamlib thread. This branch is absent from packaged workers. */
-      if(type==RR_HAMLIB_IPC_REQUEST && command[0]==RR_HAMLIB_OP_POLL) {
-         struct timespec delay={.tv_sec=1,.tv_nsec=350000000L};
-         nanosleep(&delay,NULL);
+      if (type == RR_HAMLIB_IPC_REQUEST && command[0] == RR_HAMLIB_OP_POLL) {
+         struct timespec delay = {.tv_sec = 1, .tv_nsec = 350000000L};
+         nanosleep(&delay, NULL);
       }
 #endif
-      if(type==RR_HAMLIB_IPC_REQUEST) {
-         execute_command(task->rig,task->watch,command,result);
+      if (type == RR_HAMLIB_IPC_REQUEST) {
+         execute_command(task->rig, task->watch, command, result);
       } else {
-         result[0]=ptt_release_verified(task->rig)?1:0;
-         if(result[0]) { atomic_store(&task->watch->fault,true); }
+         result[0] = ptt_release_verified(task->rig) ? 1 : 0;
+         if (result[0]) {
+            atomic_store(&task->watch->fault, true);
+         }
       }
-      int64_t elapsed=monotonic_ms()-started;
-      if(elapsed>1000) {
-         fprintf(stderr,"rrhamlib: slow CAT %s operation=%u VFO=%c elapsed-ms=%lld status=%u\n",
-            type==RR_HAMLIB_IPC_RELEASE?"release":"request",
-            (unsigned)command[0],command[1]==0?'A':'B',
-            (long long)elapsed,(unsigned)result[0]);
+      int64_t elapsed = monotonic_ms() - started;
+      if (elapsed > 1000) {
+         fprintf(stderr, "rrhamlib: slow CAT %s operation=%u VFO=%c elapsed-ms=%lld status=%u\n", type == RR_HAMLIB_IPC_RELEASE ? "release" : "request",
+                 (unsigned)command[0], command[1] == 0 ? 'A' : 'B', (long long)elapsed, (unsigned)result[0]);
       }
       pthread_mutex_lock(&task->mutex);
-      memcpy(task->result,result,size);
-      task->result_size=size;
-      task->complete=true;
+      memcpy(task->result, result, size);
+      task->result_size = size;
+      task->complete = true;
       pthread_mutex_unlock(&task->mutex);
    }
    return NULL;
 }
-static bool cat_task_submit(cat_task_t *task,uint16_t type,uint32_t seq,
-                            const uint8_t *payload) {
+static bool cat_task_submit(cat_task_t *task, uint16_t type, uint32_t seq, const uint8_t *payload) {
    pthread_mutex_lock(&task->mutex);
-   bool free_slot=!task->busy && !task->stopping;
-   if(free_slot) {
-      task->type=type;
-      task->sequence=seq;
-      if(type==RR_HAMLIB_IPC_REQUEST) {
-         memcpy(task->command,payload,sizeof(task->command));
+   bool free_slot = !task->busy && !task->stopping;
+   if (free_slot) {
+      task->type = type;
+      task->sequence = seq;
+      if (type == RR_HAMLIB_IPC_REQUEST) {
+         memcpy(task->command, payload, sizeof(task->command));
       } else {
-         memset(task->command,0,sizeof(task->command));
-         atomic_store(&task->watch->expires_ms,0);
+         memset(task->command, 0, sizeof(task->command));
+         atomic_store(&task->watch->expires_ms, 0);
       }
-      task->busy=true;
-      task->pending=true;
+      task->busy = true;
+      task->pending = true;
       pthread_cond_signal(&task->wake);
    }
    pthread_mutex_unlock(&task->mutex);
@@ -346,41 +393,52 @@ static bool cat_task_submit(cat_task_t *task,uint16_t type,uint32_t seq,
 }
 static void cat_task_stop(cat_task_t *task) {
    pthread_mutex_lock(&task->mutex);
-   task->stopping=true;
+   task->stopping = true;
    pthread_cond_signal(&task->wake);
    pthread_mutex_unlock(&task->mutex);
-   pthread_join(task->thread,NULL);
+   pthread_join(task->thread, NULL);
    pthread_cond_destroy(&task->wake);
    pthread_mutex_destroy(&task->mutex);
 }
 static int parse_int(const char *value, int low, int high, int *out) {
-   if (!value || !*value) return -1;
+   if (!value || !*value) {
+      return -1;
+   }
    char *end = NULL;
    errno = 0;
    long number = strtol(value, &end, 10);
-   if (errno || !end || *end || number < low || number > high) return -1;
+   if (errno || !end || *end || number < low || number > high) {
+      return -1;
+   }
    *out = (int)number;
    return 0;
 }
 static int run(int fd, pid_t parent, int model, const char *device, int baud, int timeout) {
-   if (prctl(PR_SET_PDEATHSIG, SIGTERM) || getppid() != parent) return 3;
-   struct sigaction sa = { .sa_handler = stop_signal };
+   if (prctl(PR_SET_PDEATHSIG, SIGTERM) || getppid() != parent) {
+      return 3;
+   }
+   struct sigaction sa = {.sa_handler = stop_signal};
    sigemptyset(&sa.sa_mask);
-   if (sigaction(SIGTERM, &sa, NULL) || sigaction(SIGINT, &sa, NULL)) return 3;
+   if (sigaction(SIGTERM, &sa, NULL) || sigaction(SIGINT, &sa, NULL)) {
+      return 3;
+   }
    /* Refuse unrelated callers or wrong transport; no public socket listener. */
    int kind = 0;
    socklen_t length = sizeof(kind);
-   if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &kind, &length) ||
-       length != sizeof(kind) || kind != SOCK_SEQPACKET) return 3;
+   if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &kind, &length) || length != sizeof(kind) || kind != SOCK_SEQPACKET) {
+      return 3;
+   }
 #ifdef SO_PEERCRED
    struct ucred peer;
    length = sizeof(peer);
-   if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &length) ||
-       length != sizeof(peer) || peer.pid != parent || peer.uid != getuid())
+   if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &length) || length != sizeof(peer) || peer.pid != parent || peer.uid != getuid()) {
       return 3;
+   }
 #endif
    int flags = fcntl(fd, F_GETFL);
-   if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK)) return 3;
+   if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK)) {
+      return 3;
+   }
    RIG *rig = rig_init(model);
    if (!rig) {
       fprintf(stderr, "rrhamlib: rig_init(model=%d) failed for hamlib.device=%s\n", model, device);
@@ -391,8 +449,7 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
    snprintf(timeout_string, sizeof(timeout_string), "%d", timeout);
    int configured = rig_set_conf(rig, rig_token_lookup(rig, "rig_pathname"), device);
    if (configured != RIG_OK) {
-      fprintf(stderr, "rrhamlib: cannot set rig_pathname=%s (model=%d): %s\n",
-         device, model, rigerror(configured));
+      fprintf(stderr, "rrhamlib: cannot set rig_pathname=%s (model=%d): %s\n", device, model, rigerror(configured));
       rig_cleanup(rig);
       return 4;
    }
@@ -401,8 +458,7 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
    rig_set_conf(rig, rig_token_lookup(rig, "retry"), "0");
    int opened = rig_open(rig);
    if (opened != RIG_OK) {
-      fprintf(stderr, "rrhamlib: rig_open failed for model=%d hamlib.device=%s: %s\n",
-         model, device, rigerror(opened));
+      fprintf(stderr, "rrhamlib: rig_open failed for model=%d hamlib.device=%s: %s\n", model, device, rigerror(opened));
       rig_cleanup(rig);
       return 4;
    }
@@ -412,9 +468,11 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
     */
    if (ptt_release_verified(rig)) {
       fprintf(stderr, "rrhamlib: startup PTT OFF not confirmed; refusing service\n");
-      rig_close(rig); rig_cleanup(rig); return 5;
+      rig_close(rig);
+      rig_cleanup(rig);
+      return 5;
    }
-   tx_watchdog_t watch = { .rig = rig, .fd = fd };
+   tx_watchdog_t watch = {.rig = rig, .fd = fd};
    atomic_init(&watch.expires_ms, 0);
    atomic_init(&watch.last_pong_ms, 0);
    atomic_init(&watch.awaiting_ping, 0);
@@ -423,80 +481,109 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
    atomic_init(&watch.stopping, false);
    pthread_t watch_thread;
    if (pthread_create(&watch_thread, NULL, tx_watchdog_main, &watch)) {
-      rig_close(rig); rig_cleanup(rig); return 5;
+      rig_close(rig);
+      rig_cleanup(rig);
+      return 5;
    }
-   cat_task_t task={.rig=rig,.watch=&watch};
-   if(pthread_mutex_init(&task.mutex,NULL)) {
-      atomic_store(&watch.stopping,true);
-      pthread_join(watch_thread,NULL);
-      rig_close(rig); rig_cleanup(rig); return 5;
+   cat_task_t task = {.rig = rig, .watch = &watch};
+   if (pthread_mutex_init(&task.mutex, NULL)) {
+      atomic_store(&watch.stopping, true);
+      pthread_join(watch_thread, NULL);
+      rig_close(rig);
+      rig_cleanup(rig);
+      return 5;
    }
-   if(pthread_cond_init(&task.wake,NULL)) {
+   if (pthread_cond_init(&task.wake, NULL)) {
       pthread_mutex_destroy(&task.mutex);
-      atomic_store(&watch.stopping,true);
-      pthread_join(watch_thread,NULL);
-      rig_close(rig); rig_cleanup(rig); return 5;
+      atomic_store(&watch.stopping, true);
+      pthread_join(watch_thread, NULL);
+      rig_close(rig);
+      rig_cleanup(rig);
+      return 5;
    }
-   if(pthread_create(&task.thread,NULL,cat_task_main,&task)) {
+   if (pthread_create(&task.thread, NULL, cat_task_main, &task)) {
       pthread_cond_destroy(&task.wake);
       pthread_mutex_destroy(&task.mutex);
-      atomic_store(&watch.stopping,true);
-      pthread_join(watch_thread,NULL);
-      rig_close(rig); rig_cleanup(rig); return 5;
+      atomic_store(&watch.stopping, true);
+      pthread_join(watch_thread, NULL);
+      rig_close(rig);
+      rig_cleanup(rig);
+      return 5;
    }
    uint8_t packet[MAX_PACKET];
    rr_hamlib_ipc_header_t h;
-   if (send_packet(fd, RR_HAMLIB_IPC_HELLO, 0, NULL, 0)) goto disconnected;
+   if (send_packet(fd, RR_HAMLIB_IPC_HELLO, 0, NULL, 0)) {
+      goto disconnected;
+   }
    bool accepted = false;
    int64_t last_heartbeat = monotonic_ms();
    int status = 0;
    while (!quitting && getppid() == parent) {
       /* Forward results once CAT finishes; keep reading IPC while it runs. */
-      uint8_t reply[RR_HAMLIB_IPC_RESULT_SIZE]={0};
-      uint8_t op=0,vfo_index=0;
-      uint16_t task_type=0;
-      uint32_t task_seq=0,task_size=0;
+      uint8_t reply[RR_HAMLIB_IPC_RESULT_SIZE] = {0};
+      uint8_t op = 0, vfo_index = 0;
+      uint16_t task_type = 0;
+      uint32_t task_seq = 0, task_size = 0;
       pthread_mutex_lock(&task.mutex);
-      if(task.complete) {
-         task_type=task.type;
-         task_seq=task.sequence;
-         task_size=task.result_size;
-         op=task.command[0];
-         vfo_index=task.command[1];
-         memcpy(reply,task.result,task_size);
-         task.complete=false;
-         task.busy=false;
+      if (task.complete) {
+         task_type = task.type;
+         task_seq = task.sequence;
+         task_size = task.result_size;
+         op = task.command[0];
+         vfo_index = task.command[1];
+         memcpy(reply, task.result, task_size);
+         task.complete = false;
+         task.busy = false;
       }
       pthread_mutex_unlock(&task.mutex);
-      if(task_type) {
-         uint16_t response=task_type==RR_HAMLIB_IPC_RELEASE?
-            RR_HAMLIB_IPC_RELEASE_RESULT:RR_HAMLIB_IPC_REPLY;
-         if(send_packet(fd,response,task_seq,reply,task_size)) {
-            status=6;
+      if (task_type) {
+         uint16_t response = task_type == RR_HAMLIB_IPC_RELEASE ? RR_HAMLIB_IPC_RELEASE_RESULT : RR_HAMLIB_IPC_REPLY;
+         if (send_packet(fd, response, task_seq, reply, task_size)) {
+            status = 6;
             break;
          }
          /* A failed read is not an ordinary rejected tuning command:
           * the CAT link may be lost, so retire the child after replying. */
-         if(task_type==RR_HAMLIB_IPC_REQUEST &&
-            op==RR_HAMLIB_OP_POLL && reply[0]) {
-            fprintf(stderr,"rrhamlib: CAT observation failed on VFO %c; "
-               "retiring worker (PTT state UNKNOWN)\n",
-               vfo_index==0?'A':'B');
-            status=7;
+         if (task_type == RR_HAMLIB_IPC_REQUEST && op == RR_HAMLIB_OP_POLL && reply[0]) {
+            fprintf(stderr,
+                    "rrhamlib: CAT observation failed on VFO %c; "
+                    "retiring worker (PTT state UNKNOWN)\n",
+                    vfo_index == 0 ? 'A' : 'B');
+            status = 7;
             break;
          }
       }
       int64_t now = monotonic_ms();
-      if (now < 0 || now - last_heartbeat > 3000) { status = 6; break; }
-      struct pollfd p = { .fd = fd, .events = POLLIN };
+      if (now < 0 || now - last_heartbeat > 3000) {
+         status = 6;
+         break;
+      }
+      struct pollfd p = {.fd = fd, .events = POLLIN};
       int ready = poll(&p, 1, 100);
-      if (ready < 0 && errno == EINTR) continue;
-      if (ready <= 0) { if (ready < 0) { status = 6; break; } continue; }
-      if (p.revents & (POLLERR | POLLHUP | POLLNVAL)) { status = 6; break; }
-      if (!(p.revents & POLLIN) || receive_packet(fd, &h, packet, sizeof(packet))) { status = 6; break; }
+      if (ready < 0 && errno == EINTR) {
+         continue;
+      }
+      if (ready <= 0) {
+         if (ready < 0) {
+            status = 6;
+            break;
+         }
+         continue;
+      }
+      if (p.revents & (POLLERR | POLLHUP | POLLNVAL)) {
+         status = 6;
+         break;
+      }
+      if (!(p.revents & POLLIN) || receive_packet(fd, &h, packet, sizeof(packet))) {
+         status = 6;
+         break;
+      }
       const uint8_t *payload = packet + RR_HAMLIB_IPC_HEADER_SIZE;
       if (!accepted) {
-         if (h.type != RR_HAMLIB_IPC_HELLO_ACK || h.payload_size != 0) { status = 6; break; }
+         if (h.type != RR_HAMLIB_IPC_HELLO_ACK || h.payload_size != 0) {
+            status = 6;
+            break;
+         }
          accepted = true;
          last_heartbeat = now;
          atomic_store(&watch.last_pong_ms, now);
@@ -505,8 +592,7 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
       }
       if (h.type == RR_HAMLIB_IPC_PONG) {
          /* Stale or duplicate responses never refresh liveness. */
-         if (h.payload_size || h.sequence == 0 ||
-             h.sequence != atomic_load(&watch.awaiting_ping)) {
+         if (h.payload_size || h.sequence == 0 || h.sequence != atomic_load(&watch.awaiting_ping)) {
             status = 6;
             break;
          }
@@ -520,13 +606,10 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
       }
       /* An isolated CAT worker handles both normal commands and key-up.
        * The reader still processes PONG and HEARTBEAT during serial I/O. */
-      if(h.type==RR_HAMLIB_IPC_REQUEST ||
-         h.type==RR_HAMLIB_IPC_RELEASE) {
-         if((h.type==RR_HAMLIB_IPC_REQUEST &&
-             h.payload_size!=RR_HAMLIB_IPC_COMMAND_SIZE) ||
-            (h.type==RR_HAMLIB_IPC_RELEASE && h.payload_size!=0) ||
-            !cat_task_submit(&task,h.type,h.sequence,payload)) {
-            status=6;
+      if (h.type == RR_HAMLIB_IPC_REQUEST || h.type == RR_HAMLIB_IPC_RELEASE) {
+         if ((h.type == RR_HAMLIB_IPC_REQUEST && h.payload_size != RR_HAMLIB_IPC_COMMAND_SIZE) || (h.type == RR_HAMLIB_IPC_RELEASE && h.payload_size != 0) ||
+             !cat_task_submit(&task, h.type, h.sequence, payload)) {
+            status = 6;
             break;
          }
          continue;
@@ -545,7 +628,10 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
                atomic_store(&watch.fault, true);
             }
          }
-         if (send_packet(fd, RR_HAMLIB_IPC_REPLY, h.sequence, &failure, 1)) { status = 6; break; }
+         if (send_packet(fd, RR_HAMLIB_IPC_REPLY, h.sequence, &failure, 1)) {
+            status = 6;
+            break;
+         }
          continue;
       }
       (void)payload;
@@ -569,7 +655,9 @@ disconnected:
    atomic_store(&watch.stopping, true);
    pthread_join(watch_thread, NULL);
    int confirmed = ptt_release_verified(rig) == 0;
-   if (!confirmed) fprintf(stderr, "rrhamlib: disconnect PTT release unconfirmed; radio state UNKNOWN\n");
+   if (!confirmed) {
+      fprintf(stderr, "rrhamlib: disconnect PTT release unconfirmed; radio state UNKNOWN\n");
+   }
    rig_close(rig);
    rig_cleanup(rig);
    return confirmed ? 6 : 7;
@@ -578,12 +666,9 @@ int main(int argc, char **argv) {
    int model = 0, baud = 38400, timeout = 250, parent = 0;
    const char *device = NULL;
    /* Private command line. Parent supplies socketpair on fd 3. */
-   if (argc != 11 || strcmp(argv[1], "--parent") ||
-       parse_int(argv[2], 1, INT_MAX, &parent) ||
-       strcmp(argv[3], "--model") || parse_int(argv[4], 1, INT_MAX, &model) ||
-       strcmp(argv[5], "--device") || !(device = argv[6]) || !*device ||
-       strcmp(argv[7], "--baud") || parse_int(argv[8], 1, 4000000, &baud) ||
-       strcmp(argv[9], "--timeout-ms") || parse_int(argv[10], 1, 5000, &timeout)) {
+   if (argc != 11 || strcmp(argv[1], "--parent") || parse_int(argv[2], 1, INT_MAX, &parent) || strcmp(argv[3], "--model") ||
+       parse_int(argv[4], 1, INT_MAX, &model) || strcmp(argv[5], "--device") || !(device = argv[6]) || !*device || strcmp(argv[7], "--baud") ||
+       parse_int(argv[8], 1, 4000000, &baud) || strcmp(argv[9], "--timeout-ms") || parse_int(argv[10], 1, 5000, &timeout)) {
       fprintf(stderr, "usage: rrhamlib --parent PID --model ID --device PATH --baud RATE --timeout-ms MS\n");
       return 2;
    }

@@ -31,30 +31,28 @@ GList *gtk_serial_configured_names(void) {
          }
       }
 
-      if (name && !g_list_find_custom(names, name, (GCompareFunc) g_strcmp0)) {
+      if (name && !g_list_find_custom(names, name, (GCompareFunc)g_strcmp0)) {
          names = g_list_prepend(names, name);
       } else {
          g_free(name);
       }
    }
-   const char *permanent[] = {
-      "ttyCAT", "ttyGPS", "ttyMODEM"
-   };
+   const char *permanent[] = {"ttyCAT", "ttyGPS", "ttyMODEM"};
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(permanent) ; i++) {
-      if (!g_list_find_custom(names, permanent[i], (GCompareFunc) g_strcmp0)) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(permanent); i++) {
+      if (!g_list_find_custom(names, permanent[i], (GCompareFunc)g_strcmp0)) {
          names = g_list_prepend(names, g_strdup(permanent[i]));
       }
    }
 
-   return g_list_sort(names, (GCompareFunc) g_strcmp0);
+   return g_list_sort(names, (GCompareFunc)g_strcmp0);
 }
 
 static void port_names(GtkComboBoxText *combo) {
    gtk_combo_box_text_remove_all(combo);
    GList *names = gtk_serial_configured_names();
 
-   for (GList *item = names ; item ; item = item->next) {
+   for (GList *item = names; item; item = item->next) {
       gtk_combo_box_text_append_text(combo, item->data);
    }
 
@@ -86,17 +84,11 @@ static void load_port(GtkComboBox *combo, gpointer data) {
    (void)combo;
    struct port_editor *editor = data;
    const char *name = gtk_entry_get_text(GTK_ENTRY(editor->name));
-   const char *fields[] = {
-      "type", "path", "baud", "mode"
-   };
-   const char *defaults[] = {
-      "pty", "", "9600", "8n1"
-   };
-   GtkWidget *entries[] = {
-      editor->type, editor->path, editor->baud, editor->mode
-   };
+   const char *fields[] = {"type", "path", "baud", "mode"};
+   const char *defaults[] = {"pty", "", "9600", "8n1"};
+   GtkWidget *entries[] = {editor->type, editor->path, editor->baud, editor->mode};
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(fields) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(fields); i++) {
       char *key = g_strdup_printf("serial:%s.%s", name, fields[i]);
       const char *value = cfg_get(key);
 
@@ -114,8 +106,10 @@ static void load_port(GtkComboBox *combo, gpointer data) {
 
    char *key = g_strdup_printf("serial.%s", name);
    const char *service = cfg_get(key);
-   gtk_entry_set_text(GTK_ENTRY(editor->service), service ? service :
-      !strcmp(name, "ttyCAT") ? "rig.cat" : !strcmp(name, "ttyGPS") ? "rig.gps-out@4800" : "none");
+   gtk_entry_set_text(GTK_ENTRY(editor->service), service                   ? service
+                                                  : !strcmp(name, "ttyCAT") ? "rig.cat"
+                                                  : !strcmp(name, "ttyGPS") ? "rig.gps-out@4800"
+                                                                            : "none");
    g_free(key);
 }
 
@@ -123,8 +117,9 @@ static void browse_path(GtkButton *button, gpointer data) {
    struct port_editor *editor = data;
    GtkWindow *parent = GTK_WINDOW(gtk_widget_get_toplevel(GTK_WIDGET(button)));
    bool file = !g_strcmp0(gtk_combo_box_get_active_id(GTK_COMBO_BOX(editor->type)), "file");
-   GtkWidget *chooser = gtk_file_chooser_dialog_new(file ? "Append capture to file" : "Select local device / PTY link", parent, file ?
-      GTK_FILE_CHOOSER_ACTION_SAVE : GTK_FILE_CHOOSER_ACTION_OPEN, "Cancel", GTK_RESPONSE_CANCEL, "Select", GTK_RESPONSE_ACCEPT, NULL);
+   GtkWidget *chooser = gtk_file_chooser_dialog_new(file ? "Append capture to file" : "Select local device / PTY link", parent,
+                                                    file ? GTK_FILE_CHOOSER_ACTION_SAVE : GTK_FILE_CHOOSER_ACTION_OPEN, "Cancel", GTK_RESPONSE_CANCEL, "Select",
+                                                    GTK_RESPONSE_ACCEPT, NULL);
 
    if (gtk_dialog_run(GTK_DIALOG(chooser)) == GTK_RESPONSE_ACCEPT) {
       char *path = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(chooser));
@@ -147,12 +142,10 @@ static void delete_port(GtkWindow *parent, const char *name, GtkWidget *status) 
       return;
    }
    char *service_key = g_strdup_printf("serial.%s", name);
-   const char *fields[] = {
-      "type", "path", "baud", "mode", "buffer-bytes", "vfo"
-   };
+   const char *fields[] = {"type", "path", "baud", "mode", "buffer-bytes", "vfo"};
    bool exists = cfg_get(service_key) != NULL;
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(fields) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(fields); i++) {
       char *key = g_strdup_printf("serial:%s.%s", name, fields[i]);
 
       if (cfg_get(key)) {
@@ -168,7 +161,7 @@ static void delete_port(GtkWindow *parent, const char *name, GtkWidget *status) 
       return;
    }
    GtkWidget *confirm = gtk_message_dialog_new(parent, GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, GTK_MESSAGE_WARNING, GTK_BUTTONS_OK_CANCEL,
-      "Delete configuration for %s?", name);
+                                               "Delete configuration for %s?", name);
    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(confirm), "This removes its startup binding and local endpoint settings.");
    bool yes = gtk_dialog_run(GTK_DIALOG(confirm)) == GTK_RESPONSE_OK;
    gtk_widget_destroy(confirm);
@@ -180,7 +173,7 @@ static void delete_port(GtkWindow *parent, const char *name, GtkWidget *status) 
    }
    dict_del(cfg, service_key);
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(fields) ; ++i) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(fields); ++i) {
       char *key = g_strdup_printf("serial:%s.%s", name, fields[i]);
       dict_del(cfg, key);
       g_free(key);
@@ -194,10 +187,13 @@ static void port_info(GtkWindow *parent, const char *name) {
    rr_sercom_info_t info;
    bool attached = name && rr_sercom_info(name, &info);
    char *text = attached ? g_strdup_printf("Port: %s\nService: %s\nServer: %s\nPath: %s\nState: %s\n\n"
-      "For remote serial owners, see Admin > Sessions (Serial Ports).\n" "Local PTY process/user enumeration is not available yet.", name, info.service ? info.
-      service : "", info.profile
-      && *info.profile ? info.profile : "Local", info.path ? info.path : "", info.state ? info.state : "") : g_strdup_printf(
-      "Port: %s\nNot currently attached.\n" "No active RustyRig binding is registered for this port.", name ? name : "");
+                                           "For remote serial owners, see Admin > Sessions (Serial Ports).\n"
+                                           "Local PTY process/user enumeration is not available yet.",
+                                           name, info.service ? info.service : "", info.profile && *info.profile ? info.profile : "Local",
+                                           info.path ? info.path : "", info.state ? info.state : "")
+                         : g_strdup_printf("Port: %s\nNot currently attached.\n"
+                                           "No active RustyRig binding is registered for this port.",
+                                           name ? name : "");
    GtkWidget *dialog = gtk_message_dialog_new(parent, GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, GTK_MESSAGE_INFO, GTK_BUTTONS_CLOSE, "%s", text);
    gtk_dialog_run(GTK_DIALOG(dialog));
    gtk_widget_destroy(dialog);
@@ -206,7 +202,7 @@ static void port_info(GtkWindow *parent, const char *name) {
 
 void gtk_serial_configure(GtkWindow *parent, const char *initial) {
    GtkWidget *dialog = gtk_dialog_new_with_buttons("Local serial ports", parent, GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "Cancel",
-      GTK_RESPONSE_CANCEL, "Delete…", 1002, "Port info…", 1003, "Save", GTK_RESPONSE_OK, NULL);
+                                                   GTK_RESPONSE_CANCEL, "Delete…", 1002, "Port info…", 1003, "Save", GTK_RESPONSE_OK, NULL);
    GtkWidget *grid = gtk_grid_new();
    gtk_grid_set_row_spacing(GTK_GRID(grid), 8);
    gtk_grid_set_column_spacing(GTK_GRID(grid), 12);
@@ -214,21 +210,20 @@ void gtk_serial_configure(GtkWindow *parent, const char *initial) {
    gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), grid);
    GtkWidget *names = gtk_combo_box_text_new_with_entry();
    port_names(GTK_COMBO_BOX_TEXT(names));
-   struct port_editor editor = {
-      .name = gtk_bin_get_child(GTK_BIN(names)), .type = gtk_combo_box_text_new(),
-      .path = gtk_entry_new(), .baud = gtk_combo_box_text_new_with_entry(), .mode = gtk_entry_new(), .service = gtk_entry_new()
-   };
+   struct port_editor editor = {.name = gtk_bin_get_child(GTK_BIN(names)),
+                                .type = gtk_combo_box_text_new(),
+                                .path = gtk_entry_new(),
+                                .baud = gtk_combo_box_text_new_with_entry(),
+                                .mode = gtk_entry_new(),
+                                .service = gtk_entry_new()};
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(editor.type), "pty", "Virtual serial port (PTY)");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(editor.type), "serial", "Physical serial / modem port");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(editor.type), "file", "Capture file (append, output only)");
-   static const char *baud_rates[] = {
-      "300", "600", "1200", "2400", "4800", "9600", "14400", "19200",
-      "28800", "38400", "57600", "115200", "230400", "460800",
-      "500000", "576000", "921600", "1000000", "1152000",
-      "1500000", "2000000", "2500000", "3000000", "3500000", "4000000"
-   };
+   static const char *baud_rates[] = {"300",     "600",     "1200",    "2400",    "4800",    "9600",    "14400",  "19200",  "28800",
+                                      "38400",   "57600",   "115200",  "230400",  "460800",  "500000",  "576000", "921600", "1000000",
+                                      "1152000", "1500000", "2000000", "2500000", "3000000", "3500000", "4000000"};
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(baud_rates) ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(baud_rates); i++) {
       gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(editor.baud), baud_rates[i]);
    }
 
@@ -264,7 +259,7 @@ void gtk_serial_configure(GtkWindow *parent, const char *initial) {
       const char *name = gtk_entry_get_text(GTK_ENTRY(editor.name));
       bool valid = *name && strlen(name) < 64;
 
-      for (const char *p = name ; *p ; p++) {
+      for (const char *p = name; *p; p++) {
          if (!g_ascii_isalnum(*p) && *p != '_' && *p != '-') {
             valid = false;
          }
@@ -272,9 +267,7 @@ void gtk_serial_configure(GtkWindow *parent, const char *initial) {
 
       const char *type = gtk_combo_box_get_active_id(GTK_COMBO_BOX(editor.type));
       const char *path = gtk_entry_get_text(GTK_ENTRY(editor.path));
-      rr_serial_settings_t settings = {
-         .baud = 9600, .bits = 8, .parity = 'n', .stops = 1
-      };
+      rr_serial_settings_t settings = {.baud = 9600, .bits = 8, .parity = 'n', .stops = 1};
       char *spec = g_strdup_printf("port@%s,%s", baud_text(editor.baud), gtk_entry_get_text(GTK_ENTRY(editor.mode)));
       char target[16];
       valid = valid && type && rr_serial_spec_parse(spec, target, sizeof(target), &settings) && (!strcmp(type, "pty") || *path);
@@ -290,15 +283,11 @@ void gtk_serial_configure(GtkWindow *parent, const char *initial) {
          gtk_label_set_text(GTK_LABEL(status), "Unable to allocate configuration");
          continue;
       }
-      const char *keys[] = {
-         "type", "path", "baud", "mode"
-      };
-      const char *values[] = {
-         type, path, baud_text(editor.baud), gtk_entry_get_text(GTK_ENTRY(editor.mode))
-      };
+      const char *keys[] = {"type", "path", "baud", "mode"};
+      const char *values[] = {type, path, baud_text(editor.baud), gtk_entry_get_text(GTK_ENTRY(editor.mode))};
       bool ok = true;
 
-      for (unsigned i = 0 ; i < G_N_ELEMENTS(keys) ; i++) {
+      for (unsigned i = 0; i < G_N_ELEMENTS(keys); i++) {
          char *key = g_strdup_printf("serial:%s.%s", name, keys[i]);
 
          /* Serial sections are extensible and registered by rr_serial_config_register(). */
@@ -315,7 +304,7 @@ void gtk_serial_configure(GtkWindow *parent, const char *initial) {
       ok = dict_add(copy, key, *service ? service : "none") == 0 && ok;
 
       if (ok) {
-         for (unsigned i = 0 ; i < G_N_ELEMENTS(keys) ; i++) {
+         for (unsigned i = 0; i < G_N_ELEMENTS(keys); i++) {
             char *setting = g_strdup_printf("serial:%s.%s", name, keys[i]);
 
             if (i == 1 && !*path) {
@@ -372,7 +361,7 @@ static void serial_attach_result(const char *event, const char *payload, rrconn_
 
 char *gtk_serial_attach_named(GtkWindow *parent, const char *profile, const char *service) {
    GtkWidget *dialog = gtk_dialog_new_with_buttons("Connect serial resource", parent, GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "Cancel",
-      GTK_RESPONSE_CANCEL, "Configure local ports…", 1001, "Connect", GTK_RESPONSE_ACCEPT, NULL);
+                                                   GTK_RESPONSE_CANCEL, "Configure local ports…", 1001, "Connect", GTK_RESPONSE_ACCEPT, NULL);
    GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    char *context = g_strdup_printf("Server: %s\nResource: %s\nChoose a configured endpoint, or type a new name for a PTY.", profile, service);
    gtk_box_pack_start(GTK_BOX(box), gtk_label_new(context), FALSE, FALSE, 8);
@@ -382,7 +371,7 @@ char *gtk_serial_attach_named(GtkWindow *parent, const char *profile, const char
    GtkWidget *entry = gtk_bin_get_child(GTK_BIN(combo));
    char next_name[64];
 
-   for (unsigned i = 0 ;; i++) {
+   for (unsigned i = 0;; i++) {
       snprintf(next_name, sizeof(next_name), "ttyRESOURCE%u", i);
 
       if (!rr_serial_find(next_name)) {

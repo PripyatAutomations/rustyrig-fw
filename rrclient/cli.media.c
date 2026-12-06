@@ -26,21 +26,13 @@
 // PARITY: librrprotocol/ws.mediachan.c (server side of the same messages)
 
 // Negotiation state for the connection; single-server client for now
-static char cli_common_codecs[256] = {
-   0
-};
+static char cli_common_codecs[256] = {0};
 
-static char cli_preferred_codec[5] = {
-   0
-};
+static char cli_preferred_codec[5] = {0};
 
-static char cli_codec_tx[5] = {
-   0
-};
+static char cli_codec_tx[5] = {0};
 
-static char cli_codec_rx[5] = {
-   0
-};
+static char cli_codec_rx[5] = {0};
 
 extern time_t now;
 
@@ -53,7 +45,7 @@ const char *media_get_preferred_codec(void) {
 }
 
 const char *media_get_codec(bool is_tx) {
-   return(is_tx ? cli_codec_tx : cli_codec_rx);
+   return (is_tx ? cli_codec_tx : cli_codec_rx);
 }
 
 // Client -> server: select a codec for one concrete media channel.
@@ -76,9 +68,7 @@ bool media_send_codec_select(rrconn_t *cptr, const char *codec, const char *chan
    dict_add(d, "media.codec", codec);
    dict_add(d, "media.chan-uuid", channel_uuid);
    dict_add_ulong(d, "media.ts", now);
-   rr_server_io_t request = {
-      .message = d
-   };
+   rr_server_io_t request = {.message = d};
    event_emit_binary(RR_MEDIA_REQUEST_EVENT, cptr, &request, sizeof(request));
    bool sent = ws_send_dict(NULL, cptr, d, WEBSOCKET_OP_TEXT);
    dict_free(d);
@@ -121,9 +111,7 @@ bool media_send_client_capab(rrconn_t *cptr) {
    dict_add(d, "media.cmd", "capab");
    dict_add(d, "media.codecs", my_codecs);
    dict_add_ulong(d, "media.ts", now);
-   rr_server_io_t request = {
-      .message = d
-   };
+   rr_server_io_t request = {.message = d};
    event_emit_binary(RR_MEDIA_REQUEST_EVENT, cptr, &request, sizeof(request));
    bool sent = ws_send_dict(NULL, cptr, d, WEBSOCKET_OP_TEXT);
    dict_free(d);
@@ -217,13 +205,12 @@ bool ws_handle_media_msg(rrconn_t *cptr, dict *d) {
             dst[4] = '\0';
          }
       }
-      Log(LOG_INFO, "ws.media", "Server confirms codecs: %s (preferred: %s)", (media_codecs ? media_codecs : "<none>"), (media_preferred ? media_preferred :
-         "<none>"));
+      Log(LOG_INFO, "ws.media", "Server confirms codecs: %s (preferred: %s)", (media_codecs ? media_codecs : "<none>"),
+          (media_preferred ? media_preferred : "<none>"));
 
       return true;
-   } else if (strcasecmp(media_cmd, "available") == 0 ||
-      strcasecmp(media_cmd, "subscribed") == 0 ||
-      strcasecmp(media_cmd, "unsubscribed") == 0 || strcasecmp(media_cmd, "chan-remove") == 0 || strcasecmp(media_cmd, "feedback") == 0) {
+   } else if (strcasecmp(media_cmd, "available") == 0 || strcasecmp(media_cmd, "subscribed") == 0 || strcasecmp(media_cmd, "unsubscribed") == 0 ||
+              strcasecmp(media_cmd, "chan-remove") == 0 || strcasecmp(media_cmd, "feedback") == 0) {
       // Channel subscription notifications: handled by the program via the
       // ws.msg.media event (PARITY: rrclient/events.c rrclient_handle_media);
       // nothing to do at the wire level here, so don't log it as unhandled.
@@ -250,9 +237,7 @@ bool media_send_list(rrconn_t *cptr) {
    dict_add(d, "msg.type", "media");
    dict_add(d, "media.cmd", "list");
    dict_add_ulong(d, "media.ts", now);
-   rr_server_io_t request = {
-      .message = d
-   };
+   rr_server_io_t request = {.message = d};
    event_emit_binary(RR_MEDIA_REQUEST_EVENT, cptr, &request, sizeof(request));
    bool sent = ws_send_dict(NULL, cptr, d, WEBSOCKET_OP_TEXT);
    dict_free(d);
@@ -285,9 +270,7 @@ bool media_send_subscribe(rrconn_t *cptr, const char *uuid) {
    dict_add(d, "media.cmd", "subscribe");
    dict_add(d, "media.chan-uuid", uuid);
    dict_add_ulong(d, "media.ts", now);
-   rr_server_io_t request = {
-      .message = d
-   };
+   rr_server_io_t request = {.message = d};
    event_emit_binary(RR_MEDIA_REQUEST_EVENT, cptr, &request, sizeof(request));
    bool sent = ws_send_dict(NULL, cptr, d, WEBSOCKET_OP_TEXT);
    dict_free(d);
@@ -318,9 +301,7 @@ bool media_send_unsubscribe(rrconn_t *cptr, const char *uuid) {
    dict_add(d, "media.cmd", "unsubscribe");
    dict_add(d, "media.chan-uuid", uuid);
    dict_add_ulong(d, "media.ts", now);
-   rr_server_io_t request = {
-      .message = d
-   };
+   rr_server_io_t request = {.message = d};
    event_emit_binary(RR_MEDIA_REQUEST_EVENT, cptr, &request, sizeof(request));
    bool sent = ws_send_dict(NULL, cptr, d, WEBSOCKET_OP_TEXT);
    dict_free(d);
@@ -356,9 +337,7 @@ bool media_send_source(rrconn_t *cptr, const char *uuid) {
    if (uuid && uuid[0] != '\0') {
       dict_add(d, "media.chan-uuid", uuid);
    }
-   rr_server_io_t request = {
-      .message = d
-   };
+   rr_server_io_t request = {.message = d};
    event_emit_binary(RR_MEDIA_REQUEST_EVENT, cptr, &request, sizeof(request));
    bool sent = ws_send_dict(NULL, cptr, d, WEBSOCKET_OP_TEXT);
    dict_free(d);

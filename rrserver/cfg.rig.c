@@ -27,21 +27,23 @@
 static GMutex transient_config_mutex;
 static sqlite3 *transient_config_db;
 sqlite3 *rr_server_config_db(void) {
-   if(cfg_get_bool("core.dynamic-config",true)) { return masterdb; }
+   if (cfg_get_bool("core.dynamic-config", true)) {
+      return masterdb;
+   }
    g_mutex_lock(&transient_config_mutex);
-   if(!transient_config_db) {
-      sqlite3 *opened=NULL;
-      int rc=sqlite3_open_v2(":memory:",&opened,
-         SQLITE_OPEN_READWRITE|SQLITE_OPEN_CREATE|SQLITE_OPEN_FULLMUTEX,NULL);
-      if(rc==SQLITE_OK) {
-         transient_config_db=opened;
+   if (!transient_config_db) {
+      sqlite3 *opened = NULL;
+      int rc = sqlite3_open_v2(":memory:", &opened, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, NULL);
+      if (rc == SQLITE_OK) {
+         transient_config_db = opened;
       } else {
-         Log(LOG_CRIT,"config","Cannot initialize in-memory configuration SQLite: %s",
-             opened?sqlite3_errmsg(opened):"out of memory");
-         if(opened) { sqlite3_close(opened); }
+         Log(LOG_CRIT, "config", "Cannot initialize in-memory configuration SQLite: %s", opened ? sqlite3_errmsg(opened) : "out of memory");
+         if (opened) {
+            sqlite3_close(opened);
+         }
       }
    }
-   sqlite3 *db=transient_config_db;
+   sqlite3 *db = transient_config_db;
    g_mutex_unlock(&transient_config_mutex);
    return db;
 }
@@ -51,39 +53,50 @@ sqlite3 *rr_server_config_db(void) {
 static GHashTable *backend_overrides;
 static bool backend_overrides_loaded;
 static void backend_overrides_load(void) {
-   if(backend_overrides_loaded) { return; }
-   sqlite3 *configdb=rr_server_config_db();
-   if(!configdb) { return; }
-   backend_overrides_loaded=true;
-   backend_overrides=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
-   /* The in-memory store starts empty; never touch persisted backend
-    * settings when core.dynamic-config=false. */
-   if(sqlite3_exec(configdb,
-      "CREATE TABLE IF NOT EXISTS server_rig_backend_settings("
-      "alias TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,"
-      "PRIMARY KEY(alias,key))",NULL,NULL,NULL)!=SQLITE_OK) {
+   if (backend_overrides_loaded) {
       return;
    }
-   sqlite3_stmt *stmt=NULL;
-   if(sqlite3_prepare_v2(configdb,
-      "SELECT alias,key,value FROM server_rig_backend_settings",
-      -1,&stmt,NULL)!=SQLITE_OK) { return; }
-   while(sqlite3_step(stmt)==SQLITE_ROW) {
-      const char *alias=(const char *)sqlite3_column_text(stmt,0);
-      const char *key=(const char *)sqlite3_column_text(stmt,1);
-      const char *value=(const char *)sqlite3_column_text(stmt,2);
-      if(!rr_rig_config_alias_valid(alias) || !key || !value) { continue; }
-      gchar *name=g_strdup_printf("%s.%s",alias,key);
-      g_hash_table_replace(backend_overrides,name,g_strdup(value));
+   sqlite3 *configdb = rr_server_config_db();
+   if (!configdb) {
+      return;
+   }
+   backend_overrides_loaded = true;
+   backend_overrides = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+   /* The in-memory store starts empty; never touch persisted backend
+    * settings when core.dynamic-config=false. */
+   if (sqlite3_exec(configdb,
+                    "CREATE TABLE IF NOT EXISTS server_rig_backend_settings("
+                    "alias TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,"
+                    "PRIMARY KEY(alias,key))",
+                    NULL, NULL, NULL) != SQLITE_OK) {
+      return;
+   }
+   sqlite3_stmt *stmt = NULL;
+   if (sqlite3_prepare_v2(configdb, "SELECT alias,key,value FROM server_rig_backend_settings", -1, &stmt, NULL) != SQLITE_OK) {
+      return;
+   }
+   while (sqlite3_step(stmt) == SQLITE_ROW) {
+      const char *alias = (const char *)sqlite3_column_text(stmt, 0);
+      const char *key = (const char *)sqlite3_column_text(stmt, 1);
+      const char *value = (const char *)sqlite3_column_text(stmt, 2);
+      if (!rr_rig_config_alias_valid(alias) || !key || !value) {
+         continue;
+      }
+      gchar *name = g_strdup_printf("%s.%s", alias, key);
+      g_hash_table_replace(backend_overrides, name, g_strdup(value));
    }
    sqlite3_finalize(stmt);
 }
-static const char *backend_override_get(const char *alias,const char *key) {
-   if(!rr_rig_config_alias_valid(alias) || !key) { return NULL; }
+static const char *backend_override_get(const char *alias, const char *key) {
+   if (!rr_rig_config_alias_valid(alias) || !key) {
+      return NULL;
+   }
    backend_overrides_load();
-   if(!backend_overrides) { return NULL; }
-   gchar *name=g_strdup_printf("%s.%s",alias,key);
-   const char *value=g_hash_table_lookup(backend_overrides,name);
+   if (!backend_overrides) {
+      return NULL;
+   }
+   gchar *name = g_strdup_printf("%s.%s", alias, key);
+   const char *value = g_hash_table_lookup(backend_overrides, name);
    g_free(name);
    return value;
 }
@@ -94,44 +107,48 @@ static const char *backend_override_get(const char *alias,const char *key) {
  * The caller holds the per-rig reconfiguration interlock. */
 bool rr_rig_config_refresh_alias(const char *alias) {
 #ifdef USE_SQLITE
-   if(!rr_rig_config_alias_valid(alias)) { return false; }
-   backend_overrides_load();
-   sqlite3 *configdb=rr_server_config_db();
-   if(!backend_overrides || !configdb) { return false; }
-   sqlite3_stmt *stmt=NULL;
-   if(sqlite3_prepare_v2(configdb,
-      "SELECT key,value FROM server_rig_backend_settings WHERE alias=?1",
-      -1,&stmt,NULL)!=SQLITE_OK) {
+   if (!rr_rig_config_alias_valid(alias)) {
       return false;
    }
-   sqlite3_bind_text(stmt,1,alias,-1,SQLITE_TRANSIENT);
-   GHashTable *fresh=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
+   backend_overrides_load();
+   sqlite3 *configdb = rr_server_config_db();
+   if (!backend_overrides || !configdb) {
+      return false;
+   }
+   sqlite3_stmt *stmt = NULL;
+   if (sqlite3_prepare_v2(configdb, "SELECT key,value FROM server_rig_backend_settings WHERE alias=?1", -1, &stmt, NULL) != SQLITE_OK) {
+      return false;
+   }
+   sqlite3_bind_text(stmt, 1, alias, -1, SQLITE_TRANSIENT);
+   GHashTable *fresh = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
    int rc;
-   while((rc=sqlite3_step(stmt))==SQLITE_ROW) {
-      const char *key=(const char *)sqlite3_column_text(stmt,0);
-      const char *value=(const char *)sqlite3_column_text(stmt,1);
-      if(!key || !value) { continue; }
-      gchar *name=g_strdup_printf("%s.%s",alias,key);
-      g_hash_table_replace(fresh,name,g_strdup(value));
+   while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+      const char *key = (const char *)sqlite3_column_text(stmt, 0);
+      const char *value = (const char *)sqlite3_column_text(stmt, 1);
+      if (!key || !value) {
+         continue;
+      }
+      gchar *name = g_strdup_printf("%s.%s", alias, key);
+      g_hash_table_replace(fresh, name, g_strdup(value));
    }
    sqlite3_finalize(stmt);
-   if(rc!=SQLITE_DONE) {
+   if (rc != SQLITE_DONE) {
       g_hash_table_destroy(fresh);
       return false;
    }
-   gchar *prefix=g_strdup_printf("%s.",alias);
+   gchar *prefix = g_strdup_printf("%s.", alias);
    GHashTableIter iter;
-   gpointer key,value;
-   g_hash_table_iter_init(&iter,backend_overrides);
-   while(g_hash_table_iter_next(&iter,&key,&value)) {
-      if(g_str_has_prefix(key,prefix)) {
+   gpointer key, value;
+   g_hash_table_iter_init(&iter, backend_overrides);
+   while (g_hash_table_iter_next(&iter, &key, &value)) {
+      if (g_str_has_prefix(key, prefix)) {
          g_hash_table_iter_remove(&iter);
       }
    }
    g_free(prefix);
-   g_hash_table_iter_init(&iter,fresh);
-   while(g_hash_table_iter_next(&iter,&key,&value)) {
-      g_hash_table_replace(backend_overrides,g_strdup(key),g_strdup(value));
+   g_hash_table_iter_init(&iter, fresh);
+   while (g_hash_table_iter_next(&iter, &key, &value)) {
+      g_hash_table_replace(backend_overrides, g_strdup(key), g_strdup(value));
    }
    g_hash_table_destroy(fresh);
    return true;
@@ -148,7 +165,7 @@ bool rr_rig_config_alias_valid(const char *alias) {
       return false;
    }
 
-   for (const unsigned char *p = (const unsigned char *)alias ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)alias; *p; p++) {
       if (!isalnum(*p) && *p != '_' && *p != '-') {
          return false;
       }
@@ -228,34 +245,41 @@ bool rr_rig_config_section_cb(const char *path, int line, const char *section, c
  * provisioned from an authorized client and become rigs on next startup.
  * No configured alias is lost when dynamic config is turned off. */
 char *rr_rig_config_instances(void) {
-   const char *file=cfg_get("rig.instances");
-   GString *joined=g_string_new(file?file:"");
+   const char *file = cfg_get("rig.instances");
+   GString *joined = g_string_new(file ? file : "");
 #ifdef USE_SQLITE
-   if(masterdb && cfg_get_bool("core.dynamic-config",true)) {
-      sqlite3_stmt *st=NULL;
-      if(sqlite3_prepare_v2(masterdb,
-         "SELECT DISTINCT alias FROM server_rig_backend_settings "
-         "WHERE key='backend' ORDER BY alias",
-         -1,&st,NULL)==SQLITE_OK) {
-         while(sqlite3_step(st)==SQLITE_ROW) {
-            const char *alias=(const char *)sqlite3_column_text(st,0);
-            if(!rr_rig_config_alias_valid(alias)) { continue; }
-            bool found=false;
-            gchar **tokens=g_strsplit_set(joined->str," ,\\t\\r\\n",-1);
-            for(guint i=0;tokens && tokens[i];i++) {
-               if(!strcmp(tokens[i],alias)) { found=true;break; }
+   if (masterdb && cfg_get_bool("core.dynamic-config", true)) {
+      sqlite3_stmt *st = NULL;
+      if (sqlite3_prepare_v2(masterdb,
+                             "SELECT DISTINCT alias FROM server_rig_backend_settings "
+                             "WHERE key='backend' ORDER BY alias",
+                             -1, &st, NULL) == SQLITE_OK) {
+         while (sqlite3_step(st) == SQLITE_ROW) {
+            const char *alias = (const char *)sqlite3_column_text(st, 0);
+            if (!rr_rig_config_alias_valid(alias)) {
+               continue;
+            }
+            bool found = false;
+            gchar **tokens = g_strsplit_set(joined->str, " ,\\t\\r\\n", -1);
+            for (guint i = 0; tokens && tokens[i]; i++) {
+               if (!strcmp(tokens[i], alias)) {
+                  found = true;
+                  break;
+               }
             }
             g_strfreev(tokens);
-            if(!found) {
-               if(joined->len) { g_string_append_c(joined,' '); }
-               g_string_append(joined,alias);
+            if (!found) {
+               if (joined->len) {
+                  g_string_append_c(joined, ' ');
+               }
+               g_string_append(joined, alias);
             }
          }
       }
       sqlite3_finalize(st);
    }
 #endif
-   return g_string_free(joined,FALSE);
+   return g_string_free(joined, FALSE);
 }
 bool rr_rig_config_init(void) {
    return cfg_add_callback(NULL, "rig:*", rr_rig_config_section_cb);
@@ -269,8 +293,10 @@ const char *rr_rig_config_get(const char *alias, const char *key) {
    }
 
 #ifdef USE_SQLITE
-   const char *override=backend_override_get(alias,key);
-   if(override) { return override; }
+   const char *override = backend_override_get(alias, key);
+   if (override) {
+      return override;
+   }
 #endif
    return cfg_get(fullkey);
 }
@@ -283,8 +309,10 @@ char *rr_rig_config_get_exp(const char *alias, const char *key) {
    }
 
 #ifdef USE_SQLITE
-   const char *override=backend_override_get(alias,key);
-   if(override) { return g_strdup(override); }
+   const char *override = backend_override_get(alias, key);
+   if (override) {
+      return g_strdup(override);
+   }
 #endif
    return (char *)cfg_get_exp(fullkey);
 }
@@ -297,11 +325,11 @@ int rr_rig_config_get_int(const char *alias, const char *key, int default_value)
    }
 
 #ifdef USE_SQLITE
-   const char *override=backend_override_get(alias,key);
-   if(override) {
-      char *end=NULL;
-      long parsed=strtol(override,&end,10);
-      if(end!=override && !*end && parsed>=INT32_MIN && parsed<=INT32_MAX) {
+   const char *override = backend_override_get(alias, key);
+   if (override) {
+      char *end = NULL;
+      long parsed = strtol(override, &end, 10);
+      if (end != override && !*end && parsed >= INT32_MIN && parsed <= INT32_MAX) {
          return (int)parsed;
       }
    }
@@ -317,10 +345,14 @@ bool rr_rig_config_get_bool(const char *alias, const char *key, bool default_val
    }
 
 #ifdef USE_SQLITE
-   const char *override=backend_override_get(alias,key);
-   if(override) {
-      if(!g_ascii_strcasecmp(override,"true")) { return true; }
-      if(!g_ascii_strcasecmp(override,"false")) { return false; }
+   const char *override = backend_override_get(alias, key);
+   if (override) {
+      if (!g_ascii_strcasecmp(override, "true")) {
+         return true;
+      }
+      if (!g_ascii_strcasecmp(override, "false")) {
+         return false;
+      }
    }
 #endif
    return cfg_get_bool(fullkey, default_value);
@@ -357,7 +389,7 @@ uint32_t rr_rig_config_default_vfo_mask(void) {
    uint32_t mask = 0;
    char **tokens = g_strsplit_set(configured, " ,\t\r\n", -1);
 
-   for (size_t i = 0 ; tokens && tokens[i] ; i++) {
+   for (size_t i = 0; tokens && tokens[i]; i++) {
       if (strlen(tokens[i]) != 1 || !isalpha((unsigned char)tokens[i][0])) {
          continue;
       }

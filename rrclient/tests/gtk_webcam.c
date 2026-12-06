@@ -103,9 +103,7 @@ int main(int argc, char **argv) {
    webcam_status_t status = {.epoch = epoch, .open = true, .subscribed = true};
    g_strlcpy(status.uuid, "camera", sizeof(status.uuid));
    g_strlcpy(status.profiles, "h264.1 h264.5 h264.10 jpeg.5", sizeof(status.profiles));
-   rr_event_message_t status_event = {
-      .name = RR_WEBCAM_STATUS, .payload = &status, .length = sizeof(status)
-   };
+   rr_event_message_t status_event = {.name = RR_WEBCAM_STATUS, .payload = &status, .length = sizeof(status)};
    webcam_status_event(&status_event, NULL);
    assert(gtk_combo_box_set_active_id(GTK_COMBO_BOX(webcam_codecs), "h264"));
    assert(gtk_combo_box_set_active_id(GTK_COMBO_BOX(webcam_rates), "h264.10"));
@@ -113,22 +111,20 @@ int main(int argc, char **argv) {
    webcam_image_t *frame = g_malloc(sizeof(*frame) + len);
    frame->epoch = epoch - 1;
    memcpy(frame->bytes, jpeg, len);
-   rr_event_message_t frame_event = {
-      .name = RR_WEBCAM_IMAGE, .payload = frame, .length = sizeof(*frame) + len
-   };
+   rr_event_message_t frame_event = {.name = RR_WEBCAM_IMAGE, .payload = frame, .length = sizeof(*frame) + len};
    webcam_image_event(&frame_event, NULL);
    assert(!webcam_pending && !webcam_idle); /* stale session ignored */
    frame->epoch = epoch;
-   for (int n = 0 ; n < 100 ; n++)
+   for (int n = 0; n < 100; n++) {
       webcam_image_event(&frame_event, NULL);
+   }
    assert(webcam_idle && webcam_pending);
    guint pending = webcam_idle;
    webcam_image_event(&frame_event, NULL);
    assert(webcam_idle == pending); /* one scheduled GTK redraw */
    drain();
    GdkPixbuf *shown = gtk_image_get_pixbuf(GTK_IMAGE(webcam_image));
-   assert(shown && gdk_pixbuf_get_width(shown) == 160 &&
-      gdk_pixbuf_get_height(shown) == 120);
+   assert(shown && gdk_pixbuf_get_width(shown) == 160 && gdk_pixbuf_get_height(shown) == 120);
    assert(!webcam_pending && !webcam_idle);
 
    status.open = false;

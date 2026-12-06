@@ -4,7 +4,9 @@
 #include <assert.h>
 #include <rrclient/ui.c>
 rrconn_t *ws_conn;
-rrconn_t *rrclient_connection_context(void) { return ws_conn; }
+rrconn_t *rrclient_connection_context(void) {
+   return ws_conn;
+}
 static rrconn_t first, second;
 const rr_frontend_ops_t *frontend_ops(void) {
    return NULL;
@@ -34,7 +36,7 @@ bool rrclient_window_is_status(const char *window) {
    return false;
 }
 
-void rrclient_connection_dispatch(rrconn_t *connection, void (*callback) (void *), void *data) {
+void rrclient_connection_dispatch(rrconn_t *connection, void (*callback)(void *), void *data) {
    rrconn_t *old = ws_conn;
    ws_conn = connection;
    callback(data);

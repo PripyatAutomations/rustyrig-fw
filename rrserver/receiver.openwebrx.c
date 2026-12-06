@@ -22,7 +22,7 @@
 #define DIR_CHUNK 12000u
 #define DIR_TTL (24 * 3600)
 #define DIR_RETRY (3600)
-#define DIR_STALE (48 * 3600)    /* Upstream publication warning threshold */
+#define DIR_STALE (48 * 3600) /* Upstream publication warning threshold */
 static sqlite3 *db;
 static char *snapshot, *source_url, *validator, *modified;
 static char digest[65];
@@ -51,8 +51,8 @@ static bool source_allowed(const char *url) {
       return false;
    }
    const char *host = g_uri_get_host(uri);
-   bool ok = host && *host && !g_str_has_suffix(host, "kiwisdr.com") &&
-      !g_str_has_suffix(host, ".kiwisdr.com") && !g_uri_get_userinfo(uri) && !g_uri_get_fragment(uri);
+   bool ok = host && *host && !g_str_has_suffix(host, "kiwisdr.com") && !g_str_has_suffix(host, ".kiwisdr.com") && !g_uri_get_userinfo(uri) &&
+             !g_uri_get_fragment(uri);
    g_uri_unref(uri);
 
    return ok;
@@ -82,7 +82,7 @@ static time_t publication_time(const char *data) {
    }
    const char *stamp = dict_get(doc, "fetched_at", "");
    GDateTime *date = *stamp ? g_date_time_new_from_iso8601(stamp, NULL) : NULL;
-   time_t value = date ? (time_t) g_date_time_to_unix(date) : 0;
+   time_t value = date ? (time_t)g_date_time_to_unix(date) : 0;
 
    if (date) {
       g_date_time_unref(date);
@@ -103,12 +103,12 @@ static void save_snapshot(void) {
    sqlite3_stmt *stmt = NULL;
 
    if (sqlite3_prepare_v2(db,
-      "INSERT OR REPLACE INTO snapshots(id,source,payload,digest,generation,fetched,next_fetch,etag,modified) VALUES(1,?,?,?,?,?,?,?,?)", -1, &stmt, NULL) ==
-      SQLITE_OK) {
+                          "INSERT OR REPLACE INTO snapshots(id,source,payload,digest,generation,fetched,next_fetch,etag,modified) VALUES(1,?,?,?,?,?,?,?,?)",
+                          -1, &stmt, NULL) == SQLITE_OK) {
       sqlite3_bind_text(stmt, 1, source_url ? source_url : "", -1, SQLITE_TRANSIENT);
       sqlite3_bind_text(stmt, 2, snapshot ? snapshot : "", -1, SQLITE_TRANSIENT);
       sqlite3_bind_text(stmt, 3, digest, -1, SQLITE_TRANSIENT);
-      sqlite3_bind_int64(stmt, 4, (sqlite3_int64) generation);
+      sqlite3_bind_int64(stmt, 4, (sqlite3_int64)generation);
       sqlite3_bind_int64(stmt, 5, fetched_at);
       sqlite3_bind_int64(stmt, 6, next_fetch);
       sqlite3_bind_text(stmt, 7, validator ? validator : "", -1, SQLITE_TRANSIENT);
@@ -230,66 +230,81 @@ static gpointer downloader(gpointer unused) {
  * fetch, never a client scraper or per-receiver probe. No JavaScript runs. */
 #define RECEIVERBOOK_URL "https://www.receiverbook.de/map?type=openwebrx"
 static char *receiverbook_normalize(const char *html) {
-   GRegex *regex=g_regex_new("\\bvar\\s+receivers\\s*=\\s*(\\[.*?\\])\\s*;",
-      G_REGEX_DOTALL,0,NULL);
-   GMatchInfo *match=NULL;
-   char *array=NULL;
-   if(regex && g_regex_match(regex,html,0,&match))
-      array=g_match_info_fetch(match,1);
-   if(match)g_match_info_free(match);
-   if(regex)g_regex_unref(regex);
-   if(!array)return NULL;
-   char *wrapped=g_strdup_printf("{\"sites\":%s}",array);
+   GRegex *regex = g_regex_new("\\bvar\\s+receivers\\s*=\\s*(\\[.*?\\])\\s*;", G_REGEX_DOTALL, 0, NULL);
+   GMatchInfo *match = NULL;
+   char *array = NULL;
+   if (regex && g_regex_match(regex, html, 0, &match)) {
+      array = g_match_info_fetch(match, 1);
+   }
+   if (match) {
+      g_match_info_free(match);
+   }
+   if (regex) {
+      g_regex_unref(regex);
+   }
+   if (!array) {
+      return NULL;
+   }
+   char *wrapped = g_strdup_printf("{\"sites\":%s}", array);
    g_free(array);
-   dict *site=json2dict(wrapped);
+   dict *site = json2dict(wrapped);
    g_free(wrapped);
-   if(!site)return NULL;
-   GString *out=g_string_new("{\"schema\":1,\"provider\":\"openwebrx\",\"receivers\":[");
-   unsigned count=0;
-   for(unsigned i=0;i<10000 && count<10000;i++) {
-      char prefix[48],key[144];
-      g_snprintf(prefix,sizeof(prefix),"sites[%u]",i);
-      g_snprintf(key,sizeof(key),"%s.label",prefix);
-      if(dict_get_type(site,key)==VAL_END)break;
-      char *loc=g_strdup(dict_get(site,key,""));
-      for(unsigned j=0;j<10000 && count<10000;j++) {
+   if (!site) {
+      return NULL;
+   }
+   GString *out = g_string_new("{\"schema\":1,\"provider\":\"openwebrx\",\"receivers\":[");
+   unsigned count = 0;
+   for (unsigned i = 0; i < 10000 && count < 10000; i++) {
+      char prefix[48], key[144];
+      g_snprintf(prefix, sizeof(prefix), "sites[%u]", i);
+      g_snprintf(key, sizeof(key), "%s.label", prefix);
+      if (dict_get_type(site, key) == VAL_END) {
+         break;
+      }
+      char *loc = g_strdup(dict_get(site, key, ""));
+      for (unsigned j = 0; j < 10000 && count < 10000; j++) {
          char rx[80];
-         g_snprintf(rx,sizeof(rx),"%s.receivers[%u]",prefix,j);
-         g_snprintf(key,sizeof(key),"%s.url",rx);
-         if(dict_get_type(site,key)==VAL_END)break;
-         const char *url=dict_get(site,key,"");
-         GUri *uri=g_uri_parse(url,G_URI_FLAGS_NONE,NULL);
-         const char *scheme=uri?g_uri_get_scheme(uri):NULL;
-         bool allowed=uri && scheme &&
-            (!strcmp(scheme,"https") || !strcmp(scheme,"http")) &&
-            g_uri_get_host(uri) && !g_uri_get_userinfo(uri) &&
-            strlen(url)<=1024;
-         if(allowed) {
-            g_snprintf(key,sizeof(key),"%s.label",rx);
-            const char *name=dict_get(site,key,loc);
-            g_snprintf(key,sizeof(key),"%s.version",rx);
-            const char *version=dict_get(site,key,"");
-            char *u=json_escape(url),*n=json_escape(name),*l=json_escape(loc),
-                 *v=json_escape(version);
-            if(u && n && l && v) {
+         g_snprintf(rx, sizeof(rx), "%s.receivers[%u]", prefix, j);
+         g_snprintf(key, sizeof(key), "%s.url", rx);
+         if (dict_get_type(site, key) == VAL_END) {
+            break;
+         }
+         const char *url = dict_get(site, key, "");
+         GUri *uri = g_uri_parse(url, G_URI_FLAGS_NONE, NULL);
+         const char *scheme = uri ? g_uri_get_scheme(uri) : NULL;
+         bool allowed =
+            uri && scheme && (!strcmp(scheme, "https") || !strcmp(scheme, "http")) && g_uri_get_host(uri) && !g_uri_get_userinfo(uri) && strlen(url) <= 1024;
+         if (allowed) {
+            g_snprintf(key, sizeof(key), "%s.label", rx);
+            const char *name = dict_get(site, key, loc);
+            g_snprintf(key, sizeof(key), "%s.version", rx);
+            const char *version = dict_get(site, key, "");
+            char *u = json_escape(url), *n = json_escape(name), *l = json_escape(loc), *v = json_escape(version);
+            if (u && n && l && v) {
                g_string_append_printf(out,
-                 "%s{\"url\":\"%s\",\"name\":\"%s\",\"loc\":\"%s\","
-                 "\"driver\":\"openwebrx\",\"description\":\"Receiverbook: %s\"}",
-                 count?",":"",u,n,l,v);
+                                      "%s{\"url\":\"%s\",\"name\":\"%s\",\"loc\":\"%s\","
+                                      "\"driver\":\"openwebrx\",\"description\":\"Receiverbook: %s\"}",
+                                      count ? "," : "", u, n, l, v);
                count++;
             }
-            free(u);free(n);free(l);free(v);
+            free(u);
+            free(n);
+            free(l);
+            free(v);
          }
-         if(uri)g_uri_unref(uri);
+         if (uri) {
+            g_uri_unref(uri);
+         }
       }
       g_free(loc);
    }
    dict_free(site);
-   g_string_append(out,"]}");
-   if(count==0 || out->len>DIR_MAX_BODY) {
-      g_string_free(out,TRUE);return NULL;
+   g_string_append(out, "]}");
+   if (count == 0 || out->len > DIR_MAX_BODY) {
+      g_string_free(out, TRUE);
+      return NULL;
    }
-   return g_string_free(out,FALSE);
+   return g_string_free(out, FALSE);
 }
 static void complete_download(void) {
    if (!request.thread || !g_atomic_int_get(&request.done)) {
@@ -302,13 +317,12 @@ static void complete_download(void) {
    last_http_status = request.http_status;
    last_curl_result = request.result;
 
-   if(request.result==CURLE_OK && request.http_status==200 &&
-      request.url && !strcmp(request.url,RECEIVERBOOK_URL) && request.data) {
-      char *normalized=receiverbook_normalize(request.data);
-      if(normalized) {
+   if (request.result == CURLE_OK && request.http_status == 200 && request.url && !strcmp(request.url, RECEIVERBOOK_URL) && request.data) {
+      char *normalized = receiverbook_normalize(request.data);
+      if (normalized) {
          g_free(request.data);
-         request.data=normalized;
-         request.length=strlen(normalized);
+         request.data = normalized;
+         request.length = strlen(normalized);
       }
    }
    bool accepted = request.result == CURLE_OK && request.http_status == 200 && body_valid(request.data, request.length);
@@ -323,11 +337,11 @@ static void complete_download(void) {
       generation++;
       make_digest();
       Log(LOG_INFO, "receiver.openwebrx", "SDR directory generation %llu: %zu bytes, upstream publication %lld seconds old", (unsigned long long)generation,
-         strlen(snapshot), (long long)publication_age(current));
+          strlen(snapshot), (long long)publication_age(current));
    } else if (request.result == CURLE_OK && request.http_status == 304 && snapshot) {
-      fetched_at = current;     /* Revalidated cache, not newly published data. */
-      Log(LOG_INFO, "receiver.openwebrx", "SDR directory HTTP 304: cached generation %llu revalidated, publication age %lld seconds", (unsigned long long)
-         generation, (long long)publication_age(current));
+      fetched_at = current; /* Revalidated cache, not newly published data. */
+      Log(LOG_INFO, "receiver.openwebrx", "SDR directory HTTP 304: cached generation %llu revalidated, publication age %lld seconds",
+          (unsigned long long)generation, (long long)publication_age(current));
    } else if (request.result != CURLE_OK || request.http_status != 304) {
       Log(LOG_WARN, "receiver.openwebrx", "Server directory update failed: curl=%d HTTP=%ld (retaining snapshot)", (int)request.result, request.http_status);
    }
@@ -337,10 +351,9 @@ static void complete_download(void) {
    bool stale = published_at > 0 && publication_age(current) > DIR_STALE;
 
    if (verified && stale) {
-      Log(LOG_WARN, "receiver.openwebrx", "Upstream OpenWebRX directory published %lld minutes ago (source %s, HTTP %ld); retrying in one hour", (long long)(
-         publication_age(current) / 60), source_url ? source_url : "(unknown)", request.http_status);
+      Log(LOG_WARN, "receiver.openwebrx", "Upstream OpenWebRX directory published %lld minutes ago (source %s, HTTP %ld); retrying in one hour",
+          (long long)(publication_age(current) / 60), source_url ? source_url : "(unknown)", request.http_status);
    }
-
 
    next_fetch = current + (verified && !stale ? DIR_TTL : DIR_RETRY);
    save_snapshot();
@@ -356,7 +369,7 @@ static void start_fetch(bool forced) {
       return;
    }
 
-   g_autofree char *directory_url=rr_directory_source_url("openwebrx",cfg_get("receiver-directory.openwebrx-url"));
+   g_autofree char *directory_url = rr_directory_source_url("openwebrx", cfg_get("receiver-directory.openwebrx-url"));
    if (!source_allowed(directory_url)) {
       /* Don't spin in server.poll when the operator disables the URL or supplies an invalid origin; keep existing cached data. */
       if (next_fetch <= time(NULL)) {
@@ -441,10 +454,9 @@ static void request_handler(const char *event, const void *data, size_t length, 
    if (!client || !client->authenticated || length != sizeof(rr_server_io_t)) {
       return;
    }
-   rr_server_io_t *io = (rr_server_io_t *) data;
+   rr_server_io_t *io = (rr_server_io_t *)data;
 
-   if (strcmp(dict_get(io->message, "msg.type", ""), "receiver-directory") ||
-       strcmp(dict_get(io->message, "directory.provider", "kiwi"), "openwebrx")) {
+   if (strcmp(dict_get(io->message, "msg.type", ""), "receiver-directory") || strcmp(dict_get(io->message, "directory.provider", "kiwi"), "openwebrx")) {
       return;
    }
    io->handled = true;
@@ -481,7 +493,7 @@ static void request_handler(const char *event, const void *data, size_t length, 
       size_t start = (size_t)page * 8;
       size_t stop = MIN(start + 8, chunks);
 
-      for (size_t i = start ; i < stop ; i++) {
+      for (size_t i = start; i < stop; i++) {
          size_t offset = i * DIR_CHUNK;
          size_t length = MIN(DIR_CHUNK, len - offset);
          char *encoded = g_base64_encode((const guchar *)snapshot + offset, length);
@@ -510,17 +522,15 @@ static void request_handler(const char *event, const void *data, size_t length, 
       /* Never trust the frontend for authorization. Cached list/status remain
        * readable to all authenticated clients; only designated operators can
        * bypass the upstream TTL. */
-      if (!client->user || !has_priv(client->user->uid,
-                                   "owner|admin|kiwi.dir.refresh")) {
-         dict *denied=dict_new();
+      if (!client->user || !has_priv(client->user->uid, "owner|admin|kiwi.dir.refresh")) {
+         dict *denied = dict_new();
          if (denied) {
-            dict_add(denied,"msg.type","receiver-directory");
-            dict_add(denied,"directory.cmd","denied");
-            dict_add(denied,"directory.provider","openwebrx");
-            dict_add(denied,"directory.request",nonce);
-            dict_add(denied,"directory.error",
-                     "Owner, admin or kiwi.dir.refresh privilege required");
-            ws_send_dict(NULL,client,denied,WEBSOCKET_OP_TEXT);
+            dict_add(denied, "msg.type", "receiver-directory");
+            dict_add(denied, "directory.cmd", "denied");
+            dict_add(denied, "directory.provider", "openwebrx");
+            dict_add(denied, "directory.request", nonce);
+            dict_add(denied, "directory.error", "Owner, admin or kiwi.dir.refresh privilege required");
+            ws_send_dict(NULL, client, denied, WEBSOCKET_OP_TEXT);
             dict_free(denied);
          }
          return;
@@ -530,7 +540,7 @@ static void request_handler(const char *event, const void *data, size_t length, 
       if (!request.thread && time(NULL) - last_attempt >= 60) {
          start_fetch(true);
       }
-      respond(client,"status",nonce);
+      respond(client, "status", nonce);
    }
 }
 
@@ -550,8 +560,7 @@ static void poll_dir(const char *event, const char *data, rrconn_t *client, void
 bool rrserver_receiver_openwebrx_init(void) {
    const char *configured = cfg_get("receiver-directory.openwebrx-cache");
    /* Expand configured paths before creating directories or opening SQLite. */
-   db_path = configured && *configured ? expand_path(configured)
-      : g_build_filename(g_get_user_cache_dir(), "rustyrig", "server-openwebrx.sqlite3", NULL);
+   db_path = configured && *configured ? expand_path(configured) : g_build_filename(g_get_user_cache_dir(), "rustyrig", "server-openwebrx.sqlite3", NULL);
 
    if (!db_path || !g_path_is_absolute(db_path)) {
       g_free(db_path);
@@ -572,14 +581,16 @@ bool rrserver_receiver_openwebrx_init(void) {
    g_chmod(db_path, 0600);
 
    if (sqlite3_exec(db,
-      "CREATE TABLE IF NOT EXISTS snapshots(id INTEGER PRIMARY KEY CHECK(id=1),source TEXT,payload TEXT,digest TEXT,generation INTEGER,fetched INTEGER,next_fetch INTEGER,etag TEXT,modified TEXT)",
-      NULL, NULL, NULL) != SQLITE_OK) {
+                    "CREATE TABLE IF NOT EXISTS snapshots(id INTEGER PRIMARY KEY CHECK(id=1),source TEXT,payload TEXT,digest TEXT,generation INTEGER,fetched "
+                    "INTEGER,next_fetch INTEGER,etag TEXT,modified TEXT)",
+                    NULL, NULL, NULL) != SQLITE_OK) {
       return false;
    }
    sqlite3_stmt *stmt = NULL;
 
    if (sqlite3_prepare_v2(db, "SELECT source,payload,digest,generation,fetched,next_fetch,etag,modified FROM snapshots WHERE id=1", -1, &stmt, NULL) ==
-      SQLITE_OK && sqlite3_step(stmt) == SQLITE_ROW) {
+          SQLITE_OK &&
+       sqlite3_step(stmt) == SQLITE_ROW) {
       source_url = g_strdup((const char *)sqlite3_column_text(stmt, 0));
       snapshot = g_strdup((const char *)sqlite3_column_text(stmt, 1));
       generation = sqlite3_column_int64(stmt, 3);
@@ -596,12 +607,11 @@ bool rrserver_receiver_openwebrx_init(void) {
       }
       make_digest();
       published_at = publication_time(snapshot);
-      g_autofree char *configured_url=rr_directory_source_url("openwebrx",cfg_get("receiver-directory.openwebrx-url"));
+      g_autofree char *configured_url = rr_directory_source_url("openwebrx", cfg_get("receiver-directory.openwebrx-url"));
 
       if (snapshot && next_fetch > time(NULL) &&
-         ((!source_url || g_strcmp0(configured_url, source_url)) || (published_at && publication_age(time(NULL)) > DIR_STALE))) {
-         next_fetch = time(NULL);   /* Revalidate stale/unverifiable or changed origins. */
-
+          ((!source_url || g_strcmp0(configured_url, source_url)) || (published_at && publication_age(time(NULL)) > DIR_STALE))) {
+         next_fetch = time(NULL); /* Revalidate stale/unverifiable or changed origins. */
       }
 
       if (snapshot) {
@@ -610,8 +620,8 @@ bool rrserver_receiver_openwebrx_init(void) {
    }
    sqlite3_finalize(stmt);
    Log(LOG_INFO, "receiver.openwebrx", "SDR directory cache %s: generation=%llu, fetched=%lld, upstream-published=%lld (%lld minutes old), next-check=%lld",
-      db_path, (unsigned long long)generation, (long long)fetched_at, (long long)published_at, (long long)(publication_age(time(NULL)) / 60), (long long)
-      next_fetch);
+       db_path, (unsigned long long)generation, (long long)fetched_at, (long long)published_at, (long long)(publication_age(time(NULL)) / 60),
+       (long long)next_fetch);
    event_on_binary(RR_SERVER_ROUTE_EVENT, request_handler, NULL);
    event_on("server.poll", poll_dir, NULL);
 

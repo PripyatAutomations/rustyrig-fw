@@ -51,7 +51,7 @@ void gtk_chat_query_add(const char *user) {
 }
 
 static void pump_layout(void) {
-   for (int i = 0 ; i < 40 ; i++) {
+   for (int i = 0; i < 40; i++) {
       while (gtk_events_pending()) {
          gtk_main_iteration();
       }
@@ -74,10 +74,7 @@ static void test_late_roster_autosize(void) {
    gtk_box_pack_start(GTK_BOX(panel), scroll, TRUE, TRUE, 0);
    gtk_paned_pack1(GTK_PANED(paned), gtk_label_new("Chat"), TRUE, FALSE);
    gtk_paned_pack2(GTK_PANED(paned), panel, FALSE, TRUE);
-   room_userlist_entry_t entry = {
-      .panel = panel, .view = view, .dock_paned = GTK_PANED(paned),
-      .docked = true, .auto_dock_width = true
-   };
+   room_userlist_entry_t entry = {.panel = panel, .view = view, .dock_paned = GTK_PANED(paned), .docked = true, .auto_dock_width = true};
    g_object_set_data(G_OBJECT(view), "rr-room-roster", &entry);
    userlist_fit_columns(view);
    g_signal_connect(paned, "notify::position", G_CALLBACK(room_userlist_position), &entry);
@@ -112,7 +109,7 @@ static void test_late_roster_autosize(void) {
    /* Both roster types now show just Flags and Username; radio, mute and
     * role glyphs occupy the compact Flags cell. */
    assert(gtk_tree_view_get_n_columns(GTK_TREE_VIEW(view)) == 2);
-   const int visible_columns[] = { COL_PRIV_ICON, COL_USERNAME };
+   const int visible_columns[] = {COL_PRIV_ICON, COL_USERNAME};
    for (guint i = 0; i < G_N_ELEMENTS(visible_columns); ++i) {
       GtkTreeViewColumn *column = userlist_column(view, visible_columns[i]);
       assert(column && gtk_tree_view_column_get_visible(column));
@@ -122,9 +119,7 @@ static void test_late_roster_autosize(void) {
       assert(x >= 0 && x + gtk_widget_get_allocated_width(header) <= gtk_widget_get_allocated_width(scroll));
    }
 
-   GdkEventButton drag = {
-      .window = gtk_paned_get_handle_window(GTK_PANED(paned))
-   };
+   GdkEventButton drag = {.window = gtk_paned_get_handle_window(GTK_PANED(paned))};
    room_userlist_resize_started(paned, &drag, &entry);
    assert(!entry.auto_dock_width);
    room_userlist_set_width(&entry, 220);
@@ -137,7 +132,8 @@ static void test_late_roster_autosize(void) {
    pump_layout();
    assert(cfg_get_int("ui.userlist.vfo.dock-width", 0) == saved);
    /* Saved/manual panes must reveal every status field when widened, even if the complete username would require much more space. */
-   gtk_list_store_set(store, &row, COL_USERNAME, "A_VERY_LONG_USERNAME_THAT_MUST_NOT_PUSH_RADIO_STATUS_OFF_THE_RIGHT_EDGE", COL_DISPLAY_NAME, "A_VERY_LONG_USERNAME_THAT_MUST_NOT_PUSH_RADIO_STATUS_OFF_THE_RIGHT_EDGE", -1);
+   gtk_list_store_set(store, &row, COL_USERNAME, "A_VERY_LONG_USERNAME_THAT_MUST_NOT_PUSH_RADIO_STATUS_OFF_THE_RIGHT_EDGE", COL_DISPLAY_NAME,
+                      "A_VERY_LONG_USERNAME_THAT_MUST_NOT_PUSH_RADIO_STATUS_OFF_THE_RIGHT_EDGE", -1);
    room_userlist_set_width(&entry, 400);
    pump_layout();
    userlist_fit_width(view);
@@ -172,9 +168,7 @@ static void test_late_roster_autosize(void) {
    assert(cfg_get_int("ui.userlist.vfo.width", 0) > 220);
    horizontal = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(scroll));
    assert(gtk_adjustment_get_upper(horizontal) <= gtk_adjustment_get_page_size(horizontal) + 1);
-   GdkEventConfigure resized = {
-      .width = 200, .height = 300
-   };
+   GdkEventConfigure resized = {.width = 200, .height = 300};
    room_userlist_configure(detached, &resized, &entry);
    assert(!entry.auto_window_width);
    userlist_fit_width(view);
@@ -217,19 +211,17 @@ static void test_side_panel_roster_fits(void) {
    GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
    GtkWidget *view = userlist_view_create();
    userlist_fit_columns(view);
-   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
-                                  GTK_POLICY_EXTERNAL, GTK_POLICY_AUTOMATIC);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_EXTERNAL, GTK_POLICY_AUTOMATIC);
    gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(scroll), 80);
    gtk_container_add(GTK_CONTAINER(scroll), view);
-   g_signal_connect(scroll, "size-allocate",
-                    G_CALLBACK(userlist_scroll_allocate), view);
+   g_signal_connect(scroll, "size-allocate", G_CALLBACK(userlist_scroll_allocate), view);
    gtk_container_add(GTK_CONTAINER(window), scroll);
    gtk_window_set_default_size(GTK_WINDOW(window), 240, 250);
    GtkTreeIter iter;
    GtkListStore *store = GTK_LIST_STORE(gtk_tree_view_get_model(GTK_TREE_VIEW(view)));
    gtk_list_store_append(store, &iter);
-   gtk_list_store_set(store, &iter, COL_USERNAME, "AN_EXTREMELY_LONG_CALLSIGN_OR_DISPLAY_NAME",
-                      COL_DISPLAY_NAME, "AN_EXTREMELY_LONG_CALLSIGN_OR_DISPLAY_NAME", -1);
+   gtk_list_store_set(store, &iter, COL_USERNAME, "AN_EXTREMELY_LONG_CALLSIGN_OR_DISPLAY_NAME", COL_DISPLAY_NAME, "AN_EXTREMELY_LONG_CALLSIGN_OR_DISPLAY_NAME",
+                      -1);
    gtk_widget_show_all(window);
    pump_layout();
    GtkPolicyType horizontal, vertical;
@@ -256,23 +248,19 @@ static void test_floating_userlist_no_autogrow(void) {
    GtkWidget *view = userlist_view_create();
    userlist_fit_columns(view);
    gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(scroll), 80);
-   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
-                                  GTK_POLICY_EXTERNAL, GTK_POLICY_AUTOMATIC);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_EXTERNAL, GTK_POLICY_AUTOMATIC);
    gtk_container_add(GTK_CONTAINER(scroll), view);
    g_signal_connect(scroll, "size-allocate", G_CALLBACK(userlist_scroll_allocate), view);
    gtk_box_pack_start(GTK_BOX(panel), scroll, TRUE, TRUE, 0);
    gtk_container_add(GTK_CONTAINER(window), panel);
-   room_userlist_entry_t entry = {
-      .panel = panel, .view = view, .auto_window_width = true
-   };
+   room_userlist_entry_t entry = {.panel = panel, .view = view, .auto_window_width = true};
    /* Mark it as a floating panel without dereferencing the owner. */
    entry.float_panel = (RRFloatPanel *)&entry;
    g_object_set_data(G_OBJECT(view), "rr-room-roster", &entry);
    GtkListStore *store = GTK_LIST_STORE(gtk_tree_view_get_model(GTK_TREE_VIEW(view)));
    GtkTreeIter row;
    gtk_list_store_append(store, &row);
-   gtk_list_store_set(store, &row, COL_USERNAME, "LONG_CALLSIGN_THAT_SHOULD_ELLIPSIZE",
-                      COL_DISPLAY_NAME, "LONG_CALLSIGN_THAT_SHOULD_ELLIPSIZE", -1);
+   gtk_list_store_set(store, &row, COL_USERNAME, "LONG_CALLSIGN_THAT_SHOULD_ELLIPSIZE", COL_DISPLAY_NAME, "LONG_CALLSIGN_THAT_SHOULD_ELLIPSIZE", -1);
    gtk_window_set_default_size(GTK_WINDOW(window), 220, 240);
    gtk_widget_show_all(window);
    pump_layout();
@@ -295,7 +283,7 @@ static void test_incremental_roster(void) {
    struct rr_user *users = calloc(850, sizeof(*users));
    assert(users);
 
-   for (unsigned i = 0 ; i < 850 ; i++) {
+   for (unsigned i = 0; i < 850; i++) {
       snprintf(users[i].name, sizeof(users[i].name), "user%04u", i);
       strcpy(users[i].room, "#rig");
       strcpy(users[i].privs, "irc:");
@@ -323,9 +311,7 @@ static void test_incremental_roster(void) {
    users[100].is_muted = true;
    userlist_redraw_view(view, "#rig");
    assert(updated == 1 && !inserted && !deleted && !reordered);
-   struct rr_user newcomer = {
-      .name = "user0200a", .room = "#rig", .privs = "irc:", .next = &users[201]
-   };
+   struct rr_user newcomer = {.name = "user0200a", .room = "#rig", .privs = "irc:", .next = &users[201]};
    users[200].next = &newcomer;
    reset_events();
    userlist_redraw_view(view, "#rig");
@@ -425,9 +411,7 @@ static void test_vfo_refresh_changes(void) {
    dict_add(mode_property, "property.value", "FM");
    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
    g_object_ref_sink(box);
-   room_vfo_control_t control = {
-      .vfo = 'A', .room = "#rig", .row = box
-   };
+   room_vfo_control_t control = {.vfo = 'A', .room = "#rig", .row = box};
    control.freq = gtk_label_new("");
    control.mode = gtk_label_new("");
    control.ptt = gtk_button_new_with_label("PTT OFF");
@@ -469,15 +453,11 @@ int main(void) {
       return 0;
    }
    GtkWidget *window = gtk_offscreen_window_new();
-   rrconn_t client = {
-      .fd = -1
-   };
-   rrconn_t selected_websocket = {
-      .fd = -1, .is_ws = true
-   };
+   rrconn_t client = {.fd = -1};
+   rrconn_t selected_websocket = {.fd = -1, .is_ws = true};
    server_name = "irc-profile";
    roster_connection = &client;
-   ws_conn = &selected_websocket;   /* The active server differs from this room roster. */
+   ws_conn = &selected_websocket; /* The active server differs from this room roster. */
    GtkWidget *view = userlist_view_create();
    userlist_set_columns(view, "#rig");
    /* Privilege, TX, mute and role status share a compact Flags column. */
@@ -560,14 +540,15 @@ int main(void) {
 
    // Controls can grow after the initial allocation (CAT mode/frequency updates).
    gtk_label_set_text(GTK_LABEL(frequency), "145.123000 MHz (independent receiver)");
-   gtk_list_store_set(store, &iter, COL_USERNAME, "A_USERNAME_LONG_ENOUGH_TO_REQUIRE_MORE_WIDTH_THAN_THE_VFO_AND_PTT_CONTROL_ROW", COL_DISPLAY_NAME, "A_USERNAME_LONG_ENOUGH_TO_REQUIRE_MORE_WIDTH_THAN_THE_VFO_AND_PTT_CONTROL_ROW", -1);
+   gtk_list_store_set(store, &iter, COL_USERNAME, "A_USERNAME_LONG_ENOUGH_TO_REQUIRE_MORE_WIDTH_THAN_THE_VFO_AND_PTT_CONTROL_ROW", COL_DISPLAY_NAME,
+                      "A_USERNAME_LONG_ENOUGH_TO_REQUIRE_MORE_WIDTH_THAN_THE_VFO_AND_PTT_CONTROL_ROW", -1);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_ALWAYS);
    userlist_fit_width_idle(view);
    while (gtk_events_pending()) {
       gtk_main_iteration();
    }
 
-   for (int i = 0 ; i < 50 ; i++) {
+   for (int i = 0; i < 50; i++) {
       while (gtk_events_pending()) {
          gtk_main_iteration();
       }
@@ -586,11 +567,9 @@ int main(void) {
    gtk_scrolled_window_get_policy(GTK_SCROLLED_WINDOW(scroll), &horizontal_after, &vertical_after);
    assert(horizontal_after == GTK_POLICY_AUTOMATIC);
    assert(view_natural.width > 0 && gtk_widget_get_allocated_width(view) > 0);
-   GtkWidget *buttons[] = {
-      undock, ptt
-   };
+   GtkWidget *buttons[] = {undock, ptt};
 
-   for (size_t i = 0 ; i < G_N_ELEMENTS(buttons) ; i++) {
+   for (size_t i = 0; i < G_N_ELEMENTS(buttons); i++) {
       gint x, y;
       assert(gtk_widget_translate_coordinates(buttons[i], panel, 0, 0, &x, &y));
       assert(x >= 0 && x + gtk_widget_get_allocated_width(buttons[i]) <= gtk_widget_get_allocated_width(panel));
@@ -614,8 +593,7 @@ int main(void) {
    userlist_set_columns(view, "#rig");
    gtk_tree_view_move_column_after(GTK_TREE_VIEW(view), userlist_column(view, COL_PRIV_ICON), NULL);
    gtk_tree_view_move_column_after(GTK_TREE_VIEW(view), userlist_column(view, COL_USERNAME), NULL);
-   assert(cfg_get("ui.userlist.vfo.columns") &&
-      !strcmp(cfg_get("ui.userlist.vfo.columns"), "1,0"));
+   assert(cfg_get("ui.userlist.vfo.columns") && !strcmp(cfg_get("ui.userlist.vfo.columns"), "1,0"));
    room_vfos = "";
    userlist_set_columns(view, "#rig");
    assert(gtk_tree_view_get_column(GTK_TREE_VIEW(view), 0) == userlist_column(view, COL_USERNAME));

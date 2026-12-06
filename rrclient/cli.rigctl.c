@@ -35,13 +35,13 @@ bool ws_handle_rigctl_cli_msg(rrconn_t *cptr, dict *d) {
    time_t ts = dict_get_time_t(d, "msg.ts", now);
 
    if (dict_get(d, "cat.state.mode", NULL)) {
-// XXX: Implement this - state message throttling & dict_diff usage
-/*
- *     if (poll_block_expire < now) {
- *        return true;
- *     }
- *     poll_block_expire = now + poll_block_delay;
- */
+      // XXX: Implement this - state message throttling & dict_diff usage
+      /*
+       *     if (poll_block_expire < now) {
+       *        return true;
+       *     }
+       *     poll_block_expire = now + poll_block_delay;
+       */
       const char *vfo = dict_get(d, "cat.state.vfo", NULL);
       const char *mode = dict_get(d, "cat.state.mode", NULL);
       long freq = dict_get_long(d, "cat.state.freq", 0);
@@ -65,17 +65,17 @@ bool ws_handle_rigctl_cli_msg(rrconn_t *cptr, dict *d) {
             if (strcasecmp(old_mode, real_mode) == 0) {
                goto local_cleanup;
             }
-// XXX: need to fix FM mode dialog crash ASAP
+            // XXX: need to fix FM mode dialog crash ASAP
             Log(LOG_CRAZY, "ws.rigctl", "Set MODE to %s", real_mode);
 
-/*
- *           if (strcasecmp(real_mode, "FM") == 0) {
- *  //               fm_dialog_show();
- *           } else {
- *              // Hide the FM dialog
- *  //               fm_dialog_hide();
- *           }
- */
+            /*
+             *           if (strcasecmp(real_mode, "FM") == 0) {
+             *  //               fm_dialog_show();
+             *           } else {
+             *              // Hide the FM dialog
+             *  //               fm_dialog_hide();
+             *           }
+             */
             // save the old mode so we can compare next time
             memset(old_mode, 0, sizeof(old_mode));
             strlcpy(old_mode, real_mode, sizeof(old_mode));
@@ -105,7 +105,7 @@ bool ws_handle_rigctl_cli_msg(rrconn_t *cptr, dict *d) {
       }
    } else {
       char *json_msg = dict2json(d);
-//      ui_print("[%s] ==> CAT: Unknown msg -- %s", get_chat_ts(ts), json_msg);
+      //      ui_print("[%s] ==> CAT: Unknown msg -- %s", get_chat_ts(ts), json_msg);
       Log(LOG_DEBUG, "ws.cat", "Unknown msg: %s", json_msg);
       free(json_msg);
    }

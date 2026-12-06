@@ -20,12 +20,12 @@
  * intentionally absent from this isolated transport policy test. */
 bool ws_binframe_process_client(rrconn_t *connection, const char *data, size_t length) {
    struct rr_binframe frame;
-   if (!data || rr_binframe_parse((const uint8_t *)data, length, &frame) ||
-       length != RR_BINFRAME_HDR_LEN + frame.len)
+   if (!data || rr_binframe_parse((const uint8_t *)data, length, &frame) || length != RR_BINFRAME_HDR_LEN + frame.len) {
       return false;
-   if (frame.hdr.subsystem == RR_BINFRAME_SUBSYS_AUDIO &&
-       frame.hdr.direction == RR_BINFRAME_DIR_RX)
+   }
+   if (frame.hdr.subsystem == RR_BINFRAME_SUBSYS_AUDIO && frame.hdr.direction == RR_BINFRAME_DIR_RX) {
       event_emit_binary(RR_AUDIO_FRAME_EVENT, connection, data, length);
+   }
    return rr_binframe_dispatch(&frame, connection);
 }
 
@@ -34,7 +34,7 @@ long long mono_us(void) {
    struct timespec t;
    assert(!clock_gettime(CLOCK_MONOTONIC, &t));
 
-   return (uint64_t) t.tv_sec * 1000000 + t.tv_nsec / 1000 + time_offset;
+   return (uint64_t)t.tv_sec * 1000000 + t.tv_nsec / 1000 + time_offset;
 }
 
 static int fd;
@@ -49,7 +49,7 @@ const char *rrclient_connection_name(const rrconn_t *connection) {
    return connection == &client ? "test" : "other";
 }
 
-void rrclient_connection_dispatch(rrconn_t *connection, void (*callback) (void *), void *data) {
+void rrclient_connection_dispatch(rrconn_t *connection, void (*callback)(void *), void *data) {
    assert(connection == &client);
    callback(data);
 }
@@ -63,7 +63,7 @@ void Log(logpriority_t priority, const char *subsystem, const char *format, ...)
 static bool send_packet(const uint8_t *data, size_t length, void *user) {
    (void)user;
 
-   return sendto(fd, data, length, 0, (struct sockaddr *)&return_address, sizeof(return_address)) == (ssize_t) length;
+   return sendto(fd, data, length, 0, (struct sockaddr *)&return_address, sizeof(return_address)) == (ssize_t)length;
 }
 
 static void audio(const char *event, const void *data, size_t length, rrconn_t *connection, void *user) {
@@ -151,21 +151,15 @@ int main(void) {
    assert(rrclient_direct_preferred("test") && !rrclient_direct_preferred("other"));
    fd = socket(AF_INET, SOCK_DGRAM, 0);
    assert(fd >= 0);
-   struct sockaddr_in address = {
-      .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)
-   };
+   struct sockaddr_in address = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
    assert(!bind(fd, (struct sockaddr *)&address, sizeof(address)));
    socklen_t size = sizeof(address);
    assert(!getsockname(fd, (struct sockaddr *)&address, &size));
-   struct timeval timeout = {
-      .tv_sec = 1
-   };
+   struct timeval timeout = {.tv_sec = 1};
    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
    char endpoint[64];
    snprintf(endpoint, sizeof(endpoint), "rtp://127.0.0.1:%u", ntohs(address.sin_port));
-   uint8_t key[RR_RTP_KEY_LEN] = {
-      0
-   };
+   uint8_t key[RR_RTP_KEY_LEN] = {0};
    char hex[61];
    memset(hex, '0', 60);
    hex[60] = 0;
@@ -179,7 +173,7 @@ int main(void) {
    rrclient_direct_register_events();
    event_on_binary(RR_AUDIO_FRAME_EVENT, audio, NULL);
 
-   for (unsigned i = 0 ; i < 2 ; i++) {
+   for (unsigned i = 0; i < 2; i++) {
       const char *uuid = i ? "tx-channel" : "rx-channel";
       dict *d = message("available", uuid);
       dict_add(d, "media.room", "#remote-rig0");
@@ -189,9 +183,7 @@ int main(void) {
       /* Explicit modes must work even before discovery supplies an endpoint. */
       assert(rrclient_direct_set_mode(&client, uuid, RR_MEDIA_DIRECT));
       d = message("subscribe", uuid);
-      rr_server_io_t strict = {
-         .message = d
-      };
+      rr_server_io_t strict = {.message = d};
       event_emit_binary(RR_MEDIA_REQUEST_EVENT, &client, &strict, sizeof(strict));
       assert(!strcmp(dict_get(d, "media.transport", ""), "direct"));
       dict_free(d);
@@ -203,9 +195,7 @@ int main(void) {
       dict_free(d);
       assert(rrclient_direct_set_mode(&client, uuid, RR_MEDIA_AUTO));
       d = message("subscribe", uuid);
-      rr_server_io_t request = {
-         .message = d
-      };
+      rr_server_io_t request = {.message = d};
       event_emit_binary(RR_MEDIA_REQUEST_EVENT, &client, &request, sizeof(request));
       assert(!strcmp(dict_get(d, "media.transport", ""), "rtp"));
       assert(!strcmp(dict_get(d, "media.room", ""), "#remote-rig0"));
@@ -264,19 +254,15 @@ int main(void) {
 
    /* Forced TX must not fall through to WS while the UDP handshake is pending. */
    assert(rrclient_direct_set_mode(&client, "tx-channel", RR_MEDIA_DIRECT));
-   uint8_t pending_payload[2] = {
-      0
-   }, *pending_wire;
+   uint8_t pending_payload[2] = {0}, *pending_wire;
    int pending_length = rr_binframe_frame(&pending_wire, 1, "pc16", 1, 255, 0, 129, 1, 0, pending_payload, 2);
-   rr_media_binary_t pending = {
-      .frame = pending_wire, .length = pending_length
-   };
+   rr_media_binary_t pending = {.frame = pending_wire, .length = pending_length};
    event_emit_binary(RR_MEDIA_BINARY_EVENT, &client, &pending, sizeof(pending));
    assert(pending.handled && !pending.result);
    free(pending_wire);
    rrclient_direct_poll();
 
-   for (unsigned i = 0 ; i < 2 ; i++) {
+   for (unsigned i = 0; i < 2; i++) {
       uint8_t packet[1200];
       size = sizeof(return_address);
       ssize_t count = recvfrom(fd, packet, sizeof(packet), 0, (struct sockaddr *)&return_address, &size);
@@ -300,9 +286,7 @@ int main(void) {
    rrclient_direct_poll();
    assert(received_audio == 1);
    length = rr_binframe_frame(&wire, 1, "pc16", 1, 255, 0, 129, 1, 0, payload, sizeof(payload));
-   rr_media_binary_t outgoing = {
-      .frame = wire, .length = length
-   };
+   rr_media_binary_t outgoing = {.frame = wire, .length = length};
    event_emit_binary(RR_MEDIA_BINARY_EVENT, &client, &outgoing, sizeof(outgoing));
    assert(outgoing.handled && outgoing.result);
    uint8_t packet[1200];
@@ -313,26 +297,20 @@ int main(void) {
    struct rr_binframe parsed;
    assert(!rr_binframe_parse(frame, frame_length, &parsed) && parsed.hdr.stream == 2 && parsed.len == 640);
    /* Codec setup remains on the reliable control path even while UDP is healthy. */
-   outgoing = (rr_media_binary_t) {
-      .frame = wire, .length = length, .setup = true
-   };
+   outgoing = (rr_media_binary_t){.frame = wire, .length = length, .setup = true};
    event_emit_binary(RR_MEDIA_BINARY_EVENT, &client, &outgoing, sizeof(outgoing));
    assert(!outgoing.handled);
    event_on_binary(RR_MEDIA_REQUEST_EVENT, request_sent, NULL);
    assert(rrclient_direct_set_preference(&client, false));
    assert(requests == 1 && !strcmp(transport, "ws") && !strcmp(requested_uuid, "rx-channel"));
    /* The explicit TX stream retains direct transport across the preference switch. */
-   outgoing = (rr_media_binary_t) {
-      .frame = wire, .length = length
-   };
+   outgoing = (rr_media_binary_t){.frame = wire, .length = length};
    event_emit_binary(RR_MEDIA_BINARY_EVENT, &client, &outgoing, sizeof(outgoing));
    assert(outgoing.handled && outgoing.result);
    assert(rrclient_direct_set_preference(&client, true));
    assert(requests == 2 && !strcmp(transport, "rtp") && !strcmp(requested_uuid, "rx-channel"));
    event_emit("disconnected", &client, NULL);
-   outgoing = (rr_media_binary_t) {
-      .frame = wire, .length = length
-   };
+   outgoing = (rr_media_binary_t){.frame = wire, .length = length};
    event_emit_binary(RR_MEDIA_BINARY_EVENT, &client, &outgoing, sizeof(outgoing));
    assert(!outgoing.handled);
    assert(rrclient_direct_set_mode(&client, "missing", RR_MEDIA_DIRECT));
@@ -344,9 +322,7 @@ int main(void) {
    /* A silent owner advances to home RTP, then proxy; no referral does the same. */
    assert(rrclient_direct_set_mode(&client, "fallback", RR_MEDIA_AUTO));
    dict *retry = message("subscribe", "fallback");
-   rr_server_io_t retry_io = {
-      .message = retry
-   };
+   rr_server_io_t retry_io = {.message = retry};
    event_emit_binary(RR_MEDIA_REQUEST_EVENT, &client, &retry_io, sizeof(retry_io));
    assert(!strcmp(transport, "rtp"));
    dict_free(retry);

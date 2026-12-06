@@ -6,8 +6,11 @@
 #include "gtk_test_events.h"
 #include <rrclient/gtk/gtk.audio-routing.c>
 GtkWidget *main_window, *main_notebook, *rx_vol_slider, *rx_rig_vol_slider;
-void gtk_help_context_refresh(void) { /* Test has no help window. */ }
-void gtk_server_routing_auto_highlight_sync(gboolean enabled) { (void)enabled; }
+void gtk_help_context_refresh(void) { /* Test has no help window. */
+}
+void gtk_server_routing_auto_highlight_sync(gboolean enabled) {
+   (void)enabled;
+}
 
 GtkWidget *create_volbox(void) {
    return gtk_label_new("Volume");
@@ -40,7 +43,7 @@ size_t audio_rx_streams(struct rrclient_rx_stream *streams, size_t capacity) {
 }
 
 bool audio_set_rx_stream_route(const char *id, char output) {
-   for (size_t i = 0 ; i < catalog_count ; i++) {
+   for (size_t i = 0; i < catalog_count; i++) {
       if (!strcmp(catalog[i].id, id)) {
          if (catalog[i].output != output) {
             catalog[i].output = output;
@@ -82,12 +85,11 @@ int main(int argc, char **argv) {
    flush();
    /* The stable worker is named "time", but the picker must expose both
     * radio stations; CHU uses a different over-the-air time format. */
-   const rr_modem_descriptor_t *wwv=rr_modem_descriptor_find("time");
-   const routing_modem_preset_t *wwv_modes=routing_modem_preset("time");
-   assert(wwv && !strcmp(wwv->executable,"rrmodem-time"));
-   assert((wwv->capabilities&RR_MODEM_CAP_RX) &&
-          !(wwv->capabilities&RR_MODEM_CAP_TX_AUDIO));
-   assert(wwv_modes && !strcmp(wwv_modes->modes,"WWV|WWVH"));
+   const rr_modem_descriptor_t *wwv = rr_modem_descriptor_find("time");
+   const routing_modem_preset_t *wwv_modes = routing_modem_preset("time");
+   assert(wwv && !strcmp(wwv->executable, "rrmodem-time"));
+   assert((wwv->capabilities & RR_MODEM_CAP_RX) && !(wwv->capabilities & RR_MODEM_CAP_TX_AUDIO));
+   assert(wwv_modes && !strcmp(wwv_modes->modes, "WWV|WWVH"));
    assert(routing_panel && routing_window && GTK_IS_WIDGET(routing_window));
    assert(!gtk_widget_get_visible(routing_window));
    assert(split_rx && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(split_rx)));
@@ -106,10 +108,7 @@ int main(int argc, char **argv) {
    flush();
    assert(!gtk_widget_get_visible(routing_window));
 
-   catalog[0] = (struct rrclient_rx_stream) {
-      .id = "rx1", .server = "first", .room = "#rig0",
-      .uuid = "uuid1", .codec = "pc16", .output = 'S'
-   };
+   catalog[0] = (struct rrclient_rx_stream){.id = "rx1", .server = "first", .room = "#rig0", .uuid = "uuid1", .codec = "pc16", .output = 'S'};
    catalog_count = 1;
    unsigned before = writes;
    event_emit("client.audio.route.changed", NULL, NULL);

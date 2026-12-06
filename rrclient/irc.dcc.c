@@ -18,7 +18,7 @@ static bool nick_valid(const char *nick) {
       return false;
    }
 
-   for (const unsigned char *p = (const unsigned char *)nick ; *p ; p++) {
+   for (const unsigned char *p = (const unsigned char *)nick; *p; p++) {
       if (*p <= ' ' || *p >= 127 || strchr(",:#!&", *p)) {
          return false;
       }
@@ -48,10 +48,7 @@ char *irc_dcc_encode(const irc_dcc_session_t *offer) {
    if (!offer) {
       return NULL;
    }
-   rustyirc_dcc_offer_t wire = {
-      .type = offer->type, .size_known = offer->size_known,
-      .port = offer->port, .size = offer->size
-   };
+   rustyirc_dcc_offer_t wire = {.type = offer->type, .size_known = offer->size_known, .port = offer->port, .size = offer->size};
    memcpy(wire.filename, offer->filename, sizeof(wire.filename));
    memcpy(wire.ip, offer->ip, sizeof(wire.ip));
 
@@ -120,7 +117,7 @@ static void finish(struct dcc_session *s, const char *status, const char *reason
 }
 
 static struct dcc_session *allocate(rrconn_t *client) {
-   for (unsigned i = 0 ; i < IRC_DCC_MAX_SESSIONS ; i++) {
+   for (unsigned i = 0; i < IRC_DCC_MAX_SESSIONS; i++) {
       struct dcc_session *s = &sessions[i];
 
       if (s->info.id) {
@@ -135,7 +132,7 @@ static struct dcc_session *allocate(rrconn_t *client) {
          }
          duplicate = false;
 
-         for (unsigned j = 0 ; j < IRC_DCC_MAX_SESSIONS ; j++) {
+         for (unsigned j = 0; j < IRC_DCC_MAX_SESSIONS; j++) {
             if (sessions[j].info.id == next_id) {
                duplicate = true;
             }
@@ -156,7 +153,7 @@ static struct dcc_session *find(rrconn_t *client, unsigned id) {
       return NULL;
    }
 
-   for (unsigned i = 0 ; i < IRC_DCC_MAX_SESSIONS ; i++) {
+   for (unsigned i = 0; i < IRC_DCC_MAX_SESSIONS; i++) {
       if (sessions[i].info.id == id && sessions[i].info.control == client) {
          return &sessions[i];
       }
@@ -194,7 +191,7 @@ bool irc_dcc_advertised_ip(rrconn_t *client, const char *configured, char ip[64]
          socklen_t length = sizeof(address);
 
          if (client->fd < 0 || getsockname(client->fd, (struct sockaddr *)&address, &length) || address.sin_family != AF_INET ||
-            !inet_ntop(AF_INET, &address.sin_addr, ip, 64)) {
+             !inet_ntop(AF_INET, &address.sin_addr, ip, 64)) {
             return false;
          }
       }
@@ -206,12 +203,10 @@ bool irc_dcc_advertised_ip(rrconn_t *client, const char *configured, char ip[64]
 
 static bool listen_offer(struct dcc_session *s, const irc_dcc_options_t *options) {
    if (!options || !options->port_min || options->port_max > 65535 || options->port_min > options->port_max ||
-      !irc_dcc_advertised_ip(s->info.control, options->host, s->info.ip)) {
+       !irc_dcc_advertised_ip(s->info.control, options->host, s->info.ip)) {
       return false;
    }
-   struct sockaddr_in address = {
-      .sin_family = AF_INET
-   };
+   struct sockaddr_in address = {.sin_family = AF_INET};
 
    if (inet_pton(AF_INET, options->bind ? options->bind : "0.0.0.0", &address.sin_addr) != 1) {
       return false;
@@ -223,7 +218,7 @@ static bool listen_offer(struct dcc_session *s, const irc_dcc_options_t *options
    }
    unsigned count = options->port_max - options->port_min + 1, start = random % count;
 
-   for (unsigned i = 0 ; i < count ; i++) {
+   for (unsigned i = 0; i < count; i++) {
       unsigned port = options->port_min + (start + i) % count;
       int fd = new_socket();
 
@@ -276,8 +271,8 @@ unsigned irc_dcc_offer_file(rrconn_t *client, const char *nick, const char *file
    struct stat st;
    int flags = fcntl(fd, F_GETFL);
 
-   if (!connected(client) || !nick_valid(nick) || !rustyirc_dcc_filename_valid(filename) || flags < 0 || (flags & O_ACCMODE) == O_WRONLY ||
-      fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 0) {
+   if (!connected(client) || !nick_valid(nick) || !rustyirc_dcc_filename_valid(filename) || flags < 0 || (flags & O_ACCMODE) == O_WRONLY || fstat(fd, &st) ||
+       !S_ISREG(st.st_mode) || st.st_size < 0) {
       return 0;
    }
    struct dcc_session *s = allocate(client);
@@ -314,7 +309,7 @@ bool irc_dcc_message(rrconn_t *client, const irc_message_t *message) {
 
    /* Unsupported/malformed/public DCC never opens sockets or becomes chat text. */
    if (!connected(client) || !message->prefix || !message->argv[1] || strcasecmp(message->argv[1], client->nick) ||
-      (strcasecmp(message->argv[0], "PRIVMSG") && strcasecmp(message->argv[0], "NOTICE"))) {
+       (strcasecmp(message->argv[0], "PRIVMSG") && strcasecmp(message->argv[0], "NOTICE"))) {
       return true;
    }
    irc_dcc_session_t offer;
@@ -353,7 +348,7 @@ bool irc_dcc_message(rrconn_t *client, const irc_message_t *message) {
 bool irc_dcc_accept(rrconn_t *client, unsigned id, int destination_fd) {
    struct dcc_session *s = find(client, id);
 
-   if (!connected(client) || !s || s->info.state != IRC_DCC_PENDING || (uint64_t) mono_us() >= s->deadline) {
+   if (!connected(client) || !s || s->info.state != IRC_DCC_PENDING || (uint64_t)mono_us() >= s->deadline) {
       return false;
    }
    int file = -1;
@@ -380,9 +375,7 @@ bool irc_dcc_accept(rrconn_t *client, unsigned id, int destination_fd) {
 
       return false;
    }
-   struct sockaddr_in address = {
-      .sin_family = AF_INET, .sin_port = htons(s->info.port)
-   };
+   struct sockaddr_in address = {.sin_family = AF_INET, .sin_port = htons(s->info.port)};
    inet_pton(AF_INET, s->info.ip, &address.sin_addr);
 
    if (connect(fd, (struct sockaddr *)&address, sizeof(address)) && errno != EINPROGRESS) {
@@ -406,8 +399,8 @@ bool irc_dcc_chat_send(rrconn_t *client, unsigned id, const char *text) {
    struct dcc_session *s = find(client, id);
    size_t length = text ? strlen(text) : 0;
 
-   if (!connected(client) || !s || s->info.type != IRC_DCC_CHAT || s->info.state != IRC_DCC_ACTIVE || !length ||
-      length > DCC_BLOCK - 2 || strchr(text, '\r') || strchr(text, '\n') || s->tx_size) {
+   if (!connected(client) || !s || s->info.type != IRC_DCC_CHAT || s->info.state != IRC_DCC_ACTIVE || !length || length > DCC_BLOCK - 2 || strchr(text, '\r') ||
+       strchr(text, '\n') || s->tx_size) {
       return false;
    }
    memcpy(s->tx, text, length);
@@ -435,7 +428,7 @@ bool irc_dcc_session_get(unsigned index, irc_dcc_session_t *session) {
       return false;
    }
 
-   for (unsigned i = 0 ; i < IRC_DCC_MAX_SESSIONS ; i++) {
+   for (unsigned i = 0; i < IRC_DCC_MAX_SESSIONS; i++) {
       if (!sessions[i].info.id) {
          continue;
       }
@@ -500,7 +493,7 @@ static bool write_file(struct dcc_session *s, const uint8_t *data, size_t size) 
 }
 
 static void receive_data(struct dcc_session *s) {
-   for (unsigned budget = 0 ; budget < 16 && s->info.id ; budget++) {
+   for (unsigned budget = 0; budget < 16 && s->info.id; budget++) {
       if (s->info.type == IRC_DCC_SEND && !s->info.outgoing && s->tx_size) {
          break;
       }
@@ -526,8 +519,14 @@ static void receive_data(struct dcc_session *s) {
 
       if (n <= 0) {
          bool complete = n == 0 && s->info.type == IRC_DCC_SEND && !s->info.outgoing && !s->info.size_known;
-         finish(s, n < 0 ? "error" : complete ? "complete" : s->info.type == IRC_DCC_CHAT ? "closed" : "error", n < 0 ? "TCP read failed" : complete ? "" :
-            "peer closed connection");
+         finish(s,
+                n < 0                          ? "error"
+                : complete                     ? "complete"
+                : s->info.type == IRC_DCC_CHAT ? "closed"
+                                               : "error",
+                n < 0      ? "TCP read failed"
+                : complete ? ""
+                           : "peer closed connection");
 
          return;
       }
@@ -537,7 +536,7 @@ static void receive_data(struct dcc_session *s) {
       }
 
       if (s->info.type == IRC_DCC_CHAT) {
-         for (ssize_t i = 0 ; i < n ; i++) {
+         for (ssize_t i = 0; i < n; i++) {
             if (!data[i] || s->line_size >= sizeof(s->line) - 1) {
                finish(s, "error", "invalid or overlong chat line");
 
@@ -573,7 +572,7 @@ static void receive_data(struct dcc_session *s) {
             }
          }
       } else if (s->info.outgoing) {
-         for (ssize_t i = 0 ; i < n ; i++) {
+         for (ssize_t i = 0; i < n; i++) {
             s->ack[s->ack_used++] = data[i];
 
             if (s->ack_used < 4) {
@@ -607,7 +606,7 @@ static void receive_data(struct dcc_session *s) {
 
             return;
          }
-         uint32_t ack = htonl((uint32_t) s->info.transferred);
+         uint32_t ack = htonl((uint32_t)s->info.transferred);
          memcpy(s->tx, &ack, 4);
          s->tx_size = 4;
          s->tx_offset = 0;
@@ -620,7 +619,7 @@ static void receive_data(struct dcc_session *s) {
 }
 
 void irc_dcc_poll(void) {
-   for (unsigned i = 0 ; i < IRC_DCC_MAX_SESSIONS ; i++) {
+   for (unsigned i = 0; i < IRC_DCC_MAX_SESSIONS; i++) {
       struct dcc_session *s = &sessions[i];
 
       if (!s->info.id) {
@@ -665,9 +664,7 @@ void irc_dcc_poll(void) {
          s->deadline = s->info.type == IRC_DCC_CHAT ? 0 : now + DCC_TIMEOUT;
          notice(&s->info, "active", "");
       } else if (s->info.state == IRC_DCC_CONNECTING) {
-         struct pollfd ready = {
-            .fd = s->socket, .events = POLLOUT
-         };
+         struct pollfd ready = {.fd = s->socket, .events = POLLOUT};
 
          if (poll(&ready, 1, 0) <= 0) {
             continue;
@@ -688,8 +685,8 @@ void irc_dcc_poll(void) {
          continue;
       }
 
-      if (s->info.type == IRC_DCC_SEND && s->info.outgoing && !s->tx_size && s->info.acknowledged == s->info.transferred && s->info.transferred < s->info.size)
-      {
+      if (s->info.type == IRC_DCC_SEND && s->info.outgoing && !s->tx_size && s->info.acknowledged == s->info.transferred &&
+          s->info.transferred < s->info.size) {
          uint64_t remaining = s->info.size - s->info.transferred;
          size_t amount = remaining < sizeof(s->tx) ? remaining : sizeof(s->tx);
          ssize_t n = pread(s->file, s->tx, amount, s->info.transferred);
@@ -710,8 +707,8 @@ void irc_dcc_poll(void) {
          }
       }
 
-      if (s->info.type == IRC_DCC_SEND && s->info.size_known && !s->tx_size &&
-         s->info.transferred == s->info.size && (!s->info.outgoing || s->info.acknowledged == s->info.size)) {
+      if (s->info.type == IRC_DCC_SEND && s->info.size_known && !s->tx_size && s->info.transferred == s->info.size &&
+          (!s->info.outgoing || s->info.acknowledged == s->info.size)) {
          finish(s, "complete", "");
          continue;
       }
@@ -724,7 +721,7 @@ static void disconnected(const char *event, const char *data, rrconn_t *client, 
    (void)data;
    (void)user;
 
-   for (unsigned i = 0 ; i < IRC_DCC_MAX_SESSIONS ; i++) {
+   for (unsigned i = 0; i < IRC_DCC_MAX_SESSIONS; i++) {
       if (sessions[i].info.id && sessions[i].info.control == client) {
          finish(&sessions[i], "closed", "IRC session ended");
       }
@@ -739,13 +736,8 @@ static void offer_event(const char *event, const char *data, rrconn_t *client, v
    if (!d) {
       return;
    }
-   char *args[] = {
-      (char *)dict_get(d, "msg.arg0", ""),
-      (char *)dict_get(d, "msg.arg1", ""), (char *)dict_get(d, "msg.arg2", ""), NULL
-   };
-   irc_message_t message = {
-      .argc = 3, .argv = args, .prefix = (char *)dict_get(d, "msg.prefix", "")
-   };
+   char *args[] = {(char *)dict_get(d, "msg.arg0", ""), (char *)dict_get(d, "msg.arg1", ""), (char *)dict_get(d, "msg.arg2", ""), NULL};
+   irc_message_t message = {.argc = 3, .argv = args, .prefix = (char *)dict_get(d, "msg.prefix", "")};
    irc_dcc_message(client, &message);
    dict_free(d);
 }
@@ -767,7 +759,7 @@ void irc_dcc_shutdown(void) {
    event_off("disconnected", disconnected, NULL);
    event_off("disconnect", disconnected, NULL);
 
-   for (unsigned i = 0 ; i < IRC_DCC_MAX_SESSIONS ; i++) {
+   for (unsigned i = 0; i < IRC_DCC_MAX_SESSIONS; i++) {
       if (sessions[i].info.id) {
          finish(&sessions[i], "closed", "shutdown");
       }

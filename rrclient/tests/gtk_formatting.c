@@ -14,10 +14,10 @@ bool ui_print_gtk(const char *window, const char *fmt, va_list ap) {
    /* Preserve the captured profile when draining queued core-thread text.
     * The real GTK output module has unrelated UI dependencies; this fixture
     * writes to the same room/status text buffers to test routing identity. */
-   GtkRoomTab *tab = window && *window && room_tabs
-      ? g_hash_table_lookup(room_tabs, gtk_chat_window_name(window))
-      : status_room_tab;
-   if (!tab || !GTK_IS_TEXT_VIEW(tab->view)) return false;
+   GtkRoomTab *tab = window && *window && room_tabs ? g_hash_table_lookup(room_tabs, gtk_chat_window_name(window)) : status_room_tab;
+   if (!tab || !GTK_IS_TEXT_VIEW(tab->view)) {
+      return false;
+   }
    char *line = g_strdup_vprintf(fmt, ap);
    GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(tab->view));
    GtkTextIter end;
@@ -29,23 +29,32 @@ bool ui_print_gtk(const char *window, const char *fmt, va_list ap) {
 }
 
 bool ws_send_dict(rrconn_t *sender, rrconn_t *dest, dict *message, int opcode) {
-   (void)sender; (void)dest; (void)message; (void)opcode;
+   (void)sender;
+   (void)dest;
+   (void)message;
+   (void)opcode;
    return true;
 }
 
 bool rrclient_local_bridge_ui_state_vfo(char vfo, rr_local_bridge_ui_state_t *out) {
-   (void)vfo; (void)out;
+   (void)vfo;
+   (void)out;
    return false;
 }
 
 size_t rrclient_media_remote_rf_snapshot(rr_remote_rf_source_t *out, size_t count) {
-   (void)out; (void)count;
+   (void)out;
+   (void)count;
    return 0;
 }
 
 void rrclient_local_bridge_traffic(uint64_t *rx, uint64_t *tx) {
-   if (rx) *rx = 0;
-   if (tx) *tx = 0;
+   if (rx) {
+      *rx = 0;
+   }
+   if (tx) {
+      *tx = 0;
+   }
 }
 
 bool ui_print(const char *room, const char *format, ...) {
@@ -102,7 +111,7 @@ bool rrclient_connection_select(const char *name) {
 static char parsed_menu_command[128];
 static const char *dispatched_room;
 static unsigned dispatched;
-void rrclient_input_dispatch(rrconn_t *connection, const char *room, void (*callback) (void *), void *data) {
+void rrclient_input_dispatch(rrconn_t *connection, const char *room, void (*callback)(void *), void *data) {
    assert(connection == (checking_irc_input ? &irc_origin_connection : &origin_connection));
    assert(room && !strcmp(room, checking_irc_input ? "#HamRadio" : "#origin"));
    dispatched_room = room;
@@ -166,7 +175,7 @@ static GtkWidget *find_color_choice(GtkWidget *popover, guint color) {
    GtkWidget *found = NULL;
    assert(g_list_length(children) == 100);
 
-   for (GList *item = children ; item ; item = item->next) {
+   for (GList *item = children; item; item = item->next) {
       if (GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item->data), "rr-color-value")) == color) {
          found = GTK_WIDGET(item->data);
       }
@@ -235,9 +244,7 @@ static void test_color_popup(void) {
    assert(!strcmp(serialized, "\00304,03hello"));
    g_free(serialized);
 
-   GdkEventKey copy_event = {
-      0
-   };
+   GdkEventKey copy_event = {0};
    copy_event.type = GDK_KEY_PRESS;
    copy_event.keyval = GDK_KEY_C;
    copy_event.state = GDK_CONTROL_MASK | GDK_SHIFT_MASK;
@@ -317,15 +324,12 @@ static void test_transcript_copy(void) {
    GtkWidget *view = gtk_text_view_new();
    GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));
    gtk_text_buffer_set_text(buffer, "copy this transcript", -1);
-   gtk_irc_copy_record(buffer,0,"\00304copy this transcript\017");
+   gtk_irc_copy_record(buffer, 0, "\00304copy this transcript\017");
    GtkTextIter start, end;
    gtk_text_buffer_get_bounds(buffer, &start, &end);
    gtk_text_buffer_select_range(buffer, &start, &end);
    g_signal_connect(view, "key-press-event", G_CALLBACK(gtk_chat_view_keypress), NULL);
-   GdkEventKey event = {
-      .type = GDK_KEY_PRESS, .keyval = GDK_KEY_C,
-      .state = GDK_CONTROL_MASK | GDK_SHIFT_MASK
-   };
+   GdkEventKey event = {.type = GDK_KEY_PRESS, .keyval = GDK_KEY_C, .state = GDK_CONTROL_MASK | GDK_SHIFT_MASK};
    gboolean handled = FALSE;
    g_signal_emit_by_name(view, "key-press-event", &event, &handled);
    assert(handled);
@@ -335,9 +339,7 @@ static void test_transcript_copy(void) {
    /* Global copy must follow the selected page even after another tab was built. */
    main_notebook = gtk_notebook_new();
    GtkWidget *page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-   GtkRoomTab tab = {
-      .view = view
-   };
+   GtkRoomTab tab = {.view = view};
    g_object_set_data(G_OBJECT(page), "rr-room-tab", &tab);
    gtk_notebook_append_page(GTK_NOTEBOOK(main_notebook), page, NULL);
    gtk_widget_show(page);
@@ -394,12 +396,10 @@ static void test_incoming_chat_preserves_draft(void) {
    assert(!g_object_get_data(G_OBJECT(entry), "rr-input-history"));
    block_chat_input = false;
    gtk_editable_set_position(GTK_EDITABLE(entry), 4);
-   GtkRoomTab tab = {
-      .page = page, .entry = entry, .view = view
-   };
+   GtkRoomTab tab = {.page = page, .entry = entry, .view = view};
    GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));
 
-   for (int i = 0 ; i < 3 ; i++) {
+   for (int i = 0; i < 3; i++) {
       /* The incoming message path ensures the existing tab, then appends. */
       gtk_chat_select_existing_tab(&tab);
       gtk_text_buffer_insert_at_cursor(buffer, "incoming message\n", -1);
@@ -424,9 +424,7 @@ static void test_incoming_chat_preserves_draft(void) {
    assert(!gtk_chat_execute_command("closed-key", "/whois BOB"));
    /* A still-focused entry must retain its destination after another page becomes current, including page moves across the wrapping strip. */
    GtkWidget *other_page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-   GtkRoomTab other_origin = {
-      .page = other_page
-   };
+   GtkRoomTab other_origin = {.page = other_page};
    snprintf(other_origin.room, sizeof(other_origin.room), "#scratchmonkey");
    g_object_set_data(G_OBJECT(other_page), "rr-room-tab", &other_origin);
    gtk_notebook_append_page(GTK_NOTEBOOK(main_notebook), other_page, gtk_label_new("other"));
@@ -463,7 +461,6 @@ static void test_incoming_chat_preserves_draft(void) {
    g_hash_table_remove(room_tabs, new_key);
    g_free(new_key);
    g_free(new_tab);
-
 
    g_object_set_data(G_OBJECT(entry), "rr-room-name", NULL);
    g_object_set_data(G_OBJECT(entry), "rr-server-name", NULL);
@@ -520,7 +517,7 @@ static void test_radio_overflow_preserves_roster(void) {
    gtk_window_set_default_size(GTK_WINDOW(window), 1000, 400);
    gtk_widget_show_all(window);
 
-   for (int i = 0 ; i < 40 ; i++) {
+   for (int i = 0; i < 40; i++) {
       drain_gtk_events();
       g_usleep(1000);
    }
@@ -573,15 +570,10 @@ static void test_room_links(void) {
    gtk_text_view_get_iter_location(GTK_TEXT_VIEW(view), &iter, &rectangle);
    gint x, y;
    gtk_text_view_buffer_to_window_coords(GTK_TEXT_VIEW(view), GTK_TEXT_WINDOW_TEXT, rectangle.x + 1, rectangle.y + 1, &x, &y);
-   GdkEvent event = {
-      .button = {
-         .type = GDK_BUTTON_RELEASE, .button = 1, .x = x, .y = y
-      }
+   GdkEvent event = {.button = {.type = GDK_BUTTON_RELEASE, .button = 1, .x = x, .y = y}
 
    };
-   GtkRoomTab other_tab = {
-      .page = page, .entry = entry, .view = view
-   };
+   GtkRoomTab other_tab = {.page = page, .entry = entry, .view = view};
    room_tabs = g_hash_table_new(g_str_hash, g_str_equal);
    g_hash_table_insert(room_tabs, "other-server:#remote-rig0", &other_tab);
    chat_link_event(view, &event, NULL);
@@ -591,9 +583,7 @@ static void test_room_links(void) {
    assert(!strcmp(link_request.server, "origin-server"));
    assert(!strcmp(gtk_entry_get_text(GTK_ENTRY(entry)), "unfinished draft"));
    /* Existing-room selection is a core decision; GTK sends the same owned request. */
-   GtkRoomTab tab = {
-      .page = page, .entry = entry, .view = view
-   };
+   GtkRoomTab tab = {.page = page, .entry = entry, .view = view};
    room_tabs = g_hash_table_new(g_str_hash, g_str_equal);
    g_hash_table_insert(room_tabs, "origin-server:#remote-rig0", &tab);
    joined_room[0] = 0;
@@ -638,9 +628,7 @@ static void test_input_history_focus(void) {
    g_ptr_array_add(lines, g_strdup("older"));
    g_ptr_array_add(lines, g_strdup("newer"));
    gtk_entry_set_text(GTK_ENTRY(entry), "unfinished draft");
-   GdkEventKey event = {
-      .type = GDK_KEY_PRESS, .keyval = GDK_KEY_Up
-   };
+   GdkEventKey event = {.type = GDK_KEY_PRESS, .keyval = GDK_KEY_Up};
    assert(gtk_chat_history_keypress(window, &event));
    assert(!strcmp(gtk_entry_get_text(GTK_ENTRY(entry)), "newer"));
    event.keyval = GDK_KEY_KP_Up;
@@ -798,11 +786,13 @@ void rr_floating_panel_set_title_click(RRFloatPanel *panel, GCallback callback, 
 /* Floating panels are not under test here; these lightweight fixtures
  * preserve the chat layout without pulling in the production dock manager. */
 void rr_floating_panel_set_minimizable(RRFloatPanel *panel, gboolean minimizable) {
-   (void)panel; (void)minimizable;
+   (void)panel;
+   (void)minimizable;
 }
 
 void rr_floating_panel_set_resizable(RRFloatPanel *panel, gboolean resizable) {
-   (void)panel; (void)resizable;
+   (void)panel;
+   (void)resizable;
 }
 
 gboolean rr_floating_panel_is_minimized(const RRFloatPanel *panel) {
@@ -816,7 +806,8 @@ GtkWidget *rr_floating_panel_widget(RRFloatPanel *panel) {
 }
 
 void rr_floating_panel_set_min_width_widget(RRFloatPanel *panel, GtkWidget *widget) {
-   (void)panel; (void)widget;
+   (void)panel;
+   (void)widget;
 }
 
 void rr_floating_panel_fit_content(RRFloatPanel *panel) {
@@ -877,8 +868,8 @@ static gpointer produce_irc_chat(gpointer unused) {
    frontend_gtk_chat_protocol_capture("join", "{\"talk.room\":\"#HamRadio\",\"talk.user\":\"rustyape\"}", ws_conn, NULL);
    frontend_gtk_chat_protocol_capture("room.topic", "{\"talk.room\":\"#HamRadio\",\"talk.topic\":\"Radio topic\"}", ws_conn, NULL);
    queued_chat_text("#HamRadio", "Topic: Radio topic");
-   frontend_gtk_chat_protocol_capture("talk.msg",
-      "{\"talk.target\":\"#HamRadio\",\"talk.from\":\"alice\",\"talk.msg_type\":\"pub\",\"talk.data\":\"hello rustyape\"}", ws_conn, NULL);
+   frontend_gtk_chat_protocol_capture(
+      "talk.msg", "{\"talk.target\":\"#HamRadio\",\"talk.from\":\"alice\",\"talk.msg_type\":\"pub\",\"talk.data\":\"hello rustyape\"}", ws_conn, NULL);
    queued_chat_text("#HamRadio", "hello rustyape");
    queued_chat_text(NULL, "End of MOTD");
 
@@ -886,42 +877,45 @@ static gpointer produce_irc_chat(gpointer unused) {
 }
 
 static void test_chat_follow_intent(void) {
-   if(!gtk_init_check(NULL,NULL))return;
-   GtkWidget *window=gtk_window_new(GTK_WINDOW_TOPLEVEL);
-   GtkWidget *notebook=gtk_notebook_new();
-   gtk_window_set_default_size(GTK_WINDOW(window),420,260);
-   gtk_container_add(GTK_CONTAINER(window),notebook);
+   if (!gtk_init_check(NULL, NULL)) {
+      return;
+   }
+   GtkWidget *window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+   GtkWidget *notebook = gtk_notebook_new();
+   gtk_window_set_default_size(GTK_WINDOW(window), 420, 260);
+   gtk_container_add(GTK_CONTAINER(window), notebook);
    GtkWidget *views[2];
-   for(int i=0;i<2;i++) {
-      GtkWidget *scroller=gtk_scrolled_window_new(NULL,NULL);
-      views[i]=gtk_text_view_new();
-      gtk_container_add(GTK_CONTAINER(scroller),views[i]);
-      gtk_notebook_append_page(GTK_NOTEBOOK(notebook),scroller,gtk_label_new("Chat"));
-      GString *lines=g_string_new("");
-      for(int j=0;j<100;j++)g_string_append_printf(lines,"Line %d\n",j);
-      gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(views[i])),
-         lines->str,-1);
-      g_string_free(lines,TRUE);
-      g_object_set_data(G_OBJECT(views[i]),"rr-follow-bottom",GINT_TO_POINTER(1));
+   for (int i = 0; i < 2; i++) {
+      GtkWidget *scroller = gtk_scrolled_window_new(NULL, NULL);
+      views[i] = gtk_text_view_new();
+      gtk_container_add(GTK_CONTAINER(scroller), views[i]);
+      gtk_notebook_append_page(GTK_NOTEBOOK(notebook), scroller, gtk_label_new("Chat"));
+      GString *lines = g_string_new("");
+      for (int j = 0; j < 100; j++) {
+         g_string_append_printf(lines, "Line %d\n", j);
+      }
+      gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(views[i])), lines->str, -1);
+      g_string_free(lines, TRUE);
+      g_object_set_data(G_OBJECT(views[i]), "rr-follow-bottom", GINT_TO_POINTER(1));
    }
    gtk_widget_show_all(window);
    drain_gtk_events();
    assert(gtk_chat_view_should_follow(views[0]));
-   GtkAdjustment *adj=gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(views[0]));
-   gtk_adjustment_set_value(adj,gtk_adjustment_get_lower(adj));
+   GtkAdjustment *adj = gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(views[0]));
+   gtk_adjustment_set_value(adj, gtk_adjustment_get_lower(adj));
    /* GTK layout adjustments by themselves are not user scroll intent. */
    assert(gtk_chat_view_should_follow(views[0]));
    gtk_chat_follow_user_update(views[0]);
    drain_gtk_events();
    assert(!gtk_chat_view_should_follow(views[0]));
-   gtk_notebook_set_current_page(GTK_NOTEBOOK(notebook),1);
+   gtk_notebook_set_current_page(GTK_NOTEBOOK(notebook), 1);
    drain_gtk_events();
-   GtkTextBuffer *buffer=gtk_text_view_get_buffer(GTK_TEXT_VIEW(views[0]));
+   GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(views[0]));
    GtkTextIter end;
-   gtk_text_buffer_get_end_iter(buffer,&end);
-   gtk_text_buffer_insert(buffer,&end,"new background message\n",-1);
+   gtk_text_buffer_get_end_iter(buffer, &end);
+   gtk_text_buffer_insert(buffer, &end, "new background message\n", -1);
    assert(!gtk_chat_view_should_follow(views[0]));
-   gtk_notebook_set_current_page(GTK_NOTEBOOK(notebook),0);
+   gtk_notebook_set_current_page(GTK_NOTEBOOK(notebook), 0);
    drain_gtk_events();
    assert(!gtk_chat_view_should_follow(views[0]));
    gtk_chat_view_schedule_follow(views[0]);
@@ -935,9 +929,7 @@ static void test_queued_irc_identity(void) {
    GtkWidget *window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
    main_notebook = gtk_notebook_new();
    gtk_container_add(GTK_CONTAINER(window), main_notebook);
-   GtkRoomTab status = {
-      .page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0), .view = gtk_text_view_new()
-   };
+   GtkRoomTab status = {.page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0), .view = gtk_text_view_new()};
    gtk_box_pack_start(GTK_BOX(status.page), status.view, TRUE, TRUE, 0);
    status_room_tab = &status;
    gtk_notebook_append_page(GTK_NOTEBOOK(main_notebook), status.page, gtk_label_new("STATUS"));
@@ -948,9 +940,7 @@ static void test_queued_irc_identity(void) {
    server_name = "efnet";
    login_user = "rustyape";
    snprintf(selected_server, sizeof(selected_server), "efnet");
-   rrconn_t irc = {
-      .is_ws = false
-   };
+   rrconn_t irc = {.is_ws = false};
    ws_conn = &irc;
    GThread *producer = g_thread_new("irc-test", produce_irc_chat, NULL);
    g_thread_join(producer);
@@ -1010,7 +1000,7 @@ int main(int argc, char **argv) {
 
    if (argc == 2 && !strcmp(argv[1], "--irc-routing")) {
       test_chat_follow_intent();
-   test_queued_irc_identity();
+      test_queued_irc_identity();
 
       return 0;
    }

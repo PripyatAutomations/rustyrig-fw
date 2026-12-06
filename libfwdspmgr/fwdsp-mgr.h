@@ -4,7 +4,7 @@
 // https://github.com/pripyatautomations/rustyrig-fw
 //
 // SPDX-License-Identifier: GPL-2.0-only
-#if     !defined(__rr_fwdsp_mgr_h)
+#if !defined(__rr_fwdsp_mgr_h)
 #define __rr_fwdsp_mgr_h
 
 #include <librustyaxe/subproc.h>
@@ -15,53 +15,42 @@
 void fwdsp_set_reactor_context(GMainContext *context);
 
 enum fwdsp_io_type {
-   FW_IO_NONE = 0,              // invalid
-   FW_IO_STDIO,                 // stdin/stdout
-   FW_IO_SOCKET                 // socket io
+   FW_IO_NONE = 0, // invalid
+   FW_IO_STDIO,    // stdin/stdout
+   FW_IO_SOCKET    // socket io
 };
 
-enum fwdsp_pipeline_role {
-   FWDSP_ROLE_NONE = 0,
-   FWDSP_ROLE_CODEC,
-   FWDSP_ROLE_PROCESSOR
-};
+enum fwdsp_pipeline_role { FWDSP_ROLE_NONE = 0, FWDSP_ROLE_CODEC, FWDSP_ROLE_PROCESSOR };
 
-enum fwdsp_processor_io {
-   FWDSP_PROCESSOR_IO_BIDIRECTIONAL = 0,
-   FWDSP_PROCESSOR_IO_CAPTURE,
-   FWDSP_PROCESSOR_IO_PLAYBACK,
-   FWDSP_PROCESSOR_IO_RESAMPLE
-};
+enum fwdsp_processor_io { FWDSP_PROCESSOR_IO_BIDIRECTIONAL = 0, FWDSP_PROCESSOR_IO_CAPTURE, FWDSP_PROCESSOR_IO_PLAYBACK, FWDSP_PROCESSOR_IO_RESAMPLE };
 
 typedef void (*fwdsp_processor_output_cb)(const char *name, const void *samples, size_t len, void *user_data);
 /* Encoded frames from client-local TX encoders. The shared manager knows no rrclient connection; its owner forwards frames using negotiated media. */
 typedef void (*fwdsp_encoded_output_cb)(const char codec[5], const void *data, size_t len, bool setup, void *user_data);
 void fwdsp_set_encoded_output_callback(fwdsp_encoded_output_cb callback, void *user_data);
 /* Named local TX encoders never emit through the legacy focus-selected callback. */
-typedef void (*fwdsp_named_encoded_output_cb)(const char *identity,const char codec[5],const void *data,size_t len,bool setup,void *user);
-void fwdsp_set_named_encoded_output_callback(fwdsp_named_encoded_output_cb callback,void *user);
+typedef void (*fwdsp_named_encoded_output_cb)(const char *identity, const char codec[5], const void *data, size_t len, bool setup, void *user);
+void fwdsp_set_named_encoded_output_callback(fwdsp_named_encoded_output_cb callback, void *user);
 /* Replay cached codec setup packets when a TX media channel becomes ready. */
 void fwdsp_replay_client_tx_headers(const char codec[5]);
 
-
 struct fwdsp_io_conn;
-
 
 // Local child IPC: high length bit marks codec/container initialization data.
 #define FWDSP_FRAME_STREAM_HEADER 0x80000000U
 
 #define FWDSP_CTRL_MAGIC 0x46574453U
-#define FWDSP_CTRL_SET_VOLUME 1 // set volume
-#define FWDSP_CTRL_SHUTDOWN 2   // shut down process
-#define FWDSP_CTRL_CONFIGURE 3  // Configure the pipeline
-#define FWDSP_CTRL_PAUSE 4      // Pause the stream
-#define FWDSP_CTRL_RESUME 5     // Resume the stream
-#define FWDSP_CTRL_FLUSH 6      // Flush the buffer
-#define FWDSP_CTRL_START_RECORD 7   // Start recording the raw audio
-#define FWDSP_CTRL_SET_QUALITY 9 // normalized encoder quality hint, 25..100
-#define FWDSP_CTRL_SET_PROPERTY 10  /* processor element control, finite numeric value */
+#define FWDSP_CTRL_SET_VOLUME 1           // set volume
+#define FWDSP_CTRL_SHUTDOWN 2             // shut down process
+#define FWDSP_CTRL_CONFIGURE 3            // Configure the pipeline
+#define FWDSP_CTRL_PAUSE 4                // Pause the stream
+#define FWDSP_CTRL_RESUME 5               // Resume the stream
+#define FWDSP_CTRL_FLUSH 6                // Flush the buffer
+#define FWDSP_CTRL_START_RECORD 7         // Start recording the raw audio
+#define FWDSP_CTRL_SET_QUALITY 9          // normalized encoder quality hint, 25..100
+#define FWDSP_CTRL_SET_PROPERTY 10        /* processor element control, finite numeric value */
 #define FWDSP_CTRL_SET_PROPERTY_STRING 11 /* bounded string GObject property */
-#define FWDSP_CTRL_STOP_RECORD 8 // Stop recording the raw audio
+#define FWDSP_CTRL_STOP_RECORD 8          // Stop recording the raw audio
 #define FWDSP_RECORD_USER_LEN 64
 #define FWDSP_RECORD_ID_LEN 64
 #define FWDSP_RECORD_FILE_LEN 512
@@ -102,17 +91,17 @@ struct fwdsp_subproc {
    char pl_id[5];
    char processor_namespace[8];
    char processor_name[64];
-   unsigned quality_hint;       // last successfully queued hint; 0 means unset
-   bool local_lifetime;         // caller owns lifetime, independent of server subscribers
-   bool destroying;             // teardown is in progress; ignore re-entry
+   unsigned quality_hint; // last successfully queued hint; 0 means unset
+   bool local_lifetime;   // caller owns lifetime, independent of server subscribers
+   bool destroying;       // teardown is in progress; ignore re-entry
    char channel_uuid[64];
    char pipeline[1024];
    unsigned device_pcm_rate_hz; /* Explicit -T capture/playback hardware PCM clock, 0=legacy */
    bool is_tx;
    bool video_capture;
-   bool is_video;               // video (webcam etc) pipeline? passed
+   bool is_video; // video (webcam etc) pipeline? passed
    // as -v so fwdsp sets FW_MEDIA_VIDEO
-   uint8_t *stream_headers;     // length-framed initialization packets
+   uint8_t *stream_headers; // length-framed initialization packets
    size_t stream_headers_len;
    bool replay_headers;
    int refcount;
@@ -142,14 +131,14 @@ extern void fwdsp_reap_children(void);
 extern void fwdsp_send_stream_headers(const char *uuid, rrconn_t *cptr);
 extern bool fwdsp_init(void);
 extern bool fwdsp_fini(void);
-//extern int fwdsp_find_offset(const char *id);
-//extern struct fwdsp_subproc *fwdsp_find_instance(const char *id);
-//extern struct fwdsp_subproc *fwdsp_create(const char *id, enum fwdsp_io_type io_type, bool is_tx);
+// extern int fwdsp_find_offset(const char *id);
+// extern struct fwdsp_subproc *fwdsp_find_instance(const char *id);
+// extern struct fwdsp_subproc *fwdsp_create(const char *id, enum fwdsp_io_type io_type, bool is_tx);
 extern struct fwdsp_subproc *fwdsp_find_or_create(const char *id, enum fwdsp_io_type io_type, bool is_tx);
-//extern bool fwdsp_destroy(struct fwdsp_subproc *instance);
-//extern bool fwdsp_spawn(struct fwdsp_subproc *sp, const char *path);
+// extern bool fwdsp_destroy(struct fwdsp_subproc *instance);
+// extern bool fwdsp_spawn(struct fwdsp_subproc *sp, const char *path);
 typedef void (*fwdsp_exit_cb_t)(struct fwdsp_subproc *sp, int status);
-//extern void fwdsp_set_exit_cb(fwdsp_exit_cb_t cb);
+// extern void fwdsp_set_exit_cb(fwdsp_exit_cb_t cb);
 extern bool fwdsp_spawn(struct fwdsp_subproc *sp);
 extern int fwdsp_get_chan_id(const char *magic, bool is_tx);
 extern void fwdsp_sweep_expired(void);
@@ -191,8 +180,8 @@ extern bool fwdsp_audio_playback_start(const char *name, const char *pipeline);
 /* The rate applies to the physical device boundary. Playback's framed processor-src PCM uses the same rate; capture's framed appsink remains legacy 16 kHz mono
  * for radio codecs. Explicit rates: 44100 or 48000. */
 extern bool fwdsp_audio_playback_start_rate(const char *name, const char *pipeline, unsigned device_rate_hz);
-extern bool fwdsp_audio_capture_start_rate(const char *name, const char *pipeline, unsigned device_rate_hz, fwdsp_processor_output_cb output_cb, void *user_data
-   );
+extern bool fwdsp_audio_capture_start_rate(const char *name, const char *pipeline, unsigned device_rate_hz, fwdsp_processor_output_cb output_cb,
+                                           void *user_data);
 // Write one even-length PCM frame to a processor or playback endpoint. true
 // means the complete framed sample data was accepted by the child pipe.
 /* Native GStreamer audioresample worker. Callback PCM is S16LE mono at output_rate_hz; no conversion occurs on the caller's audio thread. */

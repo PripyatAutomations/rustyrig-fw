@@ -21,7 +21,7 @@
 #include <librrprotocol/rrprotocol.h>
 #include <rrserver/network.h>
 
-#ifdef   HOST_POSIX
+#ifdef HOST_POSIX
 #include <sys/socket.h>
 #include <ifaddrs.h>
 #include <arpa/inet.h>
@@ -40,24 +40,23 @@ static void net_print_listeners(const char *listenaddr) {
       exit(EXIT_FAILURE);
    }
 
-   for (ifa = ifaddr ; ifa ; ifa = ifa->ifa_next) {
+   for (ifa = ifaddr; ifa; ifa = ifa->ifa_next) {
       if (!ifa->ifa_addr) {
          continue;
       }
       int family = ifa->ifa_addr->sa_family;
 
       if (family == AF_INET || family == AF_INET6) {
-         void *addr_ptr = (family == AF_INET)
-            ? (void *)&((struct sockaddr_in *)ifa->ifa_addr)->sin_addr : (void *)&((struct sockaddr_in6 *)ifa->ifa_addr)->sin6_addr;
+         void *addr_ptr =
+            (family == AF_INET) ? (void *)&((struct sockaddr_in *)ifa->ifa_addr)->sin_addr : (void *)&((struct sockaddr_in6 *)ifa->ifa_addr)->sin6_addr;
 
          if (!inet_ntop(family, addr_ptr, addr, sizeof(addr))) {
             Log(LOG_CRIT, "net", "inet_ntop failed: %s", strerror(errno));
             continue;
          }
 
-         if (!listenaddr ||
-            strcmp(addr, listenaddr) == 0 ||
-            (strcmp(listenaddr, "0.0.0.0") == 0 && family == AF_INET) || (strcmp(listenaddr, "::") == 0 && family == AF_INET6)) {
+         if (!listenaddr || strcmp(addr, listenaddr) == 0 || (strcmp(listenaddr, "0.0.0.0") == 0 && family == AF_INET) ||
+             (strcmp(listenaddr, "::") == 0 && family == AF_INET6)) {
             Log(LOG_INFO, "net", " => %s: %s", ifa->ifa_name, addr);
          }
       }
@@ -71,12 +70,12 @@ static void net_print_listeners(const char *listenaddr) {
 // Here we have to provide a common interface with serial
 // transport for cons, cat, and debug
 void show_network_info(void) {
-#ifdef   USE_EEPROM
+#ifdef USE_EEPROM
 
    if (eeprom_ready != 1 || eeprom_corrupted == 1) {
       return;
    }
-#ifdef   HOST_POSIX
+#ifdef HOST_POSIX
    struct in_addr sa_ip, sa_gw, sa_mask, sa_dns1, sa_dns2;
    int vlan = 0;
    const char *s = cfg_get("net.vlan");
@@ -117,7 +116,7 @@ void show_network_info(void) {
 
    Log(LOG_INFO, "net", "Static IP: %s (%s) GW: %s", s_ip, s_mask, s_gw);
    Log(LOG_INFO, "net", "Name Servers: %s, %s", s_dns1, s_dns2);
-#else // HOST_POSIX
+#else  // HOST_POSIX
    // print what addresses our bind will apply to
    const char *listenaddr = cfg_get("links.native.bind");
 

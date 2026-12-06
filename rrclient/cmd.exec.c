@@ -59,9 +59,8 @@ static void exec_line(exec_job_t *job, const char *line, bool local) {
 
    if (!local && job->connection && !connection) {
       // A reconnect is a new session. Never forward queued output into it.
-      rrclient_input_dispatch(NULL, NULL, exec_deliver, &(exec_delivery_t) {
-         .job = job, .line = "Exec output forwarding stopped: originating session disconnected.", .local = true
-      });
+      rrclient_input_dispatch(NULL, NULL, exec_deliver,
+                              &(exec_delivery_t){.job = job, .line = "Exec output forwarding stopped: originating session disconnected.", .local = true});
       job->cancelled = true;
 
       return;
@@ -72,9 +71,7 @@ static void exec_line(exec_job_t *job, const char *line, bool local) {
 
       return;
    }
-   exec_delivery_t delivery = {
-      .job = job, .line = line, .local = local
-   };
+   exec_delivery_t delivery = {.job = job, .line = line, .local = local};
    rrclient_input_dispatch(connection, job->room, exec_deliver, &delivery);
 }
 
@@ -186,14 +183,14 @@ static gboolean exec_poll(gpointer unused) {
    (void)unused;
    uint64_t current = mono_us();
 
-   for (GList *p = exec_jobs, *next ; p ; p = next) {
+   for (GList *p = exec_jobs, *next; p; p = next) {
       next = p->next;
       exec_job_t *job = p->data;
 
       if (!job->cancelled) {
          if (!job->mode || current >= job->next_line) {
             exec_drain(job, &job->out, fileno(job->process.output), false);
-            job->next_line = current + 250000;  // Bound chat/parser output to four lines/second.
+            job->next_line = current + 250000; // Bound chat/parser output to four lines/second.
          }
          exec_drain(job, &job->err, job->process.error_fd, true);
       }
@@ -216,9 +213,9 @@ static gboolean exec_poll(gpointer unused) {
       }
 
       if (done) {
-         char *message = job->cancelled ? g_strdup_printf("Exec %u stopped.", job->id) :
-            g_strdup_printf("Exec %u exited (%s %d).", job->id, WIFEXITED(status) ? "status" : "signal", WIFEXITED(status) ? WEXITSTATUS(status) : WTERMSIG(
-            status));
+         char *message = job->cancelled ? g_strdup_printf("Exec %u stopped.", job->id)
+                                        : g_strdup_printf("Exec %u exited (%s %d).", job->id, WIFEXITED(status) ? "status" : "signal",
+                                                          WIFEXITED(status) ? WEXITSTATUS(status) : WTERMSIG(status));
          exec_line(job, message, true);
          g_free(message);
          exec_jobs = g_list_delete_link(exec_jobs, p);
@@ -240,7 +237,7 @@ static void exec_closed(const char *event, const char *data, rrconn_t *connectio
    (void)data;
    (void)unused;
 
-   for (GList *p = exec_jobs ; p ; p = p->next) {
+   for (GList *p = exec_jobs; p; p = p->next) {
       exec_job_t *job = p->data;
 
       if (job->mode && job->connection && job->connection == (connection ? connection : rrclient_connection_context())) {
@@ -302,8 +299,8 @@ bool cmd_exec(int argc, char **args) {
    if (argc < 2 || !*args[1]) {
       ui_print(ui_active_window_name(), "Usage: /exec [-o|-e] <shell command>; /exec -c <local file>; /exec -stop [id|all]");
 
-      for (GList *p = exec_jobs ; p ; p = p->next) {
-         ui_print(ui_active_window_name(), "Exec %u running", ((exec_job_t *) p->data)->id);
+      for (GList *p = exec_jobs; p; p = p->next) {
+         ui_print(ui_active_window_name(), "Exec %u running", ((exec_job_t *)p->data)->id);
       }
 
       return false;
@@ -339,7 +336,7 @@ bool cmd_exec(int argc, char **args) {
          return true;
       }
 
-      for (GList *p = exec_jobs ; p ; p = p->next) {
+      for (GList *p = exec_jobs; p; p = p->next) {
          exec_job_t *job = p->data;
 
          if (all || job->id == id) {
@@ -386,7 +383,7 @@ bool cmd_exec(int argc, char **args) {
       return true;
    }
    exec_job_t *job = g_new0(exec_job_t, 1);
-   job->process = (subproc_t) SUBPROC_INIT;
+   job->process = (subproc_t)SUBPROC_INIT;
    job->connection = connection;
    job->room = g_strdup(room);
    job->window = g_strdup(rrclient_window_name(ui_active_window_name()));
@@ -395,9 +392,7 @@ bool cmd_exec(int argc, char **args) {
    job->id = ++exec_serial;
    job->out.pending = g_string_new("");
    job->err.pending = g_string_new("");
-   const char *argv[] = {
-      "sh", "-c", command, NULL
-   };
+   const char *argv[] = {"sh", "-c", command, NULL};
 
    if (!subproc_spawn_group(&job->process, "/bin/sh", argv, false)) {
       exec_line(job, "Unable to start local command.", true);
@@ -410,7 +405,7 @@ bool cmd_exec(int argc, char **args) {
    int output = fileno(job->process.output);
 
    if (fcntl(output, F_SETFL, fcntl(output, F_GETFL) | O_NONBLOCK) < 0 ||
-      fcntl(job->process.error_fd, F_SETFL, fcntl(job->process.error_fd, F_GETFL) | O_NONBLOCK) < 0) {
+       fcntl(job->process.error_fd, F_SETFL, fcntl(job->process.error_fd, F_GETFL) | O_NONBLOCK) < 0) {
       exec_free(job);
       ui_print(ui_active_window_name(), "Unable to monitor local command output.");
 

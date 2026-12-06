@@ -32,16 +32,14 @@ static void emit(void *context, irc_conn_t *irc, const char *event, const char *
 
 /* Lazily construct state for existing embedding call sites, including server-side dictionary translation. The client still owns transport lifetime. */
 irc_conn_t *rrclient_irc_state(const rrconn_t *connection) {
-   rrconn_t *c = (rrconn_t *) connection;
+   rrconn_t *c = (rrconn_t *)connection;
 
    if (!c || c->is_ws) {
       return NULL;
    }
 
    if (!c->irc_conn) {
-      rustyirc_callbacks_t cb = {
-         .send = send_wire, .on_event = emit, .context = c
-      };
+      rustyirc_callbacks_t cb = {.send = send_wire, .on_event = emit, .context = c};
       c->irc_conn = rustyirc_connection_new(c->fd, &cb);
       if (!c->irc_conn) {
          Log(LOG_WARN, "irc", "Unable to allocate IRC protocol state");
@@ -57,7 +55,7 @@ irc_conn_t *rrclient_irc_state(const rrconn_t *connection) {
          rustyirc_connection_set_sasl(c->irc_conn, c->server->sasl_user, c->server->sasl_pass, c->server->sasl_mechanism);
          /* The IRC engine owns paced auto-joins. Updating with the same
           * list is idempotent, so parsing incoming lines never restarts it. */
-         rustyirc_connection_set_autojoin(c->irc_conn,c->server->autojoin);
+         rustyirc_connection_set_autojoin(c->irc_conn, c->server->autojoin);
       }
    }
 
@@ -127,7 +125,7 @@ void irc_capabilities_reset(rrconn_t *c) {
 }
 
 void irc_capabilities_poll(rrconn_t *c) {
-   irc_conn_t *irc=rrclient_irc_state(c);
+   irc_conn_t *irc = rrclient_irc_state(c);
    rustyirc_capabilities_poll(irc);
    rustyirc_connection_poll(irc);
 }

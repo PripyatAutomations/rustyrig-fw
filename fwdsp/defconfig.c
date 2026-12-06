@@ -21,38 +21,19 @@
 
 const char *configs[] = {
 #ifndef _WIN32
-   "~/.config/fwdsp.cfg",
-   "config/fwdsp.cfg",
-   "fwdsp.cfg",
-   "/etc/rustyrig/fwdsp.cfg"
+   "~/.config/fwdsp.cfg", "config/fwdsp.cfg", "fwdsp.cfg", "/etc/rustyrig/fwdsp.cfg"
 #else
-   "%APPDATA%\\rrserver\\fwdsp.cfg",
-   ".\\fwdsp.cfg"
+   "%APPDATA%\\rrserver\\fwdsp.cfg", ".\\fwdsp.cfg"
 #endif
 };
 
 const int num_configs = sizeof(configs) / sizeof(configs[0]);
 
 defconfig_t defcfg[] = {
-   FWDSP_VIDEO_PIPELINE_DEFAULTS FWDSP_AUDIO_PIPELINE_DEFAULTS(FWDSP_CAPTURE_SOURCE) {
-      "codecs.allowed", FWDSP_DEFAULT_CODECS, "Preferred codec order"
-   },
-   {
-      "fwdsp:log.audio", "false", "GStreamer debug level"
-   },
-   {
-      "recording.codec", "ogg", "Recording container/codec: flac or ogg"
-   },
-   {
-      "recording.codec.modem", "flac", "Recording codec for modem recordings: flac or ogg"
-   },
-   {
-      "log.level", "debug", "main log level"
-   },
-   {
-      "log.show-ts", "false", "show timestamps in logs"
-   },
-   {
-      NULL, NULL, NULL
-   }
-};
+   FWDSP_VIDEO_PIPELINE_DEFAULTS FWDSP_AUDIO_PIPELINE_DEFAULTS(FWDSP_CAPTURE_SOURCE){"codecs.allowed", FWDSP_DEFAULT_CODECS, "Preferred codec order"},
+   {"fwdsp:log.audio", "false", "GStreamer debug level"},
+   {"recording.codec", "ogg", "Recording container/codec: flac or ogg"},
+   {"recording.codec.modem", "flac", "Recording codec for modem recordings: flac or ogg"},
+   {"log.level", "debug", "main log level"},
+   {"log.show-ts", "false", "show timestamps in logs"},
+   {NULL, NULL, NULL}};

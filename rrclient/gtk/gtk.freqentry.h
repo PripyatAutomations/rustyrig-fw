@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-only
 //
-#if     !defined(__rrclient_gtk_freqinput_h)
+#if !defined(__rrclient_gtk_freqinput_h)
 #define __rrclient_gtk_freqinput_h
 #include <librustyaxe/config.h>
 #include <stddef.h>
@@ -21,7 +21,7 @@
 #include <librustyaxe/dict.h>
 
 G_BEGIN_DECLS
-#define GTK_TYPE_FREQ_ENTRY (gtk_freq_entry_get_type() )
+#define GTK_TYPE_FREQ_ENTRY (gtk_freq_entry_get_type())
 G_DECLARE_FINAL_TYPE(GtkFreqEntry, gtk_freq_entry, GTK, FREQ_ENTRY, GtkBox)
 // Public API
 extern GtkWidget *gtk_freq_entry_new(int num_digits);
@@ -38,10 +38,8 @@ extern void gtk_freq_entry_set_value(GtkFreqEntry *fe, guint64 freq);
 extern unsigned long gtk_freq_entry_get_value(GtkFreqEntry *fe);
 /* Optional independent VFO target. Without a callback, the widget retains
  * its existing room-scoped CAT behavior. */
-typedef bool (*GtkFreqTuneFunc)(unsigned long hz,void *user);
-extern void gtk_freq_entry_set_tune_callback(GtkFreqEntry *fe,
-   GtkFreqTuneFunc fn,void *user);
-
+typedef bool (*GtkFreqTuneFunc)(unsigned long hz, void *user);
+extern void gtk_freq_entry_set_tune_callback(GtkFreqEntry *fe, GtkFreqTuneFunc fn, void *user);
 
 G_END_DECLS
 #endif // !defined(__rrclient_gtk_freqinput_h)

@@ -45,7 +45,7 @@ int rr_serial_fd(const rr_serial_t *p) {
 }
 
 rr_serial_t *rr_serial_find(const char *name) {
-   for (rr_serial_t *p = ports ; p ; p = p->next) {
+   for (rr_serial_t *p = ports; p; p = p->next) {
       if (name && !strcmp(name, p->name)) {
          return p;
       }
@@ -56,7 +56,7 @@ rr_serial_t *rr_serial_find(const char *name) {
 
 void rr_serial_foreach(rr_serial_visit_fn visit, void *user) {
    if (visit) {
-      for (rr_serial_t *p = ports ; p ; p = p->next) {
+      for (rr_serial_t *p = ports; p; p = p->next) {
          visit(p, user);
       }
    }
@@ -108,7 +108,7 @@ bool rr_serial_write(rr_serial_t *p, const char *data, size_t len) {
    }
 
    if (p && p->output_policy == RR_SERIAL_OUTPUT_DROP && p->pending && p->pending->len) {
-      return false;             /* Drop new update; leave queued bytes untouched. */
+      return false; /* Drop new update; leave queued bytes untouched. */
    }
 
    if (!p || !data || !p->pending || len > p->buffer_limit || p->pending->len > p->buffer_limit - len) {
@@ -147,7 +147,7 @@ static gboolean readable(GIOChannel *channel, GIOCondition condition, gpointer u
    char buffer[512];
 
    // Drain buffered data before processing hangup; avoid an idle HUP spin.
-   for (unsigned batch = 0 ; batch < 32 ; batch++) {
+   for (unsigned batch = 0; batch < 32; batch++) {
       ssize_t count = read(p->fd, buffer, sizeof(buffer));
 
       if (count > 0) {
@@ -320,9 +320,7 @@ rr_serial_t *rr_serial_open(const char *name, bool pty, const char *path, unsign
          }
       }
       char slave[128];
-      rr_serial_settings_t line = {
-         .baud = baud, .bits = 8, .parity = 'n', .stops = 1
-      };
+      rr_serial_settings_t line = {.baud = baud, .bits = 8, .parity = 'n', .stops = 1};
       p->fd = rr_serial_pty_open(path, &line, &p->keeper, slave, sizeof(slave));
 
       if (p->fd < 0) {
@@ -334,7 +332,7 @@ rr_serial_t *rr_serial_open(const char *name, bool pty, const char *path, unsign
       int group_error = getgrnam_r("rruser", &group_entry, group_buffer, sizeof(group_buffer), &access_group);
 
       if (!group_error && access_group) {
-         if (fchown(p->keeper, (uid_t) -1, access_group->gr_gid) || fchmod(p->keeper, 0660)) {
+         if (fchown(p->keeper, (uid_t)-1, access_group->gr_gid) || fchmod(p->keeper, 0660)) {
             Log(LOG_WARN, "serial", "%s: cannot grant rruser group access to %s: %s (join the rruser group and log in again)", name, slave, strerror(errno));
          }
       } else if (group_error) {
@@ -367,9 +365,7 @@ rr_serial_t *rr_serial_open(const char *name, bool pty, const char *path, unsign
       p->original = settings;
       p->restore = true;
    }
-   rr_serial_settings_t line = {
-      .baud = baud, .bits = 8, .parity = 'n', .stops = 1
-   };
+   rr_serial_settings_t line = {.baud = baud, .bits = 8, .parity = 'n', .stops = 1};
 
    if (!rr_serial_settings_apply(settings_fd, &line)) {
       goto failed;
@@ -385,12 +381,12 @@ rr_serial_t *rr_serial_open(const char *name, bool pty, const char *path, unsign
 
    return p;
 failed: {
-      int error = errno;
-      rr_serial_close(p);
-      errno = error;
+   int error = errno;
+   rr_serial_close(p);
+   errno = error;
 
-      return NULL;
-   }
+   return NULL;
+}
 }
 
 rr_serial_t *rr_serial_open_file(const char *name, const char *path) {
@@ -432,9 +428,7 @@ rr_serial_t *rr_serial_open_file(const char *name, const char *path) {
    }
    p->pending = g_byte_array_new();
    p->buffer_limit = 8192;
-   p->file_settings = (rr_serial_settings_t) {
-      .baud = 9600, .bits = 8, .parity = 'n', .stops = 1
-   };
+   p->file_settings = (rr_serial_settings_t){.baud = 9600, .bits = 8, .parity = 'n', .stops = 1};
    p->channel = g_io_channel_unix_new(fd);
    p->next = ports;
    ports = p;

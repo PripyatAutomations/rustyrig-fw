@@ -56,8 +56,8 @@ bool place_window(GtkWidget *widget) {
    return true;
 }
 
-void gtk_menu_popup(GtkMenu *menu, GtkWidget *parent_menu_shell, GtkWidget *parent_menu_item, GtkMenuPositionFunc position, gpointer data, guint button, guint32
-   time) {
+void gtk_menu_popup(GtkMenu *menu, GtkWidget *parent_menu_shell, GtkWidget *parent_menu_item, GtkMenuPositionFunc position, gpointer data, guint button,
+                    guint32 time) {
    opened_menu = GTK_WIDGET(menu);
 }
 
@@ -67,8 +67,8 @@ void rrclient_media_room_selected(const char *room) {
 }
 
 bool ws_send_dict(rrconn_t *source, rrconn_t *client, dict *d, int opcode) {
-   assert(!strcmp(dict_get((dict *) d, "talk.target", ""), "#site-rig0"));
-   snprintf(command, sizeof(command), "%s", dict_get((dict *) d, "talk.data", ""));
+   assert(!strcmp(dict_get((dict *)d, "talk.target", ""), "#site-rig0"));
+   snprintf(command, sizeof(command), "%s", dict_get((dict *)d, "talk.data", ""));
 
    return true;
 }
@@ -77,7 +77,7 @@ static gboolean accept_reason(gpointer unused) {
    (void)unused;
    GList *windows = gtk_window_list_toplevels();
 
-   for (GList *item = windows ; item ; item = item->next) {
+   for (GList *item = windows; item; item = item->next) {
       if (GTK_IS_DIALOG(item->data)) {
          gtk_dialog_response(GTK_DIALOG(item->data), GTK_RESPONSE_ACCEPT);
       }
@@ -90,15 +90,9 @@ static gboolean accept_reason(gpointer unused) {
 
 int main(void) {
    assert(gtk_init_check(NULL, NULL));
-   room_userlist_entry_t entry = {
-      .docked = false
-   };
-   room_vfo_control_t control = {
-      .vfo = 'B', .room = "#site-rig0", .entry = &entry
-   };
-   GdkEventButton click = {
-      .type = GDK_BUTTON_RELEASE, .button = 1
-   };
+   room_userlist_entry_t entry = {.docked = false};
+   room_vfo_control_t control = {.vfo = 'B', .room = "#site-rig0", .entry = &entry};
+   GdkEventButton click = {.type = GDK_BUTTON_RELEASE, .button = 1};
    assert(!room_vfo_select_clicked(NULL, &click, &control));
    assert(!command[0]);
    entry.docked = true;
@@ -111,8 +105,9 @@ int main(void) {
     * Drive the GTK context until the timer emits the real room command. */
    gint64 deadline = g_get_monotonic_time() + 2 * G_USEC_PER_SEC;
    while (!command[0] && g_get_monotonic_time() < deadline) {
-      while (g_main_context_pending(NULL))
+      while (g_main_context_pending(NULL)) {
          g_main_context_iteration(NULL, FALSE);
+      }
       g_usleep(1000);
    }
    assert(!strcmp(command, "!vfo B"));
@@ -123,12 +118,8 @@ int main(void) {
       GtkWidget *outer_b = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
       GtkPaned *paned_a = GTK_PANED(outer_a);
       GtkPaned *paned_b = GTK_PANED(outer_b);
-      room_userlist_entry_t room_a = {
-         .room = "#room-a", .docked = true
-      };
-      room_userlist_entry_t room_b = {
-         .room = "#room-b", .docked = true
-      };
+      room_userlist_entry_t room_a = {.room = "#room-a", .docked = true};
+      room_userlist_entry_t room_b = {.room = "#room-b", .docked = true};
       room_a.dock_paned = paned_a;
       room_b.dock_paned = paned_b;
       room_a.panel = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
@@ -166,9 +157,7 @@ int main(void) {
       assert(cfg_get_int("ui.userlist.vfo.dock-width", 0) == initial_width);
       dict_add(cfg, "ui.userlist.vfo.dock-width", "180");
       assert(room_userlist_width(&room_b, "dock-width") == 180);
-      GdkEventConfigure geometry = {
-         .width = 300, .height = 450
-      };
+      GdkEventConfigure geometry = {.width = 300, .height = 450};
       room_userlist_configure(room_a.window, &geometry, &room_a);
       assert(cfg_get_int("ui.userlist.irc.width", 0) == 300);
       assert(cfg_get_int("ui.userlist.irc.height", 0) == 450);
@@ -201,7 +190,7 @@ int main(void) {
       gtk_container_add(GTK_CONTAINER(window), view);
       gtk_widget_show_all(window);
 
-      for (int i = 0 ; i < 20 ; i++) {
+      for (int i = 0; i < 20; i++) {
          while (gtk_events_pending()) {
             gtk_main_iteration();
          }
@@ -218,7 +207,7 @@ int main(void) {
       GList *items = gtk_container_get_children(GTK_CONTAINER(opened_menu));
       assert(g_list_length(items) == 6);
 
-      for (GList *it = items ; it ; it = it->next) {
+      for (GList *it = items; it; it = it->next) {
          const char *target = g_object_get_data(G_OBJECT(it->data), "rr-user-target");
 
          if (target) {
@@ -227,13 +216,9 @@ int main(void) {
       }
 
       g_object_set_data(G_OBJECT(view), "rr-roster-window", "#origin|server|1");
-      const char *commands[] = {
-         "/query BOB", "/whois BOB", NULL,
-         "/mute BOB No reason given", "/unmute BOB",
-         "/kick BOB No reason given"
-      };
+      const char *commands[] = {"/query BOB", "/whois BOB", NULL, "/mute BOB No reason given", "/unmute BOB", "/kick BOB No reason given"};
 
-      for (int i = 0 ; i < 6 ; i++) {
+      for (int i = 0; i < 6; i++) {
          if (!commands[i]) {
             continue;
          }

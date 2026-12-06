@@ -106,13 +106,8 @@ void rrclient_send_ptt_command(rrconn_t *connection, const char *vfo, bool on, c
 
    /* A routing control signal is the outgoing command on this exact pin, not the radio's reported TX state. Never publish when send fails. */
    if (ws_send_ptt_cmd_in_room(connection, vfo, on, room)) {
-      rrclient_routing_ptt_signal_t signal = {
-         .source = RRCLIENT_ROUTING_PTT_LOCAL, .raised = on
-      };
-      rr_event_message_t message = {
-         .name = RRCLIENT_ROUTING_PTT_SIGNAL,
-         .sender = "core", .payload = &signal, .length = sizeof(signal)
-      };
+      rrclient_routing_ptt_signal_t signal = {.source = RRCLIENT_ROUTING_PTT_LOCAL, .raised = on};
+      rr_event_message_t message = {.name = RRCLIENT_ROUTING_PTT_SIGNAL, .sender = "core", .payload = &signal, .length = sizeof(signal)};
       event_emit_message(&message);
       rr_sercom_vrig_ptt_command(connection, room, on);
    }
@@ -126,14 +121,9 @@ typedef struct {
 static rr_modem_ptt_session_t modem_ptt_sessions[8];
 
 static void rrclient_publish_routed_ptt(const char *source, bool raised) {
-   rrclient_routing_ptt_signal_t signal = {
-      .raised = raised
-   };
+   rrclient_routing_ptt_signal_t signal = {.raised = raised};
    g_strlcpy(signal.source, source, sizeof(signal.source));
-   rr_event_message_t msg = {
-      .name = RRCLIENT_ROUTING_PTT_SIGNAL, .sender = "core",
-      .payload = &signal, .length = sizeof(signal)
-   };
+   rr_event_message_t msg = {.name = RRCLIENT_ROUTING_PTT_SIGNAL, .sender = "core", .payload = &signal, .length = sizeof(signal)};
    event_emit_message(&msg);
 }
 
@@ -143,7 +133,7 @@ bool rrclient_modem_ptt_send(const char *source, const char *rx_id, bool on) {
    }
    rr_modem_ptt_session_t *own = NULL, *free_slot = NULL;
 
-   for (guint i = 0 ; i < G_N_ELEMENTS(modem_ptt_sessions) ; i++) {
+   for (guint i = 0; i < G_N_ELEMENTS(modem_ptt_sessions); i++) {
       rr_modem_ptt_session_t *slot = &modem_ptt_sessions[i];
 
       if (!strcmp(slot->source, source)) {
@@ -173,7 +163,7 @@ bool rrclient_modem_ptt_send(const char *source, const char *rx_id, bool on) {
    }
 
    /* Only one modem may own a selected TX encoder at a time. */
-   for (guint i = 0 ; i < G_N_ELEMENTS(modem_ptt_sessions) ; i++) {
+   for (guint i = 0; i < G_N_ELEMENTS(modem_ptt_sessions); i++) {
       if (modem_ptt_sessions[i].source[0]) {
          return false;
       }
@@ -182,20 +172,16 @@ bool rrclient_modem_ptt_send(const char *source, const char *rx_id, bool on) {
    if (!rrclient_media_current_codec(true)) {
       return false;
    }
-   char vfo[2] = {
-      vfo_state_get_active(), 0
-   };
+   char vfo[2] = {vfo_state_get_active(), 0};
 
    /* Never take over a key held by a manual UI PTT or another session. */
    if (vfo_state_get_bool(vfo, "cat.state.ptt", false)) {
       return false;
    }
-   struct rrclient_rx_stream streams[64] = {
-      0
-   };
+   struct rrclient_rx_stream streams[64] = {0};
    size_t count = audio_rx_streams(streams, G_N_ELEMENTS(streams));
 
-   for (size_t i = 0 ; i < count && i < G_N_ELEMENTS(streams) ; i++) {
+   for (size_t i = 0; i < count && i < G_N_ELEMENTS(streams); i++) {
       const struct rrclient_rx_stream *rx = &streams[i];
 
       if (strcmp(rx_id, rx->id) || !rx->active_tx || !rrclient_media_rx_is_active_tx(rx->uuid) || !rrclient_room_tx_control(rx->room)) {
@@ -249,9 +235,7 @@ static void rrclient_ptt_request_event(const rr_event_message_t *message, void *
    if (!rrclient_connection_context() || ws_connected != 1) {
       return;
    }
-   char vfo[2] = {
-      request.vfo, '\0'
-   };
+   char vfo[2] = {request.vfo, '\0'};
 
    /* PTT targets the rig's TX-control room, not the currently selected chat tab. rrclient_current_room() can resolve to the authoritative chat room when this
     * event runs on core, which is not necessarily the room the GTK rig controls. */
@@ -278,8 +262,8 @@ static void rrclient_supervision_reply_event(const rr_event_message_t *message, 
    SupervisionReply reply;
    memcpy(&reply, message->payload, sizeof(reply));
 
-   if (!memchr(reply.profile, 0, sizeof(reply.profile)) ||
-      !memchr(reply.room, 0, sizeof(reply.room)) || !memchr(reply.id, 0, sizeof(reply.id)) || !reply.profile[0] || !reply.id[0] || reply.accept > 1) {
+   if (!memchr(reply.profile, 0, sizeof(reply.profile)) || !memchr(reply.room, 0, sizeof(reply.room)) || !memchr(reply.id, 0, sizeof(reply.id)) ||
+       !reply.profile[0] || !reply.id[0] || reply.accept > 1) {
       return;
    }
    rrconn_t *connection = rrclient_connection_find(reply.profile);
@@ -302,30 +286,30 @@ static void rrclient_supervision_reply_event(const rr_event_message_t *message, 
    dict_free(d);
 }
 
-extern const char *configs[];   // from defcfg.c
+extern const char *configs[]; // from defcfg.c
 extern const int num_configs;
 extern bool cfg_ui_bell_chat;
 
 extern void connman_autoconnect(void);
 extern void rrclient_register_events(void);
-extern bool audio_init(void);   // rrclient/audio.c
-extern void webcam_client_register_events(void);   // webcam.c
+extern bool audio_init(void);                    // rrclient/audio.c
+extern void webcam_client_register_events(void); // webcam.c
 extern bool rrclient_autoconnect(void);
 extern void rrclient_poll_events(void);
 extern void rrclient_poll_events_reconnect(void);
 extern void ws_client_init(void);
-extern bool parse_chat_input_real(const char *msg);   // cmd.c
+extern bool parse_chat_input_real(const char *msg); // cmd.c
 #include <rrclient/cmd.h>
-extern bool cfg_servers_init(void) __attribute__((weak));   // cfg.servers.c (optional:
-                                                            // IRC server list)
-extern bool cfg_network_save_init(void);  // cfg.network.c
-extern const char *config_file; // librustyaxe/config.c
-extern bool tui_over_ssh;       // librustyaxe/tui.c
+extern bool cfg_servers_init(void) __attribute__((weak)); // cfg.servers.c (optional:
+                                                          // IRC server list)
+extern bool cfg_network_save_init(void);                  // cfg.network.c
+extern const char *config_file;                           // librustyaxe/config.c
+extern bool tui_over_ssh;                                 // librustyaxe/tui.c
 // GTK (and any other graphical frontend) lives in a dynamically loaded
 // module; core rrclient never links a GUI toolkit.
-static bool force_tui = false;  // -T: never load a frontend module
+static bool force_tui = false; // -T: never load a frontend module
 static bool profile_gtk_cli;
-static rr_module_t *frontend_module;   // set once the module loads
+static rr_module_t *frontend_module; // set once the module loads
 struct timespec mono_now;
 bool rrclient_cleanup(void);
 const char *cfg_log_audio = NULL;
@@ -341,7 +325,7 @@ int cfg_ui_ptt_ack_timeout = 2; // Seconds to wait for a PTT ack before revertin
 int cfg_ui_ptt_hold_delay = 500; // Milliseconds before a PTT shortcut is treated as
                                  // hold-to-talk
 time_t now = 0;
-time_t poll_block_delay = 0;    // CAT polling suppression delay in seconds
+time_t poll_block_delay = 0; // CAT polling suppression delay in seconds
 
 /* Last successfully opened logger destination, expanded to an absolute
  * path. Updated only on a successful reopen. */
@@ -352,21 +336,19 @@ static bool rrclient_config_refresh(const char *key) {
    (void)key;
    /* Config reloads (including SIGHUP and DB overlays) may change log.file.
     * Never reset the logger: preserve subscribers, event queues and filters. */
-   if(active_logfile) {
-      char *requested=cfg_get_path("log.file");
-      if(!requested || !*requested || !strcmp(requested,"-")) {
+   if (active_logfile) {
+      char *requested = cfg_get_path("log.file");
+      if (!requested || !*requested || !strcmp(requested, "-")) {
          free(requested);
-         requested=g_build_filename(g_get_home_dir(),"rrclient.log",NULL);
+         requested = g_build_filename(g_get_home_dir(), "rrclient.log", NULL);
       }
-      if(requested && (strcmp(requested,active_logfile) ||
-         !logfp || logfp==stdout)) {
-         if(logger_reopen(requested)) {
+      if (requested && (strcmp(requested, active_logfile) || !logfp || logfp == stdout)) {
+         if (logger_reopen(requested)) {
             g_free(active_logfile);
-            active_logfile=g_strdup(requested);
-            Log(LOG_INFO,"client.log","Reloaded log.file: %s",requested);
+            active_logfile = g_strdup(requested);
+            Log(LOG_INFO, "client.log", "Reloaded log.file: %s", requested);
          } else {
-            Log(LOG_WARN,"client.log","Failed to reopen log.file: %s (previous file retained): %s",
-               requested,g_strerror(errno));
+            Log(LOG_WARN, "client.log", "Failed to reopen log.file: %s (previous file retained): %s", requested, g_strerror(errno));
          }
       }
       free(requested);
@@ -416,7 +398,7 @@ typedef struct {
    guint callback_id;
    char event_name[96];
    unsigned subscriber_id;
-   gint64 phase_started,oldest_queued;
+   gint64 phase_started, oldest_queued;
    guint pending;
    gint heartbeat;
    gint normal_heartbeat;
@@ -428,24 +410,22 @@ typedef struct {
 } rr_core_observer_t;
 static rr_core_observer_t core_observer;
 static gboolean core_observer_stdout; /* Immutable while watcher thread runs. */
-static void core_observer_begin(const char *phase,guint callback_id,
-                                const char *event_name,unsigned subscriber_id) {
+static void core_observer_begin(const char *phase, guint callback_id, const char *event_name, unsigned subscriber_id) {
    g_mutex_lock(&core_observer.lock);
-   g_strlcpy(core_observer.phase,phase,sizeof(core_observer.phase));
-   g_strlcpy(core_observer.event_name,event_name?event_name:"",
-      sizeof(core_observer.event_name));
-   core_observer.subscriber_id=subscriber_id;
-   core_observer.callback_id=callback_id;
-   core_observer.phase_started=g_get_monotonic_time();
+   g_strlcpy(core_observer.phase, phase, sizeof(core_observer.phase));
+   g_strlcpy(core_observer.event_name, event_name ? event_name : "", sizeof(core_observer.event_name));
+   core_observer.subscriber_id = subscriber_id;
+   core_observer.callback_id = callback_id;
+   core_observer.phase_started = g_get_monotonic_time();
    g_mutex_unlock(&core_observer.lock);
 }
 static void core_observer_end(void) {
    g_mutex_lock(&core_observer.lock);
-   core_observer.phase[0]=0;
-   core_observer.callback_id=0;
-   core_observer.event_name[0]=0;
-   core_observer.subscriber_id=0;
-   core_observer.phase_started=0;
+   core_observer.phase[0] = 0;
+   core_observer.callback_id = 0;
+   core_observer.event_name[0] = 0;
+   core_observer.subscriber_id = 0;
+   core_observer.phase_started = 0;
    g_mutex_unlock(&core_observer.lock);
 }
 static gboolean core_observer_heartbeat(gpointer data) {
@@ -460,57 +440,59 @@ static gboolean core_observer_normal_heartbeat(gpointer data) {
 }
 static gpointer core_observer_watch(gpointer data) {
    (void)data;
-   gint last=g_atomic_int_get(&core_observer.heartbeat);
-   gint normal_last=g_atomic_int_get(&core_observer.normal_heartbeat);
-   gint64 last_beat=g_get_monotonic_time(),last_normal=last_beat,last_report=0;
-   while(g_atomic_int_get(&core_observer.running)) {
+   gint last = g_atomic_int_get(&core_observer.heartbeat);
+   gint normal_last = g_atomic_int_get(&core_observer.normal_heartbeat);
+   gint64 last_beat = g_get_monotonic_time(), last_normal = last_beat, last_report = 0;
+   while (g_atomic_int_get(&core_observer.running)) {
       g_usleep(100000);
-      gint64 now=g_get_monotonic_time();
-      gint beat=g_atomic_int_get(&core_observer.heartbeat);
-      if(beat!=last) {last=beat;last_beat=now;}
-      gint normal=g_atomic_int_get(&core_observer.normal_heartbeat);
-      if(normal!=normal_last) {normal_last=normal;last_normal=now;}
-      gint64 gap=now-last_beat;
-      gint64 normal_gap=now-last_normal;
-      if((gap<500000 && normal_gap<500000) ||
-         now-last_report<2000000)continue;
+      gint64 now = g_get_monotonic_time();
+      gint beat = g_atomic_int_get(&core_observer.heartbeat);
+      if (beat != last) {
+         last = beat;
+         last_beat = now;
+      }
+      gint normal = g_atomic_int_get(&core_observer.normal_heartbeat);
+      if (normal != normal_last) {
+         normal_last = normal;
+         last_normal = now;
+      }
+      gint64 gap = now - last_beat;
+      gint64 normal_gap = now - last_normal;
+      if ((gap < 500000 && normal_gap < 500000) || now - last_report < 2000000) {
+         continue;
+      }
       char phase[80];
-      guint callback_id,subscriber_id;
+      guint callback_id, subscriber_id;
       char event_name[96];
-      gint64 began,queued;
+      gint64 began, queued;
       guint pending;
       g_mutex_lock(&core_observer.lock);
-      g_strlcpy(phase,core_observer.phase,sizeof(phase));
-      callback_id=core_observer.callback_id;
-      subscriber_id=core_observer.subscriber_id;
-      g_strlcpy(event_name,core_observer.event_name,sizeof(event_name));
-      began=core_observer.phase_started;
-      queued=core_observer.oldest_queued;
-      pending=core_observer.pending;
+      g_strlcpy(phase, core_observer.phase, sizeof(phase));
+      callback_id = core_observer.callback_id;
+      subscriber_id = core_observer.subscriber_id;
+      g_strlcpy(event_name, core_observer.event_name, sizeof(event_name));
+      began = core_observer.phase_started;
+      queued = core_observer.oldest_queued;
+      pending = core_observer.pending;
       g_mutex_unlock(&core_observer.lock);
       char line[512];
-      g_snprintf(line,sizeof(line),
-         "CORE STALL gap_ms=%" G_GINT64_FORMAT " phase=%s phase_ms=%" G_GINT64_FORMAT
-         " callback_id=%08x subscriber_id=%08x event=%s"
-         " pending=%u oldest_queue_ms=%" G_GINT64_FORMAT
-         " heartbeat=%d normal_gap_ms=%" G_GINT64_FORMAT
-         " normal_heartbeat=%d cause=%s",
-         gap/1000,phase[0]?phase:"unattributed",
-         began?(now-began)/1000:0,callback_id,subscriber_id,
-         event_name[0]?event_name:"unattributed",pending,
-         queued?(now-queued)/1000:0,beat,normal_gap/1000,normal,
-         gap>=500000?"core-blocked":"priority-starvation");
+      g_snprintf(line, sizeof(line),
+                 "CORE STALL gap_ms=%" G_GINT64_FORMAT " phase=%s phase_ms=%" G_GINT64_FORMAT " callback_id=%08x subscriber_id=%08x event=%s"
+                 " pending=%u oldest_queue_ms=%" G_GINT64_FORMAT " heartbeat=%d normal_gap_ms=%" G_GINT64_FORMAT " normal_heartbeat=%d cause=%s",
+                 gap / 1000, phase[0] ? phase : "unattributed", began ? (now - began) / 1000 : 0, callback_id, subscriber_id,
+                 event_name[0] ? event_name : "unattributed", pending, queued ? (now - queued) / 1000 : 0, beat, normal_gap / 1000, normal,
+                 gap >= 500000 ? "core-blocked" : "priority-starvation");
       /* Do not invoke Log() here: the logger can be blocked with the core.
        * Direct stdout output is useful when launched from a terminal. */
-      if(core_observer_stdout) {
-         fprintf(stdout,"%s\n",line);
+      if (core_observer_stdout) {
+         fprintf(stdout, "%s\n", line);
          fflush(stdout);
       }
-      if(core_observer.file) {
-         fprintf(core_observer.file,"%s\n",line);
+      if (core_observer.file) {
+         fprintf(core_observer.file, "%s\n", line);
          fflush(core_observer.file);
       }
-      last_report=now;
+      last_report = now;
    }
    return NULL;
 }
@@ -519,51 +501,48 @@ static void core_observer_prepare(void) {
 }
 static void core_observer_start(void) {
    /* Never corrupt a curses terminal with unsolicited watchdog output. */
-   core_observer_stdout=ui_mode!=UI_MODE_TUI &&
-      cfg_get_bool("profiling.core.stdout",true);
-   char *path=g_strdup_printf("%s/rustyrig-core-stalls-%ld.log",
-      g_get_home_dir(),(long)getpid());
-   core_observer.file=fopen(path,"a");
-   Log(LOG_INFO,"core.scheduler",
-      "Core watchdog started; independent stall log: %s",path);
-   if(core_observer_stdout) {
-      fprintf(stdout,"CORE WATCHDOG started pid=%ld file=%s%s\n",
-         (long)getpid(),path,core_observer.file?"":" (file unavailable)");
+   core_observer_stdout = ui_mode != UI_MODE_TUI && cfg_get_bool("profiling.core.stdout", true);
+   char *path = g_strdup_printf("%s/rustyrig-core-stalls-%ld.log", g_get_home_dir(), (long)getpid());
+   core_observer.file = fopen(path, "a");
+   Log(LOG_INFO, "core.scheduler", "Core watchdog started; independent stall log: %s", path);
+   if (core_observer_stdout) {
+      fprintf(stdout, "CORE WATCHDOG started pid=%ld file=%s%s\n", (long)getpid(), path, core_observer.file ? "" : " (file unavailable)");
       fflush(stdout);
    }
    g_free(path);
-   core_observer.timer=g_timeout_source_new(50);
-   g_source_set_priority(core_observer.timer,G_PRIORITY_HIGH);
-   g_source_set_callback(core_observer.timer,core_observer_heartbeat,NULL,NULL);
-   g_source_attach(core_observer.timer,rrclient_core_context());
+   core_observer.timer = g_timeout_source_new(50);
+   g_source_set_priority(core_observer.timer, G_PRIORITY_HIGH);
+   g_source_set_callback(core_observer.timer, core_observer_heartbeat, NULL, NULL);
+   g_source_attach(core_observer.timer, rrclient_core_context());
    /* A second normal-priority heartbeat catches starvation hidden from a
     * high-priority heartbeat by frequently-ready transport sources. */
-   core_observer.normal_timer=g_timeout_source_new(50);
-   g_source_set_priority(core_observer.normal_timer,G_PRIORITY_DEFAULT);
-   g_source_set_callback(core_observer.normal_timer,
-      core_observer_normal_heartbeat,NULL,NULL);
-   g_source_attach(core_observer.normal_timer,rrclient_core_context());
-   g_atomic_int_set(&core_observer.running,1);
-   core_observer.thread=g_thread_new("rr-core-watchdog",
-      core_observer_watch,NULL);
+   core_observer.normal_timer = g_timeout_source_new(50);
+   g_source_set_priority(core_observer.normal_timer, G_PRIORITY_DEFAULT);
+   g_source_set_callback(core_observer.normal_timer, core_observer_normal_heartbeat, NULL, NULL);
+   g_source_attach(core_observer.normal_timer, rrclient_core_context());
+   g_atomic_int_set(&core_observer.running, 1);
+   core_observer.thread = g_thread_new("rr-core-watchdog", core_observer_watch, NULL);
 }
 static void core_observer_stop(void) {
-   g_atomic_int_set(&core_observer.running,0);
-   if(core_observer.thread) {
+   g_atomic_int_set(&core_observer.running, 0);
+   if (core_observer.thread) {
       g_thread_join(core_observer.thread);
-      core_observer.thread=NULL;
+      core_observer.thread = NULL;
    }
-   if(core_observer.timer) {
+   if (core_observer.timer) {
       g_source_destroy(core_observer.timer);
       g_source_unref(core_observer.timer);
-      core_observer.timer=NULL;
+      core_observer.timer = NULL;
    }
-   if(core_observer.normal_timer) {
+   if (core_observer.normal_timer) {
       g_source_destroy(core_observer.normal_timer);
       g_source_unref(core_observer.normal_timer);
-      core_observer.normal_timer=NULL;
+      core_observer.normal_timer = NULL;
    }
-   if(core_observer.file) {fclose(core_observer.file);core_observer.file=NULL;}
+   if (core_observer.file) {
+      fclose(core_observer.file);
+      core_observer.file = NULL;
+   }
    /* Keep the lock initialized through shutdown: late cleanup callbacks can
     * still enqueue a core event even after the main loop has stopped. */
 }
@@ -573,20 +552,16 @@ static void core_observer_stop(void) {
 /* Hash the object representation of a function-pointer variable instead of
  * casting a function pointer to void * (not permitted by ISO C). */
 #if defined(__GNUC__)
-extern bool event_delivery_diagnostic(event_dispatch_fn_t fn,const void *arg,
-                                      char *event_name,size_t event_name_size,
-                                      unsigned *subscriber_id)
-                                      __attribute__((weak));
+extern bool event_delivery_diagnostic(event_dispatch_fn_t fn, const void *arg, char *event_name, size_t event_name_size, unsigned *subscriber_id)
+   __attribute__((weak));
 #else
-extern bool event_delivery_diagnostic(event_dispatch_fn_t fn,const void *arg,
-                                      char *event_name,size_t event_name_size,
-                                      unsigned *subscriber_id);
+extern bool event_delivery_diagnostic(event_dispatch_fn_t fn, const void *arg, char *event_name, size_t event_name_size, unsigned *subscriber_id);
 #endif
 static guint event_callback_id(event_dispatch_fn_t fn) {
-   const unsigned char *bytes=(const unsigned char *)&fn;
-   guint hash=2166136261u;
-   for(size_t i=0;i<sizeof(fn);i++) {
-      hash=(hash^bytes[i])*16777619u;
+   const unsigned char *bytes = (const unsigned char *)&fn;
+   guint hash = 2166136261u;
+   for (size_t i = 0; i < sizeof(fn); i++) {
+      hash = (hash ^ bytes[i]) * 16777619u;
    }
    return hash;
 }
@@ -599,26 +574,25 @@ typedef struct {
 } CoreEventDelivery;
 static gboolean rrclient_core_deliver_event(gpointer opaque) {
    CoreEventDelivery *delivery = opaque;
-   gint64 started=g_get_monotonic_time();
-   gint64 waited=started-delivery->queued_us;
-   core_observer_begin("event-delivery",event_callback_id(delivery->fn),
-      delivery->event_name,delivery->subscriber_id);
+   gint64 started = g_get_monotonic_time();
+   gint64 waited = started - delivery->queued_us;
+   core_observer_begin("event-delivery", event_callback_id(delivery->fn), delivery->event_name, delivery->subscriber_id);
    delivery->fn(delivery->arg);
    core_observer_end();
-   gint64 elapsed=g_get_monotonic_time()-started;
+   gint64 elapsed = g_get_monotonic_time() - started;
    g_mutex_lock(&core_observer.lock);
-   if(core_observer.pending)core_observer.pending--;
-   if(!core_observer.pending)core_observer.oldest_queued=0;
-   guint pending=core_observer.pending;
+   if (core_observer.pending) {
+      core_observer.pending--;
+   }
+   if (!core_observer.pending) {
+      core_observer.oldest_queued = 0;
+   }
+   guint pending = core_observer.pending;
    g_mutex_unlock(&core_observer.lock);
-   if(elapsed>20000 || waited>100000) {
-      Log(LOG_WARN,"core.scheduler",
-         "Core event callback_id=%08x duration_us=%" G_GINT64_FORMAT
-         " queue_wait_us=%" G_GINT64_FORMAT
-         " pending=%u event=%s subscriber_id=%08x",
-         event_callback_id(delivery->fn),elapsed,waited,pending,
-         delivery->event_name[0]?delivery->event_name:"unattributed",
-         delivery->subscriber_id);
+   if (elapsed > 20000 || waited > 100000) {
+      Log(LOG_WARN, "core.scheduler",
+          "Core event callback_id=%08x duration_us=%" G_GINT64_FORMAT " queue_wait_us=%" G_GINT64_FORMAT " pending=%u event=%s subscriber_id=%08x",
+          event_callback_id(delivery->fn), elapsed, waited, pending, delivery->event_name[0] ? delivery->event_name : "unattributed", delivery->subscriber_id);
    }
    return G_SOURCE_REMOVE;
 }
@@ -626,20 +600,22 @@ static gboolean rrclient_core_deliver_event(gpointer opaque) {
 static void rrclient_core_dispatch_event(event_dispatch_fn_t fn, void *arg, void *user) {
    GMainContext *context = user;
    CoreEventDelivery *delivery = g_new(CoreEventDelivery, 1);
-   gint64 queued=g_get_monotonic_time();
-   *delivery=(CoreEventDelivery){.fn=fn,.arg=arg,.queued_us=queued};
-   if(event_delivery_diagnostic)
-      event_delivery_diagnostic(fn,arg,delivery->event_name,
-         sizeof(delivery->event_name),&delivery->subscriber_id);
+   gint64 queued = g_get_monotonic_time();
+   *delivery = (CoreEventDelivery){.fn = fn, .arg = arg, .queued_us = queued};
+   if (event_delivery_diagnostic) {
+      event_delivery_diagnostic(fn, arg, delivery->event_name, sizeof(delivery->event_name), &delivery->subscriber_id);
+   }
    g_mutex_lock(&core_observer.lock);
-   if(!core_observer.pending)core_observer.oldest_queued=queued;
+   if (!core_observer.pending) {
+      core_observer.oldest_queued = queued;
+   }
    core_observer.pending++;
    g_mutex_unlock(&core_observer.lock);
    GSource *source = g_idle_source_new();
    /* Idle priority (200) let sustained 10ms high-priority transport polls
     * indefinitely postpone domain delivery. Run queued core work at normal
     * priority; GLib still interleaves other ready sources. */
-   g_source_set_priority(source,G_PRIORITY_DEFAULT);
+   g_source_set_priority(source, G_PRIORITY_DEFAULT);
    g_source_set_callback(source, rrclient_core_deliver_event, delivery, g_free);
    g_source_attach(source, context);
    g_source_unref(source);
@@ -649,8 +625,8 @@ static void rrclient_core_dispatch_event(event_dispatch_fn_t fn, void *arg, void
 #ifndef _WIN32
 static gboolean rrclient_sighup(gpointer unused) {
    (void)unused;
-   Log(LOG_INFO,"core","SIGHUP received; requesting local rehash");
-   event_emit("core.rehash",NULL,"SIGHUP received");
+   Log(LOG_INFO, "core", "SIGHUP received; requesting local rehash");
+   event_emit("core.rehash", NULL, "SIGHUP received");
    return G_SOURCE_CONTINUE;
 }
 #endif
@@ -684,17 +660,17 @@ static gboolean ws_poll_cb(gpointer user_data) {
       return G_SOURCE_REMOVE;
    }
    gint64 started = g_get_monotonic_time();
-   core_observer_begin("network-poll",0,NULL,0);
+   core_observer_begin("network-poll", 0, NULL, 0);
    rrclient_poll_events();
    gint64 polled = g_get_monotonic_time();
    // GTK and TUI share the nonblocking transport sweep and reconnect engine.
-   core_observer_begin("network-reconnect",0,NULL,0);
+   core_observer_begin("network-reconnect", 0, NULL, 0);
    rrclient_poll_events_reconnect();
    core_observer_end();
    gint64 finished = g_get_monotonic_time();
    if (polled - started > 20000 || finished - polled > 20000) {
-      Log(LOG_WARN, "core.scheduler", "Slow network sweep: events=%" G_GINT64_FORMAT "us reconnect=%" G_GINT64_FORMAT "us",
-          polled - started, finished - polled);
+      Log(LOG_WARN, "core.scheduler", "Slow network sweep: events=%" G_GINT64_FORMAT "us reconnect=%" G_GINT64_FORMAT "us", polled - started,
+          finished - polled);
    }
 
    return G_SOURCE_CONTINUE;
@@ -706,23 +682,23 @@ static gboolean ws_poll_cb(gpointer user_data) {
 static gboolean fwdsp_maintenance_cb(gpointer user_data) {
    (void)user_data;
 
-   gint64 started=g_get_monotonic_time();
-   core_observer_begin("fwdsp-reap",0,NULL,0);
+   gint64 started = g_get_monotonic_time();
+   core_observer_begin("fwdsp-reap", 0, NULL, 0);
    fwdsp_reap_children();
-   core_observer_begin("fwdsp-sweep",0,NULL,0);
+   core_observer_begin("fwdsp-sweep", 0, NULL, 0);
    fwdsp_sweep_expired();
    core_observer_end();
-   gint64 elapsed=g_get_monotonic_time()-started;
-   if(elapsed>20000)
-      Log(LOG_WARN,"core.scheduler",
-         "Slow fwdsp maintenance duration_us=%" G_GINT64_FORMAT,elapsed);
+   gint64 elapsed = g_get_monotonic_time() - started;
+   if (elapsed > 20000) {
+      Log(LOG_WARN, "core.scheduler", "Slow fwdsp maintenance duration_us=%" G_GINT64_FORMAT, elapsed);
+   }
    return G_SOURCE_CONTINUE;
 }
 
 bool ptt_active = false;
-time_t poll_block_expire = 0;   // Here we set this to now +
-                                // config:cat.poll-blocking to prevent rig
-                                // polling from sclearing local controls
+time_t poll_block_expire = 0; // Here we set this to now +
+                              // config:cat.poll-blocking to prevent rig
+                              // polling from sclearing local controls
 
 /* Mouse tracking is terminal state, not a process-local setting. A lingering
  * 1000/1002/1003/1006 sequence traps tmux pane selection even after rrclient
@@ -732,32 +708,34 @@ time_t poll_block_expire = 0;   // Here we set this to now +
 static bool rrclient_tui_mouse_owned;
 static void rrclient_terminal_mouse_release(void) {
 #ifndef _WIN32
-   if(!rrclient_tui_mouse_owned) { return; }
-   static const char reset[]="\033[?1000l\033[?1002l\033[?1003l\033[?1006l"
-                              "\033[?1015l\033[?1005l";
-   int fd=open("/dev/tty",O_WRONLY|O_NOCTTY|O_CLOEXEC);
-   if(fd>=0) {
-      (void)write(fd,reset,sizeof(reset)-1u);
+   if (!rrclient_tui_mouse_owned) {
+      return;
+   }
+   static const char reset[] = "\033[?1000l\033[?1002l\033[?1003l\033[?1006l"
+                               "\033[?1015l\033[?1005l";
+   int fd = open("/dev/tty", O_WRONLY | O_NOCTTY | O_CLOEXEC);
+   if (fd >= 0) {
+      (void)write(fd, reset, sizeof(reset) - 1u);
       close(fd);
    }
 #endif
-   rrclient_tui_mouse_owned=false;
+   rrclient_tui_mouse_owned = false;
 }
 static void rrclient_terminal_mouse_atexit(void) {
    rrclient_terminal_mouse_release();
 }
 
 /* Scripted receiver directory: stable URL keys, no catalog traversal in draw. */
-static rrui_form_t *sdr_form,*sdr_detail,*sdr_mark_form;
-static rrui_form_t *sdr_add_form,*sdr_sources_form;
-static guint tui_sdr_sources=RR_SDR_SOURCE_ALL;
+static rrui_form_t *sdr_form, *sdr_detail, *sdr_mark_form;
+static rrui_form_t *sdr_add_form, *sdr_sources_form;
+static guint tui_sdr_sources = RR_SDR_SOURCE_ALL;
 static tui_window_t *sdr_tab;
-static bool tui_sdr_show_unavailable,tui_sdr_connected,tui_sdr_favorites,tui_sdr_proxy_bridge;
-static char tui_sdr_search[128],tui_sdr_message[256];
-static char *sdr_signature,*sdr_target;
+static bool tui_sdr_show_unavailable, tui_sdr_connected, tui_sdr_favorites, tui_sdr_proxy_bridge;
+static char tui_sdr_search[128], tui_sdr_message[256];
+static char *sdr_signature, *sdr_target;
 static gint64 sdr_checked;
 static void sdr_rebuild(bool force);
-static void sdr_action(rrui_form_t *,const char *,const char *,void *);
+static void sdr_action(rrui_form_t *, const char *, const char *, void *);
 static const char *tui_sdr_country(const receiver_directory_entry_t *r) {
    return r && r->country && *r->country ? r->country : "Unknown";
 }
@@ -783,12 +761,11 @@ static bool tui_sdr_matches(const receiver_directory_entry_t *r) {
    if (!r) {
       return false;
    }
-   if(!rr_sdr_source_visible(r->driver,r->manual,tui_sdr_sources)) {
+   if (!rr_sdr_source_visible(r->driver, r->manual, tui_sdr_sources)) {
       return false;
    }
 
-   if (!r->favorite && !tui_sdr_show_unavailable &&
-       !receiver_directory_entry_listed_available(r)) {
+   if (!r->favorite && !tui_sdr_show_unavailable && !receiver_directory_entry_listed_available(r)) {
       return false;
    }
 
@@ -804,13 +781,10 @@ static bool tui_sdr_matches(const receiver_directory_entry_t *r) {
       return true;
    }
    char *needle = g_ascii_strdown(tui_sdr_search, -1);
-   const char *fields[] = {
-      r->name, r->location, r->country, r->url,
-      r->grid, r->contact, r->hardware, r->description, NULL
-   };
+   const char *fields[] = {r->name, r->location, r->country, r->url, r->grid, r->contact, r->hardware, r->description, NULL};
    bool match = false;
 
-   for (unsigned i = 0 ; i < G_N_ELEMENTS(fields) - 1 ; i++) {
+   for (unsigned i = 0; i < G_N_ELEMENTS(fields) - 1; i++) {
       if (fields[i] && tui_sdr_contains(fields[i], needle)) {
          match = true;
          break;
@@ -837,36 +811,44 @@ static gint tui_sdr_entry_compare(gconstpointer av, gconstpointer bv) {
    return cmp ? cmp : g_ascii_strcasecmp(ra && ra->name ? ra->name : "", rb && rb->name ? rb->name : "");
 }
 
-
-static size_t sdr_field(rrui_form_t *f,const char *id){
-   for(size_t i=0;i<rrui_form_count(f);i++){
+static size_t sdr_field(rrui_form_t *f, const char *id) {
+   for (size_t i = 0; i < rrui_form_count(f); i++) {
       rrui_field_t x;
-      if(rrui_form_field(f,i,&x)&&!strcmp(x.widget->id,id))return i;
+      if (rrui_form_field(f, i, &x) && !strcmp(x.widget->id, id)) {
+         return i;
+      }
    }
    return SIZE_MAX;
 }
-static const receiver_directory_entry_t *tui_sdr_current(void){
+static const receiver_directory_entry_t *tui_sdr_current(void) {
    rrui_field_t x;
-   if(!sdr_form||!rrui_form_field(sdr_form,sdr_field(sdr_form,"receivers"),&x)||x.selected==SIZE_MAX)return NULL;
-   const char *key=rrui_form_value(sdr_form,"receivers");
-   return key&&*key?receiver_directory_find_url(key):NULL;
-}
-static char *sdr_clean(const char *raw){
-   char *valid=g_utf8_make_valid(raw?raw:"",-1);
-   GString *out=g_string_new("");
-   for(const char *p=valid;*p;p=g_utf8_next_char(p)){
-      gunichar ch=g_utf8_get_char(p);
-      g_string_append_unichar(out,g_unichar_iscntrl(ch)||g_unichar_type(ch)==G_UNICODE_FORMAT?' ':ch);
+   if (!sdr_form || !rrui_form_field(sdr_form, sdr_field(sdr_form, "receivers"), &x) || x.selected == SIZE_MAX) {
+      return NULL;
    }
-   g_free(valid);return g_string_free(out,FALSE);
+   const char *key = rrui_form_value(sdr_form, "receivers");
+   return key && *key ? receiver_directory_find_url(key) : NULL;
 }
-static void sdr_label(rrui_form_t *f,const char *id,const char *value){
-   char *clean=sdr_clean(value);
-   if(g_utf8_strlen(clean,-1)>512)*g_utf8_offset_to_pointer(clean,512)=0;
-   rrui_form_set_value(f,id,clean);g_free(clean);
+static char *sdr_clean(const char *raw) {
+   char *valid = g_utf8_make_valid(raw ? raw : "", -1);
+   GString *out = g_string_new("");
+   for (const char *p = valid; *p; p = g_utf8_next_char(p)) {
+      gunichar ch = g_utf8_get_char(p);
+      g_string_append_unichar(out, g_unichar_iscntrl(ch) || g_unichar_type(ch) == G_UNICODE_FORMAT ? ' ' : ch);
+   }
+   g_free(valid);
+   return g_string_free(out, FALSE);
 }
-static void sdr_notice(const char *message){
-   sdr_label(sdr_form,"message",message);tui_redraw_request();
+static void sdr_label(rrui_form_t *f, const char *id, const char *value) {
+   char *clean = sdr_clean(value);
+   if (g_utf8_strlen(clean, -1) > 512) {
+      *g_utf8_offset_to_pointer(clean, 512) = 0;
+   }
+   rrui_form_set_value(f, id, clean);
+   g_free(clean);
+}
+static void sdr_notice(const char *message) {
+   sdr_label(sdr_form, "message", message);
+   tui_redraw_request();
 }
 static void tui_sdr_connect_receiver(const receiver_directory_entry_t *r) {
 
@@ -910,359 +892,460 @@ static void tui_sdr_connect_receiver(const receiver_directory_entry_t *r) {
    }
 }
 
-
-static void sdr_rebuild(bool force){
-   if(!sdr_form)return;
-   const char *wanted=rrui_form_value(sdr_form,"receivers");
-   char *saved=g_strdup(wanted?wanted:"");
-   GHashTable *groups=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,(GDestroyNotify)g_array_unref);
-   GList *countries=NULL;
-   size_t total=receiver_directory_count(),matched=0;
-   GString *sig=g_string_new("");
-   for(size_t i=0;i<total;i++){
-      const receiver_directory_entry_t *r=receiver_directory_receiver(i);
-      if(!r||!r->url||!*r->url||!tui_sdr_matches(r))continue;
-      matched++;
-      const char *country=tui_sdr_country(r);
-      GArray *indices=g_hash_table_lookup(groups,country);
-      if(!indices){
-         indices=g_array_new(FALSE,FALSE,sizeof(size_t));
-         g_hash_table_insert(groups,g_strdup(country),indices);
-         countries=g_list_prepend(countries,g_strdup(country));
-      }
-      g_array_append_val(indices,i);
-      g_string_append_printf(sig,"%s\037%s\037%s\037%s\037%s\037%d,%d,%d,%d,%d,%d\n",r->url,country,r->name?r->name:"",r->location?r->location:"",r->local_state?r->local_state:"",r->favorite,tui_sdr_is_connected(r),receiver_directory_entry_accessible(r),r->users,r->users_max,r->missing_upstream);
+static void sdr_rebuild(bool force) {
+   if (!sdr_form) {
+      return;
    }
-   char *digest=g_compute_checksum_for_string(G_CHECKSUM_SHA256,sig->str,sig->len);
-   g_string_free(sig,TRUE);
-   bool changed=force||g_strcmp0(sdr_signature,digest);
-   if(changed){
-      g_free(sdr_signature);sdr_signature=g_strdup(digest);
-      rrui_form_list_clear(sdr_form,"receivers");
-      countries=g_list_sort(countries,tui_sdr_country_compare);
-      size_t row=0,first=SIZE_MAX,chosen=SIZE_MAX;
-      for(GList *c=countries;c;c=c->next){
-         GArray *indices=g_hash_table_lookup(groups,c->data);
-         char *key=g_strdup_printf("@country:%s",(char *)c->data);
-         char *label=g_strdup_printf("%s (%u)",(char *)c->data,indices->len);
-         char *clean=sdr_clean(label);
-         if(rrui_form_list_header(sdr_form,"receivers",key,clean))row++;
-         g_free(key);g_free(label);g_free(clean);
-         g_array_sort(indices,tui_sdr_entry_compare);
-         for(guint j=0;j<indices->len;j++){
-            const receiver_directory_entry_t *r=receiver_directory_receiver(g_array_index(indices,size_t,j));
-            bool connected=tui_sdr_is_connected(r),available=receiver_directory_entry_accessible(r);
-            const char *state=r->favorite&&r->missing_upstream?"WARNING: Removed upstream":connected?"Connected":r->deleted?"Deleted":r->flagged?"Flagged":r->offline?"Reported offline":
-               r->local_state&&strcmp(r->local_state,"unknown")&&strcmp(r->local_state,"good")?r->local_state:
-               !r->driver||(strcmp(r->driver,"kiwi") && strcmp(r->driver,"openwebrx"))?"Unsupported":r->ext_api<=0?"No API access":
-               r->ext_api>0 && r->users_max>r->ext_api?"API limited":
-               available?"Available":"Unavailable";
-            label=g_strdup_printf(" %s [%-9s] %-28s  %-20s %d/%d  %s",
-               r->favorite?"*":" ",rr_sdr_platform_label(r->driver),
-               r->name&&*r->name?r->name:r->url,r->location?r->location:"",
-               r->users,r->users_max,state);
-            clean=sdr_clean(label);
-            if(rrui_form_list_append_color(sdr_form,"receivers",r->url,clean,r->favorite&&r->missing_upstream?0xffaa33:connected?0x70d898:available?UINT32_MAX:0xb5a0a0)){
-               if(first==SIZE_MAX)first=row;
-               if(!strcmp(saved,r->url))chosen=row;
+   const char *wanted = rrui_form_value(sdr_form, "receivers");
+   char *saved = g_strdup(wanted ? wanted : "");
+   GHashTable *groups = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify)g_array_unref);
+   GList *countries = NULL;
+   size_t total = receiver_directory_count(), matched = 0;
+   GString *sig = g_string_new("");
+   for (size_t i = 0; i < total; i++) {
+      const receiver_directory_entry_t *r = receiver_directory_receiver(i);
+      if (!r || !r->url || !*r->url || !tui_sdr_matches(r)) {
+         continue;
+      }
+      matched++;
+      const char *country = tui_sdr_country(r);
+      GArray *indices = g_hash_table_lookup(groups, country);
+      if (!indices) {
+         indices = g_array_new(FALSE, FALSE, sizeof(size_t));
+         g_hash_table_insert(groups, g_strdup(country), indices);
+         countries = g_list_prepend(countries, g_strdup(country));
+      }
+      g_array_append_val(indices, i);
+      g_string_append_printf(sig, "%s\037%s\037%s\037%s\037%s\037%d,%d,%d,%d,%d,%d\n", r->url, country, r->name ? r->name : "", r->location ? r->location : "",
+                             r->local_state ? r->local_state : "", r->favorite, tui_sdr_is_connected(r), receiver_directory_entry_accessible(r), r->users,
+                             r->users_max, r->missing_upstream);
+   }
+   char *digest = g_compute_checksum_for_string(G_CHECKSUM_SHA256, sig->str, sig->len);
+   g_string_free(sig, TRUE);
+   bool changed = force || g_strcmp0(sdr_signature, digest);
+   if (changed) {
+      g_free(sdr_signature);
+      sdr_signature = g_strdup(digest);
+      rrui_form_list_clear(sdr_form, "receivers");
+      countries = g_list_sort(countries, tui_sdr_country_compare);
+      size_t row = 0, first = SIZE_MAX, chosen = SIZE_MAX;
+      for (GList *c = countries; c; c = c->next) {
+         GArray *indices = g_hash_table_lookup(groups, c->data);
+         char *key = g_strdup_printf("@country:%s", (char *)c->data);
+         char *label = g_strdup_printf("%s (%u)", (char *)c->data, indices->len);
+         char *clean = sdr_clean(label);
+         if (rrui_form_list_header(sdr_form, "receivers", key, clean)) {
+            row++;
+         }
+         g_free(key);
+         g_free(label);
+         g_free(clean);
+         g_array_sort(indices, tui_sdr_entry_compare);
+         for (guint j = 0; j < indices->len; j++) {
+            const receiver_directory_entry_t *r = receiver_directory_receiver(g_array_index(indices, size_t, j));
+            bool connected = tui_sdr_is_connected(r), available = receiver_directory_entry_accessible(r);
+            const char *state = r->favorite && r->missing_upstream                                                      ? "WARNING: Removed upstream"
+                                : connected                                                                             ? "Connected"
+                                : r->deleted                                                                            ? "Deleted"
+                                : r->flagged                                                                            ? "Flagged"
+                                : r->offline                                                                            ? "Reported offline"
+                                : r->local_state && strcmp(r->local_state, "unknown") && strcmp(r->local_state, "good") ? r->local_state
+                                : !r->driver || (strcmp(r->driver, "kiwi") && strcmp(r->driver, "openwebrx"))           ? "Unsupported"
+                                : r->ext_api <= 0                                                                       ? "No API access"
+                                : r->ext_api > 0 && r->users_max > r->ext_api                                           ? "API limited"
+                                : available                                                                             ? "Available"
+                                                                                                                        : "Unavailable";
+            label = g_strdup_printf(" %s [%-9s] %-28s  %-20s %d/%d  %s", r->favorite ? "*" : " ", rr_sdr_platform_label(r->driver),
+                                    r->name && *r->name ? r->name : r->url, r->location ? r->location : "", r->users, r->users_max, state);
+            clean = sdr_clean(label);
+            if (rrui_form_list_append_color(sdr_form, "receivers", r->url, clean,
+                                            r->favorite && r->missing_upstream ? 0xffaa33
+                                            : connected                        ? 0x70d898
+                                            : available                        ? UINT32_MAX
+                                                                               : 0xb5a0a0)) {
+               if (first == SIZE_MAX) {
+                  first = row;
+               }
+               if (!strcmp(saved, r->url)) {
+                  chosen = row;
+               }
                row++;
             }
-            g_free(clean);g_free(label);
+            g_free(clean);
+            g_free(label);
          }
       }
-      if(first!=SIZE_MAX)rrui_form_select(sdr_form,sdr_field(sdr_form,"receivers"),chosen!=SIZE_MAX?chosen:first);
+      if (first != SIZE_MAX) {
+         rrui_form_select(sdr_form, sdr_field(sdr_form, "receivers"), chosen != SIZE_MAX ? chosen : first);
+      }
       tui_redraw_request();
    }
-   g_free(digest);g_free(saved);g_list_free_full(countries,g_free);g_hash_table_unref(groups);
-   char *summary=g_strdup_printf("%zu / %zu receivers | %s",matched,total,receiver_directory_status());
-   char *clean=sdr_clean(summary);
-   if(g_utf8_strlen(clean,-1)>512)*g_utf8_offset_to_pointer(clean,512)=0;
-   if(g_strcmp0(rrui_form_value(sdr_form,"summary"),clean)){
-      rrui_form_set_value(sdr_form,"summary",clean);tui_redraw_request();
+   g_free(digest);
+   g_free(saved);
+   g_list_free_full(countries, g_free);
+   g_hash_table_unref(groups);
+   char *summary = g_strdup_printf("%zu / %zu receivers | %s", matched, total, receiver_directory_status());
+   char *clean = sdr_clean(summary);
+   if (g_utf8_strlen(clean, -1) > 512) {
+      *g_utf8_offset_to_pointer(clean, 512) = 0;
    }
-   g_free(clean);g_free(summary);
+   if (g_strcmp0(rrui_form_value(sdr_form, "summary"), clean)) {
+      rrui_form_set_value(sdr_form, "summary", clean);
+      tui_redraw_request();
+   }
+   g_free(clean);
+   g_free(summary);
 }
-static void sdr_detail_action(rrui_form_t *f,const char *id,const char *action,void *unused){
-   (void)id;(void)unused;
-   if(!strcmp(action,"close")||!strcmp(action,"dialog.close")){
-      sdr_detail=NULL;rrui_form_free(f);tui_redraw_request();
+static void sdr_detail_action(rrui_form_t *f, const char *id, const char *action, void *unused) {
+   (void)id;
+   (void)unused;
+   if (!strcmp(action, "close") || !strcmp(action, "dialog.close")) {
+      sdr_detail = NULL;
+      rrui_form_free(f);
+      tui_redraw_request();
    }
 }
-static void sdr_show_detail(const receiver_directory_entry_t *r){
-   const rrclient_ui_required_t req[]={{"name",RRUI_LABEL,false},{"url",RRUI_LABEL,false}};
-   sdr_detail=rrclient_ui_layout_load("sdr-info.rrs",RRUI_DIALOG,req,G_N_ELEMENTS(req),sdr_detail_action);
-   if(!sdr_detail)return;
-   const char *ids[]={"name","url","location","country","grid","contact","antenna","hardware","description","state","reason","profiles","selected_profile"};
-   const char *values[]={r->name,r->url,r->location,r->country,r->grid,r->contact,r->antenna,r->hardware,r->description,r->local_state,r->local_reason,r->profile_summary,r->profile};
-   for(unsigned i=0;i<G_N_ELEMENTS(ids);i++)sdr_label(sdr_detail,ids[i],values[i]);
-   if(!rrui_tui_open(sdr_detail)){rrui_form_free(sdr_detail);sdr_detail=NULL;}
-}
-static void sdr_mark_action(rrui_form_t *f,const char *id,const char *action,void *unused){
-   (void)id;(void)unused;
-   const char *state=rrui_form_value(f,"states");
-   if(!strcmp(action,"apply")&&sdr_target&&state&&(!strcmp(state,"good")||!strcmp(state,"unreachable")||!strcmp(state,"restricted")||!strcmp(state,"unknown"))){
-      bool ok=receiver_directory_set_state(sdr_target,state,!strcmp(state,"unknown")?"":"User report; receiver was not probed");
-      sdr_notice(ok?"Receiver mark saved.":"Unable to save receiver mark.");
+static void sdr_show_detail(const receiver_directory_entry_t *r) {
+   const rrclient_ui_required_t req[] = {{"name", RRUI_LABEL, false}, {"url", RRUI_LABEL, false}};
+   sdr_detail = rrclient_ui_layout_load("sdr-info.rrs", RRUI_DIALOG, req, G_N_ELEMENTS(req), sdr_detail_action);
+   if (!sdr_detail) {
+      return;
    }
-   sdr_mark_form=NULL;rrui_form_free(f);g_clear_pointer(&sdr_target,g_free);sdr_rebuild(true);
+   const char *ids[] = {"name",     "url",         "location", "country", "grid",     "contact",         "antenna",
+                        "hardware", "description", "state",    "reason",  "profiles", "selected_profile"};
+   const char *values[] = {r->name,        r->url,         r->location,     r->country,         r->grid,   r->contact, r->antenna, r->hardware,
+                           r->description, r->local_state, r->local_reason, r->profile_summary, r->profile};
+   for (unsigned i = 0; i < G_N_ELEMENTS(ids); i++) {
+      sdr_label(sdr_detail, ids[i], values[i]);
+   }
+   if (!rrui_tui_open(sdr_detail)) {
+      rrui_form_free(sdr_detail);
+      sdr_detail = NULL;
+   }
 }
-static void sdr_show_mark(const receiver_directory_entry_t *r){
-   const rrclient_ui_required_t req[]={{"states",RRUI_LIST,false}};
-   sdr_mark_form=rrclient_ui_layout_load("sdr-mark.rrs",RRUI_DIALOG,req,G_N_ELEMENTS(req),sdr_mark_action);
-   if(!sdr_mark_form)return;
-   g_free(sdr_target);sdr_target=g_strdup(r->url);
-   const char *states[]={"good","unreachable","restricted","unknown"};
-   for(unsigned i=0;i<G_N_ELEMENTS(states);i++)rrui_form_list_append(sdr_mark_form,"states",states[i],states[i]);
-   rrui_form_select(sdr_mark_form,sdr_field(sdr_mark_form,"states"),3);
-   if(!rrui_tui_open(sdr_mark_form)){rrui_form_free(sdr_mark_form);sdr_mark_form=NULL;g_clear_pointer(&sdr_target,g_free);}
+static void sdr_mark_action(rrui_form_t *f, const char *id, const char *action, void *unused) {
+   (void)id;
+   (void)unused;
+   const char *state = rrui_form_value(f, "states");
+   if (!strcmp(action, "apply") && sdr_target && state &&
+       (!strcmp(state, "good") || !strcmp(state, "unreachable") || !strcmp(state, "restricted") || !strcmp(state, "unknown"))) {
+      bool ok = receiver_directory_set_state(sdr_target, state, !strcmp(state, "unknown") ? "" : "User report; receiver was not probed");
+      sdr_notice(ok ? "Receiver mark saved." : "Unable to save receiver mark.");
+   }
+   sdr_mark_form = NULL;
+   rrui_form_free(f);
+   g_clear_pointer(&sdr_target, g_free);
+   sdr_rebuild(true);
+}
+static void sdr_show_mark(const receiver_directory_entry_t *r) {
+   const rrclient_ui_required_t req[] = {{"states", RRUI_LIST, false}};
+   sdr_mark_form = rrclient_ui_layout_load("sdr-mark.rrs", RRUI_DIALOG, req, G_N_ELEMENTS(req), sdr_mark_action);
+   if (!sdr_mark_form) {
+      return;
+   }
+   g_free(sdr_target);
+   sdr_target = g_strdup(r->url);
+   const char *states[] = {"good", "unreachable", "restricted", "unknown"};
+   for (unsigned i = 0; i < G_N_ELEMENTS(states); i++) {
+      rrui_form_list_append(sdr_mark_form, "states", states[i], states[i]);
+   }
+   rrui_form_select(sdr_mark_form, sdr_field(sdr_mark_form, "states"), 3);
+   if (!rrui_tui_open(sdr_mark_form)) {
+      rrui_form_free(sdr_mark_form);
+      sdr_mark_form = NULL;
+      g_clear_pointer(&sdr_target, g_free);
+   }
 }
 static void sdr_add_close(void) {
-   if(!sdr_add_form) { return; }
+   if (!sdr_add_form) {
+      return;
+   }
    rrui_tui_close(sdr_add_form);
    rrui_form_free(sdr_add_form);
-   sdr_add_form=NULL;
+   sdr_add_form = NULL;
 }
-static void sdr_add_action(rrui_form_t *form,const char *id,const char *action,void *unused) {
-   (void)id;(void)unused;
-   if(!strcmp(action,"cancel") || !strcmp(action,"dialog.close")) {
-      sdr_add_close();return;
-   }
-   if(strcmp(action,"save")) { return; }
-   rr_receiver_manual_add_t req={0};
-   const char *url=rrui_form_value(form,"url");
-   const char *name=rrui_form_value(form,"name");
-   const char *username=rrui_form_value(form,"username");
-   const char *password=rrui_form_value(form,"password");
-   const char *bridge=rrui_form_value(form,"bridge");
-   const char *driver=rrui_form_value(form,"driver");
-   const char *sdr_profile=rrui_form_value(form,"profile");
-   if(!url || strlen(url)>=sizeof(req.url) ||
-      (name && strlen(name)>=sizeof(req.name)) ||
-      (username && strlen(username)>=sizeof(req.username)) ||
-      (password && strlen(password)>=sizeof(req.password)) ||
-      (sdr_profile && strlen(sdr_profile)>=sizeof(req.profile))) {
-      rrui_form_set_value(form,"message","Invalid URL or field too long.");
+static void sdr_add_action(rrui_form_t *form, const char *id, const char *action, void *unused) {
+   (void)id;
+   (void)unused;
+   if (!strcmp(action, "cancel") || !strcmp(action, "dialog.close")) {
+      sdr_add_close();
       return;
    }
-   g_strlcpy(req.driver,driver?driver:"kiwi",sizeof(req.driver));
-   g_strlcpy(req.profile,sdr_profile?sdr_profile:"",sizeof(req.profile));
-   if(!strcmp(req.driver,"openwebrx") &&
-      ((username && *username) || (password && *password))) {
-      rrui_form_set_value(form,"message",
-         "OpenWebRX authentication is not supported; leave Kiwi credentials blank.");
+   if (strcmp(action, "save")) {
       return;
    }
-   req.proxy=bridge && !strcmp(bridge,"remote");
-   const char *profile=rrui_form_value(form,"proxy_server");
-   if(req.proxy && (!profile || !*profile ||
-      strlen(profile)>=sizeof(req.proxy_profile))) {
-      rrui_form_set_value(form,"message","Choose an online rrserver proxy.");
+   rr_receiver_manual_add_t req = {0};
+   const char *url = rrui_form_value(form, "url");
+   const char *name = rrui_form_value(form, "name");
+   const char *username = rrui_form_value(form, "username");
+   const char *password = rrui_form_value(form, "password");
+   const char *bridge = rrui_form_value(form, "bridge");
+   const char *driver = rrui_form_value(form, "driver");
+   const char *sdr_profile = rrui_form_value(form, "profile");
+   if (!url || strlen(url) >= sizeof(req.url) || (name && strlen(name) >= sizeof(req.name)) || (username && strlen(username) >= sizeof(req.username)) ||
+       (password && strlen(password) >= sizeof(req.password)) || (sdr_profile && strlen(sdr_profile) >= sizeof(req.profile))) {
+      rrui_form_set_value(form, "message", "Invalid URL or field too long.");
       return;
    }
-   if(profile) {
-      g_strlcpy(req.proxy_profile,profile,sizeof(req.proxy_profile));
-   }
-   if(req.proxy && password && *password) {
-      rrui_form_set_value(form,"message",
-         "Password-protected Kiwi requires local bridge (no proxy forwarding).");
+   g_strlcpy(req.driver, driver ? driver : "kiwi", sizeof(req.driver));
+   g_strlcpy(req.profile, sdr_profile ? sdr_profile : "", sizeof(req.profile));
+   if (!strcmp(req.driver, "openwebrx") && ((username && *username) || (password && *password))) {
+      rrui_form_set_value(form, "message", "OpenWebRX authentication is not supported; leave Kiwi credentials blank.");
       return;
    }
-   g_strlcpy(req.url,url,sizeof(req.url));
-   g_strlcpy(req.name,name?name:"",sizeof(req.name));
-   g_strlcpy(req.username,username?username:"",sizeof(req.username));
-   g_strlcpy(req.password,password?password:"",sizeof(req.password));
-   req.connect=rrui_form_checked(form,"connect");
-   if(!receiver_directory_add_manual(&req)) {
-      memset(&req,0,sizeof(req));
-      rrui_form_set_value(form,"message","Invalid SDR URL, driver, profile or credentials.");
+   req.proxy = bridge && !strcmp(bridge, "remote");
+   const char *profile = rrui_form_value(form, "proxy_server");
+   if (req.proxy && (!profile || !*profile || strlen(profile) >= sizeof(req.proxy_profile))) {
+      rrui_form_set_value(form, "message", "Choose an online rrserver proxy.");
       return;
    }
-   bool connected=true;
-   if(req.connect) {
-      if(req.proxy) {
-         connected=rrclient_connection_select(req.proxy_profile) &&
-            rrclient_receiver_connect_room_ex(req.url,false,NULL,true);
+   if (profile) {
+      g_strlcpy(req.proxy_profile, profile, sizeof(req.proxy_profile));
+   }
+   if (req.proxy && password && *password) {
+      rrui_form_set_value(form, "message", "Password-protected Kiwi requires local bridge (no proxy forwarding).");
+      return;
+   }
+   g_strlcpy(req.url, url, sizeof(req.url));
+   g_strlcpy(req.name, name ? name : "", sizeof(req.name));
+   g_strlcpy(req.username, username ? username : "", sizeof(req.username));
+   g_strlcpy(req.password, password ? password : "", sizeof(req.password));
+   req.connect = rrui_form_checked(form, "connect");
+   if (!receiver_directory_add_manual(&req)) {
+      memset(&req, 0, sizeof(req));
+      rrui_form_set_value(form, "message", "Invalid SDR URL, driver, profile or credentials.");
+      return;
+   }
+   bool connected = true;
+   if (req.connect) {
+      if (req.proxy) {
+         connected = rrclient_connection_select(req.proxy_profile) && rrclient_receiver_connect_room_ex(req.url, false, NULL, true);
       } else {
-         connected=rrclient_local_bridge_connect_driver(req.url,req.driver);
+         connected = rrclient_local_bridge_connect_driver(req.url, req.driver);
       }
    }
-   memset(&req,0,sizeof(req));
+   memset(&req, 0, sizeof(req));
    sdr_add_close();
-   sdr_notice(connected?"SDR added.":"SDR added; connection failed.");
+   sdr_notice(connected ? "SDR added." : "SDR added; connection failed.");
    sdr_rebuild(true);
 }
 static void sdr_add_open(void) {
-   if(sdr_add_form || rrui_tui_modal_active()) { return; }
-   const rrclient_ui_required_t required[]={
-      {"url",RRUI_ENTRY,false},{"name",RRUI_ENTRY,false},
-      {"driver",RRUI_LIST,false},{"profile",RRUI_ENTRY,false},
-      {"username",RRUI_ENTRY,false},{"password",RRUI_ENTRY,true},
-      {"bridge",RRUI_LIST,false},{"proxy_server",RRUI_LIST,false},
-      {"connect",RRUI_CHECKBOX,false}
-   };
-   sdr_add_form=rrclient_ui_layout_load("sdr-add.rrs",RRUI_DIALOG,required,
-      G_N_ELEMENTS(required),sdr_add_action);
-   if(!sdr_add_form) {
+   if (sdr_add_form || rrui_tui_modal_active()) {
+      return;
+   }
+   const rrclient_ui_required_t required[] = {{"url", RRUI_ENTRY, false},     {"name", RRUI_ENTRY, false},        {"driver", RRUI_LIST, false},
+                                              {"profile", RRUI_ENTRY, false}, {"username", RRUI_ENTRY, false},    {"password", RRUI_ENTRY, true},
+                                              {"bridge", RRUI_LIST, false},   {"proxy_server", RRUI_LIST, false}, {"connect", RRUI_CHECKBOX, false}};
+   sdr_add_form = rrclient_ui_layout_load("sdr-add.rrs", RRUI_DIALOG, required, G_N_ELEMENTS(required), sdr_add_action);
+   if (!sdr_add_form) {
       sdr_notice("Add SDR dialog unavailable.");
       return;
    }
-   rrui_form_list_append(sdr_add_form,"driver","kiwi","KiwiSDR");
-   rrui_form_list_append(sdr_add_form,"driver","openwebrx","OpenWebRX / OpenWebRX+");
-   rrui_form_set_value(sdr_add_form,"driver","kiwi");
-   rrui_form_list_append(sdr_add_form,"bridge","local","Local rrbridge");
-   rrui_form_list_append(sdr_add_form,"bridge","remote","Proxy via rrserver");
-   rrui_form_set_value(sdr_add_form,"bridge",
-      tui_sdr_proxy_bridge?"remote":"local");
-   const char *selected=rrclient_selected_server();
-   for(unsigned i=0;;i++) {
-      const char *profile=rrclient_connection_iter(i);
-      if(!profile) { break; }
-      rrconn_t *connection=rrclient_connection_find(profile);
-      if(!connection || !connection->is_ws || !connection->authenticated ||
-         rrclient_connection_state(profile)!=1) { continue; }
-      rrui_form_list_append(sdr_add_form,"proxy_server",profile,profile);
+   rrui_form_list_append(sdr_add_form, "driver", "kiwi", "KiwiSDR");
+   rrui_form_list_append(sdr_add_form, "driver", "openwebrx", "OpenWebRX / OpenWebRX+");
+   rrui_form_set_value(sdr_add_form, "driver", "kiwi");
+   rrui_form_list_append(sdr_add_form, "bridge", "local", "Local rrbridge");
+   rrui_form_list_append(sdr_add_form, "bridge", "remote", "Proxy via rrserver");
+   rrui_form_set_value(sdr_add_form, "bridge", tui_sdr_proxy_bridge ? "remote" : "local");
+   const char *selected = rrclient_selected_server();
+   for (unsigned i = 0;; i++) {
+      const char *profile = rrclient_connection_iter(i);
+      if (!profile) {
+         break;
+      }
+      rrconn_t *connection = rrclient_connection_find(profile);
+      if (!connection || !connection->is_ws || !connection->authenticated || rrclient_connection_state(profile) != 1) {
+         continue;
+      }
+      rrui_form_list_append(sdr_add_form, "proxy_server", profile, profile);
    }
-   if(selected) {
-      rrui_form_set_value(sdr_add_form,"proxy_server",selected);
+   if (selected) {
+      rrui_form_set_value(sdr_add_form, "proxy_server", selected);
    }
-   rrui_form_set_checked(sdr_add_form,"connect",true);
-   if(!rrui_tui_open(sdr_add_form)) { sdr_add_close(); }
+   rrui_form_set_checked(sdr_add_form, "connect", true);
+   if (!rrui_tui_open(sdr_add_form)) {
+      sdr_add_close();
+   }
 }
 static void sdr_sources_close(void) {
-   if(sdr_sources_form) {
+   if (sdr_sources_form) {
       rrui_tui_close(sdr_sources_form);
       rrui_form_free(sdr_sources_form);
-      sdr_sources_form=NULL;
+      sdr_sources_form = NULL;
    }
 }
-static void sdr_sources_action(rrui_form_t *f,const char *id,
-                               const char *action,void *unused) {
-   (void)id;(void)unused;
-   if(!strcmp(action,"apply") || !strcmp(action,"all")) {
-      guint mask=0;
-      if(!strcmp(action,"all") || rrui_form_checked(f,"kiwi")) {
-         mask|=RR_SDR_SOURCE_KIWI;
+static void sdr_sources_action(rrui_form_t *f, const char *id, const char *action, void *unused) {
+   (void)id;
+   (void)unused;
+   if (!strcmp(action, "apply") || !strcmp(action, "all")) {
+      guint mask = 0;
+      if (!strcmp(action, "all") || rrui_form_checked(f, "kiwi")) {
+         mask |= RR_SDR_SOURCE_KIWI;
       }
-      if(!strcmp(action,"all") || rrui_form_checked(f,"openwebrx")) {
-         mask|=RR_SDR_SOURCE_OPENWEBRX;
+      if (!strcmp(action, "all") || rrui_form_checked(f, "openwebrx")) {
+         mask |= RR_SDR_SOURCE_OPENWEBRX;
       }
-      if(!strcmp(action,"all") || rrui_form_checked(f,"manual")) {
-         mask|=RR_SDR_SOURCE_MANUAL;
+      if (!strcmp(action, "all") || rrui_form_checked(f, "manual")) {
+         mask |= RR_SDR_SOURCE_MANUAL;
       }
-      if(!strcmp(action,"all") || rrui_form_checked(f,"cluster")) {
-         mask|=RR_SDR_SOURCE_CLUSTER;
+      if (!strcmp(action, "all") || rrui_form_checked(f, "cluster")) {
+         mask |= RR_SDR_SOURCE_CLUSTER;
       }
-      if(!strcmp(action,"all") || rrui_form_checked(f,"other")) {
-         mask|=RR_SDR_SOURCE_OTHER;
+      if (!strcmp(action, "all") || rrui_form_checked(f, "other")) {
+         mask |= RR_SDR_SOURCE_OTHER;
       }
-      tui_sdr_sources=mask;
+      tui_sdr_sources = mask;
       rr_sdr_sources_save(mask);
    }
    sdr_sources_close();
    sdr_rebuild(true);
 }
 static void sdr_sources_open(void) {
-   if(sdr_sources_form || rrui_tui_modal_active()) { return; }
-   const rrclient_ui_required_t fields[]={
-      {"kiwi",RRUI_CHECKBOX,false},
-      {"openwebrx",RRUI_CHECKBOX,false},
-      {"manual",RRUI_CHECKBOX,false},
-      {"cluster",RRUI_CHECKBOX,false},
-      {"other",RRUI_CHECKBOX,false}
-   };
-   sdr_sources_form=rrclient_ui_layout_load("sdr-sources.rrs",RRUI_DIALOG,
-      fields,G_N_ELEMENTS(fields),sdr_sources_action);
-   if(!sdr_sources_form) { return; }
-   const struct {const char *id;guint flag;} options[]={
-      {"kiwi",RR_SDR_SOURCE_KIWI},
-      {"openwebrx",RR_SDR_SOURCE_OPENWEBRX},
-      {"manual",RR_SDR_SOURCE_MANUAL},
-      {"cluster",RR_SDR_SOURCE_CLUSTER},
-      {"other",RR_SDR_SOURCE_OTHER}
-   };
-   for(guint i=0;i<G_N_ELEMENTS(options);i++) {
-      rrui_form_set_checked(sdr_sources_form,options[i].id,
-         (tui_sdr_sources & options[i].flag)!=0);
+   if (sdr_sources_form || rrui_tui_modal_active()) {
+      return;
    }
-   if(!rrui_tui_open(sdr_sources_form)) { sdr_sources_close(); }
+   const rrclient_ui_required_t fields[] = {{"kiwi", RRUI_CHECKBOX, false},
+                                            {"openwebrx", RRUI_CHECKBOX, false},
+                                            {"manual", RRUI_CHECKBOX, false},
+                                            {"cluster", RRUI_CHECKBOX, false},
+                                            {"other", RRUI_CHECKBOX, false}};
+   sdr_sources_form = rrclient_ui_layout_load("sdr-sources.rrs", RRUI_DIALOG, fields, G_N_ELEMENTS(fields), sdr_sources_action);
+   if (!sdr_sources_form) {
+      return;
+   }
+   const struct {
+      const char *id;
+      guint flag;
+   } options[] = {{"kiwi", RR_SDR_SOURCE_KIWI},
+                  {"openwebrx", RR_SDR_SOURCE_OPENWEBRX},
+                  {"manual", RR_SDR_SOURCE_MANUAL},
+                  {"cluster", RR_SDR_SOURCE_CLUSTER},
+                  {"other", RR_SDR_SOURCE_OTHER}};
+   for (guint i = 0; i < G_N_ELEMENTS(options); i++) {
+      rrui_form_set_checked(sdr_sources_form, options[i].id, (tui_sdr_sources & options[i].flag) != 0);
+   }
+   if (!rrui_tui_open(sdr_sources_form)) {
+      sdr_sources_close();
+   }
 }
-static void sdr_action(rrui_form_t *f,const char *id,const char *action,void *unused){
-   (void)id;(void)unused;
-   if(!strcmp(action,"add")) {
-      sdr_add_open();return;
+static void sdr_action(rrui_form_t *f, const char *id, const char *action, void *unused) {
+   (void)id;
+   (void)unused;
+   if (!strcmp(action, "add")) {
+      sdr_add_open();
+      return;
    }
-   if(!strcmp(action,"sources")) {
-      sdr_sources_open();return;
+   if (!strcmp(action, "sources")) {
+      sdr_sources_open();
+      return;
    }
-   if(!strcmp(action,"reset")){
-      rrui_form_set_value(f,"search","");
-      rrui_form_set_checked(f,"available",false);rrui_form_set_checked(f,"connected",false);rrui_form_set_checked(f,"favorites",false);
+   if (!strcmp(action, "reset")) {
+      rrui_form_set_value(f, "search", "");
+      rrui_form_set_checked(f, "available", false);
+      rrui_form_set_checked(f, "connected", false);
+      rrui_form_set_checked(f, "favorites", false);
    }
-   tui_sdr_show_unavailable=rrui_form_checked(f,"available");
-   tui_sdr_connected=rrui_form_checked(f,"connected");
-   tui_sdr_favorites=rrui_form_checked(f,"favorites");
-   tui_sdr_proxy_bridge=rrui_form_checked(f,"proxy");
-   const char *search=rrui_form_value(f,"search");
-   g_strlcpy(tui_sdr_search,search?search:"",sizeof(tui_sdr_search));
-   const receiver_directory_entry_t *r=tui_sdr_current();
-   if(!strcmp(action,"random")){
+   tui_sdr_show_unavailable = rrui_form_checked(f, "available");
+   tui_sdr_connected = rrui_form_checked(f, "connected");
+   tui_sdr_favorites = rrui_form_checked(f, "favorites");
+   tui_sdr_proxy_bridge = rrui_form_checked(f, "proxy");
+   const char *search = rrui_form_value(f, "search");
+   g_strlcpy(tui_sdr_search, search ? search : "", sizeof(tui_sdr_search));
+   const receiver_directory_entry_t *r = tui_sdr_current();
+   if (!strcmp(action, "random")) {
       /* Reservoir sampling: one uniform choice among eligible filtered
        * receivers; never toggle an existing connection off. */
-      size_t eligible=0;
-      const receiver_directory_entry_t *pick=NULL;
-      for(size_t i=0;i<receiver_directory_count();i++){
-         const receiver_directory_entry_t *candidate=receiver_directory_receiver(i);
-         if(!candidate||!candidate->url||!receiver_directory_entry_accessible(candidate)||tui_sdr_is_connected(candidate)||!tui_sdr_matches(candidate))continue;
-         if(g_random_double()<1.0/(double)++eligible)pick=candidate;
+      size_t eligible = 0;
+      const receiver_directory_entry_t *pick = NULL;
+      for (size_t i = 0; i < receiver_directory_count(); i++) {
+         const receiver_directory_entry_t *candidate = receiver_directory_receiver(i);
+         if (!candidate || !candidate->url || !receiver_directory_entry_accessible(candidate) || tui_sdr_is_connected(candidate) ||
+             !tui_sdr_matches(candidate)) {
+            continue;
+         }
+         if (g_random_double() < 1.0 / (double)++eligible) {
+            pick = candidate;
+         }
       }
-      if(!pick){sdr_notice("No accessible, disconnected SDR matches the filters.");return;}
-      char *description=receiver_directory_display(pick->url);
-      tui_sdr_message[0]=0;tui_sdr_connect_receiver(pick);
-      char *notice=g_strdup_printf("%s: %s",tui_sdr_message[0]?tui_sdr_message:"Random SDR",description);
-      sdr_notice(notice);g_free(notice);g_free(description);
-   }else if(!strcmp(action,"connect")){
-      char *description=r?receiver_directory_display(r->url):NULL;
-      tui_sdr_message[0]=0;tui_sdr_connect_receiver(r);
-      char *notice=g_strdup_printf("%s%s%s",tui_sdr_message[0]?tui_sdr_message:"Connection change requested.",description?" — ":"",description?description:"");
-      sdr_notice(notice);g_free(notice);g_free(description);
-   }else if(!strcmp(action,"info")&&r){sdr_show_detail(r);return;}
-   else if(!strcmp(action,"mark")&&r){sdr_show_mark(r);return;}
-   else if(!strcmp(action,"favorite")&&r){
-      bool ok=receiver_directory_set_favorite(r->url,!r->favorite);
-      sdr_notice(ok?"Favorite updated.":"Unable to update favorite.");
-   }else if(!strcmp(action,"refresh")){
-      receiver_directory_refresh_force(true);sdr_notice("Directory refresh requested.");
+      if (!pick) {
+         sdr_notice("No accessible, disconnected SDR matches the filters.");
+         return;
+      }
+      char *description = receiver_directory_display(pick->url);
+      tui_sdr_message[0] = 0;
+      tui_sdr_connect_receiver(pick);
+      char *notice = g_strdup_printf("%s: %s", tui_sdr_message[0] ? tui_sdr_message : "Random SDR", description);
+      sdr_notice(notice);
+      g_free(notice);
+      g_free(description);
+   } else if (!strcmp(action, "connect")) {
+      char *description = r ? receiver_directory_display(r->url) : NULL;
+      tui_sdr_message[0] = 0;
+      tui_sdr_connect_receiver(r);
+      char *notice = g_strdup_printf("%s%s%s", tui_sdr_message[0] ? tui_sdr_message : "Connection change requested.", description ? " — " : "",
+                                     description ? description : "");
+      sdr_notice(notice);
+      g_free(notice);
+      g_free(description);
+   } else if (!strcmp(action, "info") && r) {
+      sdr_show_detail(r);
+      return;
+   } else if (!strcmp(action, "mark") && r) {
+      sdr_show_mark(r);
+      return;
+   } else if (!strcmp(action, "favorite") && r) {
+      bool ok = receiver_directory_set_favorite(r->url, !r->favorite);
+      sdr_notice(ok ? "Favorite updated." : "Unable to update favorite.");
+   } else if (!strcmp(action, "refresh")) {
+      receiver_directory_refresh_force(true);
+      sdr_notice("Directory refresh requested.");
    }
    sdr_rebuild(false);
 }
-static bool sdr_init(tui_window_t *w){
-   const rrclient_ui_required_t req[]={{"receivers",RRUI_LIST,false},{"search",RRUI_ENTRY,false},{"available",RRUI_CHECKBOX,false},{"connected",RRUI_CHECKBOX,false},{"favorites",RRUI_CHECKBOX,false},{"proxy",RRUI_CHECKBOX,false}};
-   tui_sdr_sources=rr_sdr_sources_load();
-   sdr_form=rrclient_ui_layout_load("sdr-directory.rrs",RRUI_PANEL,req,G_N_ELEMENTS(req),sdr_action);
-   if(!sdr_form)return false;
-   if(!rrui_tui_tab_attach(w,sdr_form)){rrui_form_free(sdr_form);sdr_form=NULL;return false;}
-   sdr_tab=w;sdr_rebuild(true);rrui_form_set_focus(sdr_form,sdr_field(sdr_form,"receivers"));return true;
+static bool sdr_init(tui_window_t *w) {
+   const rrclient_ui_required_t req[] = {{"receivers", RRUI_LIST, false},     {"search", RRUI_ENTRY, false},       {"available", RRUI_CHECKBOX, false},
+                                         {"connected", RRUI_CHECKBOX, false}, {"favorites", RRUI_CHECKBOX, false}, {"proxy", RRUI_CHECKBOX, false}};
+   tui_sdr_sources = rr_sdr_sources_load();
+   sdr_form = rrclient_ui_layout_load("sdr-directory.rrs", RRUI_PANEL, req, G_N_ELEMENTS(req), sdr_action);
+   if (!sdr_form) {
+      return false;
+   }
+   if (!rrui_tui_tab_attach(w, sdr_form)) {
+      rrui_form_free(sdr_form);
+      sdr_form = NULL;
+      return false;
+   }
+   sdr_tab = w;
+   sdr_rebuild(true);
+   rrui_form_set_focus(sdr_form, sdr_field(sdr_form, "receivers"));
+   return true;
 }
-static void sdr_tick(void){
-   if(sdr_form&&tui_active_window()==sdr_tab&&g_get_monotonic_time()-sdr_checked>=1000000){
-      sdr_checked=g_get_monotonic_time();sdr_rebuild(false);
+static void sdr_tick(void) {
+   if (sdr_form && tui_active_window() == sdr_tab && g_get_monotonic_time() - sdr_checked >= 1000000) {
+      sdr_checked = g_get_monotonic_time();
+      sdr_rebuild(false);
    }
 }
-static void sdr_shutdown(void){
+static void sdr_shutdown(void) {
    sdr_sources_close();
    sdr_add_close();
-   if(sdr_tab)rrui_tui_tab_detach(sdr_tab);
-   rrui_form_free(sdr_form);rrui_form_free(sdr_detail);rrui_form_free(sdr_mark_form);
-   sdr_form=sdr_detail=sdr_mark_form=NULL;sdr_tab=NULL;
-   g_clear_pointer(&sdr_signature,g_free);g_clear_pointer(&sdr_target,g_free);
+   if (sdr_tab) {
+      rrui_tui_tab_detach(sdr_tab);
+   }
+   rrui_form_free(sdr_form);
+   rrui_form_free(sdr_detail);
+   rrui_form_free(sdr_mark_form);
+   sdr_form = sdr_detail = sdr_mark_form = NULL;
+   sdr_tab = NULL;
+   g_clear_pointer(&sdr_signature, g_free);
+   g_clear_pointer(&sdr_target, g_free);
 }
 static void tui_sdr_safe_text(const char *s, int width) {
-   for (int i = 0 ; i < width && s && s[i] ; i++) {
+   for (int i = 0; i < width && s && s[i]; i++) {
       unsigned char c = (unsigned char)s[i];
       putchar(c >= 32 && c < 127 ? c : ' ');
    }
 }
-
 
 /* Legacy ANSI colors shared by the old server chooser and local SDR controls.
  * Keep until both remaining views use RustyUI rendering. */
@@ -1303,8 +1386,8 @@ static void tui_server_entry_free(gpointer item) {
 }
 
 static gint tui_server_entry_cmp(gconstpointer ap, gconstpointer bp) {
-   const tui_server_entry_t *a = *(tui_server_entry_t * const *)ap;
-   const tui_server_entry_t *b = *(tui_server_entry_t * const *)bp;
+   const tui_server_entry_t *a = *(tui_server_entry_t *const *)ap;
+   const tui_server_entry_t *b = *(tui_server_entry_t *const *)bp;
 
    return g_ascii_strcasecmp(a->name, b->name);
 }
@@ -1433,7 +1516,7 @@ static void tui_server_picker_draw(tui_window_t *w, int rows, int cols, void *un
       printf("\033[4;1H" SDR_WARNING " No server profiles configured. Add server:<name>.server.url to configuration." SDR_NORMAL);
    }
 
-   for (int y = 4 ; y < rows - 2 ; y++) {
+   for (int y = 4; y < rows - 2; y++) {
       size_t idx = tui_server_scroll + (size_t)(y - 4);
 
       if (idx >= tui_server_entries->len) {
@@ -1444,8 +1527,8 @@ static void tui_server_picker_draw(tui_window_t *w, int rows, int cols, void *un
       const char *status = state == 1 ? "Online" : state < 0 ? "Connecting" : "Offline";
       printf("\033[%d;1H", y);
       fputs(idx == tui_server_selected ? SDR_HILITE : state == 1 ? SDR_ENABLED : SDR_NORMAL, stdout);
-      printf(" %c  %-23.23s %-15.15s %-9.9s ", idx == tui_server_selected ? '>' : ' ', entry->name, status, selected && !strcmp(selected, entry->name) ?
-         "Selected" : "");
+      printf(" %c  %-23.23s %-15.15s %-9.9s ", idx == tui_server_selected ? '>' : ' ', entry->name, status,
+             selected && !strcmp(selected, entry->name) ? "Selected" : "");
       int remain = cols - 59;
 
       if (remain > 0) {
@@ -1454,12 +1537,10 @@ static void tui_server_picker_draw(tui_window_t *w, int rows, int cols, void *un
       fputs(SDR_NORMAL "\033[K", stdout);
    }
 
-   const char *labels[] = {
-      "Select/Connect", "Disconnect", "Cancel"
-   };
+   const char *labels[] = {"Select/Connect", "Disconnect", "Cancel"};
    int x = 2;
 
-   for (int i = 0 ; i < 3 ; i++) {
+   for (int i = 0; i < 3; i++) {
       int width = (int)strlen(labels[i]) + 2;
       tui_server_buttons_start[i] = tui_server_buttons_end[i] = 0;
 
@@ -1582,7 +1663,7 @@ static bool tui_server_picker_mouse(tui_window_t *w, int row, int col, int butto
    }
 
    if (row == tui_rows() - 1) {
-      for (int i = 0 ; i < 3 ; i++) {
+      for (int i = 0; i < 3; i++) {
          if (tui_server_buttons_start[i] && col >= tui_server_buttons_start[i] && col <= tui_server_buttons_end[i]) {
             tui_server_button_focus = i;
             tui_server_picker_action(i);
@@ -1612,7 +1693,9 @@ void rrclient_tui_server_picker_toggle(void) {
 
       return;
    }
-   if (rrclient_tui_script_picker_toggle()) return;
+   if (rrclient_tui_script_picker_toggle()) {
+      return;
+   }
    tui_server_selected = tui_server_scroll = 0;
    tui_server_button_focus = -1;
    tui_server_notice[0] = 0;
@@ -1629,7 +1712,7 @@ void rrclient_tui_server_picker_toggle(void) {
    tui_server_reload();
 
    if (selected) {
-      for (size_t i = 0 ; i < tui_server_entries->len ; i++) {
+      for (size_t i = 0; i < tui_server_entries->len; i++) {
          tui_server_entry_t *e = g_ptr_array_index(tui_server_entries, i);
 
          if (!strcmp(selected, e->name)) {
@@ -1667,87 +1750,95 @@ static char tui_local_vfo = 'A';
 static bool tui_local_freq_edit;
 static char tui_local_freq[32], tui_local_message[180];
 static int tui_local_focus = -1;
-static void tui_local_sdr_draw(tui_window_t *,int,int,void *);
-static unsigned tui_local_digit=3;
-static int tui_local_freq_row,tui_local_freq_col,tui_local_buttons_row,tui_local_plot_rows,tui_local_plot_cols;
+static void tui_local_sdr_draw(tui_window_t *, int, int, void *);
+static unsigned tui_local_digit = 3;
+static int tui_local_freq_row, tui_local_freq_col, tui_local_buttons_row, tui_local_plot_rows, tui_local_plot_cols;
 static gint64 tui_local_digit_click_at;
-static int tui_local_digit_click_index=-1;
+static int tui_local_digit_click_index = -1;
 static unsigned tui_local_zoom;
 static bool tui_local_zoom_known;
 static uint64_t tui_local_zoom_span;
 static gint64 tui_local_zoom_requested;
 static rr_bridge_spectrum_row tui_local_history[256];
-static unsigned tui_local_head,tui_local_history_count;
-static gint64 tui_local_last_row,tui_local_last_draw;
+static unsigned tui_local_head, tui_local_history_count;
+static gint64 tui_local_last_row, tui_local_last_draw;
 static rr_event_token_t tui_local_rf_token;
-static const uint64_t tui_local_steps[]={100000000,10000000,1000000,100000,10000,1000,100,10,1};
-static void tui_local_clear_rf(void){
-   tui_local_head=tui_local_history_count=0;tui_local_last_row=0;
+static const uint64_t tui_local_steps[] = {100000000, 10000000, 1000000, 100000, 10000, 1000, 100, 10, 1};
+static void tui_local_clear_rf(void) {
+   tui_local_head = tui_local_history_count = 0;
+   tui_local_last_row = 0;
 }
-static void tui_local_rf_row(const rr_event_message_t *message,void *unused){
+static void tui_local_rf_row(const rr_event_message_t *message, void *unused) {
    (void)unused;
-   if(!message||!message->payload||message->length!=sizeof(rr_bridge_spectrum_event)){
+   if (!message || !message->payload || message->length != sizeof(rr_bridge_spectrum_event)) {
       return;
    }
-   const rr_bridge_spectrum_event *p=message->payload;
-   if(p->vfo!=rrclient_room_active_vfo("&local-sdr")||!rr_bridge_spectrum_valid(&p->row)){
+   const rr_bridge_spectrum_event *p = message->payload;
+   if (p->vfo != rrclient_room_active_vfo("&local-sdr") || !rr_bridge_spectrum_valid(&p->row)) {
       return;
    }
-   if(tui_local_vfo!=p->vfo){tui_local_vfo=p->vfo;tui_local_clear_rf();tui_local_zoom=0;tui_local_zoom_known=false;tui_local_zoom_requested=0;tui_local_freq_edit=false;}
-   gint64 now=g_get_monotonic_time();
-   uint64_t span=p->row.high_hz-p->row.low_hz;
-   if(tui_local_zoom_requested){
-      uint64_t tolerance=MAX(UINT64_C(2),tui_local_zoom_span/100);
-      if((span>tui_local_zoom_span?span-tui_local_zoom_span:tui_local_zoom_span-span)>tolerance&&now-tui_local_zoom_requested<2000000){
+   if (tui_local_vfo != p->vfo) {
+      tui_local_vfo = p->vfo;
+      tui_local_clear_rf();
+      tui_local_zoom = 0;
+      tui_local_zoom_known = false;
+      tui_local_zoom_requested = 0;
+      tui_local_freq_edit = false;
+   }
+   gint64 now = g_get_monotonic_time();
+   uint64_t span = p->row.high_hz - p->row.low_hz;
+   if (tui_local_zoom_requested) {
+      uint64_t tolerance = MAX(UINT64_C(2), tui_local_zoom_span / 100);
+      if ((span > tui_local_zoom_span ? span - tui_local_zoom_span : tui_local_zoom_span - span) > tolerance && now - tui_local_zoom_requested < 2000000) {
          return;
       }
-      tui_local_zoom_requested=0;
+      tui_local_zoom_requested = 0;
    }
-   if(!tui_local_zoom_known){
+   if (!tui_local_zoom_known) {
       /* Kiwi starts at zoom 6; infer its current zoom from the actual RF
        * span and the receiver's published coverage, not the UI default. */
-      unsigned zoom=0;
+      unsigned zoom = 0;
       /* A normal Kiwi covers 30 MHz, with some models covering 32 MHz.
        * Pick the nearest power-of-two span. */
-      uint64_t full=30000000;
-      while(zoom<14&&full>span+span/2){
-         full=(full+1)/2;
+      uint64_t full = 30000000;
+      while (zoom < 14 && full > span + span / 2) {
+         full = (full + 1) / 2;
          zoom++;
       }
-      tui_local_zoom=zoom;
-      tui_local_zoom_known=true;
+      tui_local_zoom = zoom;
+      tui_local_zoom_known = true;
    }
-   if(tui_local_history_count){
-      const rr_bridge_spectrum_row *prev=&tui_local_history[(tui_local_head+255)%256];
-      if(prev->low_hz!=p->row.low_hz||prev->high_hz!=p->row.high_hz||now-tui_local_last_row>5000000){
+   if (tui_local_history_count) {
+      const rr_bridge_spectrum_row *prev = &tui_local_history[(tui_local_head + 255) % 256];
+      if (prev->low_hz != p->row.low_hz || prev->high_hz != p->row.high_hz || now - tui_local_last_row > 5000000) {
          tui_local_clear_rf();
       }
    }
-   tui_local_history[tui_local_head]=p->row;
-   tui_local_head=(tui_local_head+1)%256;
-   tui_local_history_count=MIN(tui_local_history_count+1,256u);
-   tui_local_last_row=now;
-   if(now-tui_local_last_draw>=100000){
-      tui_local_last_draw=now;
-      tui_window_t *w=tui_active_window();
-      if(w&&w->view_draw==tui_local_sdr_draw){
+   tui_local_history[tui_local_head] = p->row;
+   tui_local_head = (tui_local_head + 1) % 256;
+   tui_local_history_count = MIN(tui_local_history_count + 1, 256u);
+   tui_local_last_row = now;
+   if (now - tui_local_last_draw >= 100000) {
+      tui_local_last_draw = now;
+      tui_window_t *w = tui_active_window();
+      if (w && w->view_draw == tui_local_sdr_draw) {
          tui_redraw_request();
       }
    }
 }
-static uint32_t tui_local_palette(unsigned power){
+static uint32_t tui_local_palette(unsigned power) {
    /* Fixed color ramp; avoid per-row normalization hiding weak signals. */
-   static const unsigned rgb[][3]={{12,20,43},{24,45,105},{22,112,165},{29,190,135},{238,220,53},{255,100,35},{255,245,220}};
-   unsigned k=power*6/255,rem=power*6%255;
-   if(k>=6)return 0xfff5dc;
-   unsigned r=(rgb[k][0]*(255-rem)+rgb[k+1][0]*rem)/255;
-   unsigned g=(rgb[k][1]*(255-rem)+rgb[k+1][1]*rem)/255;
-   unsigned b=(rgb[k][2]*(255-rem)+rgb[k+1][2]*rem)/255;
-   return (r<<16)|(g<<8)|b;
+   static const unsigned rgb[][3] = {{12, 20, 43}, {24, 45, 105}, {22, 112, 165}, {29, 190, 135}, {238, 220, 53}, {255, 100, 35}, {255, 245, 220}};
+   unsigned k = power * 6 / 255, rem = power * 6 % 255;
+   if (k >= 6) {
+      return 0xfff5dc;
+   }
+   unsigned r = (rgb[k][0] * (255 - rem) + rgb[k + 1][0] * rem) / 255;
+   unsigned g = (rgb[k][1] * (255 - rem) + rgb[k + 1][1] * rem) / 255;
+   unsigned b = (rgb[k][2] * (255 - rem) + rgb[k + 1][2] * rem) / 255;
+   return (r << 16) | (g << 8) | b;
 }
-enum {
-   LOCAL_DEC, LOCAL_INC, LOCAL_MODE, LOCAL_FREQ, LOCAL_VFO, LOCAL_BACK, LOCAL_BUTTONS
-};
+enum { LOCAL_DEC, LOCAL_INC, LOCAL_MODE, LOCAL_FREQ, LOCAL_VFO, LOCAL_BACK, LOCAL_BUTTONS };
 static int tui_local_button_start[LOCAL_BUTTONS], tui_local_button_end[LOCAL_BUTTONS];
 static char tui_local_vfos[26];
 static size_t tui_local_count;
@@ -1763,15 +1854,21 @@ static void tui_local_update_vfos(void) {
    if (!tui_local_count) {
       return;
    }
-   char active=rrclient_room_active_vfo("&local-sdr");
-   if(tui_local_vfo!=active){
-      tui_local_vfo=active;tui_local_clear_rf();tui_local_zoom=0;tui_local_zoom_known=false;tui_local_zoom_requested=0;
-      tui_local_freq_edit=false;
+   char active = rrclient_room_active_vfo("&local-sdr");
+   if (tui_local_vfo != active) {
+      tui_local_vfo = active;
+      tui_local_clear_rf();
+      tui_local_zoom = 0;
+      tui_local_zoom_known = false;
+      tui_local_zoom_requested = 0;
+      tui_local_freq_edit = false;
    }
 }
 
 static void tui_local_select_vfo(char vfo) {
-   if(!rrclient_local_bridge_select_vfo(vfo))return;
+   if (!rrclient_local_bridge_select_vfo(vfo)) {
+      return;
+   }
    tui_local_update_vfos();
    tui_redraw_request();
 }
@@ -1783,26 +1880,32 @@ static bool tui_local_tune_delta(int64_t delta) {
       return false;
    }
 
-   if (delta < 0 && hz < (uint64_t) (-delta)) {
+   if (delta < 0 && hz < (uint64_t)(-delta)) {
       return false;
    }
-   uint64_t target = delta < 0 ? hz - (uint64_t) (-delta) : hz + (uint64_t) delta;
+   uint64_t target = delta < 0 ? hz - (uint64_t)(-delta) : hz + (uint64_t)delta;
 
    return rrclient_local_bridge_set_frequency(tui_local_vfo, target);
 }
 
 /* Absolute digit replacement, not an increment: e.g. 14.074 -> 14.004
  * when replacing the 10 kHz digit with zero. Backend validates limits. */
-static bool tui_local_replace_digit(unsigned digit,unsigned value) {
-   if (digit>=G_N_ELEMENTS(tui_local_steps) || value>9) { return false; }
-   uint64_t hz=0;
-   if (!rrclient_local_bridge_state_vfo(tui_local_vfo,&hz,NULL)) { return false; }
-   uint64_t step=tui_local_steps[digit];
-   uint64_t old=(hz/step)%10u;
-   uint64_t target=hz-old*step+value*step;
-   if (target==hz) { return true; }
-   if (!rrclient_local_bridge_set_frequency(tui_local_vfo,target)) {
-      g_strlcpy(tui_local_message,"Digit tune rejected; check receiver limits.",sizeof(tui_local_message));
+static bool tui_local_replace_digit(unsigned digit, unsigned value) {
+   if (digit >= G_N_ELEMENTS(tui_local_steps) || value > 9) {
+      return false;
+   }
+   uint64_t hz = 0;
+   if (!rrclient_local_bridge_state_vfo(tui_local_vfo, &hz, NULL)) {
+      return false;
+   }
+   uint64_t step = tui_local_steps[digit];
+   uint64_t old = (hz / step) % 10u;
+   uint64_t target = hz - old * step + value * step;
+   if (target == hz) {
+      return true;
+   }
+   if (!rrclient_local_bridge_set_frequency(tui_local_vfo, target)) {
+      g_strlcpy(tui_local_message, "Digit tune rejected; check receiver limits.", sizeof(tui_local_message));
       return false;
    }
    tui_redraw_request();
@@ -1817,7 +1920,7 @@ static bool tui_local_set_frequency(void) {
 
       return false;
    }
-   uint64_t hz = (uint64_t) (mhz * 1000000.0 + 0.5);
+   uint64_t hz = (uint64_t)(mhz * 1000000.0 + 0.5);
 
    if (!rrclient_local_bridge_set_frequency(tui_local_vfo, hz)) {
       g_strlcpy(tui_local_message, "Tune rejected; see local SDR log for receiver limits.", sizeof(tui_local_message));
@@ -1846,30 +1949,26 @@ static void tui_local_cycle_mode(void) {
    if (!rrclient_local_bridge_state_vfo(tui_local_vfo, &hz, &mode)) {
       return;
    }
-   static const char *modes[] = {
-      "USB","USN","LSB","LSN","AM","AMN","AMW",
-      "SAM","SAL","SAU","SAS","QAM","CW","CWN",
-      "NBFM","NNFM","IQ","FM"
-   };
+   static const char *modes[] = {"USB", "USN", "LSB", "LSN", "AM", "AMN", "AMW", "SAM", "SAL", "SAU", "SAS", "QAM", "CW", "CWN", "NBFM", "NNFM", "IQ", "FM"};
    unsigned i = 0;
    while (i < G_N_ELEMENTS(modes) && g_ascii_strcasecmp(modes[i], mode ? mode : "")) {
       i++;
    }
    /* Skip modes not advertised by this receiver, not merely the first
     * entry in our union of Kiwi and other SDR modulation options. */
-   for(unsigned n=1;n<=G_N_ELEMENTS(modes);n++) {
-      const char *next=modes[(i+n)%G_N_ELEMENTS(modes)];
-      if(!rrclient_local_bridge_mode_supported(tui_local_vfo,next))continue;
-      if(rrclient_local_bridge_set_mode(tui_local_vfo,next))
-         g_snprintf(tui_local_message,sizeof(tui_local_message),
-            "Requested mode %s.",next);
-      else
-         g_snprintf(tui_local_message,sizeof(tui_local_message),
-            "%s tune request failed.",next);
+   for (unsigned n = 1; n <= G_N_ELEMENTS(modes); n++) {
+      const char *next = modes[(i + n) % G_N_ELEMENTS(modes)];
+      if (!rrclient_local_bridge_mode_supported(tui_local_vfo, next)) {
+         continue;
+      }
+      if (rrclient_local_bridge_set_mode(tui_local_vfo, next)) {
+         g_snprintf(tui_local_message, sizeof(tui_local_message), "Requested mode %s.", next);
+      } else {
+         g_snprintf(tui_local_message, sizeof(tui_local_message), "%s tune request failed.", next);
+      }
       return;
    }
-   g_strlcpy(tui_local_message,"No advertised modes for this SDR",
-             sizeof(tui_local_message));
+   g_strlcpy(tui_local_message, "No advertised modes for this SDR", sizeof(tui_local_message));
 }
 
 static void tui_local_action(int action) {
@@ -1893,7 +1992,7 @@ static void tui_local_action(int action) {
          if (tui_local_count) {
             size_t i = 0;
 
-            for ( ; i < tui_local_count ; i++) {
+            for (; i < tui_local_count; i++) {
                if (tui_local_vfos[i] == tui_local_vfo) {
                   break;
                }
@@ -1910,118 +2009,141 @@ static void tui_local_action(int action) {
    }
 }
 
-static void tui_local_sdr_draw(tui_window_t *win,int rows,int cols,void *unused){
-   (void)win;(void)unused;
-   if(rows<10||cols<24)return;
+static void tui_local_sdr_draw(tui_window_t *win, int rows, int cols, void *unused) {
+   (void)win;
+   (void)unused;
+   if (rows < 10 || cols < 24) {
+      return;
+   }
    tui_local_update_vfos();
-   int height=rows-2,width=cols-1;
-   rrui_canvas_t *c=rrui_canvas_new(width,height);if(!c)return;
+   int height = rows - 2, width = cols - 1;
+   rrui_canvas_t *c = rrui_canvas_new(width, height);
+   if (!c) {
+      return;
+   }
    /* Reserve roughly one quarter for controls, but keep all controls
     * accessible in shorter terminals. */
-   int footer=MAX(7,height/4);
-   int plot=MAX(1,height-footer-2);
-   tui_local_plot_rows=plot;tui_local_plot_cols=width;
-   rr_local_bridge_ui_state_t state={0};
-   rrclient_local_bridge_ui_state_vfo(tui_local_vfo,&state);
-   uint64_t hz=state.frequency_hz;
+   int footer = MAX(7, height / 4);
+   int plot = MAX(1, height - footer - 2);
+   tui_local_plot_rows = plot;
+   tui_local_plot_cols = width;
+   rr_local_bridge_ui_state_t state = {0};
+   rrclient_local_bridge_ui_state_vfo(tui_local_vfo, &state);
+   uint64_t hz = state.frequency_hz;
    char label[256];
-   g_snprintf(label,sizeof(label),"VFO %c | %s | %s",tui_local_vfo,state.receiver_name[0]?state.receiver_name:"Local SDR",state.receiver_location);
-   rrui_canvas_text(c,0,0,width,label,0x8baab8);
-   bool fresh=state.connected&&tui_local_history_count&&g_get_monotonic_time()-tui_local_last_row<5000000;
-   if(fresh){
-      const rr_bridge_spectrum_row *latest=&tui_local_history[(tui_local_head+255)%256];
-      for(int y=0;y<plot&&y<(int)tui_local_history_count;y++){
-         const rr_bridge_spectrum_row *row=&tui_local_history[(tui_local_head+255-(unsigned)y)%256];
-         for(int x=0;x<width;x++){
-            unsigned first=(unsigned)((uint64_t)x*RR_BRIDGE_SPECTRUM_BINS/width);
-            unsigned last=MIN(RR_BRIDGE_SPECTRUM_BINS,(unsigned)((uint64_t)(x+1)*RR_BRIDGE_SPECTRUM_BINS/width));
-            unsigned power=row->power[MIN(first,RR_BRIDGE_SPECTRUM_BINS-1)];
-            for(unsigned j=first+1;j<last;j++)power=MAX(power,row->power[j]);
-            rrui_canvas_put(c,x,y+2,0x2588,tui_local_palette(power));
+   g_snprintf(label, sizeof(label), "VFO %c | %s | %s", tui_local_vfo, state.receiver_name[0] ? state.receiver_name : "Local SDR", state.receiver_location);
+   rrui_canvas_text(c, 0, 0, width, label, 0x8baab8);
+   bool fresh = state.connected && tui_local_history_count && g_get_monotonic_time() - tui_local_last_row < 5000000;
+   if (fresh) {
+      const rr_bridge_spectrum_row *latest = &tui_local_history[(tui_local_head + 255) % 256];
+      for (int y = 0; y < plot && y < (int)tui_local_history_count; y++) {
+         const rr_bridge_spectrum_row *row = &tui_local_history[(tui_local_head + 255 - (unsigned)y) % 256];
+         for (int x = 0; x < width; x++) {
+            unsigned first = (unsigned)((uint64_t)x * RR_BRIDGE_SPECTRUM_BINS / width);
+            unsigned last = MIN(RR_BRIDGE_SPECTRUM_BINS, (unsigned)((uint64_t)(x + 1) * RR_BRIDGE_SPECTRUM_BINS / width));
+            unsigned power = row->power[MIN(first, RR_BRIDGE_SPECTRUM_BINS - 1)];
+            for (unsigned j = first + 1; j < last; j++) {
+               power = MAX(power, row->power[j]);
+            }
+            rrui_canvas_put(c, x, y + 2, 0x2588, tui_local_palette(power));
          }
       }
-      for(int x=0;x<width;x++)rrui_canvas_put(c,x,1,0x2500,0x8baab8);
-      for(int tick=0;tick<=4;tick++){
-         uint64_t f=latest->low_hz+(latest->high_hz-latest->low_hz)*tick/4;
-         g_snprintf(label,sizeof(label),latest->high_hz-latest->low_hz<10000?"%.6f":"%.3f",(double)f/1000000.);
-         int x=CLAMP((width-1)*tick/4-(tick==4?(int)strlen(label)-1:0),0,width-1);
-         rrui_canvas_text(c,x,1,width-x,label,0xc2d1da);
+      for (int x = 0; x < width; x++) {
+         rrui_canvas_put(c, x, 1, 0x2500, 0x8baab8);
       }
-      if(hz>=latest->low_hz&&hz<latest->high_hz){
-         int x=(int)((hz-latest->low_hz)*width/(latest->high_hz-latest->low_hz));
-         rrui_canvas_put(c,x,1,0x25bc,0xffff70);
+      for (int tick = 0; tick <= 4; tick++) {
+         uint64_t f = latest->low_hz + (latest->high_hz - latest->low_hz) * tick / 4;
+         g_snprintf(label, sizeof(label), latest->high_hz - latest->low_hz < 10000 ? "%.6f" : "%.3f", (double)f / 1000000.);
+         int x = CLAMP((width - 1) * tick / 4 - (tick == 4 ? (int)strlen(label) - 1 : 0), 0, width - 1);
+         rrui_canvas_text(c, x, 1, width - x, label, 0xc2d1da);
       }
-   }else rrui_canvas_text(c,2,2,width-2,state.connected?"Waiting for RF waterfall...":"Waiting for receiver...",0xc2d1da);
+      if (hz >= latest->low_hz && hz < latest->high_hz) {
+         int x = (int)((hz - latest->low_hz) * width / (latest->high_hz - latest->low_hz));
+         rrui_canvas_put(c, x, 1, 0x25bc, 0xffff70);
+      }
+   } else {
+      rrui_canvas_text(c, 2, 2, width - 2, state.connected ? "Waiting for RF waterfall..." : "Waiting for receiver...", 0xc2d1da);
+   }
    /* Bottom-right controls are painted over the last waterfall row.
     * Keep them independent from the frequency axis and tuner clicks. */
-   if (plot>0 && width>=12) {
-      rrui_canvas_text(c,width-10,plot+1,10,"[-]  [+]",0xffff70);
+   if (plot > 0 && width >= 12) {
+      rrui_canvas_text(c, width - 10, plot + 1, 10, "[-]  [+]", 0xffff70);
    }
-   int y=plot+2;
-   for(int x=0;x<width;x++)rrui_canvas_put(c,x,y,0x2500,0x8baab8);
-   g_snprintf(label,sizeof(label),"VFO %c   %s   %s   Zoom %u",tui_local_vfo,state.mode[0]?state.mode:"---",state.connected?"Online (RX only)":"Connecting",tui_local_zoom);
-   rrui_canvas_text(c,1,y+1,width-1,label,0xc2d1da);
-   char digits[16];g_snprintf(digits,sizeof(digits),"%03llu.%06llu",(unsigned long long)(hz/1000000),(unsigned long long)(hz%1000000));
-   int fx=MAX(1,(width-14)/2);
-   tui_local_freq_row=y+4;tui_local_freq_col=fx+1;
-   if(tui_local_freq_edit){
-      g_snprintf(label,sizeof(label),"MHz: %s_",tui_local_freq);
-      rrui_canvas_text(c,1,y+2,width-1,label,0xffff70);
-   }else{
-      for(unsigned d=0;d<9;d++){
-         int x=fx+d+(d>=3);
-         uint32_t color=tui_local_focus==-1&&d==tui_local_digit?0xffff70:0x53cbd5;
-         rrui_canvas_put(c,x,y+2,0x25b2,color);
-         rrui_canvas_put(c,x,y+3,digits[d+(d>=3)],color);
-         rrui_canvas_put(c,x,y+4,0x25bc,color);
+   int y = plot + 2;
+   for (int x = 0; x < width; x++) {
+      rrui_canvas_put(c, x, y, 0x2500, 0x8baab8);
+   }
+   g_snprintf(label, sizeof(label), "VFO %c   %s   %s   Zoom %u", tui_local_vfo, state.mode[0] ? state.mode : "---",
+              state.connected ? "Online (RX only)" : "Connecting", tui_local_zoom);
+   rrui_canvas_text(c, 1, y + 1, width - 1, label, 0xc2d1da);
+   char digits[16];
+   g_snprintf(digits, sizeof(digits), "%03llu.%06llu", (unsigned long long)(hz / 1000000), (unsigned long long)(hz % 1000000));
+   int fx = MAX(1, (width - 14) / 2);
+   tui_local_freq_row = y + 4;
+   tui_local_freq_col = fx + 1;
+   if (tui_local_freq_edit) {
+      g_snprintf(label, sizeof(label), "MHz: %s_", tui_local_freq);
+      rrui_canvas_text(c, 1, y + 2, width - 1, label, 0xffff70);
+   } else {
+      for (unsigned d = 0; d < 9; d++) {
+         int x = fx + d + (d >= 3);
+         uint32_t color = tui_local_focus == -1 && d == tui_local_digit ? 0xffff70 : 0x53cbd5;
+         rrui_canvas_put(c, x, y + 2, 0x25b2, color);
+         rrui_canvas_put(c, x, y + 3, digits[d + (d >= 3)], color);
+         rrui_canvas_put(c, x, y + 4, 0x25bc, color);
       }
-      rrui_canvas_put(c,fx+3,y+3,'.',0xc2d1da);
-      rrui_canvas_text(c,fx+11,y+3,3,"MHz",0xc2d1da);
-      tui_local_freq_row=y+5;
+      rrui_canvas_put(c, fx + 3, y + 3, '.', 0xc2d1da);
+      rrui_canvas_text(c, fx + 11, y + 3, 3, "MHz", 0xc2d1da);
+      tui_local_freq_row = y + 5;
    }
-   const char *buttons[]={"-1k","+1k","Mode","Freq","VFO","Directory"};
-   int bx=0,by=height-2;tui_local_buttons_row=by+2;
-   for(int i=0;i<LOCAL_BUTTONS;i++){
-      g_snprintf(label,sizeof(label),"[%s]",buttons[i]);int n=strlen(label);
-      tui_local_button_start[i]=tui_local_button_end[i]=0;
-      if(bx+n<=width){
-         rrui_canvas_text(c,bx,by,n,label,i==tui_local_focus?0xffff70:0x8baab8);
-         tui_local_button_start[i]=bx+1;tui_local_button_end[i]=bx+n;
+   const char *buttons[] = {"-1k", "+1k", "Mode", "Freq", "VFO", "Directory"};
+   int bx = 0, by = height - 2;
+   tui_local_buttons_row = by + 2;
+   for (int i = 0; i < LOCAL_BUTTONS; i++) {
+      g_snprintf(label, sizeof(label), "[%s]", buttons[i]);
+      int n = strlen(label);
+      tui_local_button_start[i] = tui_local_button_end[i] = 0;
+      if (bx + n <= width) {
+         rrui_canvas_text(c, bx, by, n, label, i == tui_local_focus ? 0xffff70 : 0x8baab8);
+         tui_local_button_start[i] = bx + 1;
+         tui_local_button_end[i] = bx + n;
       }
-      bx+=n+1;
+      bx += n + 1;
    }
-   rrui_canvas_text(c,0,height-1,width,tui_local_message[0]?tui_local_message:"Click RF: tune | Wheel/Ctrl+/-: zoom RF | Tab: controls | Esc: back",0xc2d1da);
-   rrui_canvas_draw(c,2,1);rrui_canvas_free(c);
+   rrui_canvas_text(c, 0, height - 1, width, tui_local_message[0] ? tui_local_message : "Click RF: tune | Wheel/Ctrl+/-: zoom RF | Tab: controls | Esc: back",
+                    0xc2d1da);
+   rrui_canvas_draw(c, 2, 1);
+   rrui_canvas_free(c);
 }
 
-static void tui_local_change_zoom(int delta,int col){
-   rr_local_bridge_ui_state_t state={0};
-   if(!rrclient_local_bridge_ui_state_vfo(tui_local_vfo,&state)||!state.connected||!state.waterfall){
+static void tui_local_change_zoom(int delta, int col) {
+   rr_local_bridge_ui_state_t state = {0};
+   if (!rrclient_local_bridge_ui_state_vfo(tui_local_vfo, &state) || !state.connected || !state.waterfall) {
       return;
    }
-   if(!tui_local_zoom_known||!tui_local_history_count){
+   if (!tui_local_zoom_known || !tui_local_history_count) {
       return;
    }
-   unsigned zoom=(unsigned)CLAMP((int)tui_local_zoom+delta,(int)state.min_zoom,(int)state.max_zoom);
-   if(zoom==tui_local_zoom){
+   unsigned zoom = (unsigned)CLAMP((int)tui_local_zoom + delta, (int)state.min_zoom, (int)state.max_zoom);
+   if (zoom == tui_local_zoom) {
       return;
    }
-   const rr_bridge_spectrum_row *row=&tui_local_history[(tui_local_head+255)%256];
-   uint64_t span=row->high_hz-row->low_hz;
-   uint64_t next=zoom>tui_local_zoom?MAX(UINT64_C(1),span>>(zoom-tui_local_zoom)):span<<(tui_local_zoom-zoom);
-   uint64_t center=state.frequency_hz;
-   if(col>0&&tui_local_plot_cols>0){
+   const rr_bridge_spectrum_row *row = &tui_local_history[(tui_local_head + 255) % 256];
+   uint64_t span = row->high_hz - row->low_hz;
+   uint64_t next = zoom > tui_local_zoom ? MAX(UINT64_C(1), span >> (zoom - tui_local_zoom)) : span << (tui_local_zoom - zoom);
+   uint64_t center = state.frequency_hz;
+   if (col > 0 && tui_local_plot_cols > 0) {
       /* Keep the RF frequency under the pointer stationary as the span
        * changes. The bridge clamps the resulting window at band edges. */
-      double fraction=(CLAMP(col-1,0,tui_local_plot_cols-1)+0.5)/tui_local_plot_cols;
-      double anchor=row->low_hz+fraction*span;
-      double desired=anchor+(0.5-fraction)*next;
-      center=(uint64_t)MAX(1.0,desired);
+      double fraction = (CLAMP(col - 1, 0, tui_local_plot_cols - 1) + 0.5) / tui_local_plot_cols;
+      double anchor = row->low_hz + fraction * span;
+      double desired = anchor + (0.5 - fraction) * next;
+      center = (uint64_t)MAX(1.0, desired);
    }
-   if(rrclient_local_bridge_request_waterfall_vfo(tui_local_vfo,true,zoom,center)){
-      tui_local_zoom=zoom;
-      tui_local_zoom_span=next;
-      tui_local_zoom_requested=g_get_monotonic_time();
+   if (rrclient_local_bridge_request_waterfall_vfo(tui_local_vfo, true, zoom, center)) {
+      tui_local_zoom = zoom;
+      tui_local_zoom_span = next;
+      tui_local_zoom_requested = g_get_monotonic_time();
       tui_local_clear_rf();
       tui_redraw_request();
    }
@@ -2074,8 +2196,8 @@ static bool tui_local_sdr_key(tui_window_t *win, unsigned key, unsigned mods, vo
    /* On the SDR view the waterfall is the zoom target. Ctrl+Plus/Minus
     * should never fall through to frequency editing or chat input. */
    if (mods & TERMKEY_KEYMOD_CTRL) {
-      if (key=='+' || key=='=' || key=='-') {
-         tui_local_change_zoom(key=='-'?-1:1,0);
+      if (key == '+' || key == '=' || key == '-') {
+         tui_local_change_zoom(key == '-' ? -1 : 1, 0);
          return true;
       }
       return false;
@@ -2084,23 +2206,24 @@ static bool tui_local_sdr_key(tui_window_t *win, unsigned key, unsigned mods, vo
       return false;
    }
 
-   if(tui_local_focus==-1&&(key==TERMKEY_SYM_LEFT||key==TERMKEY_SYM_RIGHT)){
-      tui_local_digit=(unsigned)(((int)tui_local_digit+(key==TERMKEY_SYM_RIGHT?1:8))%9);
+   if (tui_local_focus == -1 && (key == TERMKEY_SYM_LEFT || key == TERMKEY_SYM_RIGHT)) {
+      tui_local_digit = (unsigned)(((int)tui_local_digit + (key == TERMKEY_SYM_RIGHT ? 1 : 8)) % 9);
       return true;
    }
-   if(tui_local_focus==-1 && key>='0' && key<='9'){
-      tui_local_replace_digit(tui_local_digit,key-'0');
+   if (tui_local_focus == -1 && key >= '0' && key <= '9') {
+      tui_local_replace_digit(tui_local_digit, key - '0');
       return true;
    }
-   if(tui_local_focus==-1&&(key==TERMKEY_SYM_UP||key==TERMKEY_SYM_DOWN)){
-      int64_t step=(int64_t)tui_local_steps[tui_local_digit];
-      tui_local_tune_delta(key==TERMKEY_SYM_UP?step:-step);return true;
+   if (tui_local_focus == -1 && (key == TERMKEY_SYM_UP || key == TERMKEY_SYM_DOWN)) {
+      int64_t step = (int64_t)tui_local_steps[tui_local_digit];
+      tui_local_tune_delta(key == TERMKEY_SYM_UP ? step : -step);
+      return true;
    }
    if (key == TERMKEY_SYM_UP || key == TERMKEY_SYM_DOWN) {
       if (tui_local_count) {
          size_t i = 0;
 
-         for ( ; i < tui_local_count ; i++) {
+         for (; i < tui_local_count; i++) {
             if (tui_local_vfos[i] == tui_local_vfo) {
                break;
             }
@@ -2114,7 +2237,7 @@ static bool tui_local_sdr_key(tui_window_t *win, unsigned key, unsigned mods, vo
          tui_local_action(tui_local_focus);
       }
    } else if (key == '-' || key == '+') {
-      tui_local_change_zoom(key=='+'?1:-1,0);
+      tui_local_change_zoom(key == '+' ? 1 : -1, 0);
    } else if (key == 'f' || key == 'F') {
       tui_local_action(LOCAL_FREQ);
    } else if (key == 'm' || key == 'M') {
@@ -2128,55 +2251,78 @@ static bool tui_local_sdr_key(tui_window_t *win, unsigned key, unsigned mods, vo
    return true;
 }
 
-static bool tui_local_sdr_mouse(tui_window_t *win,int row,int col,int button,int action,unsigned mods,void *unused){
-   (void)win;(void)mods;(void)unused;
-   if(action!=TERMKEY_MOUSE_PRESS)return false;
-   if(row>=3&&row<4+tui_local_plot_rows){
-      if(button==1 && row==tui_local_plot_rows+3 && tui_local_plot_cols>=12) {
-         int offset=col-(tui_local_plot_cols-10+1);
-         if(offset>=0 && offset<3) { tui_local_change_zoom(-1,0);return true; }
-         if(offset>=5 && offset<8) { tui_local_change_zoom(1,0);return true; }
+static bool tui_local_sdr_mouse(tui_window_t *win, int row, int col, int button, int action, unsigned mods, void *unused) {
+   (void)win;
+   (void)mods;
+   (void)unused;
+   if (action != TERMKEY_MOUSE_PRESS) {
+      return false;
+   }
+   if (row >= 3 && row < 4 + tui_local_plot_rows) {
+      if (button == 1 && row == tui_local_plot_rows + 3 && tui_local_plot_cols >= 12) {
+         int offset = col - (tui_local_plot_cols - 10 + 1);
+         if (offset >= 0 && offset < 3) {
+            tui_local_change_zoom(-1, 0);
+            return true;
+         }
+         if (offset >= 5 && offset < 8) {
+            tui_local_change_zoom(1, 0);
+            return true;
+         }
       }
-      if(button==4||button==5){
-         tui_local_change_zoom(button==4?1:-1,col);
+      if (button == 4 || button == 5) {
+         tui_local_change_zoom(button == 4 ? 1 : -1, col);
          return true;
       }
-      if(button==1&&tui_local_history_count&&g_get_monotonic_time()-tui_local_last_row<5000000){
-         const rr_bridge_spectrum_row *latest=&tui_local_history[(tui_local_head+255)%256];
-         int x=CLAMP(col-1,0,tui_local_plot_cols-1);
-         uint64_t hz=latest->low_hz+(latest->high_hz-latest->low_hz)*(2*x+1)/(2*tui_local_plot_cols);
-         rrclient_local_bridge_set_frequency(tui_local_vfo,hz);return true;
+      if (button == 1 && tui_local_history_count && g_get_monotonic_time() - tui_local_last_row < 5000000) {
+         const rr_bridge_spectrum_row *latest = &tui_local_history[(tui_local_head + 255) % 256];
+         int x = CLAMP(col - 1, 0, tui_local_plot_cols - 1);
+         uint64_t hz = latest->low_hz + (latest->high_hz - latest->low_hz) * (2 * x + 1) / (2 * tui_local_plot_cols);
+         rrclient_local_bridge_set_frequency(tui_local_vfo, hz);
+         return true;
       }
    }
-   if(!tui_local_freq_edit&&row>=tui_local_freq_row-1&&row<=tui_local_freq_row+1){
-      int d=col-tui_local_freq_col;
-      if(d==3)return true;
-      if(d>3)d--;
-      if(d>=0&&d<9){
-         tui_local_digit=(unsigned)d;tui_local_focus=-1;
-         int64_t step=(int64_t)tui_local_steps[d];
-         if(button==1 && row==tui_local_freq_row){
-            gint64 now=g_get_monotonic_time();
-            if(tui_local_digit_click_index==d && now-tui_local_digit_click_at<400000){
-               tui_local_replace_digit((unsigned)d,0);
-               tui_local_digit_click_at=0;
-               tui_local_digit_click_index=-1;
+   if (!tui_local_freq_edit && row >= tui_local_freq_row - 1 && row <= tui_local_freq_row + 1) {
+      int d = col - tui_local_freq_col;
+      if (d == 3) {
+         return true;
+      }
+      if (d > 3) {
+         d--;
+      }
+      if (d >= 0 && d < 9) {
+         tui_local_digit = (unsigned)d;
+         tui_local_focus = -1;
+         int64_t step = (int64_t)tui_local_steps[d];
+         if (button == 1 && row == tui_local_freq_row) {
+            gint64 now = g_get_monotonic_time();
+            if (tui_local_digit_click_index == d && now - tui_local_digit_click_at < 400000) {
+               tui_local_replace_digit((unsigned)d, 0);
+               tui_local_digit_click_at = 0;
+               tui_local_digit_click_index = -1;
             } else {
-               tui_local_digit_click_at=now;
-               tui_local_digit_click_index=d;
+               tui_local_digit_click_at = now;
+               tui_local_digit_click_index = d;
             }
          } else {
-            tui_local_digit_click_at=0;
-            tui_local_digit_click_index=-1;
-            if(button==4||(button==1&&row<tui_local_freq_row))tui_local_tune_delta(step);
-            else if(button==5||(button==1&&row>tui_local_freq_row))tui_local_tune_delta(-step);
+            tui_local_digit_click_at = 0;
+            tui_local_digit_click_index = -1;
+            if (button == 4 || (button == 1 && row < tui_local_freq_row)) {
+               tui_local_tune_delta(step);
+            } else if (button == 5 || (button == 1 && row > tui_local_freq_row)) {
+               tui_local_tune_delta(-step);
+            }
          }
          return true;
       }
    }
-   if(button==1&&row==tui_local_buttons_row){
-      for(int i=0;i<LOCAL_BUTTONS;i++)if(tui_local_button_start[i]&&col>=tui_local_button_start[i]&&col<=tui_local_button_end[i]){
-         tui_local_focus=i;tui_local_action(i);return true;
+   if (button == 1 && row == tui_local_buttons_row) {
+      for (int i = 0; i < LOCAL_BUTTONS; i++) {
+         if (tui_local_button_start[i] && col >= tui_local_button_start[i] && col <= tui_local_button_end[i]) {
+            tui_local_focus = i;
+            tui_local_action(i);
+            return true;
+         }
       }
    }
    return false;
@@ -2191,11 +2337,13 @@ void rrclient_tui_local_sdr_open(void) {
    if (!window) {
       return;
    }
-   if(!tui_local_rf_token){
-      tui_local_rf_token=event_on_message_domain_token(RR_BRIDGE_SPECTRUM_EVENT,tui_local_rf_row,NULL,"core");
+   if (!tui_local_rf_token) {
+      tui_local_rf_token = event_on_message_domain_token(RR_BRIDGE_SPECTRUM_EVENT, tui_local_rf_row, NULL, "core");
    }
    tui_local_clear_rf();
-   tui_local_zoom=0;tui_local_zoom_known=false;tui_local_zoom_requested=0;
+   tui_local_zoom = 0;
+   tui_local_zoom_known = false;
+   tui_local_zoom_requested = 0;
    window->view_draw = tui_local_sdr_draw;
    window->view_key = tui_local_sdr_key;
    window->view_mouse = tui_local_sdr_mouse;
@@ -2233,12 +2381,10 @@ static bool rrclient_server_hotkey(tui_window_t *win, unsigned key, unsigned mod
 
    /* From a server-owned chat tab move to Status first: otherwise its
     * window context would immediately select the old server again. */
-   if (win && !rrclient_window_is_shared(win->title) &&
-       strcasecmp(win->title, "SDR Directory") &&
-       strcasecmp(win->title, "Admin")) {
+   if (win && !rrclient_window_is_shared(win->title) && strcasecmp(win->title, "SDR Directory") && strcasecmp(win->title, "Admin")) {
       tui_window_focus("status");
    }
-   bool reverse=(modifiers & TERMKEY_KEYMOD_SHIFT) || key=='S';
+   bool reverse = (modifiers & TERMKEY_KEYMOD_SHIFT) || key == 'S';
    if (!(reverse ? rrclient_connection_cycle_reverse() : rrclient_connection_cycle())) {
       return false;
    }
@@ -2283,9 +2429,7 @@ static bool rrclient_ptt_hotkey(tui_window_t *win, unsigned key, unsigned modifi
    if (!rrclient_connection_context() || ws_connected != 1) {
       return true;
    }
-   char vfo[2] = {
-      vfo_state_get_active(), '\0'
-   };
+   char vfo[2] = {vfo_state_get_active(), '\0'};
    bool active = vfo_state_get_bool(vfo, "cat.state.ptt", false);
    rrclient_send_ptt_command(rrclient_connection_context(), vfo, !active, ui_active_window_name());
 
@@ -2322,7 +2466,7 @@ static gboolean tui_clock_cb_real(gpointer user_data) {
 
    if (dying) {
       rrclient_rrr_shutdown();
-   rrclient_cleanup();
+      rrclient_cleanup();
       rrclient_database_shutdown();
 
       return G_SOURCE_REMOVE;
@@ -2372,7 +2516,7 @@ static void rrclient_tui_host_log_frame(const char *event, const void *data, siz
    }
 
    const uint8_t *payload = (const uint8_t *)data;
-   char subsys[sizeof(((struct rr_logframe *) 0)->subsys) + 1];
+   char subsys[sizeof(((struct rr_logframe *)0)->subsys) + 1];
    memcpy(subsys, payload + 1, sizeof(subsys) - 1);
    subsys[sizeof(subsys) - 1] = '\0';
 
@@ -2409,7 +2553,7 @@ static void rrclient_tui_host_log_frame(const char *event, const void *data, siz
    }
    message[out] = '\0';
 
-   ui_print("host log", "%s<%s.%s> %s", get_chat_ts(now), subsys, log_priority_to_str((logpriority_t) payload[0]), message);
+   ui_print("host log", "%s<%s.%s> %s", get_chat_ts(now), subsys, log_priority_to_str((logpriority_t)payload[0]), message);
 }
 
 /* The three TUI system tabs share all servers; ui_print labels each source. GTK has its own log callbacks. */
@@ -2434,7 +2578,7 @@ static bool rrclient_tui_log_print_va(logpriority_t priority, const char *subsys
 
    // Log messages can originate in subprocesses and may contain carriage
    // returns or terminal escapes.  Keep them as one safe TUI line.
-   for (size_t i = 0 ; message[i] ; i++) {
+   for (size_t i = 0; message[i]; i++) {
       unsigned char ch = (unsigned char)message[i];
 
       if (ch < 32 || ch == 127) {
@@ -2528,10 +2672,12 @@ bool rrclient_cleanup(void) {
    rr_channel_preset_events_shutdown();
    rr_audio_host_inventory_shutdown();
    /* Unload optional backend modules after audio consumers have stopped. */
-   if(rr_find_loaded_module("librustyaxe-pulse"))
+   if (rr_find_loaded_module("librustyaxe-pulse")) {
       rr_unload_module("librustyaxe-pulse");
-   if(rr_find_loaded_module("librustyaxe-alsa"))
+   }
+   if (rr_find_loaded_module("librustyaxe-alsa")) {
       rr_unload_module("librustyaxe-alsa");
+   }
    event_shutdown();
 
    // Persist the running config (including window placements learned while
@@ -2557,41 +2703,52 @@ bool rrclient_cleanup(void) {
    }
 
    logger_end();
-   g_clear_pointer(&active_logfile,g_free);
+   g_clear_pointer(&active_logfile, g_free);
    exit(0);
 
    return false;
 }
 
-static int rrclient_reset_local(const char *option,bool factory) {
-   char *identity=g_build_filename(g_get_user_config_dir(),"rustyrig","identity",NULL);
-   char *config=g_build_filename(g_get_user_config_dir(),"rustyrig",NULL);
-   char *state=g_build_filename(g_get_user_state_dir(),"rustyrig",NULL);
-   char *cache=g_build_filename(g_get_user_cache_dir(),"rustyrig",NULL);
-   char *data=g_build_filename(g_get_user_data_dir(),"rustyrig",NULL);
-   char *legacy_config=g_build_filename(g_get_home_dir(),".config","rrclient.cfg",NULL);
-   char *legacy_data=g_build_filename(g_get_home_dir(),".local","share","rustyrig",NULL);
-   char *legacy_app_config=g_build_filename(g_get_home_dir(),".config","rustyrig",NULL);
-   char *recordings=g_build_filename(g_get_home_dir(),"rrclient-recordings",NULL);
-   rr_reset_t reset={.preview=true};
-   bool ok=true;
-   for (unsigned pass=0;pass<2 && ok;pass++) {
-      reset.preview=pass==0;
+static int rrclient_reset_local(const char *option, bool factory) {
+   char *identity = g_build_filename(g_get_user_config_dir(), "rustyrig", "identity", NULL);
+   char *config = g_build_filename(g_get_user_config_dir(), "rustyrig", NULL);
+   char *state = g_build_filename(g_get_user_state_dir(), "rustyrig", NULL);
+   char *cache = g_build_filename(g_get_user_cache_dir(), "rustyrig", NULL);
+   char *data = g_build_filename(g_get_user_data_dir(), "rustyrig", NULL);
+   char *legacy_config = g_build_filename(g_get_home_dir(), ".config", "rrclient.cfg", NULL);
+   char *legacy_data = g_build_filename(g_get_home_dir(), ".local", "share", "rustyrig", NULL);
+   char *legacy_app_config = g_build_filename(g_get_home_dir(), ".config", "rustyrig", NULL);
+   char *recordings = g_build_filename(g_get_home_dir(), "rrclient-recordings", NULL);
+   rr_reset_t reset = {.preview = true};
+   bool ok = true;
+   for (unsigned pass = 0; pass < 2 && ok; pass++) {
+      reset.preview = pass == 0;
       if (factory) {
-         const char *trees[]={config,state,cache,data,legacy_data,legacy_app_config,recordings};
-         for (unsigned i=0;i<G_N_ELEMENTS(trees) && ok;i++) {
-            ok=rr_reset_target(&reset,trees[i],true);
+         const char *trees[] = {config, state, cache, data, legacy_data, legacy_app_config, recordings};
+         for (unsigned i = 0; i < G_N_ELEMENTS(trees) && ok; i++) {
+            ok = rr_reset_target(&reset, trees[i], true);
          }
-         if (ok) { ok=rr_reset_target(&reset,legacy_config,false); }
+         if (ok) {
+            ok = rr_reset_target(&reset, legacy_config, false);
+         }
       } else {
-         ok=rr_reset_target(&reset,identity,true);
+         ok = rr_reset_target(&reset, identity, true);
       }
-      if (pass==0 && ok) { ok=rr_reset_confirm(option,"rrclient"); }
+      if (pass == 0 && ok) {
+         ok = rr_reset_confirm(option, "rrclient");
+      }
    }
-   fprintf(stderr,ok?"Reset complete: %u files removed.\n":"Reset incomplete or cancelled: %u files removed.\n",reset.removed);
-   g_free(identity);g_free(config);g_free(state);g_free(cache);g_free(data);
-   g_free(legacy_config);g_free(legacy_data);g_free(legacy_app_config);g_free(recordings);
-   return ok?EXIT_SUCCESS:EXIT_FAILURE;
+   fprintf(stderr, ok ? "Reset complete: %u files removed.\n" : "Reset incomplete or cancelled: %u files removed.\n", reset.removed);
+   g_free(identity);
+   g_free(config);
+   g_free(state);
+   g_free(cache);
+   g_free(data);
+   g_free(legacy_config);
+   g_free(legacy_data);
+   g_free(legacy_app_config);
+   g_free(recordings);
+   return ok ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
 void show_arg_help(int argc, char **argv) {
@@ -2652,25 +2809,25 @@ static gpointer rr_gtk_frontend_thread(gpointer data) {
 /* Optional backend module config must never select the GTK frontend. */
 static const char *configured_client_frontend(void) {
    static char frontend[128];
-   frontend[0]=0;
-   for(int i=0;;i++) {
-      const char *options=NULL;
-      const char *module=cfg_modules_get(i,&options);
-      if(!module)break;
-      if(g_str_has_prefix(module,"rrclient-") &&
-         g_strcmp0(options,"noload") &&
-         g_strcmp0(options,"disabled")) {
-         g_strlcpy(frontend,module,sizeof(frontend));
+   frontend[0] = 0;
+   for (int i = 0;; i++) {
+      const char *options = NULL;
+      const char *module = cfg_modules_get(i, &options);
+      if (!module) {
+         break;
+      }
+      if (g_str_has_prefix(module, "rrclient-") && g_strcmp0(options, "noload") && g_strcmp0(options, "disabled")) {
+         g_strlcpy(frontend, module, sizeof(frontend));
          break;
       }
    }
-   return frontend[0]?frontend:NULL;
+   return frontend[0] ? frontend : NULL;
 }
 int main(int argc, char *argv[]) {
    char *display = getenv("DISPLAY");
    char *autoconnect_server = NULL; // -s: server profile to connect to on start
-   const char *reset_option=NULL;
-   char *rrr_startup_uri=NULL;
+   const char *reset_option = NULL;
+   char *rrr_startup_uri = NULL;
 
    // Apply the hard-coded defaults from defconfig.c FIRST, so keys missing
    // from the user's config fall back to them.
@@ -2679,22 +2836,16 @@ int main(int argc, char *argv[]) {
    }
    cfg_set_defaults(default_cfg, defcfg);
 
-
    int c;
    int digit_optind = 0;
 
    cfg = default_cfg;
 
 #ifdef USE_COREDUMPS_CLIENT
-   struct rlimit rl = {
-      .rlim_cur = RLIM_INFINITY,
-      .rlim_max = RLIM_INFINITY
-   };
+   struct rlimit rl = {.rlim_cur = RLIM_INFINITY, .rlim_max = RLIM_INFINITY};
    setrlimit(RLIMIT_CORE, &rl);
 #else
-   struct rlimit rl = {
-      0, 0
-   };
+   struct rlimit rl = {0, 0};
    setrlimit(RLIMIT_CORE, &rl);
 #endif // USE_COREDUMPS_CLIENT
 
@@ -2714,37 +2865,19 @@ int main(int argc, char *argv[]) {
    while (1) {
       int this_option_optind = optind ? optind : 1;
       int option_index = 0;
-      static struct option long_options[] = {
-         {
-            "config", required_argument, 0, 'f'
-         },
-         {
-            "tui", no_argument, 0, 'T'
-         },
-         {
-            "server", required_argument, 0, 's'
-         },
-         {
-            "ssh", no_argument, 0, 'S'
-         },
-         {
-            "ignore-db-config", no_argument, 0, 1000
-         },
-         {
-            "reset-db", no_argument, 0, 1001
-         },
-         {"reset-certs", no_argument, 0, 1002},
-         {"reset-identity", no_argument, 0, 1003},
-         {"factory-reset", no_argument, 0, 1004},
-         {"rrr", required_argument, 0, 1005},
-         {"profile-gtk", no_argument, 0, 1006},
-         {
-            "help", no_argument, 0, 'h'
-         },
-         {
-            0, 0, 0, 0
-         }
-      };
+      static struct option long_options[] = {{"config", required_argument, 0, 'f'},
+                                             {"tui", no_argument, 0, 'T'},
+                                             {"server", required_argument, 0, 's'},
+                                             {"ssh", no_argument, 0, 'S'},
+                                             {"ignore-db-config", no_argument, 0, 1000},
+                                             {"reset-db", no_argument, 0, 1001},
+                                             {"reset-certs", no_argument, 0, 1002},
+                                             {"reset-identity", no_argument, 0, 1003},
+                                             {"factory-reset", no_argument, 0, 1004},
+                                             {"rrr", required_argument, 0, 1005},
+                                             {"profile-gtk", no_argument, 0, 1006},
+                                             {"help", no_argument, 0, 'h'},
+                                             {0, 0, 0, 0}};
 
       c = getopt_long(argc, argv, "ThSf:s:", long_options, &option_index);
 
@@ -2753,26 +2886,28 @@ int main(int argc, char *argv[]) {
       }
 
       switch (c) {
-         case 1001: case 1002: case 1003: case 1004: {
-            const char *option=c==1001?"--reset-db":c==1002?"--reset-certs":
-               c==1003?"--reset-identity":"--factory-reset";
-            if (reset_option || !this_option_optind || strcmp(argv[this_option_optind],option)) {
-               fprintf(stderr,"Specify exactly one full reset option.\n");
+         case 1001:
+         case 1002:
+         case 1003:
+         case 1004: {
+            const char *option = c == 1001 ? "--reset-db" : c == 1002 ? "--reset-certs" : c == 1003 ? "--reset-identity" : "--factory-reset";
+            if (reset_option || !this_option_optind || strcmp(argv[this_option_optind], option)) {
+               fprintf(stderr, "Specify exactly one full reset option.\n");
                return EXIT_FAILURE;
             }
-            reset_option=option;
+            reset_option = option;
             break;
          }
          case 1006: {
-            profile_gtk_cli=true;
+            profile_gtk_cli = true;
             break;
          }
          case 1005: {
-            if(rrr_startup_uri) {
-               fprintf(stderr,"Only one rrr:// URL may be opened at a time.\n");
+            if (rrr_startup_uri) {
+               fprintf(stderr, "Only one rrr:// URL may be opened at a time.\n");
                return EXIT_FAILURE;
             }
-            rrr_startup_uri=g_strdup(optarg);
+            rrr_startup_uri = g_strdup(optarg);
             break;
          }
          case 1000: {
@@ -2828,30 +2963,33 @@ int main(int argc, char *argv[]) {
       printf("\n");
    }
 
-   if(rrr_startup_uri && !rrclient_rrr_validate(rrr_startup_uri)) {
-      fprintf(stderr,"Invalid or unsupported rrr:// URL.\n");
+   if (rrr_startup_uri && !rrclient_rrr_validate(rrr_startup_uri)) {
+      fprintf(stderr, "Invalid or unsupported rrr:// URL.\n");
       g_free(rrr_startup_uri);
       return EXIT_FAILURE;
    }
    /* Every normal rrclient claims the URI listener early. If a browser
     * starts another client while the first is initializing, only the lock
     * owner may start GTK: the launcher forwards its link and exits. */
-   if(!reset_option && !rrclient_rrr_claim() && rrr_startup_uri) {
-      gboolean forwarded=rrclient_rrr_forward_retry(rrr_startup_uri);
-      if(!forwarded)
-         fprintf(stderr,"rrclient is starting but its rrr:// listener is unavailable.\n");
+   if (!reset_option && !rrclient_rrr_claim() && rrr_startup_uri) {
+      gboolean forwarded = rrclient_rrr_forward_retry(rrr_startup_uri);
+      if (!forwarded) {
+         fprintf(stderr, "rrclient is starting but its rrr:// listener is unavailable.\n");
+      }
       g_free(rrr_startup_uri);
-      return forwarded?EXIT_SUCCESS:EXIT_FAILURE;
+      return forwarded ? EXIT_SUCCESS : EXIT_FAILURE;
    }
 
    /* Maintenance exits without config, UI, transport or database startup. */
    if (reset_option) {
       if (config_file || autoconnect_server) {
-         fprintf(stderr,"Reset uses standard local paths; do not combine with -f or -s.\n");
+         fprintf(stderr, "Reset uses standard local paths; do not combine with -f or -s.\n");
          return EXIT_FAILURE;
       }
-      if (!strcmp(reset_option,"--reset-db")) { return rrclient_database_reset(); }
-      return rrclient_reset_local(reset_option,!strcmp(reset_option,"--factory-reset"));
+      if (!strcmp(reset_option, "--reset-db")) {
+         return rrclient_database_reset();
+      }
+      return rrclient_reset_local(reset_option, !strcmp(reset_option, "--factory-reset"));
    }
    event_init();
    host_init();
@@ -2886,8 +3024,9 @@ int main(int argc, char *argv[]) {
    if (schema_missing) {
       const char *source_schema = "sql/sqlite.client.sql";
       schema_warning = g_file_test(source_schema, G_FILE_TEST_IS_REGULAR) && access(source_schema, R_OK) == 0
-         ? "Installed client SQL template /var/lib/rustyrig/sql/sqlite.client.sql is missing or unreadable; using source checkout fallback."
-         : "Client SQL template /var/lib/rustyrig/sql/sqlite.client.sql is missing or unreadable (no source fallback). Reinstall rustyrig-client; new databases cannot be initialized.";
+                          ? "Installed client SQL template /var/lib/rustyrig/sql/sqlite.client.sql is missing or unreadable; using source checkout fallback."
+                          : "Client SQL template /var/lib/rustyrig/sql/sqlite.client.sql is missing or unreadable (no source fallback). Reinstall "
+                            "rustyrig-client; new databases cannot be initialized.";
       fprintf(stderr, "WARNING: %s\n", schema_warning);
    }
 
@@ -2915,11 +3054,13 @@ int main(int argc, char *argv[]) {
    /* Saved DB snapshots previously masked explicit log.file entries in
     * rrclient.cfg. Reapply only a file-specified path before logger_init. */
    rrclient_config_restore_file_log(cfg);
-   if(profile_gtk_cli)dict_add(cfg,"profiling.gtk.detailed","true");
+   if (profile_gtk_cli) {
+      dict_add(cfg, "profiling.gtk.detailed", "true");
+   }
    rrclient_theme_apply();
 
    /* Choose the execution topology once, after loading configuration and before installing the core event domain, reactor and timer sources. */
-   const bool threaded_gtk = !force_tui && configured_client_frontend()!=NULL;
+   const bool threaded_gtk = !force_tui && configured_client_frontend() != NULL;
 
    if (threaded_gtk) {
       rr_core_context = g_main_context_new();
@@ -2929,9 +3070,9 @@ int main(int argc, char *argv[]) {
 
 #ifndef _WIN32
    /* Deliver SIGHUP in the core event context for both GTK and TUI. */
-   GSource *sighup_source=g_unix_signal_source_new(SIGHUP);
-   g_source_set_callback(sighup_source,rrclient_sighup,NULL,NULL);
-   g_source_attach(sighup_source,rrclient_core_context());
+   GSource *sighup_source = g_unix_signal_source_new(SIGHUP);
+   g_source_set_callback(sighup_source, rrclient_sighup, NULL, NULL);
+   g_source_attach(sighup_source, rrclient_core_context());
    g_source_unref(sighup_source);
 #endif
    /* Initialize before a cross-thread event can enqueue onto the core. */
@@ -2947,7 +3088,7 @@ int main(int argc, char *argv[]) {
 
    if (!module_dir || module_dir[0] != '/' || stat(module_dir, &module_stat) != 0 || !S_ISDIR(module_stat.st_mode)) {
       Log(LOG_CRIT, "modules", "Invalid installed module directory '%s'. Install rrclient modules and set path.modules to an existing absolute directory.",
-         module_dir ? module_dir : "(unset)");
+          module_dir ? module_dir : "(unset)");
 
       return EXIT_FAILURE;
    }
@@ -2964,12 +3105,14 @@ int main(int argc, char *argv[]) {
    }
 
    // apply some global configuration
-   const char *configured_logfile=cfg_get("log.file");
+   const char *configured_logfile = cfg_get("log.file");
    char *logfile = cfg_get_path("log.file");
-   if(!logfile && configured_logfile && *configured_logfile)
+   if (!logfile && configured_logfile && *configured_logfile) {
       fprintf(stderr,
-         "Cannot resolve log.file='%s' (HOME or path expansion invalid); "
-         "falling back to ~/rrclient.log\n",configured_logfile);
+              "Cannot resolve log.file='%s' (HOME or path expansion invalid); "
+              "falling back to ~/rrclient.log\n",
+              configured_logfile);
+   }
    /* Keep trace traffic on disk rather than stdout/the GTK console. An explicitly configured file path continues to take precedence. */
    char *default_logfile = NULL;
    const char *log_target = logfile;
@@ -2981,14 +3124,13 @@ int main(int argc, char *argv[]) {
    /* ui_mode is still TUI during bootstrap even for a selected GTK
     * frontend: use the resolved topology so GUI stdout mirrors work. */
    logger_init(log_target, !threaded_gtk);
-   active_logfile=g_strdup(log_target);
-   if(logfp && logfp!=stdout)
-      Log(LOG_INFO,"client.log",
-         "Runtime logger initialized at %s (configured=%s; source=%s)",
-         log_target,configured_logfile?configured_logfile:"(unset)",
-         rrclient_config_file_log_explicit()?"rrclient.cfg":"SQLite/default");
-   if(logfp==stdout || !logfp) {
-      Log(LOG_WARN,"client.log","Log output '%s' could not be opened; check directory permissions",log_target);
+   active_logfile = g_strdup(log_target);
+   if (logfp && logfp != stdout) {
+      Log(LOG_INFO, "client.log", "Runtime logger initialized at %s (configured=%s; source=%s)", log_target,
+          configured_logfile ? configured_logfile : "(unset)", rrclient_config_file_log_explicit() ? "rrclient.cfg" : "SQLite/default");
+   }
+   if (logfp == stdout || !logfp) {
+      Log(LOG_WARN, "client.log", "Log output '%s' could not be opened; check directory permissions", log_target);
    }
    g_free(default_logfile);
 
@@ -2998,8 +3140,8 @@ int main(int argc, char *argv[]) {
    }
 
    /////////////////////////////////////////
-// Store some oft used config settings //
-/////////////////////////////////////////
+   // Store some oft used config settings //
+   /////////////////////////////////////////
    reload_event_add(NULL, rrclient_config_refresh, "refresh cached client settings after config reload");
    rrclient_config_refresh(NULL);
    Log(LOG_DEBUG, "main", "CAT poll blocking delay: %d second(s)", (int)poll_block_delay);
@@ -3011,12 +3153,11 @@ int main(int argc, char *argv[]) {
    // CAT parsers and configured PTY/serial service bindings
    rr_cat_init();
 
-//////////////////////////////
+   //////////////////////////////
 
 #ifdef USE_MONGOOSE
    mg_mgr_init(&mgr);
 #endif
-
 
    // Setup the tab complete and hotkeys
    /* Shared completion provider is used by both GTK and TUI. Keep its registration, but defer all TUI-only callbacks until TUI is selected. */
@@ -3031,17 +3172,14 @@ int main(int argc, char *argv[]) {
    // The [modules] config section decides what to load, e.g.:
    //    [modules]
    //    rrclient-gtk.so=
-   bool pulse_loaded=rr_autoload_optional_module("librustyaxe-pulse");
-   bool alsa_loaded=rr_autoload_optional_module("librustyaxe-alsa");
-   Log(pulse_loaded||alsa_loaded?LOG_INFO:LOG_WARN,"audio.device",
+   bool pulse_loaded = rr_autoload_optional_module("librustyaxe-pulse");
+   bool alsa_loaded = rr_autoload_optional_module("librustyaxe-alsa");
+   Log(pulse_loaded || alsa_loaded ? LOG_INFO : LOG_WARN, "audio.device",
        "Host audio discovery: pulse=%s alsa=%s; path.audio-modules=%s. "
        "Install librustyaxe-pulseaudio / librustyaxe-alsa when missing",
-       rr_audio_host_available("pulse")?"loaded":"unavailable",
-       rr_audio_host_available("alsa")?"loaded":"unavailable",
-       cfg_get("path.audio-modules")?cfg_get("path.audio-modules"):"(default)");
-   rr_gtk_frontend_state_t gtk_frontend = {
-      0
-   };
+       rr_audio_host_available("pulse") ? "loaded" : "unavailable", rr_audio_host_available("alsa") ? "loaded" : "unavailable",
+       cfg_get("path.audio-modules") ? cfg_get("path.audio-modules") : "(default)");
+   rr_gtk_frontend_state_t gtk_frontend = {0};
    GThread *gtk_worker = NULL;
    const char *module_options = NULL;
    const char *requested = force_tui ? NULL : configured_client_frontend();
@@ -3086,7 +3224,6 @@ int main(int argc, char *argv[]) {
                loaded_name = NULL;
             } else {
                ui_mode = UI_MODE_GTK;
-
             }
          }
       } else {
@@ -3120,7 +3257,7 @@ int main(int argc, char *argv[]) {
       tui_readline_cb = parse_chat_input_real;
       tui_set_topline_renderer(rrclient_tui_topline);
       tui_set_prompt_renderer(rrclient_tui_prompt);
-      rrclient_tui_mouse_owned=true;
+      rrclient_tui_mouse_owned = true;
       atexit(rrclient_terminal_mouse_atexit);
       tui_init();
       // One shared tab per system output type, independent of server count.
@@ -3180,16 +3317,21 @@ int main(int argc, char *argv[]) {
    rrclient_script_init();
 #endif
 
-   if(rrr_startup_uri) {
-      if(!rrclient_rrr_open(rrr_startup_uri))
-         ui_print(NULL,"Unable to open rrr:// tuning request");
-      g_clear_pointer(&rrr_startup_uri,g_free);
+   if (rrr_startup_uri) {
+      if (!rrclient_rrr_open(rrr_startup_uri)) {
+         ui_print(NULL, "Unable to open rrr:// tuning request");
+      }
+      g_clear_pointer(&rrr_startup_uri, g_free);
    }
 
    // setup the client bits and autoconnect if configured
    ws_client_init();
-   if(ui_mode==UI_MODE_TUI)rrclient_tui_security_init();
-   if(ui_mode!=UI_MODE_TUI||!rrclient_tui_identity_first_run())connman_autoconnect();
+   if (ui_mode == UI_MODE_TUI) {
+      rrclient_tui_security_init();
+   }
+   if (ui_mode != UI_MODE_TUI || !rrclient_tui_identity_first_run()) {
+      connman_autoconnect();
+   }
 
    /* Start monitoring only when startup has finished: initialization can
     * legitimately spend seconds without iterating the core context. */

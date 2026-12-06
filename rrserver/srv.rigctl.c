@@ -102,7 +102,7 @@ static bool ws_rig_state_poll(rr_vfo_t vfo) {
    memset(old, 0, sizeof(ws_rig_state_t));
    memcpy(old, curr, sizeof(ws_rig_state_t));
 
-#if     0
+#if 0
 
    // Poll the backend
    if (rig.backend && rig.backend->api && rig.backend->api->backend_poll) {
@@ -149,7 +149,7 @@ static bool ws_rig_state_send(rr_vfo_t vfo) {
 
 /* Destination-authorized remote CAT operations must not inherit origin roles. */
 static bool (*rigctl_resource_authorizer)(rrconn_t *, const char *, const char *);
-void ws_rigctl_set_resource_authorizer(bool (*authorize) (rrconn_t *, const char *, const char *)) {
+void ws_rigctl_set_resource_authorizer(bool (*authorize)(rrconn_t *, const char *, const char *)) {
    rigctl_resource_authorizer = authorize;
 }
 
@@ -190,8 +190,8 @@ bool ws_handle_rigctl_msg(rrconn_t *cptr, dict *d) {
    if (!cptr) {
       return false;
    }
-   cptr->last_heard = now;      // avoid unneeded keep-alives
-   cptr->last_cat = now;        // last CAT message received from user
+   cptr->last_heard = now; // avoid unneeded keep-alives
+   cptr->last_cat = now;   // last CAT message received from user
    const char *cmd = dict_get(d, "cat.cmd", NULL);
    const char *vfo = dict_get(d, "cat.vfo", NULL);
 
@@ -208,7 +208,8 @@ bool ws_handle_rigctl_msg(rrconn_t *cptr, dict *d) {
       dict_value_t value;
 
       if (!rr_object_value_get(d, "cat.ptt", VAL_BOOL, &value)) {
-         rrserver_send_target_error(cptr, dict_get(d, "cat.room", ws_authoritative_room()), "PTT for VFO %s in room %s requires true or false", vfo ? vfo : "(missing)", dict_get(d, "cat.room", ws_authoritative_room()));
+         rrserver_send_target_error(cptr, dict_get(d, "cat.room", ws_authoritative_room()), "PTT for VFO %s in room %s requires true or false",
+                                    vfo ? vfo : "(missing)", dict_get(d, "cat.room", ws_authoritative_room()));
 
          return false;
       }
@@ -218,9 +219,7 @@ bool ws_handle_rigctl_msg(rrconn_t *cptr, dict *d) {
    bool own_release = releasing && cptr->is_ptt;
    rrconn_t *release_holder = releasing ? whos_talking() : NULL;
    bool override_release = releasing && !own_release && release_holder && ws_ptt_can_override(cptr, release_holder);
-   char override_vfo[2] = {
-      0
-   };
+   char override_vfo[2] = {0};
 
    if (override_release) {
       control_room = release_holder->ptt_room;
@@ -245,9 +244,7 @@ bool ws_handle_rigctl_msg(rrconn_t *cptr, dict *d) {
 
       return false;
    }
-   char canonical_vfo[2] = {
-      (char)('A' + index), 0
-   };
+   char canonical_vfo[2] = {(char)('A' + index), 0};
    vfo = canonical_vfo;
 
    if (releasing && !override_release && (!own_release || cptr->ptt_vfo != vfo[0])) {
@@ -283,8 +280,10 @@ bool ws_handle_rigctl_msg(rrconn_t *cptr, dict *d) {
    }
 
    if (!own_release && !override_release && !ws_room_control_allowed(cptr, control_room, !strcasecmp(cmd, "freq") || (sdr_tuning && rx_tune_cmd))) {
-      rrserver_send_target_error(cptr, control_room, "Cannot apply %s to VFO %s in room %s: join its TX control room, or use an authorized independent RX tuning "
-         "room", cmd, vfo, control_room);
+      rrserver_send_target_error(cptr, control_room,
+                                 "Cannot apply %s to VFO %s in room %s: join its TX control room, or use an authorized independent RX tuning "
+                                 "room",
+                                 cmd, vfo, control_room);
 
       return false;
    }
@@ -299,7 +298,8 @@ bool ws_handle_rigctl_msg(rrconn_t *cptr, dict *d) {
       rr_vfo_t index = vfo && vfo[0] ? vfo_lookup(toupper((unsigned char)vfo[0])) : VFO_NONE;
 
       if (index < 0 || index >= 32 || !(ws_room_rx_tuning_mask(control_room) & (UINT32_C(1) << index))) {
-         rrserver_send_target_error(cptr, control_room, "Cannot tune RX VFO %s in room %s without moving the shared LO; use the rig TX control room", vfo, control_room);
+         rrserver_send_target_error(cptr, control_room, "Cannot tune RX VFO %s in room %s without moving the shared LO; use the rig TX control room", vfo,
+                                    control_room);
 
          return false;
       }
@@ -323,7 +323,8 @@ bool ws_handle_rigctl_msg(rrconn_t *cptr, dict *d) {
          bool already_keyed = ptt_state && cptr->is_ptt;
 
          if (already_keyed && (cptr->ptt_vfo != vfo[0] || strcasecmp(cptr->ptt_room, control_room))) {
-            rrserver_send_target_error(cptr, control_room, "Release PTT on VFO %c in room %s before transmitting on VFO %s in room %s", cptr->ptt_vfo, cptr->ptt_room, vfo, control_room);
+            rrserver_send_target_error(cptr, control_room, "Release PTT on VFO %c in room %s before transmitting on VFO %s in room %s", cptr->ptt_vfo,
+                                       cptr->ptt_room, vfo, control_room);
 
             return false;
          }
@@ -334,8 +335,10 @@ bool ws_handle_rigctl_msg(rrconn_t *cptr, dict *d) {
             rrconn_t *talker = whos_talking();
 
             if (talker && talker != cptr) {
-               rrserver_send_target_error(cptr, control_room, "Cannot start PTT on VFO %s in room %s: another user is already transmitting; release the active transmitter "
-                  "first", vfo, control_room);
+               rrserver_send_target_error(cptr, control_room,
+                                          "Cannot start PTT on VFO %s in room %s: another user is already transmitting; release the active transmitter "
+                                          "first",
+                                          vfo, control_room);
 
                return false;
             }
@@ -343,7 +346,8 @@ bool ws_handle_rigctl_msg(rrconn_t *cptr, dict *d) {
             // Noobs in cooldown may not TX
             if (has_priv(cptr->user->uid, "noob") && now < cptr->noob_cooldown) {
                Log(LOG_AUDIT, "ptt", "Denying PTT for noob %s: cooldown active (%d sec left)", cptr->chatname, (int)(cptr->noob_cooldown - now));
-               rrserver_send_target_error(cptr, control_room, "PTT cooldown active for VFO %s in room %s: %d seconds remaining", vfo, control_room, (int)(cptr->noob_cooldown - now));
+               rrserver_send_target_error(cptr, control_room, "PTT cooldown active for VFO %s in room %s: %d seconds remaining", vfo, control_room,
+                                          (int)(cptr->noob_cooldown - now));
 
                return false;
             }
@@ -377,7 +381,7 @@ bool ws_handle_rigctl_msg(rrconn_t *cptr, dict *d) {
          }
          // Update their last heard and PTT status
          cptr->last_heard = now;
-         cptr->last_cat = now;  // last CAT message received from user
+         cptr->last_cat = now; // last CAT message received from user
 
          if (ptt_state) {
             snprintf(subject->ptt_room, sizeof(subject->ptt_room), "%s", control_room);
@@ -446,9 +450,9 @@ bool ws_handle_rigctl_msg(rrconn_t *cptr, dict *d) {
 
          if (!supplied || !isfinite(power) || power <= 0 || (percentage && power > 100)) {
             Log(LOG_WARN, "ws.rigctl", "Rejected CAT power for VFO %s room %s: value=%.3f, supplied=%d, unit=%s", vfo, control_room, (double)power, supplied,
-               percentage ? "percent" : "watts");
-            rrserver_send_target_error(cptr, control_room, "Invalid power %.3f for VFO %s in room %s: expected positive %s", (double)power, vfo, control_room, percentage ?
-               "percent (1-100)" : "watts");
+                percentage ? "percent" : "watts");
+            rrserver_send_target_error(cptr, control_room, "Invalid power %.3f for VFO %s in room %s: expected positive %s", (double)power, vfo, control_room,
+                                       percentage ? "percent (1-100)" : "watts");
 
             return false;
          }
@@ -474,7 +478,9 @@ bool ws_handle_rigctl_msg(rrconn_t *cptr, dict *d) {
          dict_value_t frequency;
 
          if (!rr_object_value_get(d, "cat.freq", VAL_INT, &frequency) || frequency.i <= 0) {
-            rrserver_send_target_error(cptr, control_room, "Invalid frequency for VFO %s in room %s: provide a positive integer frequency in Hz within the CAT range", vfo, control_room);
+            rrserver_send_target_error(cptr, control_room,
+                                       "Invalid frequency for VFO %s in room %s: provide a positive integer frequency in Hz within the CAT range", vfo,
+                                       control_room);
 
             return false;
          }
@@ -482,7 +488,7 @@ bool ws_handle_rigctl_msg(rrconn_t *cptr, dict *d) {
 
          rr_vfo_t c_vfo;
          c_vfo = vfo_lookup(vfo[0]);
-         cptr->last_cat = now;  // last CAT message received from user
+         cptr->last_cat = now; // last CAT message received from user
          cptr->last_heard = now;
 
          // tell everyone about it
@@ -567,13 +573,14 @@ bool ws_handle_rigctl_msg(rrconn_t *cptr, dict *d) {
          }
 
          if (!vfo || !width) {
-            rrserver_send_target_error(cptr, control_room, "Missing passband width for VFO %s in room %s; use narrow, normal, wide or a positive width in Hz", vfo, control_room);
+            rrserver_send_target_error(cptr, control_room, "Missing passband width for VFO %s in room %s; use narrow, normal, wide or a positive width in Hz",
+                                       vfo, control_room);
 
             return false;
          }
 
-         bool named = !strcasecmp(width, "nar") || !strcasecmp(width, "narr") ||
-            !strcasecmp(width, "narrow") || !strcasecmp(width, "norm") || !strcasecmp(width, "normal") || !strcasecmp(width, "wide");
+         bool named = !strcasecmp(width, "nar") || !strcasecmp(width, "narr") || !strcasecmp(width, "narrow") || !strcasecmp(width, "norm") ||
+                      !strcasecmp(width, "normal") || !strcasecmp(width, "wide");
 
          if (!named) {
             char *end = NULL;
@@ -587,14 +594,16 @@ bool ws_handle_rigctl_msg(rrconn_t *cptr, dict *d) {
             }
 
             if (errno || end == width || hz <= 0 || hz > INT_MAX || (*end && strcasecmp(end, "Hz"))) {
-               rrserver_send_target_error(cptr, control_room, "Invalid passband width %s for VFO %s in room %s; use narrow, normal, wide or a positive width in "
-                  "Hz", width, vfo, control_room);
+               rrserver_send_target_error(cptr, control_room,
+                                          "Invalid passband width %s for VFO %s in room %s; use narrow, normal, wide or a positive width in "
+                                          "Hz",
+                                          width, vfo, control_room);
 
                return false;
             }
          }
 
-         cptr->last_cat = now;  // last CAT message received from user
+         cptr->last_cat = now; // last CAT message received from user
          cptr->last_heard = now;
 
          // Receipt acknowledgement; backend observations confirm state.
@@ -645,7 +654,7 @@ bool ws_handle_rigctl_msg(rrconn_t *cptr, dict *d) {
          rr_vfo_t c_vfo;
          char msgbuf[HTTP_WS_MAX_MSG + 1];
          c_vfo = vfo_lookup(vfo[0]);
-         cptr->last_cat = now;  // last CAT message received from user
+         cptr->last_cat = now; // last CAT message received from user
          cptr->last_heard = now;
 
          // tell everyone about it

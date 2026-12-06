@@ -42,16 +42,10 @@ int main(void) {
    http_user_t *account = &http_users[1];
    account->uid = 1;
    strcpy(account->name, "alice");
-   rrconn_t second = {
-      .authenticated = true, .active = true, .is_ws = true, .user = account
-   };
-   rrconn_t first = {
-      .authenticated = true, .active = true, .is_ws = true, .user = account
-   };
+   rrconn_t second = {.authenticated = true, .active = true, .is_ws = true, .user = account};
+   rrconn_t first = {.authenticated = true, .active = true, .is_ws = true, .user = account};
    http_client_list = &first;
-   struct catalog peer = {
-      0
-   };
+   struct catalog peer = {0};
    strcpy(peer.owner, "22222222-2222-2222-2222-222222222222");
    peer.descriptor = dict_new();
    dict_add(peer.descriptor, "object.type", "node");
@@ -72,12 +66,12 @@ int main(void) {
    assert(builds == 1 && sends == 1);
    assert(dict_get_uint(rr_relay_directories->users, "user.0.sessions", 0) == 1);
 
-   for (unsigned i = 0 ; i < 10000 ; i++) {
+   for (unsigned i = 0; i < 10000; i++) {
       clock_ms = i / 10;
       rr_relay_users_poll(false);
    }
 
-   assert(builds == 1 && sends == 1);  /* No directory work in a busy quiet loop. */
+   assert(builds == 1 && sends == 1); /* No directory work in a busy quiet loop. */
 
    first.next = &second;
    event_emit("room.join", &second, "");
@@ -92,13 +86,13 @@ int main(void) {
    assert(dict_get_uint(rr_relay_directories->users, "user.0.sessions", 0) == 1);
 
    event_emit("protocol.session.closed", &second, NULL);
-   first.next = NULL;           /* The close event precedes removal in srv.client.c. */
+   first.next = NULL; /* The close event precedes removal in srv.client.c. */
    rr_relay_users_poll(false);
    assert(builds == 4 && sends == 4);
    assert(dict_get_uint(rr_relay_directories->users, "count", 99) == 0);
 
    client_clear_flag(&first, FLAG_VIDEO_SOURCE);
-   rr_relay_users_poll(true);   /* /users and newly-ready peers demand fresh state. */
+   rr_relay_users_poll(true); /* /users and newly-ready peers demand fresh state. */
    assert(builds == 5 && sends == 5);
    strcpy(account->name, "renamed");
    event_emit("authdb.load", NULL, "");
@@ -107,9 +101,9 @@ int main(void) {
    assert(!strcmp(dict_get(rr_relay_directories->users, "user.0.name", ""), "renamed"));
    event_emit("admin.cmd", NULL, "");
    rr_relay_users_poll(false);
-   assert(builds == 7 && sends == 6);  /* An unchanged snapshot is never broadcast. */
+   assert(builds == 7 && sends == 6); /* An unchanged snapshot is never broadcast. */
 
-   first.next = &second;        /* Reconciliation repairs a missed future invalidation. */
+   first.next = &second; /* Reconciliation repairs a missed future invalidation. */
    clock_ms += USER_RECONCILE_MS - 1;
    rr_relay_users_poll(false);
    assert(builds == 7);
@@ -121,7 +115,7 @@ int main(void) {
    rr_relay_users_poll(false);
    assert(builds == 9 && sends == 7 && rr_relay_directories->users);
 
-   for (int i = 0 ; i < 1000 ; i++) {
+   for (int i = 0; i < 1000; i++) {
       rr_relay_users_poll(false);
    }
 

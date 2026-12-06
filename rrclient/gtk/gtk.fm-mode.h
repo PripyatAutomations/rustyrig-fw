@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-only
 //
-#if     !defined(__rrclient_gtk_fm_mode_h)
+#if !defined(__rrclient_gtk_fm_mode_h)
 #define __rrclient_gtk_fm_mode_h
 #include <librustyaxe/config.h>
 extern void fm_dialog_show(void);

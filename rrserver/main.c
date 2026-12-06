@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-only
 //
-#include "build_config.h"       /* Server profile feature flags. */
+#include "build_config.h" /* Server profile feature flags. */
 #include "hardware.watch.h"
 #include <librrprotocol/http.h>
 #include <rrserver/http.bans.h>
@@ -74,26 +74,26 @@ void rrserver_script_shutdown(void);
 #include <rrserver/relay.h>
 #include <rrserver/maintenance.h>
 
-extern void rrserver_register_events(void);  // events.c
-extern void rrserver_media_register_events(void);  // media.c
-extern bool rrserver_media_init(void); // media.c
-extern bool rrserver_media_audio_init(void); // media.c
-extern void webcam_init(void);  // webcam.c
-extern void webcam_shutdown(void);  // webcam.c
-extern void audit_init(void);   // audit.c
-extern void hostlog_init(void); // hostlog.c
-#ifdef  USE_MONGOOSE
+extern void rrserver_register_events(void);       // events.c
+extern void rrserver_media_register_events(void); // media.c
+extern bool rrserver_media_init(void);            // media.c
+extern bool rrserver_media_audio_init(void);      // media.c
+extern void webcam_init(void);                    // webcam.c
+extern void webcam_shutdown(void);                // webcam.c
+extern void audit_init(void);                     // audit.c
+extern void hostlog_init(void);                   // hostlog.c
+#ifdef USE_MONGOOSE
 struct mg_mgr mg_mgr;
 #endif
 
-struct GlobalState rig;         // Global state
+struct GlobalState rig; // Global state
 struct timespec mono_now;
 struct timespec last_vfo_announce;
-bool dying = 0;                 // Are we shutting down?
-bool restarting = 0;            // Are we restarting?
-time_t now = -1;                // time() at 1hz timer
-time_t started = -1;            // time() when started
-int auto_block_ptt = 0;         // Auto block PTT at boot?
+bool dying = 0;         // Are we shutting down?
+bool restarting = 0;    // Are we restarting?
+time_t now = -1;        // time() at 1hz timer
+time_t started = -1;    // time() when started
+int auto_block_ptt = 0; // Auto block PTT at boot?
 char *rig_name = NULL;
 
 // How often we will poll the backend in ms (default:1000)
@@ -131,12 +131,12 @@ int my_argc = -1;
 char **my_argv = NULL;
 
 // Things that probably should be in headers... ;)
-extern defconfig_t defcfg[];    // From defconfig.c
+extern defconfig_t defcfg[]; // From defconfig.c
 extern const char *configs[];
 extern const int num_configs;
-extern void timer_clock_tick_fn(void *arg);  // timer.clocktick.c
+extern void timer_clock_tick_fn(void *arg); // timer.clocktick.c
 #ifdef USE_PROFILING
-extern void timer_profile_dump_fn(void *arg);   // timer.clocktick.c
+extern void timer_profile_dump_fn(void *arg); // timer.clocktick.c
 #endif
 
 // Set minimum defaults, til we have EEPROM available
@@ -159,8 +159,8 @@ void shutdown_rig(uint32_t signum) {
  * privileged /rehash requests, with the exact originating reason. */
 static gboolean rrserver_sighup(gpointer user) {
    (void)user;
-   Log(LOG_INFO,"core","SIGHUP received; requesting rehash");
-   event_emit("rehash",NULL,"SIGHUP received");
+   Log(LOG_INFO, "core", "SIGHUP received; requesting rehash");
+   event_emit("rehash", NULL, "SIGHUP received");
    return G_SOURCE_CONTINUE;
 }
 
@@ -245,7 +245,7 @@ static bool mesh_token_b64(const char *value, gsize expected) {
       return false;
    }
 
-   for (const unsigned char *p = (const unsigned char *)value ; *p ; ++p) {
+   for (const unsigned char *p = (const unsigned char *)value; *p; ++p) {
       if (!(g_ascii_isalnum(*p) || *p == '+' || *p == '/' || *p == '=')) {
          return false;
       }
@@ -267,9 +267,7 @@ static bool mesh_token_b64(const char *value, gsize expected) {
 
 /* Validate every token field before using any issuer-provided network data. */
 static bool mesh_invitation_valid(char *token) {
-   char *fields[9] = {
-      0
-   };
+   char *fields[9] = {0};
    size_t n = 0;
    char *cursor = token;
    while (n < 9 && cursor && *cursor) {
@@ -283,23 +281,19 @@ static bool mesh_invitation_valid(char *token) {
       cursor = end + 1;
    }
 
-   if (n != 8 || !cursor || *cursor ||
-      strcmp(fields[0], "RUSTYRIG-JOIN-2") ||
-      !g_uuid_string_is_valid(fields[1]) ||
-      !g_uuid_string_is_valid(fields[3]) ||
-      !fields[2][0] || strlen(fields[2]) > 253 ||
-      !g_str_has_prefix(fields[4], "wss://") ||
-      !g_str_has_suffix(fields[4], "/link") || strlen(fields[4]) > 255 || !mesh_token_b64(fields[5], 32) || !mesh_token_b64(fields[6], 32)) {
+   if (n != 8 || !cursor || *cursor || strcmp(fields[0], "RUSTYRIG-JOIN-2") || !g_uuid_string_is_valid(fields[1]) || !g_uuid_string_is_valid(fields[3]) ||
+       !fields[2][0] || strlen(fields[2]) > 253 || !g_str_has_prefix(fields[4], "wss://") || !g_str_has_suffix(fields[4], "/link") || strlen(fields[4]) > 255 ||
+       !mesh_token_b64(fields[5], 32) || !mesh_token_b64(fields[6], 32)) {
       return false;
    }
 
-   for (const unsigned char *p = (const unsigned char *)fields[2] ; *p ; ++p) {
+   for (const unsigned char *p = (const unsigned char *)fields[2]; *p; ++p) {
       if (!(g_ascii_isalnum(*p) || *p == '.' || *p == '-' || *p == '_')) {
          return false;
       }
    }
 
-   for (const unsigned char *p = (const unsigned char *)fields[4] ; *p ; ++p) {
+   for (const unsigned char *p = (const unsigned char *)fields[4]; *p; ++p) {
       if (*p < 33 || *p > 126 || *p == '@' || *p == '#' || *p == '?') {
          return false;
       }
@@ -312,7 +306,7 @@ static bool mesh_invitation_valid(char *token) {
       return false;
    }
 
-   for (const unsigned char *p = (const unsigned char *)fields[7] ; *p ; ++p) {
+   for (const unsigned char *p = (const unsigned char *)fields[7]; *p; ++p) {
       if (!(g_ascii_isalnum(*p) || *p == '+' || *p == '/' || *p == '=')) {
          return false;
       }
@@ -321,10 +315,8 @@ static bool mesh_invitation_valid(char *token) {
    gsize pem_len = 0;
    guchar *pem = g_base64_decode(fields[7], &pem_len);
    char *canonical = pem ? g_base64_encode(pem, pem_len) : NULL;
-   bool valid = pem && pem_len > 32 && pem_len < 6144 &&
-      canonical && !strcmp(canonical, fields[7]) &&
-      pem_len >= strlen("-----BEGIN PRIVATE KEY-----") &&
-      !memcmp(pem, "-----BEGIN PRIVATE KEY-----", strlen("-----BEGIN PRIVATE KEY-----")) && !memchr(pem, 0, pem_len);
+   bool valid = pem && pem_len > 32 && pem_len < 6144 && canonical && !strcmp(canonical, fields[7]) && pem_len >= strlen("-----BEGIN PRIVATE KEY-----") &&
+                !memcmp(pem, "-----BEGIN PRIVATE KEY-----", strlen("-----BEGIN PRIVATE KEY-----")) && !memchr(pem, 0, pem_len);
 
    if (valid) {
       FILE *stream = fmemopen(pem, pem_len, "r");
@@ -383,18 +375,20 @@ static bool mesh_join_print_identity(void) {
          snprintf(tls_name, sizeof(tls_name), "(invalid hostname)");
       }
    }
-   fprintf(stderr, "\nRustyRig mesh enrollment\n"
-      "Server name (station.name): %s\n"
-      "Mesh domain (domain): %s\n"
-      "TLS certificate DNS name: %s\n"
-      "Your server UUID: %s\n\n"
-      "Send this UUID to an administrator of the existing mesh.\n"
-      "On an enrolled server, the administrator should run:\n"
-      "  /link invite %s\n\n"
-      "Ask them to send you the resulting private invitation token securely.\n"
-      "\n\nYou may press ctrl-C to exit if you need to wait for the response token from admin.\n"
-      "Response tokens are good for 72 hours by default\n" "Do not send them your server's private keys.\n\n", station && *station ? station :
-      "(not configured)", domain && *domain ? domain : "(not configured)", tls_name, uuid, uuid);
+   fprintf(stderr,
+           "\nRustyRig mesh enrollment\n"
+           "Server name (station.name): %s\n"
+           "Mesh domain (domain): %s\n"
+           "TLS certificate DNS name: %s\n"
+           "Your server UUID: %s\n\n"
+           "Send this UUID to an administrator of the existing mesh.\n"
+           "On an enrolled server, the administrator should run:\n"
+           "  /link invite %s\n\n"
+           "Ask them to send you the resulting private invitation token securely.\n"
+           "\n\nYou may press ctrl-C to exit if you need to wait for the response token from admin.\n"
+           "Response tokens are good for 72 hours by default\n"
+           "Do not send them your server's private keys.\n\n",
+           station && *station ? station : "(not configured)", domain && *domain ? domain : "(not configured)", tls_name, uuid, uuid);
    free(uuid);
 
    return true;
@@ -517,7 +511,7 @@ static int mesh_join_prepare(const char *path) {
    }
 
    /* Accept line-wrapped base64 but reject arbitrary punctuation. */
-   for (size_t i = 0 ; i < len ; i++) {
+   for (size_t i = 0; i < len; i++) {
       if (!(g_ascii_isalnum(encoded[i]) || encoded[i] == '+' || encoded[i] == '/' || encoded[i] == '=' || encoded[i] == '\n' || encoded[i] == '\r')) {
          fprintf(stderr, "\nInvalid base64 invitation.\n");
          goto done;
@@ -543,7 +537,7 @@ static int mesh_join_prepare(const char *path) {
    } else {
       char *parts[8], *next = token;
 
-      for (size_t i = 0 ; i < 8 ; ++i) {
+      for (size_t i = 0; i < 8; ++i) {
          parts[i] = next;
          next += strlen(next) + 1;
       }
@@ -592,8 +586,8 @@ int main(int argc, char **argv) {
 
    // Register config section callbacks. Sections other than [general]/[server:*]
    // are dropped by cfg_load unless a callback claims them.
-   if (!rr_radio_config_init() || !rr_si5351_config_init() || !rr_gpio_config_init() || !rrserver_files_config_init() || !rrserver_acl_config_init()
-      || !rrserver_peer_config_init() || !rrserver_direct_config_init() || !rr_rig_config_init() || !rrp_bridge_config_init()) {
+   if (!rr_radio_config_init() || !rr_si5351_config_init() || !rr_gpio_config_init() || !rrserver_files_config_init() || !rrserver_acl_config_init() ||
+       !rrserver_peer_config_init() || !rrserver_direct_config_init() || !rr_rig_config_init() || !rrp_bridge_config_init()) {
       Log(LOG_CRIT, "config", "Unable to register server configuration sections");
 
       return EXIT_FAILURE;
@@ -611,66 +605,38 @@ int main(int argc, char **argv) {
    event_init();
    rrserver_register_events();
    /* Keep installed for the lifetime of the main GLib context. */
-   g_unix_signal_add(SIGHUP,rrserver_sighup,NULL);
+   g_unix_signal_add(SIGHUP, rrserver_sighup, NULL);
 
    enum rr_maintenance_action maintenance = RR_MAINT_NONE;
    bool mesh_join = false;
    const char *mesh_join_path = NULL;
-   static const struct option maintenance_options[] = {
-      {
-         "purge-recordings", no_argument, NULL, 1001
-      },
-      {
-         "reset-db", no_argument, NULL, 1002
-      },
-      {
-         "reset-rooms", no_argument, NULL, 1003
-      },
-      {
-         "reset-logs", no_argument, NULL, 1004
-      },
-      {
-         "reset-audit", no_argument, NULL, 1005
-      },
-      {
-         "reset-adminpw", no_argument, NULL, 1006
-      },
-      {
-         "reset-uuids", no_argument, NULL, 1007
-      },
-      {
-         "rotate-certs", no_argument, NULL, 1010
-      },
-      {
-         "revoke-certs", no_argument, NULL, 1011
-      },
-      {
-         "reset-certs", no_argument, NULL, 1012
-      },
-      {"factory-reset", no_argument, NULL, 1013},
-      {"reset-identity", no_argument, NULL, 1014},
-      {
-         "help", no_argument, NULL, 'h'
-      },
-      {
-         "mesh-join", optional_argument, NULL, 1008
-      },
-      {
-         NULL, 0, NULL, 0
-      }
-   };
+   static const struct option maintenance_options[] = {{"purge-recordings", no_argument, NULL, 1001},
+                                                       {"reset-db", no_argument, NULL, 1002},
+                                                       {"reset-rooms", no_argument, NULL, 1003},
+                                                       {"reset-logs", no_argument, NULL, 1004},
+                                                       {"reset-audit", no_argument, NULL, 1005},
+                                                       {"reset-adminpw", no_argument, NULL, 1006},
+                                                       {"reset-uuids", no_argument, NULL, 1007},
+                                                       {"rotate-certs", no_argument, NULL, 1010},
+                                                       {"revoke-certs", no_argument, NULL, 1011},
+                                                       {"reset-certs", no_argument, NULL, 1012},
+                                                       {"factory-reset", no_argument, NULL, 1013},
+                                                       {"reset-identity", no_argument, NULL, 1014},
+                                                       {"help", no_argument, NULL, 'h'},
+                                                       {"mesh-join", optional_argument, NULL, 1008},
+                                                       {NULL, 0, NULL, 0}};
 
    /* getopt_long accepts unique prefixes by default; destructive commands deliberately require their entire long option spelling. */
-   for (int i = 1 ; i < argc ; ++i) {
+   for (int i = 1; i < argc; ++i) {
       if (strncmp(argv[i], "--", 2) || !strcmp(argv[i], "--")) {
          continue;
       }
       bool exact = false;
 
-      for (size_t j = 0 ; maintenance_options[j].name ; ++j) {
+      for (size_t j = 0; maintenance_options[j].name; ++j) {
          if (!strncmp(argv[i] + 2, maintenance_options[j].name, strlen(maintenance_options[j].name)) &&
-            (argv[i][2 + strlen(maintenance_options[j].name)] == 0 ||
-            (!strcmp(maintenance_options[j].name, "mesh-join") && argv[i][2 + strlen(maintenance_options[j].name)] == '='))) {
+             (argv[i][2 + strlen(maintenance_options[j].name)] == 0 ||
+              (!strcmp(maintenance_options[j].name, "mesh-join") && argv[i][2 + strlen(maintenance_options[j].name)] == '='))) {
             exact = true;
             break;
          }
@@ -706,8 +672,11 @@ int main(int argc, char **argv) {
 
                return EXIT_FAILURE;
             }
-            maintenance = opt == 1010 ? RR_MAINT_ROTATE_CERTS : opt == 1011 ? RR_MAINT_REVOKE_CERTS :
-               opt == 1012 ? RR_MAINT_RESET_CERTS : opt == 1013 ? RR_MAINT_FACTORY_RESET : RR_MAINT_RESET_IDENTITY;
+            maintenance = opt == 1010   ? RR_MAINT_ROTATE_CERTS
+                          : opt == 1011 ? RR_MAINT_REVOKE_CERTS
+                          : opt == 1012 ? RR_MAINT_RESET_CERTS
+                          : opt == 1013 ? RR_MAINT_FACTORY_RESET
+                                        : RR_MAINT_RESET_IDENTITY;
             break;
          }
          case 1001:
@@ -827,7 +796,7 @@ int main(int argc, char **argv) {
 
    if (!module_dir || module_dir[0] != '/' || stat(module_dir, &module_stat) != 0 || !S_ISDIR(module_stat.st_mode)) {
       Log(LOG_CRIT, "modules", "Invalid installed module directory '%s'. Install rrserver modules and set path.modules to an existing absolute directory.",
-         module_dir ? module_dir : "(unset)");
+          module_dir ? module_dir : "(unset)");
 
       return EXIT_FAILURE;
    }
@@ -871,19 +840,14 @@ int main(int argc, char **argv) {
 
 // Core dump setup
 #ifdef USE_COREDUMPS_SERVER
-   struct rlimit rl = {
-      .rlim_cur = RLIM_INFINITY,
-      .rlim_max = RLIM_INFINITY
-   };
+   struct rlimit rl = {.rlim_cur = RLIM_INFINITY, .rlim_max = RLIM_INFINITY};
    setrlimit(RLIMIT_CORE, &rl);
 #else
-   struct rlimit rl = {
-      0, 0
-   };
+   struct rlimit rl = {0, 0};
    setrlimit(RLIMIT_CORE, &rl);
 #endif // USE_COREDUMPS_SERVER
 
-#ifdef  USE_SQLITE
+#ifdef USE_SQLITE
    char *masterdb_path = cfg_get_path("path.db.master");
 
    if (!masterdb_path) {
@@ -899,8 +863,8 @@ int main(int argc, char **argv) {
    uint32_t default_vfo_mask = rr_rig_config_default_vfo_mask();
    ws_set_authoritative_vfo_mask(default_vfo_mask);
    free((void *)masterdb_path);
-   audit_init();                // Store LOG_AUDIT level Log() messages in the db (audit.c)
-#endif // USE_SQLITE
+   audit_init(); // Store LOG_AUDIT level Log() messages in the db (audit.c)
+#endif           // USE_SQLITE
 
    /* Authentication belongs to the protocol, not the HTTP listener backend. Native-only servers must load users before accepting any WS sessions. */
    if (http_reload_users() < 0) {
@@ -908,7 +872,7 @@ int main(int argc, char **argv) {
 
       return EXIT_FAILURE;
    }
-   hostlog_init();              // Stream Log() lines to FLAG_SYSLOG clients (hostlog.c)
+   hostlog_init(); // Stream Log() lines to FLAG_SYSLOG clients (hostlog.c)
 
    reload_event_add(NULL, rrserver_config_refresh, "refresh cached server settings after config reload");
    rrserver_config_refresh(NULL);
@@ -924,7 +888,7 @@ int main(int argc, char **argv) {
    }
    Log(LOG_INFO, "hardware", "Registered %zu attached hardware resources", rr_hardware_count(rig.hardware));
 
-#ifdef  USE_EEPROM
+#ifdef USE_EEPROM
 
    // if able to connect to EEPROM, load and apply settings
    if (eeprom_init() == 0) {
@@ -935,8 +899,8 @@ int main(int argc, char **argv) {
    /* EEPROM-backed settings may have augmented the config, so refresh the same cached values once more before timers and backends start. */
    rrserver_config_refresh(NULL);
 
-//   i2c_init();
-//   gui_init();
+   //   i2c_init();
+   //   gui_init();
 
    // Print the serial #
    const char *s = cfg_get("device.serial");
@@ -946,7 +910,7 @@ int main(int argc, char **argv) {
       serial_tmp = atoi(s);
    }
 
-#ifdef  USE_EEPROM
+#ifdef USE_EEPROM
 
    if (!s || serial_tmp == 0) {
       rig.serial = get_serial_number();
@@ -955,7 +919,7 @@ int main(int argc, char **argv) {
    Log(LOG_INFO, "core", "Device serial number: %lu", rig.serial);
 
    // apply some configuration from the eeprom
-#ifdef  USE_EEPROM
+#ifdef USE_EEPROM
    auto_block_ptt = eeprom_get_bool("features/auto-block-ptt");
 #endif
 
@@ -993,8 +957,7 @@ int main(int argc, char **argv) {
       exit(EXIT_FAILURE);
    }
 
-
-#ifdef  USE_CAT
+#ifdef USE_CAT
 
    if (rr_cat_init()) {
       Log(LOG_CRIT, "core", "*** Fatal error CAT ***");
@@ -1003,8 +966,8 @@ int main(int argc, char **argv) {
    }
 #endif
 
-//   rr_au_init();
-//   dds_init();
+   //   rr_au_init();
+   //   dds_init();
    bool fwdsp_ready = !fwdsp_init();
 
    if (!fwdsp_ready) {
@@ -1021,37 +984,33 @@ int main(int argc, char **argv) {
    }
 
    if (!rrserver_receiver_spyserver_init()) {
-      Log(LOG_WARN,"receiver.spyserver",
-         "SpyServer directory cache unavailable; other SDRs continue");
+      Log(LOG_WARN, "receiver.spyserver", "SpyServer directory cache unavailable; other SDRs continue");
    }
 
    if (!rrserver_receiver_openwebrx_init()) {
-      Log(LOG_WARN,"receiver.openwebrx",
-          "Server OpenWebRX catalog unavailable; Kiwi and radio operation continue");
+      Log(LOG_WARN, "receiver.openwebrx", "Server OpenWebRX catalog unavailable; Kiwi and radio operation continue");
    }
 
    /* Restore server-owned routing independently of fwdsp availability.
     * Authorized clients can inspect/reconfigure a headless server even if
     * no capture device or DSP worker is available yet. */
    rrserver_media_audio_routing_init();
-   if(!rrserver_sdr_local_init()) {
-      Log(LOG_WARN,"sdr.local",
-          "Local SDR supervisor unavailable; USB receiver configuration disabled");
+   if (!rrserver_sdr_local_init()) {
+      Log(LOG_WARN, "sdr.local", "Local SDR supervisor unavailable; USB receiver configuration disabled");
    }
    /* Optional shared audio modules: absent is fine, noload means disabled. */
-   bool pulse_loaded=rr_autoload_optional_module("librustyaxe-pulse");
-   bool alsa_loaded=rr_autoload_optional_module("librustyaxe-alsa");
-   Log(pulse_loaded||alsa_loaded?LOG_INFO:LOG_WARN,"audio.device",
+   bool pulse_loaded = rr_autoload_optional_module("librustyaxe-pulse");
+   bool alsa_loaded = rr_autoload_optional_module("librustyaxe-alsa");
+   Log(pulse_loaded || alsa_loaded ? LOG_INFO : LOG_WARN, "audio.device",
        "Host audio discovery: pulse=%s alsa=%s; path.audio-modules=%s. "
        "Install librustyaxe-pulseaudio / librustyaxe-alsa when missing",
-       rr_audio_host_available("pulse")?"loaded":"unavailable",
-       rr_audio_host_available("alsa")?"loaded":"unavailable",
-       cfg_get("path.audio-modules")?cfg_get("path.audio-modules"):"(default)");
+       rr_audio_host_available("pulse") ? "loaded" : "unavailable", rr_audio_host_available("alsa") ? "loaded" : "unavailable",
+       cfg_get("path.audio-modules") ? cfg_get("path.audio-modules") : "(default)");
    rrserver_hardware_watch_init();
 
    // Network connectivity
    show_network_info();
-#ifdef  USE_EEPROM
+#ifdef USE_EEPROM
    show_pin_info();
 #endif // USE_EEPROM
 
@@ -1104,12 +1063,15 @@ int main(int argc, char **argv) {
    }
    bool modules_loaded = false;
 
-   for (int i = 0 ;; i++) {
-      const char *options=NULL;
-      const char *module=cfg_modules_get(i,&options);
-      if(!module)break;
-      if(!g_strcmp0(options,"noload") || !g_strcmp0(options,"disabled") ||
-         g_str_has_prefix(module,"librustyaxe-"))continue;
+   for (int i = 0;; i++) {
+      const char *options = NULL;
+      const char *module = cfg_modules_get(i, &options);
+      if (!module) {
+         break;
+      }
+      if (!g_strcmp0(options, "noload") || !g_strcmp0(options, "disabled") || g_str_has_prefix(module, "librustyaxe-")) {
+         continue;
+      }
 
       if (!rr_load_module(module)) {
          Log(LOG_CRIT, "modules", "Required server module '%s' could not be loaded from %s", module, module_dir);
@@ -1167,14 +1129,16 @@ int main(int argc, char **argv) {
    extern void rrserver_objects_fini(void);
 
    // Unload configured modules while the event bus and transports still exist.
-   for (int i = 0 ;; i++) {
+   for (int i = 0;; i++) {
       const char *module = cfg_modules_get(i, NULL);
 
       if (!module) {
          break;
       }
 
-      if(g_str_has_prefix(module,"librustyaxe-"))continue;
+      if (g_str_has_prefix(module, "librustyaxe-")) {
+         continue;
+      }
       // Backend code remains mapped until its workers and instances are gone.
       if (!strcmp(module, "rrserver-hamlib") || !strcmp(module, "rrserver-hamlib.so")) {
          continue;
@@ -1206,7 +1170,7 @@ int main(int argc, char **argv) {
    rig.hardware = NULL;
 
    // Retry deferred module unloads after the backend callback owners are gone.
-   for (int i = 0 ;; i++) {
+   for (int i = 0;; i++) {
       const char *module = cfg_modules_get(i, NULL);
 
       if (!module) {
@@ -1222,10 +1186,12 @@ int main(int argc, char **argv) {
       rr_unload_module("rrserver-hamlib");
    }
    /* Audio modules may have been discovered without a config stanza. */
-   if(rr_find_loaded_module("librustyaxe-pulse"))
+   if (rr_find_loaded_module("librustyaxe-pulse")) {
       rr_unload_module("librustyaxe-pulse");
-   if(rr_find_loaded_module("librustyaxe-alsa"))
+   }
+   if (rr_find_loaded_module("librustyaxe-alsa")) {
       rr_unload_module("librustyaxe-alsa");
+   }
    host_cleanup();
 
    rrserver_receiver_spyserver_shutdown();

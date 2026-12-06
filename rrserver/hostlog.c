@@ -81,7 +81,7 @@ static bool hostlog_cb(logpriority_t priority, const char *subsys, const char *f
       int flen = -1;
 
       if (total <= normal_limit) {
-         flen = rr_logframe_frame(&frame, priority, subsys, msgbuf, total, message_id, (uint64_t) now);
+         flen = rr_logframe_frame(&frame, priority, subsys, msgbuf, total, message_id, (uint64_t)now);
       } else {
          size_t bytes = total - offset;
 
@@ -95,21 +95,19 @@ static bool hostlog_cb(logpriority_t priority, const char *subsys, const char *f
             break;
          }
          memset(payload, 0, RR_LOGFRAME_HDR_LEN + 12);
-         payload[0] = (uint8_t) priority;
+         payload[0] = (uint8_t)priority;
          snprintf((char *)payload + 1, 16, "%s", subsys);
-         uint32_t words[] = {
-            message_id, (uint32_t) total, (uint32_t) offset
-         };
+         uint32_t words[] = {message_id, (uint32_t)total, (uint32_t)offset};
 
-         for (unsigned i = 0 ; i < 3 ; ++i) {
-            for (unsigned j = 0 ; j < 4 ; ++j) {
-               payload[RR_LOGFRAME_HDR_LEN + i * 4 + j] = (uint8_t) (words[i] >> (24 - j * 8));
+         for (unsigned i = 0; i < 3; ++i) {
+            for (unsigned j = 0; j < 4; ++j) {
+               payload[RR_LOGFRAME_HDR_LEN + i * 4 + j] = (uint8_t)(words[i] >> (24 - j * 8));
             }
          }
 
          memcpy(payload + RR_LOGFRAME_HDR_LEN + 12, msgbuf + offset, bytes);
          flen = rr_binframe_frame(&frame, RR_BINFRAME_SUBSYS_LOG, "lgch", RR_BINFRAME_DIR_RX, RR_BINFRAME_VFO_NA, RR_BINFRAME_RIG_NA, RR_BINFRAME_STREAM_NONE,
-            ++logframe_seq, (uint64_t) now, payload, plen);
+                                  ++logframe_seq, (uint64_t)now, payload, plen);
          free(payload);
          offset += bytes;
       }
@@ -118,7 +116,7 @@ static bool hostlog_cb(logpriority_t priority, const char *subsys, const char *f
          break;
       }
 
-      for (rrconn_t *cur = http_client_list ; cur ; cur = cur->next) {
+      for (rrconn_t *cur = http_client_list; cur; cur = cur->next) {
          if (rrserver_client_can_send_binary(cur) && cur->user && has_priv(cur->user->uid, "admin|owner") && client_has_flag(cur, FLAG_SYSLOG)) {
             /* Avoid unbounded buffering when a log subscriber is slow. */
             if (rr_transport_queued_bytes(cur->native_transport) <= 262144) {

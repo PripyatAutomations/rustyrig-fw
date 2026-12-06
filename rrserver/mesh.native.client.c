@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-only
 /* Route completed native WSS upgrades to existing server-link or client protocol handlers. A socket can never change route after upgrade. */
-#include "build_config.h"       /* Application profile: VERSION and feature flags. */
+#include "build_config.h" /* Application profile: VERSION and feature flags. */
 #include <rrserver/mesh.native.client.h>
 #include <rrserver/mesh.wss.h>
 #include <rrserver/link.internal.h>
@@ -108,8 +108,8 @@ static void client_open(struct native_session *s, rr_transport_t *transport) {
    dict_free(hello);
 }
 
-static void native_event(rr_transport_t *transport, enum rr_transport_event event, rr_transport_channel_t *channel, const uint8_t *data, size_t len, void *
-   context) {
+static void native_event(rr_transport_t *transport, enum rr_transport_event event, rr_transport_channel_t *channel, const uint8_t *data, size_t len,
+                         void *context) {
    (void)channel;
    struct native_session *s = context;
 

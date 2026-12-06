@@ -26,8 +26,6 @@ struct rr_object_cache {
    size_t allocated;
 };
 
-
-
 static void free_properties(cached_object_t *o) {
    while (o->properties) {
       cached_property_t *p = o->properties;
@@ -73,7 +71,7 @@ static cached_object_t *find(rr_object_cache_t *c, const char *uuid, bool create
       return NULL;
    }
 
-   for (cached_object_t *o = c->objects ; o ; o = o->next) {
+   for (cached_object_t *o = c->objects; o; o = o->next) {
       if (!strcmp(o->uuid, uuid)) {
          return o;
       }
@@ -110,7 +108,7 @@ const dict *rr_object_cache_object(rr_object_cache_t *c, const char *uuid) {
 static cached_property_t *property(cached_object_t *o, const char *name, bool create) {
    unsigned count = 0;
 
-   for (cached_property_t *p = o->properties ; p ; p = p->next, count++) {
+   for (cached_property_t *p = o->properties; p; p = p->next, count++) {
       if (!strcmp(p->name, name)) {
          return p;
       }
@@ -151,7 +149,7 @@ const dict *rr_object_cache_property(rr_object_cache_t *c, const char *uuid, con
 size_t rr_object_cache_count(const rr_object_cache_t *c) {
    size_t count = 0;
 
-   for (cached_object_t *o = c ? c->objects : NULL ; o ; o = o->next) {
+   for (cached_object_t *o = c ? c->objects : NULL; o; o = o->next) {
       if (!o->removed && o->descriptor) {
          count++;
       }
@@ -169,7 +167,7 @@ static void remove_object(rr_object_cache_t *c, cached_object_t *o, uint64_t seq
    do {
       changed = false;
 
-      for (cached_object_t *child = c->objects ; child ; child = child->next) {
+      for (cached_object_t *child = c->objects; child; child = child->next) {
          if (child->removed || !child->descriptor) {
             continue;
          }
@@ -199,7 +197,7 @@ bool rr_object_cache_apply(rr_object_cache_t *c, dict *d) {
 
    if (!strcmp(cmd, "result")) {
       return true;
-   }                            // Never mutate observed state on SET
+   } // Never mutate observed state on SET
    // success.
    const char *epoch = dict_get(d, "stream.epoch", NULL);
    uint64_t seq;
@@ -303,8 +301,11 @@ bool rr_object_cache_apply(rr_object_cache_t *c, dict *d) {
    if (!rr_object_name_valid(name)) {
       return false;
    }
-   val_type_t value_type = !strcmp(type, "string") ? VAL_STR :
-      !strcmp(type, "boolean") ? VAL_BOOL : !strcmp(type, "integer") ? VAL_LLONG : !strcmp(type, "number") ? VAL_DOUBLE : VAL_END;
+   val_type_t value_type = !strcmp(type, "string")    ? VAL_STR
+                           : !strcmp(type, "boolean") ? VAL_BOOL
+                           : !strcmp(type, "integer") ? VAL_LLONG
+                           : !strcmp(type, "number")  ? VAL_DOUBLE
+                                                      : VAL_END;
 
    if (value_type == VAL_END) {
       return false;
@@ -316,9 +317,8 @@ bool rr_object_cache_apply(rr_object_cache_t *c, dict *d) {
          return false;
       }
    } else {
-      if (dict_get_type(d, "property.known") != VAL_BOOL ||
-         dict_get_type(d, "property.available") != VAL_BOOL ||
-         dict_get_type(d, "property.observed") != VAL_BOOL || !rr_object_seq_get(d, "property.version", &version)) {
+      if (dict_get_type(d, "property.known") != VAL_BOOL || dict_get_type(d, "property.available") != VAL_BOOL ||
+          dict_get_type(d, "property.observed") != VAL_BOOL || !rr_object_seq_get(d, "property.version", &version)) {
          return false;
       }
       bool known = dict_get_bool(d, "property.known", false);
@@ -326,8 +326,8 @@ bool rr_object_cache_apply(rr_object_cache_t *c, dict *d) {
       bool observed = dict_get_bool(d, "property.observed", false);
       dict_value_t value;
 
-      if ((available && !known) || (!observed && (known || available)) ||
-         (known && !rr_object_value_get(d, "property.value", value_type, &value)) || (!known && dict_get_type(d, "property.value") != VAL_END)) {
+      if ((available && !known) || (!observed && (known || available)) || (known && !rr_object_value_get(d, "property.value", value_type, &value)) ||
+          (!known && dict_get_type(d, "property.value") != VAL_END)) {
          return false;
       }
    }
@@ -386,7 +386,7 @@ const dict *rr_object_cache_ref_iter(rr_object_cache_t *c, int index, char *refe
       return NULL;
    }
 
-   for (cached_object_t *o = c ? c->objects : NULL ; o ; o = o->next) {
+   for (cached_object_t *o = c ? c->objects : NULL; o; o = o->next) {
       if (o->removed || !o->descriptor) {
          continue;
       }
@@ -408,7 +408,7 @@ static bool object_in_context(rr_object_cache_t *c, cached_object_t *o, const ch
    }
 
    // VFOs inherit the rig room; a bounded walk also guards malformed ownership.
-   for (unsigned depth = 0 ; o && o->descriptor && depth < 3 ; depth++) {
+   for (unsigned depth = 0; o && o->descriptor && depth < 3; depth++) {
       const char *owner_room = dict_get(o->descriptor, "object.room", NULL);
 
       if (owner_room) {
@@ -431,7 +431,7 @@ bool rr_object_cache_dump_context(rr_object_cache_t *c, const char *reference, c
    cached_object_t *selected = NULL;
 
    if (reference) {
-      for (cached_object_t *o = c->objects ; o ; o = o->next) {
+      for (cached_object_t *o = c->objects; o; o = o->next) {
          if (!o->removed && o->descriptor && !strcasecmp(o->uuid, reference)) {
             selected = o;
             break;
@@ -439,7 +439,7 @@ bool rr_object_cache_dump_context(rr_object_cache_t *c, const char *reference, c
       }
 
       if (!selected) {
-         for (cached_object_t *o = c->objects ; o ; o = o->next) {
+         for (cached_object_t *o = c->objects; o; o = o->next) {
             if (o->removed || !o->descriptor) {
                continue;
             }
@@ -463,7 +463,7 @@ bool rr_object_cache_dump_context(rr_object_cache_t *c, const char *reference, c
    }
    emit(c->ready ? "Object snapshot complete" : "Object snapshot incomplete", user);
 
-   for (cached_object_t *o = c->objects ; o ; o = o->next) {
+   for (cached_object_t *o = c->objects; o; o = o->next) {
       if (o->removed || !o->descriptor) {
          continue;
       }
@@ -477,11 +477,12 @@ bool rr_object_cache_dump_context(rr_object_cache_t *c, const char *reference, c
       }
       char line[1024], symbol[128];
       object_symbol(c, o, symbol, sizeof(symbol));
-      snprintf(line, sizeof(line), "%s %s — %s%s%s (uuid=%s)", dict_get(o->descriptor, "object.type", "?"), symbol, dict_get(o->descriptor, "object.name",
-         symbol), dict_get(o->descriptor, "object.backend", NULL) ? " / " : "", dict_get(o->descriptor, "object.backend", ""), o->uuid);
+      snprintf(line, sizeof(line), "%s %s — %s%s%s (uuid=%s)", dict_get(o->descriptor, "object.type", "?"), symbol,
+               dict_get(o->descriptor, "object.name", symbol), dict_get(o->descriptor, "object.backend", NULL) ? " / " : "",
+               dict_get(o->descriptor, "object.backend", ""), o->uuid);
       emit(line, user);
 
-      for (cached_property_t *p = o->properties ; p ; p = p->next) {
+      for (cached_property_t *p = o->properties; p; p = p->next) {
          char value[512] = "unknown";
 
          if (p->state && dict_get_bool(p->state, "property.known", false)) {
@@ -498,8 +499,9 @@ bool rr_object_cache_dump_context(rr_object_cache_t *c, const char *reference, c
             }
          }
          const char *unit = p->descriptor ? dict_get(p->descriptor, "property.unit", "") : "";
-         snprintf(line, sizeof(line), "  %s: %s%s%s%s%s", p->name, value, *unit ? " " : "", unit, p->state && !dict_get_bool(p->state, "property.available",
-            false) ? " (unavailable)" : "", p->descriptor && dict_get_bool(p->descriptor, "property.writable", false) ? " [writable]" : "");
+         snprintf(line, sizeof(line), "  %s: %s%s%s%s%s", p->name, value, *unit ? " " : "", unit,
+                  p->state && !dict_get_bool(p->state, "property.available", false) ? " (unavailable)" : "",
+                  p->descriptor && dict_get_bool(p->descriptor, "property.writable", false) ? " [writable]" : "");
          emit(line, user);
       }
    }
@@ -520,7 +522,7 @@ const dict *rr_object_cache_find_alias(rr_object_cache_t *c, const char *type, c
       return NULL;
    }
 
-   for (cached_object_t *o = c->objects ; o ; o = o->next) {
+   for (cached_object_t *o = c->objects; o; o = o->next) {
       if (o->removed || !o->descriptor) {
          continue;
       }

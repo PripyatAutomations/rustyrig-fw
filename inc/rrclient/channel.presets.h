@@ -14,30 +14,27 @@ typedef struct {
 
 /* All memories are receiver-independent and live in client.db.
  * Import/export accepts the server's groups -> slot JSON layout. */
-typedef void (*rr_channel_preset_visitor)(const rr_channel_preset_t *,void *);
+typedef void (*rr_channel_preset_visitor)(const rr_channel_preset_t *, void *);
 bool rr_channel_preset_save(const rr_channel_preset_t *preset);
-bool rr_channel_preset_load(const char *group,unsigned slot,rr_channel_preset_t *out);
-bool rr_channel_preset_delete(const char *group,unsigned slot);
-void rr_channel_preset_foreach(rr_channel_preset_visitor visitor,void *user);
-bool rr_channel_preset_import(const char *file,bool replace,char **error);
-bool rr_channel_preset_export(const char *file,char **error);
+bool rr_channel_preset_load(const char *group, unsigned slot, rr_channel_preset_t *out);
+bool rr_channel_preset_delete(const char *group, unsigned slot);
+void rr_channel_preset_foreach(rr_channel_preset_visitor visitor, void *user);
+bool rr_channel_preset_import(const char *file, bool replace, char **error);
+bool rr_channel_preset_export(const char *file, char **error);
 bool rr_channel_preset_valid(const rr_channel_preset_t *preset);
 /* Import packaged default channel memories exactly once, without replacing user data. */
 bool rr_channel_preset_seed_defaults(void);
 /* Atomic insert/update or replacement for importing files. */
-bool rr_channel_preset_replace_many(const rr_channel_preset_t *items,size_t count,bool replace);
+bool rr_channel_preset_replace_many(const rr_channel_preset_t *items, size_t count, bool replace);
 
 /* RX-only tune request; TX power is stored metadata and never applied
  * automatically, even if a source file contains tx_power > 0. */
-bool rr_channel_preset_apply(const rr_channel_preset_t *preset,
-   const char *room,const char *vfo);
+bool rr_channel_preset_apply(const rr_channel_preset_t *preset, const char *room, const char *vfo);
 /* Target a connected server by profile without switching the UI server. */
-bool rr_channel_preset_apply_profile(const rr_channel_preset_t *preset,
-   const char *profile,const char *room,const char *vfo);
+bool rr_channel_preset_apply_profile(const rr_channel_preset_t *preset, const char *profile, const char *room, const char *vfo);
 /* GTK/TUI requests cross to the core event domain before interacting with
  * connection contexts. True means queued, not hardware confirmed. */
-bool rr_channel_preset_request_apply(const rr_channel_preset_t *preset,
-   const char *profile,const char *room,const char *vfo);
+bool rr_channel_preset_request_apply(const rr_channel_preset_t *preset, const char *profile, const char *room, const char *vfo);
 void rr_channel_preset_events_init(void);
 void rr_channel_preset_events_shutdown(void);
 #endif
