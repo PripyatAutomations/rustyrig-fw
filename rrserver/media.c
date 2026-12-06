@@ -1832,11 +1832,10 @@ bool rrserver_media_audio_reload_devices(void) {
    const bool sinks_ok = graph_sinks_start();
    return virtual_ok && rigs_ok && captures_ok && graph_caps_ok && sinks_ok;
 }
-/* Convert legacy rig-owned physical selections to independent sound-card
- * nodes once at startup. Only graphs without existing sound-card objects
- * are eligible: their enabled RX/playback flags preserve explicit legacy
- * choices, including manual graphs. Configured fwdsp pipelines are
- * preserved. A human Save persists the migrated document. */
+/* First-boot import: each configured rig gets its own page and graph
+ * endpoint references. Generated physical selections become standalone
+ * sound-card nodes; named fwdsp recipes stay shared. A validated, activated
+ * document is persisted once without overwriting any saved graph. */
 typedef struct {
    rr_audio_route_document_t *doc;
    unsigned migrated, failed, pages, imported;
