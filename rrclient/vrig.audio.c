@@ -235,10 +235,12 @@ static bool pcm_start(device_t *d) {
    }
    char source[128];
    g_snprintf(source,sizeof(source),"%s.monitor",d->tx);
-   d->native_capture=rr_audio_host_endpoint_new("pulse",source,
-       RR_AUDIO_HOST_CAPTURE,&input);
-   d->native_playback=rr_audio_host_endpoint_new("pulse",d->rx,
-       RR_AUDIO_HOST_PLAYBACK,&output);
+   char dsp_name[32];
+   g_snprintf(dsp_name,sizeof(dsp_name),"rrclient-dsp%u",slot);
+   d->native_capture=rr_audio_host_endpoint_new_named("pulse",source,
+       RR_AUDIO_HOST_CAPTURE,&input,dsp_name);
+   d->native_playback=rr_audio_host_endpoint_new_named("pulse",d->rx,
+       RR_AUDIO_HOST_PLAYBACK,&output,dsp_name);
    g_mutex_lock(&rx_lock);
    d->rx_mix=rr_audio_engine_new_rate(48000,rx_output,d);
    bool ok=d->native_capture && d->native_playback &&
