@@ -4,6 +4,6 @@
 d /var/lib/rustyrig - - - -
 d /var/lib/rustyrig/db - - - -
 d /var/lib/rustyrig/recordings - - - -
-d /var/lib/rustyrig/modems 0775 rustyrig rustyrig -
+d /var/lib/rustyrig/modems - - - -
 d /var/log/rustyrig - - - -
 d /run/rustyrig 0775 rustyrig rustyrig -
