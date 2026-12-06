@@ -91,6 +91,10 @@ static void admin_host_audio_row(const rr_audio_host_device_t *device, void *use
    dict_add(row, "name", device->name);
    dict_add(row, "description", device->description);
    dict_add(row, "state", device->state);
+   /* Stable backend-qualified identity also published into the catalog. */
+   char uri[288];
+   g_snprintf(uri, sizeof(uri), "%s://%s", device->backend, device->name);
+   dict_add(row, "uri", uri);
    if (device->card[0]) {
       dict_add(row, "card", device->card);
       dict_add(row, "card_index", device->card);
@@ -149,8 +153,10 @@ static void admin_audio_devices_list(rrconn_t *client, bool rescan) {
    dict *end = dict_new();
    if (end) {
       dict_add_uint(end, "count", scan.count);
-      dict_add_bool(end, "complete", revision > 0);
+      /* Cached rows remain visible during a rescan, but are not fresh yet. */
+       dict_add_bool(end, "complete", revision > 0 && !(rescan && requested && !whos_talking() && (pulse || alsa)));
       dict_add_uint(end, "revision", (unsigned)revision);
+       dict_add(end, "source", "rrserver/global-audio-catalog");
       dict_add_bool(end, "pulse_loaded", pulse);
       dict_add_bool(end, "alsa_loaded", alsa);
       /* Device count excludes card profile rows, which are metadata. */
