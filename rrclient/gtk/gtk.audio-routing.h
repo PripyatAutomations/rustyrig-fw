@@ -17,6 +17,9 @@ void gtk_volume_toggle_at(GtkWidget *anchor);
 GtkOverlay *gtk_audio_graph_patchbay_overlay(void);
 gboolean gtk_audio_graph_patchbay_active(void);
 void gtk_audio_graph_present_patchbay(void);
+/* Visibility of the autoloaded Wire Sag floating knob (script-owned). */
+gboolean gtk_patchbay_wire_knob_visible(void);
+void gtk_patchbay_wire_knob_set_visible(gboolean visible);
 /* Refresh app-owned routing themes immediately after Theme tab edits. */
 void gtk_audio_routing_theme_refresh(void);
 /* Stable UUID annotation operations; all run on the GTK owner thread. */
