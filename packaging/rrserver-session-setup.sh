@@ -48,7 +48,12 @@ if [ "$old_mode" = desktop ]; then stop_user "$old_user"; fi
 if [ -d /run/systemd/system ]; then
     systemctl stop rustyrig-server.service 2>/dev/null || true
     if [ "$mode" = desktop ]; then
-        systemctl disable rustyrig-server.service 2>/dev/null || true
+        # Never enable a per-user listener while a boot-time service can
+        # start concurrently on the same port and persistent database.
+        if ! systemctl disable --now rustyrig-server.service; then
+            echo "Cannot disable system rrserver; refusing desktop activation" >&2
+            exit 1
+        fi
     fi
 fi
 if [ "$old_mode" = desktop ] && [ -n "$old_user" ]; then
