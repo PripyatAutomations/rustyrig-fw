@@ -960,9 +960,10 @@ static gboolean audio_devices_result(const char *action, dict *row, const char *
       if (!inputs && !outputs) {
          status = g_strdup_printf("%s%sServer audio backends: ALSA %s, Pulse/PipeWire %s. "
                                   "Default device entries are placeholders, not detected hardware. "
-                                  "For a headless server, ALSA enumeration works without a user "
-                                  "Pulse session. Install the missing librustyaxe audio package "
-                                  "on rrserver and restart it, then Refresh.",
+                                  "ALSA enumeration does not require a desktop Pulse session. "
+                                  "Install matching librustyaxe audio packages on the server and "
+                                  "Refresh: current rrserver builds retry missing providers on demand. "
+                                  "If loading still fails, inspect the server audio.device/module logs.",
                                   *message ? message : "No server endpoints reported.", " ", alsa ? "loaded" : "NOT loaded", pulse ? "loaded" : "NOT loaded");
       } else if (*message) {
          status = g_strdup_printf("%s (%u capture, %u playback; "
