@@ -24,6 +24,7 @@
 #include <rrclient/local.bridge.h>
 #include <rrclient/connman.h>
 #include <rrclient/rrclient.h>
+#include <rrclient/database.h>
 
 #define DIRECTORY_MAX_BODY (8 * 1024 * 1024)
 #define DIRECTORY_MAX_ROWS 10000
@@ -2299,12 +2300,35 @@ bool receiver_directory_refresh_force(bool force) {
    const char *host = uri ? g_uri_get_host(uri) : NULL;
    char *key = host ? g_strdup_printf("http.proxy.%s", host) : NULL;
    const char *proxy = key ? cfg_get(key) : NULL;
+   /* Named proxy chosen in SDR Directory settings takes precedence over
+    * legacy per-host config. Selection is snapshotted onto this fetch job. */
+   char *selected_name=rrclient_database_setting_get("receiver-directory.proxy.updates");
+   char *selected_url=selected_name && strcmp(selected_name,"@none")
+                       ? rrclient_database_proxy_url(selected_name) : NULL;
+   if (selected_name && strcmp(selected_name,"@none")) {
+      if (!selected_url) {
+         g_strlcpy(last_fetch_error,"Selected SDR directory proxy no longer exists.",sizeof(last_fetch_error));
+         g_strlcpy(status_text,last_fetch_error,sizeof(status_text));
+         g_free(key);
+         if (uri) g_uri_unref(uri);
+         g_free(job->url); g_free(job->provider); g_free(job);
+         job=NULL;
+         g_free(selected_name);
+         changed();
+         return false;
+      }
+      proxy=selected_url;
+   } else if (selected_name && !strcmp(selected_name,"@none")) {
+      proxy=NULL; /* Explicit Direct disables older host-scoped proxies. */
+   }
 
    if (proxy && *proxy) {
       if ((!g_str_has_prefix(proxy, "socks5://") && !g_str_has_prefix(proxy, "socks5h://")) || strlen(proxy) > 512) {
          g_strlcpy(last_fetch_error, "Invalid http.proxy.<host>: expected socks5:// or socks5h:// URL.", sizeof(last_fetch_error));
          g_strlcpy(status_text, last_fetch_error, sizeof(status_text));
          g_free(key);
+         g_free(selected_name);
+         g_free(selected_url);
 
          if (uri) {
             g_uri_unref(uri);
@@ -2320,6 +2344,8 @@ bool receiver_directory_refresh_force(bool force) {
       job->proxy = g_strdup(proxy);
    }
    g_free(key);
+   g_free(selected_name);
+   g_free(selected_url);
 
    if (uri) {
       g_uri_unref(uri);
