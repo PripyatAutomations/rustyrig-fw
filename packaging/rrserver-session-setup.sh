@@ -33,6 +33,7 @@ old_user=
 if [ -r "$state" ]; then read -r old_mode old_user < "$state" || true; fi
 session_env() {
     who=$1
+    shift
     idnum=$(id -u "$who") || return 1
     [ -S "/run/user/$idnum/bus" ] || return 1
     runuser -u "$who" -- env XDG_RUNTIME_DIR="/run/user/$idnum" \
