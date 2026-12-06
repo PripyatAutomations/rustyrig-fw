@@ -571,6 +571,61 @@ bool rr_audio_route_page_move(rr_audio_route_document_t *doc,
    placement->page_id=page;
    return true;
 }
+bool rr_audio_route_trunk_add(rr_audio_route_document_t *doc,
+                              unsigned page,double x,double y,
+                              unsigned *index) {
+   if(!doc || !rr_audio_route_page_valid(doc,page) ||
+      doc->trunk_count>=RR_AUDIO_ROUTE_MAX_TRUNKS ||
+      !isfinite(x) || !isfinite(y) || x<0 || y<0 ||
+      x>99000 || y>99000)return false;
+   unsigned serial=1;
+   bool collision;
+   char id[64];
+   do {
+      collision=false;
+      g_snprintf(id,sizeof(id),"trunk.%u",serial++);
+      for(unsigned i=0;i<doc->trunk_count;i++)
+         if(!strcmp(doc->trunks[i].id,id))collision=true;
+   } while(collision && serial<RR_AUDIO_ROUTE_MAX_TRUNKS*4u);
+   if(collision)return false;
+   rr_audio_route_trunk_t *t=&doc->trunks[doc->trunk_count];
+   *t=(rr_audio_route_trunk_t){0};
+   g_strlcpy(t->id,id,sizeof(t->id));
+   t->page[0]=t->page[1]=page;
+   t->x[0]=x;t->y[0]=y;
+   t->x[1]=x+240.;t->y[1]=y;
+   if(index)*index=doc->trunk_count;
+   doc->trunk_count++;
+   return true;
+}
+bool rr_audio_route_trunk_move(rr_audio_route_document_t *doc,
+                               unsigned index,unsigned end,unsigned page) {
+   if(!doc || index>=doc->trunk_count || end>1 ||
+      !rr_audio_route_page_valid(doc,page))return false;
+   rr_audio_route_trunk_t *t=&doc->trunks[index];
+   /* Existing local wires must stay on their page. */
+   for(unsigned i=0;i<t->circuits;i++) {
+      const rr_audio_route_trunk_circuit_t *ch=&t->channel[i];
+      if(ch->source[0] && ((ch->direction==1?0u:1u)==end) &&
+         rr_audio_route_page_of(doc,ch->source)!=page)return false;
+      if(ch->destination[0] && ((ch->direction==1?1u:0u)==end) &&
+         rr_audio_route_page_of(doc,ch->destination)!=page)return false;
+   }
+   t->page[end]=page;
+   return true;
+}
+bool rr_audio_route_trunk_remove(rr_audio_route_document_t *doc,unsigned index) {
+   if(!doc || index>=doc->trunk_count)return false;
+   /* The caller must disconnect executing routes before destroying a pair. */
+   for(unsigned i=0;i<doc->trunks[index].circuits;i++)
+      if(doc->trunks[index].channel[i].source[0] &&
+         doc->trunks[index].channel[i].destination[0])return false;
+   unsigned remain=--doc->trunk_count-index;
+   memmove(&doc->trunks[index],&doc->trunks[index+1],
+           remain*sizeof(doc->trunks[0]));
+   memset(&doc->trunks[doc->trunk_count],0,sizeof(doc->trunks[0]));
+   return true;
+}
 rr_audio_route_rig_t *rr_audio_route_document_ensure(rr_audio_route_document_t *doc,
                                                      const char *rig_uuid) {
    if(!doc || !document_uuid_valid(rig_uuid) ||
@@ -987,6 +1042,40 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
       g_key_file_set_string(kf,group,"title",page->title);
       g_key_file_set_string(kf,group,"description",page->description);
    }
+   if(doc->trunk_count>RR_AUDIO_ROUTE_MAX_TRUNKS) {
+      g_key_file_unref(kf);return NULL;
+   }
+   for(unsigned i=0;i<doc->trunk_count;i++) {
+      const rr_audio_route_trunk_t *t=&doc->trunks[i];
+      if(!*t->id || t->circuits>RR_AUDIO_ROUTE_TRUNK_MAX_CIRCUITS ||
+         !rr_audio_route_page_valid(doc,t->page[0]) ||
+         !rr_audio_route_page_valid(doc,t->page[1])) {
+         g_key_file_unref(kf);return NULL;
+      }
+      char group[48];
+      g_snprintf(group,sizeof(group),"trunk.%u",i);
+      g_key_file_set_string(kf,group,"id",t->id);
+      for(unsigned end=0;end<2;end++) {
+         char key[24];
+         g_snprintf(key,sizeof(key),"page%u",end);
+         g_key_file_set_integer(kf,group,key,(int)t->page[end]);
+         g_snprintf(key,sizeof(key),"x%u",end);
+         g_key_file_set_double(kf,group,key,t->x[end]);
+         g_snprintf(key,sizeof(key),"y%u",end);
+         g_key_file_set_double(kf,group,key,t->y[end]);
+      }
+      for(unsigned k=0;k<t->circuits;k++) {
+         const rr_audio_route_trunk_circuit_t *ch=&t->channel[k];
+         g_snprintf(group,sizeof(group),"trunk-wire.%u.%u",i,k);
+         g_key_file_set_integer(kf,group,"type",(int)ch->type);
+         g_key_file_set_integer(kf,group,"role",(int)ch->role);
+         g_key_file_set_integer(kf,group,"direction",(int)ch->direction);
+         g_key_file_set_string(kf,group,"source",ch->source);
+         g_key_file_set_string(kf,group,"destination",ch->destination);
+         g_key_file_set_integer(kf,group,"source_pin",(int)ch->source_pin);
+         g_key_file_set_integer(kf,group,"destination_pin",(int)ch->destination_pin);
+      }
+   }
    for(unsigned i=0;i<doc->page_block_count;i++) {
       const rr_audio_route_page_block_t *p=&doc->page_blocks[i];
       if(!*p->block_id || !rr_audio_route_page_valid(doc,p->page_id)) {
@@ -1257,7 +1346,8 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
                RR_AUDIO_ROUTE_MAX_SINKS+RR_AUDIO_ROUTE_MAX_SINK_EDGES+
                RR_AUDIO_ROUTE_MAX_CAPTURES+RR_AUDIO_ROUTE_MAX_CAPTURE_EDGES+
                RR_AUDIO_ROUTE_MAX_SDR_SLICES+
-               RR_AUDIO_ROUTE_MAX_PAGES+RR_AUDIO_ROUTE_MAX_PAGE_BLOCKS+1) {
+               RR_AUDIO_ROUTE_MAX_PAGES+RR_AUDIO_ROUTE_MAX_PAGE_BLOCKS+
+               RR_AUDIO_ROUTE_MAX_TRUNKS*(RR_AUDIO_ROUTE_TRUNK_MAX_CIRCUITS+1u)+1) {
          ok=false;
       }
       for(gsize i=0;ok && i<count;i++) {
