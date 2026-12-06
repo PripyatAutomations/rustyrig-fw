@@ -153,6 +153,54 @@ static gboolean routing_trunk_hit(double x,double y,char id[64]) {
    return FALSE;
 }
 
+static void routing_trunk_menu_action(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   routing_trunks_ensure();
+   if(!routing_trunk_graph)return;
+   const char *id=g_object_get_data(G_OBJECT(item),"trunk-id");
+   guint page=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"page"));
+   if(!id)return;
+   gboolean ok=page?
+      rrui_trunk_send_to_page(routing_trunk_graph,id,page):
+      rrs_patch_node_remove(routing_trunk_graph,id);
+   if(ok) {
+      if(!strcmp(routing_trunk_selected,id))routing_trunk_selected[0]=0;
+      routing_trunks_save();
+      if(graph_canvas)gtk_widget_queue_draw(graph_canvas);
+   }
+}
+static gboolean routing_trunk_context(GdkEventButton *event,double x,double y) {
+   char id[64];
+   if(!routing_trunk_hit(x,y,id))return FALSE;
+   GtkWidget *menu=gtk_menu_new();
+   GtkWidget *page=gtk_menu_item_new_with_label("Send to Page");
+   GtkWidget *submenu=gtk_menu_new();
+   for(size_t i=0;i<rr_logic_page_count();i++) {
+      rr_page_info_t p;
+      if(!rr_logic_page_at(i,&p))continue;
+      char *name=p.name[0]?g_strdup_printf("Page %u — %s",p.id,p.name):
+                             g_strdup_printf("Page %u",p.id);
+      GtkWidget *option=gtk_menu_item_new_with_label(name);
+      g_free(name);
+      gtk_widget_set_sensitive(option,p.id!=rr_logic_canvas_get_page());
+      g_object_set_data_full(G_OBJECT(option),"trunk-id",g_strdup(id),g_free);
+      g_object_set_data(G_OBJECT(option),"page",GUINT_TO_POINTER(p.id));
+      g_signal_connect(option,"activate",
+         G_CALLBACK(routing_trunk_menu_action),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(submenu),option);
+   }
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(page),submenu);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),page);
+   GtkWidget *remove=gtk_menu_item_new_with_label("Delete trunk pair");
+   g_object_set_data_full(G_OBJECT(remove),"trunk-id",g_strdup(id),g_free);
+   g_signal_connect(remove,"activate",G_CALLBACK(routing_trunk_menu_action),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),remove);
+   g_signal_connect_swapped(menu,"selection-done",
+      G_CALLBACK(gtk_widget_destroy),menu);
+   gtk_widget_show_all(menu);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
+   return TRUE;
+}
 /* Highlight roots are stable IDs, independent of selection and snapshots. */
 static GHashTable *routing_wire_highlights;
 /* A client preference, shared with Srv Routing. Auto mode is intentionally
