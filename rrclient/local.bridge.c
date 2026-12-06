@@ -1841,7 +1841,7 @@ static gboolean poll_local(gpointer unused) {
       gint64 current = g_get_monotonic_time();
 
       if (!b->rf_report_at || current - b->rf_report_at >= 10000000) {
-         Log(LOG_INFO, "local.bridge.rf", "%s RF/10s received=%llu published=%llu active-vfo=%c socket=%s", b->stream, (unsigned long long)b->rf_rows_received,
+         Log(LOG_DEBUG, "local.bridge.rf", "%s RF/10s received=%llu published=%llu active-vfo=%c socket=%s", b->stream, (unsigned long long)b->rf_rows_received,
              (unsigned long long)b->rf_rows_published, rrclient_room_active_vfo("&local-sdr"), b->spectrum >= 0 ? "open" : "closed");
          b->rf_report_at = current;
          b->rf_rows_received = b->rf_rows_published = 0;
