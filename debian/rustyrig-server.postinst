@@ -22,13 +22,27 @@ if command -v db_get >/dev/null 2>&1 &&
    db_get rustyrig-server/hardware-groups-pending &&
    [ "${RET:-false}" = true ]; then
     db_get rustyrig-server/hardware-groups || true
-    # Debconf multiselect values are comma-separated.
+    # Debconf multiselect values are comma-separated. Apply explicit grants
+    # to the account that will actually run rrserver after this setup.
     selected_groups=$(printf '%s' "${RET:-}" | tr ',' ' ')
+    hardware_owner=$server_state_owner
+    if db_get rustyrig-server/run-mode-pending &&
+       [ "${RET:-false}" = true ]; then
+        db_get rustyrig-server/run-mode || true
+        if [ "${RET:-system}" = desktop ]; then
+            db_get rustyrig-server/desktop-user || true
+            if [ -n "${RET:-}" ] && getent passwd "$RET" >/dev/null; then
+                hardware_owner=$RET
+            fi
+        else
+            hardware_owner=rustyrig
+        fi
+    fi
     for group in $selected_groups; do
         case "$group" in
             dialout|audio|video|plugdev)
                 if getent group "$group" >/dev/null; then
-                    adduser rustyrig "$group"
+                    adduser "$hardware_owner" "$group"
                 fi
                 ;;
             *) echo "rustyrig-server: ignoring unknown hardware group: $group" >&2 ;;
