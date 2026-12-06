@@ -4,7 +4,13 @@ A practical first-run guide for a Debian/Ubuntu RustyRig server and GTK client. 
 
 ## 1. Install server and audio backends
 
-The easiest source/package workflow is the [rrpk packaging toolkit](https://github.com/PripyatAutomations/rrpk). From an existing `rrpk` checkout, rebuild and install server packages using your normal `build-debs.sh --with-server` workflow. On the client machine, install matching `rustyrig-client-gtk` packages (the `--with-client` rrpk build profile). Check `./build-debs.sh --help` for options on your checkout.
+The easiest source/package workflow is the [rrpk packaging toolkit](https://github.com/PripyatAutomations/rrpk). **On a machine running both rrclient and rrserver, build/install both together** from your `rrpk` checkout:
+
+```sh
+./build-debs.sh --all
+```
+
+**Important:** Until the single-role packaging behavior is confirmed fixed, avoid `--with-server` or `--with-client` on a machine where you want to keep **both** installed: a partial build/reinstall has previously removed the other role's packages. Use `--all` to preserve both roles. On dedicated machines that run only the server or only the client, use the corresponding single-role build option. Check `./build-debs.sh --help` for options supported by your checkout.
 
 Native host sound devices require the independently installable RustyAxe audio modules. On the **server**:
 
