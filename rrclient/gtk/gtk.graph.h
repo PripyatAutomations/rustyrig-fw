@@ -54,7 +54,9 @@ typedef enum {
    RR_GTK_GRAPH_SIGNAL_AUDIO,
    RR_GTK_GRAPH_SIGNAL_NUMBER,
    RR_GTK_GRAPH_SIGNAL_BOOLEAN,
-   RR_GTK_GRAPH_SIGNAL_IQ /* complex sample stream, never PCM */
+   RR_GTK_GRAPH_SIGNAL_IQ, /* complex sample stream, never PCM */
+   RR_GTK_GRAPH_SIGNAL_SERIAL, RR_GTK_GRAPH_SIGNAL_SPECTRUM,
+   RR_GTK_GRAPH_SIGNAL_TEXT
 } rr_gtk_graph_signal_t;
 typedef struct {
    const char *name;
@@ -64,6 +66,7 @@ typedef struct {
    gboolean disabled; /* Grey socket, ignored by hits and typed links.
                        * Appended to preserve existing positional initializers. */
    gboolean unbound; /* Trunk spare: neutral but wire-hit-testable. */
+   guint role; /* Semantic signal role; COS must not look like PTT. */
 } rr_gtk_graph_port_t;
 
 /* Script-authored Rackbay face controls. Metadata only until a typed
