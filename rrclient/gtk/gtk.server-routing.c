@@ -1907,7 +1907,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
                   .name=output?"TALKER OUT":"RX TO NET",
                   .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
                   .output=output,
-                  .x=output?145.6:14.4,
+                  .x=output?RR_GTK_GRAPH_NODE_W:0.,
                   .y=98.
                };
                node->port_count=1;
@@ -1924,7 +1924,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
                   .name=port.pin_id,
                   .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
                   .output=port.output,
-                  .x=port.output?145.6:14.4,
+                  .x=port.output?RR_GTK_GRAPH_NODE_W:0.,
                   .y=98.
                };
             }
