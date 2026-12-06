@@ -440,14 +440,18 @@ void rr_audio_autonotch_init(rr_audio_autonotch_t *n) {
 static void autonotch_detect(rr_audio_autonotch_t *n) {
    float peak = 0.f, total = 0.f;
    unsigned strongest = 0;
+   float weighted[320];
+   for (unsigned i = 0; i < 320; i++) {
+      const float w = .5f - .5f * cosf(6.283185307179586f * (float)i / 319.f);
+      weighted[i] = n->window[i] * w;
+   }
    for (unsigned bin = 7; bin <= 34; bin++) {
       const float omega = 6.283185307179586f * (float)bin / 320.f;
       const float coeff = 2.f * cosf(omega);
       float q0 = 0.f, q1 = 0.f, q2 = 0.f;
       for (unsigned i = 0; i < 320; i++) {
          /* Hann window limits strong off-bin sidelobes. */
-         float w = .5f - .5f * cosf(6.283185307179586f * (float)i / 319.f);
-         q0 = n->window[i] * w + coeff * q1 - q2;
+         q0 = weighted[i] + coeff * q1 - q2;
          q2 = q1;
          q1 = q0;
       }
