@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <librustyui/patchbay.h>
 #include <librustyui/patchbay.menu.h>
+#include <librustyui/patchbay.arrange.h>
 #include <librustyui/patchbay.style.h>
 #include <librustyscript/signal.gate.h>
 #include "gtk.toolbar-icons.h"
@@ -4315,7 +4316,110 @@ static void audio_wire_menu_disconnect_all(GtkMenuItem *item, gpointer unused) {
       gtk_widget_queue_draw(audio_canvas);
    }
 }
+/* Layout-only edits of the draft; the server graph is not changed until Apply. */
+static void audio_arrange_set_position(guint n, double x, double y) {
+   if (!audio_document || !audio_rigs) return;
+   const guint rigs=audio_rigs->len * SB_COUNT;
+   const guint modems=audio_modems ? audio_modems->len : 0;
+   const guint sink_base=rigs+modems;
+   x=MAX(0.,x); y=MAX(0.,y);
+   if (n<rigs) {
+      const rr_server_audio_rig_view_t *view=g_ptr_array_index(audio_rigs,n/SB_COUNT);
+      rr_audio_route_rig_t *rig=audio_edit_override(view->id);
+      if (!rig) return;
+      const guint slot=n%SB_COUNT;
+      rig->x[slot]=x; rig->y[slot]=y; rig->placed[slot]=true;
+   } else if (n<sink_base) {
+      const rr_server_audio_modem_view_t *worker=g_ptr_array_index(audio_modems,n-rigs);
+      if (worker->is_sdr) {
+         rr_audio_route_sdr_t *slice=rr_audio_route_document_sdr(audio_document,worker->name,true);
+         if (!slice) return;
+         slice->x[0]=x; slice->y[0]=y; slice->placed[0]=true;
+      } else {
+         const gboolean existed=rr_audio_route_document_modem(audio_document,worker->rig_uuid,worker->name,false)!=NULL;
+         rr_audio_route_modem_t *modem=rr_audio_route_document_modem(audio_document,worker->rig_uuid,worker->name,true);
+         if (!modem) return;
+         if (!existed) modem->inherit_routing=true;
+         modem->x=x; modem->y=y; modem->placed=true;
+      }
+   } else if (n>=audio_trunk_base()) {
+      const guint relative=n-audio_trunk_base(), ti=relative/2, side=relative%2;
+      if (ti>=audio_document->trunk_count) return;
+      audio_document->trunks[ti].x[side]=x;
+      audio_document->trunks[ti].y[side]=y;
+   } else if (n>=audio_capture_base() && n<audio_capture_base()+audio_document->capture_count) {
+      rr_audio_route_capture_node_t *card=&audio_document->captures[n-audio_capture_base()];
+      card->x=x; card->y=y;
+      if (card->sink_ref && card->sink_ref<=audio_document->sink_count) {
+         rr_audio_route_sink_node_t *sink=&audio_document->sinks[card->sink_ref-1];
+         sink->x=x; sink->y=y;
+      }
+   } else {
+      guint modem_index=0,part=0;
+      if (!audio_sdr_node(n,&modem_index,&part)) return;
+      const rr_server_audio_modem_view_t *worker=g_ptr_array_index(audio_modems,modem_index);
+      rr_audio_route_sdr_t *slice=rr_audio_route_document_sdr(audio_document,worker->name,true);
+      if (!slice) return;
+      slice->x[part]=x; slice->y[part]=y; slice->placed[part]=true;
+   }
+   audio_dirty=TRUE;
+}
+static void audio_arrange_action(GtkMenuItem *item, gpointer unused) {
+   (void)unused;
+   if (!audio_editable || !audio_document) return;
+   server_audio_view_t view;
+   server_audio_view_build(&view);
+   const guint count=MIN(view.count,G_N_ELEMENTS(audio_selected_nodes));
+   guint *indices=g_new(guint,count);
+   rrui_patch_arrange_box_t *boxes=g_new(rrui_patch_arrange_box_t,count);
+   guint n=0;
+   for (guint i=0;i<count;++i) {
+      if (!audio_selected_nodes[i] || view.nodes[i].hidden) continue;
+      indices[n]=i;
+      boxes[n++]=(rrui_patch_arrange_box_t){view.nodes[i].x,view.nodes[i].y,
+                                             RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H};
+   }
+   if (n>=2 && rrui_patch_arrange(boxes,n,
+      (rrui_patch_arrange_action_t)GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item),"rr-arrange-action")),20.)) {
+      for (guint i=0;i<n;++i) audio_arrange_set_position(indices[i],boxes[i].x,boxes[i].y);
+      audio_size_canvas();
+      gtk_widget_queue_draw(audio_canvas);
+   }
+   g_free(indices); g_free(boxes);
+   server_audio_view_clear(&view);
+}
+static void audio_arrange_menu(GtkWidget *menu) {
+   if (!audio_editable) return;
+   guint count=0;
+   for (guint i=0;i<G_N_ELEMENTS(audio_selected_nodes);++i)
+      if (audio_selected_nodes[i]) ++count;
+   if (count<2) return;
+   static const struct { const char *label; rrui_patch_arrange_action_t mode; } entries[]={
+      {"Left",RRUI_PATCH_ALIGN_LEFT},{"Right",RRUI_PATCH_ALIGN_RIGHT},
+      {"Top",RRUI_PATCH_ALIGN_TOP},{"Bottom",RRUI_PATCH_ALIGN_BOTTOM},
+      {"Horizontal Centers",RRUI_PATCH_ALIGN_HCENTER},
+      {"Vertical Centers",RRUI_PATCH_ALIGN_VCENTER},
+      {"Horizontally",RRUI_PATCH_DISTRIBUTE_HORIZONTAL},
+      {"Vertically",RRUI_PATCH_DISTRIBUTE_VERTICAL},
+      {"Compact Horizontally",RRUI_PATCH_PACK_HORIZONTAL},
+      {"Compact Vertically",RRUI_PATCH_PACK_VERTICAL}
+   };
+   const char *names[]={"Align","Distribute","Arrange"};
+   for (guint k=0;k<3;++k) {
+      GtkWidget *parent=gtk_menu_item_new_with_label(names[k]);
+      GtkWidget *sub=gtk_menu_new();
+      gtk_menu_item_set_submenu(GTK_MENU_ITEM(parent),sub);
+      for (guint i=k==0?0:k==1?6:8;i<(k==0?6:k==1?8:10);++i) {
+         GtkWidget *entry=gtk_menu_item_new_with_label(entries[i].label);
+         g_object_set_data(G_OBJECT(entry),"rr-arrange-action",GINT_TO_POINTER(entries[i].mode));
+         g_signal_connect(entry,"activate",G_CALLBACK(audio_arrange_action),NULL);
+         gtk_menu_shell_append(GTK_MENU_SHELL(sub),entry);
+      }
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),parent);
+   }
+}
 static void audio_append_wire_actions(GtkWidget *menu, guint node) {
+   audio_arrange_menu(menu);
    GPtrArray *ids = audio_wire_menu_roots(node);
    server_audio_view_t view;
    server_audio_view_build(&view);
