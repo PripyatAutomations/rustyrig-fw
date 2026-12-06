@@ -31,6 +31,9 @@ typedef struct {
 } MapUserMarker;
 typedef struct {
    GtkWidget *page,*canvas,*decodes_view;
+   GtkWidget *decodes_paned,*decodes_panel,*decodes_toggle;
+   gboolean decodes_visible,decodes_positioned;
+   gint decodes_width;
    gboolean initialized;
    rr_map_store_t store;
    char dataset_issue[2][256];
@@ -2089,6 +2092,8 @@ void rr_gtk_map_init(void) {
    v->aprs_trails=TRUE;
    v->sdr_receivers=TRUE;
    v->modem_decodes=TRUE;
+   v->decodes_visible=TRUE;
+   v->decodes_width=295;
    v->receiver_sources_mask=rr_sdr_sources_load();
    v->hide_unlocated=TRUE;
    v->zoom=1.;
@@ -2125,6 +2130,10 @@ static void map_page_destroyed(GtkWidget *widget,gpointer unused) {
    map_view.page=NULL;
    map_view.canvas=NULL;
    map_view.decodes_view=NULL;
+   map_view.decodes_paned=NULL;
+   map_view.decodes_panel=NULL;
+   map_view.decodes_toggle=NULL;
+   map_view.decodes_positioned=FALSE;
    map_view.dataset_notice=NULL;
    map_view.dataset_label=NULL;
    map_view.dragging=FALSE;
@@ -2246,6 +2255,43 @@ static void map_legend_clicked(GtkButton *button,gpointer unused) {
    gtk_widget_show_all(dialog);
    gtk_dialog_run(GTK_DIALOG(dialog));
    gtk_widget_destroy(dialog);
+}
+/* Preserve the visible feed width across hide/show and map page recreation. */
+static void map_decodes_splitter_positioned(GObject *object,
+   GParamSpec *pspec,gpointer user) {
+   (void)pspec;
+   MapView *v=user;
+   if(!v->decodes_positioned || !v->decodes_visible)return;
+   gint width=gtk_widget_get_allocated_width(GTK_WIDGET(object));
+   gint panel=width-gtk_paned_get_position(GTK_PANED(object));
+   if(width>100 && panel>=120)v->decodes_width=panel;
+}
+static void map_decodes_splitter_allocate(GtkWidget *widget,
+   GdkRectangle *allocation,gpointer user) {
+   MapView *v=user;
+   if(v->decodes_positioned || !v->decodes_visible || allocation->width<150)return;
+   v->decodes_positioned=TRUE;
+   gtk_paned_set_position(GTK_PANED(widget),
+      MAX(1,allocation->width-MIN(v->decodes_width,allocation->width-1)));
+}
+static void map_decodes_set_visible(MapView *v,gboolean visible) {
+   v->decodes_visible=visible;
+   if(v->decodes_panel) {
+      if(visible) {
+         gtk_widget_show(v->decodes_panel);
+         v->decodes_positioned=FALSE;
+         /* Restore the previous width after the pane has been allocated. */
+         gtk_widget_queue_resize(v->decodes_paned);
+      } else gtk_widget_hide(v->decodes_panel);
+   }
+   if(v->decodes_toggle)
+      gtk_button_set_label(GTK_BUTTON(v->decodes_toggle),
+         visible?"Hide Decodes":"Show Decodes");
+}
+static void map_decodes_toggle_clicked(GtkButton *button,gpointer user) {
+   (void)button;
+   MapView *v=user;
+   map_decodes_set_visible(v,!v->decodes_visible);
 }
 void rr_gtk_map_show(void) {
    MapView *v=&map_view;
@@ -2386,6 +2432,13 @@ void rr_gtk_map_show(void) {
    gtk_widget_show_all(filters_box);
    gtk_menu_button_set_popover(GTK_MENU_BUTTON(filters_button),filters_popover);
    gtk_box_pack_end(GTK_BOX(options),filters_button,FALSE,FALSE,1);
+   v->decodes_toggle=gtk_button_new_with_label(
+      v->decodes_visible?"Hide Decodes":"Show Decodes");
+   gtk_widget_set_tooltip_text(v->decodes_toggle,
+      "Show or hide the resizable recent-decodes sidebar");
+   g_signal_connect(v->decodes_toggle,"clicked",
+      G_CALLBACK(map_decodes_toggle_clicked),v);
+   gtk_box_pack_end(GTK_BOX(options),v->decodes_toggle,FALSE,FALSE,1);
    gtk_box_pack_start(GTK_BOX(v->page),options,FALSE,FALSE,0);
    v->canvas=gtk_drawing_area_new();
    gtk_widget_set_hexpand(v->canvas,TRUE);
@@ -2414,10 +2467,14 @@ void rr_gtk_map_show(void) {
       G_CALLBACK(map_spot_details),NULL);
    g_signal_connect(v->canvas,"button-release-event",G_CALLBACK(release),NULL);
    g_signal_connect(v->canvas,"motion-notify-event",G_CALLBACK(motion),NULL);
-   GtkWidget *map_content=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,2);
-   gtk_box_pack_start(GTK_BOX(map_content),v->canvas,TRUE,TRUE,0);
+   v->decodes_paned=gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
+   v->decodes_positioned=FALSE;
+   gtk_widget_set_hexpand(v->decodes_paned,TRUE);
+   gtk_widget_set_vexpand(v->decodes_paned,TRUE);
+   gtk_paned_pack1(GTK_PANED(v->decodes_paned),v->canvas,TRUE,FALSE);
    GtkWidget *feed=gtk_box_new(GTK_ORIENTATION_VERTICAL,3);
-   gtk_widget_set_size_request(feed,295,-1);
+   v->decodes_panel=feed;
+   gtk_widget_set_size_request(feed,120,-1);
    GtkWidget *feed_title=gtk_label_new("Recent decodes · ● located  ○ unlocated");
    gtk_label_set_xalign(GTK_LABEL(feed_title),0.);
    gtk_box_pack_start(GTK_BOX(feed),feed_title,FALSE,FALSE,2);
@@ -2434,8 +2491,12 @@ void rr_gtk_map_show(void) {
       "Age is in minutes; SNR is only shown when measured by the decoder.");
    gtk_container_add(GTK_CONTAINER(feed_scroll),v->decodes_view);
    gtk_box_pack_start(GTK_BOX(feed),feed_scroll,TRUE,TRUE,0);
-   gtk_box_pack_start(GTK_BOX(map_content),feed,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(v->page),map_content,TRUE,TRUE,0);
+   gtk_paned_pack2(GTK_PANED(v->decodes_paned),feed,FALSE,FALSE);
+   g_signal_connect(v->decodes_paned,"size-allocate",
+      G_CALLBACK(map_decodes_splitter_allocate),v);
+   g_signal_connect(v->decodes_paned,"notify::position",
+      G_CALLBACK(map_decodes_splitter_positioned),v);
+   gtk_box_pack_start(GTK_BOX(v->page),v->decodes_paned,TRUE,TRUE,0);
    g_signal_connect(v->page,"map",G_CALLBACK(map_decode_page_mapped),v);
    map_decodes_refresh(v);
    v->decode_dirty=FALSE;
@@ -2444,6 +2505,7 @@ void rr_gtk_map_show(void) {
    gtk_widget_set_no_show_all(label,TRUE);
    gtk_widget_hide(label);
    gtk_widget_show_all(v->page);
+   if(!v->decodes_visible)gtk_widget_hide(v->decodes_panel);
    map_dataset_status_refresh(v);
    gtk_widget_hide(label);
    gtk_notebook_set_current_page(GTK_NOTEBOOK(main_notebook),
