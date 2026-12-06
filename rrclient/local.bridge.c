@@ -1985,6 +1985,45 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    char *text = g_strdup_printf("[bridge]\nmodules = auto\n[bridge:local]\ndriver=%s\nhost=%s\nport=%d\nsecure=%s\nwaterfall=true\nfrequency=%" G_GUINT64_FORMAT
                                 "\nmode=%s\n",
                                 driver, host, port, tls ? "true" : "false", start_hz, start_mode);
+   /* Saved SOCKS selection applies to local SDR bridges only; it is
+    * never confused with the distinct "use rrserver as rrbridge" mode.
+    * If a selected profile vanished, refuse the connection rather than
+    * silently connecting directly and leaking the destination. */
+   char *proxy_name=rrclient_database_setting_get("receiver-directory.proxy.connections");
+   if (proxy_name && strcmp(proxy_name,"@none")) {
+      char *proxy_url=rrclient_database_proxy_url(proxy_name);
+      if (!proxy_url || strlen(proxy_url)>512 ||
+          (!g_str_has_prefix(proxy_url,"socks5://") && !g_str_has_prefix(proxy_url,"socks5h://")) ||
+          strpbrk(proxy_url,"\r\n")) {
+         g_free(proxy_url);
+         g_free(proxy_name);
+         g_free(text);
+         g_unlink(config);
+         g_free(config);
+         g_free(program);
+         g_uri_unref(uri);
+         bridge_stop(b);
+         g_free(b);
+         return local_bridge_start_failed(driver,"SDR connection proxy is missing or invalid; direct connection blocked");
+      }
+      if (strcmp(driver,"kiwi") && strcmp(driver,"openwebrx")) {
+         g_free(proxy_url);
+         g_free(proxy_name);
+         g_free(text);
+         g_unlink(config);
+         g_free(config);
+         g_free(program);
+         g_uri_unref(uri);
+         bridge_stop(b);
+         g_free(b);
+         return local_bridge_start_failed(driver,"Selected SOCKS proxy supports Kiwi/OpenWebRX only; direct connection blocked");
+      }
+      char *extra=g_strdup_printf("proxy=%s\n",proxy_url);
+      char *combined=g_strconcat(text,extra,NULL);
+      g_free(text); g_free(extra); g_free(proxy_url);
+      text=combined;
+   }
+   g_free(proxy_name);
    if (password && *password) {
       char *extra = g_strdup_printf("password=%s\n", password);
       char *combined = g_strconcat(text, extra, NULL);
