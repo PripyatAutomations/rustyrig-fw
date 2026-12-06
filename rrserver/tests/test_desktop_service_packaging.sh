@@ -23,7 +23,7 @@ assert 'systemd --user' not in unit  # systemd's user manager supplies the login
 assert 'DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus' in unit
 assert 'ExecStart=/usr/bin/rrserver -f /etc/rustyrig/rrserver.cfg' in unit
 assert 'WantedBy=default.target' in unit
-assert 'systemctl disable rustyrig-server.service' in setup
+assert 'systemctl disable --now rustyrig-server.service' in setup
 assert 'systemctl --user start rrserver-session.service' in setup
 assert 'chmod 0700 /var/lib/rustyrig/identity' in setup
 assert 'rrserver.run-mode' in server and 'rrserver.run-mode' in client
