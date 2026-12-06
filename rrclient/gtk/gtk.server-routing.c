@@ -953,14 +953,36 @@ static gboolean audio_devices_result(const char *action,dict *row,
          !strcmp(dict_get(row,"complete","false"),"true");
       audio_devices_show_rows();
       const char *message=row?dict_get(row,"message",""):"";
-      audio_devices_picker_refresh(message);
-      if(audio_status) {
-         gtk_label_set_text(GTK_LABEL(audio_status),
-            *message?message:
-            audio_devices_ready?
-               "Server card profiles, sinks and sources discovered.":
-               "Server device discovery still in progress");
+      const gboolean pulse=row &&
+         !strcmp(dict_get(row,"pulse_loaded","false"),"true");
+      const gboolean alsa=row &&
+         !strcmp(dict_get(row,"alsa_loaded","false"),"true");
+      const guint inputs=audio_capture_devices?audio_capture_devices->len:0;
+      const guint outputs=audio_playback_devices?audio_playback_devices->len:0;
+      gchar *status=NULL;
+      if(!inputs && !outputs) {
+         status=g_strdup_printf(
+            "%s%sServer audio backends: ALSA %s, Pulse/PipeWire %s. "
+            "Default device entries are placeholders, not detected hardware. "
+            "For a headless server, ALSA enumeration works without a user "
+            "Pulse session. Install the missing librustyaxe audio package "
+            "on rrserver and restart it, then Refresh.",
+            *message?message:"No server endpoints reported.",
+            *message?" ":" ",
+            alsa?"loaded":"NOT loaded",
+            pulse?"loaded":"NOT loaded");
+      } else if(*message) {
+         status=g_strdup_printf("%s (%u capture, %u playback; "
+               "ALSA %s, Pulse %s)",message,inputs,outputs,
+               alsa?"loaded":"missing",pulse?"loaded":"missing");
+      } else {
+         status=g_strdup_printf("%u server capture device(s), %u playback "
+            "device(s) discovered; ALSA %s, Pulse/PipeWire %s.",
+            inputs,outputs,alsa?"loaded":"missing",pulse?"loaded":"missing");
       }
+      audio_devices_picker_refresh(status);
+      if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),status);
+      g_free(status);
       /* A completion notification can overtake the end of an older
        * snapshot. Don't discard it merely because that read was pending. */
       if(audio_devices_refresh_after_pending) {
