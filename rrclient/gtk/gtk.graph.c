@@ -494,11 +494,8 @@ static void graph_port_tab_ex(cairo_t *cr,const rr_gtk_graph_port_t *p,
    graph_connector_chevrons(cr,ox+p->x,oy+p->y,p->output,
                             p->x>=RR_GTK_GRAPH_NODE_W*.5,
                             p->disabled?.48:.98);
-   /* No circular socket over the shaped faceplate: a fine terminal bar
-    * marks the unchanged cable endpoint, without a disc over the tab. */
-   cairo_set_source_rgba(cr,r,g,b,p->disabled?.35:.96);
-   cairo_rectangle(cr,ox+p->x-1.25,oy+p->y-4.,2.5,8.);
-   cairo_fill(cr);
+   /* No vertical | cap: an actual cable gets a single source/dest
+    * arrow in the foreground wire pass. Unconnected tabs keep >>>/<<<. */
    cairo_restore(cr);
 }
 
@@ -987,6 +984,25 @@ static void graph_wire_end_marker(cairo_t *cr,double x,double y,
    }
    cairo_restore(cr);
 }
+static void graph_wire_source_marker(cairo_t *cr,double x,double y,
+                                      gboolean source_on_right_edge,
+                                      gboolean bidirectional) {
+   cairo_save(cr);
+   cairo_set_dash(cr,NULL,0,0);
+   cairo_set_line_width(cr,1.8);
+   if(bidirectional) {
+      cairo_arc(cr,x+(source_on_right_edge?7.:-7.),y,3.,0.,2.*G_PI);
+      cairo_stroke(cr);
+   } else {
+      double pts[6];
+      rrui_patch_wire_source_points(x,y,source_on_right_edge,pts);
+      cairo_move_to(cr,pts[0],pts[1]);
+      cairo_line_to(cr,pts[2],pts[3]);
+      cairo_line_to(cr,pts[4],pts[5]);
+      cairo_stroke(cr);
+   }
+   cairo_restore(cr);
+}
 /* Paint one destination marker per connected wire after socket facings.
  * This also prevents markers from appearing on unconnected inputs. */
 static void graph_draw_wire_markers(cairo_t *cr,
@@ -1066,6 +1082,13 @@ static void graph_draw_wire_markers(cairo_t *cr,
          else if(ap->signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN)
             cairo_set_source_rgb(cr,.96,.20,.20);
       }
+      const double sx=a->x+(ap?ap->x:RR_GTK_GRAPH_NODE_W);
+      const double sy=ap?a->y+ap->y:number?
+         a->y+RR_GTK_GRAPH_PIN_MONO_Y:cos?a->y+14.:
+         control?a->y+rr_gtk_graph_node_height(a)-16.:
+         pin_y(a,e->src_pin,bypass);
+      graph_wire_source_marker(cr,sx,sy,!ap ||
+         ap->x>=RR_GTK_GRAPH_NODE_W*.5,bidirectional);
       graph_wire_end_marker(cr,ex,ey,receiving_on_right_edge,
                             bidirectional);
    }
