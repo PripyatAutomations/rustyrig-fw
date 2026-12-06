@@ -4535,6 +4535,46 @@ static gboolean audio_trunk_attach(const server_audio_view_t *view,
    audio_size_canvas();
    return TRUE;
 }
+static gboolean audio_trunk_disable_route(const server_audio_view_t *view,
+   const rr_audio_route_trunk_circuit_t *ch) {
+   if(!ch->source[0] || !ch->destination[0])return TRUE;
+   guint src=view->count,dst=view->count;
+   for(guint n=0;n<audio_trunk_base();n++) {
+      if(view->ids[n] && !strcmp(view->ids[n],ch->source))src=n;
+      if(view->ids[n] && !strcmp(view->ids[n],ch->destination))dst=n;
+   }
+   return src<audio_trunk_base() && dst<audio_trunk_base() &&
+      audio_server_link_edit(view,src,ch->source_pin,
+                             dst,ch->destination_pin,FALSE);
+}
+static gboolean audio_trunk_disconnect(const server_audio_view_t *view,
+                                        guint edge) {
+   if(!audio_document || !view || edge>=view->edge_count)return FALSE;
+   const rr_gtk_graph_edge_t *wire=&view->edges[edge];
+   guint base=audio_trunk_base(),node=view->count,channel=0;
+   gboolean disconnect_source=FALSE;
+   if(wire->to>=base && wire->to<view->count) {
+      node=wire->to;channel=wire->to_port;disconnect_source=TRUE;
+   } else if(wire->from>=base && wire->from<view->count) {
+      node=wire->from;channel=wire->from_port;
+   } else return FALSE;
+   guint ti=(node-base)/2u;
+   if(ti>=audio_document->trunk_count)return FALSE;
+   rr_audio_route_trunk_t *t=&audio_document->trunks[ti];
+   if(channel>=t->circuits)return FALSE;
+   rr_audio_route_trunk_circuit_t *ch=&t->channel[channel];
+   if(!audio_trunk_disable_route(view,ch))return FALSE;
+   if(disconnect_source)ch->source[0]=0;
+   else ch->destination[0]=0;
+   if(!ch->source[0] && !ch->destination[0]) {
+      memmove(ch,ch+1,(t->circuits-channel-1)*sizeof(*ch));
+      t->circuits--;
+      memset(&t->channel[t->circuits],0,sizeof(t->channel[0]));
+   }
+   audio_dirty=TRUE;
+   audio_size_canvas();
+   return TRUE;
+}
 static void audio_trunk_menu_action(GtkMenuItem *item,gpointer unused) {
    (void)unused;
    if(!audio_document || !audio_editable)return;
@@ -4542,9 +4582,24 @@ static void audio_trunk_menu_action(GtkMenuItem *item,gpointer unused) {
    guint side=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"trunk-side"));
    guint page=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"trunk-page"));
    if(i>=audio_document->trunk_count)return;
-   gboolean ok=page?
-      rr_audio_route_trunk_move(audio_document,i,side,page):
-      rr_audio_route_trunk_remove(audio_document,i);
+   gboolean ok=FALSE;
+   if(page)ok=rr_audio_route_trunk_move(audio_document,i,side,page);
+   else {
+      server_audio_view_t view;
+      server_audio_view_build(&view);
+      rr_audio_route_trunk_t *t=&audio_document->trunks[i];
+      ok=TRUE;
+      for(unsigned k=0;k<t->circuits;k++)
+         if(!audio_trunk_disable_route(&view,&t->channel[k])) {
+            ok=FALSE;break;
+         }
+      server_audio_view_clear(&view);
+      if(ok) {
+         t->circuits=0;
+         memset(t->channel,0,sizeof(t->channel));
+         ok=rr_audio_route_trunk_remove(audio_document,i);
+      }
+   }
    if(ok) {
       audio_dirty=TRUE;audio_size_canvas();
    } else if(audio_status) {
@@ -4624,7 +4679,8 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
       if(!rr_gtk_graph_hit(v.nodes,v.count,x,y,13.,&block_hit)) {
          const gint cable=audio_wire_hit(&v,x,y);
          if(cable>=0) {
-            gboolean removed=audio_wire_disconnect(&v,(guint)cable);
+            gboolean removed=audio_trunk_disconnect(&v,(guint)cable);
+            if(!removed)removed=audio_wire_disconnect(&v,(guint)cable);
             if(audio_status) {
                gtk_label_set_text(GTK_LABEL(audio_status),removed?
                   "PCM cable disconnected (staged). Apply Routing to save.":
