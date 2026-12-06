@@ -8,4 +8,5 @@
 GtkWidget *gtk_soundboard_widget_new(unsigned slot);
 void gtk_soundboard_open(unsigned slot, gboolean create);
 void gtk_soundboard_add(void);
+void gtk_soundboard_restore_enabled(void);
 #endif
