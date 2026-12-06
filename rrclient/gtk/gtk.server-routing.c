@@ -776,6 +776,20 @@ static void audio_card_device_options(GtkComboBoxText *combo,
                                        gboolean capture,const char *active);
 static void audio_devices_picker_refresh(const char *message);
 static gboolean audio_devices_pending,audio_devices_ready;
+static guint audio_devices_request_serial;
+static gboolean audio_devices_request_timeout(gpointer generation) {
+   if(audio_devices_pending &&
+      audio_devices_request_serial==GPOINTER_TO_UINT(generation)) {
+      audio_devices_pending=FALSE;
+      audio_devices_ready=FALSE;
+      const char *message="Server sound device inventory timed out. "
+         "Check the selected server connection and audio modules, then Refresh.";
+      if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),message);
+      if(audio_picker_notice)
+         gtk_label_set_text(GTK_LABEL(audio_picker_notice),message);
+   }
+   return G_SOURCE_REMOVE;
+}
 static void audio_devices_clear(void) {
    if(audio_capture_devices) { g_ptr_array_set_size(audio_capture_devices,0); }
    if(audio_playback_devices) { g_ptr_array_set_size(audio_playback_devices,0); }
@@ -809,8 +823,10 @@ static void audio_devices_fetch(GtkButton *button,gpointer user) {
          gtk_label_set_text(GTK_LABEL(audio_picker_notice),
             "Device request failed. Check your server connection and permissions.");
    } else {
-      gtk_label_set_text(GTK_LABEL(audio_status),
+      if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
          "Requesting server ALSA/Pulse/PipeWire sound devices…");
+      g_timeout_add_seconds(10,audio_devices_request_timeout,
+         GUINT_TO_POINTER(++audio_devices_request_serial));
    }
 }
 static server_pulse_card_t *audio_card_by_index(const char *index) {
