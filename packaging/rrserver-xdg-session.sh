@@ -21,8 +21,40 @@ command -v flock >/dev/null 2>&1 || {
     echo "rrserver desktop startup requires util-linux flock" >&2
     exit 1
 }
+log="$state/rrserver-session.log"
+pidfile="$state/rrserver-session.pid"
+interactive=false
+if [ -t 1 ]; then interactive=true; fi
 exec 9>"$lock"
-flock -n 9 || exit 0
-printf '%s\n' "$" > "$state/rrserver-session.pid"
+if ! flock -n 9; then
+    if [ "$interactive" = true ]; then
+        printf 'rrserver session is already running. Log: %s\n' "$log"
+        [ ! -f "$log" ] || exec tail -n 30 -F "$log"
+    fi
+    exit 0
+fi
 cd /var/lib/rustyrig
-exec /usr/bin/rrserver -f /etc/rustyrig/rrserver.cfg >> "$state/rrserver-session.log" 2>&1
+if [ "$interactive" = false ]; then
+    # XDG autostart must not spawn a terminal or keep a log follower alive.
+    printf '%s\n' "$$" > "$pidfile"
+    exec /usr/bin/rrserver -f /etc/rustyrig/rrserver.cfg >> "$log" 2>&1
+fi
+
+# Manual invocation: make the log easy to discover and follow it live.
+# Keep the server attached to this invocation: Ctrl-C stops both processes.
+printf 'Starting rrserver in this desktop session\nLog: %s\nPress Ctrl-C to stop rrserver.\n' "$log"
+/usr/bin/rrserver -f /etc/rustyrig/rrserver.cfg >> "$log" 2>&1 &
+server_pid=$!
+printf '%s\n' "$server_pid" > "$pidfile"
+cleanup() {
+    trap - 0 1 2 15
+    kill "$server_pid" 2>/dev/null || true
+    wait "$server_pid" 2>/dev/null || true
+    rm -f -- "$pidfile"
+}
+trap cleanup 0
+trap 'exit 130' 2
+trap 'exit 143' 15
+trap 'exit 129' 1
+# GNU tail --pid exits when the server stops, including on startup failure.
+tail -n 30 --pid="$server_pid" -f "$log"
