@@ -1014,10 +1014,14 @@ static void audio_devices_show_rows(void) {
             const server_pulse_device_t *device=
                g_ptr_array_index(list,j);
             if(strcmp(device->card_index,card->index)) { continue; }
-            gchar *label=g_strdup_printf("%s: %s · %u channels · %s",
-               direction?"Speakers":"Microphone",device->description[0]?
-               device->description:device->name,device->channels,
-               *device->channel_map?device->channel_map:"unknown map");
+            gchar *label=device->channels?
+               g_strdup_printf("%s: %s · %u channels%s%s",
+                  direction?"Speakers":"Microphone",device->description[0]?
+                  device->description:device->name,device->channels,
+                  *device->channel_map?" · ":"",device->channel_map):
+               g_strdup_printf("%s: %s [%s]",
+                  direction?"Speakers":"Microphone",device->description[0]?
+                  device->description:device->name,device->backend);
             GtkWidget *entry=gtk_label_new(label);
             gtk_label_set_xalign(GTK_LABEL(entry),0);
             gtk_label_set_line_wrap(GTK_LABEL(entry),TRUE);
