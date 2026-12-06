@@ -5,8 +5,13 @@
 The native mono **Auto-notch / CW Filter** is available from **Routing →
 Add → Audio → Processors** (or via the TUI routing editor). It consumes
 16 kHz mono PCM and exposes an audio **IN**, audio **OUT**, and numeric
-**REDUCTION_DB** input (0–60 dB). The stored **Tone suppression** property
-defaults to 30 dB and is used until a numeric control source is connected.
+**REDUCTION_DB** input (0–60 dB) and boolean **NOTCH ACTIVE** output.
+The stored **Tone suppression** property defaults to 30 dB and is used
+until a numeric control source is connected. The NOTCH ACTIVE output is
+1 only while the DSP is actively suppressing a tracked carrier; it returns
+to 0 when filtering disengages or the input stream stops. The faceplate
+shows a red LED when active plus the detected center frequency and nominal
+-3 dB notch width (approximately center/Q with Q=45).
 Set 0 dB for exact bypass. Output starts unwired/muted like other utility
 processors: connect both audio pins and route its output explicitly.
 
@@ -28,6 +33,9 @@ Wiring…** opens the legacy specialized dialog. RustyScript can create
 
 The DSP tests are in `rrclient/tests/test_audio_processors.sh` and
 cover center-bin tones, off-bin tones, 0 dB bypass, and mixed audio.
+The **Highlight selected wires** preference defaults to enabled on first
+use in both Routing and SrvRouting. A saved explicit disable is respected.
+
 This processor is currently hosted by **rrclient Routing**, not by
 the server-side SrvRouting worker graph. Server-side DSP parity requires
 a separate executor integration, not merely displaying another block.
