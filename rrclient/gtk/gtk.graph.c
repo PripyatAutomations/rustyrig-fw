@@ -1001,7 +1001,9 @@ static void graph_redraw_sockets(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
             }
          }
       } else if(!n->ports_only) {
-         if(!graph_rackbay_enabled && !n->gain_pins) {
+         if(!graph_rackbay_enabled && !n->gain_pins &&
+            !(n->title && (g_str_has_prefix(n->title,"control.") ||
+                           g_str_has_prefix(n->title,"osc.")))) {
             const unsigned channels=n->stereo_pins?2u:1u;
             for(unsigned channel=0;channel<channels;channel++) {
                const double yy=pin_y(n,channels==2?
