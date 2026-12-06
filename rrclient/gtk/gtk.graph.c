@@ -59,6 +59,22 @@ void rr_gtk_graph_annotation_toolbar(GtkFlowBox *flow,
    gtk_flow_box_insert(flow,stroke,-1);
    if(children)g_ptr_array_add(children,gtk_widget_get_parent(stroke));
 }
+GtkWidget *rr_gtk_graph_annotations_menu(GtkWidget *parent,
+   GCallback activate,gpointer user) {
+   GtkWidget *menu=rr_gtk_graph_menu_category(parent,"Annotations");
+   static const char *labels[]={
+      "Select / Move","Pencil","Divider","Box","Text Note",
+      "Section","Eraser","Color…","Stroke Width…"
+   };
+   for(guint i=0;i<G_N_ELEMENTS(labels);i++) {
+      if(i==7)gtk_menu_shell_append(GTK_MENU_SHELL(menu),
+         gtk_separator_menu_item_new());
+      GtkWidget *item=rr_gtk_graph_menu_item(menu,labels[i],activate,user);
+      g_object_set_data(G_OBJECT(item),"mark-tool-action",
+         GINT_TO_POINTER(i+1));
+   }
+   return menu;
+}
 GtkWidget *rr_gtk_graph_menu_category(GtkWidget *parent,const char *label) {
    GtkWidget *item=gtk_menu_item_new_with_label(label);
    GtkWidget *submenu=gtk_menu_new();
