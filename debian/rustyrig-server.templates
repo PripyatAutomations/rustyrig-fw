@@ -1,3 +1,32 @@
+Template: rustyrig-server/run-mode
+Type: select
+Choices-C: system, desktop
+Choices: Dedicated rustyrig system service, Logged-in desktop user's audio session
+Default: system
+Description: How should rrserver run?
+ Use the dedicated rustyrig account for unattended/headless service.
+ Select desktop to run rrserver under a chosen regular user's systemd --user
+ manager so it can reach that login's PipeWire/PulseAudio and D-Bus session.
+ .
+ Only one mode can run at a time. Switching modes preserves the server
+ database and TLS identity but changes ownership of the server state.
+
+Template: rustyrig-server/desktop-user
+Type: string
+Default:
+Description: Login username whose audio session should run rrserver:
+ Enter an existing regular local username (not root or rustyrig). The server
+ starts with that user's systemd manager at login, not as a boot-time system
+ service. Audio access requires their PipeWire/PulseAudio session to be
+ running. Do not choose an untrusted account: it will own the server's private
+ database and signing keys.
+
+Template: rustyrig-server/run-mode-pending
+Type: boolean
+Default: false
+Description: Pending server run-mode selection (internal)
+ An explicit new-install or reconfigure choice is applied by postinst.
+
 Template: rustyrig-server/admin-password
 Type: password
 Default:
