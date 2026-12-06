@@ -5670,35 +5670,11 @@ GtkWidget *gtk_server_routing_page(void) {
       gtk_flow_box_insert(GTK_FLOW_BOX(server_annotation_tools),
                           graph_actions[i],-1);
    }
-   const char *labels[]={
-      "↖ Select","✎ Pencil","─ Divider","□ Box","T Note",
-      "▣ Section","⌫ Eraser"
-   };
-   GSList *annotation_group=NULL;
-   for(guint i=0;i<G_N_ELEMENTS(labels);i++) {
-      GtkWidget *choice=gtk_radio_button_new_with_label(annotation_group,
-         labels[i]);
-      annotation_group=gtk_radio_button_get_group(GTK_RADIO_BUTTON(choice));
-      g_object_set_data(G_OBJECT(choice),"mark-tool",GINT_TO_POINTER(i));
-      g_signal_connect(choice,"toggled",
-         G_CALLBACK(server_mark_tool_changed),NULL);
-      gtk_flow_box_insert(GTK_FLOW_BOX(server_annotation_tools),choice,-1);
-      g_ptr_array_add(server_annotation_items,gtk_widget_get_parent(choice));
-      if(!i) { gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(choice),TRUE); }
-   }
-   GtkWidget *mark_color=gtk_color_button_new_with_rgba(
-      &server_marks->default_color);
-   g_signal_connect(mark_color,"color-set",
-      G_CALLBACK(server_mark_color_changed),NULL);
-   gtk_flow_box_insert(GTK_FLOW_BOX(server_annotation_tools),mark_color,-1);
-   g_ptr_array_add(server_annotation_items,gtk_widget_get_parent(mark_color));
-   GtkWidget *mark_width=gtk_spin_button_new_with_range(.5,30.,.5);
-   gtk_spin_button_set_value(GTK_SPIN_BUTTON(mark_width),
-      server_marks->default_width);
-   g_signal_connect(mark_width,"value-changed",
-      G_CALLBACK(server_mark_width_changed),NULL);
-   gtk_flow_box_insert(GTK_FLOW_BOX(server_annotation_tools),mark_width,-1);
-   g_ptr_array_add(server_annotation_items,gtk_widget_get_parent(mark_width));
+   rr_gtk_graph_annotation_toolbar(GTK_FLOW_BOX(server_annotation_tools),
+      &server_marks->default_color,server_marks->default_width,
+      G_CALLBACK(server_mark_tool_changed),
+      G_CALLBACK(server_mark_color_changed),
+      G_CALLBACK(server_mark_width_changed),server_annotation_items);
    gtk_box_pack_start(GTK_BOX(page),server_annotation_tools,FALSE,FALSE,0);
    if(!server_annotations_visible) {
       for(guint i=0;i<server_annotation_items->len;i++) {
