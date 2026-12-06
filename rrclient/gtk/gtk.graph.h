@@ -109,8 +109,9 @@ typedef struct {
    rr_gtk_graph_edge_kind_t kind;
    rr_gtk_graph_pin_t src_pin, dst_pin;
    guint8 control_pin; /* RR_GTK_GRAPH_NUMBER: oscillator property input 0..2 */
-   gboolean exact_ports; /* Explicit physical PCM port indexes, not stereo defaults */
+   gboolean exact_ports; /* Both named socket indexes are exact. */
    guint16 from_port,to_port;
+   gboolean exact_from,exact_to; /* One-sided exact port, e.g. a trunk. */
 } rr_gtk_graph_edge_t;
 /* Enlarged Hybrid faceplate. All topology and pointer consumers share these
  * logical dimensions; the drawn wire still ends at the actual socket. */
@@ -218,6 +219,10 @@ void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_no
 void rr_gtk_graph_draw_highlight(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
    guint n_nodes,const rr_gtk_graph_edge_t *edges,guint n_edges);
 void rr_gtk_graph_draw_foreground(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges);
+/* Paint only live cables atop an existing graph without repainting blocks.
+ * Supports one exact named-port endpoint and one legacy PCM socket. */
+void rr_gtk_graph_draw_cables(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
+   guint n_nodes,const rr_gtk_graph_edge_t *edges,guint n_edges);
 /* Identical audio-graph blocks with top-input / bottom-output signal flow. */
 void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint n_nodes, const rr_gtk_graph_edge_t *edges, guint n_edges);
 #endif
