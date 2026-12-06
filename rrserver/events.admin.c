@@ -137,6 +137,11 @@ static void admin_host_audio_profile(const rr_audio_host_profile_t *profile, voi
    dict_free(row);
 }
 static void admin_audio_devices_list(rrconn_t *client, bool rescan) {
+   /* This is a user-initiated SrvRouting inventory request. Retry loading
+    * optional backends if they were missing at server startup, rather than
+    * making a desktop user restart rrserver after installing a module. */
+   if (!rr_audio_host_available("pulse") || !rr_audio_host_available("alsa"))
+      (void)rrserver_hardware_audio_load_backends();
    const bool pulse = rr_audio_host_available("pulse");
    const bool alsa = rr_audio_host_available("alsa");
    const uint64_t revision = rr_audio_host_inventory_revision();
@@ -162,7 +167,19 @@ static void admin_audio_devices_list(rrconn_t *client, bool rescan) {
       /* Device count excludes card profile rows, which are metadata. */
       dict_add_bool(end, "refreshing", !revision || (rescan && !whos_talking() && (pulse || alsa)));
       if (!pulse && !alsa) {
-         dict_add(end, "message", "No host audio backends loaded on this server; install librustyaxe-pulseaudio or librustyaxe-alsa and restart rrserver");
+         char *pulse_path = rr_find_module("librustyaxe-pulse");
+         char *alsa_path = rr_find_module("librustyaxe-alsa");
+         char *detail = g_strdup_printf("No server audio backend loaded. Pulse module: %s (%s); ALSA module: %s (%s). "
+                                        "Check installed packages, configured path.audio-modules, [modules] noload and server log for dlopen errors. "
+                                        "The client's audio inventory is independent.",
+                                        pulse_path ? pulse_path : "(unresolved)",
+                                        pulse_path && access(pulse_path, R_OK) == 0 ? "found" : "missing",
+                                        alsa_path ? alsa_path : "(unresolved)",
+                                        alsa_path && access(alsa_path, R_OK) == 0 ? "found" : "missing");
+         dict_add(end, "message", detail ? detail : "Server audio backend modules not available");
+         g_free(detail);
+         free(pulse_path);
+         free(alsa_path);
       } else if (!revision) {
          dict_add(end, "message",
                   whos_talking() ? "Audio inventory not ready; release PTT and Refresh devices"
