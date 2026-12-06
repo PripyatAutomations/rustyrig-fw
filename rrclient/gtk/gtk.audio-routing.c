@@ -3787,7 +3787,7 @@ static GtkWidget *routing_colors_legend(void) {
                           "Orange dashed · bypass / fallback",      "Green · effect / parameter control", "Black dashed · local CAT / GPS serial binding",
                           "Yellow · COS (carrier or sync detected)"};
 
-   for (guint i = 0; i < G_N_ELEMENTS(colors); i++) {
+   for (guint i = 0; i < G_N_ELEMENTS(names); i++) {
       GtkWidget *sample = gtk_drawing_area_new();
       gtk_widget_set_size_request(sample, 46, 22);
       g_signal_connect(sample, "draw", G_CALLBACK(routing_color_sample_draw), GUINT_TO_POINTER(i));
@@ -3803,7 +3803,7 @@ static GtkWidget *routing_colors_legend(void) {
                                    "AM/FM and synchronized modes expose COS only when detection is available.");
    gtk_label_set_xalign(GTK_LABEL(hint), 0.);
    gtk_label_set_line_wrap(GTK_LABEL(hint), TRUE);
-   gtk_grid_attach(GTK_GRID(grid), hint, 0, G_N_ELEMENTS(colors), 2, 1);
+   gtk_grid_attach(GTK_GRID(grid), hint, 0, G_N_ELEMENTS(names), 2, 1);
 
    return grid;
 }
