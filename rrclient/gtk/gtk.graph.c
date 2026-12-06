@@ -447,6 +447,13 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
       tab.label_width=width-(p->output?30.:29.);
       if(p->output)tab.chevron_x=ox+p->x-9.;
    }
+   /* The socket body straddles the block wall: one third of its
+    * horizontal length projects outside. The logical electrical endpoint
+    * remains at the original wall coordinate for drag/hit testing. */
+   const double overhang=tab.bounds.w/3.;
+   tab.bounds.x+=p->output?overhang:-overhang;
+   tab.label_x+=p->output?overhang:-overhang;
+   if(p->output)tab.chevron_x+=overhang;
    double x=tab.bounds.x,y=tab.bounds.y;
    double w=tab.bounds.w,h=tab.bounds.h;
    cairo_rectangle(cr,x,y,w,h);
@@ -1416,15 +1423,9 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
             if (port->x < 0 || port->x > RR_GTK_GRAPH_NODE_W ||
                 port->y < 0 || port->y > RR_GTK_GRAPH_NODE_H)
                continue;
-            /* Decorative port tabs must not extend beyond shaped blocks. */
-            if(graph_rackbay_enabled)graph_port_tab(cr,port,n->x,n->y);
-            else {
-               cairo_save(cr);
-               graph_node_body_path(cr,n);
-               cairo_clip(cr);
-               graph_port_tab(cr,port,n->x,n->y);
-               cairo_restore(cr);
-            }
+            /* Port housings intentionally project one third beyond the
+             * silhouette. Never clip them to the block body. */
+            graph_port_tab(cr,port,n->x,n->y);
          }
          continue;
       }
