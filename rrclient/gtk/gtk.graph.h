@@ -139,6 +139,11 @@ void rr_gtk_graph_typed_port_draw(cairo_t *cr, double x, double y,
 void rr_gtk_graph_named_port_draw(cairo_t *cr,double x,double y,
    rr_gtk_graph_signal_t signal,gboolean output,const char *name);
 
+/* Identical wrapping action/drawing toolbar for both patchbays.
+ * The caller supplies the actions and handlers, never custom flowbox CSS. */
+GtkWidget *rr_gtk_graph_toolbar_new(void);
+/* Both patchbays use the same rectangular/titled node and cable painter;
+ * graph topology and its persistent ownership remain client/server-specific. */
 /* Shared GTK menu construction for Client and Srv Routing Add menus.
  * The application chooses actions; menu construction stays identical. */
 GtkWidget *rr_gtk_graph_menu_category(GtkWidget *parent,const char *label);
