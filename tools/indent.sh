@@ -28,6 +28,10 @@ trap 'rm -rf "$workdir"' EXIT
 cat > "$workdir/smoke.c" <<'C'
 int format_smoke(int x) {
    if (x) { x++; } else { x--; }
+   if (x) x++;
+   else x--;
+   for (int j = 0; j < 2; j++) x += j;
+   while (x < 9) x++;
    for (int i = 0; i < 3; i++) { x += i; }
    while (x < 4) { x++; }
    do { x--; } while (x > 2);
@@ -46,7 +50,8 @@ if [[ -s "$workdir/uncrustify.err" ]]; then
    cat "$workdir/uncrustify.err" >&2
    exit 1
 fi
-# Only control blocks occur in the fixture (no initializer braces).
+# The fixture covers both braced and unbraced controls. Require the
+# formatter to add braces to single statements and expand compact blocks.
 # A same-line opening and closing brace means the formatter collapsed one.
 if grep -Eq '\{[^}]*\}' "$workdir/formatted.c"; then
    printf 'Formatter still emits one-line blocks; aborting before editing files.\n' >&2
