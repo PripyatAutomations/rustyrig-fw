@@ -1394,6 +1394,24 @@ int main(void) {
    assert(audio_canvas_release(audio_canvas, &control_release, NULL));
    const rr_audio_route_rig_t *linked = audio_override("b1234567-1234-1234-1234-123456789abc");
    assert(linked && !strcmp(linked->frequency_source_rig, "a1234567-1234-1234-1234-123456789abc"));
+   /* A selected annotation drawing tool must not intercept socket clicks.
+    * Exercise source click/release, then destination click/release. */
+   assert(audio_rig_control_link_edit(SB_RIG, 4, target_rig, 2, FALSE));
+   server_annotations_visible = TRUE;
+   server_marks->tool = RR_MARK_PEN;
+   guint marks_before = server_marks->items->len;
+   assert(audio_canvas_press(audio_canvas, &control_press, NULL));
+   GdkEventButton same_release = control_press;
+   same_release.type = GDK_BUTTON_RELEASE;
+   assert(audio_canvas_release(audio_canvas, &same_release, NULL));
+   assert(audio_wire_armed && audio_drag_source == SB_RIG);
+   control_release.type = GDK_BUTTON_PRESS;
+   assert(audio_canvas_press(audio_canvas, &control_release, NULL));
+   assert(!audio_wire_armed && audio_drag_source < 0);
+   assert(server_marks->items->len == marks_before);
+   assert(!strcmp(linked->frequency_source_rig, "a1234567-1234-1234-1234-123456789abc"));
+   server_marks->tool = RR_MARK_SELECT;
+   server_annotations_visible = FALSE;
    assert(audio_rig_control_link_edit(SB_RIG, 4, target_rig, 2, FALSE));
    assert(!audio_rig_control_link_edit(SB_RIG, 1, target_rig, 2, TRUE));
    assert(audio_rig_control_link_edit(SB_RIG, 4, target_rig, 2, TRUE));
