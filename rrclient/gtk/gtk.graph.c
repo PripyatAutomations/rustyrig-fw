@@ -1091,20 +1091,30 @@ static void graph_redraw_sockets(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
             }
             continue;
          }
-         if(n->io!=RR_GTK_GRAPH_IO_SOURCE) {
-            const double py=pin_y(n,RR_GTK_GRAPH_PIN_DEFAULT,FALSE);
-            cairo_set_source_rgb(cr,.30,.77,.92);
-            pin(cr,n->x,py,FALSE,TRUE);
-            if(!graph_rackbay_enabled && n->gain_pins)
-               graph_connector_chevrons(cr,n->x,py,FALSE,.98);
-         }
-         if(n->io!=RR_GTK_GRAPH_IO_SINK) {
-            const double py=pin_y(n,RR_GTK_GRAPH_PIN_DEFAULT,FALSE);
-            cairo_set_source_rgb(cr,.30,.77,.92);
-            pin(cr,n->x+RR_GTK_GRAPH_NODE_W,py,FALSE,FALSE);
-            if(!graph_rackbay_enabled && n->gain_pins)
-               graph_connector_chevrons(cr,n->x+RR_GTK_GRAPH_NODE_W,
-                                        py,TRUE,.98);
+         /* Match the channels painted in the node pass. Previously the
+          * foreground socket pass drew ONE mono marker onto stereo nodes,
+          * so L/R sockets appeared to lose their chevrons after wiring. */
+         const unsigned channels=n->stereo_pins?2u:1u;
+         for(unsigned channel=0;channel<channels;channel++) {
+            const rr_gtk_graph_pin_t side=channels==1?
+               RR_GTK_GRAPH_PIN_DEFAULT:
+               (channel?RR_GTK_GRAPH_PIN_RIGHT:RR_GTK_GRAPH_PIN_LEFT);
+            const double py=pin_y(n,side,FALSE);
+            const rrui_patch_rgb_t color=rrui_patch_signal_rgb(
+               channel?RRUI_PATCH_AUDIO_R:RRUI_PATCH_AUDIO_L);
+            if(n->io!=RR_GTK_GRAPH_IO_SOURCE) {
+               cairo_set_source_rgb(cr,color.r,color.g,color.b);
+               pin(cr,n->x,py,FALSE,TRUE);
+               if(!graph_rackbay_enabled && n->gain_pins)
+                  graph_connector_chevrons(cr,n->x,py,FALSE,.98);
+            }
+            if(n->io!=RR_GTK_GRAPH_IO_SINK) {
+               cairo_set_source_rgb(cr,color.r,color.g,color.b);
+               pin(cr,n->x+RR_GTK_GRAPH_NODE_W,py,FALSE,FALSE);
+               if(!graph_rackbay_enabled && n->gain_pins)
+                  graph_connector_chevrons(cr,n->x+RR_GTK_GRAPH_NODE_W,
+                                           py,TRUE,.98);
+            }
          }
       }
    }
