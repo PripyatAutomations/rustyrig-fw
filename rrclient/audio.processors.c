@@ -194,7 +194,8 @@ void rr_audio_squelch_comfort(rr_comfort_noise_t *noise, const rr_audio_gate_t *
       noise->lowpass[0] += .18f * (white - noise->lowpass[0]);
       noise->dc[0] += .002f * (noise->lowpass[0] - noise->dc[0]);
       for (unsigned ch = 0; ch < noise->channels; ch++) {
-         pcm[i * noise->channels + ch] += (noise->lowpass[ch] - noise->dc[ch]) * amplitude * noise->gain;
+         const float audible = (enabled && !gate->open) ? noise->gain : 0.f;
+         pcm[i * noise->channels + ch] += (noise->lowpass[0] - noise->dc[0]) * amplitude * audible;
       }
    }
 }
@@ -279,7 +280,8 @@ void rr_audio_inline_gate_process(rr_audio_inline_gate_t *block, const float *in
       }
       /* Complement the audio envelope, rather than toggling from the
        * end-of-buffer gate state: avoids audible block-edge steps. */
-      float target = block->comfort_enabled ? (1.f - gain) : 0.f;
+      const bool cng_closed = block->comfort_enabled && !g->open;
+      float target = cng_closed ? (1.f - gain) : 0.f;
       noise->gain += (target - noise->gain) * fade;
       noise->gain = bounded(noise->gain, 0.f, 1.f);
       /* Linked stereo uses the same generated bed for left and right. */
@@ -288,7 +290,7 @@ void rr_audio_inline_gate_process(rr_audio_inline_gate_t *block, const float *in
       noise->dc[0] += .002f * (noise->lowpass[0] - noise->dc[0]);
       for (unsigned ch = 0; ch < g->channels; ch++) {
          float input = in[base + ch];
-         float bed = (noise->lowpass[0] - noise->dc[0]) * amplitude * noise->gain;
+         float bed = cng_closed ? (noise->lowpass[0] - noise->dc[0]) * amplitude * noise->gain : 0.f;
          out[base + ch] = (isfinite(input) ? input : 0.f) * gain + bed;
       }
    }
