@@ -1877,7 +1877,16 @@ static void server_audio_edge(server_audio_view_t *v, guint rig_index, guint src
  * Opaque URI patterns and default aliases remain unresolved until opened. */
 static gboolean audio_card_endpoint_in_inventory(const char *configured, gboolean capture) {
    if (!audio_devices_ready || !configured || !*configured ||
-       !strcmp(configured, "default") || strstr(configured, "dev="))
+       !strcmp(configured, "default") || g_str_has_suffix(configured, "://default") ||
+       strstr(configured, "dev="))
+      return TRUE;
+   /* Arbitrary ALSA PCM names (hw:, plughw:, default, etc.) and numeric
+    * Pulse indices are resolvable by the backend but need not appear
+    * literally in the discovery catalog. Never mark those dead based only
+    * on a nonmatching label. */
+   if (g_str_has_prefix(configured, "alsa://") ||
+       (g_str_has_prefix(configured, "pulse://") &&
+        strspn(configured + strlen("pulse://"), "0123456789") == strlen(configured + strlen("pulse://"))))
       return TRUE;
    GPtrArray *devices = capture ? audio_capture_devices : audio_playback_devices;
    for (guint i = 0; devices && i < devices->len; i++) {
