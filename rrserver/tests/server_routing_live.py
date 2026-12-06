@@ -178,6 +178,20 @@ enabled=false
             assert [row["primary"] for row in selected] == [
                 "true", "false", "false"], selected
             assert all(row["direction"] == "playback" for row in selected)
+            # Exercise the real Add Rig GTK path through the top-level
+            # admin dispatcher. Previously it silently fell through to
+            # the generic table command and never returned backend-staged.
+            action(owner, "rig-backend-stage",
+                   "[backend]\\nalias=rig0\\ntype=internal\\nvfos=A\\ntx_enabled=false\\n")
+            staged = result(owner, "server-audio-routing", "backend-staged")
+            assert staged["alias"] == "rig0" and staged["type"] == "internal", staged
+            # A refused staging request must send a typed failure so GTK
+            # can replace 'awaiting server response' with a reason.
+            action(owner, "rig-backend-stage",
+                   "[backend]\\nalias=rig0\\ntype=unsupported\\nvfos=A\\n")
+            rejected_stage = result(owner, "server-audio-routing", "backend-failed")
+            assert "Invalid backend" in rejected_stage["message"], rejected_stage
+            owner.until(lambda m: m.get("msg", {}).get("type") == "error")
             action(owner, "pipeline-inventory")
             inventory = result(owner, "server-pipelines", "end")
             assert int(inventory["count"]) >= 0, inventory
