@@ -56,7 +56,7 @@ unsigned rr_audio_utility_port_mask(char kind) {
       case 'P':
          return RR_UTILITY_IN_A | RR_UTILITY_OUT_A;
       case 'F':
-         return RR_UTILITY_IN_A | RR_UTILITY_OUT_A | RR_UTILITY_CONTROL;
+         return RR_UTILITY_IN_A | RR_UTILITY_OUT_A | RR_UTILITY_CONTROL | RR_UTILITY_COS;
       case 'E':
          return RR_UTILITY_IN_A | RR_UTILITY_IN_B | RR_UTILITY_OUT_A | RR_UTILITY_OUT_B;
       case 'V':
