@@ -1734,6 +1734,11 @@ void rrclient_poll_events_reconnect(void) {
 
       if (native && native->transport) {
          rr_transport_poll(native->transport, 0);
+         /* Native IRC has no Mongoose MG_EV_POLL callback: advance its
+          * per-connection, nonblocking 2.5s JOIN queue here instead. */
+         if(native->irc && !native->closed &&
+            rr_transport_state(native->transport)==RR_TRANSPORT_OPEN)
+            irc_capabilities_poll(&native->connection);
 
          if (native->closed || rr_transport_state(native->transport) == RR_TRANSPORT_CLOSED) {
             if (native->irc) {
