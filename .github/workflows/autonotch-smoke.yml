@@ -1,0 +1,18 @@
+name: Auto-notch DSP smoke
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'rrclient/audio.processors.c'
+      - 'inc/rrclient/audio.processors.h'
+      - 'rrclient/tests/audio_processors.c'
+      - 'rrclient/tests/test_audio_processors.sh'
+      - '.github/workflows/autonotch-smoke.yml'
+  workflow_dispatch:
+jobs:
+  dsp:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run real mono DSP regressions
+        run: bash rrclient/tests/test_audio_processors.sh
