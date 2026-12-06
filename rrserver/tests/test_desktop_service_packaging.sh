@@ -35,6 +35,9 @@ assert '/etc/init.d/rrserver stop' in setup
 assert 'packaging/rrserver-xdg-session.sh' in rules
 assert 'packaging/rrserver-session.desktop' in rules
 assert 'ln -sfn "$entry" "$autostart/rrserver-session.desktop"' in setup
+assert 'if [ "$interactive" = false ]; then' in Path('packaging/rrserver-xdg-session.sh').read_text()
+assert 'tail -n 30 --pid="$server_pid" -f "$log"' in Path('packaging/rrserver-xdg-session.sh').read_text()
+assert 'printf \'%s\\n\' "$server_pid" > "$pidfile"' in Path('packaging/rrserver-xdg-session.sh').read_text()
 assert '[ -d /run/systemd/system ]' in setup
 assert 'systemctl --user start rrserver-session.service' in setup
 assert 'chmod 0700 /var/lib/rustyrig/identity' in setup
