@@ -46,6 +46,9 @@ static void routing_autopan_load(void) {
    routing_autopan.speed_px_s=CLAMP(vals[4],80.,1200.);
    routing_autopan.resistance=CLAMP(vals[5],1.,5.);
    routing_autopan.hover_delay_ms=(guint)CLAMP(vals[6],0.,2000.);
+   gchar *obstacle=rrclient_database_setting_get("ui.patchbay.panning.obstacle-mode");
+   group_obstacle_mode=obstacle && !strcmp(obstacle,"shove")?1:0;
+   g_free(obstacle);
 }
 static gboolean routing_autopan_dragging(void) {
    return group_dragging || graph_node_drag>=0 ||
@@ -200,6 +203,13 @@ static void routing_autopan_number(GtkSpinButton *widget,gpointer key) {
    else if(!strcmp(name,"hover-delay"))routing_autopan.hover_delay_ms=(guint)value;
    routing_autopan_save(name,value);
 }
+static void routing_obstacle_changed(GtkComboBox *widget,gpointer unused) {
+   (void)unused;
+   const gchar *mode=gtk_combo_box_get_active_id(widget);
+   group_obstacle_mode=mode && !strcmp(mode,"shove")?1:0;
+   rrclient_database_setting_set("ui.patchbay.panning.obstacle-mode",
+      group_obstacle_mode?"shove":"glide");
+}
 static void routing_autopan_center(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
    graph_pan_x=graph_pan_y=0.;
@@ -251,12 +261,27 @@ static void routing_autopan_settings_ui(GtkWidget *parent) {
       gtk_grid_attach(GTK_GRID(grid),spin,1,i,1,1);
    }
    gtk_box_pack_start(GTK_BOX(box),grid,FALSE,FALSE,3);
+   GtkWidget *obstacle_row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+   GtkWidget *obstacle_label=gtk_label_new("Block obstacles");
+   GtkWidget *obstacle_mode=gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(obstacle_mode),
+      "glide","Glide past (gravity)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(obstacle_mode),
+      "shove","Shove neighbors");
+   gtk_combo_box_set_active_id(GTK_COMBO_BOX(obstacle_mode),
+      group_obstacle_mode?"shove":"glide");
+   g_signal_connect(obstacle_mode,"changed",
+      G_CALLBACK(routing_obstacle_changed),NULL);
+   gtk_box_pack_start(GTK_BOX(obstacle_row),obstacle_label,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(obstacle_row),obstacle_mode,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(box),obstacle_row,FALSE,FALSE,3);
    GtkWidget *reset=gtk_button_new_with_label("Reset pan to origin");
    g_signal_connect(reset,"clicked",G_CALLBACK(routing_autopan_center),NULL);
    gtk_box_pack_start(GTK_BOX(box),reset,FALSE,FALSE,0);
    GtkWidget *help=gtk_label_new(
       "Default: smooth drag-only navigation. A wider edge zone\n"
-      "starts earlier; higher resistance makes movement gentler.");
+      "starts earlier; higher resistance makes movement gentler.\n"
+      "Glide keeps other blocks fixed; Shove moves and saves them.");
    gtk_label_set_xalign(GTK_LABEL(help),0.);
    gtk_box_pack_start(GTK_BOX(box),help,FALSE,FALSE,3);
    gtk_container_add(GTK_CONTAINER(popover),box);
