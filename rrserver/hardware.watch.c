@@ -31,6 +31,20 @@ static gint64 usb_scan_due;
 /* RustyAxe owns cached Pulse/ALSA discovery; rrserver only schedules it. */
 static gint64 audio_scan_due;
 static gboolean audio_refresh_notify;
+/* Only tab viewers need inventory invalidations. Store pointer identities
+ * without owning clients; always cross-check the live client list before
+ * dereferencing or sending, so disconnects cannot retain an active viewer. */
+static GHashTable *audio_viewers;
+void rrserver_hardware_audio_subscribe(void *client, bool enabled) {
+   if (!client)
+      return;
+   if (!audio_viewers)
+      audio_viewers = g_hash_table_new(g_direct_hash, g_direct_equal);
+   if (enabled)
+      g_hash_table_add(audio_viewers, client);
+   else
+      g_hash_table_remove(audio_viewers, client);
+}
 static void hardware_notify(const char *what) {
    /* Signed catalog reconciliation runs on the main loop, after callbacks. */
    rr_relay_catalog_dirty = true;
@@ -59,7 +73,10 @@ static void hardware_notify(const char *what) {
       dict_add(message, "talk.data", revision_data);
    }
    for (rrconn_t *client = http_client_list; client; client = client->next) {
-      if (client->authenticated && client->is_ws) {
+      /* SDR availability is consumed by the directory independently.
+       * Hardware audio inventory is private to active SrvRouting viewers. */
+      if (client->authenticated && client->is_ws &&
+          (!strcmp(what, "sdr") || (audio_viewers && g_hash_table_contains(audio_viewers, client)))) {
          ws_send_dict(NULL, client, message, WEBSOCKET_OP_TEXT);
       }
    }
