@@ -648,13 +648,16 @@ typedef struct {
 typedef struct {const char *name,*rules;} LogPreset;
 static const LogPreset log_presets[]={
    {"Normal","*:info"},
-   {"Core stalls / freezes","*:warn,core.scheduler:debug,core.thread:debug,core.event:debug,gtk.profile:debug"},
+   /* A cross-subsystem report with latency, audio quality and stall context.
+    * Keep unrelated network, chat and hardware traffic at WARN. */
+   {"Profiling / performance","*:warn,profiling.*:debug,core.scheduler:debug,core.thread:debug,core.event:debug,audio.*:info,fwdsp.*:info,gtk.*:info,media.rtp.timing:debug"},
+   {"Core stalls / freezes","*:warn,core.scheduler:debug,core.thread:debug,core.event:debug,profiling.gtk:debug"},
    {"SDR connection / directory","*:warn,receiver.*:debug,sdr.*:debug,local.bridge.*:debug,bridge:debug"},
-   {"Audio / underruns","*:warn,audio.*:debug,core.scheduler:debug,fwdsp.*:debug,media.rtp.timing:debug"},
-   {"Patchbay / DSP","*:warn,audio.*:debug,routing.*:debug,gtk.routing:debug,core.scheduler:debug"},
+   {"Audio / underruns","*:warn,audio.*:debug,profiling.audio:debug,core.scheduler:debug,fwdsp.*:debug,media.rtp.timing:debug"},
+   {"Patchbay / DSP","*:warn,audio.*:debug,profiling.audio:debug,routing.*:debug,gtk.routing:debug,core.scheduler:debug"},
    {"Modems / decoders","*:warn,modem.*:debug,decoder.*:debug,audio.*:info"},
    {"Network / cluster","*:warn,connman.*:debug,media.*:debug,mesh.*:debug,ws.*:debug"},
-   {"GTK UI / windows","*:warn,gtk.*:debug,core.scheduler:debug"},
+   {"GTK UI / windows","*:warn,gtk.*:debug,profiling.gtk:debug,core.scheduler:debug"},
    {"Everything (very verbose)","*:debug"}
 };
 static gchar *composer_profile_key(const char *name) {
