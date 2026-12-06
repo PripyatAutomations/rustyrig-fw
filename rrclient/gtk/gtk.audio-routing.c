@@ -11155,10 +11155,12 @@ static GPtrArray *group_blocks;
 static double group_press_x,group_press_y,group_anchor_x,group_anchor_y;
 static double group_last_dx,group_last_dy;
 static gboolean group_dragging,group_moved;
-/* 0 = glide around stationary blocks; 1 = shove neighboring blocks. */
+/* 0 = avoid, 1 = shove, 2 = avoid then shove under sustained pressure. */
 static guint group_obstacle_mode;
 static int group_glide_side;
 static double group_push_pressure,group_push_target_x,group_push_target_y;
+static double group_push_threshold=28.;
+static gboolean group_push_latched;
 static void group_block_free(gpointer data) {
    group_block_t *b=data;
    g_free(b->id);
@@ -11302,6 +11304,7 @@ static gboolean group_begin(double x,double y,guint modifiers) {
    group_glide_side=0;
    group_push_pressure=0.;
    group_push_target_x=group_push_target_y=0.;
+   group_push_latched=FALSE;
    graph_canvas_update_size();
    return TRUE;
 }
@@ -11420,19 +11423,28 @@ static gboolean group_motion(double x,double y,guint modifiers) {
    dy=group_last_dy+CLAMP(target_dy-group_last_dy,-step,step);
    gboolean shoved=FALSE;
    if(!group_offset_clear(dx,dy)) {
-      if(group_obstacle_mode==1) {
-         group_push_pressure+=MIN(8.,hypot(target_dx-group_push_target_x,
-                                             target_dy-group_push_target_y));
-         group_push_target_x=target_dx;
-         group_push_target_y=target_dy;
-         if(group_push_pressure<12. ||
-            !(shoved=group_shove_offset(dx,dy))) {
-            /* Pressure against an immovable wall: stay at the last
-             * non-overlapping position, rather than jumping through it. */
-            dx=group_last_dx; dy=group_last_dy;
+      const double sx=dx-group_last_dx,sy=dy-group_last_dy;
+      /* Pressure accumulates only when pushing farther INTO the blocked
+       * direction, not while moving sideways or retreating. */
+      const double tx=target_dx-group_push_target_x;
+      const double ty=target_dy-group_push_target_y;
+      const double forward=MAX(0.,(fabs(sx)>=fabs(sy)?
+         (tx*sx/(fabs(sx)+.001)):(ty*sy/(fabs(sy)+.001))));
+      group_push_target_x=target_dx;
+      group_push_target_y=target_dy;
+      if(group_obstacle_mode!=0)
+         group_push_pressure+=MIN(8.,forward);
+      if(group_obstacle_mode==1 ||
+         (group_obstacle_mode==2 &&
+          (group_push_latched || group_push_pressure>=group_push_threshold))) {
+         if(group_obstacle_mode==1)group_push_latched=
+            group_push_pressure>=12.;
+         else group_push_latched=TRUE;
+         if(!group_push_latched || !(shoved=group_shove_offset(dx,dy))) {
+            /* A blocked shove never teleports through an obstacle. */
+            dx=group_last_dx;dy=group_last_dy;
          }
       } else {
-         const double sx=dx-group_last_dx,sy=dy-group_last_dy;
          /* Prefer sliding along a face; if the pointer aims straight
           * through the obstacle, acquire a single stable detour side. */
          if(fabs(sx)>.5 && group_offset_clear(dx,group_last_dy)) {
@@ -11460,13 +11472,13 @@ static gboolean group_motion(double x,double y,guint modifiers) {
             }
          }
       }
-   } else if(group_obstacle_mode==1) {
+   } else {
       group_push_pressure=0.;
+      group_push_latched=FALSE;
       group_push_target_x=target_dx;
       group_push_target_y=target_dy;
-   } else if(group_obstacle_mode==0 &&
-             fabs(target_dy-dy)<step && fabs(target_dx-dx)<step) {
-      group_glide_side=0; /* Gentle pull back to cursor after clearance. */
+      if(fabs(target_dy-dy)<step && fabs(target_dx-dx)<step)
+         group_glide_side=0; /* Return to cursor after clearance. */
    }
    /* Shove may also be needed for a candidate reached without the initial
     * collision check (e.g. concurrent layout changes). Never move selected
