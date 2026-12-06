@@ -387,7 +387,7 @@ static void autonotch_test(void) {
    assert(after < before * .01); /* at least 20 dB actual suppression */
    /* A 4-second lock bridges pauses between separate beep bursts. */
    assert(notch.hold_ms == 4000.f);
-   memset(in, 0, sizeof(in));
+   for (unsigned i = 0; i < 320; i++) in[i] = 0.f;
    for (unsigned frame = 0; frame < 100; frame++)
       rr_audio_autonotch_process(&notch, in, out, 320, 30.f);
    assert(notch.hold_frames > 0 && notch.blend > .5f);
