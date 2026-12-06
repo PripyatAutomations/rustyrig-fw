@@ -586,6 +586,23 @@ static void drag_selected_blocks(void) {
    assert(!audio_panning);
 }
 int main(void) {
+   /* Sound card channel tabs must never overlap. Stereo playback input
+    * pitch is the same as stereo capture output pitch; an eight-channel
+    * device grows vertically without affecting a standard stereo node. */
+   assert(audio_card_pin_y(1, 0) == RR_GTK_GRAPH_PIN_MONO_Y);
+   assert(audio_card_pin_y(2, 0) == RR_GTK_GRAPH_PIN_L_Y);
+   assert(audio_card_pin_y(2, 1) == RR_GTK_GRAPH_PIN_R_Y);
+   assert(audio_card_pin_y(2, 1) - audio_card_pin_y(2, 0) >= 34.);
+   assert(audio_card_visual_height(2, 2) == RR_GTK_GRAPH_COMPACT_H);
+   assert(audio_card_visual_height(8, 2) > RR_GTK_GRAPH_NODE_H);
+   rr_gtk_graph_port_t eight[8] = {0};
+   for (unsigned lane = 0; lane < 8; lane++) {
+      eight[lane].name = "CH";
+      eight[lane].y = audio_card_pin_y(8, lane);
+      eight[lane].signal = RR_GTK_GRAPH_SIGNAL_AUDIO;
+   }
+   rr_gtk_graph_node_t eight_channel = {.ports = eight, .port_count = 8};
+   assert(rr_gtk_graph_node_height(&eight_channel) == audio_card_visual_height(8, 2));
    /* Snapshot transport must round-trip and reject code injection headlessly. */
    const char *fixture = "[audio-routing]\nversion=5\n";
    gchar *encoded = rr_gtk_patchbay_script_export("server-audio", fixture);
