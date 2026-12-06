@@ -1188,9 +1188,10 @@ int main(void) {
    assert(strstr(gtk_label_get_text(GTK_LABEL(audio_status)), "PTT active"));
    dict_free(backend_failure);
    dict *backend_success = dict_new();
-   dict_add(backend_success, "worker_restarted", "false");
+   dict_add(backend_success, "worker_restarted", "true");
+   dict_add(backend_success, "live", "true");
    assert(gtk_server_routing_result("server-audio-routing", "backend-staged", backend_success, "node-a"));
-   assert(strstr(gtk_label_get_text(GTK_LABEL(audio_status)), "restart rrserver"));
+   assert(strstr(gtk_label_get_text(GTK_LABEL(audio_status)), "reloaded live"));
    dict_free(backend_success);
    rr_audio_route_document_t *persisted_controls = g_new0(rr_audio_route_document_t, 1);
    assert(rr_audio_route_document_parse(last_tail, persisted_controls, NULL, 0));
