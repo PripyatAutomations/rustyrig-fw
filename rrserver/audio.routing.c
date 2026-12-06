@@ -224,6 +224,21 @@ bool rrserver_audio_routing_document_validate(const char *text, char *error, siz
    rr_audio_route_document_t *doc = g_new0(rr_audio_route_document_t, 1);
    bool valid = rr_audio_route_document_parse(text, doc, error, error_size);
    if (valid) {
+      /* A remote editor may never cause rrserver to instantiate a
+       * rrclient-owned virtual namespace or arbitrary Pulse modules.
+       * Validate the host scope before accepting the document. */
+      for (unsigned i = 0; i < doc->capture_count; i++) {
+         const rr_audio_route_capture_node_t *card = &doc->captures[i];
+         if (card->virtual_slot &&
+             !g_str_has_prefix(card->name, "pulse:rrserver-dsp")) {
+            valid = false;
+            if (error && error_size)
+               g_strlcpy(error, "Virtual sound devices in SrvRouting must belong to rrserver", error_size);
+            break;
+         }
+      }
+   }
+   if (valid) {
       /* Validate the real shared host topology when it fits the bounded
        * graph snapshot. A large historical rig inventory retains per-rig
        * validation until the executable host graph grows its capacity. */
