@@ -13439,13 +13439,7 @@ void gtk_audio_graph_present(void) {
 
       routing_marks_ensure();
       /* A separate wrapping row keeps the preset selector usable and prevents a growing toolbar from setting the window's minimum width. */
-      GtkWidget *tools = gtk_flow_box_new();
-      gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(tools), GTK_SELECTION_NONE);
-      gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(tools), 1);
-      gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(tools), 30);
-      gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(tools), 1);
-      gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(tools), 2);
-      gtk_widget_set_hexpand(tools, TRUE);
+      GtkWidget *tools = rr_gtk_graph_toolbar_new();
       char *annotations_visible=rrclient_database_setting_get(
          "audio.graph.annotation-tools-visible");
       routing_annotation_tools_visible=!annotations_visible ||
