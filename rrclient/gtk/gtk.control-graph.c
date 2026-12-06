@@ -412,11 +412,13 @@ void rr_logic_canvas_highlight_wires(cairo_t *cr,GHashTable *roots) {
          (!source_position ||
           !source_position(wire->from,&sx,&sy,callback_user)))continue;
       double dx=input_x(dest,wire->pin),dy=pin_y(dest,wire->pin);
-      double cx,cy0,cy1;
-      rr_patchbay_wire_controls(sx,sy,dx,dy,rr_gtk_graph_wire_sag(),
-                                &cx,&cy0,&cy1);
+      double start,end,cx,cy0,cy1;
+      rr_patchbay_wire_stem_controls(sx,sy,dx,dy,rr_gtk_graph_wire_sag(),
+                                     &start,&end,&cx,&cy0,&cy1);
       cairo_move_to(cr,sx,sy);
-      cairo_curve_to(cr,cx,cy0,cx,cy1,dx,dy);
+      cairo_line_to(cr,start,sy);
+      cairo_curve_to(cr,cx,cy0,cx,cy1,end,dy);
+      cairo_line_to(cr,dx,dy);
       cairo_stroke(cr);
    }
    cairo_restore(cr);
@@ -510,14 +512,17 @@ void rr_logic_canvas_draw(cairo_t *cr) {
       if (!rr_logic_canvas_output_position(w->from,&sx,&sy) &&
           (!source_position ||
            !source_position(w->from,&sx,&sy,callback_user))) continue;
-      double dx=input_x(dest,w->pin),dy=pin_y(dest,w->pin),mx,cy0,cy1;
-      rr_patchbay_wire_controls(sx,sy,dx,dy,rr_gtk_graph_wire_sag(),
-                                &mx,&cy0,&cy1);
+      double dx=input_x(dest,w->pin),dy=pin_y(dest,w->pin);
+      double start,end,mx,cy0,cy1;
+      rr_patchbay_wire_stem_controls(sx,sy,dx,dy,rr_gtk_graph_wire_sag(),
+                                     &start,&end,&mx,&cy0,&cy1);
       cairo_new_path(cr);
       cairo_set_source_rgb(cr,.96,.20,.20);
       cairo_set_line_width(cr,2.3);
       cairo_move_to(cr,sx,sy);
-      cairo_curve_to(cr,mx,cy0,mx,cy1,dx,dy);
+      cairo_line_to(cr,start,sy);
+      cairo_curve_to(cr,mx,cy0,mx,cy1,end,dy);
+      cairo_line_to(cr,dx,dy);
       cairo_stroke(cr);
    }
    if (drag_wire>=0) {
@@ -535,10 +540,12 @@ void rr_logic_canvas_draw(cairo_t *cr) {
       const double dash[]={5.,4.};
       cairo_set_dash(cr,dash,2,0.);
       cairo_move_to(cr,sx,sy);
-      double mx,cy0,cy1;
-      rr_patchbay_wire_controls(sx,sy,dx,dy,rr_gtk_graph_wire_sag(),
-                                &mx,&cy0,&cy1);
-      cairo_curve_to(cr,mx,cy0,mx,cy1,dx,dy);
+      double start,end,mx,cy0,cy1;
+      rr_patchbay_wire_stem_controls(sx,sy,dx,dy,rr_gtk_graph_wire_sag(),
+                                     &start,&end,&mx,&cy0,&cy1);
+      cairo_line_to(cr,start,sy);
+      cairo_curve_to(cr,mx,cy0,mx,cy1,end,dy);
+      cairo_line_to(cr,dx,dy);
       cairo_stroke(cr);
       cairo_set_dash(cr,NULL,0,0);
    }
