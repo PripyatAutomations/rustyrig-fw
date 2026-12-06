@@ -475,6 +475,27 @@ static void autonotch_test(void) {
    assert(notch.frequency_hz > 975.f && notch.frequency_hz < 1025.f);
    assert(before > 0. && fabs(after / before) < .25);
    assert(voice_in > 0. && voice_out / voice_in > .85);
+   /* Continuous heterodyne with speech masking: the steady detector
+    * must acquire without a single CW off/on transition. */
+   rr_audio_autonotch_init(&notch);
+   before=after=0.;
+   for (unsigned frame=0; frame<90; frame++) {
+      for (unsigned i=0; i<320; i++) {
+         double t=(double)(frame*320+i)/16000.;
+         float speech=(frame%11<2) ? .015f*sinf((float)(6.283185307179586*540.*t)) : 0.f;
+         in[i]=.045f*sinf((float)(6.283185307179586*1050.*t))+speech;
+      }
+      rr_audio_autonotch_process(&notch,in,out,320,35.f);
+      if (frame>=80) for (unsigned i=0;i<320;i++) {
+         double t=(double)(frame*320+i)/16000.;
+         double carrier=sin(6.283185307179586*1050.*t);
+         before+=in[i]*carrier;
+         after+=out[i]*carrier;
+      }
+   }
+   assert(notch.frequency_hz>1025.f && notch.frequency_hz<1075.f);
+   assert(notch.hold_frames>0 && notch.blend>.5f);
+   assert(before>0. && fabs(after/before)<.22);
    /* A keyed nuisance is intermittent: two brief 1000Hz bursts (each
     * under the 400ms steady-carrier fallback) establish a cadence lock.
     * Broadband receive noise remains present throughout the off gap. */
