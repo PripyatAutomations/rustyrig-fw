@@ -168,6 +168,10 @@ static void admin_audio_devices_list(rrconn_t *client, bool rescan) {
        dict_add(end, "source", "rrserver/global-audio-catalog");
       dict_add_bool(end, "pulse_loaded", pulse);
       dict_add_bool(end, "alsa_loaded", alsa);
+      /* The .so may exist yet fail dlopen/init, or load into the process
+       * without registering an audio provider. Keep these separate. */
+      dict_add_bool(end, "pulse_module_loaded", rr_find_loaded_module("librustyaxe-pulse") != NULL);
+      dict_add_bool(end, "alsa_module_loaded", rr_find_loaded_module("librustyaxe-alsa") != NULL);
       /* Device count excludes card profile rows, which are metadata. */
       dict_add_bool(end, "refreshing", refreshing);
       if (!pulse && !alsa) {
@@ -176,13 +180,19 @@ static void admin_audio_devices_list(rrconn_t *client, bool rescan) {
             dir = "/usr/lib/rustyrig/modules/audio";
          char *pulse_path = g_build_filename(dir, "librustyaxe-pulse.so", NULL);
          char *alsa_path = g_build_filename(dir, "librustyaxe-alsa.so", NULL);
-         char *detail = g_strdup_printf("No server audio backend loaded. Pulse module: %s (%s); ALSA module: %s (%s). "
-                                        "Check installed packages, configured path.audio-modules, [modules] noload and server log for dlopen errors. "
-                                        "The client's audio inventory is independent.",
+         const bool pulse_module = rr_find_loaded_module("librustyaxe-pulse") != NULL;
+         const bool alsa_module = rr_find_loaded_module("librustyaxe-alsa") != NULL;
+         char *detail = g_strdup_printf("No rrserver host audio provider registered. "
+                                        "Pulse: %s (%s; %s). ALSA: %s (%s; %s). "
+                                        "Files present but unloaded imply dlopen/init failure or explicit noload; "
+                                        "a loaded module without a provider implies registration/ABI failure. "
+                                        "See rrserver module/audio.host warnings, not rrclient's local inventory.",
                                         pulse_path ? pulse_path : "(unresolved)",
-                                        pulse_path && access(pulse_path, R_OK) == 0 ? "found" : "missing",
+                                        pulse_path && access(pulse_path, R_OK) == 0 ? "file found" : "file missing",
+                                        pulse_module ? "loaded" : "not loaded",
                                         alsa_path ? alsa_path : "(unresolved)",
-                                        alsa_path && access(alsa_path, R_OK) == 0 ? "found" : "missing");
+                                        alsa_path && access(alsa_path, R_OK) == 0 ? "file found" : "file missing",
+                                        alsa_module ? "loaded" : "not loaded");
          dict_add(end, "message", detail ? detail : "Server audio backend modules not available");
          g_free(detail);
          g_free(pulse_path);
