@@ -367,6 +367,21 @@ static void limiter_test(void) {
 static void autonotch_test(void) {
    rr_audio_autonotch_t notch;
    rr_audio_autonotch_init(&notch);
+   assert(RR_AUDIO_AUTONOTCH_TRACKS == 6);
+   assert(notch.max_cw == 4 && notch.max_carriers == 2);
+   /* A nuisance carrier above the old 1700 Hz ceiling must be acquired. */
+   {
+      float high_in[320], high_out[320];
+      for (unsigned frame = 0; frame < 40; frame++) {
+         for (unsigned i = 0; i < 320; i++) {
+            const float t = (float)(frame * 320 + i) / 16000.f;
+            high_in[i] = .2f * sinf(6.2831853f * 2500.f * t);
+         }
+         rr_audio_autonotch_process(&notch, high_in, high_out, 320, 35.f);
+      }
+      assert(notch.active_count > 0);
+      rr_audio_autonotch_init(&notch);
+   }
    /* Override the 45s default only for this short expiry regression. */
    notch.carrier_tail_ms=4000.f;
    float in[320], out[320];
