@@ -104,13 +104,21 @@ bool rrserver_media_rx_requested(rr_server_rig_t *radio) {
    return false;
 }
 
+/* A saved physical sound-card graph supersedes implicit rig-owned
+ * default sources and sinks. Legacy explicitly named pipelines are still
+ * honored for operators who intentionally use custom fwdsp recipes. */
+static bool graph_owns_physical_audio(void) {
+   rr_audio_route_document_t *doc = g_new0(rr_audio_route_document_t, 1);
+   bool owned = rrserver_audio_routing_sink_snapshot(doc) && (doc->capture_count || doc->sink_count);
+   g_free(doc);
+   return owned;
+}
 static const char *rig_endpoint(rr_server_rig_t *radio, bool tx, char *buf, size_t len) {
    const char *alias = rr_rig_registry_alias(rig.rigs, radio);
    const char *configured = rr_rig_config_get(alias, tx ? "audio.sink" : "audio.source");
    char selected[256];
    /* The patchbay's explicit device choice owns a distinct rig-local
-    * worker name. Never overwrite a shared legacy source such as src.pink
-    * merely because one rig selected a Pulse/PipeWire capture device. */
+    * worker name. Never overwrite a shared legacy source such as src.pink. */
    if (rrserver_audio_routing_device_for_rig(rr_server_rig_id(radio), !tx, selected, sizeof(selected))) {
       snprintf(buf, len, "%s.%s", tx ? "sink" : "src", alias);
       return buf;
@@ -120,6 +128,11 @@ static const char *rig_endpoint(rr_server_rig_t *radio, bool tx, char *buf, size
    }
    if (configured && *configured) {
       return configured;
+   }
+   /* The graph is authoritative: an unwired rig cannot silently open
+    * default Pulse/ALSA devices or create a hidden physical PCM route. */
+   if (graph_owns_physical_audio()) {
+      return NULL;
    }
    snprintf(buf, len, "%s.%s", tx ? "sink" : "src", alias);
    return buf;
