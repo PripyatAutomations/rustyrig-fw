@@ -945,33 +945,35 @@ static void graph_draw_edges(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       if(number && !ap)
          ap=rr_gtk_graph_find_port(a->ports,a->port_count,TRUE,
                                   RR_GTK_GRAPH_SIGNAL_BOOLEAN,0);
-      if(e->exact_ports) {
-         if(!a->ports || !b->ports ||
-            e->from_port>=a->port_count ||
-            e->to_port>=b->port_count) {
-            continue;
+      if(e->exact_ports || e->exact_from || e->exact_to) {
+         if(e->exact_ports || e->exact_from) {
+            if(!a->ports || e->from_port>=a->port_count)continue;
+            ap=&a->ports[e->from_port];
          }
-         ap=&a->ports[e->from_port];
-         bp=&b->ports[e->to_port];
-         if(ap->disabled || bp->disabled) continue;
-         /* Explicit socket indices are used for PCM AND typed control
-          * connections (CAT frequency/mode, PTT, COS, IQ). Do not silently
-          * hide non-audio cables merely because their endpoints are typed. */
-         if(!ap->output || bp->output || ap->signal!=bp->signal) {
-            continue;
+         if(e->exact_ports || e->exact_to) {
+            if(!b->ports || e->to_port>=b->port_count)continue;
+            bp=&b->ports[e->to_port];
          }
+         /* Physical pin direction, disable state and type remain strict
+          * even when only one of the ends has an explicit socket index. */
+         if((ap && (ap->disabled || !ap->output)) ||
+            (bp && (bp->disabled || bp->output)) ||
+            (ap && bp && ap->signal!=bp->signal))continue;
       }
-      if(e->exact_ports) {
+      if(e->exact_ports || e->exact_from || e->exact_to) {
+         const rr_gtk_graph_port_t *typed=
+            e->exact_from?ap:e->exact_to?bp:ap;
+         if(!typed)continue;
          /* Explicit CAT/IQ/PCM cables use their actual signal color,
           * independent of the legacy edge category. */
-         switch(ap->signal) {
+         switch(typed->signal) {
             case RR_GTK_GRAPH_SIGNAL_NUMBER:
                cairo_set_source_rgb(cr,.29,.84,.46); break;
             case RR_GTK_GRAPH_SIGNAL_IQ:
                cairo_set_source_rgb(cr,.80,.52,.98); break;
             case RR_GTK_GRAPH_SIGNAL_BOOLEAN:
-               if(ap->role==RR_SIGNAL_ROLE_COS ||
-                  bp->role==RR_SIGNAL_ROLE_COS)
+               if((ap && ap->role==RR_SIGNAL_ROLE_COS) ||
+                  (bp && bp->role==RR_SIGNAL_ROLE_COS))
                   cairo_set_source_rgb(cr,1.,.87,.13);
                else cairo_set_source_rgb(cr,.96,.20,.20);
                break;
@@ -1780,6 +1782,12 @@ void rr_gtk_graph_draw(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                        guint n_nodes,const rr_gtk_graph_edge_t *edges,
                        guint n_edges) {
    graph_draw_internal(cr,nodes,n_nodes,edges,n_edges,FALSE);
+}
+void rr_gtk_graph_draw_cables(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
+                             guint count,const rr_gtk_graph_edge_t *edges,
+                             guint edge_count) {
+   if(!cr || !nodes || !edges)return;
+   graph_draw_edges(cr,nodes,count,edges,edge_count);
 }
 void rr_gtk_graph_draw_foreground(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                                   guint n_nodes,const rr_gtk_graph_edge_t *edges,
