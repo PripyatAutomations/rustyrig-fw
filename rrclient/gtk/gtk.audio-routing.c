@@ -13086,6 +13086,10 @@ static guint routing_trunk_port_signal(gint index,gint ordinal,
       if(role)*role=RR_SIGNAL_ROLE_PTT;
       return RR_SIGNAL_BOOL;
    }
+   if(!strcmp(n->id,"rig.sink") && input && ordinal==1) {
+      if(role)*role=RR_SIGNAL_ROLE_PTT;
+      return RR_SIGNAL_BOOL;
+   }
    if(!input && n->type==RR_AG_SINK)return 0;
    if(input && n->type==RR_AG_SOURCE)return 0;
    return RR_SIGNAL_PCM;
