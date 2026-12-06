@@ -4900,6 +4900,14 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
                   modem->placed=true;
                   audio_dirty=TRUE;
                }
+            } else if(n>=audio_trunk_base()) {
+               guint relative=n-audio_trunk_base();
+               guint ti=relative/2u,side=relative%2u;
+               if(ti>=audio_document->trunk_count)continue;
+               rr_audio_route_trunk_t *t=&audio_document->trunks[ti];
+               t->x[side]=CLAMP(before_x[n]+move_dx,0.,audio_drag_limit_x);
+               t->y[side]=CLAMP(before_y[n]+move_dy,0.,audio_drag_limit_y);
+               audio_dirty=TRUE;
             } else if(n>=audio_capture_base() &&
                n<audio_capture_base()+audio_document->capture_count) {
                rr_audio_route_capture_node_t *card=
