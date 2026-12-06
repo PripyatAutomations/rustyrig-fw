@@ -34,6 +34,11 @@ static void audio_append_wire_actions(GtkWidget *menu,guint node);
 /* Server PCM graph state is staged in the v5 document, not in local
  * audio-engine widgets. Only an authenticated, revisioned Save mutates rrserver. */
 static GtkWidget *audio_canvas,*audio_status,*audio_revision_label,*audio_save_button;
+static GtkWidget *audio_pages_combo;
+static unsigned audio_active_page=1;
+static gboolean audio_page_refilling;
+static void audio_size_canvas(void);
+static void audio_page_fill(unsigned wanted);
 static GtkWidget *audio_zoom_slider;
 static gboolean audio_snap_enabled;
 static gboolean server_auto_place_enabled=TRUE;
@@ -53,7 +58,7 @@ static void server_marks_save(void) {
    if(!server_marks || !*audio_profile) { return; }
    char *hash=g_compute_checksum_for_string(
       G_CHECKSUM_SHA256,audio_profile,-1);
-   char *key=g_strdup_printf("server.audio.annotations.%s",hash);
+   char *key=g_strdup_printf("server.audio.annotations.%s.page.%u",hash,audio_active_page);
    char *snapshot=rr_marks_dump(server_marks);
    rrclient_database_setting_set(key,snapshot);
    g_free(snapshot);g_free(key);g_free(hash);
@@ -62,7 +67,7 @@ static void server_marks_reload(void) {
    if(!server_marks || !*audio_profile) { return; }
    char *hash=g_compute_checksum_for_string(
       G_CHECKSUM_SHA256,audio_profile,-1);
-   char *key=g_strdup_printf("server.audio.annotations.%s",hash);
+   char *key=g_strdup_printf("server.audio.annotations.%s.page.%u",hash,audio_active_page);
    char *snapshot=rrclient_database_setting_get(key);
    if(snapshot) {
       (void)rr_marks_load(server_marks,snapshot);
@@ -1167,6 +1172,90 @@ static void audio_drag_edge_scroll(GdkEventMotion *event) {
 
 static double audio_drag_x,audio_drag_y;
 static bool audio_dirty;
+/* All server page metadata comes from the staged and validated server
+ * routing document, not the client's local logic-page global. */
+static void audio_page_fill(unsigned wanted) {
+   if(!audio_pages_combo || !audio_document)return;
+   audio_page_refilling=TRUE;
+   gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(audio_pages_combo));
+   gint selected=0;
+   for(unsigned i=0;i<audio_document->page_count;i++) {
+      const rr_audio_route_page_t *p=&audio_document->pages[i];
+      char id[24];
+      g_snprintf(id,sizeof(id),"%u",p->id);
+      char *label=*p->title?g_strdup_printf("Page %u — %s",p->id,p->title):
+                             g_strdup_printf("Page %u",p->id);
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(audio_pages_combo),id,label);
+      g_free(label);
+      if(p->id==wanted)selected=(gint)i;
+   }
+   gtk_combo_box_set_active(GTK_COMBO_BOX(audio_pages_combo),selected);
+   if(audio_document->page_count)
+      audio_active_page=audio_document->pages[selected].id;
+   audio_page_refilling=FALSE;
+}
+static void audio_page_changed(GtkComboBox *combo,gpointer user) {
+   (void)user;
+   if(audio_page_refilling || !audio_document)return;
+   const gchar *id=gtk_combo_box_get_active_id(combo);
+   if(!id)return;
+   unsigned page=(unsigned)g_ascii_strtoull(id,NULL,10);
+   if(page==audio_active_page ||
+      !rr_audio_route_page_valid(audio_document,page))return;
+   server_marks_save();
+   audio_active_page=page;
+   server_marks_reload();
+   audio_size_canvas();
+}
+static void audio_page_edit(GtkButton *button,gpointer user) {
+   if(!audio_loaded || !audio_document || !audio_editable)return;
+   gboolean create=GPOINTER_TO_INT(user)!=0;
+   rr_audio_route_page_t current={0};
+   for(unsigned i=0;i<audio_document->page_count;i++)
+      if(audio_document->pages[i].id==audio_active_page)
+         current=audio_document->pages[i];
+   GtkWidget *parent=gtk_widget_get_toplevel(GTK_WIDGET(button));
+   GtkWidget *dialog=gtk_dialog_new_with_buttons(
+      create?"New Server Page":"Edit Server Page",
+      GTK_IS_WINDOW(parent)?GTK_WINDOW(parent):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Save",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *box=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);
+   gtk_container_set_border_width(GTK_CONTAINER(box),12);
+   GtkWidget *name=gtk_entry_new(),*description=gtk_entry_new();
+   gtk_entry_set_max_length(GTK_ENTRY(name),79);
+   gtk_entry_set_max_length(GTK_ENTRY(description),255);
+   gtk_entry_set_text(GTK_ENTRY(name),current.title);
+   gtk_entry_set_text(GTK_ENTRY(description),current.description);
+   gtk_entry_set_placeholder_text(GTK_ENTRY(name),"Page name");
+   gtk_entry_set_placeholder_text(GTK_ENTRY(description),"Description");
+   gtk_box_pack_start(GTK_BOX(box),name,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(box),description,FALSE,FALSE,0);
+   gtk_container_add(GTK_CONTAINER(
+      gtk_dialog_get_content_area(GTK_DIALOG(dialog))),box);
+   gtk_widget_show_all(dialog);
+   if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      unsigned id=audio_active_page;
+      gboolean ok=create?
+         rr_audio_route_page_add(audio_document,
+            gtk_entry_get_text(GTK_ENTRY(name)),
+            gtk_entry_get_text(GTK_ENTRY(description)),&id):
+         rr_audio_route_page_update(audio_document,id,
+            gtk_entry_get_text(GTK_ENTRY(name)),
+            gtk_entry_get_text(GTK_ENTRY(description)));
+      if(ok) {
+         server_marks_save();
+         audio_page_fill(id);
+         server_marks_reload();
+         audio_dirty=TRUE;
+         audio_size_canvas();
+         if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
+            "Server page staged; Apply Routing to persist.");
+      }
+   }
+   gtk_widget_destroy(dialog);
+}
+
 static const rr_audio_route_rig_t *audio_override(const char *uuid) {
    if(!audio_document || !uuid) { return NULL; }
    for(unsigned i=0;i<audio_document->rig_count;i++) {
