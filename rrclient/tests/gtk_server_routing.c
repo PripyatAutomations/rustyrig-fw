@@ -1141,6 +1141,29 @@ int main(void) {
    assert(strstr(last_tail, "x5="));
    assert(strstr(last_tail, "x0=") && strstr(last_tail, "y0="));
    assert(strstr(last_tail, "x14=") && strstr(last_tail, "y14="));
+   /* The server can reject Apply Routing after it was successfully
+    * enqueued. Never replace the draft or advance its base revision. */
+   rr_audio_route_document_t *draft_before_rejection = audio_document;
+   gint64 revision_before_rejection = audio_revision;
+   dict *rejected = dict_new();
+   dict_add(rejected, "message", "Invalid graph test refusal");
+   assert(gtk_server_routing_result("server-audio-routing", "rejected", rejected, "node-a"));
+   assert(audio_dirty && audio_document == draft_before_rejection && audio_revision == revision_before_rejection);
+   assert(strstr(gtk_label_get_text(GTK_LABEL(audio_status)), "Invalid graph test refusal"));
+   dict_free(rejected);
+   /* Backend-stage failures have their own typed reply: the "awaiting"
+    * message must not remain forever after rrserver rejects the request. */
+   dict *backend_failure = dict_new();
+   dict_add(backend_failure, "message", "PTT active");
+   assert(gtk_server_routing_result("server-audio-routing", "backend-failed", backend_failure, "node-a"));
+   assert(strstr(gtk_label_get_text(GTK_LABEL(audio_status)), "Add Rig rejected"));
+   assert(strstr(gtk_label_get_text(GTK_LABEL(audio_status)), "PTT active"));
+   dict_free(backend_failure);
+   dict *backend_success = dict_new();
+   dict_add(backend_success, "worker_restarted", "false");
+   assert(gtk_server_routing_result("server-audio-routing", "backend-staged", backend_success, "node-a"));
+   assert(strstr(gtk_label_get_text(GTK_LABEL(audio_status)), "restart rrserver"));
+   dict_free(backend_success);
    rr_audio_route_document_t *persisted_controls = g_new0(rr_audio_route_document_t, 1);
    assert(rr_audio_route_document_parse(last_tail, persisted_controls, NULL, 0));
    const rr_audio_route_rig_t *restored_rig = rr_audio_route_document_ensure(persisted_controls, "a1234567-1234-1234-1234-123456789abc");
