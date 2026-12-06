@@ -1209,8 +1209,10 @@ gboolean rr_logic_canvas_press(double x,double y,GdkEventButton *event) {
             return TRUE;
          }
       if (x>=b->x && y>=b->y &&
-          rr_gtk_graph_shape_contains((b->constant || b->sign) ? RR_GTK_GRAPH_SHAPE_UTILITY :
-                                      shape_for(b->kind),x-b->x,y-b->y)) {
+          (b->sign?(x<=b->x+bw && y<=b->y+bh):
+           rr_gtk_graph_shape_contains(b->constant?
+              RR_GTK_GRAPH_SHAPE_UTILITY:shape_for(b->kind),
+              x-b->x,y-b->y))) {
          drag_block=i;drag_dx=x-b->x;drag_dy=y-b->y;
          return TRUE;
       }
