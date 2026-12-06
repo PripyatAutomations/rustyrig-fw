@@ -13358,10 +13358,13 @@ void gtk_audio_graph_present(void) {
       GtkWidget *profiles = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
       graph_profiles = gtk_combo_box_text_new_with_entry();
       g_signal_connect(graph_profile_entry(), "changed", G_CALLBACK(graph_profile_entry_changed), NULL);
-      gtk_widget_set_hexpand(graph_profiles, TRUE);
-      gtk_widget_set_size_request(graph_profiles, 140, -1);
-      gtk_widget_set_tooltip_text(graph_profiles, "***AUTO*** is live routing; edit a link to start a New Preset, or choose a saved preset");
-      gtk_box_pack_start(GTK_BOX(profiles), graph_profiles, TRUE, TRUE, 0);
+      /* A profile selector is a compact control, not a text field that
+       * should consume the entire routing width. */
+      gtk_widget_set_hexpand(graph_profiles,FALSE);
+      gtk_widget_set_size_request(graph_profiles,230,-1);
+      gtk_widget_set_tooltip_text(graph_profiles,
+         "***AUTO*** is live routing; edit a link to start a New Preset, or choose a saved preset");
+      gtk_box_pack_start(GTK_BOX(profiles),graph_profiles,FALSE,FALSE,0);
       GtkWidget *load = gtk_button_new_with_label("Load");
       GtkWidget *save = gtk_button_new_with_label("Save");
       GtkWidget *remove = gtk_button_new_with_label("Remove");
