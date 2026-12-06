@@ -1132,6 +1132,7 @@ static rr_audio_route_document_t *audio_document;
 
 static gint audio_drag_node = -1, audio_drag_source = -1, audio_drag_target = -1;
 static guint audio_drag_source_pin, audio_drag_target_pin;
+static gboolean audio_wire_armed; /* Click source, then destination. */
 static double audio_drag_offset_x, audio_drag_offset_y;
 /* Frozen during a block drag: occupied graph bounds + small working margin. */
 static gboolean audio_drag_bounded;
@@ -4694,9 +4695,12 @@ static void audio_trunk_menu(GdkEventButton *event, guint node) {
    gtk_widget_show_all(menu);
    gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
 }
+static gboolean audio_canvas_release(GtkWidget *widget, GdkEventButton *event, gpointer user);
 static gboolean audio_canvas_press(GtkWidget *widget, GdkEventButton *event, gpointer user) {
    (void)user;
    if (event->button == GDK_BUTTON_MIDDLE || (event->button == GDK_BUTTON_PRIMARY && (event->state & GDK_MOD1_MASK))) {
+      audio_wire_armed = FALSE;
+      audio_drag_source = audio_drag_target = -1;
       gtk_widget_grab_focus(widget);
       audio_pan_begin(event);
       return TRUE;
@@ -4710,6 +4714,26 @@ static gboolean audio_canvas_press(GtkWidget *widget, GdkEventButton *event, gpo
       rr_gtk_graph_hit_t pin_hit;
       gboolean on_pin = rr_gtk_graph_hit(pins_view.nodes, pins_view.count, event->x / audio_zoom, event->y / audio_zoom, 18., &pin_hit) &&
                          pin_hit.on_port;
+      if (on_pin && audio_wire_armed) {
+         gboolean same = (audio_drag_source == (gint)pin_hit.node && audio_drag_source_pin == pin_hit.port) ||
+                         (audio_drag_target == (gint)pin_hit.node && audio_drag_target_pin == pin_hit.port);
+         audio_wire_armed = FALSE;
+         server_audio_view_clear(&pins_view);
+         if (!same) {
+            /* Route a second click through the exact normal drag-release
+             * validation and authorized server graph editing path. */
+            GdkEventButton release = *event;
+            release.type = GDK_BUTTON_RELEASE;
+            return audio_canvas_release(widget, &release, user);
+         }
+         audio_drag_source = audio_drag_target = -1;
+         gtk_widget_queue_draw(audio_canvas);
+         return TRUE;
+      }
+      if (audio_wire_armed) {
+         audio_wire_armed = FALSE;
+         audio_drag_source = audio_drag_target = -1;
+      }
       if (on_pin) {
          const rr_gtk_graph_port_t *pin = &pins_view.nodes[pin_hit.node].ports[pin_hit.port];
          audio_drag_node = -1;
@@ -5274,7 +5298,18 @@ static gboolean audio_canvas_release(GtkWidget *widget, GdkEventButton *event, g
       server_audio_view_build(&v);
       rr_gtk_graph_hit_t hit;
       double x = event->x / audio_zoom, y = event->y / audio_zoom;
-      if (rr_gtk_graph_hit(v.nodes, v.count, x, y, 15., &hit) && hit.on_port) {
+      if (rr_gtk_graph_hit(v.nodes, v.count, x, y, 18., &hit) && hit.on_port) {
+         gboolean same = (audio_drag_source == (gint)hit.node && audio_drag_source_pin == hit.port) ||
+                         (audio_drag_target == (gint)hit.node && audio_drag_target_pin == hit.port);
+         if (same) {
+            audio_wire_armed = TRUE;
+            if (audio_status) {
+               gtk_label_set_text(GTK_LABEL(audio_status), "Socket selected: click a destination pin to stage a cable; click the same socket to cancel.");
+            }
+            server_audio_view_clear(&v);
+            gtk_widget_queue_draw(audio_canvas);
+            return TRUE;
+         }
          gint from = audio_drag_source >= 0 ? audio_drag_source : (gint)hit.node;
          gint to = audio_drag_target >= 0 ? audio_drag_target : (gint)hit.node;
          const guint source_pin = audio_drag_source >= 0 ? audio_drag_source_pin : hit.port;
@@ -5305,7 +5340,10 @@ static gboolean audio_canvas_release(GtkWidget *widget, GdkEventButton *event, g
    if (audio_drag_node >= 0) {
       audio_size_canvas();
    }
-   audio_drag_node = audio_drag_source = audio_drag_target = -1;
+   audio_drag_node = -1;
+   if (!audio_wire_armed) {
+      audio_drag_source = audio_drag_target = -1;
+   }
    if (handled) {
       gtk_widget_queue_draw(audio_canvas);
    }
@@ -5377,6 +5415,8 @@ static gboolean audio_canvas_key(GtkWidget *widget, GdkEventKey *event, gpointer
       }
       server_audio_view_clear(&view);
    } else if (event->keyval == GDK_KEY_Escape) {
+      audio_wire_armed = FALSE;
+      audio_drag_source = audio_drag_target = -1;
       memset(audio_selected_nodes, 0, sizeof(audio_selected_nodes));
    } else {
       return FALSE;
