@@ -49,7 +49,14 @@ static void hardware_notify(const char *what) {
       dict_add(message, "talk.cmd", "admin");
       dict_add(message, "talk.target", "audio-devices");
       dict_add(message, "talk.action", "changed");
-      dict_add(message, "talk.data", "{}");
+      /* The same generation is used by the global catalog and the
+       * authoritative Add Sound Device picker. Clients can invalidate
+       * stale selections without guessing which node rescanned. */
+      char revision_data[96];
+      g_snprintf(revision_data, sizeof(revision_data),
+                 "{\"revision\":%llu,\"complete\":true}",
+                 (unsigned long long)rr_audio_host_inventory_revision());
+      dict_add(message, "talk.data", revision_data);
    }
    for (rrconn_t *client = http_client_list; client; client = client->next) {
       if (client->authenticated && client->is_ws) {
