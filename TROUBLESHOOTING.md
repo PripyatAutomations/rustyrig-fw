@@ -144,7 +144,7 @@ dialog (choose **Load**, then **Apply to Client**):
 | Preset | Useful for |
 | --- | --- |
 | Normal | Return to ordinary `*:info` logging |
-| Profiling / performance | All `profiling.*` DEBUG records plus core scheduling, GTK, audio, fwdsp and RTP timing context; unrelated subsystems stay at WARN |
+| Profiling / performance | All `profiling.*` and `profile.*` DEBUG records plus core scheduling, GTK, audio, fwdsp and `profile.media.rtp` timing context; unrelated subsystems stay at WARN |
 | Core stalls / freezes | Scheduler delays, core thread and event dispatch |
 | SDR connection / directory | SDR availability, catalogs, bridges and connection attempts |
 | Audio / underruns | Audio routing, streams, timing and media underruns |
