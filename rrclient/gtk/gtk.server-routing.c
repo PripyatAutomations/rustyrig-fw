@@ -46,8 +46,6 @@ static void audio_sdr_refresh_graph(void);
 static double audio_zoom=1.;
 static RRMarks *server_marks;
 static GtkWidget *server_annotation_tools;
-/* Only drawing widgets are hidden; graph actions share the wrapping row. */
-static GPtrArray *server_annotation_items;
 static gboolean server_annotations_visible=TRUE;
 /* Must precede the annotation persistence helpers. */
 static char audio_profile[128];
@@ -83,62 +81,12 @@ static void server_marks_changed(gpointer unused) {
 }
 static void server_annotations_set_visible(gboolean visible) {
    server_annotations_visible=visible;
-   if(server_annotation_items) {
-      for(guint i=0;i<server_annotation_items->len;i++) {
-         GtkWidget *child=g_ptr_array_index(server_annotation_items,i);
-         gtk_widget_set_no_show_all(child,!visible);
-         if(visible)gtk_widget_show(child);
-         else gtk_widget_hide(child);
-      }
-   }
    if(!visible && server_marks) {
       rr_marks_release(server_marks);
       server_marks->tool=RR_MARK_SELECT;
    }
    rrclient_database_setting_set("server.audio.annotation-tools-visible",
       visible?"true":"false");
-}
-static void server_annotations_toggle(GtkCheckMenuItem *item,gpointer unused) {
-   (void)unused;
-   server_annotations_set_visible(
-      gtk_check_menu_item_get_active(item));
-}
-static gboolean server_toolbar_menu(GtkWidget *widget,
-                                     GdkEventButton *event,gpointer unused) {
-   (void)widget;(void)unused;
-   if(event->button!=GDK_BUTTON_SECONDARY) { return FALSE; }
-   GtkWidget *menu=gtk_menu_new();
-   GtkWidget *check=gtk_check_menu_item_new_with_label("Show Annotation Tools");
-   gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(check),
-      server_annotations_visible);
-   g_signal_connect(check,"toggled",
-      G_CALLBACK(server_annotations_toggle),NULL);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu),check);
-   gtk_widget_show_all(menu);
-   gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
-   g_signal_connect_swapped(menu,"selection-done",
-      G_CALLBACK(gtk_widget_destroy),menu);
-   return TRUE;
-}
-static void server_mark_tool_changed(GtkToggleButton *button,gpointer unused) {
-   (void)unused;
-   if(server_marks && gtk_toggle_button_get_active(button)) {
-      server_marks->tool=GPOINTER_TO_INT(
-         g_object_get_data(G_OBJECT(button),"mark-tool"));
-   }
-}
-static void server_mark_color_changed(GtkColorButton *button,gpointer unused) {
-   (void)unused;
-   if(server_marks) {
-      gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(button),
-         &server_marks->default_color);
-   }
-}
-static void server_mark_width_changed(GtkSpinButton *spin,gpointer unused) {
-   (void)unused;
-   if(server_marks) {
-      server_marks->default_width=gtk_spin_button_get_value(spin);
-   }
 }
 static void server_mark_edit_label(RRMark *mark) {
    GtkWidget *dialog=gtk_dialog_new_with_buttons(
