@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=RustyRig Server (Desktop Audio Session)
+Comment=Run rrserver with this desktop user's PulseAudio/PipeWire and D-Bus session
+Exec=/usr/lib/rustyrig/rrserver-xdg-session
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
