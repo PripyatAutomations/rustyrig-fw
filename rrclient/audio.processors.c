@@ -429,10 +429,9 @@ const char *rr_speech_level_name(rr_speech_level_t level) {
    }
 }
 
-/* Goertzel bins on 20ms of 16k mono: 50 Hz spacing, 350..1700 Hz.
- * The normalized peak/sum test avoids chasing ordinary broadband noise.
- * Consecutive matching windows prevent speech formants from opening a
- * deep notch; a 1.2s hang retains a stable carrier between CW elements. */
+/* Goertzel analysis at 20ms/50Hz spacing, 350..1700Hz.
+ * Repeated same-pitch on/off bursts are treated as nuisance-keying
+ * evidence; steady narrow carriers retain a conservative fallback. */
 void rr_audio_autonotch_init(rr_audio_autonotch_t *n) {
    if (!n) return;
    memset(n, 0, sizeof(*n));
@@ -461,22 +460,17 @@ static void autonotch_detect(rr_audio_autonotch_t *n) {
       total += power;
       if (power > peak) { peak = power; strongest = bin; }
    }
-   /* A carrier concentrates energy in one Hann main lobe, unlike
-    * ordinary noise or speech with multiple simultaneous harmonics.
-    * Never use a global volume reduction: only enable the IIR notch
-    * for a narrow, consistently stationary carrier. */
+   /* A relatively faint keyed tone can be masked by SSB energy.
+    * The local spectral contrast identifies a narrow carrier, while
+    * repeated on/off bursts at the same pitch establish cadence.
+    * A flat/multitone speech spectrum cannot acquire by loudness alone. */
    float main_lobe = peak;
    if (strongest > 7) main_lobe += powers[strongest - 1];
    if (strongest < 34) main_lobe += powers[strongest + 1];
-   /* A weak CW tone remains audible over SSB even if it is nowhere
-    * near 92% of the band energy. Keep an absolute noise guard, then
-    * demand a locally narrow peak plus repeatable frequency over time.
-    * A group of comparable speech harmonics still fails the dominance
-    * test, and a single transient cannot acquire a lock. */
-   const float neighborhood = total - main_lobe;
-   const bool tonal = peak > .008f && total > 0.f &&
-                      main_lobe > .44f * total &&
-                      peak > .12f * fmaxf(neighborhood, .0001f);
+   const float background = fmaxf(0.f, total - main_lobe);
+   const bool tonal = peak > .001f && total > 0.f &&
+                      main_lobe > .18f * total &&
+                      peak > 4.f * background / 25.f;
    float bin_offset = 0.f;
    if (tonal && strongest > 7 && strongest < 34) {
       const float left = powers[strongest - 1], right = powers[strongest + 1];
@@ -486,28 +480,47 @@ static void autonotch_detect(rr_audio_autonotch_t *n) {
    }
    const float hz = 50.f * ((float)strongest + bin_offset);
    if (!tonal) {
-      /* Speech can mask CW for a few 20ms windows. Decay candidate
-       * confidence rather than resetting it on every voiced syllable. */
-      if (n->candidate_frames) n->candidate_frames--;
-      if (!n->candidate_frames) n->candidate_hz = 0.f;
+      if (n->cadence_off_frames < 100) n->cadence_off_frames++;
+      /* Ignore an isolated missed analysis window. A real silence
+       * separates distinct CW elements after at least 40ms. */
+      if (n->cadence_off_frames >= 2) n->candidate_frames = 0;
+      if (n->cadence_off_frames > 75) {
+         n->cadence_bursts = 0;
+         n->candidate_hz = 0.f;
+      }
       return;
    }
-   /* A shifting speech formant must not be treated as a CW carrier.
-    * Six 20ms windows catch brief beeps without following most speech. */
-   if (n->candidate_frames && fabsf(hz - n->candidate_hz) <= 8.f) {
-      if (n->candidate_frames < 100) n->candidate_frames++;
-      n->candidate_hz += .12f * (hz - n->candidate_hz);
-   } else {
-      n->candidate_bin = strongest;
-      n->candidate_frames = 1;
+   const bool same_pitch = n->candidate_hz > 0.f &&
+                           fabsf(hz - n->candidate_hz) <= 12.f;
+   if (!same_pitch) {
+      /* Changing pitch means a different candidate: don't mistake
+       * successive speech harmonics for a repeated keyed carrier. */
       n->candidate_hz = hz;
+      n->candidate_bin = strongest;
+      n->candidate_frames = 0;
+      n->cadence_bursts = 0;
+   } else {
+      n->candidate_hz += .12f * (hz - n->candidate_hz);
    }
-   if (n->candidate_frames < 6) return;
+   if (n->cadence_off_frames > 75) n->cadence_bursts = 0;
+   n->cadence_off_frames = 0;
+   if (n->candidate_frames < 100) n->candidate_frames++;
+   /* Count a burst once, after three consecutive 20ms tone windows.
+    * A second such burst at the same frequency, separated by a
+    * measurable off period, is enough to recognize keyed cadence. */
+   if (n->candidate_frames == 3 && n->cadence_bursts < 255)
+      n->cadence_bursts++;
+
+   const bool cadence = n->cadence_bursts >= 2 && n->candidate_frames >= 3;
+   const bool steady = n->candidate_frames >= 20 && main_lobe > .44f * total;
    const float target_hz = n->candidate_hz;
+   const bool locked_same = n->hold_frames && n->frequency_hz > 0.f &&
+                            fabsf(n->frequency_hz - target_hz) <= 12.f;
+   if (!cadence && !steady && !locked_same) return;
    if (!n->frequency_hz || fabsf(n->frequency_hz - target_hz) > 12.f) {
       const float omega = 6.283185307179586f * target_hz / 16000.f;
       const float cs = cosf(omega);
-      const float alpha = sinf(omega) / 90.f; /* Q=45, not a broad band cut */
+      const float alpha = sinf(omega) / 90.f; /* Q=45: narrow speech-safe notch */
       const float inv = 1.f / (1.f + alpha);
       n->b0 = inv;
       n->b1 = -2.f * cs * inv;
@@ -518,8 +531,8 @@ static void autonotch_detect(rr_audio_autonotch_t *n) {
       n->frequency_hz = target_hz;
       n->blend = 0.f;
    }
-   /* Each confirmed tone refreshes the existing lock; hold the narrow
-    * notch through pauses between beeps without acquiring a new center. */
+   /* A recognized tone refreshes the multi-second lock. Silence between
+    * keyed elements does not lower attenuation at the tracked center. */
    n->hold_frames = (unsigned)(16000.f * bounded(n->hold_ms, 100.f, 10000.f) / 1000.f);
 }
 void rr_audio_autonotch_process(rr_audio_autonotch_t *n, const float *in, float *out, size_t frames, float reduction_db) {
