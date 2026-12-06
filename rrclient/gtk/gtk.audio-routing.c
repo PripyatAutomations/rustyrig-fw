@@ -11729,7 +11729,7 @@ typedef enum { GROUP_PCM, GROUP_SERIAL, GROUP_EFFECT, GROUP_CONTROL, GROUP_LOGIC
 typedef struct {
    char *id;
    group_kind_t kind;
-   double x,y,w,h;
+   double x,y,w,h,origin_x,origin_y;
    gboolean pushed;
 } group_block_t;
 static GPtrArray *group_blocks;
@@ -11742,6 +11742,8 @@ static int group_glide_side;
 static double group_push_pressure,group_push_target_x,group_push_target_y;
 static double group_push_threshold=28.;
 static gboolean group_push_latched;
+static gint64 group_blocked_since_us;
+#define PATCHBAY_HYBRID_PUSH_DELAY_US (500 * G_TIME_SPAN_MILLISECOND)
 static void group_block_free(gpointer data) {
    group_block_t *b=data;
    g_free(b->id);
@@ -11750,7 +11752,8 @@ static void group_block_free(gpointer data) {
 static void group_add(GPtrArray *list,const char *id,group_kind_t kind,double x,double y,double w,double h) {
    group_block_t *b=g_new0(group_block_t,1);
    b->id=g_strdup(id); b->kind=kind;
-   b->x=x; b->y=y; b->w=w; b->h=h;
+   b->x=x; b->y=y; b->origin_x=x; b->origin_y=y;
+   b->w=w; b->h=h;
    g_ptr_array_add(list,b);
 }
 static void group_logic_add(const char *id,double x,double y,double w,double h,gpointer data) {
@@ -11886,6 +11889,7 @@ static gboolean group_begin(double x,double y,guint modifiers) {
    group_push_pressure=0.;
    group_push_target_x=group_push_target_y=0.;
    group_push_latched=FALSE;
+   group_blocked_since_us=0;
    graph_canvas_update_size();
    return TRUE;
 }
@@ -12004,6 +12008,7 @@ static gboolean group_motion(double x,double y,guint modifiers) {
    dy=group_last_dy+CLAMP(target_dy-group_last_dy,-step,step);
    gboolean shoved=FALSE;
    if(!group_offset_clear(dx,dy)) {
+      if(!group_blocked_since_us)group_blocked_since_us=g_get_monotonic_time();
       const double sx=dx-group_last_dx,sy=dy-group_last_dy;
       /* Pressure accumulates only when pushing farther INTO the blocked
        * direction, not while moving sideways or retreating. */
@@ -12017,7 +12022,9 @@ static gboolean group_motion(double x,double y,guint modifiers) {
          group_push_pressure+=MIN(8.,forward);
       if(group_obstacle_mode==1 ||
          (group_obstacle_mode==2 &&
-          (group_push_latched || group_push_pressure>=group_push_threshold))) {
+          group_push_pressure>=group_push_threshold &&
+          g_get_monotonic_time()-group_blocked_since_us>=
+             PATCHBAY_HYBRID_PUSH_DELAY_US)) {
          if(group_obstacle_mode==1)group_push_latched=
             group_push_pressure>=12.;
          else group_push_latched=TRUE;
@@ -12056,6 +12063,7 @@ static gboolean group_motion(double x,double y,guint modifiers) {
    } else {
       group_push_pressure=0.;
       group_push_latched=FALSE;
+      group_blocked_since_us=0;
       group_push_target_x=target_dx;
       group_push_target_y=target_dy;
       if(fabs(target_dy-dy)<step && fabs(target_dx-dx)<step)
@@ -12072,6 +12080,28 @@ static gboolean group_motion(double x,double y,guint modifiers) {
    for (guint i=0;i<group_blocks->len;i++) {
       group_block_t *b=g_ptr_array_index(group_blocks,i);
       if (routing_graph_is_selected(b->id)) { group_move_block(b,b->x+dx,b->y+dy,FALSE); }
+   }
+   /* Elastic shove: restore neighbors whenever their original space is free. */
+   for(guint i=0;i<group_blocks->len;i++) {
+      group_block_t *block=g_ptr_array_index(group_blocks,i);
+      if(!block->pushed || routing_graph_is_selected(block->id))continue;
+      gboolean clear=TRUE;
+      for(guint j=0;j<group_blocks->len;j++) {
+         if(i==j)continue;
+         const group_block_t *other=g_ptr_array_index(group_blocks,j);
+         gboolean selected=routing_graph_is_selected(other->id);
+         double ox=other->x+(selected?dx:0.);
+         double oy=other->y+(selected?dy:0.);
+         if(routing_rect_overlap(block->origin_x,block->origin_y,
+               block->w,block->h,ox,oy,other->w,other->h)) {
+            clear=FALSE;break;
+         }
+      }
+      if(clear) {
+         block->x=block->origin_x;block->y=block->origin_y;
+         block->pushed=FALSE;
+         group_move_block(block,block->x,block->y,FALSE);
+      }
    }
    graph_canvas_update_size();
    return TRUE;
