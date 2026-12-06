@@ -58,6 +58,36 @@ static GtkWidget *server_annotation_tools;
 static gboolean server_annotations_visible = TRUE;
 /* Must precede the annotation persistence helpers. */
 static char audio_profile[128];
+/* A queued admin command is not a server acknowledgment. Keep the GTK status
+ * tied to a server result and surface a missing reply rather than leaving
+ * "awaiting response" on screen forever. */
+static char audio_pending_kind[24], audio_pending_profile[128];
+static guint audio_pending_timer;
+static gboolean audio_pending_timed_out(gpointer unused) {
+   (void)unused;
+   audio_pending_timer = 0;
+   if (*audio_pending_kind && audio_status && !g_strcmp0(audio_profile, audio_pending_profile) &&
+       !g_strcmp0(selected(), audio_pending_profile))
+      gtk_label_set_text(GTK_LABEL(audio_status),
+          "No routing response from rrserver. Check connection/server logs; Refresh to see whether the change was saved.");
+   audio_pending_kind[0] = 0;
+   return G_SOURCE_REMOVE;
+}
+static void audio_pending_stop(const char *kind) {
+   if (kind && g_strcmp0(kind, audio_pending_kind))
+      return;
+   if (audio_pending_timer) {
+      g_source_remove(audio_pending_timer);
+      audio_pending_timer = 0;
+   }
+   audio_pending_kind[0] = 0;
+}
+static void audio_pending_start(const char *kind) {
+   audio_pending_stop(NULL);
+   g_strlcpy(audio_pending_profile, audio_profile, sizeof(audio_pending_profile));
+   g_strlcpy(audio_pending_kind, kind, sizeof(audio_pending_kind));
+   audio_pending_timer = g_timeout_add_seconds(15, audio_pending_timed_out, NULL);
+}
 static void server_marks_save(void) {
    if (!server_marks || !*audio_profile) {
       return;
@@ -3528,8 +3558,10 @@ static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
       g_key_file_unref(kf);
       gboolean sent = data && gtk_admin_command_event(audio_status, audio_profile, "rig-backend-stage", data, NULL, NULL);
       g_free(data);
-      if (sent && audio_status) {
-         gtk_label_set_text(GTK_LABEL(audio_status), "Backend configuration submitted; awaiting server response.");
+      if (sent) {
+         audio_pending_start("backend");
+         if (audio_status)
+            gtk_label_set_text(GTK_LABEL(audio_status), "Backend configuration sent; awaiting rrserver confirmation…");
       }
       if (!sent) {
          gtk_label_set_text(GTK_LABEL(notice), "Unable to send backend settings to the selected server.");
@@ -5708,6 +5740,7 @@ static void audio_view_subscription(const char *profile) {
 static void audio_fetch(GtkButton *button, gpointer unused) {
    (void)button;
    (void)unused;
+   audio_pending_stop(NULL);
    /* Explicit refresh/server switching supersedes any pending automatic
     * SDR inventory-only refresh; never misapply its stale draft flag. */
    audio_sdr_refresh_preserve_draft = FALSE;
@@ -5985,6 +6018,7 @@ static void audio_save(GtkButton *button, gpointer unused) {
       char revision[32];
       g_snprintf(revision, sizeof(revision), "%" G_GINT64_FORMAT, audio_revision);
       if (gtk_admin_command_event(audio_status, audio_profile, "audio-routing-put", graph, revision, NULL)) {
+         audio_pending_start("routing");
          gtk_label_set_text(GTK_LABEL(audio_status), "Applying versioned PCM connections to the live server…");
       }
    }
@@ -6035,9 +6069,17 @@ static gboolean audio_result(dict *row, const char *profile) {
    gtk_label_set_text(GTK_LABEL(audio_revision_label), label);
    g_free(label);
    audio_size_canvas();
-   gtk_label_set_text(GTK_LABEL(audio_status), !audio_editable    ? "Server PCM routing read-only; owner/superadmin required"
-                                               : audio_persistent ? "Live server routing loaded. Drag pins; Apply Routing persists to SQLite."
-                                                                  : "File-managed server: live routing edits are temporary and will reset at restart.");
+   const gboolean saved = !g_strcmp0(dict_get(row, "saved", "false"), "true");
+   const gboolean applied = !g_strcmp0(dict_get(row, "applied", "true"), "true");
+   if (saved)
+      audio_pending_stop("routing");
+   const char *warning = dict_get(row, "warning", "");
+   gtk_label_set_text(GTK_LABEL(audio_status),
+                      saved && (!applied || *warning) ? (*warning ? warning : "Routing persisted but not active; see rrserver logs.")
+                    : saved ? (audio_persistent ? "Server PCM graph applied and saved (SQLite)." : "Temporary server PCM graph applied.")
+                    : !audio_editable ? "Server PCM routing read-only; owner/superadmin required"
+                    : audio_persistent ? "Live server routing loaded. Drag pins; Apply Routing persists to SQLite."
+                                       : "File-managed server: live routing edits are temporary and will reset at restart.");
    /* Every successful server graph load also requests that same server's
     * RustyAxe device inventory. Add → Sound Card must not require opening
     * a separate admin dialog first, and disconnected profiles must not leak
@@ -6285,6 +6327,7 @@ static const char *selected(void) {
 }
 static void server_changed(GtkComboBox *combo, gpointer user) {
    (void)user;
+   audio_pending_stop(NULL);
    audio_view_subscription(NULL);
    loaded = FALSE;
    may_edit = FALSE;
@@ -6810,7 +6853,21 @@ gboolean gtk_server_routing_result(const char *table, const char *action, dict *
       if (!g_strcmp0(action, "snapshot")) {
          return audio_result(row, profile);
       }
+      if (!g_strcmp0(profile, audio_profile) && !g_strcmp0(selected(), audio_profile) && row &&
+          (!g_strcmp0(action, "backend-failed") || !g_strcmp0(action, "rejected"))) {
+         const gboolean backend = !g_strcmp0(action, "backend-failed");
+         audio_pending_stop(backend ? "backend" : "routing");
+         const char *reason = dict_get(row, "message", "Server rejected the request");
+         gchar *message = g_strdup_printf("%s: %s", backend ? "Add Rig rejected" : "Apply Routing rejected", reason);
+         if (audio_status)
+            gtk_label_set_text(GTK_LABEL(audio_status), message);
+         g_free(message);
+         /* A rejected graph PUT is not a snapshot: keep all unsaved cables
+          * and the original revision so the operator can fix the error. */
+         return TRUE;
+      }
       if (!g_strcmp0(action, "backend-staged") && row && !g_strcmp0(profile, audio_profile)) {
+         audio_pending_stop("backend");
          if (audio_status) {
             const gboolean live = !g_strcmp0(dict_get(row, "worker_restarted", "false"), "true");
             gtk_label_set_text(GTK_LABEL(audio_status),
