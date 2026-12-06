@@ -180,7 +180,7 @@ static bool try_candidate(struct direct_channel *channel) {
       uint64_t attach_elapsed = mono_us() - attach_started;
 
       if (attach_elapsed >= UINT64_C(20000)) {
-         Log(LOG_WARN, "media.rtp.timing", "RTP candidate attach blocked core for %lluus endpoint=%s", (unsigned long long)attach_elapsed, endpoint);
+         Log(LOG_WARN, "profile.media.rtp", "RTP candidate attach blocked core for %lluus endpoint=%s", (unsigned long long)attach_elapsed, endpoint);
       }
 
       if (!channel->attachment) {
@@ -403,7 +403,7 @@ static bool received(void *user, const uint8_t *data, size_t length) {
    uint64_t dispatch_elapsed = mono_us() - dispatch_started;
 
    if (dispatch_elapsed >= UINT64_C(20000)) {
-      Log(LOG_WARN, "media.rtp.timing", "RTP audio dispatch blocked core for %lluus frame=%zu bytes", (unsigned long long)dispatch_elapsed, length);
+      Log(LOG_WARN, "profile.media.rtp", "RTP audio dispatch blocked core for %lluus frame=%zu bytes", (unsigned long long)dispatch_elapsed, length);
    }
    free(copy);
 
@@ -439,7 +439,7 @@ void rrclient_direct_poll(void) {
 
    if (now - diag_at >= UINT64_C(10000000)) {
       if (gaps_over_40ms || gaps_over_100ms) {
-         Log(LOG_WARN, "media.rtp.timing", "RTP main-loop poll gaps/10s: >40ms=%llu >100ms=%llu max=%lluus", (unsigned long long)gaps_over_40ms, (unsigned long
+         Log(LOG_WARN, "profile.media.rtp", "RTP main-loop poll gaps/10s: >40ms=%llu >100ms=%llu max=%lluus", (unsigned long long)gaps_over_40ms, (unsigned long
             long)gaps_over_100ms, (unsigned long long)max_gap_us);
       }
       unsigned queue_high_water = 0;
@@ -447,7 +447,7 @@ void rrclient_direct_poll(void) {
       rr_rtp_socket_ingress_stats(media_socket, &queue_high_water, &queue_max_age_us);
 
       if (queue_high_water || queue_max_age_us >= 40000) {
-         Log(queue_max_age_us >= 100000 ? LOG_WARN : LOG_INFO, "media.rtp.timing", "RTP ingress backlog/10s: peak=%u/256 max-queue-delay=%lluus",
+         Log(queue_max_age_us >= 100000 ? LOG_WARN : LOG_INFO, "profile.media.rtp", "RTP ingress backlog/10s: peak=%u/256 max-queue-delay=%lluus",
             queue_high_water, (unsigned long long)queue_max_age_us);
       }
       max_gap_us = gaps_over_40ms = gaps_over_100ms = 0;
