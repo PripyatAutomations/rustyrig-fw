@@ -1069,44 +1069,13 @@ static void routing_marks_width(GtkSpinButton *button, gpointer unused) {
 }
 
 static void routing_marks_toolbar(GtkFlowBox *flow) {
-   if(!routing_annotation_widgets) {
+   if(!routing_annotation_widgets)
       routing_annotation_widgets=g_ptr_array_new();
-   }
-   static const char *names[] = {
-      "Select", "Pencil", "Divider", "Box", "Note", "Section", "Eraser"
-   };
-   static const char *symbols[] = {
-      "↖ Select", "✎ Pencil", "─ Divider", "□ Box",
-      "T Note", "▣ Section", "⌫ Eraser"
-   };
-   GSList *group = NULL;
-
-   for (int i = 0 ; i < 7 ; i++) {
-      GtkWidget *button = gtk_radio_button_new_with_label(group, symbols[i]);
-      gtk_widget_set_tooltip_text(button, names[i]);
-      gtk_widget_set_size_request(button, -1, 28);
-      group = gtk_radio_button_get_group(GTK_RADIO_BUTTON(button));
-      g_object_set_data(G_OBJECT(button), "mark-tool", GINT_TO_POINTER(i));
-      g_signal_connect(button, "toggled", G_CALLBACK(routing_marks_tool_toggled), NULL);
-      gtk_flow_box_insert(flow, button, -1);
-      g_ptr_array_add(routing_annotation_widgets,gtk_widget_get_parent(button));
-
-      if (i == 0) {
-         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(button), TRUE);
-      }
-   }
-
-   GtkWidget *color = gtk_color_button_new_with_rgba(&routing_marks->default_color);
-   gtk_widget_set_tooltip_text(color, "Color for new or selected shapes");
-   g_signal_connect(color, "color-set", G_CALLBACK(routing_marks_color), NULL);
-   gtk_flow_box_insert(flow, color, -1);
-   g_ptr_array_add(routing_annotation_widgets,gtk_widget_get_parent(color));
-   GtkWidget *width = gtk_spin_button_new_with_range(.5, 30., .5);
-   gtk_spin_button_set_value(GTK_SPIN_BUTTON(width), routing_marks->default_width);
-   gtk_widget_set_tooltip_text(width, "Stroke width for new or selected shapes");
-   g_signal_connect(width, "value-changed", G_CALLBACK(routing_marks_width), NULL);
-   gtk_flow_box_insert(flow, width, -1);
-   g_ptr_array_add(routing_annotation_widgets,gtk_widget_get_parent(width));
+   rr_gtk_graph_annotation_toolbar(flow,&routing_marks->default_color,
+      routing_marks->default_width,
+      G_CALLBACK(routing_marks_tool_toggled),
+      G_CALLBACK(routing_marks_color),
+      G_CALLBACK(routing_marks_width),routing_annotation_widgets);
 }
 
 static void routing_pan_clamp_left(void) {
