@@ -47,7 +47,7 @@ static void routing_autopan_load(void) {
    routing_autopan.resistance=CLAMP(vals[5],1.,5.);
    routing_autopan.hover_delay_ms=(guint)CLAMP(vals[6],0.,2000.);
    gchar *obstacle=rrclient_database_setting_get("ui.patchbay.panning.obstacle-mode");
-   group_obstacle_mode=obstacle && !strcmp(obstacle,"shove")?1:0;
+   group_obstacle_mode=!obstacle || strcmp(obstacle,"glide")?1:0;
    g_free(obstacle);
 }
 static gboolean routing_autopan_dragging(void) {
