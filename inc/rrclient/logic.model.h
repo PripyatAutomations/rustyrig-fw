@@ -33,6 +33,7 @@ typedef struct {
    double timer_latitude, timer_longitude;
    gint timer_offset_seconds;
    char label[1024];
+   char off_label[1024]; /* Boolean LOW display; empty preserves legacy same-text signs. */
    uint32_t color; /* ON background, legacy key */
    uint32_t on_fg, off_fg, off_bg;
    gboolean border;
@@ -68,6 +69,7 @@ void rr_logic_timer_set_notify(void (*notify)(void *), void *user);
 gboolean rr_logic_note_set_text(const char *id, const char *text);
 gboolean rr_logic_note_resize(const char *id, double width, double height);
 gboolean rr_logic_sign_configure(const char *id, const char *label, uint32_t color);
+gboolean rr_logic_sign_texts(const char *id, const char *on_text, const char *off_text);
 gboolean rr_logic_sign_style(const char *id, const char *label, uint32_t on_fg, uint32_t on_bg, uint32_t off_fg, uint32_t off_bg, const char *font,
                              gboolean border);
 gboolean rr_logic_sign_state(const char *id, bool *valid, bool *high);
