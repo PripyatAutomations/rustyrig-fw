@@ -3512,6 +3512,14 @@ static GtkWidget *backend_form_row(GtkWidget *grid, int n, const char *label, Gt
    return widget;
 }
 static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
+   /* A new backend creates an independent page and bumps the server graph
+    * revision. Don't silently discard an unrelated unsaved draft when the
+    * authoritative graph and rig catalog are re-fetched after hot-add. */
+   if (!existing && audio_dirty) {
+      if (audio_status)
+         gtk_label_set_text(GTK_LABEL(audio_status), "Apply Routing before adding a rig so your staged cables are preserved.");
+      return;
+   }
    if (!audio_loaded || !audio_editable || !*audio_profile) {
       return;
    }
@@ -6897,12 +6905,27 @@ gboolean gtk_server_routing_result(const char *table, const char *action, dict *
       }
       if (!g_strcmp0(action, "backend-staged") && row && !g_strcmp0(profile, audio_profile)) {
          audio_pending_stop("backend");
+         const gboolean new_rig = !g_strcmp0(dict_get(row, "new_rig", "false"), "true");
+         const gboolean live = !g_strcmp0(dict_get(row, "live", "false"), "true");
+         const gboolean graph_ready = !g_strcmp0(dict_get(row, "graph_ready", "false"), "true");
+         const char *warning = dict_get(row, "warning", "");
          if (audio_status) {
-            const gboolean live = !g_strcmp0(dict_get(row, "worker_restarted", "false"), "true");
             gtk_label_set_text(GTK_LABEL(audio_status),
-                               live ? (audio_persistent ? "Hamlib worker restarted; settings saved in SQLite."
-                                                        : "Hamlib worker restarted with temporary settings; restart restores file defaults.")
-                                    : "Backend settings saved; restart rrserver for new rig, type or VFO changes.");
+                               *warning ? warning :
+                               new_rig && live ? "Rig activated with default RX/TX/PTT chain; opening its page…" :
+                               live ? "Hamlib worker restarted; new settings active." :
+                               new_rig && graph_ready ? "Rig graph saved; backend needs a restart to activate." :
+                               "Backend settings saved; existing backend topology change requires restart.");
+         }
+         if (new_rig && graph_ready && !audio_dirty) {
+            /* Live Add Rig inserts the rig into rrserver's registry and
+             * stores the default graph in SQLite in one admin operation.
+             * Fetch the authoritative document/rig inventory, not a locally
+             * fabricated copy of the server's hardware configuration. */
+            guint page = (guint)g_ascii_strtoull(dict_get(row, "page", "0"), NULL, 10);
+            if (page)
+               audio_active_page = page;
+            audio_fetch(NULL, NULL);
          }
          return TRUE;
       }
