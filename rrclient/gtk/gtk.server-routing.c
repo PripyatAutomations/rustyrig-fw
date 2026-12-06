@@ -2802,20 +2802,16 @@ static void audio_devices_picker_refresh(const char *message) {
       const guint inputs = audio_capture_devices ? audio_capture_devices->len : 0;
       const guint outputs = audio_playback_devices ? audio_playback_devices->len : 0;
       gchar *status;
-      if (message && *message) {
-         status = g_strdup(message);
-      } else if (audio_devices_pending || !audio_devices_ready) {
-         status = g_strdup("Scanning the server for sound devices…");
+      if (audio_devices_pending || !audio_devices_ready) {
+         status = g_strdup("Server devices: scanning…");
       } else if (!inputs && !outputs) {
-         status = g_strdup("No sound devices reported by this server. "
-                           "Check installed librustyaxe audio modules and the rrserver "
-                           "service account's ALSA/Pulse/PipeWire access; click Refresh.");
+         status = g_strdup("No server audio devices found — check backend modules.");
       } else {
-         status = g_strdup_printf("Discovered on this server: %u capture "
-                                  "device(s), %u playback device(s). Select one or both.",
-                                  inputs, outputs);
+         status = g_strdup_printf("Server devices: %u inputs, %u outputs.", inputs, outputs);
       }
       gtk_label_set_text(GTK_LABEL(audio_picker_notice), status);
+      if (message && *message)
+         gtk_widget_set_tooltip_text(audio_picker_notice, message);
       g_free(status);
    }
 }
@@ -2946,10 +2942,7 @@ static void audio_card_configure(gint edit_index) {
    GtkWidget *body = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    gtk_container_set_border_width(GTK_CONTAINER(body), 8);
    gtk_box_set_spacing(GTK_BOX(body), 5);
-   GtkWidget *note = gtk_label_new("Type a Pulse/ALSA URI directly; device discovery is optional. "
-                                   "Use none for an unused direction.");
-   gtk_label_set_line_wrap(GTK_LABEL(note), TRUE);
-   gtk_label_set_max_width_chars(GTK_LABEL(note), 52);
+   GtkWidget *note = gtk_label_new("Choose a server device below, or enter an address manually.");
    gtk_label_set_xalign(GTK_LABEL(note), 0.);
    gtk_box_pack_start(GTK_BOX(body), note, FALSE, FALSE, 2);
    GtkWidget *source = gtk_combo_box_text_new();
@@ -2989,12 +2982,14 @@ static void audio_card_configure(gint edit_index) {
    audio_card_device_options(GTK_COMBO_BOX_TEXT(speaker), FALSE, spk_initial);
    audio_picker_source_handler = g_signal_connect(source, "changed", G_CALLBACK(audio_picker_chosen), source_uri);
    audio_picker_speaker_handler = g_signal_connect(speaker, "changed", G_CALLBACK(audio_picker_chosen), speaker_uri);
-   GtkWidget *inventory_note = gtk_label_new("Manual addresses work even without discovery.");
+   GtkWidget *inventory_note = gtk_label_new("Server devices: scanning…");
    gtk_label_set_xalign(GTK_LABEL(inventory_note), 0.);
-   gtk_label_set_line_wrap(GTK_LABEL(inventory_note), TRUE);
-   gtk_label_set_max_width_chars(GTK_LABEL(inventory_note), 52);
+   gtk_label_set_ellipsize(GTK_LABEL(inventory_note), PANGO_ELLIPSIZE_END);
+   gtk_widget_set_tooltip_text(inventory_note,
+       "Device discovery runs on rrserver, not this client. "
+       "For diagnosis open Server Audio Devices or check rrserver audio.device/module logs.");
    gtk_box_pack_start(GTK_BOX(body), inventory_note, FALSE, FALSE, 2);
-   GtkWidget *help = gtk_expander_new("Address examples");
+   GtkWidget *help = gtk_expander_new("Manual address examples");
    GtkWidget *help_text = gtk_label_new("Pulse: pulse://default, pulse://0, pulse://dev=*Yaesu*\n"
                                         "ALSA: alsa://default, alsa://hw:0,0, alsa://hw:CARD=USB,DEV=0\n"
                                         "Wildcards ignore case and must match one device per direction.");
