@@ -37,6 +37,7 @@ static gboolean reverse_drag;
 static char reverse_to[RR_CONTROL_NAME_LEN];
 static unsigned reverse_pin;
 static double drag_dx,drag_dy,mouse_x,mouse_y;
+static double logic_block_width(const gate_view_t *b);
 static char drag_from[RR_CONTROL_NAME_LEN];
 static gboolean place_pending;
 static double place_x,place_y;
@@ -420,6 +421,83 @@ void rr_logic_canvas_highlight_wires(cairo_t *cr,GHashTable *roots) {
    }
    cairo_restore(cr);
 }
+/* ON AIR and generic text indicators share one auto-sized sign face.
+ * The input is at the lower left straight edge of its utility silhouette,
+ * never a floating circular jack outside the sign. */
+static void logic_draw_sign(cairo_t *cr,const gate_view_t *b,
+                            gboolean valid,gboolean high) {
+   const double w=logic_sign_width(b),h=RR_GTK_GRAPH_NODE_H;
+   const double x=b->x,y=b->y;
+   cairo_save(cr);
+   rr_gtk_graph_shape_path(cr,RR_GTK_GRAPH_SHAPE_UTILITY,x,y,w,h);
+   cairo_set_source_rgb(cr,.12,.20,.29);
+   cairo_fill_preserve(cr);
+   cairo_set_source_rgb(cr,.51,.66,.76);
+   cairo_set_line_width(cr,1.5);
+   cairo_stroke(cr);
+   cairo_save(cr);
+   rr_gtk_graph_shape_path(cr,RR_GTK_GRAPH_SHAPE_UTILITY,x,y,w,h);
+   cairo_clip(cr);
+   cairo_set_source_rgba(cr,.04,.55,.45,.35);
+   cairo_rectangle(cr,x,y+h*.66,w*.50,h*.34);
+   cairo_fill(cr);
+   cairo_set_source_rgba(cr,.07,.31,.76,.28);
+   cairo_rectangle(cr,x+w*.50,y+h*.66,w*.50,h*.34);
+   cairo_fill(cr);
+   cairo_restore(cr);
+
+   /* Stable, centered header above the input row. Custom sign text lives
+    * in the roomy middle band, with the exact selected font and colors. */
+   PangoLayout *heading=pango_cairo_create_layout(cr);
+   PangoFontDescription *heading_font=pango_font_description_from_string(
+      "Sans Bold 10");
+   pango_layout_set_font_description(heading,heading_font);
+   pango_layout_set_text(heading,!g_ascii_strcasecmp(b->label,"ON AIR")?
+      "ON AIR":"TEXT INDICATOR",-1);
+   pango_layout_set_alignment(heading,PANGO_ALIGN_CENTER);
+   pango_layout_set_width(heading,(int)((w-30.)*PANGO_SCALE));
+   cairo_set_source_rgb(cr,.92,.96,.99);
+   cairo_move_to(cr,x+15.,y+10.);
+   pango_cairo_show_layout(cr,heading);
+   pango_font_description_free(heading_font);
+   g_object_unref(heading);
+
+   uint32_t bg=valid&&high?b->color:b->off_bg;
+   uint32_t fg=valid&&high?b->on_fg:b->off_fg;
+   cairo_set_source_rgb(cr,((bg>>16)&255)/255.,
+      ((bg>>8)&255)/255.,(bg&255)/255.);
+   cairo_rectangle(cr,x+24.,y+38.,w-48.,64.);
+   cairo_fill_preserve(cr);
+   if(b->border) {
+      cairo_set_source_rgb(cr,.52,.61,.68);
+      cairo_set_line_width(cr,1.);
+      cairo_stroke(cr);
+   } else cairo_new_path(cr);
+   PangoLayout *layout=pango_cairo_create_layout(cr);
+   PangoFontDescription *font=pango_font_description_from_string(b->font);
+   pango_layout_set_font_description(layout,font);
+   pango_layout_set_single_paragraph_mode(layout,TRUE);
+   pango_layout_set_ellipsize(layout,PANGO_ELLIPSIZE_END);
+   pango_layout_set_alignment(layout,PANGO_ALIGN_CENTER);
+   pango_layout_set_width(layout,(int)((w-60.)*PANGO_SCALE));
+   pango_layout_set_text(layout,b->label,-1);
+   int tw=0,th=0;pango_layout_get_pixel_size(layout,&tw,&th);
+   cairo_set_source_rgb(cr,((fg>>16)&255)/255.,
+      ((fg>>8)&255)/255.,(fg&255)/255.);
+   cairo_move_to(cr,x+30.,y+70.-th*.5);
+   pango_cairo_show_layout(cr,layout);
+   pango_font_description_free(font);
+   g_object_unref(layout);
+   rr_gtk_graph_named_port_draw(cr,input_x(b,0),pin_y(b,0),
+      RR_GTK_GRAPH_SIGNAL_BOOLEAN,FALSE,"PTT INPUT");
+   logic_status_light(cr,x+w-24.,pin_y(b,0),valid,high);
+   if(selected_cb && selected_cb(b->id,selected_user)) {
+      cairo_set_source_rgba(cr,.25,.75,1.,.85);
+      rr_gtk_graph_shape_path(cr,RR_GTK_GRAPH_SHAPE_UTILITY,x-2.,y-2.,w+4.,h+4.);
+      cairo_set_line_width(cr,2.);cairo_stroke(cr);
+   }
+   cairo_restore(cr);
+}
 void rr_logic_canvas_draw(cairo_t *cr) {
    if (!rr_logic_model) return;
    cairo_save(cr);
@@ -470,8 +548,12 @@ skip_preview:;
       if(!logic_on_page(b->id))continue;
       if(b->note) { draw_note(cr,b);continue; }
       bool valid=false,high=false;
-      if (b->sign) { rr_logic_sign_state(b->id,&valid,&high); }
-      else { rr_logic_output(b->id,&valid,&high); }
+      if(b->sign) {
+         rr_logic_sign_state(b->id,&valid,&high);
+         logic_draw_sign(cr,b,valid,high);
+         continue;
+      }
+      rr_logic_output(b->id,&valid,&high);
       rr_gtk_graph_port_t ports[35];
       char names[32][8];
       for(unsigned j=0;j<b->inputs;j++) {
