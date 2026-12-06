@@ -482,9 +482,27 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
    pango_cairo_show_layout(cr,layout);
    pango_font_description_free(font);
    g_object_unref(layout);
-   cairo_restore(cr); /* release shape clip before painting the glyph */
-   /* The direction marker belongs to a connected wire, not to an
-    * unconnected socket. It is painted after the wire and port face. */
+   cairo_restore(cr); /* end colored body/label clip */
+   /* Port symbols are independent of wire terminators. Input connectors
+    * show <<< and outputs >>>, with the OUTERMOST stroke projecting by
+    * one third of this glyph's width beyond the electrical endpoint. */
+   cairo_save(cr);
+   cairo_set_source_rgba(cr,.98,.99,1.,p->disabled?.48:.98);
+   cairo_set_line_width(cr,1.35);
+   cairo_set_line_join(cr,CAIRO_LINE_JOIN_ROUND);
+   cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
+   const double dir=p->output?1.:-1.;
+   const double glyph_width=3.+2.*2.8;
+   const double tip=ox+p->x+dir*glyph_width/3.;
+   const double center_y=tab.chevron_y-3.;
+   for(unsigned i=0;i<3;i++) {
+      const double tx=tip-dir*i*2.8;
+      cairo_move_to(cr,tx-dir*3.,center_y-3.5);
+      cairo_line_to(cr,tx,center_y);
+      cairo_line_to(cr,tx-dir*3.,center_y+3.5);
+   }
+   cairo_stroke(cr);
+   cairo_restore(cr);
    /* No circular socket over the shaped faceplate: a fine terminal bar
     * marks the unchanged cable endpoint, without a disc over the tab. */
    cairo_set_source_rgba(cr,r,g,b,p->disabled?.35:.96);
@@ -931,15 +949,18 @@ static void graph_wire_end_marker(cairo_t *cr,double x,double y,
    cairo_save(cr);
    cairo_set_dash(cr,NULL,0,0);
    cairo_set_line_width(cr,1.8);
+   /* The small wire symbol stays outside the connector housing,
+    * rather than drawing over the socket's three-chevron symbol. */
+   const double direction=approach_x<=x?1.:-1.;
+   const double face=x-direction*7.;
    if(bidirectional) {
-      cairo_arc(cr,x,y,3.5,0.,2.*G_PI);
+      cairo_arc(cr,face,y,3.,0.,2.*G_PI);
       cairo_stroke(cr);
    } else {
-      const double direction=approach_x<=x?1.:-1.;
-      const double tip=x+direction*2.3;
-      cairo_move_to(cr,tip-direction*7.,y-4.);
+      const double tip=face+direction*2.;
+      cairo_move_to(cr,tip-direction*5.,y-3.);
       cairo_line_to(cr,tip,y);
-      cairo_line_to(cr,tip-direction*7.,y+4.);
+      cairo_line_to(cr,tip-direction*5.,y+3.);
       cairo_stroke(cr);
    }
    cairo_restore(cr);
