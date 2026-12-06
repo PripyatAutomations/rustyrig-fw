@@ -6055,12 +6055,12 @@ static void routing_soundboard_native_menu(GtkMenuItem *item, gpointer unused) {
       gtk_soundboard_open(slot, FALSE);
    }
 }
-/* Listener control is a compact stereo-aware checkbox dropdown.
+/* Listener control is a stereo-aware source selection panel.
  * It edits the same core requests as RustyScript and the TUI; it never
  * changes PTT or creates downstream speaker/TX cables. */
 typedef struct {
    unsigned slot;
-   GtkWidget *rows, *auto_check;
+   GtkWidget *rows, *auto_check, *status;
    gboolean refreshing;
 } routing_listener_form_t;
 typedef struct {
@@ -6125,6 +6125,21 @@ static void routing_listener_clear_clicked(GtkButton *button, gpointer data) {
    form->refreshing = FALSE;
    routing_listener_command(form->slot, 'H', NULL, 0.f);
 }
+static gboolean routing_listener_refresh(gpointer data) {
+   routing_listener_form_t *form = data;
+   rr_audio_utility_info_t state = {0};
+   if (!rr_audio_utility_get(form->slot, &state) || state.kind != 'E')
+      return G_SOURCE_REMOVE;
+   char text[256];
+   if (state.muted_pcm)
+      g_snprintf(text, sizeof(text), "Output muted (audio routing remains configured)");
+   else if (state.auto_follow)
+      g_snprintf(text, sizeof(text), "Auto listening: %s", state.selected_source[0] ? state.selected_source : "waiting for active RX");
+   else
+      g_snprintf(text, sizeof(text), "Manual listening: %s", state.mixer_running ? "running" : "idle / no audio");
+   gtk_label_set_text(GTK_LABEL(form->status), text);
+   return G_SOURCE_CONTINUE;
+}
 static gboolean routing_listener_dialog(unsigned slot) {
    rr_audio_utility_info_t info = {0};
    if (!rr_audio_utility_get(slot, &info) || info.kind != 'E') {
@@ -6144,6 +6159,9 @@ static gboolean routing_listener_dialog(unsigned slot) {
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(form->auto_check), info.auto_follow);
    gtk_widget_set_tooltip_text(form->auto_check, "Auto solos the currently active RX; manual checkbox selections are saved.");
    gtk_box_pack_start(GTK_BOX(outer), form->auto_check, FALSE, FALSE, 0);
+   form->status = gtk_label_new("Listening state");
+   gtk_label_set_xalign(GTK_LABEL(form->status), 0.);
+   gtk_box_pack_start(GTK_BOX(outer), form->status, FALSE, FALSE, 0);
    g_signal_connect(form->auto_check, "toggled", G_CALLBACK(routing_listener_auto_changed), form);
    GtkWidget *heading = gtk_label_new("Active listening sources (checked = heard)");
    gtk_label_set_xalign(GTK_LABEL(heading), 0.);
@@ -6165,7 +6183,7 @@ static gboolean routing_listener_dialog(unsigned slot) {
       char *label = g_strdup_printf("%s  [%s]", source, mask == 3 ? "L/R" : mask == 1 ? "L" : "R");
       GtkWidget *check = gtk_check_button_new_with_label(label);
       g_free(label);
-      gtk_widget_set_tooltip_text(check, "Check to mix this stereo stream; long-press to listen ONLY to this stream.");
+      gtk_widget_set_tooltip_text(check, "Enable this stereo input; use Solo to hear this receiver alone.");
       routing_listener_row_t *row = g_new0(routing_listener_row_t, 1);
       row->form = form;
       g_strlcpy(row->source, source, sizeof(row->source));
@@ -6192,7 +6210,10 @@ static gboolean routing_listener_dialog(unsigned slot) {
    gtk_label_set_xalign(GTK_LABEL(help), 0.);
    gtk_box_pack_start(GTK_BOX(outer), help, FALSE, FALSE, 0);
    gtk_widget_show_all(dialog);
+   routing_listener_refresh(form);
+   guint refresh_id = g_timeout_add(250, routing_listener_refresh, form);
    gtk_dialog_run(GTK_DIALOG(dialog));
+   g_source_remove(refresh_id);
    gtk_widget_destroy(dialog);
    return TRUE;
 }
