@@ -2043,8 +2043,8 @@ static void migrate_physical_devices(rrserver_audio_load_result_t result) {
    char *snapshot = rrserver_audio_routing_snapshot();
    rr_audio_route_document_t *doc = g_new0(rr_audio_route_document_t, 1);
    const bool valid = snapshot && rr_audio_route_document_parse(snapshot, doc, NULL, 0);
-   g_free(snapshot);
    if (!valid || doc->capture_count || doc->sink_count) {
+      g_free(snapshot);
       g_free(doc);
       return;
    }
@@ -2055,8 +2055,9 @@ static void migrate_physical_devices(rrserver_audio_load_result_t result) {
       char error[256]={0};
       char *text=rr_audio_route_document_format(doc);
       bool accepted=text && rrserver_audio_routing_document_validate(text,error,sizeof(error));
-      if (accepted) accepted=rrserver_audio_routing_import_save(text);
+      /* Activate the already validated draft before making it permanent. */
       if (accepted) accepted=rrserver_audio_routing_apply(text);
+      if (accepted) accepted=rrserver_audio_routing_import_save(text);
       if (!accepted) {
          (void)rrserver_audio_routing_apply(snapshot);
          Log(LOG_WARN,"routing","Config graph import failed (%s); preserving original routing and legacy configuration",
@@ -2070,6 +2071,7 @@ static void migrate_physical_devices(rrserver_audio_load_result_t result) {
    } else if (ctx.failed) {
       Log(LOG_WARN,"routing","Config graph import incomplete (%u failed); original graph and legacy settings preserved",ctx.failed);
    }
+   g_free(snapshot);
    g_free(doc);
 }
 void rrserver_media_audio_routing_init(void) {
