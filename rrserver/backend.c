@@ -438,7 +438,7 @@ bool rr_backend_add_rig_live(const char *alias) {
 bool rr_backend_vfo_spec_valid(const char *vfos) {
    if (!vfos || !*vfos)
       return false;
-   char **tokens = g_strsplit_set(vfos, " ,\\t\\r\\n", -1);
+   char **tokens = g_strsplit_set(vfos, " ,\t\r\n", -1);
    unsigned mask = 0;
    bool ok = true;
    for (unsigned i = 0; tokens && tokens[i]; i++) {
