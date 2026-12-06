@@ -36,7 +36,7 @@ static int client_sql_profile(unsigned type,void *user,void *statement,void *dur
    unsigned n=0;
    while(sql && *sql && n<sizeof(verb)-1 &&
          g_ascii_isalpha(*sql))verb[n++]=g_ascii_toupper(*sql++);
-   Log(LOG_WARN,"db.timing",
+   Log(LOG_WARN,"profile.db",
       "Slow client DB statement duration_ms=%" G_GUINT64_FORMAT
       " operation=%s readonly=%s busy_ms=2000 (SQL and parameters omitted)",
       (guint64)(ns/1000000),n?verb:"OTHER",
