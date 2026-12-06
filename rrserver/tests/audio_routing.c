@@ -94,6 +94,7 @@ static void new_rig_default_chain_test(void) {
    assert(rr_audio_route_page_of(doc, "rig1.control.ptt") == page1);
    g_strlcpy(doc->rigs[0].source_endpoint,"src.pink",sizeof(doc->rigs[0].source_endpoint));
    g_strlcpy(doc->rigs[0].sink_endpoint,"sink.null",sizeof(doc->rigs[0].sink_endpoint));
+   g_strlcpy(doc->rigs[1].source_endpoint,"none",sizeof(doc->rigs[1].source_endpoint));
    assert(rr_audio_route_page_move(doc,"rig1.src.pink",page1));
    assert(rr_audio_route_page_move(doc,"rig1.sink.null",page1));
    char *snapshot = rr_audio_route_document_format(doc);
@@ -102,6 +103,7 @@ static void new_rig_default_chain_test(void) {
    assert(parsed->rig_count == 2 && parsed->page_count == 3);
    assert(!strcmp(parsed->rigs[0].source_endpoint,"src.pink"));
    assert(!strcmp(parsed->rigs[0].sink_endpoint,"sink.null"));
+   assert(!strcmp(parsed->rigs[1].source_endpoint,"none"));
    assert(rr_audio_route_page_of(parsed,"rig1.src.pink")==page1);
    assert(rr_audio_route_page_of(parsed,"rig1.sink.null")==page1);
    assert(rr_audio_route_page_of(parsed, "rig2.backend") == page2);
