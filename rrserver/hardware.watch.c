@@ -281,11 +281,13 @@ bool rrserver_hardware_audio_load_backends(void) {
             dir = "/usr/lib/rustyrig/modules/audio";
          char *file = g_strdup_printf("%s.so", module);
          char *path = g_build_filename(dir, file, NULL);
-         Log(LOG_WARN, "audio.device",
-             "Host audio provider %s unavailable: module=%s expected=%s readable=%s; "
-             "check package installation, [modules] noload, and dlopen errors",
-             provider, module, path ? path : "(no module path)",
-             path && access(path, R_OK) == 0 ? "yes" : "no");
+         const bool readable=path && access(path,R_OK)==0;
+         Log(LOG_WARN,"audio.device",
+             "Host audio provider %s unavailable: %s (%s). %s",
+             provider,path ? path : "(no module path)",
+             readable ? "module file present" : "module file missing",
+             readable ? "The shared object exists but was not registered; inspect module/audio.host logs for dlopen or ABI errors, and check matching librustyaxe packages."
+                      : "Install the matching librustyaxe audio backend package or check path.audio-modules.");
          g_free(path);
          g_free(file);
       }
