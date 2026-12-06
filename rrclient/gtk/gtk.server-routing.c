@@ -19,6 +19,7 @@
 #include <rrclient/rooms.h>
 #include <rrclient/control.graph.h>
 #include <rrclient/audio.route.model.h>
+#include <rustyrig/audio-device-uri.h>
 #include <glib.h>
 #include <string.h>
 #include <math.h>
@@ -2394,55 +2395,72 @@ static void audio_menu_toggle(GtkMenuItem *item,gpointer user) {
  * Backing sink/capture arrays retain established PCM cable IDs. */
 static const server_pulse_device_t *audio_card_endpoint(const char *id,
                                                         gboolean capture) {
+   const char *name=NULL;
+   const char *backend=rr_audio_device_uri_backend(id,&name);
+   if(!name)return NULL;
    GPtrArray *list=capture?audio_capture_devices:audio_playback_devices;
    for(guint i=0;list && i<list->len;i++) {
       const server_pulse_device_t *device=g_ptr_array_index(list,i);
-      gchar *full=!strcmp(device->backend,"alsa")?
-         g_strdup_printf("alsa:%s",device->name):g_strdup(device->name);
-      const gboolean match=!g_strcmp0(full,id);
-      g_free(full);
-      if(match)return device;
+      if(!strcmp(backend,device->backend) &&
+         !strcmp(name,device->name))return device;
    }
    return NULL;
+}
+static const char *audio_picker_value(GtkWidget *combo) {
+   const char *id=gtk_combo_box_get_active_id(GTK_COMBO_BOX(combo));
+   if(id)return id;
+   GtkWidget *entry=gtk_bin_get_child(GTK_BIN(combo));
+   return GTK_IS_ENTRY(entry)?gtk_entry_get_text(GTK_ENTRY(entry)):NULL;
 }
 static void audio_card_device_options(GtkComboBoxText *combo,
                                        gboolean capture,const char *active) {
    gtk_combo_box_text_append(combo,"none",capture?
       "No microphone on this block":"No speaker on this block");
    gtk_combo_box_text_append(combo,"default",capture?
-      "Pulse/PipeWire default input":"Pulse/PipeWire default output");
+      "pulse://default — system default input":
+      "pulse://default — system default output");
    gtk_combo_box_text_append(combo,"alsa:default",capture?
-      "ALSA default input":"ALSA default output");
+      "alsa://default — ALSA default input":
+      "alsa://default — ALSA default output");
    GPtrArray *list=capture?audio_capture_devices:audio_playback_devices;
    gboolean selected=FALSE;
+   const char *wanted=NULL;
+   const char *wanted_backend=rr_audio_device_uri_backend(active,&wanted);
    for(guint i=0;list && i<list->len;i++) {
       const server_pulse_device_t *dev=g_ptr_array_index(list,i);
       const gboolean alsa=!strcmp(dev->backend,"alsa");
-      gchar *id=alsa?g_strdup_printf("alsa:%s",dev->name):
-                       g_strdup(dev->name);
-      gchar *label=g_strdup_printf("[%s] %s",alsa?"ALSA":"Pulse/PipeWire",
-                                    *dev->description?dev->description:dev->name);
+      gchar *id=g_strdup_printf("%s://%s",alsa?"alsa":"pulse",dev->name);
+      gchar *label=g_strdup_printf("[%s] %s — %s",alsa?"ALSA":"Pulse/PipeWire",
+                                    *dev->description?dev->description:dev->name,id);
       gtk_combo_box_text_append(combo,id,label);
-      if(active && !strcmp(active,id))selected=TRUE;
+      if(active && (!strcmp(active,id) ||
+          (wanted && !strcmp(wanted_backend,dev->backend) &&
+           !strcmp(wanted,dev->name)))) {
+         gtk_combo_box_set_active_id(GTK_COMBO_BOX(combo),id);
+         selected=TRUE;
+      }
       g_free(id);g_free(label);
    }
-   if(active && *active && strcmp(active,"none") &&
-      strcmp(active,"default") && strcmp(active,"alsa:default") && !selected) {
-      gchar *label=g_strdup_printf("%s (not currently detected)",active);
-      gtk_combo_box_text_append(combo,active,label);
-      g_free(label);
+   if(!selected) {
+      if(active && *active && strcmp(active,"none") &&
+         strcmp(active,"default") && strcmp(active,"alsa:default")) {
+         gchar *label=g_strdup_printf("%s (manual or not currently detected)",
+                                      active);
+         gtk_combo_box_text_append(combo,active,label);
+         gtk_combo_box_set_active_id(GTK_COMBO_BOX(combo),active);
+         g_free(label);
+      } else {
+         gtk_combo_box_set_active_id(GTK_COMBO_BOX(combo),
+            active && *active?active:"none");
+      }
    }
-   gtk_combo_box_set_active_id(GTK_COMBO_BOX(combo),
-      active && *active?active:"none");
 }
 static void audio_devices_picker_refresh(const char *message) {
    if(!audio_picker_source || !audio_picker_speaker)return;
    /* Device discovery can finish while gtk_dialog_run's nested GTK loop is
     * open. Rebuild both selectors and retain manually chosen/stale IDs. */
-   gchar *mic=g_strdup(gtk_combo_box_get_active_id(
-      GTK_COMBO_BOX(audio_picker_source)));
-   gchar *speaker=g_strdup(gtk_combo_box_get_active_id(
-      GTK_COMBO_BOX(audio_picker_speaker)));
+   gchar *mic=g_strdup(audio_picker_value(audio_picker_source));
+   gchar *speaker=g_strdup(audio_picker_value(audio_picker_speaker));
    gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(audio_picker_source));
    gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(audio_picker_speaker));
    audio_card_device_options(GTK_COMBO_BOX_TEXT(audio_picker_source),
