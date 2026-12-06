@@ -671,6 +671,7 @@ static gboolean routing_controls_visible = TRUE;
 static gboolean routing_effects_visible = TRUE;
 static gboolean routing_modems_visible = TRUE;
 static gboolean routing_logic_visible = TRUE;
+static gboolean routing_show_inactive_blocks = TRUE;
 /* Hide only the view representation. Underlying DSP/modem graph stays intact. */
 /* A voltage probe is a real number-only sink. Its script-created face
  * may be placed independently; the socket follows this graph block. */
@@ -736,12 +737,25 @@ static void routing_block_assign_page(const char *id, uint32_t page) {
    g_free(key);
    g_free(hash);
 }
+static gint64 graph_missing_since[RR_AUDIO_GRAPH_MAX_NODES];
 static gboolean routing_pcm_node_visible(const rr_ag_view_node_t *node) {
    if (!node) {
       return FALSE;
    }
    if (!routing_block_on_page(node->id)) {
       return FALSE;
+   }
+   if (!routing_show_inactive_blocks) {
+      if (node->health == RR_AG_FAILED)
+         return FALSE;
+      /* Retained missing blocks (the red-outlined ghosts) are still in
+       * the snapshot during their grace period. Hide their view and wires
+       * without deleting or muting any live graph/PCM objects. */
+      if (graph_snapshot) {
+         for (guint i = 0; i < graph_snapshot->node_count; i++)
+            if (&graph_snapshot->nodes[i] == node && graph_missing_since[i])
+               return FALSE;
+      }
    }
    /* "None" is not an audio device. Keep disconnected but selected cards
     * visible; hide only the implicit legacy ports when their direction is
@@ -773,7 +787,7 @@ static gboolean routing_effect_release(void);
 
 /* Preserve display order through transient disconnects. Only GTK owns this history: the core graph and audio routing never contain retired nodes. */
 #define GRAPH_GHOST_US (15 * G_USEC_PER_SEC)
-static gint64 graph_missing_since[RR_AUDIO_GRAPH_MAX_NODES];
+
 /* Explicit user refresh skips the normal 15-second vanished-node grace. */
 static gboolean graph_force_prune;
 
@@ -9071,6 +9085,13 @@ static gboolean routing_saved_visible(const char *key) {
    g_free(saved);
    return visible;
 }
+#define GRAPH_SHOW_INACTIVE_KEY "audio.graph.show-inactive-blocks"
+static void routing_show_inactive_toggled(GtkToggleButton *toggle, gpointer unused) {
+   (void)unused;
+   routing_show_inactive_blocks = gtk_toggle_button_get_active(toggle);
+   rrclient_database_setting_set(GRAPH_SHOW_INACTIVE_KEY, routing_show_inactive_blocks ? "true" : "false");
+   graph_canvas_update_size();
+}
 static void routing_visibility_checkbox_toggled(GtkToggleButton *toggle, gpointer kind) {
    gboolean visible = gtk_toggle_button_get_active(toggle);
    const char *key = NULL;
@@ -15242,6 +15263,7 @@ void gtk_audio_graph_present(void) {
       routing_effects_visible = routing_saved_visible("audio.graph.show-effects");
       routing_modems_visible = routing_saved_visible("audio.graph.show-modems");
       routing_logic_visible = routing_saved_visible("audio.graph.show-logic");
+      routing_show_inactive_blocks = routing_saved_visible(GRAPH_SHOW_INACTIVE_KEY);
 
       GtkWidget *gear = gtk_menu_button_new();
       GtkWidget *gear_icon = gtk_image_new_from_icon_name("preferences-system-symbolic", GTK_ICON_SIZE_BUTTON);
@@ -15303,6 +15325,12 @@ void gtk_audio_graph_present(void) {
                                                    "block is selected. Multi-select stays manual via Wires > Highlight.");
       g_signal_connect(highlight_check, "toggled", G_CALLBACK(routing_auto_highlight_changed), NULL);
       gtk_box_pack_start(GTK_BOX(settings_box), highlight_check, FALSE, FALSE, 0);
+      GtkWidget *inactive_check = gtk_check_button_new_with_label("Show inactive blocks?");
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(inactive_check), routing_show_inactive_blocks);
+      gtk_widget_set_tooltip_text(inactive_check, "Show remembered failed/offline blocks with red outlines and dashed cables. "
+                                                  "Hiding is visual only; saved topology is retained.");
+      g_signal_connect(inactive_check, "toggled", G_CALLBACK(routing_show_inactive_toggled), NULL);
+      gtk_box_pack_start(GTK_BOX(settings_box), inactive_check, FALSE, FALSE, 0);
       /* Rackbay is a view, not a separate audio/control graph. */
       char *rack_saved = rrclient_database_setting_get("audio.graph.rackbay-view");
       gboolean saved_rackbay = rack_saved && !strcmp(rack_saved, "1");
