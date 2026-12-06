@@ -15,6 +15,14 @@ int main(void) {
    assert(near(x,60) && near(y,95)); /* midpoint droops by 75% sag */
    rr_patchbay_wire_point(10,20,110,20,100,0,&x,&y);
    assert(near(x,10) && near(y,20));
+   /* Outbound and inbound paths are genuinely straight and remain attached
+    * to the same logical pin coordinates used for hit-testing. */
+   assert(near(rr_patchbay_wire_lead(10,110),14.));
+   rr_patchbay_wire_point(10,20,110,80,0,.0625,&x,&y);
+   assert(near(x,17.) && near(y,20.));
+   rr_patchbay_wire_point(10,20,110,80,0,.9375,&x,&y);
+   assert(near(x,103.) && near(y,80.));
+   assert(near(rr_patchbay_wire_lead(10,30),4.));
    rr_patchbay_wire_point(10,20,110,20,100,1,&x,&y);
    assert(near(x,110) && near(y,20));
    rr_patchbay_wire_point(10,20,110,80,100,.5,&x,&y);
