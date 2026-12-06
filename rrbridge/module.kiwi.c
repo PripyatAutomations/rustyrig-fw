@@ -945,8 +945,12 @@ static void kiwi_poll(void *instance) {
       }
       k->authenticated = k->configured = k->online = k->have_sequence = k->failed = false;
       k->rate = 0;
-      rr_wss_client_options_t options = {.user_agent = k->user_agent, .allow_cross_origin_redirect = kiwi_allow_cross_origin(k)};
-      k->connection = rr_transport_wss_connect(k->url, &options, websocket, k);
+      const char *proxy=setting(k,"proxy");
+      rr_wss_client_options_proxy_t options={.secure={.user_agent=k->user_agent,
+         .allow_cross_origin_redirect=kiwi_allow_cross_origin(k)},.proxy_url=proxy};
+      k->connection = proxy && *proxy ?
+         rr_transport_wss_connect_proxy(k->url,&options,websocket,k) :
+         rr_transport_wss_connect(k->url,(const rr_wss_client_options_t *)&options,websocket,k);
       k->snd_last_rx = k->snd_last_tx = 0;
       k->deadline = current + 10000000;
       k->received = current;
@@ -983,8 +987,12 @@ static void kiwi_poll(void *instance) {
             note(k, detail);
             /* Kiwi proxies can HTTP 307 the W/F route to a different host, just as they do for SND. Follow redirects only when no Kiwi password could be sent
              * to the redirected receiver. */
-            rr_wss_client_options_t options = {.user_agent = k->user_agent, .allow_cross_origin_redirect = kiwi_allow_cross_origin(k)};
-            k->waterfall = rr_transport_wss_connect(wf_url, &options, waterfall_ws, k);
+            const char *proxy=setting(k,"proxy");
+            rr_wss_client_options_proxy_t options={.secure={.user_agent=k->user_agent,
+                .allow_cross_origin_redirect=kiwi_allow_cross_origin(k)},.proxy_url=proxy};
+            k->waterfall = proxy && *proxy ?
+                rr_transport_wss_connect_proxy(wf_url,&options,waterfall_ws,k) :
+                rr_transport_wss_connect(wf_url,(const rr_wss_client_options_t *)&options,waterfall_ws,k);
             k->wf_last_rx = k->wf_last_tx = 0;
          }
       }
