@@ -108,10 +108,7 @@ bool rrserver_media_rx_requested(rr_server_rig_t *radio) {
  * default sources and sinks. Legacy explicitly named pipelines are still
  * honored for operators who intentionally use custom fwdsp recipes. */
 static bool graph_owns_physical_audio(void) {
-   rr_audio_route_document_t *doc = g_new0(rr_audio_route_document_t, 1);
-   bool owned = rrserver_audio_routing_sink_snapshot(doc) && (doc->capture_count || doc->sink_count);
-   g_free(doc);
-   return owned;
+   return rrserver_audio_routing_has_physical_cards();
 }
 static const char *rig_endpoint(rr_server_rig_t *radio, bool tx, char *buf, size_t len) {
    const char *alias = rr_rig_registry_alias(rig.rigs, radio);
