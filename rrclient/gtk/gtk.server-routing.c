@@ -2461,9 +2461,16 @@ static void audio_card_device_options(GtkComboBoxText *combo,
       const server_pulse_device_t *dev=g_ptr_array_index(list,i);
       const gboolean alsa=!strcmp(dev->backend,"alsa");
       gchar *id=g_strdup_printf("%s://%s",alsa?"alsa":"pulse",dev->name);
-      gchar *label=g_strdup_printf("[%s] %s — %s",alsa?"ALSA":"Pulse/PipeWire",
-                                    *dev->description?dev->description:dev->name,id);
+      /* Keep the collapsed combo compact even when Pulse reports a long
+       * human-readable device name. The complete URI lives in its entry. */
+      gchar *short_name=g_utf8_substring(
+         *dev->description?dev->description:dev->name,0,36);
+      gchar *label=g_strdup_printf("[%s] %s%s",
+         alsa?"ALSA":"Pulse",short_name,
+         g_utf8_strlen(*dev->description?dev->description:dev->name,-1)>36?
+            "…":"");
       gtk_combo_box_text_append(combo,id,label);
+      g_free(short_name);
       if(active && (!strcmp(active,id) ||
           (wanted && !strcmp(wanted_backend,dev->backend) &&
            !strcmp(wanted,dev->name)))) {
@@ -2475,8 +2482,7 @@ static void audio_card_device_options(GtkComboBoxText *combo,
    if(!selected) {
       if(active && *active && strcmp(active,"none") &&
          strcmp(active,"default") && strcmp(active,"alsa:default")) {
-         gchar *label=g_strdup_printf("%s (manual or not currently detected)",
-                                      active);
+         gchar *label=g_strdup("Manual / saved address");
          gtk_combo_box_text_append(combo,active,label);
          gtk_combo_box_set_active_id(GTK_COMBO_BOX(combo),active);
          g_free(label);
