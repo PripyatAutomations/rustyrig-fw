@@ -2894,7 +2894,8 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
     * control graphs enforce their own role checks in admin_routing_config.
     * The dispatcher owns the request and frees it exactly once. */
    if (!strncmp(action, "access-request-", 15) || !strcmp(action, "routing-get") || !strcmp(action, "routing-put") || !strcmp(action, "audio-routing-get") ||
-       !strcmp(action, "audio-routing-put") || !strcmp(action, "pipeline-inventory")) {
+       !strcmp(action, "audio-routing-put") || !strcmp(action, "pipeline-inventory") ||
+       !strcmp(action, "rig-backend-stage")) {
       admin_access_requests(client, request);
       dict_free(request);
 
