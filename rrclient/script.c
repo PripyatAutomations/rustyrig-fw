@@ -969,6 +969,8 @@ static rrs_value_t *native_utility_state(unsigned slot) {
    native_utility_dict_put(dict, "muted_pcm", rrs_boolean(info.muted_pcm));
    native_utility_dict_put(dict, "threshold", rrs_floating(info.threshold));
    native_utility_dict_put(dict, "value", rrs_floating(info.value));
+   native_utility_dict_put(dict, "reduction_db", rrs_floating(info.reduction_db));
+   native_utility_dict_put(dict, "notch_hz", rrs_floating(info.notch_hz));
    native_utility_dict_put(dict, "control", rrs_string(info.control));
    native_utility_dict_put(dict, "source_a", rrs_string(info.source_a));
    native_utility_dict_put(dict, "source_b", rrs_string(info.source_b));
@@ -1001,7 +1003,7 @@ static rrs_value_t *native_utility_export(void) {
       char kind;
       const char *name;
    } names[] = {{'G', "gate"},  {'S', "squelch"},    {'L', "limiter"},      {'V', "speech"},    {'N', "noise"},    {'C', "comfort"},       {'W', "switch"},
-                {'D', "split"}, {'M', "mono-mixer"}, {'T', "stereo-mixer"}, {'R', "resampler"}, {'E', "listener"}, {'P', "multi-selector"}};
+                {'D', "split"}, {'M', "mono-mixer"}, {'T', "stereo-mixer"}, {'R', "resampler"}, {'E', "listener"}, {'P', "multi-selector"}, {'F', "autonotch"}};
    for (unsigned slot = 1; slot <= RR_AUDIO_UTILITY_MAX; slot++) {
       rr_audio_utility_info_t info;
       if (!rr_audio_utility_get(slot, &info)) {
@@ -1031,6 +1033,9 @@ static rrs_value_t *native_utility_export(void) {
                                 "routing.utility.set(\"%s\", \"adaptive\", %u);\n"
                                 "routing.utility.set(\"%s\", \"comfort\", %u);\n",
                                 id, (double)info.offset, id, info.adaptive ? 1u : 0u, id, info.comfort ? 1u : 0u);
+      }
+      if (info.kind == 'F') {
+         g_string_append_printf(script, "routing.utility.set(\"%s\", \"reduction_db\", %.7g);\\n", id, (double)info.reduction_db);
       }
       if (info.kind == 'L') {
          g_string_append_printf(script,
@@ -1331,7 +1336,7 @@ static rrs_value_t *native_routing_utility(rrs_vm_t *vm, int argc, const rrs_val
          const char *name;
          char kind;
       } types[] = {{"gate", 'G'},  {"squelch", 'S'},    {"limiter", 'L'},      {"speech", 'V'},    {"noise", 'N'},    {"comfort", 'C'},       {"switch", 'W'},
-                   {"split", 'D'}, {"mono-mixer", 'M'}, {"stereo-mixer", 'T'}, {"resampler", 'R'}, {"listener", 'E'}, {"multi-selector", 'P'}};
+                   {"split", 'D'}, {"mono-mixer", 'M'}, {"stereo-mixer", 'T'}, {"resampler", 'R'}, {"listener", 'E'}, {"multi-selector", 'P'}, {"autonotch", 'F'}};
       char kind = 0;
       for (unsigned i = 0; i < G_N_ELEMENTS(types); i++) {
          if (!strcmp(name, types[i].name)) {
