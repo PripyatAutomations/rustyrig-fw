@@ -92,6 +92,21 @@ GtkWidget *rr_gtk_graph_toolbar_new(void) {
    gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(flow),GTK_SELECTION_NONE);
    return flow;
 }
+void rr_gtk_graph_annotation_toolbar(GtkFlowBox *flow,
+   const GdkRGBA *color,double width,
+   GCallback tool,GCallback paint,GCallback stroke,GPtrArray *items) {
+   (void)tool;(void)paint;(void)stroke;
+   GtkWidget *button=gtk_radio_button_new_with_label(NULL,"Select");
+   gtk_flow_box_insert(flow,button,-1);
+   if(items)g_ptr_array_add(items,gtk_widget_get_parent(button));
+   GtkWidget *cb=gtk_color_button_new_with_rgba(color);
+   gtk_flow_box_insert(flow,cb,-1);
+   if(items)g_ptr_array_add(items,gtk_widget_get_parent(cb));
+   GtkWidget *spin=gtk_spin_button_new_with_range(.5,30.,.5);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(spin),width);
+   gtk_flow_box_insert(flow,spin,-1);
+   if(items)g_ptr_array_add(items,gtk_widget_get_parent(spin));
+}
 GtkWidget *rr_gtk_graph_menu_category(GtkWidget *parent,const char *label) {
    GtkWidget *item=gtk_menu_item_new_with_label(label);
    GtkWidget *submenu=gtk_menu_new();
