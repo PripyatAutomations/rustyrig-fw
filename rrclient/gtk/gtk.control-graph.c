@@ -595,12 +595,9 @@ skip_preview:;
       cairo_set_font_size(cr,10.);
       for(unsigned j=0;j<(b->note?0:b->inputs);j++) {
          double px=input_x(b,j),py=pin_y(b,j);
-         cairo_text_extents_t ext;
-         cairo_text_extents(cr,names[j],&ext);
-         cairo_move_to(cr,px-12.-ext.width,py+3.);
-         cairo_show_text(cr,names[j]);
-         /* Boolean state indicator sits INSIDE the silhouette, not on
-          * the hollow input connector. Reuses the evaluator's validity. */
+         /* The shared named port already paints its label. Don't
+          * draw a duplicate outside the block where it clips or collides
+          * with a neighboring block. Keep the live input-status LED. */
          gboolean connected=FALSE,fresh=TRUE,level=FALSE;
          for(unsigned w=0;w<rr_logic_wire_count;w++) {
             if(strcmp(rr_logic_wires[w].to,b->id) || rr_logic_wires[w].pin!=j)continue;
