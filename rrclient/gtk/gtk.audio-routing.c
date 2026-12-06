@@ -13113,7 +13113,17 @@ static guint routing_trunk_port_signal(gint index,gint ordinal,
       for(guint k=0;k<count;k++) {
          if(ports[k].output==input)continue;
          if(pos++!=ordinal)continue;
-         if(role)*role=ports[k].role;
+         if(role) {
+            *role=ports[k].role;
+            if(ports[k].signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
+               !*role && ports[k].name) {
+               if(!strcmp(ports[k].name,"COS"))
+                  *role=RR_SIGNAL_ROLE_COS;
+               else if(!strcmp(ports[k].name,"PTT") ||
+                       !strcmp(ports[k].name,"AUTHORIZED"))
+                  *role=RR_SIGNAL_ROLE_PTT;
+            }
+         }
          switch(ports[k].signal) {
             case RR_GTK_GRAPH_SIGNAL_AUDIO:return RR_SIGNAL_PCM;
             case RR_GTK_GRAPH_SIGNAL_NUMBER:return RR_SIGNAL_NUMBER;
