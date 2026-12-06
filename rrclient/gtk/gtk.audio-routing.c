@@ -8843,7 +8843,7 @@ static void routing_effect_draw(cairo_t *cr) {
          /* Use the entire free lane between neighboring ports before
           * ellipsizing. The old fixed 9-character vertical tags truncated
           * LV2 names and protruded far beyond the block silhouette. */
-         const char *text=port->property?port->property:"";
+         const char *text=port->property;
          const guint bottom=routing_effect_bottom_count(b);
          const guint count=top?b->ports->len-bottom:bottom;
          const double lane=MIN(140.,MAX(52.,
