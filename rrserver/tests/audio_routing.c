@@ -553,7 +553,7 @@ static void server_page_roundtrip(void) {
    g_free(snapshot);
    assert(rr_audio_route_page_move(copy, "radio.rx", 1));
    assert(rr_audio_route_page_of(copy, "radio.rx") == 1);
-   assert(!rr_audio_route_page_add(copy, "bad\\nname", "", &page));
+   assert(!rr_audio_route_page_add(copy, "bad\nname", "", &page));
    g_free(copy);
    g_free(doc);
 }
