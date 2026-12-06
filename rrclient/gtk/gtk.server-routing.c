@@ -2407,6 +2407,40 @@ static void audio_card_device_options(GtkComboBoxText *combo,
    gtk_combo_box_set_active_id(GTK_COMBO_BOX(combo),
       active && *active?active:"none");
 }
+static void audio_devices_picker_refresh(const char *message) {
+   if(!audio_picker_source || !audio_picker_speaker)return;
+   /* Device discovery can finish while gtk_dialog_run's nested GTK loop is
+    * open. Rebuild both selectors and retain manually chosen/stale IDs. */
+   gchar *mic=g_strdup(gtk_combo_box_get_active_id(
+      GTK_COMBO_BOX(audio_picker_source)));
+   gchar *speaker=g_strdup(gtk_combo_box_get_active_id(
+      GTK_COMBO_BOX(audio_picker_speaker)));
+   gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(audio_picker_source));
+   gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(audio_picker_speaker));
+   audio_card_device_options(GTK_COMBO_BOX_TEXT(audio_picker_source),
+                             TRUE,mic?mic:"none");
+   audio_card_device_options(GTK_COMBO_BOX_TEXT(audio_picker_speaker),
+                             FALSE,speaker?speaker:"none");
+   g_free(mic);g_free(speaker);
+   if(audio_picker_notice) {
+      const guint inputs=audio_capture_devices?audio_capture_devices->len:0;
+      const guint outputs=audio_playback_devices?audio_playback_devices->len:0;
+      gchar *status;
+      if(message && *message)status=g_strdup(message);
+      else if(audio_devices_pending || !audio_devices_ready)
+         status=g_strdup("Scanning the server for sound devices…");
+      else if(!inputs && !outputs)
+         status=g_strdup("No sound devices reported by this server. "
+            "Check installed librustyaxe audio modules and the rrserver "
+            "service account's ALSA/Pulse/PipeWire access; click Refresh.");
+      else
+         status=g_strdup_printf("Discovered on this server: %u capture "
+            "device(s), %u playback device(s). Select one or both.",
+            inputs,outputs);
+      gtk_label_set_text(GTK_LABEL(audio_picker_notice),status);
+      g_free(status);
+   }
+}
 static void audio_card_drop_sink(guint index) {
    if(!audio_document || index>=audio_document->sink_count)return;
    for(guint i=0;i<audio_document->sink_edge_count;) {
