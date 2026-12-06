@@ -36,7 +36,7 @@ systemctl --user restart rrserver-session.service
 journalctl --user -u rrserver-session.service -f
 ```
 
-**Do not start the system `rustyrig-server` service as well.** Both modes use the same configured port and server database. Switching modes stops the old owner and transfers ownership of the existing private server identity and database; it never resets those files. The selected desktop user is trusted with the server's private state. A desktop-session process also needs the relevant audio/CAT/USB hardware permissions; switching service users does not automatically grant those. To revert to headless mode use `sudo dpkg-reconfigure rustyrig-server` and select the dedicated service.
+**Do not start the system `rustyrig-server` service as well.** Both modes use the same configured port and server database. Switching modes stops the old owner and transfers ownership of the existing private server identity and database; it never resets those files. The selected desktop user is trusted with the server's private state. A desktop-session process also needs the relevant audio/CAT/USB hardware permissions. The installer offers explicit dialout/audio/video/plugdev group choices for the selected service account; if any memberships change, log out and back in before relying on the new hardware access. To revert to headless mode use `sudo dpkg-reconfigure rustyrig-server` and select the dedicated service.
 
 For starting the server, use the installer service choice; there is no need to hand-edit `rrserver.cfg` for a basic setup. Use the connected GTK client to configure rigs and routing. For advanced setup see [server-audio-routing.md](server-audio-routing.md).
 
