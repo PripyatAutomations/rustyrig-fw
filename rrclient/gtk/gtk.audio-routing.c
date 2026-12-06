@@ -4328,7 +4328,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
       const double nx=routing_node_x(node),ny=routing_node_y(node);
       const double pitch=12.,lamp_width=9.;
       const double x=nx+(RR_GTK_GRAPH_NODE_W-5.*pitch)*.5;
-      const double y=ny+136.;
+      const double y=ny+RR_GTK_GRAPH_NODE_H-17.;
       cairo_save(cr);
       rr_gtk_graph_shape_path(cr,RR_GTK_GRAPH_SHAPE_UTILITY,nx,ny,
                               RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
