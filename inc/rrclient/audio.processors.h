@@ -103,10 +103,10 @@ float rr_speech_detector_process(rr_speech_detector_t *vad, const float *mono, s
 rr_speech_level_t rr_speech_level(float score);
 const char *rr_speech_level_name(rr_speech_level_t level);
 
-/* Mono 16 kHz adaptive notch bank: up to four independent narrow tones.
+/* Mono 16 kHz adaptive notch bank: up to six independent narrow tones.
  * Detection lives at 20ms cadence; the per-sample IIR and fade are real-time
  * safe (no allocations, locks, or GUI calls). */
-#define RR_AUDIO_AUTONOTCH_TRACKS 4
+#define RR_AUDIO_AUTONOTCH_TRACKS 6
 typedef struct {
    float hz, b0, b1, b2, a1, a2, z1, z2, blend, peak_power;
    bool history_reacquire;
