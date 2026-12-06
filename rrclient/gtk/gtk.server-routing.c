@@ -746,7 +746,7 @@ typedef struct {
    rr_gtk_graph_node_t *nodes;
    rr_gtk_graph_port_t *ports;
    rr_gtk_graph_edge_t *edges;
-   gchar **ids,**details;
+   gchar **ids,**details,**titles;
    guint count,edge_count;
 } server_audio_view_t;
 typedef struct {
@@ -1662,8 +1662,10 @@ static void server_audio_view_clear(server_audio_view_t *view) {
    for(guint i=0;i<view->count;i++) {
       g_free(view->ids[i]);
       g_free(view->details[i]);
+      g_free(view->titles[i]);
    }
-   g_free(view->ids);g_free(view->details);g_free(view->nodes);
+   g_free(view->ids);g_free(view->details);g_free(view->titles);
+   g_free(view->nodes);
    g_free(view->ports);g_free(view->edges);
    memset(view,0,sizeof(*view));
 }
@@ -1689,6 +1691,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
    v->ports=g_new0(rr_gtk_graph_port_t,MAX(v->count,1u)*12u);
    v->ids=g_new0(gchar *,MAX(v->count,1u));
    v->details=g_new0(gchar *,MAX(v->count,1u));
+   v->titles=g_new0(gchar *,MAX(v->count,1u));
    v->edges=g_new0(rr_gtk_graph_edge_t,
                    MAX(rigs*20u+modems*5u+sdrs*3u+
                        (audio_document?audio_document->sink_edge_count:0)+
@@ -2209,6 +2212,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
       rr_gtk_graph_port_t *pins=&v->ports[n*12u];
       v->ids[n]=g_strdup_printf("soundcard:%s",card->name[0]?
           card->name:speaker?speaker->name:"unavailable");
+      v->titles[n]=g_strdup_printf("rrserver-dsp%u",i);
       v->details[n]=g_strdup_printf(
           "Mic %s (%u ch) · Speaker %s (%u ch) · RustyAxe",
           card->name[0]?card->name:"off",card->channels,
@@ -2230,7 +2234,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          };
       }
       v->nodes[n]=(rr_gtk_graph_node_t){
-         .x=card->x,.y=card->y,.title="Sound card",
+         .x=card->x,.y=card->y,.title=v->titles[n],
          .selected=audio_selected_nodes[n],.subtitle=card->name[0]?
                     card->name:speaker?speaker->name:"Sound card",
          .detail=v->details[n],.shape=RR_GTK_GRAPH_SHAPE_RECT,
