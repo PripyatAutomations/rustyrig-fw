@@ -11,6 +11,12 @@
 #include <glib.h>
 #include <string.h>
 #include <stdint.h>
+#ifndef RR_AUDIO_ROUTING_STANDALONE_TEST
+#include <rrserver/rig.registry.h>
+#include <rrserver/rig.properties.h>
+#include <rrserver/globalstate.h>
+extern struct GlobalState rig;
+#endif
 #ifdef USE_SQLITE
 #include <sqlite3.h>
 #include <rrserver/database.h>
@@ -516,6 +522,38 @@ bool rrserver_audio_routing_sink_snapshot(rr_audio_route_document_t *out) {
  * validator. Make a routing-policy copy under the short route lock, then
  * build and walk the snapshot without holding the lock. No live DSP objects
  * or PTT state are exposed. The caller must validate a rig UUID first. */
+#ifndef RR_AUDIO_ROUTING_STANDALONE_TEST
+static bool graph_snapshot_add_rig(rr_server_rig_t *radio, void *user) {
+   rr_audio_route_document_t *document = user;
+   const char *uuid = rr_server_rig_id(radio);
+   /* An unconfigured rig inherits the document defaults. A graph snapshot
+    * does not register or modify a live backend or grant PTT permissions. */
+   return !uuid || !rr_audio_route_document_ensure(document, uuid);
+}
+#endif
+bool rrserver_audio_routing_graph_snapshot_all(rr_audio_graph_snapshot_t *out) {
+   if (!out)
+      return false;
+   rr_audio_route_document_t *document = g_new0(rr_audio_route_document_t, 1);
+   if (!document)
+      return false;
+   g_mutex_lock(&route_lock);
+   if (route_doc)
+      *document = *route_doc;
+   else
+      rr_audio_route_document_init(document);
+   g_mutex_unlock(&route_lock);
+   bool ok = true;
+#ifndef RR_AUDIO_ROUTING_STANDALONE_TEST
+   if (rig.rigs)
+      ok = !rr_rig_registry_foreach(rig.rigs, graph_snapshot_add_rig, document);
+#endif
+   rr_audio_graph_t *graph = ok ? rr_audio_route_document_pcm_graph(document, 48000) : NULL;
+   ok = graph && rr_audio_graph_snapshot(graph, out);
+   rr_audio_graph_free(graph);
+   g_free(document);
+   return ok;
+}
 bool rrserver_audio_routing_graph_snapshot_rig(const char *rig_uuid, rr_audio_graph_snapshot_t *out) {
    if (!rig_uuid || !*rig_uuid || strlen(rig_uuid) >= 64 || !out) {
       return false;
