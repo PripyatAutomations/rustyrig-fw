@@ -1833,6 +1833,7 @@ static void patch_editor_action(rrui_form_t *f, const char *id, const char *acti
                                : !g_strcmp0(selected, "speech-select") ? "0.5"
                                : !g_strcmp0(selected, "squelch")       ? "0.6"
                                : !g_strcmp0(selected, "limiter")       ? "-1"
+                               : !g_strcmp0(selected, "autonotch")     ? "30"
                                : !g_strcmp0(selected, "noise")         ? "-36"
                                : !g_strcmp0(selected, "comfort")       ? "-48"
                                : !g_strcmp0(selected, "generator")     ? "-48"
@@ -1947,12 +1948,13 @@ static void patch_editor_action(rrui_form_t *f, const char *id, const char *acti
          rr_vrig_block_request(&(rr_vrig_block_request_t){.slot = RR_SERCOM_VRIG_MAX, .create = true});
       } else if (!g_ascii_strcasecmp(kind, "noise") || !g_ascii_strcasecmp(kind, "squelch") || !g_ascii_strcasecmp(kind, "speech") ||
                  !g_ascii_strcasecmp(kind, "limiter") || !g_ascii_strcasecmp(kind, "comfort") || !g_ascii_strcasecmp(kind, "generator") ||
-                 !g_ascii_strcasecmp(kind, "switch") || !g_ascii_strcasecmp(kind, "multi-selector") || !g_ascii_strcasecmp(kind, "stereo-listener") ||
+                 !g_ascii_strcasecmp(kind, "switch") || !g_ascii_strcasecmp(kind, "autonotch") || !g_ascii_strcasecmp(kind, "multi-selector") || !g_ascii_strcasecmp(kind, "stereo-listener") ||
                  !g_ascii_strcasecmp(kind, "mono-mixer") || !g_ascii_strcasecmp(kind, "stereo-mixer") || !g_ascii_strcasecmp(kind, "resampler")) {
          char type = !g_ascii_strcasecmp(kind, "noise")             ? 'G'
                      : !g_ascii_strcasecmp(kind, "squelch")         ? 'S'
                      : !g_ascii_strcasecmp(kind, "speech")          ? 'V'
                      : !g_ascii_strcasecmp(kind, "limiter")         ? 'L'
+                     : !g_ascii_strcasecmp(kind, "autonotch")       ? 'F'
                      : !g_ascii_strcasecmp(kind, "comfort")         ? 'C'
                      : !g_ascii_strcasecmp(kind, "generator")       ? 'N'
                      : !g_ascii_strcasecmp(kind, "multi-selector")  ? 'P'
@@ -2008,14 +2010,14 @@ static void patch_editor_action(rrui_form_t *f, const char *id, const char *acti
             g_strlcpy(req.source, name ? name : "", sizeof(req.source));
             rr_audio_utility_request(&req);
          }
-         if (type == 'W' || type == 'S' || type == 'N' || type == 'C' || type == 'V') {
+         if (type == 'W' || type == 'S' || type == 'N' || type == 'C' || type == 'V' || type == 'F') {
             req.action = 'C';
             g_strlcpy(req.source, option ? option : "", sizeof(req.source));
             rr_audio_utility_request(&req);
          }
-         if (type == 'G' || type == 'S' || type == 'L' || type == 'N' || type == 'C' || type == 'V') {
-            const char *param = type == 'L' ? "ceiling" : (type == 'N' || type == 'C') ? "level" : "threshold";
-            double fallback = type == 'L' ? -1. : (type == 'N' || type == 'C') ? -48. : type == 'V' ? .5 : -36.;
+         if (type == 'G' || type == 'S' || type == 'L' || type == 'N' || type == 'C' || type == 'V' || type == 'F') {
+            const char *param = type == 'F' ? "reduction_db" : type == 'L' ? "ceiling" : (type == 'N' || type == 'C') ? "level" : "threshold";
+            double fallback = type == 'F' ? 30. : type == 'L' ? -1. : (type == 'N' || type == 'C') ? -48. : type == 'V' ? .5 : -36.;
             if (type == 'V') {
                /* A five-choice TUI list uses exactly the same threshold
                 * values as the GTK selector; no GUI-only control. */
@@ -2033,7 +2035,7 @@ static void patch_editor_action(rrui_form_t *f, const char *id, const char *acti
                } else if (!patch_number(f, "value", 0, 1, &value)) {
                   value = fallback;
                }
-            } else if (!patch_number(f, "value", -100, 0, &value)) {
+            } else if (!patch_number(f, "value", type == 'F' ? 0 : -100, type == 'F' ? 60 : 0, &value)) {
                value = fallback;
             }
             req = (rr_audio_utility_request_t){.action = 'P', .slot = slot, .value = (float)value};
@@ -2573,6 +2575,7 @@ static void patch_editor_open(bool add) {
                       {"generator", "Audio / Noise Generator"},
                       {"speech", "Audio / Speech Detector"},
                       {"limiter", "Audio / Limiter"},
+                      {"autonotch", "Audio / Auto-notch / CW Filter (mono)"},
                       {"switch", "Audio / A/B Switch"},
                       {"multi-selector", "Routing / Multi-input Selector (64 to 1)"},
                       {"stereo-listener", "Audio / Stereo Listener (L/R)"},
@@ -2683,6 +2686,7 @@ static void patch_editor_open(bool add) {
                              state.kind == 'G'   ? "noise"
                              : state.kind == 'S' ? "squelch"
                              : state.kind == 'L' ? "limiter"
+                             : state.kind == 'F' ? "autonotch"
                              : state.kind == 'V' ? "speech"
                              : state.kind == 'N' ? "generator"
                              : state.kind == 'C' ? "comfort"
@@ -2709,7 +2713,7 @@ static void patch_editor_open(bool add) {
          rrui_form_set_value(patch_editor, "name", state.source_b);
          rrui_form_set_value(patch_editor, "option", state.control);
          char number[G_ASCII_DTOSTR_BUF_SIZE];
-         g_ascii_dtostr(number, sizeof(number), (state.kind == 'N' || state.kind == 'C') ? state.value : state.kind == 'W' ? state.value : state.threshold);
+         g_ascii_dtostr(number, sizeof(number), state.kind == 'F' ? state.reduction_db : (state.kind == 'N' || state.kind == 'C') ? state.value : state.kind == 'W' ? state.value : state.threshold);
          rrui_form_set_value(patch_editor, "value", number);
          if (state.kind == 'V') {
             const char *choice = state.threshold >= .85f   ? "definitely"
