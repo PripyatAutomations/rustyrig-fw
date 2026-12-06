@@ -13,65 +13,39 @@ sudo apt install librustyaxe-alsa librustyaxe-pulseaudio
 dpkg-query -W librustyaxe-alsa librustyaxe-pulseaudio
 ```
 
-Install either or both depending on which backend you use. A headless server may have ALSA hardware available while its service account has no access to the desktop user's Pulse/PipeWire session. The `rrserver` process must be able to access the relevant sound devices/service. To explicitly disable a module, the `[modules]` section of the configuration supports `librustyaxe-alsa=noload` or `librustyaxe-pulse=noload`; remove these entries if you want enumeration.
+Install either or both depending on which backend you use. A headless server may have ALSA hardware available while its service account has no access to the desktop user's Pulse/PipeWire session. The `rrserver` process must be able to access the relevant sound devices/service. A backend explicitly disabled by an advanced `noload` setting will not enumerate; for ordinary installations, manage devices through the client.
 
-## 2. Configure and start rrserver
+## 2. Bring up rrserver
 
-The packaged server uses `/etc/rustyrig/rrserver.cfg`. Configure the station/site identity, rig model and serial device as appropriate for your hardware. The package's setup prompts and `sudo dpkg-reconfigure rustyrig-server` can help update installation settings. Edit existing config sections instead of duplicating them.
-
-A minimal **example** for a Hamlib dummy rig, not a real transmitter:
-
-```ini
-[general]
-station.name=beta
-rig.instances=rig0
-rig.default=rig0
-audio.test-mode=false
-
-[rig:rig0]
-backend=hamlib
-vfos=A B
-room=#beta-rig0
-hamlib.model=2
-hamlib.device=127.0.0.1:4532
-```
-
-For that example only, run `rigctld -o -m 1` separately. Replace the model and device for a real rig (`rigctld -l` lists models). Do not enable PTT until receive audio, permissions and cabling have been checked. See [rig-rooms.md](rig-rooms.md) for multiple rigs.
+Install the server packages and use the package's first-run setup prompts to configure station identity and the initial administrator account. For an existing installation, `sudo dpkg-reconfigure rustyrig-server` is available when package-level settings need changing. Normal rig and audio configuration can be managed from the connected GTK client; there is no need to hand-edit `rrserver.cfg` for a basic setup.
 
 ```sh
 sudo systemctl enable --now rustyrig-server
-sudo systemctl restart rustyrig-server   # after changing config/modules
 sudo systemctl status rustyrig-server
-sudo journalctl -u rustyrig-server -f
 ```
 
-Check that the server is listening and look for TLS, backend-loading, device-inventory and audio-routing errors. The default native secure WebSocket endpoint is `wss://SERVER:4420/ws/`; use a resolvable hostname/address and valid TLS settings. Keep this beta endpoint behind your LAN/VPN.
+If you install new audio backend modules or change service-level settings, restart with `sudo systemctl restart rustyrig-server`. For startup problems, inspect `sudo journalctl -u rustyrig-server -f`.
 
-## 3. Set the first administrator password
+The default native secure endpoint is `wss://SERVER:4420/ws/` (replace `SERVER` with your hostname/address). Use a LAN or VPN for this beta deployment. Keep TX/PTT disabled until radio and audio routes have been verified.
 
-A fresh Debian package installation prompts for an administrator password. Use that login; there is **no** built-in `admin/admin`. A manually initialized database may instead write an initial random password to `/var/lib/rustyrig/temp-admin-passwd` (mode 0600); read it as the server's account, then change it after login:
+After connecting as an administrator, use the client's server administration/routing controls to add or edit rigs and their backend settings. See [rig-rooms.md](rig-rooms.md) for additional rig and room details.
 
-```text
-/user pass admin <new-password>
-```
+## 3. First administrator login
 
-Remove the temporary-password file once the password has been changed. Do not delete the database to reset credentials. Use `/user list` and `/help user` for account management.
+A fresh Debian package installation prompts for the initial administrator password; use it to log in from the client. There is no built-in `admin/admin` password.
 
-## 4. Connect rrclient
+A manually initialized database may provide a temporary password in `/var/lib/rustyrig/temp-admin-passwd` (mode 0600). Retrieve it as the server account and change it using the client's account-management controls after logging in; securely remove the temporary file afterward. Do not delete the database to reset credentials.
 
-Install the matching native GTK client on the workstation, then configure its server entry in `/etc/rustyrig/rrclient.cfg` or the user's client configuration:
+## 4. Connect rrclient using the GUI
 
-```ini
-[server:localhost]
-server.enabled=true
-server.url=wss://SERVER:4420/ws/
-server.user=admin
-server.pass=<your-admin-password>
-```
+Install a matching `rustyrig-client-gtk` build on the workstation and launch `rrclient`.
 
-Replace `SERVER` with the actual host (or `localhost` when appropriate). Protect configuration files containing passwords. Start `rrclient`, choose the server profile and connect. Resolve TLS certificate/trust errors rather than bypassing verification. Native IRC is chat-only; use **WSS** for radio/audio.
+1. Open the **Servers** picker/editor in the GTK client and add or edit the server entry.
+2. Enter the server's secure WebSocket address, for example `wss://SERVER:4420/ws/`, and your administrator credentials. Save the entry in the GUI.
+3. Select that server and **Connect**. If TLS trust/certificate verification fails, fix the certificate or verify the expected server identity rather than disabling security.
+4. Use the client to join/select the desired radio room, verify that rig state appears, and confirm RX audio is working. Configure the client-side sound output with its own audio device controls if necessary.
 
-For the example station above, join `#beta-rig0` (e.g. `/join #beta-rig0`) to receive its rig/audio stream. An initial receive codec choice is `/rxcodec opus`. Check that you see rig state and that the client RX output/mixer is configured. See [media-codecs.md](media-codecs.md).
+You do **not** need to write a `[server:...]` block in `rrclient.cfg` or enter login credentials in a text file. RustyRig radio/audio requires WSS rather than chat-only IRC. See [media-codecs.md](media-codecs.md) for codec options.
 
 ## 5. Add the server's physical sound card in SrvRouting
 
@@ -83,9 +57,9 @@ In **rrclient**, open **SrvRouting / Srv Routing** while connected as an adminis
 4. Add the block. Its **microphone PCM outputs** appear on the right and its **speaker PCM inputs** on the left. Connect these pins to the desired rig/SDR HQ audio path with patchbay cables, including necessary mixers/rate conversion. Devices do **not** attach to rigs automatically.
 5. Press **Apply Routing** to commit the graph. Confirm the connection and listen to RX before configuring any TX microphone/PTT chain. A capture connection alone does not authorize or key TX.
 
-Sound-card blocks are graph-owned: one card can serve multiple rigs with suitable mixers and wiring. Do not accidentally mix RX audio into a TX path. Existing explicit custom fwdsp recipes are a separate path. Dynamic configuration normally persists applied graph revisions in server SQLite; if the server uses a file-managed `audio.routing.file`, review [server-audio-routing.md](server-audio-routing.md) for persistence rules. Generated physical routing requires `audio.routing.use-engine=true`.
+Sound-card blocks are graph-owned: one card can serve multiple rigs with suitable mixers and wiring. Do not accidentally mix RX audio into a TX path. Existing explicit custom fwdsp recipes are a separate path. Dynamic configuration normally persists applied graph revisions in server SQLite; if the server uses a file-managed `audio.routing.file`, review [server-audio-routing.md](server-audio-routing.md) for persistence rules. For advanced file-managed or non-default audio-engine deployments, see [server-audio-routing.md](server-audio-routing.md).
 
-### Find devices on the **server**
+### Optional: inspect sound devices on the **server**
 
 ```sh
 pactl list short sinks     # Pulse/PipeWire playback outputs
@@ -94,7 +68,7 @@ aplay -l                   # ALSA playback hardware
 arecord -l                 # ALSA capture hardware
 ```
 
-These commands should be run **on the server** in the same relevant audio-session environment. The Pulse/PipeWire session of a desktop user may not be accessible to a system `rrserver` service. The SrvRouting inventory similarly reflects the server, not devices on the remote rrclient host.
+Normally use **Manage Sound Devices…** and its refresh control in the client. These commands are only for debugging and should be run **on the server** in the relevant audio-session environment. The Pulse/PipeWire session of a desktop user may not be accessible to a system `rrserver` service. The SrvRouting inventory similarly reflects the server, not devices on the remote rrclient host.
 
 | Device URL | Meaning |
 | --- | --- |
