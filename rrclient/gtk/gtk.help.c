@@ -157,9 +157,11 @@ void gtk_help_show(void) {
       if (!help_panel) {
          return;
       }
-      /* Narrow, scrollable right sidebar; invalidate old 800x500 geometry. */
+      /* Compact by default. The floating-panel implementation caps natural
+       * size to the actual viewport and enables scrollbars on overflow.
+       * Never restore stale 800x500+ help geometry from another monitor. */
       rr_floating_panel_reset_saved_size(help_panel);
-      rr_floating_panel_set_default_dimensions(help_panel,330,460);
+      rr_floating_panel_set_content_sized(help_panel);
       rr_floating_panel_cap_restored_size(help_panel,55);
       /* Keep context help independent of docks hidden by page policies. */
       rr_floating_panel_set_floating_only(help_panel);
@@ -168,12 +170,14 @@ void gtk_help_show(void) {
       g_signal_connect_after(main_notebook,"switch-page",
          G_CALLBACK(help_main_page_changed),NULL);
       help_stack=gtk_stack_new();
+      gtk_style_context_add_class(gtk_widget_get_style_context(help_stack),
+         "rr-help-compact");
       gtk_stack_set_transition_type(GTK_STACK(help_stack),GTK_STACK_TRANSITION_TYPE_CROSSFADE);
       gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(help_panel)),help_stack,TRUE,TRUE,0);
       gtk_stack_add_named(GTK_STACK(help_stack),rr_gtk_patchbay_help_build(),"patchbay");
-      GtkWidget *context=gtk_box_new(GTK_ORIENTATION_VERTICAL,9);
-      gtk_container_set_border_width(GTK_CONTAINER(context),16);
-      GtkWidget *context_card=gtk_box_new(GTK_ORIENTATION_VERTICAL,10);
+      GtkWidget *context=gtk_box_new(GTK_ORIENTATION_VERTICAL,5);
+      gtk_container_set_border_width(GTK_CONTAINER(context),7);
+      GtkWidget *context_card=gtk_box_new(GTK_ORIENTATION_VERTICAL,5);
       gtk_style_context_add_class(gtk_widget_get_style_context(context_card),
          "rr-patchhelp-card");
       help_context_title=gtk_label_new("Context Help");
@@ -195,17 +199,19 @@ void gtk_help_show(void) {
 
       GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
       gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+      gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(scroll),270);
+      gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(scroll),140);
       GtkWidget *view = gtk_text_view_new();
       gtk_widget_set_name(view, "help-view");
       gtk_text_view_set_editable(GTK_TEXT_VIEW(view), FALSE);
       gtk_text_view_set_cursor_visible(GTK_TEXT_VIEW(view), FALSE);
       gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(view), GTK_WRAP_WORD_CHAR);
-      gtk_text_view_set_left_margin(GTK_TEXT_VIEW(view), 12);
-      gtk_text_view_set_right_margin(GTK_TEXT_VIEW(view), 12);
+      gtk_text_view_set_left_margin(GTK_TEXT_VIEW(view), 6);
+      gtk_text_view_set_right_margin(GTK_TEXT_VIEW(view), 6);
       help_buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));
       gtk_text_buffer_create_tag(help_buffer, "help-font", "family", "Monospace", NULL);
-      GtkWidget *generic=gtk_box_new(GTK_ORIENTATION_VERTICAL,7);
-      gtk_container_set_border_width(GTK_CONTAINER(generic),12);
+      GtkWidget *generic=gtk_box_new(GTK_ORIENTATION_VERTICAL,4);
+      gtk_container_set_border_width(GTK_CONTAINER(generic),7);
       help_topic_title=gtk_label_new("RustyRig Help");
       gtk_label_set_xalign(GTK_LABEL(help_topic_title),0.);
       gtk_style_context_add_class(gtk_widget_get_style_context(help_topic_title),
