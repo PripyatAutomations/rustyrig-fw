@@ -120,10 +120,18 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
    if (node && node->trunk_rows) {
       return RRUI_TRUNK_HEADER_HEIGHT + node->trunk_rows * RRUI_TRUNK_ROW_HEIGHT + RRUI_TRUNK_FOOTER_HEIGHT;
    }
-   if (node && node->title && (g_str_has_prefix(node->title, "proc.lv2.") || !g_strcmp0(node->title, "A/B Switch"))) {
-      return RR_GTK_GRAPH_NODE_H;
+   double height = node && node->title &&
+                   (g_str_has_prefix(node->title, "proc.lv2.") || !g_strcmp0(node->title, "A/B Switch"))
+                      ? RR_GTK_GRAPH_NODE_H : RR_GTK_GRAPH_COMPACT_H;
+   /* A physical multichannel card may expose up to eight playback lanes.
+    * Grow its face to fit the final socket row; the normal stereo blocks
+    * remain 152px high. Drawing, picking and wire endpoints share this. */
+   for (guint i = 0; node && node->ports && i < node->port_count && i < 64; i++) {
+      const double y = node->ports[i].y;
+      if (y > 0. && y < 2048. && y + 23. > height)
+         height = y + 23.;
    }
-   return RR_GTK_GRAPH_COMPACT_H;
+   return height;
 }
 #define RR_GTK_GRAPH_PIN_L_Y 80.
 #define RR_GTK_GRAPH_PIN_R_Y 116.
