@@ -108,7 +108,8 @@ const char *rr_speech_level_name(rr_speech_level_t level);
  * safe (no allocations, locks, or GUI calls). */
 #define RR_AUDIO_AUTONOTCH_TRACKS 4
 typedef struct {
-   float hz, b0, b1, b2, a1, a2, z1, z2, blend;
+   float hz, b0, b1, b2, a1, a2, z1, z2, blend, peak_power;
+   bool history_reacquire;
    unsigned hold_frames, age_windows, on_windows, off_windows;
    unsigned bursts, steady_windows;
    unsigned mode; /* 0 candidate/history, 1 CW, 2 continuous carrier */
