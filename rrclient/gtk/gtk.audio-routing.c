@@ -87,6 +87,26 @@ static gboolean routing_trunk_wire_exists(const routing_trunk_wire_t *wire) {
    }
    return FALSE;
 }
+/* The live PCM engine sees the resolved direct source->sink route.
+ * Its corresponding visual wire is instead split into two page-local
+ * cables, with the A/B peer as the sole cross-page transport. */
+static gboolean routing_trunk_bridges(const char *source,const char *sink) {
+   if(!source || !sink || !routing_trunk_graph || !routing_trunk_wires)
+      return FALSE;
+   for(guint i=0;i<routing_trunk_wires->len;i++) {
+      const routing_trunk_wire_t *a=g_ptr_array_index(routing_trunk_wires,i);
+      if(!a->output || strcmp(a->terminal,source) ||
+         !routing_trunk_wire_exists(a))continue;
+      const char *peer=rrs_patch_trunk_peer(routing_trunk_graph,a->trunk);
+      for(guint j=0;peer && j<routing_trunk_wires->len;j++) {
+         const routing_trunk_wire_t *b=g_ptr_array_index(routing_trunk_wires,j);
+         if(!b->output && !strcmp(b->terminal,sink) &&
+            !strcmp(b->trunk,peer) && !strcmp(b->pin,a->pin) &&
+            routing_trunk_wire_exists(b))return TRUE;
+      }
+   }
+   return FALSE;
+}
 static void routing_trunk_wires_prune(void) {
    if(!routing_trunk_wires)return;
    for(guint i=0;i<routing_trunk_wires->len;) {
@@ -7293,6 +7313,7 @@ static void routing_send_to_page(GtkMenuItem *item,gpointer unused) {
          wire->dst>=graph_snapshot->node_count)continue;
       const char *src=graph_snapshot->nodes[wire->src].id;
       const char *dst=graph_snapshot->nodes[wire->dst].id;
+      if(routing_trunk_bridges(src,dst))continue;
       gboolean move_src=g_hash_table_contains(moving,src);
       gboolean move_dst=g_hash_table_contains(moving,dst);
       if(!move_src && !move_dst)continue;
