@@ -3153,6 +3153,20 @@ static void audio_remove_physical_capture(GtkMenuItem *item,gpointer unused) {
    audio_dirty=TRUE;
    audio_size_canvas();
 }
+static gboolean audio_trunk_bridges(const rr_audio_route_document_t *doc,
+                                       const char *source,const char *sink) {
+   if(!doc || !source || !sink)return FALSE;
+   for(unsigned i=0;i<doc->trunk_count;i++) {
+      const rr_audio_route_trunk_t *t=&doc->trunks[i];
+      for(unsigned k=0;k<t->circuits;k++) {
+         const rr_audio_route_trunk_circuit_t *ch=&t->channel[k];
+         if(ch->source[0] && ch->destination[0] &&
+            !strcmp(ch->source,source) && !strcmp(ch->destination,sink))
+            return TRUE;
+      }
+   }
+   return FALSE;
+}
 /* Atomic selected-block move. Ordinary connections are page-local; a trunk
  * crosses pages via its paired endpoints, never via a dangling direct cable.
  * Selection is evaluated as one transaction, not block-by-block. */
@@ -3181,6 +3195,12 @@ static gboolean audio_page_move_group(const char *id,unsigned page) {
       const rr_gtk_graph_edge_t *wire=&view.edges[e];
       if(wire->from>=view.count || wire->to>=view.count ||
          (!moving[wire->from] && !moving[wire->to]))continue;
+      /* A fully connected trunk makes the engine's direct route
+       * logically continuous, but its visible physical cables end at
+       * A and B. Do not treat that engine edge as cross-page wiring. */
+      if(wire->from<audio_trunk_base() && wire->to<audio_trunk_base() &&
+         audio_trunk_bridges(audio_document,
+            view.ids[wire->from],view.ids[wire->to]))continue;
       guint ends[2]={wire->from,wire->to};
       unsigned final_page[2]={0,0};
       for(unsigned k=0;k<2;k++) {
