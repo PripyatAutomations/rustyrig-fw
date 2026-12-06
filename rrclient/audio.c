@@ -2140,8 +2140,8 @@ static bool audio_client_playback_start(void) {
       const rr_audio_host_pcm_format_t format={
          .sample_rate=audio_hq_output_rate(),.channels=rx_sink_channels
       };
-      primary_native_playback=rr_audio_host_endpoint_new(backend,name,
-          RR_AUDIO_HOST_PLAYBACK,&format);
+      primary_native_playback=rr_audio_host_endpoint_new_named(backend,name,
+          RR_AUDIO_HOST_PLAYBACK,&format,"rrclient-dsp0");
       Log(primary_native_playback?LOG_INFO:LOG_WARN,"audio.playback",
           "Native speaker %s: %s",cfg_get("audio.playback-device"),
           primary_native_playback?"worker started":"unavailable");
@@ -2251,8 +2251,12 @@ static bool audio_extra_activate(rr_client_extra_audio_t *ep) {
          .sample_rate=ep->capture?16000:audio_device_mixer_rate(ep),
          .channels=ep->capture?1:2
       };
-      ep->native_endpoint=rr_audio_host_endpoint_new(backend,name,
-          ep->capture?RR_AUDIO_HOST_CAPTURE:RR_AUDIO_HOST_PLAYBACK,&fmt);
+      char dsp_name[32];
+      g_snprintf(dsp_name,sizeof(dsp_name),"rrclient-dsp%u",
+          (unsigned)(ep-extra_audio)+1u);
+      ep->native_endpoint=rr_audio_host_endpoint_new_named(backend,name,
+          ep->capture?RR_AUDIO_HOST_CAPTURE:RR_AUDIO_HOST_PLAYBACK,
+          &fmt,dsp_name);
       ep->started=ep->native_endpoint!=NULL;
       return ep->started;
    }
@@ -2533,8 +2537,8 @@ static bool audio_client_capture_start(void) {
          return false;
       }
       const rr_audio_host_pcm_format_t format={.sample_rate=16000,.channels=1};
-      primary_native_capture=rr_audio_host_endpoint_new(backend,name,
-          RR_AUDIO_HOST_CAPTURE,&format);
+      primary_native_capture=rr_audio_host_endpoint_new_named(backend,name,
+          RR_AUDIO_HOST_CAPTURE,&format,"rrclient-dsp0");
       primary_capture_running=primary_native_capture!=NULL;
       Log(primary_capture_running?LOG_INFO:LOG_WARN,"audio.capture",
           "Native microphone %s (%s): %s; waiting for PCM readiness",
@@ -2622,8 +2626,8 @@ static void audio_modem_hq_capture_reconcile(void) {
       const char *backend=NULL,*name=NULL;
       if(audio_native_device(cfg_get("audio.capture-device"),&backend,&name)) {
          const rr_audio_host_pcm_format_t fmt={.sample_rate=rate,.channels=1};
-         primary_native_hq=rr_audio_host_endpoint_new(backend,name,
-                  RR_AUDIO_HOST_CAPTURE,&fmt);
+         primary_native_hq=rr_audio_host_endpoint_new_named(backend,name,
+                  RR_AUDIO_HOST_CAPTURE,&fmt,"rrclient-dsp0");
          primary_modem_hq_rate_hz=rate;
          primary_modem_hq_running=primary_native_hq!=NULL;
          if(!primary_modem_hq_running)
@@ -2658,8 +2662,11 @@ static void audio_modem_hq_capture_reconcile(void) {
          const char *backend=NULL,*device=NULL;
          if(audio_native_device(ep->device,&backend,&device)) {
             const rr_audio_host_pcm_format_t fmt={.sample_rate=rate,.channels=1};
-            ep->native_hq=rr_audio_host_endpoint_new(backend,device,
-               RR_AUDIO_HOST_CAPTURE,&fmt);
+            char dsp_name[32];
+            g_snprintf(dsp_name,sizeof(dsp_name),"rrclient-dsp%u",
+                (unsigned)(ep-extra_audio)+1u);
+            ep->native_hq=rr_audio_host_endpoint_new_named(backend,device,
+               RR_AUDIO_HOST_CAPTURE,&fmt,dsp_name);
             ep->modem_hq_rate_hz=rate;
             ep->modem_hq_started=ep->native_hq!=NULL;
             if(!ep->modem_hq_started)
