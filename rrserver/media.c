@@ -1860,11 +1860,27 @@ static bool provision_config_rig(rr_server_rig_t *radio, void *opaque) {
    const char *sink=rr_rig_config_get(alias,"audio.sink");
    if (source && *source) {
       if (strlen(source)>=sizeof(entry->source_endpoint)) ctx->failed++;
-      else {g_strlcpy(entry->source_endpoint,source,sizeof(entry->source_endpoint));ctx->imported++;}
+      else {
+         g_strlcpy(entry->source_endpoint,source,sizeof(entry->source_endpoint));
+         ctx->imported++;
+         if (g_str_has_prefix(source,"src.")) {
+            char block[128];
+            g_snprintf(block,sizeof(block),"%s.%s",alias,source);
+            if (!rr_audio_route_page_move(ctx->doc,block,page)) ctx->failed++;
+         }
+      }
    }
    if (sink && *sink) {
       if (strlen(sink)>=sizeof(entry->sink_endpoint)) ctx->failed++;
-      else {g_strlcpy(entry->sink_endpoint,sink,sizeof(entry->sink_endpoint));ctx->imported++;}
+      else {
+         g_strlcpy(entry->sink_endpoint,sink,sizeof(entry->sink_endpoint));
+         ctx->imported++;
+         if (g_str_has_prefix(sink,"sink.")) {
+            char block[128];
+            g_snprintf(block,sizeof(block),"%s.%s",alias,sink);
+            if (!rr_audio_route_page_move(ctx->doc,block,page)) ctx->failed++;
+         }
+      }
    }
    return false;
 }
