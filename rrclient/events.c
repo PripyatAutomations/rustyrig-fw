@@ -2043,7 +2043,7 @@ static void rrclient_handle_media(const char *event, const char *data, rrconn_t 
    gint64 media_elapsed_us = g_get_monotonic_time() - media_begin_us;
 
    if (media_elapsed_us >= 20000) {
-      Log(LOG_WARN, "ws.media.timing", "Slow media handler cmd=%s total=%lldus direct=%lldus operation=%lldus", cmd ? cmd : "(none)", (long long)
+      Log(LOG_WARN, "profile.ws.media", "Slow media handler cmd=%s total=%lldus direct=%lldus operation=%lldus", cmd ? cmd : "(none)", (long long)
          media_elapsed_us, (long long)direct_us, (long long)(g_get_monotonic_time() - media_dispatch_us));
    }
    dict_free(d);
