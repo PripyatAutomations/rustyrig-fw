@@ -60,12 +60,14 @@ fi
 # Protect the same database and cryptographic node identity across mode
 # switches. Never copy or regenerate either; the old instance is stopped.
 for directory in /var/lib/rustyrig/db /var/lib/rustyrig/identity \
-                 /var/lib/rustyrig/recordings /var/lib/rustyrig/modems \
+                 /var/lib/rustyrig/recordings \
                  /var/log/rustyrig /var/run/rustyrig; do
     [ -d "$directory" ] || continue
     [ ! -L "$directory" ] || { echo "Refusing symlink: $directory" >&2; exit 1; }
     chown -R "$owner:$group" "$directory"
 done
+chown "$owner:$group" /var/lib/rustyrig
+chmod 0750 /var/lib/rustyrig
 chmod 0700 /var/lib/rustyrig/identity
 for secret in server-ed25519.pem tls-key.pem; do
     [ ! -f "/var/lib/rustyrig/identity/$secret" ] ||
