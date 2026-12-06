@@ -14285,6 +14285,12 @@ void gtk_audio_routing_shutdown(void) {
       listener_open_token=0;
    }
    g_clear_pointer(&graph_snapshot, g_free);
+   if(routing_trunk_graph) {
+      routing_trunks_save();
+      rrs_patch_graph_free(routing_trunk_graph);
+      routing_trunk_graph=NULL;
+   }
+   routing_trunk_drag[0]=routing_trunk_selected[0]=0;
    g_clear_pointer(&routing_block_pages,g_hash_table_destroy);
    routing_control_drag_index = -1;
 
