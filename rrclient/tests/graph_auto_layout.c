@@ -40,5 +40,20 @@ int main(void) {
    nodes[9].hidden=TRUE;
    rr_gtk_graph_auto_layout(nodes,10,edges,G_N_ELEMENTS(edges),125.,96.);
    separated(nodes,G_N_ELEMENTS(nodes));
+   /* A pushed row translates as a chain, without collapsing the spaces
+    * between the obstructing blocks. */
+   rr_gtk_graph_shove_box_t chain[3]={
+      {.x=0.,.y=0.,.w=100.,.h=80.,.selected=TRUE},
+      {.x=104.,.y=0.,.w=100.,.h=80.},
+      {.x=218.,.y=0.,.w=100.,.h=80.}
+   };
+   assert(rr_gtk_graph_shove(chain,3,20.,0.,0.,1000.,1000.));
+   assert(chain[0].x==20.);
+   assert(chain[1].x==124.);
+   assert(chain[2].x==238.);
+   /* A failed chain must be transactional: no partial positions. */
+   assert(!rr_gtk_graph_shove(chain,3,-300.,0.,0.,1000.,1000.));
+   assert(chain[0].x==20. && chain[1].x==124. &&
+          chain[2].x==238.);
    return 0;
 }
