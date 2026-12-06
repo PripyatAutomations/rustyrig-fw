@@ -511,7 +511,9 @@ profile's tuning limits once connected.
 
 ## Proxy preferences
 
-The SDR Directory toolbar's **Settings** button opens two independent saved-proxy selectors:
+The SDR Directory toolbar's **Settings** button contains the independent **Proxy rrbridge via connected rrserver** toggle and two saved SOCKS proxy selectors. The rrbridge toggle is saved across sessions and sends the receiver request via the existing **rrprotocol** connection to the selected rrserver, where its rrbridge runs; the resulting stream is carried over rrprotocol. It does **not** tunnel rrbridge through the selected SOCKS proxy. It requires an authenticated online rrserver for use.
+
+The SOCKS selectors are:
 
 - **Directory updates:** direct or a named SOCKS5/SOCKS5H proxy for client-side HTTP/HTTPS directory downloads. A selected saved proxy supersedes legacy `http.proxy.<host>` configuration. SOCKS5H sends DNS resolution through the proxy.
 - **SDR connections:** direct or a named SOCKS5/SOCKS5H proxy for local KiwiSDR and OpenWebRX receiver connections. The selection covers both Kiwi audio and waterfall WebSockets, and is passed to the local rrbridge process on new connections. A removed/invalid proxy blocks the connection rather than silently falling back to direct.
