@@ -8557,8 +8557,9 @@ static void routing_arrange_action(GtkMenuItem *item, gpointer unused) {
    rrui_patch_arrange_box_t *boxes = g_new0(rrui_patch_arrange_box_t, nodes->len);
    for (guint i=0; i<nodes->len; ++i) {
       const rr_ag_view_node_t *node=g_ptr_array_index(nodes,i);
+      const rr_gtk_graph_node_t face={.title=node->id};
       boxes[i]=(rrui_patch_arrange_box_t){routing_node_x(node), routing_node_y(node),
-                                          RR_GTK_GRAPH_NODE_W, RR_GTK_GRAPH_NODE_H};
+                                          RR_GTK_GRAPH_NODE_W, rr_gtk_graph_node_height(&face)};
    }
    if (rrui_patch_arrange(boxes,nodes->len,action,20.)) {
       for (guint i=0; i<nodes->len; ++i) {
