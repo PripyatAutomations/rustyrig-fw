@@ -475,6 +475,39 @@ static void autonotch_test(void) {
    assert(notch.frequency_hz > 975.f && notch.frequency_hz < 1025.f);
    assert(before > 0. && fabs(after / before) < .25);
    assert(voice_in > 0. && voice_out / voice_in > .85);
+   /* A keyed nuisance is intermittent: two brief 1000Hz bursts (each
+    * under the 400ms steady-carrier fallback) establish a cadence lock.
+    * Broadband receive noise remains present throughout the off gap. */
+   rr_audio_autonotch_init(&notch);
+   noise_rng = 0x925f7193u;
+   for (unsigned frame = 0; frame < 27; frame++) {
+      const bool keyed = (frame >= 2 && frame < 8) || (frame >= 16 && frame < 22);
+      for (unsigned i = 0; i < 320; i++) {
+         const double t = (double)(frame * 320 + i) / 16000.;
+         noise_rng = noise_rng * 1664525u + 1013904223u;
+         const float hiss = .003f * (float)((int)((noise_rng >> 16) & 65535) - 32768) / 32768.f;
+         in[i] = hiss + (keyed ? .025f * sinf((float)(6.283185307179586 * 1000. * t)) : 0.f);
+      }
+      rr_audio_autonotch_process(&notch, in, out, 320, 35.f);
+      if (frame == 10) assert(notch.hold_frames == 0);
+      if (frame == 23) {
+         assert(notch.cadence_bursts >= 2);
+         assert(notch.hold_frames > 0 && notch.blend > .5f);
+         assert(fabsf(notch.frequency_hz - 1000.f) < 25.f);
+      }
+   }
+   /* Different-pitch short bursts are not a recurring CW cadence. */
+   rr_audio_autonotch_init(&notch);
+   for (unsigned frame = 0; frame < 27; frame++) {
+      const float pitch = frame >= 16 && frame < 22 ? 1200.f : 1000.f;
+      const bool keyed = (frame >= 2 && frame < 8) || (frame >= 16 && frame < 22);
+      for (unsigned i = 0; i < 320; i++) {
+         const double t = (double)(frame * 320 + i) / 16000.;
+         in[i] = keyed ? .025f * sinf((float)(6.283185307179586 * pitch * t)) : 0.f;
+      }
+      rr_audio_autonotch_process(&notch, in, out, 320, 35.f);
+   }
+   assert(notch.hold_frames == 0);
    /* Starting without a sustained carrier must not damage useful audio. */
    rr_audio_autonotch_init(&notch);
    for (unsigned frame = 0; frame < 15; frame++) {
