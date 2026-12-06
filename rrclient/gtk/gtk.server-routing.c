@@ -1891,7 +1891,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
    v->details = g_new0(gchar *, MAX(v->count, 1u));
    v->titles = g_new0(gchar *, MAX(v->count, 1u));
    v->edges = g_new0(rr_gtk_graph_edge_t, MAX(rigs * 20u + modems * 5u + sdrs * 3u + (audio_document ? audio_document->sink_edge_count : 0) +
-                                                 (audio_document ? audio_document->capture_edge_count : 0) + trunks * RR_AUDIO_ROUTE_TRUNK_MAX_CIRCUITS * 2u,
+                                                 (audio_document ? audio_document->capture_edge_count : 0) + trunks * (RR_AUDIO_ROUTE_TRUNK_MAX_CIRCUITS * 2u + 1u),
                                               1u));
    static const guint topology[][2] = {{SB_CAPTURE, SB_RX_HQ},      {SB_RX_HQ, SB_RX_SRC},       {SB_RX_SRC, SB_RX_16},      {SB_RX_16, SB_GAIN_CODEC},
                                        {SB_SERIAL, SB_GAIN_CODEC},  {SB_SERIAL, SB_TX_16},       {SB_GAIN_CODEC, SB_NET_RX}, {SB_RX_16, SB_GAIN_SERIAL},
@@ -2410,8 +2410,16 @@ static void server_audio_view_build(server_audio_view_t *v) {
          v->nodes[n].hidden = t->page[end] != audio_active_page;
       }
    }
+   /* A/B has an internal logical connection at all times. Only draw the
+    * thick presentation cable when both endpoints share the active page.
+    * Ordinary cables terminate at their nearest trunk, never span pages. */
    for (guint i = 0; i < trunks; i++) {
       const rr_audio_route_trunk_t *t = &audio_document->trunks[i];
+      if (t->page[0] == audio_active_page && t->page[1] == audio_active_page) {
+         v->edges[v->edge_count++] = (rr_gtk_graph_edge_t){
+            .from = existing + i * 2u, .to = existing + i * 2u + 1u,
+            .trunk_pair = TRUE};
+      }
       for (guint k = 0; k < t->circuits; k++) {
          const rr_audio_route_trunk_circuit_t *ch = &t->channel[k];
          guint in_end = ch->direction == 1 ? 0u : 1u;
