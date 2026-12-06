@@ -41,6 +41,7 @@ struct kiwi_instance {
    int nb, nb_gate, nb_thresh, nb_click, de_emp;
    uint64_t waterfall_center_hz;
    bool started, authenticated, configured, online, closing, confirmed, failed;
+   bool ever_online;
    unsigned rate, failures, redirects;
    bool redirecting;
    uint64_t max_hz, hz, wanted_hz, request, deadline, retry, keepalive, received, online_since;
@@ -136,6 +137,8 @@ static void fail(struct kiwi_instance *k, const char *reason) {
    }
    k->failed = true;
    note(k, reason);
+   /* Forward a specific rejection to the parent for user feedback. */
+   if(k->host.metadata)k->host.metadata(k->host.user,"connection.failure",reason);
    unavailable(k);
 
    if (k->connection) {
@@ -518,6 +521,7 @@ static bool kiwi_receive(void *instance, const void *frame, size_t length) {
 
       if (!k->online) {
          k->failures=0;
+         k->ever_online=true;
          k->online_since = mono_us();
          char text[96];
          snprintf(text, sizeof(text), "Kiwi receiver online (%u Hz mono PCM)", k->rate);
@@ -793,7 +797,15 @@ static void websocket(rr_transport_t *t, enum rr_transport_event event, rr_trans
          snprintf(text,sizeof(text),
             "Kiwi receiver disconnected; retrying in %u seconds",delay);
          note(k,text);
-         k->retry=mono_us()+(uint64_t)delay*1000000;
+         if(!k->ever_online && k->failures>=3) {
+            note(k,"Kiwi receiver stopped after 3 connection attempts");
+            if(k->host.metadata)
+               k->host.metadata(k->host.user,"connection.terminal",
+                  "Kiwi connection failed after 3 attempts; choose another receiver or retry");
+            k->retry=UINT64_MAX;
+         } else {
+            k->retry=mono_us()+(uint64_t)delay*1000000;
+         }
       }
    }
 }
