@@ -39,7 +39,13 @@ timeout --signal=TERM --kill-after=5s "${format_timeout}s" \
    indent -npro "${indent_options[@]}" "$workdir/smoke.c" -o "$workdir/indent.c"
 timeout --signal=TERM --kill-after=5s "${format_timeout}s" \
    uncrustify -q -c "$root/.uncrustify.cfg" -l C \
-   -f "$workdir/indent.c" -o "$workdir/formatted.c"
+   -f "$workdir/indent.c" -o "$workdir/formatted.c" \
+   2>"$workdir/uncrustify.err"
+if [[ -s "$workdir/uncrustify.err" ]]; then
+   printf 'Uncrustify diagnostic during preflight (aborting):\n' >&2
+   cat "$workdir/uncrustify.err" >&2
+   exit 1
+fi
 # Only control blocks occur in the fixture (no initializer braces).
 # A same-line opening and closing brace means the formatter collapsed one.
 if grep -Eq '\{[^}]*\}' "$workdir/formatted.c"; then
@@ -75,14 +81,26 @@ for file in "${files[@]}"; do
    [[ -f "$file" ]] || continue
    printf '[%d/%d] %s: indent\n' "$current" "$total" "$file"
    if ! timeout --signal=TERM --kill-after=5s "${format_timeout}s" \
-      indent -npro "${indent_options[@]}" "$file" -o "$workdir/indent.c"; then
+      indent -npro "${indent_options[@]}" "$file" -o "$workdir/indent.c" \
+      2>"$workdir/indent.err"; then
       printf 'indent failed or timed out on %s\n' "$file" >&2
       exit 1
    fi
+   if [[ -s "$workdir/indent.err" ]]; then
+      printf 'GNU indent warned on %s; using original source for Uncrustify:\n' "$file" >&2
+      cat "$workdir/indent.err" >&2
+      cp "$file" "$workdir/indent.c"
+   fi
    printf '[%d/%d] %s: uncrustify\n' "$current" "$total" "$file"
    if ! timeout --signal=TERM --kill-after=5s "${format_timeout}s" \
-      uncrustify -q -c "$root/.uncrustify.cfg" -l C -f "$workdir/indent.c" -o "$workdir/formatted.c"; then
+      uncrustify -q -c "$root/.uncrustify.cfg" -l C -f "$workdir/indent.c" -o "$workdir/formatted.c" \
+      2>"$workdir/uncrustify.err"; then
       printf 'uncrustify failed or timed out on %s\n' "$file" >&2
+      exit 1
+   fi
+   if [[ -s "$workdir/uncrustify.err" ]]; then
+      printf 'Uncrustify diagnostic on %s (aborting):\n' "$file" >&2
+      cat "$workdir/uncrustify.err" >&2
       exit 1
    fi
    if ! cmp -s "$file" "$workdir/formatted.c"; then
