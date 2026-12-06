@@ -11812,7 +11812,8 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
    if (event->type == GDK_BUTTON_PRESS && event->button == GDK_BUTTON_SECONDARY) {
       double gx,gy;
       if(!graph_pointer(event->x,event->y,&gx,&gy))return FALSE;
-      if(routing_annotation_context(event,gx,gy) ||
+      if(routing_trunk_context(event,gx,gy) ||
+         routing_annotation_context(event,gx,gy) ||
          (routing_logic_visible && rr_logic_canvas_press(gx,gy,event)) ||
          onair_context_menu(event,gx,gy) ||
          routing_serial_context_menu(event,gx,gy) ||
@@ -11842,6 +11843,23 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
       return FALSE;
    }
 
+   if(event->type==GDK_BUTTON_PRESS) {
+      char trunk_id[64];
+      if(routing_trunk_hit(gx,gy,trunk_id)) {
+         const rrs_patch_node_t *node=
+            rrs_patch_node_find(routing_trunk_graph,trunk_id);
+         if(node) {
+            g_strlcpy(routing_trunk_selected,trunk_id,
+                       sizeof(routing_trunk_selected));
+            g_strlcpy(routing_trunk_drag,trunk_id,
+                       sizeof(routing_trunk_drag));
+            routing_trunk_drag_dx=gx-node->x;
+            routing_trunk_drag_dy=gy-node->y;
+            if(graph_canvas)gtk_widget_queue_draw(graph_canvas);
+            return TRUE;
+         }
+      }
+   }
    if(event->type==GDK_2BUTTON_PRESS && graph_snapshot) {
       for(guint i=0;i<graph_snapshot->node_count;i++) {
          const rr_ag_view_node_t *node=&graph_snapshot->nodes[i];
@@ -12179,6 +12197,16 @@ static gboolean routing_graph_motion(GtkWidget *widget, GdkEventMotion *event, g
    (void)unused;
    routing_autopan_pointer(event->x,event->y,event->state);
 
+   if(routing_trunk_drag[0]) {
+      double x,y;
+      if(graph_pointer(event->x,event->y,&x,&y) && routing_trunk_graph) {
+         (void)rrs_patch_node_move(routing_trunk_graph,routing_trunk_drag,
+            MAX(0.,x-routing_trunk_drag_dx),
+            MAX(0.,y-routing_trunk_drag_dy));
+         if(graph_canvas)gtk_widget_queue_draw(graph_canvas);
+      }
+      return TRUE;
+   }
    if(soundboard_trigger_drag>0) {
       graph_pointer(event->x,event->y,&soundboard_trigger_x,&soundboard_trigger_y);
       graph_canvas_update_size();
@@ -12393,6 +12421,12 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
    (void)widget;
    (void)unused;
 
+   if(routing_trunk_drag[0] && event->button==GDK_BUTTON_PRIMARY) {
+      routing_trunk_drag[0]=0;
+      routing_trunks_save();
+      graph_canvas_update_size();
+      return TRUE;
+   }
    if(soundboard_trigger_drag>0 && event->button==GDK_BUTTON_PRIMARY) {
       double gx,gy;
       char source[64];
