@@ -608,8 +608,11 @@ static void owrx_poll(void *instance) {
       r->dsp_started = false;
       r->online = false;
       adpcm_reset(&r->audio);
-      rr_wss_client_options_t options = {.user_agent = "RustyRig/rrbridge-openwebrx"};
-      r->ws = rr_transport_wss_connect(r->url, &options, websocket, r);
+      const char *proxy=setting(r,"proxy");
+      rr_wss_client_options_proxy_t options={.secure={.user_agent="RustyRig/rrbridge-openwebrx"},.proxy_url=proxy};
+      r->ws = proxy && *proxy ?
+          rr_transport_wss_connect_proxy(r->url,&options,websocket,r) :
+          rr_transport_wss_connect(r->url,(const rr_wss_client_options_t *)&options,websocket,r);
       r->deadline = now + UINT64_C(12000000);
       if (!r->ws) {
          r->retry = now + UINT64_C(2000000);
