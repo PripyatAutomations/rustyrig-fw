@@ -4,6 +4,17 @@
 
 ## Host sound-card catalog and SrvRouting discovery
 
+**Deployment modes:** In Desktop Mode rrclient and rrserver may share a
+login account, host and audio session; they are still separate audio owners
+with distinct device catalogs. In the usual split deployment, rrclient runs
+anywhere and rrserver runs at the rig station, commonly opening a local ALSA
+capture/playback interface. No SrvRouting operation may enumerate, infer,
+open, or fall back to **the client machine's** audio devices when an endpoint
+is missing on the server. A remote server can intentionally run with only
+the RustyAxe ALSA provider (Pulse may be absent or configured `noload`).
+Its full server-wide patchbay is editable through authenticated requests,
+but device discovery always executes on rrserver.
+
 rrserver starts an asynchronous RustyAxe ALSA/Pulse/PipeWire host
 inventory scan at startup, on sound-device hotplug, and during periodic
 reconciliation. The last *completed* inventory is published as
@@ -18,9 +29,11 @@ authoritative cached inventory when the dialog opens. The popup can receive
 updated rows asynchronously while it remains open. **Refresh Devices**
 requests a new nonblocking server-side scan; old entries may be shown
 during that scan, but must not be marked complete until the server signals
-its newer inventory generation. After rescans and hotplug, rrserver marks
-the global catalog dirty and broadcasts a device-change notification;
-the selected server's SrvRouting picker then reloads its choices. No
+its newer inventory generation. After rescans and hotplug, rrserver marks the
+global hardware catalog dirty; it sends SrvRouting-specific inventory
+invalidations **only to subscribed clients with that tab open**. The active
+server picker then reloads its choices. No graph or audio stats stream should
+run simply because a remote client is connected. No
 client-local sound-card list is used for server device selection. Manual
 URIs remain available when a device is offline or a host backend is
 unavailable. The server requires the corresponding RustyAxe ALSA/Pulse
