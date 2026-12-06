@@ -112,6 +112,7 @@ typedef struct {
    unsigned window_count;
    unsigned candidate_bin, candidate_frames;
    unsigned hold_frames;
+   float hold_ms; /* persist lock after last detected beep, 100..10000ms */
    float frequency_hz, candidate_hz, blend;
    float b0, b1, b2, a1, a2, z1, z2;
 } rr_audio_autonotch_t;
