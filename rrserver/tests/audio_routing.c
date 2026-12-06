@@ -330,9 +330,12 @@ static void live_per_rig_routes(void) {
    char *unwired_text = rr_audio_route_document_format(unwired);
    assert(unwired_text && rrserver_audio_routing_apply(unwired_text));
    assert(rrserver_audio_routing_has_physical_cards());
+   /* Device-selection metadata remains saved when cables are removed;
+    * the graph owns the devices but the edge sets themselves stay empty. */
+   assert(unwired->capture_edge_count == 0 && unwired->sink_edge_count == 0);
    char endpoint_name[256];
-   assert(!rrserver_audio_routing_device_for_rig(first, true, endpoint_name, sizeof(endpoint_name)));
-   assert(!rrserver_audio_routing_device_for_rig(first, false, endpoint_name, sizeof(endpoint_name)));
+   assert(rrserver_audio_routing_device_for_rig(first, true, endpoint_name, sizeof(endpoint_name)));
+   assert(rrserver_audio_routing_device_for_rig(first, false, endpoint_name, sizeof(endpoint_name)));
    g_free(unwired_text);
    g_free(unwired);
    assert(rrserver_audio_routing_apply(text));
