@@ -11,6 +11,8 @@ typedef struct { int mode; unsigned kind; gboolean output; } rr_gtk_help_sample_
 static gboolean rr_gtk_help_sample_draw(GtkWidget *widget,cairo_t *cr,gpointer user) {
    (void)widget;
    rr_gtk_help_sample_t *v=user;
+   cairo_save(cr);
+   cairo_scale(cr,78./118.,28./40.);
    if(v->mode==0) {
       rr_gtk_graph_shape_t shape=RR_GTK_GRAPH_SHAPE_RECT;
       switch(rrui_patch_shape_legend[v->kind].shape) {
@@ -54,6 +56,7 @@ static gboolean rr_gtk_help_sample_draw(GtkWidget *widget,cairo_t *cr,gpointer u
          cairo_close_path(cr);cairo_fill(cr);
       }
    }
+   cairo_restore(cr);
    return FALSE;
 }
 static void rr_gtk_help_sample_destroy(gpointer data,GClosure *closure) {
@@ -61,9 +64,9 @@ static void rr_gtk_help_sample_destroy(gpointer data,GClosure *closure) {
 }
 static GtkWidget *rr_gtk_help_row(int mode,unsigned kind,gboolean output,
                                    const char *label) {
-   GtkWidget *row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,10);
+   GtkWidget *row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
    GtkWidget *sample=gtk_drawing_area_new();
-   gtk_widget_set_size_request(sample,118,40);
+   gtk_widget_set_size_request(sample,78,28);
    rr_gtk_help_sample_t *v=g_new0(rr_gtk_help_sample_t,1);
    *v=(rr_gtk_help_sample_t){mode,kind,output};
    g_signal_connect_data(sample,"draw",G_CALLBACK(rr_gtk_help_sample_draw),v,
@@ -72,37 +75,44 @@ static GtkWidget *rr_gtk_help_row(int mode,unsigned kind,gboolean output,
    GtkWidget *text=gtk_label_new(label);
    gtk_label_set_xalign(GTK_LABEL(text),0.);
    gtk_label_set_line_wrap(GTK_LABEL(text),TRUE);
+   gtk_label_set_max_width_chars(GTK_LABEL(text),28);
    gtk_box_pack_start(GTK_BOX(row),text,TRUE,TRUE,0);
    return row;
 }
 static GtkWidget *rr_gtk_help_section(GtkWidget *column,const char *title) {
-   GtkWidget *box=gtk_box_new(GTK_ORIENTATION_VERTICAL,4);
+   GtkWidget *box=gtk_box_new(GTK_ORIENTATION_VERTICAL,2);
    gtk_style_context_add_class(gtk_widget_get_style_context(box),"rr-patchhelp-card");
    GtkWidget *heading=gtk_label_new(title);
    gtk_label_set_xalign(GTK_LABEL(heading),0.);
    gtk_style_context_add_class(gtk_widget_get_style_context(heading),"rr-patchhelp-heading");
    gtk_box_pack_start(GTK_BOX(box),heading,FALSE,FALSE,3);
-   gtk_box_pack_start(GTK_BOX(column),box,FALSE,FALSE,6);
+   gtk_box_pack_start(GTK_BOX(column),box,FALSE,FALSE,3);
    return box;
 }
 static GtkWidget *rr_gtk_patchbay_help_build(void) {
    GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
+   gtk_style_context_add_class(gtk_widget_get_style_context(scroll),
+      "rr-help-compact");
+   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(scroll),270);
+   gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(scroll),140);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
-      GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
-   GtkWidget *outer=gtk_box_new(GTK_ORIENTATION_VERTICAL,8);
-   gtk_container_set_border_width(GTK_CONTAINER(outer),14);
+      GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
+   GtkWidget *outer=gtk_box_new(GTK_ORIENTATION_VERTICAL,5);
+   gtk_container_set_border_width(GTK_CONTAINER(outer),6);
    gtk_container_add(GTK_CONTAINER(scroll),outer);
    GtkWidget *intro=gtk_label_new(
       "Shape = block kind  •  tinted strip = I/O direction  •  pin and cable color = signal type");
    gtk_label_set_xalign(GTK_LABEL(intro),0.);
    gtk_label_set_line_wrap(GTK_LABEL(intro),TRUE);
    gtk_box_pack_start(GTK_BOX(outer),intro,FALSE,FALSE,4);
-   GtkWidget *columns=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,10);
+   /* A wide two-column legend dictates an enormous floating-panel minimum.
+    * Use a single narrow stack and allow vertical scrolling instead. */
+   GtkWidget *columns=gtk_box_new(GTK_ORIENTATION_VERTICAL,3);
    gtk_box_pack_start(GTK_BOX(outer),columns,FALSE,FALSE,0);
    GtkWidget *left=gtk_box_new(GTK_ORIENTATION_VERTICAL,4);
    GtkWidget *right=gtk_box_new(GTK_ORIENTATION_VERTICAL,4);
-   gtk_box_pack_start(GTK_BOX(columns),left,TRUE,TRUE,0);
-   gtk_box_pack_start(GTK_BOX(columns),right,TRUE,TRUE,0);
+   gtk_box_pack_start(GTK_BOX(columns),left,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(columns),right,FALSE,FALSE,0);
    GtkWidget *shapes=rr_gtk_help_section(left,"BLOCK SHAPES");
    for(unsigned i=0;i<RRUI_PATCH_SHAPE_LEGEND_COUNT;i++) {
       gchar *label=g_strdup_printf("%s — %s",
@@ -146,9 +156,10 @@ static void rr_gtk_patchbay_help_css_install(void) {
    GtkCssProvider *css=gtk_css_provider_new();
    gtk_css_provider_load_from_data(css,
       ".rr-patchhelp-card {background-color:rgba(17,34,50,.95);"
-      "border:1px solid #3979ac;border-radius:8px;padding:10px;"
+      "border:1px solid #3979ac;border-radius:6px;padding:5px;"
       "box-shadow:0 0 9px rgba(40,165,240,.25);}"
-      ".rr-patchhelp-heading {color:#a5e4ff;font-size:13px;font-weight:800;}",
+      ".rr-patchhelp-heading {color:#a5e4ff;font-size:11px;font-weight:700;}"
+      ".rr-help-compact label {font-size:10px;}",
       -1,NULL);
    gtk_style_context_add_provider_for_screen(screen,GTK_STYLE_PROVIDER(css),
       GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
