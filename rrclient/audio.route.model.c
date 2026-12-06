@@ -986,8 +986,8 @@ bool rr_audio_route_document_modem_hq_input(const rr_audio_route_document_t *doc
 static bool document_state_valid(const rr_audio_route_state_t *state) {
    return state && state->remote_gain_percent <= 200 && state->serial_gain_percent <= 200;
 }
-static bool document_device_valid(const char *device) {
-   if (!device || strlen(device) > 255 || !g_utf8_validate(device, -1, NULL) || !strcmp(device, "none")) {
+static bool document_endpoint_valid(const char *device) {
+   if (!device || strlen(device) > 255 || !g_utf8_validate(device, -1, NULL)) {
       return false;
    }
    for (const unsigned char *p = (const unsigned char *)device; *p; p++) {
@@ -996,6 +996,17 @@ static bool document_device_valid(const char *device) {
       }
    }
    return true;
+}
+static bool document_device_valid(const char *device) {
+   return document_endpoint_valid(device) && strcmp(device,"none");
+}
+static bool document_read_endpoint(GKeyFile *kf, const char *group, const char *key, char dest[256]) {
+   if (!g_key_file_has_key(kf,group,key,NULL)) {dest[0]=0; return true;}
+   gchar *value=g_key_file_get_string(kf,group,key,NULL);
+   bool valid=document_endpoint_valid(value);
+   if (valid) g_strlcpy(dest,value,256);
+   g_free(value);
+   return valid;
 }
 static bool document_read_device(GKeyFile *kf, const char *group, const char *key, char dest[256]) {
    if (!g_key_file_has_key(kf, group, key, NULL)) {
@@ -1296,7 +1307,7 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
       g_snprintf(group, sizeof(group), "rig.%s", rig->uuid);
       document_write_state(kf, group, &rig->state);
       if (!document_device_valid(rig->capture_device) || !document_device_valid(rig->playback_device) ||
-          !document_device_valid(rig->source_endpoint) || !document_device_valid(rig->sink_endpoint)) {
+          !document_endpoint_valid(rig->source_endpoint) || !document_endpoint_valid(rig->sink_endpoint)) {
          valid = false;
          break;
       }
@@ -2073,8 +2084,8 @@ bool rr_audio_route_document_parse(const char *text, rr_audio_route_document_t *
          rr_audio_route_rig_t *rig = rr_audio_route_document_ensure(staged, group + 4);
          if (!rig || !document_read_state(kf, group, &rig->state) || !document_read_device(kf, group, "capture_device", rig->capture_device) ||
              !document_read_device(kf, group, "playback_device", rig->playback_device) ||
-             !document_read_device(kf, group, "source_endpoint", rig->source_endpoint) ||
-             !document_read_device(kf, group, "sink_endpoint", rig->sink_endpoint)) {
+             !document_read_endpoint(kf, group, "source_endpoint", rig->source_endpoint) ||
+             !document_read_endpoint(kf, group, "sink_endpoint", rig->sink_endpoint)) {
             ok = false;
             break;
          }
