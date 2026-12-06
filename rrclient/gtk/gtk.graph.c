@@ -1280,7 +1280,10 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
             /* Named ports occupy the center row of shaped modules. Keep
              * the module title in its own header row, not across sockets. */
             if(n->ports && n->port_count)
-               cairo_move_to(cr,n->x+16.,n->y+23.);
+               /* Utility shapes have a sloping upper-left corner.
+                * Place the heading inside the upper face, away from
+                * the angled wall and the first socket row. */
+               cairo_move_to(cr,n->x+43.,n->y+30.);
             else {
                cairo_text_extents_t ext;
                cairo_text_extents(cr,title,&ext);
@@ -1288,8 +1291,11 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                              n->y+RR_GTK_GRAPH_NODE_H*.50);
             }
          } else {
+            /* LV2 parameters occupy the upper edge. Reserve that lane
+             * for their labels; move the processor's own heading down. */
+            gboolean lv2=n->title && g_str_has_prefix(n->title,"proc.lv2.");
             cairo_move_to(cr,n->x+(graph_rackbay_enabled?20.:10.),
-               n->y+23.);
+               n->y+(lv2?51.:23.));
          }
          double caption_x,caption_y;
          cairo_get_current_point(cr,&caption_x,&caption_y);
@@ -1304,13 +1310,16 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
             cairo_set_font_size(cr,8.5);
             graph_node_caption(cr,n->subtitle,n->x+21,n->y+36,n->x);
          } else
-            graph_node_caption(cr,n->subtitle,n->x+10,n->y+39,n->x);
+            graph_node_caption(cr,n->subtitle,n->x+10,
+               n->y+(n->title && g_str_has_prefix(n->title,"proc.lv2.")?
+                     65.:39.),n->x);
       }
 
       if(graph_rackbay_enabled)
          graph_rackbay_controls(cr,n);
 
-      if (n->shape == RR_GTK_GRAPH_SHAPE_RECT && n->detail && *n->detail) {
+      if (n->shape == RR_GTK_GRAPH_SHAPE_RECT && n->detail && *n->detail &&
+          !(n->title && g_str_has_prefix(n->title,"proc.lv2."))) {
          cairo_set_font_size(cr, 9);
          /* Explicit pins use the middle of the block. Keep the description
           * below those labels rather than painting over real connections. */
