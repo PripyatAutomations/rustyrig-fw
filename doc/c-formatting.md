@@ -1,58 +1,51 @@
 # C formatting
 
-Use GNU indent with `.indent.pro`, followed by Uncrustify with `.uncrustify.cfg`.
-The second pass applies the final repository style and adds missing braces.
-The style follows librustyaxe: three spaces, no indentation tabs, opening braces
-on the same line (including functions), `} else {`, and a 160-column line limit.
-Always brace if/else, for, while and do bodies, including single statements.
-No control body may be on the same line as its opening brace: write
-`if (condition) {\n   action();\n}`, never `if (condition) { action(); }`.
-The Uncrustify profile explicitly disables one-liner creation/collapse and
-expands existing one-line controls. These rules apply equally to nested blocks
-and both GTK routing editors.
+RustyRig now uses **clang-format 15+** with the canonical `.clang-format`
+from `rustyrig-fw`. We no longer run GNU indent or Uncrustify as part of
+the formatting pass. GNU indent has corrupted valid C99 compound literals.
 
-Preview a file from the repository root without changing the source:
+The style uses three-space indentation, spaces rather than tabs, same-line
+opening braces, `} else {`, and a 160-column limit. Short `if`, `for`,
+`while`, `do`, function and block bodies are not collapsed onto one line.
+`InsertBraces: true` adds missing control-flow braces, but this rewrite
+deserves extra review: clang-format does not perform a full semantic analysis.
 
-```sh
-mapfile -t indent_options < .indent.pro
-indent -npro "${indent_options[@]}" librustyaxe/config.c -o /tmp/config.indent.c
-uncrustify -c .uncrustify.cfg -l C -f /tmp/config.indent.c -o /tmp/config.formatted.c
-diff -u librustyaxe/config.c /tmp/config.formatted.c
-```
+Install tooling on Debian with `sudo apt install clang-format`.
 
-After reviewing, copy the final output back to the selected source:
+From the rrpk root:
 
 ```sh
-cat /tmp/config.formatted.c > librustyaxe/config.c
+./toolkit.sh indent --self-test
+./toolkit.sh indent --check
+./toolkit.sh indent --file src/librustyaxe/librustyui/core/workspace.c
+./toolkit.sh indent
 ```
 
-Never include `ext/` or the separate `www/` submodule in a native C formatting
-pass. `tools/indent.sh` formats tracked C/header files recursively, including frontend
-and test directories and the owned librustyaxe, librrprotocol and callsign-lookup
-submodules. Generated wire-registry and EEPROM headers are excluded; regenerate
-them using their generators. Incomplete reference fragments in `snippets/` are excluded because
-they are not parseable C translation units. Run `bash tools/indent.sh` from any
-directory, or use `make indent`. To validate the formatting pipeline without
-touching tracked source files, run `bash tools/indent.sh --self-test`.
-The full pass performs this smoke test before changing any tracked files.
-The preflight deliberately checks `if`, `else`, `for`, `while`, `do`, and
-`switch` bodies, and aborts if a one-line braced block survives. Both formatters must be installed before any
-source is changed. Each file is formatted in temporary storage and copied back
-only when both passes succeed; a failure stops the run, preserving that file.
-Earlier successfully formatted files remain changed. Unchanged files retain
-their timestamps, and no backup files are left in the source tree.
-Statements are split after semicolons, except for the separators in
-`for (...)` headers.
-Keep a tree-wide formatting change separate from behavior changes and build/test
-all affected profiles after adding braces, especially conditional compilation.
+`--self-test` checks one-line blocks and compiles a C11 fixture containing
+compound literals. `--check` shows files that would change, without writing
+anything, and returns nonzero if formatting is pending. The `--file` flag
+limits the formatting pass to one tracked source file.
 
-The script passes `.indent.pro` options explicitly with `-npro`, ignoring personal
-profiles. The GNU indent profile was validated with GNU indent 2.2.13.
-
-Both formatters use 160 as their wrapping limit. Long indivisible tokens, string
-literals, macros or preserved comments may still exceed it and need manual review;
-never truncate them. Check formatted files for remaining overlong lines:
+From a standalone `rustyrig-fw` checkout:
 
 ```sh
-awk 'length($0) > 160 { print FILENAME ":" FNR ":" length($0) }' librustyaxe/config.c
+bash tools/indent.sh --self-test
+bash tools/indent.sh --check
+bash tools/indent.sh
 ```
+
+Do not format third-party `ext/`, generated files, `www/` or build output.
+Keep tree-wide formatting in a dedicated change and compile/test afterward.
+`clang-format` is safer for compound literals than GNU indent, but neither
+formatting nor the fixture smoke test guarantees semantic equivalence across
+all C sources.
+
+If a previous formatter pass produced uncommitted broken changes, first
+inspect `git diff`. To restore a specific file **only when it has no other
+uncommitted work you want to retain**, use:
+
+```sh
+git restore --source=HEAD -- path/to/file.c
+```
+
+Avoid `git reset --hard` and avoid discarding unrelated edits.
