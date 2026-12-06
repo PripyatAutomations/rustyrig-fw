@@ -381,6 +381,26 @@ void rr_gtk_graph_typed_port_draw(cairo_t *cr, double x, double y,
 }
 
 static void graph_node_body_path(cairo_t *cr,const rr_gtk_graph_node_t *n);
+/* Toolkit-neutral geometry lives in librustyui; this is the only
+ * Cairo adapter for the triple chevron glyph. Called by named and gain
+ * ports, including the foreground socket redraw. */
+static void graph_connector_chevrons(cairo_t *cr,double x,double y,
+                                      gboolean output,double opacity) {
+   cairo_save(cr);
+   cairo_set_source_rgba(cr,.98,.99,1.,opacity);
+   cairo_set_line_width(cr,1.35);
+   cairo_set_line_join(cr,CAIRO_LINE_JOIN_ROUND);
+   cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
+   for(unsigned i=0;i<3;i++) {
+      double pts[6];
+      rrui_patch_connector_chevron_points(x,y,output,i,pts);
+      cairo_move_to(cr,pts[0],pts[1]);
+      cairo_line_to(cr,pts[2],pts[3]);
+      cairo_line_to(cr,pts[4],pts[5]);
+   }
+   cairo_stroke(cr);
+   cairo_restore(cr);
+}
 /* RustyRig socket tabs: the actual connection point stays at the original
  * coordinates, but the legible label belongs to the port, not the cable.
  * Color is inherited from the existing signal classes. */
@@ -468,24 +488,9 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
    pango_font_description_free(font);
    g_object_unref(layout);
    cairo_restore(cr); /* end colored body/label clip */
-   /* Port symbols are independent of wire terminators. Input connectors
-    * show <<< and outputs >>>, with the OUTERMOST stroke projecting by
-    * one third of this glyph's width beyond the electrical endpoint. */
-   cairo_save(cr);
-   cairo_set_source_rgba(cr,.98,.99,1.,p->disabled?.48:.98);
-   cairo_set_line_width(cr,1.35);
-   cairo_set_line_join(cr,CAIRO_LINE_JOIN_ROUND);
-   cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
-   for(unsigned i=0;i<3;i++) {
-      double pts[6];
-      rrui_patch_connector_chevron_points(
-         ox+p->x,oy+p->y,p->output,i,pts);
-      cairo_move_to(cr,pts[0],pts[1]);
-      cairo_line_to(cr,pts[2],pts[3]);
-      cairo_line_to(cr,pts[4],pts[5]);
-   }
-   cairo_stroke(cr);
-   cairo_restore(cr);
+   /* Connector symbols are distinct from connected-wire endpoints. */
+   graph_connector_chevrons(cr,ox+p->x,oy+p->y,p->output,
+                            p->disabled?.48:.98);
    /* No circular socket over the shaped faceplate: a fine terminal bar
     * marks the unchanged cable endpoint, without a disc over the tab. */
    cairo_set_source_rgba(cr,r,g,b,p->disabled?.35:.96);
@@ -1087,13 +1092,19 @@ static void graph_redraw_sockets(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
             continue;
          }
          if(n->io!=RR_GTK_GRAPH_IO_SOURCE) {
+            const double py=pin_y(n,RR_GTK_GRAPH_PIN_DEFAULT,FALSE);
             cairo_set_source_rgb(cr,.30,.77,.92);
-            pin(cr,n->x,pin_y(n,RR_GTK_GRAPH_PIN_DEFAULT,FALSE),FALSE,TRUE);
+            pin(cr,n->x,py,FALSE,TRUE);
+            if(!graph_rackbay_enabled && n->gain_pins)
+               graph_connector_chevrons(cr,n->x,py,FALSE,.98);
          }
          if(n->io!=RR_GTK_GRAPH_IO_SINK) {
+            const double py=pin_y(n,RR_GTK_GRAPH_PIN_DEFAULT,FALSE);
             cairo_set_source_rgb(cr,.30,.77,.92);
-            pin(cr,n->x+RR_GTK_GRAPH_NODE_W,
-                pin_y(n,RR_GTK_GRAPH_PIN_DEFAULT,FALSE),FALSE,FALSE);
+            pin(cr,n->x+RR_GTK_GRAPH_NODE_W,py,FALSE,FALSE);
+            if(!graph_rackbay_enabled && n->gain_pins)
+               graph_connector_chevrons(cr,n->x+RR_GTK_GRAPH_NODE_W,
+                                        py,TRUE,.98);
          }
       }
    }
@@ -1237,18 +1248,7 @@ static void graph_pin_backing(cairo_t *cr,double x,double y,
    /* Gain-backed and compact PCM sockets were missing these symbols
     * because only named ports used graph_port_tab(). A shared geometry
     * helper now paints their three chevrons identically. */
-   cairo_set_source_rgba(cr,.98,.99,1.,.98);
-   cairo_set_line_width(cr,1.35);
-   cairo_set_line_join(cr,CAIRO_LINE_JOIN_ROUND);
-   cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
-   for(unsigned i=0;i<3;i++) {
-      double pts[6];
-      rrui_patch_connector_chevron_points(x,y,output,i,pts);
-      cairo_move_to(cr,pts[0],pts[1]);
-      cairo_line_to(cr,pts[2],pts[3]);
-      cairo_line_to(cr,pts[4],pts[5]);
-   }
-   cairo_stroke(cr);
+   graph_connector_chevrons(cr,x,y,output,.98);
    cairo_restore(cr);
 }
 static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
