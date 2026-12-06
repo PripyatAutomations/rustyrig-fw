@@ -365,6 +365,18 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
    /* Opposed port tabs fit the enlarged block without moving socket centers. */
    rrui_patch_port_layout_t tab=rrui_patch_port_layout(
       ox+p->x,oy+p->y,ext.x_advance,type,p->output);
+   /* Utility, soundboard and selector blocks have inset side walls.
+    * Give the label its own half-block lane rather than a tiny fixed tag.
+    * Preserve the authoritative socket position and leave a clear center
+    * gap between opposing port rows, even when they share a height. */
+   if(p->x>1. && p->x<RR_GTK_GRAPH_NODE_W-1.) {
+      const double width=p->output?72.:102.;
+      tab.bounds.x=p->output?ox+p->x-width:ox+p->x;
+      tab.bounds.w=width;
+      tab.label_x=tab.bounds.x+(p->output?8.:23.);
+      tab.label_width=width-(p->output?30.:29.);
+      if(p->output)tab.chevron_x=ox+p->x-9.;
+   }
    double x=tab.bounds.x,y=tab.bounds.y;
    double w=tab.bounds.w,h=tab.bounds.h;
    cairo_rectangle(cr,x,y,w,h);
@@ -826,19 +838,25 @@ static void graph_draw_edges(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
        * an artificial 6-9px gap made connected wires look unplugged. */
       double ex;
       rrui_patch_wire_mate(b->x,0.,bp?bp->x:0.,0.,&ex,NULL);
-      double cx,cy0,cy1;
-      rr_patchbay_wire_controls(sx,from_y,ex,to_y,graph_wire_sag,
-                                &cx,&cy0,&cy1);
-      cairo_move_to(cr, sx, from_y);
-      cairo_curve_to(cr, cx, cy0, cx, cy1, ex, to_y);
+      double start,end,cx,cy0,cy1;
+      rr_patchbay_wire_stem_controls(sx,from_y,ex,to_y,graph_wire_sag,
+                                     &start,&end,&cx,&cy0,&cy1);
+      cairo_move_to(cr,sx,from_y);
+      cairo_line_to(cr,start,from_y);
+      cairo_curve_to(cr,cx,cy0,cx,cy1,end,to_y);
+      cairo_line_to(cr,ex,to_y);
       cairo_stroke(cr);
 
       /* Arrow tip reaches the true receiving socket; the socket face
        * masks its center when redrawn, like a fitted plug. */
       if (!bypass) {
          cairo_set_dash(cr, NULL, 0, 0);
-         if(graph_rackbay_enabled)graph_arrow(cr,ex,to_y,1.,0.,8.);
-         else graph_mating_chevrons(cr,ex,to_y);
+         /* A named input port already paints three chevrons on its face.
+          * Do not add a detached second set in front of the socket. */
+         if(!bp) {
+            if(graph_rackbay_enabled)graph_arrow(cr,ex,to_y,1.,0.,8.);
+            else graph_mating_chevrons(cr,ex,to_y);
+         }
       }
    }
 
