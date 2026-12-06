@@ -140,17 +140,21 @@ static void admin_audio_devices_list(rrconn_t *client, bool rescan) {
    /* This is a user-initiated SrvRouting inventory request. Retry loading
     * optional backends if they were missing at server startup, rather than
     * making a desktop user restart rrserver after installing a module. */
-   if (!rr_audio_host_available("pulse") || !rr_audio_host_available("alsa"))
+   const bool had_pulse = rr_audio_host_available("pulse");
+   const bool had_alsa = rr_audio_host_available("alsa");
+   if (!had_pulse || !had_alsa)
       (void)rrserver_hardware_audio_load_backends();
    const bool pulse = rr_audio_host_available("pulse");
    const bool alsa = rr_audio_host_available("alsa");
+   const bool newly_loaded = (pulse && !had_pulse) || (alsa && !had_alsa);
    const uint64_t revision = rr_audio_host_inventory_revision();
    /* Device discovery is asynchronous and cached in librustyaxe. Never
     * block the main loop (or interfere with an active TX) to enumerate. */
    bool requested = true;
-   if ((rescan || !revision) && !whos_talking() && (pulse || alsa)) {
+   if ((rescan || !revision || newly_loaded) && !whos_talking() && (pulse || alsa)) {
       requested = rrserver_hardware_audio_refresh();
    }
+   const bool refreshing = (rescan || !revision || newly_loaded) && requested && !whos_talking() && (pulse || alsa);
    rrserver_admin_send(client, "audio-devices", "begin", NULL);
    rr_admin_audio_scan_t scan = {.client = client};
    rr_audio_host_inventory_foreach(admin_host_audio_row, &scan);
@@ -159,13 +163,13 @@ static void admin_audio_devices_list(rrconn_t *client, bool rescan) {
    if (end) {
       dict_add_uint(end, "count", scan.count);
       /* Cached rows remain visible during a rescan, but are not fresh yet. */
-       dict_add_bool(end, "complete", revision > 0 && !(rescan && requested && !whos_talking() && (pulse || alsa)));
+       dict_add_bool(end, "complete", revision > 0 && !refreshing);
       dict_add_uint(end, "revision", (unsigned)revision);
        dict_add(end, "source", "rrserver/global-audio-catalog");
       dict_add_bool(end, "pulse_loaded", pulse);
       dict_add_bool(end, "alsa_loaded", alsa);
       /* Device count excludes card profile rows, which are metadata. */
-      dict_add_bool(end, "refreshing", !revision || (rescan && !whos_talking() && (pulse || alsa)));
+      dict_add_bool(end, "refreshing", refreshing);
       if (!pulse && !alsa) {
          const char *dir = cfg_get("path.audio-modules");
          if (!dir || !*dir)
@@ -183,10 +187,10 @@ static void admin_audio_devices_list(rrconn_t *client, bool rescan) {
          g_free(detail);
          g_free(pulse_path);
          g_free(alsa_path);
-      } else if (!revision) {
+      } else if (refreshing || !revision) {
          dict_add(end, "message",
                   whos_talking() ? "Audio inventory not ready; release PTT and Refresh devices"
-                  : requested    ? "Discovering server audio devices; the list will update automatically"
+                  : refreshing   ? "Discovering server audio devices; the list will update automatically"
                                  : "Unable to start server audio discovery");
       } else if (!scan.count) {
          dict_add(end, "message", "No server devices found. Check rrserver service account audio permissions and Pulse/PipeWire availability, then Refresh");
