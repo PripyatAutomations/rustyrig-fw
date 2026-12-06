@@ -2686,8 +2686,15 @@ static GtkWidget *client_audio_setup_panel(void) {
       gtk_container_add(GTK_CONTAINER(scroll),lists[i]);
       gtk_box_pack_start(GTK_BOX(column),scroll,TRUE,TRUE,0);
    }
+   GtkWidget *rates_scroll=gtk_scrolled_window_new(NULL,NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(rates_scroll),
+      GTK_POLICY_AUTOMATIC,GTK_POLICY_NEVER);
+   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(rates_scroll),1);
+   gtk_scrolled_window_set_propagate_natural_width(
+      GTK_SCROLLED_WINDOW(rates_scroll),FALSE);
    GtkWidget *rates=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
-   gtk_box_pack_start(GTK_BOX(page),rates,FALSE,FALSE,0);
+   gtk_container_add(GTK_CONTAINER(rates_scroll),rates);
+   gtk_box_pack_start(GTK_BOX(page),rates_scroll,FALSE,FALSE,0);
    ui->capture_rate=gtk_combo_box_text_new();
    ui->playback_rate=gtk_combo_box_text_new();
    GtkWidget *rate_widgets[]={ui->capture_rate,ui->playback_rate};
@@ -3399,12 +3406,14 @@ GtkWidget *init_config_tab(void) {
    gtk_box_pack_start(GTK_BOX(settings), header, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(header), gtk_label_new("Filter:"), FALSE, FALSE, 0);
    GtkWidget *search = gtk_search_entry_new();
-   gtk_entry_set_width_chars(GTK_ENTRY(search), 20);
+   gtk_entry_set_width_chars(GTK_ENTRY(search), 14);
    gtk_entry_set_placeholder_text(GTK_ENTRY(search), "Filter config… (=key, ^prefix)");
    gtk_widget_set_tooltip_text(search,
       "Filter keys and descriptions (case-insensitive). =audio: keys containing audio; ^debug: keys starting with debug. Clear to show all fields.");
    gtk_box_pack_start(GTK_BOX(header), search, FALSE, FALSE, 0);
-   GtkWidget *config_label = gtk_label_new("Changes are saved to client.db when you click Save Config.");
+   GtkWidget *config_label = gtk_label_new("Click Save Config to apply changes.");
+    gtk_label_set_ellipsize(GTK_LABEL(config_label),PANGO_ELLIPSIZE_END);
+    gtk_widget_set_hexpand(config_label,TRUE);
    gtk_box_pack_start(GTK_BOX(header), config_label, FALSE, FALSE, 0);
 
    GtkWidget *cfg_list;
