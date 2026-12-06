@@ -769,6 +769,12 @@ static void server_pulse_card_free(gpointer ptr) {
 }
 static GPtrArray *audio_capture_devices,*audio_playback_devices,*audio_cards;
 static GtkWidget *audio_device_rows;
+/* Open Add Sound Device dialog: refresh its selectors from the selected
+ * server's inventory, never from rrclient's local sound hardware. */
+static GtkWidget *audio_picker_source,*audio_picker_speaker,*audio_picker_notice;
+static void audio_card_device_options(GtkComboBoxText *combo,
+                                       gboolean capture,const char *active);
+static void audio_devices_picker_refresh(const char *message);
 static gboolean audio_devices_pending,audio_devices_ready;
 static void audio_devices_clear(void) {
    if(audio_capture_devices) { g_ptr_array_set_size(audio_capture_devices,0); }
@@ -777,7 +783,9 @@ static void audio_devices_clear(void) {
    audio_devices_ready=FALSE;
 }
 static void audio_devices_fetch(GtkButton *button,gpointer user) {
-   (void)button;(void)user;
+   (void)button;
+   const gboolean rescan=GPOINTER_TO_INT(user)!=0;
+   if(audio_devices_pending)return; /* One inventory stream per editor. */
    const char *profile=selected();
    if(!profile || !*profile) { return; }
    if(!audio_loaded || g_strcmp0(profile,audio_profile)) {
@@ -788,12 +796,18 @@ static void audio_devices_fetch(GtkButton *button,gpointer user) {
       return;
    }
    audio_devices_pending=TRUE;
-   audio_devices_clear();
+   audio_devices_ready=FALSE;
+   if(audio_picker_notice)
+      gtk_label_set_text(GTK_LABEL(audio_picker_notice),
+         "Requesting the selected server's ALSA/Pulse/PipeWire devices…");
    if(!gtk_admin_command_event(audio_status,profile,
-       "audio-devices-list","",NULL,NULL)) {
+       rescan?"audio-devices-rescan":"audio-devices-list","",NULL,NULL)) {
       audio_devices_pending=FALSE;
-      gtk_label_set_text(GTK_LABEL(audio_status),
+      if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
          "Unable to request the server's ALSA/Pulse/PipeWire devices.");
+      if(audio_picker_notice)
+         gtk_label_set_text(GTK_LABEL(audio_picker_notice),
+            "Device request failed. Check your server connection and permissions.");
    } else {
       gtk_label_set_text(GTK_LABEL(audio_status),
          "Requesting server ALSA/Pulse/PipeWire sound devices…");
@@ -840,9 +854,11 @@ static gboolean audio_devices_result(const char *action,dict *row,
       /* A PipeWire-Pulse card/source/sink hotplug refreshes the open
        * device selector in place; the graph itself is not rewritten. */
       audio_devices_ready=FALSE;
-      if(audio_device_rows && !audio_devices_pending) {
+      /* Refresh cached inventory even when only the Add Sound Device
+       * selector is open, or the routing page is visible. The previous
+       * implementation required Manage Sound Devices to be open. */
+      if(audio_loaded && !audio_devices_pending)
          audio_devices_fetch(NULL,NULL);
-      }
       return TRUE;
    }
    if(!audio_devices_pending) { return FALSE; }
@@ -917,13 +933,14 @@ static gboolean audio_devices_result(const char *action,dict *row,
       audio_devices_ready=row &&
          !strcmp(dict_get(row,"complete","false"),"true");
       audio_devices_show_rows();
+      const char *message=row?dict_get(row,"message",""):"";
+      audio_devices_picker_refresh(message);
       if(audio_status) {
          gtk_label_set_text(GTK_LABEL(audio_status),
+            *message?message:
             audio_devices_ready?
-            "Server card profiles, sinks and sources discovered. "
-            "Select physical cards and save their mode choices.":
-            (row?dict_get(row,"message","Server device discovery unavailable"):
-                 "Server device discovery unavailable"));
+               "Server card profiles, sinks and sources discovered.":
+               "Server device discovery still in progress");
       }
    }
    return TRUE;
