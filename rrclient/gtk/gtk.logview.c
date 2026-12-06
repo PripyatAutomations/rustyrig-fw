@@ -650,10 +650,10 @@ static const LogPreset log_presets[]={
    {"Normal","*:info"},
    /* A cross-subsystem report with latency, audio quality and stall context.
     * Keep unrelated network, chat and hardware traffic at WARN. */
-   {"Profiling / performance","*:warn,profiling.*:debug,core.scheduler:debug,core.thread:debug,core.event:debug,audio.*:info,fwdsp.*:info,gtk.*:info,local.bridge:info,local.bridge.*:info,media.rtp.timing:debug"},
+   {"Profiling / performance","*:warn,profiling.*:debug,profile.*:debug,core.scheduler:debug,core.thread:debug,core.event:debug,audio.*:info,fwdsp.*:info,gtk.*:info,local.bridge:info,local.bridge.*:info,profile.media.rtp:debug"},
    {"Core stalls / freezes","*:warn,core.scheduler:debug,core.thread:debug,core.event:debug,profiling.gtk:debug"},
    {"SDR connection / directory","*:warn,receiver.*:debug,sdr.*:debug,local.bridge.*:debug,bridge:debug"},
-   {"Audio / underruns","*:warn,audio.*:debug,profiling.audio:debug,core.scheduler:debug,fwdsp.*:debug,media.rtp.timing:debug"},
+   {"Audio / underruns","*:warn,audio.*:debug,profiling.audio:debug,core.scheduler:debug,fwdsp.*:debug,profile.media.rtp:debug"},
    {"Patchbay / DSP","*:warn,audio.*:debug,profiling.audio:debug,routing.*:debug,gtk.routing:debug,core.scheduler:debug"},
    {"Modems / decoders","*:warn,modem.*:debug,decoder.*:debug,audio.*:info"},
    {"Network / cluster","*:warn,connman.*:debug,media.*:debug,mesh.*:debug,ws.*:debug"},
