@@ -163,6 +163,8 @@ size_t rr_audio_utility_properties(unsigned slot, rr_audio_utility_property_t *o
          PROP("notch_carrier_enabled", "Suppress steady carriers", "", info.notch_carrier_enabled, 0, 1, 1, true, true);
          PROP("notch_cw_detect_ms", "CW detection window", "ms", info.notch_cw_detect_ms, 40, 2000, 20, true, false);
          PROP("notch_carrier_detect_ms", "Carrier detection window", "ms", info.notch_carrier_detect_ms, 100, 10000, 100, true, false);
+         PROP("notch_max_cw", "Maximum CW notches", "", info.notch_max_cw, 0, RR_AUDIO_AUTONOTCH_TRACKS, 1, true, false);
+         PROP("notch_max_carriers", "Maximum carrier notches", "", info.notch_max_carriers, 0, RR_AUDIO_AUTONOTCH_TRACKS, 1, true, false);
          PROP("notch_cw_tail_ms", "CW decay / hold", "ms", info.notch_cw_tail_ms, 100, 30000, 500, true, false);
          PROP("notch_carrier_tail_ms", "Carrier decay / hold", "ms", info.notch_carrier_tail_ms, 1000, 120000, 1000, true, false);
          PROP("notch_count", "Active notches", "", info.notch_count, 0, RR_AUDIO_AUTONOTCH_TRACKS, 1, false, false);
@@ -241,6 +243,8 @@ static void util_init_slot(unsigned slot, char kind) {
    u->info.notch_carrier_tail_ms = u->notch.carrier_tail_ms;
    u->info.notch_cw_detect_ms = u->notch.cw_detect_ms;
    u->info.notch_carrier_detect_ms = u->notch.carrier_detect_ms;
+   u->info.notch_max_cw = u->notch.max_cw;
+   u->info.notch_max_carriers = u->notch.max_carriers;
    u->info.auto_follow = (kind == 'E');
    rr_audio_inline_gate_init(&u->gate, 16000, 1, 0xbed00000u + slot * 109u);
    if (kind == 'S') {
@@ -453,6 +457,8 @@ static void util_apply(const rr_audio_utility_request_t *r) {
          CLONE_PROP("notch_carrier_enabled", original.notch_carrier_enabled);
          CLONE_PROP("notch_cw_detect_ms", original.notch_cw_detect_ms);
          CLONE_PROP("notch_carrier_detect_ms", original.notch_carrier_detect_ms);
+         CLONE_PROP("notch_max_cw", original.notch_max_cw);
+         CLONE_PROP("notch_max_carriers", original.notch_max_carriers);
          CLONE_PROP("notch_cw_tail_ms", original.notch_cw_tail_ms);
          CLONE_PROP("notch_carrier_tail_ms", original.notch_carrier_tail_ms);
       } else if (original.kind == 'L') {
@@ -862,6 +868,14 @@ static void util_apply(const rr_audio_utility_request_t *r) {
          u->info.notch_carrier_detect_ms = constrain(r->value, 100.f, 10000.f);
          u->notch.carrier_detect_ms = u->info.notch_carrier_detect_ms;
          util_save_num(slot, "notch_carrier_detect_ms", u->info.notch_carrier_detect_ms);
+      } else if (!strcmp(r->property, "notch_max_cw") && u->info.kind == 'F') {
+         u->notch.max_cw = u->info.notch_max_cw =
+             (unsigned)constrain(r->value, 0.f, RR_AUDIO_AUTONOTCH_TRACKS);
+         util_save_num(slot, "notch_max_cw", u->info.notch_max_cw);
+      } else if (!strcmp(r->property, "notch_max_carriers") && u->info.kind == 'F') {
+         u->notch.max_carriers = u->info.notch_max_carriers =
+             (unsigned)constrain(r->value, 0.f, RR_AUDIO_AUTONOTCH_TRACKS);
+         util_save_num(slot, "notch_max_carriers", u->info.notch_max_carriers);
       } else if (!strcmp(r->property, "notch_carrier_tail_ms") && u->info.kind == 'F') {
          u->info.notch_carrier_tail_ms = constrain(r->value, 1000.f, 120000.f);
          u->notch.carrier_tail_ms = u->info.notch_carrier_tail_ms;
@@ -1488,7 +1502,7 @@ void rr_audio_utility_init(void) {
          /* Manual checked inputs are tracked in mix_checked[], never by
           * the Auto-only selected_source field. */
       }
-      const char *props[] = {"threshold", "offset", "level", "ceiling", "mode", "adaptive", "comfort", "select", "reduction_db", "notch_hold_ms", "notch_cw_tail_ms", "notch_carrier_tail_ms", "notch_cw_detect_ms", "notch_carrier_detect_ms", "notch_cw_enabled", "notch_carrier_enabled"};
+      const char *props[] = {"threshold", "offset", "level", "ceiling", "mode", "adaptive", "comfort", "select", "reduction_db", "notch_hold_ms", "notch_cw_tail_ms", "notch_carrier_tail_ms", "notch_cw_detect_ms", "notch_carrier_detect_ms", "notch_max_cw", "notch_max_carriers", "notch_cw_enabled", "notch_carrier_enabled"};
       for (unsigned i = 0; i < G_N_ELEMENTS(props); i++) {
          util_key(key, sizeof(key), slot, props[i]);
          char *value = rrclient_database_setting_get(key);
