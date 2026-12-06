@@ -144,6 +144,7 @@ dialog (choose **Load**, then **Apply to Client**):
 | Preset | Useful for |
 | --- | --- |
 | Normal | Return to ordinary `*:info` logging |
+| Profiling / performance | All `profiling.*` DEBUG records plus core scheduling, GTK, audio, fwdsp and RTP timing context; unrelated subsystems stay at WARN |
 | Core stalls / freezes | Scheduler delays, core thread and event dispatch |
 | SDR connection / directory | SDR availability, catalogs, bridges and connection attempts |
 | Audio / underruns | Audio routing, streams, timing and media underruns |
@@ -152,6 +153,13 @@ dialog (choose **Load**, then **Apply to Client**):
 | Network / cluster | Connections, WebSocket, mesh and media transport |
 | GTK UI / windows | GTK interactions, UI timing and window behavior |
 | Everything (very verbose) | Broad `*:debug` capture; use only briefly |
+
+The **Profiling / performance** preset collects timing events without enabling full
+DEBUG traffic from chat, network sessions or device protocols. It changes the
+client log-level filter, not the independent GTK profiler settings; enable
+**Profile GTK** separately when detailed callback, redraw or thread snapshots
+are needed. Export a diagnostic bundle after reproducing the issue and review
+it for station identifiers, addresses or other sensitive metadata before sharing.
 
 You may also **Save as…** a custom profile. Custom recipes are stored in
 the client settings database and can be loaded again later. The Log tab's
@@ -200,7 +208,7 @@ profiling.core.stdout=true
 | `profiling.gtk.spectrum` | `true` | Collect AF/RF spectrum paint and sample-rate metrics when detailed metrics are on |
 | `profiling.gtk.stdout` | `true` | Mirror GTK profiler output to the GUI process's terminal |
 | `profiling.gtk.file` | `true` | Append GTK profiler output to a PID-specific file in the home directory |
-| `profiling.gtk.log` | `true` | Mirror detailed profiler messages to client `gtk.profile` logging |
+| `profiling.gtk.log` | `true` | Mirror detailed profiler messages to client `profiling.gtk` logging |
 | `profiling.core.stdout` | `true` | Print core watchdog messages in GUI mode only; never in TUI |
 
 For detailed diagnostics, set `profiling.gtk.detailed=true` and restart the
@@ -242,7 +250,7 @@ from its worker thread.
 ## Problem-specific suggestions
 
 **UI freezes while SDR audio continues:** compare timestamps from
-`GTK STALL`, `CORE STALL`, `core.event`, `gtk.profile`,
+`GTK STALL`, `CORE STALL`, `core.event`, `profiling.gtk`,
 `RF-spectrum` and `AF-spectrum`. Does switching to another application
 temporarily unfreeze paint? Note whether the clock continues and whether
 the problem begins on Connect. Enable the `GTK UI / windows` and
