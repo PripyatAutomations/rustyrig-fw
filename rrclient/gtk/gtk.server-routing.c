@@ -2353,6 +2353,13 @@ static void server_audio_view_build(server_audio_view_t *v) {
          }
       }
    }
+   /* Page selection changes visibility only. Preserve original indices so
+    * the staged executor and pointer hit tests never confuse node identity. */
+   for(guint n=0;n<v->count;n++) {
+      if(v->ids[n] && audio_document &&
+         rr_audio_route_page_of(audio_document,v->ids[n])!=audio_active_page)
+         v->nodes[n].hidden=TRUE;
+   }
 }
 static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer user) {
    (void)widget;(void)user;
@@ -5373,6 +5380,8 @@ static gboolean audio_result(dict *row,const char *profile) {
    }
    g_clear_pointer(&audio_document,g_free);
    audio_document=document;
+   audio_page_fill(audio_active_page);
+   server_marks_reload();
    audio_revision=number;
    audio_editable=!g_strcmp0(dict_get(row,"writable","false"),"true");
    audio_persistent=!g_strcmp0(dict_get(row,"persistent","true"),"true");
@@ -6016,6 +6025,21 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_widget_set_sensitive(audio_save_button,FALSE);
    /* Keep selector and actions in one wrapping, compact toolbar. */
    gtk_flow_box_insert(GTK_FLOW_BOX(toolbar),server_entry,-1);
+   audio_pages_combo=gtk_combo_box_text_new();
+   gtk_widget_set_tooltip_text(audio_pages_combo,
+      "Server routing page; all pages share one authorized live graph");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(audio_pages_combo),"1","Page 1");
+   gtk_combo_box_set_active(GTK_COMBO_BOX(audio_pages_combo),0);
+   g_signal_connect(audio_pages_combo,"changed",
+      G_CALLBACK(audio_page_changed),NULL);
+   GtkWidget *add_page=gtk_button_new_with_label("+ Page");
+   GtkWidget *edit_page=gtk_button_new_with_label("Edit Page");
+   g_signal_connect(add_page,"clicked",
+      G_CALLBACK(audio_page_edit),GINT_TO_POINTER(1));
+   g_signal_connect(edit_page,"clicked",G_CALLBACK(audio_page_edit),NULL);
+   gtk_flow_box_insert(GTK_FLOW_BOX(toolbar),audio_pages_combo,-1);
+   gtk_flow_box_insert(GTK_FLOW_BOX(toolbar),add_page,-1);
+   gtk_flow_box_insert(GTK_FLOW_BOX(toolbar),edit_page,-1);
    server_annotation_tools=toolbar;
    GtkWidget *graph_actions[]={
       auto_button,settings,rack_view,add_button,refresh,scan_sdr,status_sdr,
