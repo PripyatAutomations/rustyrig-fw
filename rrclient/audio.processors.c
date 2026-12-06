@@ -483,7 +483,7 @@ static void autonotch_detect(rr_audio_autonotch_t *n) {
       return;
    }
    /* A shifting speech formant must not be treated as a CW carrier.
-    * Require at least 240ms at effectively the same frequency. */
+    * Six 20ms windows catch brief beeps without following most speech. */
    if (n->candidate_frames && fabsf(hz - n->candidate_hz) <= 8.f) {
       if (n->candidate_frames < 100) n->candidate_frames++;
       n->candidate_hz += .12f * (hz - n->candidate_hz);
@@ -492,7 +492,7 @@ static void autonotch_detect(rr_audio_autonotch_t *n) {
       n->candidate_frames = 1;
       n->candidate_hz = hz;
    }
-   if (n->candidate_frames < 12) return;
+   if (n->candidate_frames < 6) return;
    const float target_hz = n->candidate_hz;
    if (!n->frequency_hz || fabsf(n->frequency_hz - target_hz) > 12.f) {
       const float omega = 6.283185307179586f * target_hz / 16000.f;
