@@ -1136,6 +1136,7 @@ static GtkWidget *config_action_button(const gchar *label, const gchar *icon, co
                                                         : !strcmp(icon, "document-save-as-symbolic")    ? "backup"
                                                         : !strcmp(icon, "document-open-symbolic")       ? "open"
                                                         : !strcmp(icon, "view-list-symbolic")           ? "list"
+                                                        : !strcmp(icon, "channels")                     ? "channels"
                                                         : !strcmp(icon, "view-fullscreen-symbolic")     ? "fullscreen"
                                                                                                         : "settings"));
    gtk_button_set_always_show_image(GTK_BUTTON(button), TRUE);
