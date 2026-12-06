@@ -68,6 +68,10 @@ size_t rrserver_audio_routing_control_links(rrserver_vfo_control_link_t *out, si
 /* Return a configured physical device override, if present. No pointer
  * into mutable graph state escapes the routing lock. */
 bool rrserver_audio_routing_device_for_rig(const char *rig_uuid, bool capture, char *out, size_t capacity);
+/* Explicit imported fwdsp endpoints supersede old rig audio.source/sink config. */
+bool rrserver_audio_routing_endpoint_for_rig(const char *rig_uuid, bool sink, char *out, size_t capacity);
+/* Atomic first-boot import; never overwrites an existing admin graph. */
+bool rrserver_audio_routing_import_save(const char *snapshot);
 /* Compare staged names with the live graph before any worker restart. */
 /* Optional graph-selected capture lane: -1 inherits, 0 left, 1 right. */
 int rrserver_audio_routing_capture_channel(const char *rig_uuid);
