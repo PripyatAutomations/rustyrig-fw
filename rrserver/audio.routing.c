@@ -218,7 +218,15 @@ bool rrserver_audio_routing_document_validate(const char *text, char *error, siz
    rr_audio_route_document_t *doc = g_new0(rr_audio_route_document_t, 1);
    bool valid = rr_audio_route_document_parse(text, doc, error, error_size);
    if (valid) {
-      for (unsigned i = 0; i <= doc->rig_count; i++) {
+      /* Validate the real shared host topology when it fits the bounded
+       * graph snapshot. A large historical rig inventory retains per-rig
+       * validation until the executable host graph grows its capacity. */
+      if (doc->rig_count && doc->rig_count <= RR_AUDIO_GRAPH_MAX_NODES / 10u) {
+         rr_audio_graph_t *combined = rr_audio_route_document_pcm_graph(doc, 48000);
+         valid = combined != NULL;
+         rr_audio_graph_free(combined);
+      }
+      for (unsigned i = 0; valid && i <= doc->rig_count; i++) {
          const rr_audio_route_state_t *state = i ? &doc->rigs[i - 1].state : &doc->defaults;
          rr_audio_graph_t *graph = rr_audio_route_fabric_create(state);
          rr_audio_route_matrix_t execute;
