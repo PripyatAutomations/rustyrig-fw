@@ -2748,6 +2748,14 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       return;
    }
    const char *action = dict_get(request, "talk.action", "");
+   /* A graph editor explicitly subscribes only while its tab is mapped.
+    * Authentication was checked above; subscriptions do not authorize edits
+    * or transmit audio. */
+   if (!strcmp(action, "audio-routing-subscribe") || !strcmp(action, "audio-routing-unsubscribe")) {
+      rrserver_hardware_audio_subscribe(client, !strcmp(action, "audio-routing-subscribe"));
+      dict_free(request);
+      return;
+   }
 #ifdef RR_HAVE_RUSTYSCRIPT
    if (!strncmp(action, "script-", 7)) {
       handle_script_admin(client, request, action);
