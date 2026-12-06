@@ -3324,15 +3324,19 @@ static const rr_gtk_graph_port_t *routing_utility_ports(char kind,
       if(rr_audio_utility_mix_input(slot,i,source,sizeof(source),&mask) && mask)
          connected++;
    }
-   unsigned visible=MIN(connected,RR_LISTENER_VISIBLE)+1;
+   /* Always expose A and B stereo pairs, even before B is wired.
+    * Distribute any additional listener sockets within the silhouette,
+    * rather than allowing their coordinates to fall below the block. */
+   unsigned visible=MAX(2u,MIN(connected,RR_LISTENER_VISIBLE)+1u);
    rr_gtk_graph_port_t *out=ports[slot-1];
+   const double pitch=MIN(28.,84./(2.*visible-1.));
    for(unsigned i=0;i<visible;i++) {
       for(unsigned side=0;side<2;side++) {
          unsigned index=2*i+side;
          out[index]=(rr_gtk_graph_port_t){
             .name=names[index],.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
             .output=FALSE,.x=RR_GTK_GRAPH_NODE_W*.09,
-            .y=RR_GTK_GRAPH_PORT_Y(35.+26.*(2*i+side))
+            .y=37.+pitch*index
          };
       }
    }
