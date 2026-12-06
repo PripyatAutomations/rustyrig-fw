@@ -10950,6 +10950,10 @@ static void routing_canvas_add_action(GtkMenuItem *item,gpointer unused) {
       routing_create_position_logic();
       rr_logic_canvas_add_note();
       routing_create_select_logic();
+   } else if(!strcmp(kind,"text-indicator")) {
+      routing_create_position_logic();
+      rr_logic_canvas_add_text();
+      routing_create_select_logic();
    } else if(!strcmp(kind,"onair")) {
       double x,y;routing_creation_point(&x,&y);
       onair_x=MAX(0.,x-ONAIR_W/2.);
@@ -11079,6 +11083,7 @@ static GtkWidget *routing_add_menu_items(void) {
    routing_add_subitem(constant,"FALSE","false");
    GtkWidget *indicator=routing_add_category(menu,"Indicators");
    routing_add_subitem(indicator,"ON AIR","onair");
+   routing_add_subitem(indicator,"Text Indicator…","text-indicator");
    routing_add_subitem(indicator,"PTT","ptt");
    GtkWidget *misc=routing_add_category(menu,"Misc");
    routing_add_subitem(misc,"Note","note");
