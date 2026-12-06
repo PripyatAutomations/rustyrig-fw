@@ -4945,6 +4945,113 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
    }
    return FALSE;
 }
+/* Resolve a staged physical route from two REAL terminal endpoints.
+ * Trunks call this once both sides are bound; it never synthesizes PTT. */
+static gboolean audio_server_link_edit(const server_audio_view_t *v,
+   guint from,guint source_pin,guint to,guint target_pin,gboolean enable) {
+   if(!v || from>=v->count || to>=v->count ||
+      source_pin>=v->nodes[from].port_count ||
+      target_pin>=v->nodes[to].port_count ||
+      !rrui_patch_wire_compatible(
+         (unsigned)v->nodes[from].ports[source_pin].signal+1u,
+         v->nodes[from].ports[source_pin].output,
+         (unsigned)v->nodes[to].ports[target_pin].signal+1u,
+         v->nodes[to].ports[target_pin].output))return FALSE;
+            gboolean accepted=FALSE;
+            const guint fixed=audio_rigs->len*SB_COUNT;
+            const guint sink_base=fixed+
+               (audio_modems?audio_modems->len:0);
+            if(audio_rig_control_link_edit(
+               (guint)from,source_pin,(guint)to,target_pin,enable)) {
+               accepted=TRUE;
+            } else if(audio_sdr_control_link_edit(
+               (guint)from,source_pin,(guint)to,target_pin,enable)) {
+               accepted=TRUE;
+            } else if(audio_sdr_edge_edit((guint)from,(guint)to,enable)) {
+               accepted=TRUE;
+            } else if(audio_document &&
+                      (guint)from>=audio_capture_base() &&
+                      (guint)from<audio_capture_base()+
+                                    audio_document->capture_count &&
+                      (guint)to<fixed && (guint)to%SB_COUNT==SB_RX_HQ &&
+                      (target_pin==0 || target_pin==2)) {
+               const guint ci=(guint)from-audio_capture_base();
+               const guint offset=audio_card_speaker_channels(ci);
+               if(source_pin>=offset)
+                  accepted=audio_physical_capture_link(ci,
+                     source_pin-offset,(guint)to/SB_COUNT,
+                     target_pin==2,enable);
+            } else if((guint)from<fixed && (guint)to<fixed &&
+               from/SB_COUNT==to/SB_COUNT &&
+               from%SB_COUNT==SB_AUTH_PTT && to%SB_COUNT==SB_RIG &&
+               v->nodes[from].ports[0].signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
+               v->nodes[to].ports[target_pin].signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN) {
+               accepted=audio_link_edit((guint)from/SB_COUNT,
+                                        SB_AUTH_PTT,SB_RIG,enable);
+            } else if((guint)from<fixed &&
+               (guint)from%SB_COUNT==SB_GAIN_SERIAL &&
+               (guint)to>=fixed && (guint)to<sink_base) {
+               guint owner=0;
+               double mx,my;
+               if(audio_modem_position((guint)to-fixed,&mx,&my,&owner) &&
+                  owner==(guint)from/SB_COUNT &&
+                  v->nodes[to].ports[target_pin].signal==
+                     RR_GTK_GRAPH_SIGNAL_AUDIO) {
+                  accepted=audio_link_edit(owner,SB_GAIN_SERIAL,
+                                           SB_SERIAL,enable);
+               }
+            } else if((guint)from<fixed &&
+               (guint)from%SB_COUNT==SB_RX_HQ &&
+               (guint)to>=fixed && (guint)to<sink_base) {
+               guint mi=(guint)to-fixed, owner=0;
+               double mx,my;
+               if(audio_modem_position(mi,&mx,&my,&owner) &&
+                  owner==(guint)from/SB_COUNT &&
+                  source_pin==1 && target_pin==2) {
+                  accepted=audio_modem_hq_link_edit(mi,enable);
+               }
+            } else if((guint)from<fixed &&
+               (guint)from%SB_COUNT==SB_TX_HQ &&
+               (guint)to>=audio_capture_base() && audio_document &&
+               (guint)to<audio_capture_base()+audio_document->capture_count) {
+               const guint from_pin=source_pin;
+               const guint to_pin=target_pin;
+               const guint ci=(guint)to-audio_capture_base();
+               const guint ref=audio_document->captures[ci].sink_ref;
+               if(ref && to_pin<audio_card_speaker_channels(ci) &&
+                  (from_pin==1 || from_pin==2)) {
+                  accepted=audio_physical_sink_link(
+                     (guint)from/SB_COUNT,from_pin-1,
+                     ref-1,to_pin,enable);
+               }
+            } else if((guint)from>=fixed && (guint)to<fixed) {
+               guint modem_index=(guint)from-fixed;
+               guint destination=(guint)to%SB_COUNT;
+               guint rig_index=0;
+               double mx,my;
+               if(audio_modem_position(modem_index,&mx,&my,&rig_index) &&
+                  rig_index==(guint)to/SB_COUNT) {
+                  accepted=audio_modem_link_edit(
+                     modem_index,destination,enable);
+               }
+            } else if((guint)from<fixed && (guint)to<fixed &&
+                      (guint)from/SB_COUNT==(guint)to/SB_COUNT) {
+               guint rig_index=(guint)from/SB_COUNT;
+               guint src=(guint)from%SB_COUNT,dst=(guint)to%SB_COUNT;
+               if(src==SB_TX_HQ && dst==SB_PLAYBACK) {
+                  /* Either lane enables/disables the complete stereo
+                   * primary playback route. Reject crossed channel pins. */
+                  accepted=(source_pin==1 && target_pin==0) ||
+                     (source_pin==2 && target_pin==1);
+                  if(accepted) {
+                     accepted=audio_link_edit(rig_index,src,dst,enable);
+                  }
+               } else {
+                  accepted=audio_link_edit(rig_index,src,dst,enable);
+               }
+            }
+   return accepted;
+}
 static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
                                       gpointer user) {
    (void)widget;(void)user;
@@ -4989,102 +5096,9 @@ static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
                (unsigned)v.nodes[to].ports[target_pin].signal+1u,
                v.nodes[to].ports[target_pin].output);
          if(from>=0 && to>=0 && compatible_direction) {
-            gboolean accepted=FALSE;
-            gboolean enable=!(event->state&GDK_CONTROL_MASK);
-            const guint fixed=audio_rigs->len*SB_COUNT;
-            const guint sink_base=fixed+
-               (audio_modems?audio_modems->len:0);
-            if(audio_rig_control_link_edit(
-               (guint)from,source_pin,(guint)to,target_pin,enable)) {
-               accepted=TRUE;
-            } else if(audio_sdr_control_link_edit(
-               (guint)from,source_pin,(guint)to,target_pin,enable)) {
-               accepted=TRUE;
-            } else if(audio_sdr_edge_edit((guint)from,(guint)to,enable)) {
-               accepted=TRUE;
-            } else if(audio_document &&
-                      (guint)from>=audio_capture_base() &&
-                      (guint)from<audio_capture_base()+
-                                    audio_document->capture_count &&
-                      (guint)to<fixed && (guint)to%SB_COUNT==SB_RX_HQ &&
-                      (target_pin==0 || target_pin==2)) {
-               const guint ci=(guint)from-audio_capture_base();
-               const guint offset=audio_card_speaker_channels(ci);
-               if(source_pin>=offset)
-                  accepted=audio_physical_capture_link(ci,
-                     source_pin-offset,(guint)to/SB_COUNT,
-                     target_pin==2,enable);
-            } else if((guint)from<fixed && (guint)to<fixed &&
-               from/SB_COUNT==to/SB_COUNT &&
-               from%SB_COUNT==SB_AUTH_PTT && to%SB_COUNT==SB_RIG &&
-               v.nodes[from].ports[0].signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
-               v.nodes[to].ports[hit.port].signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN) {
-               accepted=audio_link_edit((guint)from/SB_COUNT,
-                                        SB_AUTH_PTT,SB_RIG,enable);
-            } else if((guint)from<fixed &&
-               (guint)from%SB_COUNT==SB_GAIN_SERIAL &&
-               (guint)to>=fixed && (guint)to<sink_base) {
-               guint owner=0;
-               double mx,my;
-               if(audio_modem_position((guint)to-fixed,&mx,&my,&owner) &&
-                  owner==(guint)from/SB_COUNT &&
-                  v.nodes[to].ports[hit.port].signal==
-                     RR_GTK_GRAPH_SIGNAL_AUDIO) {
-                  accepted=audio_link_edit(owner,SB_GAIN_SERIAL,
-                                           SB_SERIAL,enable);
-               }
-            } else if((guint)from<fixed &&
-               (guint)from%SB_COUNT==SB_RX_HQ &&
-               (guint)to>=fixed && (guint)to<sink_base) {
-               guint mi=(guint)to-fixed, owner=0;
-               double mx,my;
-               if(audio_modem_position(mi,&mx,&my,&owner) &&
-                  owner==(guint)from/SB_COUNT &&
-                  source_pin==1 && target_pin==2) {
-                  accepted=audio_modem_hq_link_edit(mi,enable);
-               }
-            } else if((guint)from<fixed &&
-               (guint)from%SB_COUNT==SB_TX_HQ &&
-               (guint)to>=audio_capture_base() && audio_document &&
-               (guint)to<audio_capture_base()+audio_document->capture_count) {
-               const guint from_pin=audio_drag_source>=0?
-                  audio_drag_source_pin:hit.port;
-               const guint to_pin=audio_drag_target>=0?
-                  audio_drag_target_pin:hit.port;
-               const guint ci=(guint)to-audio_capture_base();
-               const guint ref=audio_document->captures[ci].sink_ref;
-               if(ref && to_pin<audio_card_speaker_channels(ci) &&
-                  (from_pin==1 || from_pin==2)) {
-                  accepted=audio_physical_sink_link(
-                     (guint)from/SB_COUNT,from_pin-1,
-                     ref-1,to_pin,enable);
-               }
-            } else if((guint)from>=fixed && (guint)to<fixed) {
-               guint modem_index=(guint)from-fixed;
-               guint destination=(guint)to%SB_COUNT;
-               guint rig_index=0;
-               double mx,my;
-               if(audio_modem_position(modem_index,&mx,&my,&rig_index) &&
-                  rig_index==(guint)to/SB_COUNT) {
-                  accepted=audio_modem_link_edit(
-                     modem_index,destination,enable);
-               }
-            } else if((guint)from<fixed && (guint)to<fixed &&
-                      (guint)from/SB_COUNT==(guint)to/SB_COUNT) {
-               guint rig_index=(guint)from/SB_COUNT;
-               guint src=(guint)from%SB_COUNT,dst=(guint)to%SB_COUNT;
-               if(src==SB_TX_HQ && dst==SB_PLAYBACK) {
-                  /* Either lane enables/disables the complete stereo
-                   * primary playback route. Reject crossed channel pins. */
-                  accepted=(source_pin==1 && target_pin==0) ||
-                     (source_pin==2 && target_pin==1);
-                  if(accepted) {
-                     accepted=audio_link_edit(rig_index,src,dst,enable);
-                  }
-               } else {
-                  accepted=audio_link_edit(rig_index,src,dst,enable);
-               }
-            }
+            gboolean accepted=audio_server_link_edit(&v,
+               (guint)from,source_pin,(guint)to,target_pin,
+               !(event->state&GDK_CONTROL_MASK));
             if(!accepted && audio_status) {
                gtk_label_set_text(GTK_LABEL(audio_status),
                   "Unsupported or unsafe cable; no routing changes staged.");
