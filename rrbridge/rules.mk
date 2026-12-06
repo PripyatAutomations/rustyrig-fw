@@ -38,6 +38,10 @@ bin/rrbridge-spyserver.so: ${BUILD_DIR}/rrbridge/module.spyserver.o ${librrproto
 endif
 endif
 
+.PHONY: test-rrbridge-startup
+test-rrbridge-startup: bin/rrbridge bin/rrbridge-kiwi.so
+	@bash rrbridge/tests/test_module_discovery.sh
+
 .PHONY: test-rrbridge-kiwi
 test-rrbridge-kiwi:
 	@mkdir -p ${BUILD_DIR}/rrbridge
