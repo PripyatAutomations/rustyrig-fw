@@ -30,6 +30,22 @@ void rr_gtk_graph_draw(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
    graph_draw_nodes=node_count;
    graph_draw_edges=edge_count;
 }
+/* This UI-only fixture stubs the graph library. Layout geometry is
+ * independently tested by test_graph_auto_layout.sh against gtk.graph.c. */
+void rr_gtk_graph_draw_foreground(cairo_t *cr,
+   const rr_gtk_graph_node_t *nodes,guint n,
+   const rr_gtk_graph_edge_t *edges,guint links) {
+   rr_gtk_graph_draw(cr,nodes,n,edges,links);
+}
+void rr_gtk_graph_auto_layout(rr_gtk_graph_node_t *nodes,guint count,
+   const rr_gtk_graph_edge_t *edges,guint links,double gap_x,double gap_y) {
+   (void)edges;(void)links;
+   for(guint i=0;i<count;i++) {
+      if(nodes[i].hidden)continue;
+      nodes[i].x=40.+(i%5u)*(RR_GTK_GRAPH_NODE_W+gap_x);
+      nodes[i].y=40.+(i/5u)*(RR_GTK_GRAPH_NODE_H+gap_y);
+   }
+}
 gboolean rr_gtk_graph_hit(const rr_gtk_graph_node_t *nodes,guint count,
                            double x,double y,double radius,
                            rr_gtk_graph_hit_t *hit) {
