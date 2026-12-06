@@ -4,6 +4,7 @@
 #include <rrclient/audio.route.model.h>
 #include <glib.h>
 #include <stdint.h>
+#include <limits.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
