@@ -334,20 +334,37 @@ static void modem_reply(const char *profile, const char *rig_uuid, gboolean onli
    dict_free(row);
 }
 static void drag_wire(guint source, guint destination, gboolean reverse, gboolean remove) {
-   double sx, sy, dx, dy;
-   audio_block_position(0, source, &sx, &sy);
-   audio_block_position(0, destination, &dx, &dy);
-   GdkEventButton press = {0};
+   server_audio_view_t graph;
+   server_audio_view_build(&graph);
+   assert(source < SB_COUNT && destination < SB_COUNT);
+   const rr_gtk_graph_node_t *src = &graph.nodes[source];
+   const rr_gtk_graph_node_t *dst = &graph.nodes[destination];
+   const rr_gtk_graph_port_t *out = NULL, *in = NULL;
+   for (guint p = 0; p < src->port_count; p++) {
+      if (src->ports[p].output && !src->ports[p].disabled) {
+         out = &src->ports[p];
+         break;
+      }
+   }
+   for (guint p = 0; p < dst->port_count; p++) {
+      if (!dst->ports[p].output && !dst->ports[p].disabled) {
+         in = &dst->ports[p];
+         break;
+      }
+   }
+   assert(out && in);
+   GdkEventButton press = {0}, release = {0};
    press.type = GDK_BUTTON_PRESS;
    press.button = GDK_BUTTON_PRIMARY;
-   press.x = (reverse ? dx + 14.4 : sx + 145.6) * audio_zoom;
-   press.y = (reverse ? dy : sy) * audio_zoom + 56. * audio_zoom;
-   assert(audio_canvas_press(audio_canvas, &press, NULL));
-   GdkEventButton release = {0};
+   press.x = (reverse ? dst->x + in->x : src->x + out->x) * audio_zoom;
+   press.y = (reverse ? dst->y + in->y : src->y + out->y) * audio_zoom;
+   release.type = GDK_BUTTON_RELEASE;
    release.button = GDK_BUTTON_PRIMARY;
    release.state = remove ? GDK_CONTROL_MASK : 0;
-   release.x = (reverse ? sx + 145.6 : dx + 14.4) * audio_zoom;
-   release.y = (reverse ? sy : dy) * audio_zoom + 56. * audio_zoom;
+   release.x = (reverse ? src->x + out->x : dst->x + in->x) * audio_zoom;
+   release.y = (reverse ? src->y + out->y : dst->y + in->y) * audio_zoom;
+   server_audio_view_clear(&graph);
+   assert(audio_canvas_press(audio_canvas, &press, NULL));
    assert(audio_canvas_release(audio_canvas, &release, NULL));
 }
 /* The TX HQ mixer has three ports, with L OUT at y=44 (not 56). */
