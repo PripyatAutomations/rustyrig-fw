@@ -154,7 +154,7 @@ size_t rr_audio_utility_properties(unsigned slot, rr_audio_utility_property_t *o
    count++; \
 } while (0)
    PROP("rate_hz", "PCM sample rate", "Hz", info.rate_hz, 16000, 48000, 1, false, false);
-   PROP("muted_pcm", "Output muted", "", info.muted_pcm, 0, 1, 1, false, true);
+   PROP("muted_pcm", "Output muted", "", info.muted_pcm, 0, 1, 1, true, true);
    switch (info.kind) {
       case 'F':
          PROP("reduction_db", "Tone suppression", "dB", info.reduction_db, 0, 60, 1, true, false);
