@@ -386,7 +386,10 @@ static void autonotch_test(void) {
    assert(notch.hold_frames != 0);
    assert(after < before * .01); /* at least 20 dB actual suppression */
    /* A 4-second lock bridges pauses between separate beep bursts. */
-   assert(notch.hold_ms == 4000.f);
+   assert(notch.hold_ms == 8000.f);
+   /* Keep the old finite-tail check short; the default steady-carrier
+    * hold is deliberately 45 seconds for HF nuisance carriers. */
+   notch.carrier_tail_ms=4000.f;
    for (unsigned i = 0; i < 320; i++) in[i] = 0.f;
    for (unsigned frame = 0; frame < 100; frame++)
       rr_audio_autonotch_process(&notch, in, out, 320, 30.f);
