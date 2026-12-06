@@ -2396,8 +2396,14 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio, void *userdata)
    }
    const char *source = rr_rig_config_get(alias, "audio.source");
    const char *sink = rr_rig_config_get(alias, "audio.sink");
-   bool rx = !source || g_ascii_strcasecmp(source, "none") != 0;
-   bool tx = !sink || g_ascii_strcasecmp(sink, "none") != 0;
+   /* Graph-owned physical sound devices override legacy rig-local
+    * source/sink=none. Those settings describe fallback fwdsp endpoints,
+    * not whether the CAT/control block may expose RX/TX patchbay pins. */
+   char selected_capture[256], selected_playback[256];
+   const bool graph_rx = rrserver_audio_routing_device_for_rig(id, true, selected_capture, sizeof(selected_capture));
+   const bool graph_tx = rrserver_audio_routing_device_for_rig(id, false, selected_playback, sizeof(selected_playback));
+   bool rx = graph_rx || !source || g_ascii_strcasecmp(source, "none") != 0;
+   bool tx = graph_tx || !sink || g_ascii_strcasecmp(sink, "none") != 0;
    int configured = rr_rig_config_get_int(alias, "audio.rate", cfg_get_int("audio.device-rate", 48000));
    unsigned rate = (configured == 44100 || configured == 48000) ? (unsigned)configured : 48000u;
    dict *item = dict_new();
