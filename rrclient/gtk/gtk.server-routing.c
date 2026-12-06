@@ -518,6 +518,9 @@ static void audio_marquee_update(void);
 static void audio_marquee_end(void);
 static gboolean audio_panning;
 static double audio_push_pressure,audio_push_last_x,audio_push_last_y;
+static double audio_push_threshold=28.;
+static guint audio_obstacle_mode=2;
+static gboolean audio_push_latched;
 static gboolean server_rackbay_view;
 static rrui_patch_view_t audio_patch_view;
 static rrui_patch_drag_t audio_patch_drag;
@@ -4039,6 +4042,39 @@ static void audio_sdr_block_menu(GdkEventButton *event,guint node) {
    gtk_widget_show_all(menu);
    gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
 }
+/* Both patchbays use the same saved obstacle policy. Read at the
+ * beginning of each gesture so changes in Routing take effect here too. */
+static void audio_obstacle_settings_load(void) {
+   char *mode=rrclient_database_setting_get(
+      "ui.patchbay.panning.obstacle-mode");
+   audio_obstacle_mode=!mode || !strcmp(mode,"hybrid")?2:
+      !strcmp(mode,"glide")?0:1;
+   g_free(mode);
+   char *value=rrclient_database_setting_get(
+      "ui.patchbay.panning.push-threshold");
+   audio_push_threshold=28.;
+   if(value) {
+      char *end=NULL;
+      double number=g_ascii_strtod(value,&end);
+      if(end!=value && !*end && isfinite(number))
+         audio_push_threshold=CLAMP(number,8.,96.);
+   }
+   g_free(value);
+}
+static gboolean audio_boxes_overlap(const rr_gtk_graph_shove_box_t *boxes,
+                                    guint count,double dx,double dy) {
+   for(guint i=0;i<count;i++) {
+      if(!boxes[i].selected || boxes[i].hidden)continue;
+      for(guint j=0;j<count;j++) {
+         if(boxes[j].selected || boxes[j].hidden)continue;
+         if(boxes[i].x+dx<boxes[j].x+boxes[j].w &&
+            boxes[i].x+dx+boxes[i].w>boxes[j].x &&
+            boxes[i].y+dy<boxes[j].y+boxes[j].h &&
+            boxes[i].y+dy+boxes[i].h>boxes[j].y)return TRUE;
+      }
+   }
+   return FALSE;
+}
 static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
                                     gpointer user) {
    (void)user;
@@ -4087,7 +4123,9 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
    rr_gtk_graph_hit_t hit;
    gboolean found=rr_gtk_graph_hit(v.nodes,v.count,x,y,13.,&hit);
    if(found && !hit.on_port && event->button==GDK_BUTTON_PRIMARY) {
+      audio_obstacle_settings_load();
       audio_push_pressure=0.;
+      audio_push_latched=FALSE;
       audio_push_last_x=x;audio_push_last_y=y;
    }
    if(found && !hit.on_port &&
@@ -4388,37 +4426,50 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
                .selected=audio_selected_nodes[n],
                .hidden=graph.nodes[n].hidden};
          }
-         for(guint n=0;n<count;n++) {
-            if(!boxes[n].selected || boxes[n].hidden)continue;
-            for(guint k=0;k<count;k++) {
-               if(n==k || boxes[k].selected || boxes[k].hidden)continue;
-               if(boxes[n].x+dx<boxes[k].x+boxes[k].w &&
-                  boxes[n].x+dx+boxes[n].w>boxes[k].x &&
-                  boxes[n].y+dy<boxes[k].y+boxes[k].h &&
-                  boxes[n].y+dy+boxes[n].h>boxes[k].y) {
-                  collision=TRUE;break;
-               }
-            }
-            if(collision)break;
-         }
+         gboolean collision=audio_boxes_overlap(boxes,count,dx,dy);
+         const double previous_x=audio_push_last_x;
+         const double previous_y=audio_push_last_y;
+         audio_push_last_x=x;audio_push_last_y=y;
          if(collision) {
-            audio_push_pressure+=MIN(8.,hypot(x-audio_push_last_x,
-                                                y-audio_push_last_y));
-            audio_push_last_x=x;audio_push_last_y=y;
-            /* Cap the actual shove per motion, even when the pointer skips
-             * several frames, so blocks cannot jump through one another. */
-            dx=CLAMP(dx,-16.,16.);dy=CLAMP(dy,-16.,16.);
-            if(audio_push_pressure<12. ||
-               !rr_gtk_graph_shove(boxes,count,dx,dy,0.,
-                                  MAX(100000.,audio_drag_limit_x+500.),
-                                  MAX(100000.,audio_drag_limit_y+500.))) {
-               g_free(boxes);
-               server_audio_view_clear(&graph);
-               return TRUE;
+            /* Move along an unobstructed edge first. Repeated motion into
+             * the blocked direction transitions hybrid mode to shove. */
+            double push=0.;
+            const double moved_x=x-previous_x,moved_y=y-previous_y;
+            if(fabs(dx)>=fabs(dy))
+               push=MAX(0.,moved_x*dx/(fabs(dx)+.001));
+            else push=MAX(0.,moved_y*dy/(fabs(dy)+.001));
+            if(audio_obstacle_mode!=0)
+               audio_push_pressure+=MIN(8.,push);
+            gboolean shove=audio_obstacle_mode==1 ?
+               audio_push_pressure>=12. :
+               audio_obstacle_mode==2 &&
+               (audio_push_latched ||
+                audio_push_pressure>=audio_push_threshold);
+            if(shove)audio_push_latched=TRUE;
+            if(shove) {
+               dx=CLAMP(dx,-16.,16.);
+               dy=CLAMP(dy,-16.,16.);
+               if(!rr_gtk_graph_shove(boxes,count,dx,dy,0.,
+                                     MAX(100000.,audio_drag_limit_x+500.),
+                                     MAX(100000.,audio_drag_limit_y+500.))) {
+                  g_free(boxes);
+                  server_audio_view_clear(&graph);
+                  return TRUE;
+               }
+            } else {
+               if(!audio_boxes_overlap(boxes,count,dx,0.))dy=0.;
+               else if(!audio_boxes_overlap(boxes,count,0.,dy))dx=0.;
+               else {
+                  /* Resist instead of snapping around an entire block. */
+                  g_free(boxes);
+                  server_audio_view_clear(&graph);
+                  return TRUE;
+               }
+               collision=FALSE;
             }
          } else {
             audio_push_pressure=0.;
-            audio_push_last_x=x;audio_push_last_y=y;
+            audio_push_latched=FALSE;
          }
          /* Cache positions before moving the rig anchor. Unplaced workers
           * derive their initial positions from it, but must only move once. */
