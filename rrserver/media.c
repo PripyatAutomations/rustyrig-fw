@@ -707,6 +707,95 @@ static void graph_sink_stop(rr_graph_sink_t *sink) {
    g_free(sink);
 }
 
+/* A virtual sound-device block owns real Pulse/PipeWire sink/source
+ * objects, unlike the rrserver-dspN *client stream labels* used by physical
+ * endpoints. No local GUI/device is involved: this runs on rrserver.
+ * The three modules mirror the already-established rrclient-vrig export:
+ * app playback -> TX sink monitor -> patchbay capture,
+ * patchbay playback -> internal RX sink -> public RX recording source.
+ * This does not grant PTT or create an implicit radio connection. */
+typedef struct {
+   bool active;
+   uint32_t module[3];
+} rr_server_virtual_device_t;
+static rr_server_virtual_device_t server_virtual_devices[RR_AUDIO_ROUTE_MAX_VIRTUAL_DEVICES];
+static bool server_virtual_device_stop(unsigned slot) {
+   if (slot >= RR_AUDIO_ROUTE_MAX_VIRTUAL_DEVICES || !server_virtual_devices[slot].active)
+      return true;
+   rr_server_virtual_device_t *v = &server_virtual_devices[slot];
+   for (int i = 2; i >= 0; i--) {
+      if (v->module[i] != UINT32_MAX) {
+         if (!rr_audio_host_unload_virtual("pulse", v->module[i])) {
+            Log(LOG_WARN, "audio.virtual", "Could not release rrserver-dsp%u Pulse module %u", slot, v->module[i]);
+            return false;
+         }
+         v->module[i] = UINT32_MAX;
+      }
+   }
+   v->active = false;
+   return true;
+}
+static bool server_virtual_device_start(unsigned slot) {
+   if (slot >= RR_AUDIO_ROUTE_MAX_VIRTUAL_DEVICES)
+      return false;
+   rr_server_virtual_device_t *v = &server_virtual_devices[slot];
+   if (v->active)
+      return true;
+   if (!rr_audio_host_available("pulse")) {
+      Log(LOG_WARN, "audio.virtual", "rrserver-dsp%u requires the server's Pulse/PipeWire backend; ALSA physical cards remain independent", slot);
+      return false;
+   }
+   char tx[64], rx[64], public_rx[64], args[512];
+   g_snprintf(tx, sizeof(tx), "rrserver-dsp%u-tx", slot);
+   g_snprintf(rx, sizeof(rx), "rrserver-dsp%u-rx-internal", slot);
+   g_snprintf(public_rx, sizeof(public_rx), "rrserver-dsp%u-rx", slot);
+   for (unsigned i = 0; i < 3; i++)
+      v->module[i] = UINT32_MAX;
+   for (unsigned i = 0; i < 3; i++) {
+      const char *module = i == 2 ? "module-remap-source" : "module-null-sink";
+      if (i == 2)
+         g_snprintf(args, sizeof(args), "master=%s.monitor source_name=%s source_properties=device.description=%s", rx, public_rx, public_rx);
+      else
+         g_snprintf(args, sizeof(args),
+                    "sink_name=%s rate=48000 channels=2 channel_map=front-left,front-right sink_properties=device.description=%s",
+                    i ? rx : tx, i ? rx : tx);
+      if (!rr_audio_host_load_virtual("pulse", module, args, &v->module[i])) {
+         Log(LOG_WARN, "audio.virtual", "rrserver-dsp%u: could not create %s; rolling back partial export", slot, module);
+         for (int j = (int)i - 1; j >= 0; j--)
+            if (v->module[j] != UINT32_MAX)
+               (void)rr_audio_host_unload_virtual("pulse", v->module[j]);
+         return false;
+      }
+   }
+   v->active = true;
+   Log(LOG_INFO, "audio.virtual", "Exported rrserver-dsp%u: application playback=%s, recording=%s", slot, tx, public_rx);
+   return true;
+}
+static bool server_virtual_devices_sync(void) {
+   rr_audio_route_document_t *doc = g_new0(rr_audio_route_document_t, 1);
+   if (!doc || !rrserver_audio_routing_sink_snapshot(doc)) {
+      g_free(doc);
+      return false;
+   }
+   bool needed[RR_AUDIO_ROUTE_MAX_VIRTUAL_DEVICES] = {false}, ok = true;
+   for (unsigned i = 0; i < doc->capture_count; i++)
+      if (doc->captures[i].virtual_slot > 0 && doc->captures[i].virtual_slot <= RR_AUDIO_ROUTE_MAX_VIRTUAL_DEVICES)
+         needed[doc->captures[i].virtual_slot - 1u] = true;
+   g_free(doc);
+   /* Start desired exports first. Removing a block only unloads that
+    * process-owned module; never unload arbitrary user-installed modules. */
+   for (unsigned i = 0; i < RR_AUDIO_ROUTE_MAX_VIRTUAL_DEVICES; i++)
+      if (needed[i] && !server_virtual_device_start(i))
+         ok = false;
+   for (unsigned i = 0; i < RR_AUDIO_ROUTE_MAX_VIRTUAL_DEVICES; i++)
+      if (!needed[i] && !server_virtual_device_stop(i))
+         ok = false;
+   return ok;
+}
+static void server_virtual_devices_shutdown(void) {
+   for (unsigned i = 0; i < RR_AUDIO_ROUTE_MAX_VIRTUAL_DEVICES; i++)
+      (void)server_virtual_device_stop(i);
+}
 static void graph_sinks_stop(void) {
    g_mutex_lock(&graph_sinks_lock);
    GPtrArray *old = graph_sinks;
@@ -1382,6 +1471,7 @@ void rrserver_media_audio_shutdown(void) {
    shared_rx_stop();
    graph_capture_stop();
    graph_sinks_stop();
+   server_virtual_devices_shutdown();
    g_atomic_int_set(&server_audio_stopping, 1);
    g_mutex_lock(&server_audio_lock);
    GHashTable *hosts = server_audio_hosts;
@@ -1737,11 +1827,13 @@ bool rrserver_media_audio_reload_devices(void) {
    }
    shared_rx_stop();
    graph_capture_stop();
+   graph_sinks_stop(); /* release endpoints before removing Pulse modules */
+   const bool virtual_ok = server_virtual_devices_sync();
    const bool rigs_ok = !rr_rig_registry_foreach(rig.rigs, reload_rig_audio, NULL);
    const bool captures_ok = shared_rx_start();
    const bool graph_caps_ok = graph_capture_start();
-   const bool sinks_ok = graph_sinks_restart();
-   return rigs_ok && captures_ok && graph_caps_ok && sinks_ok;
+   const bool sinks_ok = graph_sinks_start();
+   return virtual_ok && rigs_ok && captures_ok && graph_caps_ok && sinks_ok;
 }
 /* Convert legacy rig-owned physical selections to independent sound-card
  * nodes once at startup. Only graphs without existing sound-card objects
@@ -1959,11 +2051,12 @@ bool rrserver_media_audio_init(void) {
    if (changed || failed) {
       Log(failed ? LOG_WARN : LOG_INFO, "audio.device", "Server Pulse card profiles: %u restored, %u failed", changed, failed);
    }
+   const bool virtual_ok = server_virtual_devices_sync();
    const bool rigs_ok = !rr_rig_registry_foreach(rig.rigs, start_rig_audio, NULL);
    const bool captures_ok = shared_rx_start();
    const bool graph_caps_ok = graph_capture_start();
    const bool sinks_ok = graph_sinks_start();
-   return rigs_ok && captures_ok && graph_caps_ok && sinks_ok;
+   return virtual_ok && rigs_ok && captures_ok && graph_caps_ok && sinks_ok;
 }
 
 static bool media_record_log_transition(const char *uuid, bool active) {
