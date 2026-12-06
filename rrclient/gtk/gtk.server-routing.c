@@ -6449,6 +6449,7 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_label_set_xalign(GTK_LABEL(nav_help),0.);
    gtk_box_pack_start(GTK_BOX(nav_box),nav_help,FALSE,FALSE,0);
    gtk_container_add(GTK_CONTAINER(nav_popup),nav_box);
+   gtk_widget_show_all(nav_box);
    gtk_menu_button_set_popover(GTK_MENU_BUTTON(navigation),nav_popup);
    gtk_box_pack_start(GTK_BOX(settings_body),navigation,FALSE,FALSE,0);
    GtkWidget *movement=gtk_menu_button_new();
@@ -6494,6 +6495,7 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_label_set_xalign(GTK_LABEL(move_help),0.);
    gtk_box_pack_start(GTK_BOX(move_box),move_help,FALSE,FALSE,0);
    gtk_container_add(GTK_CONTAINER(movement_popup),move_box);
+   gtk_widget_show_all(move_box);
    gtk_menu_button_set_popover(GTK_MENU_BUTTON(movement),movement_popup);
    gtk_box_pack_start(GTK_BOX(settings_body),movement,FALSE,FALSE,0);
    char *place_saved=rrclient_database_setting_get(SERVER_AUTO_PLACE_KEY);
