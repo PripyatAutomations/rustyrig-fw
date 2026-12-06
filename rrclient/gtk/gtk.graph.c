@@ -1749,8 +1749,32 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                graph_rackbay_controls(cr, n);
             }
             if (n->notch_status) {
-               /* DSP status LED, not a socket; shares the NOTCH ACTIVE signal. */
-               const double cx = n->x + 112., cy = n->y + 137.;
+               /* The 34px lower socket row extends through y=125. Status
+                * must occupy its own footer rows, not intersect the green
+                * REDUCE DB / red NOTCH ACTIVE terminal strips. */
+               cairo_save(cr);
+               cairo_rectangle(cr, n->x + 24., n->y + 131., RR_GTK_GRAPH_NODE_W - 48., 46.);
+               cairo_clip(cr);
+               cairo_set_source_rgba(cr, .02, .07, .11, .34);
+               cairo_rectangle(cr, n->x + 24., n->y + 131., RR_GTK_GRAPH_NODE_W - 48., 45.);
+               cairo_fill(cr);
+               cairo_set_source_rgba(cr, .6, .8, .9, .25);
+               cairo_set_line_width(cr, .8);
+               cairo_move_to(cr, n->x + 27., n->y + 131.5);
+               cairo_line_to(cr, n->x + RR_GTK_GRAPH_NODE_W - 27., n->y + 131.5);
+               cairo_stroke(cr);
+               cairo_set_font_size(cr, 9.);
+               cairo_set_source_rgb(cr, .88, .91, .93);
+               char status[80];
+               if (n->notch_active) {
+                  g_snprintf(status, sizeof(status), "Center %.0f Hz  /  Width %.1f Hz",
+                             n->notch_center_hz, n->notch_width_hz);
+               } else {
+                  g_strlcpy(status, "Center --  /  Width --", sizeof(status));
+               }
+               graph_node_caption(cr, status, n->x + 34., n->y + 149., n->x);
+               /* Red only while the CW notch is actually active. */
+               const double cx = n->x + 40., cy = n->y + 164.;
                cairo_set_line_width(cr, 1.2);
                cairo_arc(cr, cx, cy, 5.5, 0, 2. * G_PI);
                cairo_set_source_rgb(cr, n->notch_active ? .98 : .24,
@@ -1759,18 +1783,10 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                cairo_fill_preserve(cr);
                cairo_set_source_rgb(cr, .80, .82, .84);
                cairo_stroke(cr);
-               cairo_set_font_size(cr, 9);
                cairo_set_source_rgb(cr, .88, .91, .93);
                graph_node_caption(cr, n->notch_active ? "NOTCH ACTIVE" : "NOTCH IDLE",
-                                  n->x + 125., n->y + 140., n->x);
-               char status[80];
-               if (n->notch_active) {
-                  g_snprintf(status, sizeof(status), "%.0f Hz / %.1f Hz width",
-                             n->notch_center_hz, n->notch_width_hz);
-               } else {
-                  g_strlcpy(status, "Center -- / Width --", sizeof(status));
-               }
-               graph_node_caption(cr, status, n->x + 29., n->y + 126., n->x);
+                                  n->x + 55., n->y + 169., n->x);
+               cairo_restore(cr);
             }
 
             if (n->shape == RR_GTK_GRAPH_SHAPE_RECT && n->detail && *n->detail && !(n->title && g_str_has_prefix(n->title, "proc.lv2."))) {
