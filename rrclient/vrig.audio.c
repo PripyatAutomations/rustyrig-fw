@@ -284,12 +284,12 @@ static void reconcile(device_t *d) {
       if(i<2) {
          module="module-null-sink";
          snprintf(args,sizeof(args),
-            "sink_name=%s rate=48000 channels=2 channel_map=front-left,front-right sink_properties=device.description=RustyRig_vrig%u_%s",
+            "sink_name=%s rate=48000 channels=2 channel_map=front-left,front-right sink_properties=device.description=rrclient-dsp%u-%s",
             i?d->tx:d->rx,(unsigned)(d-devices),i?"TX":"RX_internal");
       } else {
          module="module-remap-source";
          snprintf(args,sizeof(args),
-            "master=%s.monitor source_name=%s source_properties=device.description=RustyRig_vrig%u_RX",
+            "master=%s.monitor source_name=%s source_properties=device.description=rrclient-dsp%u-RX",
             d->rx,d->mic,(unsigned)(d-devices));
       }
       uint32_t index=UINT32_MAX;
@@ -416,9 +416,12 @@ void rr_vrig_audio_init(void) {
    for (unsigned i=0;i<RR_SERCOM_VRIG_MAX;i++) {
       device_t *d=&devices[i];
       *d=(device_t){.modules={UINT32_MAX,UINT32_MAX,UINT32_MAX},.rx_fd=-1};
-      snprintf(d->rx,sizeof(d->rx),"rustyrig.vrig%u.rx_internal",i);
-      snprintf(d->tx,sizeof(d->tx),"rustyrig.vrig%u.tx",i);
-      snprintf(d->mic,sizeof(d->mic),"rustyrig.vrig%u.rx",i);
+      /* A virtual rig's Pulse/PipeWire nodes carry its actual dsp slot.
+       * Distinct RX/TX/internal names prevent ambiguous "RustyRig host"
+       * devices when client and server coexist on the same machine. */
+      snprintf(d->rx,sizeof(d->rx),"rrclient-dsp%u-rx-internal",i);
+      snprintf(d->tx,sizeof(d->tx),"rrclient-dsp%u-tx",i);
+      snprintf(d->mic,sizeof(d->mic),"rrclient-dsp%u-rx",i);
       if (!rr_vrig_present(i)) { continue; }
       char key[80];
       snprintf(key,sizeof(key),"audio.vrig.%u.tx.destination",i);
