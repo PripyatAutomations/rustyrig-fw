@@ -21,6 +21,7 @@
 typedef struct {
    uint32_t modules[3];
    bool enabled, pcm_started;
+   unsigned channels; /* public virtual device: 1 mono or 2 stereo */
    rr_audio_engine_t *rx_mix;
    int rx_fd;
    rr_audio_host_endpoint_t *native_capture, *native_playback;
@@ -32,7 +33,7 @@ typedef struct {
 static device_t devices[RR_SERCOM_VRIG_MAX];
 static bool vrig_running;
 static GSource *timer;
-static rr_event_token_t token, rx_token, block_token, destination_token;
+static rr_event_token_t token, rx_token, block_token, destination_token, channels_token;
 static GMutex tx_lock;
 static rr_vrig_tx_destination_t destinations[RR_SERCOM_VRIG_MAX];
 static struct {
@@ -43,6 +44,44 @@ static GMutex rx_lock;
 static bool stopping;
 static gint64 retry_at;
 static void reconcile(device_t *d);
+unsigned rr_vrig_audio_channels(unsigned slot) {
+   return slot < RR_SERCOM_VRIG_MAX ? (devices[slot].channels == 1 ? 1u : 2u) : 0u;
+}
+bool rr_vrig_audio_enabled(unsigned slot) {
+   return slot < RR_SERCOM_VRIG_MAX && devices[slot].enabled;
+}
+static void channels_received(const rr_event_message_t *message, void *unused) {
+   (void)unused;
+   if (!message || !message->payload || message->length != sizeof(rr_vrig_audio_channels_request_t) || stopping)
+      return;
+   const rr_vrig_audio_channels_request_t *req=message->payload;
+   if (req->slot >= RR_SERCOM_VRIG_MAX || (req->channels != 1 && req->channels != 2) ||
+       !rr_vrig_present(req->slot))
+      return;
+   device_t *d=&devices[req->slot];
+   if (d->channels == req->channels) return;
+   char key[80];
+   g_snprintf(key,sizeof(key),"audio.vrig.%u.channels",req->slot);
+   if (!rrclient_database_setting_set(key,req->channels == 1 ? "1" : "2")) {
+      Log(LOG_WARN,"vrig.audio","Could not persist vrig%u channel mode",req->slot);
+      return;
+   }
+   /* Only this slot's Pulse resources are rebuilt; routing wires, serial
+    * bindings and other rigs remain untouched. */
+   const bool was_enabled=d->enabled;
+   d->enabled=false;
+   reconcile(d);
+   d->channels=req->channels;
+   d->enabled=was_enabled;
+   reconcile(d);
+   event_emit("client.audio.route.changed",NULL,NULL);
+}
+void rr_vrig_audio_set_channels(const rr_vrig_audio_channels_request_t *request) {
+   if (request)
+      event_emit_message(&(rr_event_message_t){.name=RR_VRIG_AUDIO_CHANNELS_REQUEST,
+          .payload=request,.length=sizeof(*request)});
+}
+
 static void tx_mix_output(unsigned slot, const int16_t *pcm, size_t frames, void *user) {
    (void)user;
    if (slot >= RR_SERCOM_VRIG_MAX || frames != 320 || !pcm || !g_mutex_trylock(&tx_lock)) {
@@ -104,8 +143,19 @@ static void capture_pcm(const char *name, const void *pcm, size_t bytes, void *u
 }
 static void rx_output(const int16_t *pcm, size_t frames, void *user) {
    device_t *d = user;
-   if (d->native_playback) {
+   if (!d->native_playback || !pcm) return;
+   if (d->channels==2) {
       (void)rr_audio_host_endpoint_submit(d->native_playback, pcm, frames);
+   } else {
+      /* The internal bus remains stereo even when an app requests mono. */
+      int16_t mono[1024];
+      for (size_t base=0;base<frames;) {
+         size_t count=MIN(frames-base,G_N_ELEMENTS(mono));
+         for (size_t i=0;i<count;++i)
+            mono[i]=(int16_t)(((int32_t)pcm[2*(base+i)]+pcm[2*(base+i)+1])/2);
+         (void)rr_audio_host_endpoint_submit(d->native_playback,mono,count);
+         base+=count;
+      }
    }
 }
 size_t rr_vrig_rx_sources(unsigned slot, char (*sources)[64], size_t capacity) {
@@ -295,8 +345,8 @@ static bool pcm_start(device_t *d) {
    }
    const unsigned slot = (unsigned)(d - devices);
    const rr_pcm_stream_format_t narrow = {16000, 1, RR_PCM_S16LE};
-   const rr_audio_host_pcm_format_t input = {.sample_rate = 16000, .channels = 1};
-   const rr_audio_host_pcm_format_t output = {.sample_rate = 48000, .channels = 2};
+   const rr_audio_host_pcm_format_t input = {.sample_rate = 16000, .channels = d->channels};
+   const rr_audio_host_pcm_format_t output = {.sample_rate = 48000, .channels = d->channels};
    if (!rr_audio_host_available("pulse") || !rr_vrig_mix_open(slot, tx_mix_output, NULL) || !rr_vrig_mix_connect(slot, "external.tx", &narrow)) {
       pcm_stop(d);
       return false;
@@ -319,7 +369,22 @@ static bool pcm_start(device_t *d) {
    return true;
 }
 static void native_vrig_capture(const int16_t *pcm, size_t frames, void *user) {
-   capture_pcm(NULL, pcm, frames * sizeof(*pcm), user);
+   device_t *d=user;
+   if (!pcm || !d) return;
+   if (d->channels==1) {
+      capture_pcm(NULL,pcm,frames*sizeof(*pcm),user);
+   } else {
+      /* External app's full-duplex stereo TX is mixed into the existing
+       * narrowband 16 kHz radio TX input, preserving the public 2ch card. */
+      int16_t mono[1024];
+      for (size_t base=0;base<frames;) {
+         size_t count=MIN(frames-base,G_N_ELEMENTS(mono));
+         for (size_t i=0;i<count;++i)
+            mono[i]=(int16_t)(((int32_t)pcm[2*(base+i)]+pcm[2*(base+i)+1])/2);
+         capture_pcm(NULL,mono,count*sizeof(*mono),user);
+         base+=count;
+      }
+   }
 }
 
 static void publish(device_t *d, bool success) {
@@ -364,8 +429,8 @@ static void reconcile(device_t *d) {
       if (i < 2) {
          module = "module-null-sink";
          snprintf(args, sizeof(args),
-                  "sink_name=%s rate=48000 channels=2 channel_map=front-left,front-right sink_properties=device.description=rrclient-vrig%u-%s",
-                  i ? d->tx : d->rx, (unsigned)(d - devices), i ? "TX" : "RX_internal");
+                  "sink_name=%s rate=48000 channels=%u channel_map=%s sink_properties=device.description=rrclient-vrig%u-%s",
+                  i ? d->tx : d->rx, d->channels, d->channels == 1 ? "mono" : "front-left,front-right", (unsigned)(d - devices), i ? "TX" : "RX_internal");
       } else {
          module = "module-remap-source";
          snprintf(args, sizeof(args), "master=%s.monitor source_name=%s source_properties=device.description=rrclient-vrig%u-RX", d->rx, d->mic,
@@ -479,6 +544,12 @@ static void block_received(const rr_event_message_t *message, void *unused) {
       if (!rrclient_database_setting_set(key, "true")) {
          Log(LOG_WARN, "vrig.audio", "Could not persist vrig%u sound export", slot);
       }
+      char channel_key[80];
+      g_snprintf(channel_key,sizeof(channel_key),"audio.vrig.%u.channels",slot);
+      if (!rrclient_database_setting_set(channel_key,"2")) {
+         Log(LOG_WARN,"vrig.audio","Could not persist vrig%u default stereo mode",slot);
+      }
+      d->channels=2;
       d->enabled = true;
       reconcile(d);
    } else {
@@ -505,6 +576,8 @@ static void block_received(const rr_event_message_t *message, void *unused) {
       if (!rrclient_database_setting_set(key, "")) {
          ok = false;
       }
+      g_snprintf(key, sizeof(key), "audio.vrig.%u.channels", slot);
+      if (!rrclient_database_setting_set(key, "")) ok=false;
       g_snprintf(key, sizeof(key), "audio.vrig.%u.export", slot);
       if (!rrclient_database_setting_set(key, "false")) {
          ok = false;
@@ -542,7 +615,12 @@ void rr_vrig_audio_init(void) {
    retry_at = 0;
    for (unsigned i = 0; i < RR_SERCOM_VRIG_MAX; i++) {
       device_t *d = &devices[i];
-      *d = (device_t){.modules = {UINT32_MAX, UINT32_MAX, UINT32_MAX}, .rx_fd = -1};
+      *d = (device_t){.modules = {UINT32_MAX, UINT32_MAX, UINT32_MAX}, .rx_fd = -1, .channels = 2};
+      char channel_key[80];
+      g_snprintf(channel_key,sizeof(channel_key),"audio.vrig.%u.channels",i);
+      char *channel_value=rrclient_database_setting_get(channel_key);
+      if (channel_value && !strcmp(channel_value,"1")) d->channels=1;
+      g_free(channel_value);
       /* Public virtual sound endpoints are distinct from native host
        * DSP streams; ALSA Pulse-plugin aliases share the same vrig index. */
       snprintf(d->rx, sizeof(d->rx), "rrclient-vrig%u-rx-internal", i);
@@ -591,6 +669,7 @@ void rr_vrig_audio_init(void) {
       }
    }
    token = event_on_message_domain_token(RR_VRIG_AUDIO_REQUEST, request_received, NULL, "core");
+   channels_token=event_on_message_domain_token(RR_VRIG_AUDIO_CHANNELS_REQUEST,channels_received,NULL,"core");
    rx_token = event_on_message_domain_token(RR_VRIG_RX_ROUTE, rx_route_received, NULL, "core");
    block_token = event_on_message_domain_token(RR_VRIG_BLOCK_REQUEST, block_received, NULL, "core");
    destination_token = event_on_message_domain_token(RR_VRIG_TX_DESTINATION, destination_received, NULL, "core");
@@ -607,6 +686,7 @@ void rr_vrig_audio_shutdown(void) {
       event_off_token(token);
       token = 0;
    }
+   if (channels_token) {event_off_token(channels_token); channels_token=0;}
    if (rx_token) {
       event_off_token(rx_token);
       rx_token = 0;
