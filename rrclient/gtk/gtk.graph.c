@@ -1989,8 +1989,18 @@ static void graph_highlight_clip_outside_nodes(cairo_t *cr, const rr_gtk_graph_n
    cairo_rectangle(cr, x0 - 1., y0 - 1., x1 - x0 + 2., y1 - y0 + 2.);
    for (guint i = 0; i < n_nodes; i++) {
       const rr_gtk_graph_node_t *n = &nodes[i];
-      if (!n->hidden && !n->ports_only)
+      if (!n->hidden && !n->ports_only) {
+         /* graph_node_body_path starts a fresh Cairo path. Preserve the
+          * accumulated even-odd clip before appending this silhouette. */
+         cairo_path_t *accumulated = cairo_copy_path(cr);
          graph_node_body_path(cr, n);
+         cairo_path_t *shape = cairo_copy_path(cr);
+         cairo_new_path(cr);
+         if (accumulated) cairo_append_path(cr, accumulated);
+         if (shape) cairo_append_path(cr, shape);
+         if (accumulated) cairo_path_destroy(accumulated);
+         if (shape) cairo_path_destroy(shape);
+      }
    }
    cairo_clip(cr);
    cairo_set_fill_rule(cr, CAIRO_FILL_RULE_WINDING);
