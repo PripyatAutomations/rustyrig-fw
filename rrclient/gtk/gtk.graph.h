@@ -120,8 +120,12 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
    if (node && node->trunk_rows) {
       return RRUI_TRUNK_HEADER_HEIGHT + node->trunk_rows * RRUI_TRUNK_ROW_HEIGHT + RRUI_TRUNK_FOOTER_HEIGHT;
    }
-   double height = node && node->title &&
-                   (g_str_has_prefix(node->title, "proc.lv2.") || !g_strcmp0(node->title, "A/B Switch"))
+   /* Auto-notch has two PCM/control socket rows PLUS live measurement and
+    * LED readouts. A compact 152px body clips both status rows through the
+    * lower utility silhouette, so reserve the same height as LV2. */
+   double height = node && ((node->title &&
+                   (g_str_has_prefix(node->title, "proc.lv2.") || !g_strcmp0(node->title, "A/B Switch"))) ||
+                   node->notch_status)
                       ? RR_GTK_GRAPH_NODE_H : RR_GTK_GRAPH_COMPACT_H;
    /* A physical multichannel card may expose up to eight playback lanes.
     * Grow its face to fit the final socket row; the normal stereo blocks
