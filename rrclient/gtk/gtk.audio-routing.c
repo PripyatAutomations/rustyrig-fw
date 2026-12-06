@@ -3041,6 +3041,18 @@ static void routing_graph_bounds(double *width, double *height) {
       max_y = MAX(max_y, MAX(onair_visible && routing_block_on_page("ui.onair") ? onair_y + ONAIR_H : 0.,
                              ptt_visible && routing_block_on_page("ui.ptt") ? ptt_y + 70. : 0.) + GRAPH_LAYOUT_MARGIN);
    }
+   routing_trunks_ensure();
+   for(size_t i=0;routing_trunk_graph &&
+       i<rrs_patch_node_count(routing_trunk_graph);i++) {
+      const rrs_patch_node_t *n=rrs_patch_node_at(routing_trunk_graph,i);
+      if(!n || n->page_id!=rr_logic_canvas_get_page() ||
+         !rrs_patch_trunk_peer(routing_trunk_graph,n->id))continue;
+      rrui_trunk_block_t block;
+      if(rrui_trunk_block(routing_trunk_graph,n->id,&block)) {
+         max_x=MAX(max_x,block.x+block.width+GRAPH_LAYOUT_MARGIN);
+         max_y=MAX(max_y,block.y+block.height+GRAPH_LAYOUT_MARGIN);
+      }
+   }
    if(routing_logic_visible)rr_logic_canvas_bounds(&max_x, &max_y);
    routing_marks_sync_anchors();
    rr_marks_bounds(routing_marks, &max_x, &max_y);
@@ -4365,6 +4377,22 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    /* Both local Routing and SrvRouting paint with the same shared
     * node->cable->socket compositor. Only their view data differ. */
    rr_gtk_graph_draw_foreground(cr,nodes,g->node_count,edges,edge_count);
+   routing_trunks_ensure();
+   for(size_t i=0;routing_trunk_graph &&
+       i<rrs_patch_node_count(routing_trunk_graph);i++) {
+      const rrs_patch_node_t *n=rrs_patch_node_at(routing_trunk_graph,i);
+      if(!n || n->page_id!=rr_logic_canvas_get_page() ||
+         !rrs_patch_trunk_peer(routing_trunk_graph,n->id))continue;
+      rrui_trunk_block_t block;
+      if(!rrui_trunk_block(routing_trunk_graph,n->id,&block))continue;
+      rr_gtk_graph_node_t visual;
+      rr_gtk_graph_port_t ports[RRS_PATCH_MAX_PORTS]={0};
+      if(!rr_gtk_graph_trunk_node(&block,&visual,ports,RRS_PATCH_MAX_PORTS))
+         continue;
+      visual.selected=!strcmp(routing_trunk_selected,n->id);
+      rr_gtk_graph_edge_t no_links={0};
+      rr_gtk_graph_draw_foreground(cr,&visual,1,&no_links,0);
+   }
    rr_gtk_graph_set_rackbay_style(FALSE);
    GHashTable *effective=g_hash_table_new_full(
       g_str_hash,g_str_equal,g_free,NULL);
