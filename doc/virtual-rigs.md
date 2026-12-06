@@ -26,7 +26,7 @@ The runtime `ws_conn` variable has been removed. Core handlers read the current 
 
 ## Future extensions
 
-Per-virtual-rig PipeWire/PulseAudio input/output devices, independent CAT/VFO arbitration, and multiple simultaneous TX encoders/mixers remain separate follow-on features. A virtual rig should eventually expose `vrigN.rx`, `vrigN.tx`, `ttyCATN`, and `ttyGPSN` together.
+Independent CAT/VFO arbitration and further TX encoder/mixer integration remain follow-on work. Virtual rig blocks have numbered CAT/GPS serial endpoints and per-rig Pulse/PipeWire virtual audio exports.
 
 For the shared Routing pin/wire legend (including yellow COS and red PTT), see
 [Routing pin colors](routing-pin-colors.md).
@@ -58,7 +58,17 @@ RustyScript also provides `command.run("/sercom wire 0 tx 1")` through the norma
 
 ## Virtual audio exports
 
-Right-click a virtual rig and select Export virtual sound device, or use `routing.vrig.audio(0, true)`. The core requests 48 kHz stereo PulseAudio-compatible null sinks and a remapped microphone. External applications select `rustyrig.vrig0.rx` for capture and `rustyrig.vrig0.tx` for playback. The internal RX sink is `rustyrig.vrig0.rx_internal`; the TX capture source is `rustyrig.vrig0.tx.monitor`. The manager does not set default devices. PCM patching is a separate step; until those routes are implemented, the virtual devices carry no radio audio.
+Every new virtual rig block enables its own 48 kHz stereo Pulse/PipeWire virtual sound export automatically (unless explicitly disabled using **Export virtual sound device** in its context menu or `routing.vrig.audio(0, false)`). Existing saved opt-outs are respected. No default system input or output is changed.
+
+For `vrig0`, external programs use:
+
+- **Recording/input:** Pulse source `rrclient-vrig0-rx` (radio audio supplied by the virtual rig's RX patchbay mixer).
+- **Playback/output:** Pulse sink `rrclient-vrig0-tx` (application audio fed to the virtual rig's TX mixer).
+- **Internal playback sink:** `rrclient-vrig0-rx-internal`, with its monitor mapped to the public RX source.
+
+Replace `0` with the virtual rig slot (0–7). Use `pactl list short sources` and `pactl list short sinks` to inspect the exported endpoints. TX remains gated by explicit patchbay wiring and server PTT authorization; creating a sound card never keys a transmitter.
+
+**ALSA applications:** The `rustyrig-client` Debian package installs named ALSA PCM definitions `rrclient-vrig0` through `rrclient-vrig7` via `/usr/share/alsa/alsa.conf.d/95-rrclient-vrig.conf`. With `libasound2-plugins` (ALSA Pulse bridge) installed, select **`rrclient-vrig0`** as both input and output in an ALSA application. Verify with `aplay -L | grep rrclient-vrig` or `arecord -L | grep rrclient-vrig`. These are ALSA **PCM names**, not kernel hardware `hw:` card IDs; they require an accessible PulseAudio/PipeWire-Pulse service and an active exported virtual rig. For non-Debian installs, copy the shipped file to a directory loaded by your ALSA configuration.
 
 ### Per-virtual-rig TX mixers
 
