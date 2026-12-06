@@ -1797,6 +1797,22 @@ static void audio_size_canvas(void) {
    gtk_widget_set_size_request(audio_canvas, (int)ceil(width * audio_zoom), (int)ceil(height * audio_zoom));
    gtk_widget_queue_draw(audio_canvas);
 }
+/* Re-evaluate available pan room when the window/viewport is resized.
+ * Needed when the canvas was first sized before GTK realized the tab. */
+static void audio_scroller_resized(GtkWidget *widget, GtkAllocation *allocation, gpointer unused) {
+   (void)widget;
+   (void)unused;
+   if (!audio_canvas || !allocation || allocation->width <= 1 || allocation->height <= 1) {
+      return;
+   }
+   int minimum_w = allocation->width + 480;
+   int minimum_h = allocation->height + 360;
+   int request_w = -1, request_h = -1;
+   gtk_widget_get_size_request(audio_canvas, &request_w, &request_h);
+   if (request_w < minimum_w || request_h < minimum_h) {
+      audio_size_canvas();
+   }
+}
 static void server_audio_view_clear(server_audio_view_t *view) {
    if (!view) {
       return;
@@ -6493,6 +6509,7 @@ GtkWidget *gtk_server_routing_page(void) {
 
    GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
    audio_scroller = scroll;
+   g_signal_connect(scroll, "size-allocate", G_CALLBACK(audio_scroller_resized), NULL);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_ALWAYS, GTK_POLICY_AUTOMATIC);
    gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(scroll), 240);
    gtk_widget_set_hexpand(scroll, TRUE);
