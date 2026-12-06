@@ -31,6 +31,7 @@
 #include <string.h>
 #include <librustyaxe/core.h>
 #include <librustyaxe/audio.host.h>
+#include <rustyrig/audio-device-uri.h>
 #include <librustyaxe/event-bus.h>
 #include <librrprotocol/rrprotocol.h>
 #include <librrprotocol/codecneg.h>
@@ -99,12 +100,15 @@ static rr_pipeline_backend_t audio_fwdsp_backend(const char *device) {
    (void)device;
    return RR_PIPELINE_BACKEND_COREAUDIO;
 #else
-   return device && g_str_has_prefix(device,"alsa:")?
+   return device && (!strncmp(device,"alsa:",5) ||
+                     !strncmp(device,"alsa://",7))?
       RR_PIPELINE_BACKEND_ALSA:RR_PIPELINE_BACKEND_PULSE;
 #endif
 }
 static const char *audio_fwdsp_device(const char *device) {
    if(!device)return NULL;
+   if(g_str_has_prefix(device,"alsa://"))return device+7;
+   if(g_str_has_prefix(device,"pulse://"))return device+8;
    if(g_str_has_prefix(device,"alsa:"))return device+5;
    if(g_str_has_prefix(device,"pulse:"))return device+6;
    if(g_str_has_prefix(device,"coreaudio:"))return device+10;
@@ -124,11 +128,10 @@ static bool audio_native_device(const char *device,
       g_str_has_prefix(device,"fwdsp:") ||
       g_str_has_prefix(device,"gst:") ||
       g_strcmp0(cfg_get("audio.pipeline-mode"),"generated"))return false;
-   const bool alsa=g_str_has_prefix(device,"alsa:");
-   const bool pulse=g_str_has_prefix(device,"pulse:");
-   *backend=alsa?"alsa":"pulse";
-   *name=alsa?device+5:pulse?device+6:device;
-   if(!**name || !strcmp(*name,"default"))*name=NULL;
+   if(strstr(device,"://") &&
+      !g_str_has_prefix(device,"alsa://") &&
+      !g_str_has_prefix(device,"pulse://"))return false;
+   *backend=rr_audio_device_uri_backend(device,name);
    return true;
 }
 static void audio_native_capture_feed(const int16_t *pcm,size_t frames,void *unused);
