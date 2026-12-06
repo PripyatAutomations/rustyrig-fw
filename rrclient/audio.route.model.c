@@ -1380,7 +1380,7 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
             gchar *destination=e?NULL:g_key_file_get_string(kf,group,"destination",&e);
             gint source_pin=e?0:g_key_file_get_integer(kf,group,"source_pin",&e);
             gint destination_pin=e?0:g_key_file_get_integer(kf,group,"destination_pin",&e);
-            if(e || type<1 || type>6 || role<0 || role>2 ||
+            if(e || type<1 || type>7 || role<0 || role>2 ||
                direction<1 || direction>2 || !source || !destination ||
                strlen(source)>=128 || strlen(destination)>=128 ||
                (!*source && !*destination) || source_pin<0 ||
@@ -1879,7 +1879,7 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
          for(unsigned k=0;ok && k<t->circuits;k++) {
             const rr_audio_route_trunk_circuit_t *ch=&t->channel[k];
             if(ch->direction<1 || ch->direction>2 ||
-               ch->type<1 || ch->type>6)ok=false;
+               ch->type<1 || ch->type>7)ok=false;
             unsigned incoming=ch->direction==1?0u:1u;
             unsigned outgoing=1u-incoming;
             /* Every physical cable terminates on its own page. The
