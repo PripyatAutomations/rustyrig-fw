@@ -783,6 +783,7 @@ static GtkWidget *audio_picker_source_uri, *audio_picker_speaker_uri;
 static void audio_card_device_options(GtkComboBoxText *combo, gboolean capture, const char *active);
 static void audio_devices_picker_refresh(const char *message);
 static gboolean audio_devices_pending, audio_devices_ready;
+static gboolean audio_server_pulse_loaded;
 static gboolean audio_devices_refresh_after_pending;
 static guint audio_devices_request_serial;
 static guint audio_devices_retry_source, audio_devices_retry_count;
@@ -986,6 +987,7 @@ static gboolean audio_devices_result(const char *action, dict *row, const char *
       audio_devices_show_rows();
       const char *message = row ? dict_get(row, "message", "") : "";
       const gboolean pulse = row && !strcmp(dict_get(row, "pulse_loaded", "false"), "true");
+      audio_server_pulse_loaded = pulse;
       const gboolean alsa = row && !strcmp(dict_get(row, "alsa_loaded", "false"), "true");
       const guint inputs = audio_capture_devices ? audio_capture_devices->len : 0;
       const guint outputs = audio_playback_devices ? audio_playback_devices->len : 0;
@@ -2372,15 +2374,22 @@ static void server_audio_view_build(server_audio_view_t *v) {
       const unsigned ins = speaker ? speaker->channels : 0;
       const guint n = base + sdrs * 3u + i;
       rr_gtk_graph_port_t *pins = &v->ports[n * 32u];
-      const gboolean offline =
-         (card->channels && !audio_card_endpoint_in_inventory(card->name, TRUE)) ||
-         (speaker && !audio_card_endpoint_in_inventory(speaker->name, FALSE));
-      v->ids[n] = g_strdup_printf("soundcard:%s", card->name[0] ? card->name : speaker ? speaker->name : "unavailable");
-      v->titles[n] = g_strdup_printf("rrserver-dsp%u", i);
-      v->details[n] = g_strdup_printf("%sMic %s (%u ch) · Speaker %s (%u ch) · RustyAxe",
-                                      offline ? "Offline (saved wiring retained) · " : "",
-                                      card->name[0] ? card->name : "off", card->channels,
-                                      speaker ? speaker->name : "off", ins);
+      const gboolean is_virtual = card->virtual_slot > 0;
+      const gboolean offline = is_virtual ? (audio_devices_ready && !audio_server_pulse_loaded) :
+         ((card->channels && !audio_card_endpoint_in_inventory(card->name, TRUE)) ||
+         (speaker && !audio_card_endpoint_in_inventory(speaker->name, FALSE)));
+      v->ids[n] = is_virtual ? g_strdup_printf("virtual:rrserver-dsp%u", card->virtual_slot - 1u) :
+         g_strdup_printf("soundcard:%s", card->name[0] ? card->name : speaker ? speaker->name : "unavailable");
+      v->titles[n] = is_virtual ? g_strdup_printf("rrserver-dsp%u", card->virtual_slot - 1u) :
+         g_strdup_printf("Sound Card %u", i);
+      v->details[n] = is_virtual ?
+         g_strdup_printf("%sExternal apps play to rrserver-dsp%u-tx; record from rrserver-dsp%u-rx · 48 kHz stereo",
+                         offline ? "Offline (Pulse provider unavailable) · " : "",
+                         card->virtual_slot - 1u, card->virtual_slot - 1u) :
+         g_strdup_printf("%sMic %s (%u ch) · Speaker %s (%u ch) · RustyAxe",
+                         offline ? "Offline (saved wiring retained) · " : "",
+                         card->name[0] ? card->name : "off", card->channels,
+                         speaker ? speaker->name : "off", ins);
       for (guint ch = 0; ch < ins; ch++) {
          const unsigned speaker_label = speaker->channels == 4 && ch >= 2 ? ch + 2 : ch;
          pins[ch] =
@@ -2399,7 +2408,8 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                           .y = card->y,
                                           .title = v->titles[n],
                                           .selected = audio_selected_nodes[n],
-                                          .subtitle = "Physical sound device",
+                                          .subtitle = is_virtual ? rrui_patch_audio_device_label(RRUI_PATCH_AUDIO_VIRTUAL) :
+                                                 rrui_patch_audio_device_label(RRUI_PATCH_AUDIO_PHYSICAL),
                                           /* Full driver URI and channel configuration belongs to tooltip;
                                            * drawing it under active pins makes the block illegible. */
                                           .detail = NULL,
@@ -2897,6 +2907,13 @@ static void audio_card_configure(gint edit_index) {
       return;
    }
    const gboolean editing = edit_index >= 0 && (guint)edit_index < audio_document->capture_count;
+   if (editing && audio_document->captures[edit_index].virtual_slot) {
+      /* Virtual endpoints are process-owned, not manually selected cards.
+       * Preserve their immutable generated monitor/remap identity. */
+      if (audio_status)
+         gtk_label_set_text(GTK_LABEL(audio_status), "Virtual device names are owned by rrserver. Remove and re-add the block to change its slot.");
+      return;
+   }
    if (!editing && audio_document->capture_count >= RR_AUDIO_ROUTE_MAX_CAPTURES) {
       return;
    }
@@ -3642,6 +3659,35 @@ static void audio_add_soundcard_menu(GtkMenuItem *item, gpointer user) {
    (void)user;
    audio_card_configure(-1);
 }
+static void audio_add_virtual_sound_menu(GtkMenuItem *item, gpointer user) {
+   (void)item;
+   (void)user;
+   if (!audio_loaded || !audio_editable || !audio_document)
+      return;
+   unsigned slot = 0, index = 0;
+   if (!rr_audio_route_document_add_virtual_sound(audio_document, "rrserver", &slot, &index)) {
+      if (audio_status)
+         gtk_label_set_text(GTK_LABEL(audio_status), "Could not allocate a virtual sound device. Check graph capacity and unique slot names.");
+      return;
+   }
+   audio_new_card_place(index);
+   audio_dirty = TRUE;
+   memset(audio_selected_nodes, 0, sizeof(audio_selected_nodes));
+   const guint node = audio_capture_base() + index;
+   if (node < G_N_ELEMENTS(audio_selected_nodes))
+      audio_selected_nodes[node] = TRUE;
+   audio_size_canvas();
+   if (audio_status) {
+      gchar *note = g_strdup_printf("Virtual rrserver-dsp%u staged. Apply Routing to export "
+                                    "rrserver-dsp%u-tx (app playback) and rrserver-dsp%u-rx (app recording).", slot, slot, slot);
+      gtk_label_set_text(GTK_LABEL(audio_status), note);
+      g_free(note);
+   }
+   double *reveal = g_new(double, 2);
+   reveal[0] = audio_document->captures[index].x;
+   reveal[1] = audio_document->captures[index].y;
+   g_idle_add(audio_reveal_staged_card, reveal);
+}
 static void audio_add_devices_menu(GtkMenuItem *item, gpointer user) {
    (void)item;
    (void)user;
@@ -3717,7 +3763,8 @@ static GtkWidget *audio_add_menu_items(void) {
    rr_gtk_graph_menu_item(devices, "Add Rig…", G_CALLBACK(audio_add_rig_menu), NULL);
    rr_gtk_graph_menu_item(devices, "Remote RTL-SDR…", G_CALLBACK(audio_add_sdr_menu), NULL);
    GtkWidget *audio = rr_gtk_graph_menu_category(menu, "Audio");
-   rr_gtk_graph_menu_item(audio, "Sound Device…", G_CALLBACK(audio_add_soundcard_menu), NULL);
+   rr_gtk_graph_menu_item(audio, rrui_patch_audio_device_label(RRUI_PATCH_AUDIO_PHYSICAL), G_CALLBACK(audio_add_soundcard_menu), NULL);
+   rr_gtk_graph_menu_item(audio, rrui_patch_audio_device_label(RRUI_PATCH_AUDIO_VIRTUAL), G_CALLBACK(audio_add_virtual_sound_menu), NULL);
    rr_gtk_graph_menu_item(audio, "Manage Sound Devices…", G_CALLBACK(audio_add_devices_menu), NULL);
    GtkWidget *routing = rr_gtk_graph_menu_category(menu, "Routing");
    rr_gtk_graph_menu_item(routing, "Trunk Pair", G_CALLBACK(audio_add_trunk), NULL);
