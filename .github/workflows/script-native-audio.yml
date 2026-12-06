@@ -40,6 +40,9 @@ on:
       - 'inc/rrclient/audio.route.model.h'
       - 'rrserver/media.c'
       - 'rrserver/events.admin.c'
+      - 'rrserver/backend.c'
+      - 'inc/rrserver/backend.h'
+      - 'rrserver/tests/server_routing_live.py'
       - 'rrclient/gtk/gtk.server-routing.c'
       - '.github/workflows/script-native-audio.yml'
   workflow_dispatch:
@@ -129,6 +132,11 @@ jobs:
             -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
             $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) \
             rrserver/events.admin.c
+          cc -std=gnu2x -fsyntax-only -Wno-unused-parameter -include build/build_config.h \
+            -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
+            $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) \
+            rrserver/backend.c
+          python3 -m py_compile rrserver/tests/server_routing_live.py
           cc -std=gnu2x -fsyntax-only -Wno-unused-parameter -include build/build_config.h \
             -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
             $(pkg-config --cflags glib-2.0 gio-2.0 openssl) \
