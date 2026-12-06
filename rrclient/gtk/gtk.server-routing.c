@@ -3533,8 +3533,11 @@ static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
    GtkWidget *dialog = gtk_dialog_new_with_buttons(existing ? "Configure rig backend" : "Add server rig backend", NULL, GTK_DIALOG_MODAL, "_Cancel",
                                                    GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_ACCEPT, NULL);
    GtkWidget *area = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
-   GtkWidget *notice = gtk_label_new("Backend settings are stored on the server. Changes take effect "
-                                     "after restarting rrserver; no live PTT/CAT hardware is altered.");
+   GtkWidget *notice = gtk_label_new(existing ? "Backend changes are saved on the server. Compatible Hamlib settings restart only that worker; "
+                                          "type and VFO topology changes require a safe backend rebuild."
+                                        : "A new rig is created on the selected server immediately, including its backend, VFOs, "
+                                          "room, and editable default RX/TX/PTT graph page. Physical sound cards remain unconnected "
+                                          "until you explicitly wire them. Existing rigs keep running.");
    gtk_label_set_line_wrap(GTK_LABEL(notice), TRUE);
    gtk_box_pack_start(GTK_BOX(area), notice, FALSE, FALSE, 6);
    GtkWidget *grid = gtk_grid_new();
