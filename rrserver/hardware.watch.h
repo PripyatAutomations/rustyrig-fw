@@ -6,6 +6,7 @@
  * PulseAudio/PipeWire subscriptions never perform radio control or PTT. */
 typedef struct {
    char kind[24], name[256], description[256], state[32];
+   char backend[16], direction[16], uri[288];
 } rrserver_audio_hardware_t;
 typedef void (*rrserver_audio_hardware_visit_fn)(const rrserver_audio_hardware_t *device, void *user);
 void rrserver_hardware_watch_init(void);
