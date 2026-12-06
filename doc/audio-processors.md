@@ -15,17 +15,22 @@ shows a red LED when active plus the detected center frequency and nominal
 Set 0 dB for exact bypass. Output starts unwired/muted like other utility
 processors: connect both audio pins and route its output explicitly.
 
-The filter analyzes each 20 ms PCM window, looks for sustained,
-spectrally dominant narrowband tones in approximately 350–1700 Hz,
-interpolates the carrier frequency between 50 Hz Goertzel bins, and fades
-a narrow IIR notch in/out. The threshold requires several consecutive
-tone windows to avoid following most speech components. The acquired notch now stays engaged for a configurable **Hold after last beep**
-interval (default 4000 ms, range 100–10000 ms), refreshed on every confirmed
-carrier detection. It preserves the same narrow center frequency through
-silent gaps and releases only when the hold expires. This is a saved block
-property, also available to RustyScript as `notch_hold_ms`. This is deliberately
-**tone suppression**, not a speech-preserving miracle filter: a legitimate
-CW signal at the same frequency will also be attenuated.
+The filter analyzes 20 ms PCM windows across approximately
+350–1700 Hz, interpolates detected pitch between Goertzel bins, and
+listens for **keyed cadence**: two short tone bursts at approximately
+the same center frequency, separated by an off interval. A single
+short speech-like tone does not acquire the notch. Changing-pitch
+bursts likewise do not count as one repeating carrier. A strong,
+stationary narrowband tone lasting approximately 400 ms remains a
+fallback for continuous carriers.
+
+Once acquired, the narrow IIR notch holds its center frequency through
+the silent gaps and through unrelated noise/speech peaks. Each
+subsequent recognized tone refreshes **Hold after last beep** (default
+4000 ms; configurable 100–10000 ms). The saved RustyScript property is
+`notch_hold_ms`. A genuine CW signal at the detected frequency will also
+be attenuated, so this is interference suppression rather than a
+general-purpose speech restoration algorithm.
 
 Right-click a block → **Properties…** opens a schema-driven inspector
 with typed validated and persisted DSP controls, read-only PCM state
