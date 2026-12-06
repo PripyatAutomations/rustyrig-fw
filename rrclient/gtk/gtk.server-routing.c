@@ -3591,9 +3591,10 @@ static GtkWidget *audio_add_menu_items(void) {
    rr_gtk_graph_menu_item(devices, "Rig…", G_CALLBACK(audio_add_rig_menu), NULL);
    rr_gtk_graph_menu_item(devices, "Remote RTL-SDR…", G_CALLBACK(audio_add_sdr_menu), NULL);
    GtkWidget *audio = rr_gtk_graph_menu_category(menu, "Audio");
-   rr_gtk_graph_menu_item(audio, "Trunk pair", G_CALLBACK(audio_add_trunk), NULL);
    rr_gtk_graph_menu_item(audio, "Sound Device…", G_CALLBACK(audio_add_soundcard_menu), NULL);
    rr_gtk_graph_menu_item(audio, "Manage Sound Devices…", G_CALLBACK(audio_add_devices_menu), NULL);
+   GtkWidget *routing = rr_gtk_graph_menu_category(menu, "Routing");
+   rr_gtk_graph_menu_item(routing, "Trunk Pair", G_CALLBACK(audio_add_trunk), NULL);
    rr_gtk_graph_annotations_menu(menu, G_CALLBACK(server_annotation_menu_action), NULL);
    return menu;
 }
