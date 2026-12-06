@@ -69,6 +69,12 @@ static void server_marks_reload(void) {
       G_CHECKSUM_SHA256,audio_profile,-1);
    char *key=g_strdup_printf("server.audio.annotations.%s.page.%u",hash,audio_active_page);
    char *snapshot=rrclient_database_setting_get(key);
+   /* Migrate the old single-page server annotation layer to Page 1. */
+   if(!snapshot && audio_active_page==1) {
+      char *legacy=g_strdup_printf("server.audio.annotations.%s",hash);
+      snapshot=rrclient_database_setting_get(legacy);
+      g_free(legacy);
+   }
    if(snapshot) {
       (void)rr_marks_load(server_marks,snapshot);
    } else {
