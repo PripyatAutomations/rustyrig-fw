@@ -16,6 +16,7 @@ uint32_t rr_logic_canvas_get_page(void);
 void rr_logic_canvas_add_constant(gboolean high);
 void rr_logic_canvas_add_timer(unsigned mode);
 void rr_logic_canvas_add_sign(void);
+void rr_logic_canvas_add_text(void);
 void rr_logic_canvas_add_note(void);
 void rr_logic_canvas_add_kind(unsigned kind);
 /* One-shot placement consumed by the next Add operation. */
