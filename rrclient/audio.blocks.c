@@ -159,6 +159,7 @@ size_t rr_audio_utility_properties(unsigned slot, rr_audio_utility_property_t *o
    switch (info.kind) {
       case 'F':
          PROP("reduction_db", "Tone suppression", "dB", info.reduction_db, 0, 60, 1, true, false);
+         PROP("notch_hold_ms", "Hold after last beep", "ms", info.notch_hold_ms, 100, 10000, 100, true, false);
          PROP("notch_hz", "Detected carrier", "Hz", info.notch_hz, 0, 8000, 1, false, false);
          PROP("notch_width_hz", "Notch width (-3 dB)", "Hz", info.notch_width_hz, 0, 8000, .1, false, false);
          PROP("notch_active", "Notch active", "", info.notch_active, 0, 1, 1, false, true);
@@ -227,6 +228,7 @@ static void util_init_slot(unsigned slot, char kind) {
    u->info.adaptive = true;
    u->info.reduction_db = 30.f;
    rr_audio_autonotch_init(&u->notch);
+   u->info.notch_hold_ms = u->notch.hold_ms;
    u->info.auto_follow = (kind == 'E');
    rr_audio_inline_gate_init(&u->gate, 16000, 1, 0xbed00000u + slot * 109u);
    if (kind == 'S') {
@@ -435,6 +437,7 @@ static void util_apply(const rr_audio_utility_request_t *r) {
    } while (0)
       if (original.kind == 'F') {
          CLONE_PROP("reduction_db", original.reduction_db);
+         CLONE_PROP("notch_hold_ms", original.notch_hold_ms);
       } else if (original.kind == 'L') {
          CLONE_PROP("ceiling", original.threshold);
          CLONE_PROP("mode", original.limiter_mode);
@@ -829,6 +832,10 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       } else if (!strcmp(r->property, "reduction_db") && u->info.kind == 'F') {
          u->info.reduction_db = constrain(r->value, 0.f, 60.f);
          util_save_num(slot, "reduction_db", u->info.reduction_db);
+      } else if (!strcmp(r->property, "notch_hold_ms") && u->info.kind == 'F') {
+         u->info.notch_hold_ms = constrain(r->value, 100.f, 10000.f);
+         u->notch.hold_ms = u->info.notch_hold_ms;
+         util_save_num(slot, "notch_hold_ms", u->info.notch_hold_ms);
       } else if (!strcmp(r->property, "offset")) {
          u->info.offset = constrain(r->value, 3.f, 36.f);
          rr_audio_inline_gate_set_adaptive(&u->gate, u->info.adaptive, u->info.offset);
@@ -1444,7 +1451,7 @@ void rr_audio_utility_init(void) {
          /* Manual checked inputs are tracked in mix_checked[], never by
           * the Auto-only selected_source field. */
       }
-      const char *props[] = {"threshold", "offset", "level", "ceiling", "mode", "adaptive", "comfort", "select", "reduction_db"};
+      const char *props[] = {"threshold", "offset", "level", "ceiling", "mode", "adaptive", "comfort", "select", "reduction_db", "notch_hold_ms"};
       for (unsigned i = 0; i < G_N_ELEMENTS(props); i++) {
          util_key(key, sizeof(key), slot, props[i]);
          char *value = rrclient_database_setting_get(key);
