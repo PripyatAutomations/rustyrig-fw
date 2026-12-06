@@ -1497,6 +1497,54 @@ int main(void) {
       SB_RIG,4,target_rig,2,FALSE));
    assert(audio_rig_control_link_edit(
       SB_RIG,5,target_rig,3,FALSE));
+   /* Trunk endpoints are created together, move independently, and
+    * resolve to the same server policy as an authorized direct PCM cable. */
+   unsigned page2=0,trunk_index=0;
+   assert(rr_audio_route_page_add(audio_document,"DSP","",&page2));
+   assert(rr_audio_route_trunk_add(audio_document,1,300.,300.,&trunk_index));
+   assert(rr_audio_route_trunk_move(audio_document,trunk_index,1,page2));
+   server_audio_view_t tv;
+   server_audio_view_build(&tv);
+   guint src_node=SB_RX_16,dst_node=SB_GAIN_CODEC;
+   guint src_pin=G_MAXUINT,dst_pin=G_MAXUINT;
+   for(guint p=0;p<tv.nodes[src_node].port_count;p++)
+      if(tv.nodes[src_node].ports[p].output) {src_pin=p;break;}
+   for(guint p=0;p<tv.nodes[dst_node].port_count;p++)
+      if(!tv.nodes[dst_node].ports[p].output) {dst_pin=p;break;}
+   assert(src_pin!=G_MAXUINT && dst_pin!=G_MAXUINT);
+   assert(rr_audio_route_page_move(audio_document,tv.ids[dst_node],page2));
+   guint a_node=audio_trunk_base()+trunk_index*2u;
+   guint b_node=a_node+1;
+   assert(audio_trunk_attach(&tv,a_node,0,src_node,src_pin));
+   assert(audio_document->trunks[trunk_index].circuits==1);
+   assert(audio_document->trunks[trunk_index].channel[0].direction==1);
+   assert(audio_document->trunks[trunk_index].channel[0].source[0]);
+   server_audio_view_clear(&tv);
+   server_audio_view_build(&tv);
+   assert(audio_trunk_attach(&tv,b_node,0,dst_node,dst_pin));
+   assert(audio_document->trunks[trunk_index].channel[0].destination[0]);
+   server_audio_view_clear(&tv);
+   server_audio_view_build(&tv);
+   guint trunk_edge=G_MAXUINT;
+   for(guint e=0;e<tv.edge_count;e++)
+      if(tv.edges[e].from==a_node ||
+         tv.edges[e].from==b_node ||
+         tv.edges[e].to==a_node ||
+         tv.edges[e].to==b_node) {trunk_edge=e;break;}
+   assert(trunk_edge!=G_MAXUINT);
+   assert(audio_trunk_disconnect(&tv,trunk_edge));
+   server_audio_view_clear(&tv);
+   char *saved_trunk=rr_audio_route_document_format(audio_document);
+   assert(saved_trunk);
+   rr_audio_route_document_t *trunk_parsed=g_new0(rr_audio_route_document_t,1);
+   char parse_err[256];
+   assert(rr_audio_route_document_parse(saved_trunk,trunk_parsed,
+                                        parse_err,sizeof(parse_err)));
+   assert(trunk_parsed->trunk_count==1);
+   assert(trunk_parsed->trunks[0].page[0]==1);
+   assert(trunk_parsed->trunks[0].page[1]==page2);
+   g_free(saved_trunk);
+   g_free(trunk_parsed);
    cairo_destroy(cr);
    cairo_surface_destroy(surface);
    gtk_widget_destroy(window);
