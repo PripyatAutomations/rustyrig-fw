@@ -15624,6 +15624,7 @@ void gtk_audio_graph_present(void) {
       graph_canvas = gtk_drawing_area_new();
       rr_logic_canvas_init(routing_logic_source_position, routing_logic_attach_onair, graph_canvas);
       soundboard_trigger_restore();
+      gtk_soundboard_restore_enabled();
       if (!soundboard_trigger_timer) {
          soundboard_trigger_timer = g_timeout_add(60, soundboard_trigger_poll, NULL);
       }
