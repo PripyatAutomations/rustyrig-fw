@@ -192,6 +192,24 @@ enabled=false
             rejected_stage = result(owner, "server-audio-routing", "backend-failed")
             assert "Invalid backend" in rejected_stage["message"], rejected_stage
             owner.until(lambda m: m.get("msg", {}).get("type") == "error")
+            # A genuinely NEW rig must become available without restarting
+            # rrserver, with an isolated page and default RX/TX/PTT wiring.
+            # No ALSA/Pulse device is required to create these graph nodes.
+            action(owner, "rig-backend-stage",
+                   "[backend]\nalias=rig1\ntype=internal\nvfos=A\ntx_enabled=false\n")
+            hot = result(owner, "server-audio-routing", "backend-staged")
+            assert hot["alias"] == "rig1" and hot["new_rig"] == "true", hot
+            assert hot["live"] == "true" and hot["restart_required"] == "false", hot
+            assert hot["graph_ready"] == "true" and int(hot["page"]) > 1, hot
+            action(owner, "audio-routing-get")
+            provisioned = result(owner, "server-audio-routing", "snapshot")
+            assert hot["id"] in provisioned["data"], provisioned
+            assert "rig1.backend" in provisioned["data"], provisioned
+            assert "rig1.control.ptt" in provisioned["data"], provisioned
+            assert "RX / TX / PTT default chain" in provisioned["data"], provisioned
+            new_catalog = [result(owner, "server-audio-routing", "rig")
+                           for _ in range(2)]
+            assert {entry["alias"] for entry in new_catalog} == {"rig0", "rig1"}, new_catalog
             action(owner, "pipeline-inventory")
             inventory = result(owner, "server-pipelines", "end")
             assert int(inventory["count"]) >= 0, inventory
