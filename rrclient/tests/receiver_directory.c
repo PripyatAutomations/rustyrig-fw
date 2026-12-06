@@ -176,7 +176,9 @@ int main(int argc, char **argv) {
    assert(receiver_directory_find_url("http://allowed.invalid:8073/")->favorite);
    assert(receiver_directory_set_favorite("http://allowed.invalid:8073/", false));
    assert(!strcmp(receiver_directory_receiver(0)->local_state, "unreachable"));
-   /* Local receiver-state timestamps use wall-clock time, not the synthetic\n    * catalog scheduler clock used by this fixture. */\n   assert(labs((long)(receiver_directory_receiver(0)->state_updated - time(NULL))) <= 5);
+   /* Local receiver-state timestamps use wall-clock time, not the synthetic
+    * catalog scheduler clock used by this fixture. */
+   assert(labs((long)(receiver_directory_receiver(0)->state_updated - time(NULL))) <= 5);
    assert(receiver_directory_set_state("http://allowed.invalid:8073/", "restricted", "Operator restriction"));
    assert(!receiver_directory_entry_accessible(receiver_directory_receiver(0)));
    assert(!receiver_directory_entry_can_retry(receiver_directory_receiver(0)));
