@@ -2314,7 +2314,9 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer user) {
    server_audio_view_build(&graph);
    cairo_save(cr);
    cairo_scale(cr,audio_zoom,audio_zoom);
-   rr_marks_draw(server_marks,cr);
+   /* Exactly the Routing layering order: section backgrounds, blocks and
+    * foreground wires, then annotation labels above the complete graph. */
+   rr_marks_draw_background(server_marks,cr);
    rr_gtk_graph_draw_foreground(cr,graph.nodes,graph.count,graph.edges,graph.edge_count);
    GHashTable *roots=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
    if(server_wire_highlights) {
@@ -2347,6 +2349,7 @@ static gboolean audio_draw(GtkWidget *widget,cairo_t *cr,gpointer user) {
       g_free(marked);
    }
    g_hash_table_unref(roots);
+   rr_marks_draw_labels(server_marks,cr);
    if(audio_marquee_active) {
       double left=MIN(audio_marquee_x0,audio_marquee_x1);
       double top=MIN(audio_marquee_y0,audio_marquee_y1);
