@@ -8838,33 +8838,40 @@ static void routing_effect_draw(cairo_t *cr) {
          cairo_arc(cr, px, py, ROUTING_EFFECT_PIN_R, 0, 2 * G_PI);
          cairo_fill(cr);
          cairo_set_source_rgb(cr, .92, .94, .97);
-         char text[100];
-         g_snprintf(text, sizeof(text), b->standalone ? "%.9s" : "%.17s", port->property);
-         cairo_text_extents_t ext;
-         cairo_text_extents(cr, text, &ext);
-
-         /* Green control-pin labels face left on both edges of standalone PCM processors. A local background mask makes the labels readable above the
-          * independently drawn control-wire overlay. */
-         if (b->standalone) {
+         /* Use the entire free lane between neighboring ports before
+          * ellipsizing. The old fixed 9-character vertical tags truncated
+          * LV2 names and protruded far beyond the block silhouette. */
+         const char *text=port->property?port->property:"";
+         const guint bottom=routing_effect_bottom_count(b);
+         const guint count=top?b->ports->len-bottom:bottom;
+         const double lane=MIN(140.,MAX(52.,
+            routing_effect_width(b)/(count+1.)-10.));
+         PangoLayout *label=pango_cairo_create_layout(cr);
+         PangoFontDescription *font=pango_font_description_from_string(
+            "Sans Bold 8");
+         pango_layout_set_font_description(label,font);
+         pango_layout_set_single_paragraph_mode(label,TRUE);
+         pango_layout_set_ellipsize(label,PANGO_ELLIPSIZE_END);
+         pango_layout_set_alignment(label,PANGO_ALIGN_CENTER);
+         pango_layout_set_width(label,(int)((lane-8.)*PANGO_SCALE));
+         pango_layout_set_text(label,text,-1);
+         if(b->standalone) {
+            const double yy=py+(top?-24.:8.);
             cairo_save(cr);
-            cairo_translate(cr, px, py + (top ? -14. : 15.));
-            cairo_rotate(cr, -G_PI / 2.);
-            cairo_set_font_size(cr, 10.);
-            cairo_text_extents(cr, text, &ext);
-            double tx = -ext.x_bearing;
-            double ty = -ext.y_bearing - ext.height / 2.;
-            cairo_set_source_rgba(cr, .12, .13, .16, .96);
-            cairo_rectangle(cr, tx + ext.x_bearing - 3., ty + ext.y_bearing - 2., ext.width + 6., ext.height + 4.);
+            cairo_set_source_rgba(cr,.10,.13,.18,.94);
+            cairo_rectangle(cr,px-lane*.5,yy,lane,17.);
             cairo_fill(cr);
-            cairo_set_source_rgb(cr, .92, .94, .97);
-            cairo_move_to(cr, tx, ty);
-            cairo_show_text(cr, text);
+            cairo_set_source_rgb(cr,.92,.94,.97);
+            cairo_move_to(cr,px-lane*.5+4.,yy+3.);
+            pango_cairo_show_layout(cr,label);
             cairo_restore(cr);
          } else {
-            double baseline = py + (top ? 17. : -10.);
-            cairo_move_to(cr, px - ext.width / 2. - ext.x_bearing, baseline);
-            cairo_show_text(cr, text);
+            cairo_set_source_rgb(cr,.92,.94,.97);
+            cairo_move_to(cr,px-lane*.5+4.,py+(top?5.:-21.));
+            pango_cairo_show_layout(cr,label);
          }
+         pango_font_description_free(font);
+         g_object_unref(label);
       }
    }
 }
