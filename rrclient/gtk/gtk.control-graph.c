@@ -1373,6 +1373,35 @@ void rr_logic_canvas_add_sign(void) {
    if (!b) { place_pending=FALSE;return; }
    placement(b);g_strlcpy(last_created,b->id,sizeof(last_created));save_model();
 }
+void rr_logic_canvas_add_text(void) {
+   last_created[0]=0;
+   GtkWidget *parent=GTK_IS_WIDGET(callback_user)?
+      gtk_widget_get_toplevel(GTK_WIDGET(callback_user)):NULL;
+   GtkWidget *dialog=gtk_dialog_new_with_buttons(
+      "New text indicator",GTK_IS_WINDOW(parent)?GTK_WINDOW(parent):NULL,
+      GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel",GTK_RESPONSE_CANCEL,"_Add",GTK_RESPONSE_ACCEPT,NULL);
+   GtkWidget *entry=gtk_entry_new();
+   gtk_entry_set_max_length(GTK_ENTRY(entry),63);
+   gtk_entry_set_text(GTK_ENTRY(entry),"STATUS");
+   gtk_entry_set_activates_default(GTK_ENTRY(entry),TRUE);
+   gtk_dialog_set_default_response(GTK_DIALOG(dialog),GTK_RESPONSE_ACCEPT);
+   gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(
+      GTK_DIALOG(dialog))),entry);
+   gtk_widget_show_all(dialog);
+   if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT) {
+      const char *label=gtk_entry_get_text(GTK_ENTRY(entry));
+      if(label && *label) {
+         gate_view_t *b=rr_logic_add_sign(label,0x26784d);
+         if(b) {
+            placement(b);
+            g_strlcpy(last_created,b->id,sizeof(last_created));
+            save_model();
+         }
+      }
+   }
+   gtk_widget_destroy(dialog);
+}
 void rr_logic_canvas_add_timer(unsigned mode) {
    last_created[0]=0;
    gate_view_t *b=rr_logic_add_timer(mode,1000u,12u*3600u);
