@@ -81,13 +81,13 @@ Normally use **Manage Sound Devices…** and its refresh control in the client. 
 | `pulse://default` | Default Pulse/PipeWire sink or source |
 | `pulse://0` | Pulse sink index 0 for playback, source index 0 for capture |
 | `pulse://alsa_output.pci-...` | Exact Pulse sink/source **name** |
-| `pulse://dev=*Pro*` | Case-sensitive wildcard against Pulse endpoint name **or description** |
+| `pulse://dev=*Pro*` | Case-insensitive wildcard against Pulse endpoint name **or description** |
 | `alsa://default` | Default ALSA PCM |
 | `alsa://hw:0,0` | ALSA card 0, device 0 |
 | `alsa://plughw:1,0` | ALSA card 1, device 0 with plug conversion |
 | `alsa://hw:CARD=USB,DEV=0` | ALSA device selected by card ID |
 
-The `dev=` form supports shell-like `*` and `?` glob patterns **without literal slash delimiters**. Example: `pulse://dev=*Pro*`. It resolves the selected direction (capture sources vs playback sinks) and must match **exactly one** endpoint; zero or multiple matches fail safely. The glob is resolved when the device stream opens. For durable setups prefer stable card/endpoint names: numeric indexes can change after hotplug or reboot. `dev=` is specific to the Pulse backend, not ALSA.
+The `dev=` form supports case-insensitive shell-like `*` and `?` glob patterns **without literal slash delimiters**. In the Sound Device dialog, enter it once in **Device URI (auto)** to detect capture and/or playback using the server inventory; advanced users can instead enter separate capture and playback URIs. Example: `pulse://dev=*Pro*`. It resolves the selected direction (capture sources vs playback sinks) and must match **exactly one** endpoint; zero or multiple matches fail safely. The glob is resolved when the device stream opens. For durable setups prefer stable card/endpoint names: numeric indexes can change after hotplug or reboot. `dev=` is specific to the Pulse backend, not ALSA.
 
 ## 6. Troubleshooting
 
