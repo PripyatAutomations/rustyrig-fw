@@ -522,6 +522,7 @@ static double audio_push_threshold=28.;
 static guint audio_obstacle_mode=2;
 static gboolean audio_push_latched;
 static gboolean server_rackbay_view;
+static gboolean audio_edge_scroll_enabled=TRUE;
 static rrui_patch_view_t audio_patch_view;
 static rrui_patch_drag_t audio_patch_drag;
 /* GTK adjustments are viewport adapters; RustyUI owns gesture math. */
@@ -1143,7 +1144,8 @@ static double audio_drag_offset_x,audio_drag_offset_y;
 static gboolean audio_drag_bounded;
 static double audio_drag_limit_x=100000.,audio_drag_limit_y=100000.;
 static void audio_drag_edge_scroll(GdkEventMotion *event) {
-   if(!audio_scroller || !audio_drag_bounded) { return; }
+   if(!audio_scroller || !audio_drag_bounded ||
+      !audio_edge_scroll_enabled) { return; }
    GtkAdjustment *h=gtk_scrolled_window_get_hadjustment(
       GTK_SCROLLED_WINDOW(audio_scroller));
    GtkAdjustment *v=gtk_scrolled_window_get_vadjustment(
@@ -4124,6 +4126,10 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
    gboolean found=rr_gtk_graph_hit(v.nodes,v.count,x,y,13.,&hit);
    if(found && !hit.on_port && event->button==GDK_BUTTON_PRIMARY) {
       audio_obstacle_settings_load();
+      char *edge=rrclient_database_setting_get(
+         "ui.patchbay.panning.enabled");
+      audio_edge_scroll_enabled=!edge || strcmp(edge,"0");
+      g_free(edge);
       audio_push_pressure=0.;
       audio_push_latched=FALSE;
       audio_push_last_x=x;audio_push_last_y=y;
@@ -4863,6 +4869,41 @@ static gboolean audio_canvas_scroll(GtkWidget *widget,GdkEventScroll *event,
       dy*gtk_adjustment_get_step_increment(v)*3.);
    audio_patch_apply_view();
    return TRUE;
+}
+static void server_obstacle_mode_changed(GtkComboBox *combo,
+                                         gpointer unused) {
+   (void)unused;
+   const char *id=gtk_combo_box_get_active_id(combo);
+   audio_obstacle_mode=id && !strcmp(id,"glide")?0:
+      id && !strcmp(id,"shove")?1:2;
+   rrclient_database_setting_set("ui.patchbay.panning.obstacle-mode",
+      audio_obstacle_mode==0?"glide":
+      audio_obstacle_mode==1?"shove":"hybrid");
+}
+static void server_push_resistance_changed(GtkSpinButton *spin,
+                                           gpointer unused) {
+   (void)unused;
+   audio_push_threshold=gtk_spin_button_get_value(spin);
+   char value[24];
+   g_snprintf(value,sizeof(value),"%.0f",audio_push_threshold);
+   rrclient_database_setting_set("ui.patchbay.panning.push-threshold",value);
+}
+static void server_edge_scroll_toggled(GtkToggleButton *toggle,
+                                      gpointer unused) {
+   (void)unused;
+   audio_edge_scroll_enabled=gtk_toggle_button_get_active(toggle);
+   rrclient_database_setting_set("ui.patchbay.panning.enabled",
+      audio_edge_scroll_enabled?"1":"0");
+}
+static void server_reset_view(GtkButton *button,gpointer unused) {
+   (void)button;(void)unused;
+   if(!audio_scroller)return;
+   GtkAdjustment *h=gtk_scrolled_window_get_hadjustment(
+      GTK_SCROLLED_WINDOW(audio_scroller));
+   GtkAdjustment *v=gtk_scrolled_window_get_vadjustment(
+      GTK_SCROLLED_WINDOW(audio_scroller));
+   gtk_adjustment_set_value(h,gtk_adjustment_get_lower(h));
+   gtk_adjustment_set_value(v,gtk_adjustment_get_lower(v));
 }
 static void audio_snap_toggled(GtkToggleButton *button,gpointer unused) {
    (void)unused;
@@ -5735,10 +5776,80 @@ GtkWidget *gtk_server_routing_page(void) {
    GtkWidget *settings_popover=gtk_popover_new(settings);
    GtkWidget *settings_body=gtk_box_new(GTK_ORIENTATION_VERTICAL,4);
    gtk_container_set_border_width(GTK_CONTAINER(settings_body),8);
+   audio_obstacle_settings_load();
+   char *edge_setting=rrclient_database_setting_get(
+      "ui.patchbay.panning.enabled");
+   audio_edge_scroll_enabled=!edge_setting || strcmp(edge_setting,"0");
+   g_free(edge_setting);
+   GtkWidget *navigation=gtk_menu_button_new();
+   gtk_button_set_label(GTK_BUTTON(navigation),"View Navigation ▸");
+   GtkWidget *nav_popup=gtk_popover_new(navigation);
+   GtkWidget *nav_box=gtk_box_new(GTK_ORIENTATION_VERTICAL,5);
+   gtk_container_set_border_width(GTK_CONTAINER(nav_box),8);
+   GtkWidget *edge_toggle=gtk_check_button_new_with_label(
+      "Auto-scroll canvas while dragging near edges");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(edge_toggle),
+      audio_edge_scroll_enabled);
+   g_signal_connect(edge_toggle,"toggled",
+      G_CALLBACK(server_edge_scroll_toggled),NULL);
+   gtk_box_pack_start(GTK_BOX(nav_box),edge_toggle,FALSE,FALSE,0);
+   GtkWidget *reset_view=gtk_button_new_with_label("Reset viewport to origin");
+   g_signal_connect(reset_view,"clicked",
+      G_CALLBACK(server_reset_view),NULL);
+   gtk_box_pack_start(GTK_BOX(nav_box),reset_view,FALSE,FALSE,0);
+   GtkWidget *nav_help=gtk_label_new(
+      "Middle-drag or Alt+drag pans the server canvas.\n"
+      "Mouse wheel scrolls; Ctrl+wheel zooms.");
+   gtk_label_set_xalign(GTK_LABEL(nav_help),0.);
+   gtk_box_pack_start(GTK_BOX(nav_box),nav_help,FALSE,FALSE,0);
+   gtk_container_add(GTK_CONTAINER(nav_popup),nav_box);
+   gtk_menu_button_set_popover(GTK_MENU_BUTTON(navigation),nav_popup);
+   gtk_box_pack_start(GTK_BOX(settings_body),navigation,FALSE,FALSE,0);
+   GtkWidget *movement=gtk_menu_button_new();
+   gtk_button_set_label(GTK_BUTTON(movement),"Block Movement ▸");
+   GtkWidget *movement_popup=gtk_popover_new(movement);
+   GtkWidget *move_box=gtk_box_new(GTK_ORIENTATION_VERTICAL,5);
+   gtk_container_set_border_width(GTK_CONTAINER(move_box),8);
    GtkWidget *snap=gtk_check_button_new_with_label("Snap to grid");
-   gtk_widget_set_tooltip_text(snap,"20px grid; hold Shift while dragging to move freely");
-   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(snap),audio_snap_enabled);
-   gtk_box_pack_start(GTK_BOX(settings_body),snap,FALSE,FALSE,0);
+   gtk_widget_set_tooltip_text(snap,
+      "20px grid; hold Shift while dragging to move freely");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(snap),
+      audio_snap_enabled);
+   gtk_box_pack_start(GTK_BOX(move_box),snap,FALSE,FALSE,0);
+   GtkWidget *obstacle_label=gtk_label_new("Collision behavior");
+   gtk_label_set_xalign(GTK_LABEL(obstacle_label),0.);
+   gtk_box_pack_start(GTK_BOX(move_box),obstacle_label,FALSE,FALSE,0);
+   GtkWidget *obstacles=gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(obstacles),
+      "glide","Avoid neighboring blocks");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(obstacles),
+      "shove","Shove neighbors");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(obstacles),
+      "hybrid","Avoid, then shove (default)");
+   gtk_combo_box_set_active_id(GTK_COMBO_BOX(obstacles),
+      audio_obstacle_mode==0?"glide":
+      audio_obstacle_mode==1?"shove":"hybrid");
+   g_signal_connect(obstacles,"changed",
+      G_CALLBACK(server_obstacle_mode_changed),NULL);
+   gtk_box_pack_start(GTK_BOX(move_box),obstacles,FALSE,FALSE,0);
+   GtkWidget *pressure_row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
+   GtkWidget *pressure_label=gtk_label_new("Push resistance (px)");
+   GtkWidget *pressure=gtk_spin_button_new_with_range(8.,96.,4.);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(pressure),
+      audio_push_threshold);
+   g_signal_connect(pressure,"value-changed",
+      G_CALLBACK(server_push_resistance_changed),NULL);
+   gtk_box_pack_start(GTK_BOX(pressure_row),pressure_label,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(pressure_row),pressure,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(move_box),pressure_row,FALSE,FALSE,0);
+   GtkWidget *move_help=gtk_label_new(
+      "Hybrid avoids obstacles first, then shoves under pressure.\n"
+      "The movement preferences are shared with Routing.");
+   gtk_label_set_xalign(GTK_LABEL(move_help),0.);
+   gtk_box_pack_start(GTK_BOX(move_box),move_help,FALSE,FALSE,0);
+   gtk_container_add(GTK_CONTAINER(movement_popup),move_box);
+   gtk_menu_button_set_popover(GTK_MENU_BUTTON(movement),movement_popup);
+   gtk_box_pack_start(GTK_BOX(settings_body),movement,FALSE,FALSE,0);
    char *place_saved=rrclient_database_setting_get(SERVER_AUTO_PLACE_KEY);
    server_auto_place_enabled=!place_saved ||
       g_ascii_strcasecmp(place_saved,"false");
