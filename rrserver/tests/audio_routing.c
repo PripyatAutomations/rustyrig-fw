@@ -322,6 +322,20 @@ static void live_per_rig_routes(void) {
    assert(rrserver_audio_routing_devices_changed(text));
    assert(rrserver_audio_routing_apply(text));
    assert(rrserver_audio_routing_has_physical_cards());
+   /* A configured but disconnected sound card still makes the graph the
+    * owner of hardware. No implicit physical path is created for a rig. */
+   rr_audio_route_document_t *unwired = g_new0(rr_audio_route_document_t, 1);
+   assert(rr_audio_route_document_parse(text, unwired, NULL, 0));
+   unwired->capture_edge_count = unwired->sink_edge_count = 0;
+   char *unwired_text = rr_audio_route_document_format(unwired);
+   assert(unwired_text && rrserver_audio_routing_apply(unwired_text));
+   assert(rrserver_audio_routing_has_physical_cards());
+   char endpoint_name[256];
+   assert(!rrserver_audio_routing_device_for_rig(first, true, endpoint_name, sizeof(endpoint_name)));
+   assert(!rrserver_audio_routing_device_for_rig(first, false, endpoint_name, sizeof(endpoint_name)));
+   g_free(unwired_text);
+   g_free(unwired);
+   assert(rrserver_audio_routing_apply(text));
    /* An authorized PTT edge may only inhibit TX. Disconnecting the
     * control cable must be reflected in the running per-rig policy. */
    assert(rrserver_audio_routing_ptt_allowed(first));
