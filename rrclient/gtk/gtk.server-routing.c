@@ -777,6 +777,7 @@ static GtkWidget *audio_device_rows;
 /* Open Add Sound Device dialog: refresh its selectors from the selected
  * server's inventory, never from rrclient's local sound hardware. */
 static GtkWidget *audio_picker_source,*audio_picker_speaker,*audio_picker_notice;
+static gulong audio_picker_source_handler,audio_picker_speaker_handler;
 static GtkWidget *audio_picker_source_uri,*audio_picker_speaker_uri;
 static void audio_card_device_options(GtkComboBoxText *combo,
                                        gboolean capture,const char *active);
@@ -973,7 +974,7 @@ static gboolean audio_devices_result(const char *action,dict *row,
             "Pulse session. Install the missing librustyaxe audio package "
             "on rrserver and restart it, then Refresh.",
             *message?message:"No server endpoints reported.",
-            *message?" ":" ",
+            " ",
             alsa?"loaded":"NOT loaded",
             pulse?"loaded":"NOT loaded");
       } else if(*message) {
@@ -2506,14 +2507,18 @@ static void audio_devices_picker_refresh(const char *message) {
     * open. Rebuild both selectors and retain manually chosen/stale IDs. */
    gchar *mic=g_strdup(audio_picker_value(audio_picker_source_uri));
    gchar *speaker=g_strdup(audio_picker_value(audio_picker_speaker_uri));
-   g_signal_handlers_block_by_func(audio_picker_source,audio_picker_chosen,audio_picker_source_uri);
-   g_signal_handlers_block_by_func(audio_picker_speaker,audio_picker_chosen,audio_picker_speaker_uri);
+   if(audio_picker_source_handler)
+      g_signal_handler_block(audio_picker_source,audio_picker_source_handler);
+   if(audio_picker_speaker_handler)
+      g_signal_handler_block(audio_picker_speaker,audio_picker_speaker_handler);
    gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(audio_picker_source));
    gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(audio_picker_speaker));
    audio_card_device_options(GTK_COMBO_BOX_TEXT(audio_picker_source),TRUE,mic?mic:"none");
    audio_card_device_options(GTK_COMBO_BOX_TEXT(audio_picker_speaker),FALSE,speaker?speaker:"none");
-   g_signal_handlers_unblock_by_func(audio_picker_source,audio_picker_chosen,audio_picker_source_uri);
-   g_signal_handlers_unblock_by_func(audio_picker_speaker,audio_picker_chosen,audio_picker_speaker_uri);
+   if(audio_picker_source_handler)
+      g_signal_handler_unblock(audio_picker_source,audio_picker_source_handler);
+   if(audio_picker_speaker_handler)
+      g_signal_handler_unblock(audio_picker_speaker,audio_picker_speaker_handler);
    g_free(mic);g_free(speaker);
    if(audio_picker_notice) {
       const guint inputs=audio_capture_devices?audio_capture_devices->len:0;
@@ -2682,8 +2687,10 @@ static void audio_card_configure(gint edit_index) {
       !strcmp(spk_initial,"alsa:default")?"alsa://default":spk_initial);
    audio_card_device_options(GTK_COMBO_BOX_TEXT(source),TRUE,mic_initial);
    audio_card_device_options(GTK_COMBO_BOX_TEXT(speaker),FALSE,spk_initial);
-   g_signal_connect(source,"changed",G_CALLBACK(audio_picker_chosen),source_uri);
-   g_signal_connect(speaker,"changed",G_CALLBACK(audio_picker_chosen),speaker_uri);
+   audio_picker_source_handler=g_signal_connect(source,"changed",
+      G_CALLBACK(audio_picker_chosen),source_uri);
+   audio_picker_speaker_handler=g_signal_connect(speaker,"changed",
+      G_CALLBACK(audio_picker_chosen),speaker_uri);
    GtkWidget *inventory_note=gtk_label_new("Manual addresses work even without discovery.");
    gtk_label_set_xalign(GTK_LABEL(inventory_note),0.);
    gtk_label_set_line_wrap(GTK_LABEL(inventory_note),TRUE);
