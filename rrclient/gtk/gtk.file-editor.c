@@ -404,9 +404,9 @@ static GtkWidget *cfg_editor_panel(GtkWidget **list_out) {
       g_object_set_data(G_OBJECT(button), "cfg-sort-column", GINT_TO_POINTER(col));
 
       if (col == 0) {
-         gtk_widget_set_size_request(button, 220, -1);
+         gtk_widget_set_size_request(button, 155, -1);
       } else if (col == 1) {
-         gtk_widget_set_size_request(button, 250, -1);
+         gtk_widget_set_size_request(button, 175, -1);
       } else {
          gtk_widget_set_hexpand(button, TRUE);
       }
@@ -442,12 +442,11 @@ static GtkWidget *cfg_editor_panel(GtkWidget **list_out) {
       GtkWidget *label = gtk_label_new(def->key);
       gtk_label_set_xalign(GTK_LABEL(label), 0);
       gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_END);
-      gtk_widget_set_size_request(label, 220, -1);
+      gtk_widget_set_size_request(label, 155, -1);
       gtk_widget_set_hexpand(label, FALSE);
-      gtk_widget_set_tooltip_text(label, def->key);
-      gtk_widget_set_tooltip_text(label, def->help ? def->help : "");
+      gtk_widget_set_tooltip_text(label, def->help && *def->help ? def->help : def->key);
       gtk_box_pack_start(GTK_BOX(cells), label, FALSE, FALSE, 0);
-      gtk_widget_set_size_request(editor, 250, -1);
+      gtk_widget_set_size_request(editor, 175, -1);
       gtk_widget_set_hexpand(editor, FALSE);
       gtk_box_pack_start(GTK_BOX(cells), editor, FALSE, FALSE, 0);
       GtkWidget *help = gtk_label_new(def->help ? def->help : "");
@@ -2681,7 +2680,7 @@ static GtkWidget *client_audio_setup_panel(void) {
       gtk_box_pack_start(GTK_BOX(columns),column,TRUE,TRUE,0);
       gtk_box_pack_start(GTK_BOX(column),gtk_label_new(i?"Speakers / outputs":"Microphones / inputs"),FALSE,FALSE,0);
       GtkWidget *scroll=gtk_scrolled_window_new(NULL,NULL);
-      gtk_widget_set_size_request(scroll,240,170);
+      gtk_widget_set_size_request(scroll,160,170);
       gtk_widget_set_vexpand(scroll,TRUE);
       gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);
       gtk_container_add(GTK_CONTAINER(scroll),lists[i]);
