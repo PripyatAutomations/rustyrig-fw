@@ -18,7 +18,7 @@
  * O: output route L/R/S/M, P: property name/value.
  * Kinds: G noise gate, S squelch, L limiter, V speech analyzer,
  * N comfort noise generator, C inline silence replacement, W A/B input switch, D A/B output switch.
- * Q: output B mixer route. M: mono mixer, T: stereo mixer.
+ * Q: output B mixer route. M: mono mixer, T: stereo mixer.\n * F: mono Auto-notch/CW filter (REDUCTION_DB numeric control, 0..60 dB).
  * E: listener mixer, 64 named stereo RX sources, L/R input pairs and L/R outputs.\n * K: checkbox source (source ID, value 0/1); Z: solo source (long press).\n
  * * F: Auto-follow active RX (value 0/1), preserving manual checks.\n * R: explicit mono resampler (one input, 16 kHz or the active HQ clock). R with value=0
  * follows the active HQ sink rate automatically. For mixers I/J add a source to L/R; X/Y remove that exact source. U: mute/unmute PCM output (value >= 0.5
@@ -73,7 +73,7 @@ typedef struct {
    unsigned rate_hz;
    bool rate_auto; /* Resampler follows active HQ clock across restarts. */
    bool muted_pcm; /* Mutes PCM only; Boolean/COS controls remain active. */
-   float value, threshold, offset, score;
+   float value, threshold, offset, score;\n   float reduction_db; /* F: persisted 0..60 dB narrowband carrier suppression */\n   float notch_hz;     /* F: detected sustained tone center; zero if none */
    bool speech_detected;
    unsigned limiter_mode;
    bool comfort, adaptive;
