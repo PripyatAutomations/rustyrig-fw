@@ -535,9 +535,10 @@ static void audio_patch_read_view(void) {
    GtkAdjustment *h = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(audio_scroller));
    GtkAdjustment *v = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(audio_scroller));
    rrui_patch_view_init(&audio_patch_view);
+   /* Resize clamps the viewport: apply the current zoom first. */
+   audio_patch_view.zoom = audio_zoom;
    rrui_patch_view_resize(&audio_patch_view, gtk_adjustment_get_upper(h) / audio_zoom, gtk_adjustment_get_upper(v) / audio_zoom,
                           gtk_adjustment_get_page_size(h), gtk_adjustment_get_page_size(v));
-   audio_patch_view.zoom = audio_zoom;
    audio_patch_view.x = gtk_adjustment_get_value(h);
    audio_patch_view.y = gtk_adjustment_get_value(v);
    rrui_patch_view_clamp(&audio_patch_view);
@@ -1782,6 +1783,16 @@ static void audio_size_canvas(void) {
    if (audio_drag_bounded) {
       width = MAX(width, audio_drag_limit_x + RR_GTK_GRAPH_NODE_W + 48.);
       height = MAX(height, audio_drag_limit_y + RR_GTK_GRAPH_NODE_H + 48.);
+   }
+   /* Keep enough free workspace for mouse-drag panning even when the
+    * graph is smaller than the scrolled window (notably on 4K displays). */
+   if (audio_scroller) {
+      int viewport_w = gtk_widget_get_allocated_width(audio_scroller);
+      int viewport_h = gtk_widget_get_allocated_height(audio_scroller);
+      if (viewport_w > 1 && viewport_h > 1) {
+         width = MAX(width + 220., ((double)viewport_w + 480.) / audio_zoom);
+         height = MAX(height + 220., ((double)viewport_h + 360.) / audio_zoom);
+      }
    }
    gtk_widget_set_size_request(audio_canvas, (int)ceil(width * audio_zoom), (int)ceil(height * audio_zoom));
    gtk_widget_queue_draw(audio_canvas);
