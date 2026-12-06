@@ -69,6 +69,8 @@ static gboolean routing_trunk_attach_host(const char *trunk,
 static gboolean routing_trunk_attach_serial(const char *trunk,
    const char *pin,guint serial_index,guint kind,double x,double y);
 static gboolean routing_trunk_resolving;
+/* Restrict replayed trunk connections to their intended destination. */
+static const char *routing_trunk_expected_target;
 typedef struct {
    char trunk[64],pin[16],terminal[64],terminal_pin[16];
    guint signal,role,channel;
