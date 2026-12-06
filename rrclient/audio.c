@@ -1377,7 +1377,7 @@ static void audio_diag_summary(const char *label,
       g_string_append_printf(line,"%s%s=%s",i?" ":"",names[i],values);
       g_free(values);
    }
-   Log(LOG_INFO,"audio.timing",
+   Log(LOG_DEBUG,"audio.timing",
       "%s/60s windows=(10,30,60,300)s avg-counts/10s peaks=max %s",
       label,line->str);
    g_string_free(line,TRUE);
@@ -1505,7 +1505,7 @@ static gboolean rx_engine_maintenance(gpointer unused) {
    if(++audio_diag_elapsed>=6) {
       audio_diag_elapsed=0;
       audio_diag_publish();
-      Log(LOG_INFO,"audio.playback",
+      Log(LOG_DEBUG,"audio.playback",
          "RX endpoint speaker-fd=%s ear-volumes=%d/%d fwdsp-gain=%d%%",
          failed?"missing":"attached",rx_channel_volume[0],
          rx_channel_volume[1],cfg_get_int("audio.volume.rx",30));
