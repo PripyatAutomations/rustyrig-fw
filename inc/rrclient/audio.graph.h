@@ -122,6 +122,11 @@ typedef struct {
 bool rr_audio_graph_snapshot_origins(const rr_audio_graph_snapshot_t *snapshot, const char *start, unsigned destination_channels, rr_ag_origins_t *result);
 /* Use (1u<<RR_AG_NORMAL)|(1u<<RR_AG_BYPASS) for PCM provenance. */
 bool rr_audio_graph_snapshot(const rr_audio_graph_t *graph, rr_audio_graph_snapshot_t *out);
+/* Copy a validated PCM subgraph into one host-owned graph under a stable
+ * namespace (e.g. a rig UUID). Transactional: failure leaves destination
+ * unchanged. This enables one server graph to contain independent rig
+ * chains, rather than one graph allocation per rig. Pages are UI-only. */
+bool rr_audio_graph_append_pcm_snapshot(rr_audio_graph_t *graph, const rr_audio_graph_snapshot_t *source, const char *namespace_id);
 guint rr_audio_graph_node_count(const rr_audio_graph_t *graph);
 guint rr_audio_graph_link_count(const rr_audio_graph_t *graph);
 #endif
