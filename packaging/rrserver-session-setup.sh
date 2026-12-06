@@ -83,7 +83,11 @@ if [ "$mode" = desktop ]; then
             echo "Could not disable system service; refusing duplicate server" >&2; exit 1;
         }
     fi
-    if command -v update-rc.d >/dev/null 2>&1; then
+    # Upgrades from packages that omitted the SysV init script have no
+    # registered rrserver service. There is nothing to disable in that case.
+    # The new package installs /etc/init.d/rrserver before postinst runs.
+    if [ -f /etc/init.d/rrserver ] &&
+       command -v update-rc.d >/dev/null 2>&1; then
         update-rc.d rrserver disable || {
             echo "Could not disable boot-time SysV service" >&2; exit 1;
         }
@@ -134,11 +138,15 @@ else
         systemctl enable rustyrig-server.service
         systemctl start rustyrig-server.service
     else
+        if [ ! -x /etc/init.d/rrserver ]; then
+            echo "Missing /etc/init.d/rrserver; package did not install its SysV service" >&2
+            exit 1
+        fi
         if command -v update-rc.d >/dev/null 2>&1; then
             update-rc.d rrserver defaults
             update-rc.d rrserver enable
         fi
-        [ ! -x /etc/init.d/rrserver ] || /etc/init.d/rrserver start
+        /etc/init.d/rrserver start
     fi
     echo "Dedicated rustyrig system service configured."
 fi
