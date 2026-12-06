@@ -1903,7 +1903,30 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    if (port <= 0) {
       port = rtl ? 1234 : spy ? 5555 : tls ? 443 : 80;
    }
-   char *program = g_build_filename(RR_LIBEXECDIR, "rrbridge", NULL);
+   /* When a developer runs bin/rrclient, use bin/rrbridge from the
+    * same build before an older installed worker. Mixed binaries and driver
+    * modules can fail ABI negotiation before the first Kiwi packet. */
+   char *program = NULL;
+   char *client_exe = g_file_read_link("/proc/self/exe", NULL);
+   if (client_exe) {
+      char *client_dir = g_path_get_dirname(client_exe);
+      char *sibling = g_build_filename(client_dir, "rrbridge", NULL);
+      char *driver_file = g_strdup_printf("rrbridge-%s.so", driver);
+      char *module = g_build_filename(client_dir, driver_file, NULL);
+      if (g_str_has_suffix(client_dir, "/bin") && !g_str_has_prefix(client_dir, "/usr/") &&
+          !g_str_has_prefix(client_dir, "/opt/") && g_file_test(sibling, G_FILE_TEST_IS_EXECUTABLE) &&
+          g_file_test(module, G_FILE_TEST_IS_REGULAR)) {
+         program = g_strdup(sibling);
+      }
+      g_free(module);
+      g_free(driver_file);
+      g_free(sibling);
+      g_free(client_dir);
+      g_free(client_exe);
+   }
+   if (!program) {
+      program = g_build_filename(RR_LIBEXECDIR, "rrbridge", NULL);
+   }
 
    if (!g_file_test(program, G_FILE_TEST_IS_EXECUTABLE)) {
       g_clear_pointer(&program, g_free);
