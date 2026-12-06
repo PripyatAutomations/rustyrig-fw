@@ -427,26 +427,11 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
    cairo_set_font_size(cr,8.);
    cairo_text_extents_t ext;
    cairo_text_extents(cr,p->name,&ext);
-   /* Opposed port tabs fit the enlarged block without moving socket centers. */
-   rrui_patch_port_layout_t tab=rrui_patch_port_layout(
-      ox+p->x,oy+p->y,ext.x_advance,type,p->output);
-   /* Utility, soundboard and selector blocks have inset side walls.
-    * Give the label its own half-block lane rather than a tiny fixed tag.
-    * Preserve the authoritative socket position and leave a clear center
-    * gap between opposing port rows, even when they share a height. */
-   /* Rectangular DSP/LV2 blocks get the same broad lanes as source and
-    * sink ports. Inset utility bodies reserve extra room on the left for
-    * controls such as THRESHOLD. Both plans leave a center gutter. */
+   /* Width, text lane and socket mating geometry live in librustyui.
+    * Both Client Routing and SrvRouting use this single implementation. */
    const gboolean inset=p->x>1. && p->x<RR_GTK_GRAPH_NODE_W-1.;
-   const double width=inset?(p->output?72.:102.):
-      (p->output?94.:108.);
-   if(inset || tab.bounds.w<width) {
-      tab.bounds.x=p->output?ox+p->x-width:ox+p->x;
-      tab.bounds.w=width;
-      tab.label_x=tab.bounds.x+(p->output?8.:23.);
-      tab.label_width=width-(p->output?30.:29.);
-      if(p->output)tab.chevron_x=ox+p->x-9.;
-   }
+   rrui_patch_port_layout_t tab=rrui_patch_face_port_layout(
+      ox+p->x,oy+p->y,ext.x_advance,type,p->output,inset);
    /* Only the chevron glyph projects beyond the connection edge.
     * Leave the colored tab, its label, and the electrical endpoint fixed. */
    double x=tab.bounds.x,y=tab.bounds.y;
@@ -491,15 +476,13 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
    cairo_set_line_width(cr,1.35);
    cairo_set_line_join(cr,CAIRO_LINE_JOIN_ROUND);
    cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
-   const double dir=p->output?1.:-1.;
-   const double glyph_width=3.+2.*2.8;
-   const double tip=ox+p->x+dir*glyph_width/3.;
-   const double center_y=tab.chevron_y-3.;
    for(unsigned i=0;i<3;i++) {
-      const double tx=tip-dir*i*2.8;
-      cairo_move_to(cr,tx-dir*3.,center_y-3.5);
-      cairo_line_to(cr,tx,center_y);
-      cairo_line_to(cr,tx-dir*3.,center_y+3.5);
+      double pts[6];
+      rrui_patch_connector_chevron_points(
+         ox+p->x,oy+p->y,p->output,i,pts);
+      cairo_move_to(cr,pts[0],pts[1]);
+      cairo_line_to(cr,pts[2],pts[3]);
+      cairo_line_to(cr,pts[4],pts[5]);
    }
    cairo_stroke(cr);
    cairo_restore(cr);
@@ -949,18 +932,16 @@ static void graph_wire_end_marker(cairo_t *cr,double x,double y,
    cairo_save(cr);
    cairo_set_dash(cr,NULL,0,0);
    cairo_set_line_width(cr,1.8);
-   /* The small wire symbol stays outside the connector housing,
-    * rather than drawing over the socket's three-chevron symbol. */
-   const double direction=approach_x<=x?1.:-1.;
-   const double face=x-direction*7.;
+   const gboolean from_left=approach_x<=x;
    if(bidirectional) {
-      cairo_arc(cr,face,y,3.,0.,2.*G_PI);
+      cairo_arc(cr,x+(from_left?-5.:5.),y,3.,0.,2.*G_PI);
       cairo_stroke(cr);
    } else {
-      const double tip=face+direction*2.;
-      cairo_move_to(cr,tip-direction*5.,y-3.);
-      cairo_line_to(cr,tip,y);
-      cairo_line_to(cr,tip-direction*5.,y+3.);
+      double pts[6];
+      rrui_patch_wire_endpoint_points(x,y,from_left,pts);
+      cairo_move_to(cr,pts[0],pts[1]);
+      cairo_line_to(cr,pts[2],pts[3]);
+      cairo_line_to(cr,pts[4],pts[5]);
       cairo_stroke(cr);
    }
    cairo_restore(cr);
@@ -1253,6 +1234,21 @@ static void graph_pin_backing(cairo_t *cr,double x,double y,
       cairo_move_to(cr,output?x-w+9.:x+23.,y+11.);
       cairo_show_text(cr,name);
    }
+   /* Gain-backed and compact PCM sockets were missing these symbols
+    * because only named ports used graph_port_tab(). A shared geometry
+    * helper now paints their three chevrons identically. */
+   cairo_set_source_rgba(cr,.98,.99,1.,.98);
+   cairo_set_line_width(cr,1.35);
+   cairo_set_line_join(cr,CAIRO_LINE_JOIN_ROUND);
+   cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
+   for(unsigned i=0;i<3;i++) {
+      double pts[6];
+      rrui_patch_connector_chevron_points(x,y,output,i,pts);
+      cairo_move_to(cr,pts[0],pts[1]);
+      cairo_line_to(cr,pts[2],pts[3]);
+      cairo_line_to(cr,pts[4],pts[5]);
+   }
+   cairo_stroke(cr);
    cairo_restore(cr);
 }
 static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
