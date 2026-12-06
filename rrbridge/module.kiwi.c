@@ -922,6 +922,12 @@ static void kiwi_poll(void *instance) {
    }
 
    if (!k->connection && current >= k->retry) {
+      if(!k->ever_online && k->host.metadata) {
+         char progress[96];
+         snprintf(progress,sizeof(progress),
+            "Connecting to Kiwi receiver (attempt %u of 3)",k->failures+1);
+         k->host.metadata(k->host.user,"connection.progress",progress);
+      }
       k->authenticated = k->configured = k->online = k->have_sequence = k->failed = false;
       k->rate = 0;
       rr_wss_client_options_t options = {
