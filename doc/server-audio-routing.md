@@ -291,7 +291,18 @@ detected ALSA/PulseAudio/PipeWire card. The block displays only the chosen
 ports: PCM speaker inputs on the left, microphone outputs on the right.
 Physical inputs/outputs are never rig-owned. A saved card is independent of
 how many rigs use it; opening either direction still requires PCM cables.
-ALSA device IDs retain the `alsa:` prefix. Graph loading automatically
+Saved ALSA device IDs retain the legacy `alsa:` prefix and saved
+Pulse identifiers remain compatible. The Add/Edit picker now accepts
+`alsa://hw:0,0`, `alsa://plughw:1,0`,
+`alsa://hw:CARD=USB,DEV=0`, `alsa://sysdefault:CARD=USB`, and
+`pulse://alsa_output.pci-...` or `pulse://alsa_input.pci-...`.
+Use `pulse://default` or `alsa://default` for backend defaults.
+ALSA `hw:0,0` uses numeric card/device indexes; `CARD=USB` uses an ALSA
+card ID, usually more robust across hotplug. Pulse/PipeWire expects a
+source/sink **name** (see `pactl list short sources` and
+`pactl list short sinks`), not an unstable numeric Pulse index. These are
+backend selectors, not network URLs. The `://` is parsed locally on the
+server and never initiates an HTTP request. Graph loading automatically
 fetches that server's RustyAxe inventory. Opening the Add/Edit dialog also
 starts a nonblocking remote scan and provides **Refresh Devices**, so
 newly installed backends or hotplugged devices populate the microphone and
@@ -302,6 +313,21 @@ the picker reports errors/timeouts rather than silently showing an empty list.
 The wire operations are authenticated `audio-devices-list` and
 `audio-devices-rescan`; a new inventory revision prompts a fresh client
 list. Device enumeration itself never enables PCM capture or transmission.
+
+PulseAudio/PipeWire's visible RustyRig PCM clients are named
+`rrclient-dsp0`, `rrclient-dsp1`, … or `rrserver-dsp0`,
+`rrserver-dsp1`, … based on the owning application's endpoint slot.
+The optional Pulse host module no longer advertises generic
+`RustyRig host PCM` streams. Virtual client rig sinks/sources use
+`rrclient-dspN-rx`, `rrclient-dspN-tx`, and
+`rrclient-dspN-rx-internal` so the slot can be identified in
+`pactl` and in the graph. Existing saved backend addresses remain accepted;
+previously created `rustyrig.vrigN.*` *virtual Pulse devices* are retired
+on restart and their external routing references may need updating.
+The server currently publishes graph-owned PCM streams rather than
+creating its own Pulse null-sink/remap virtual cards; if that changes,
+server-created virtual devices should use the matching `rrserver-dspN`
+namespace.
 
 Drag an HQ mixer L/R output to any speaker input pin to save a playback
 cable. Drag a microphone MONO/L/R output to a rig HQ RX mixer's L/R input
