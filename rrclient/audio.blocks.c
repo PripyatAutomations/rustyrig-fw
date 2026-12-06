@@ -140,6 +140,54 @@ size_t rr_audio_utility_describe(unsigned slot, rr_audio_utility_port_t *out, si
    }
    return MIN(total, capacity);
 }
+/* Property schema is shared by every front end. Invalid or disconnected
+ * block IDs cannot leak stale settings from a reused utility slot. */
+size_t rr_audio_utility_properties(unsigned slot, rr_audio_utility_property_t *out, size_t capacity) {
+   rr_audio_utility_info_t info;
+   if (!out || !capacity || !rr_audio_utility_get(slot, &info)) return 0;
+   size_t count = 0;
+#define PROP(key, title, units, val, lo, hi, increment, editable, check) do { \
+   if (count < capacity) out[count] = (rr_audio_utility_property_t){ \
+      .name=(key), .label=(title), .unit=(units), .value=(val), \
+      .minimum=(lo), .maximum=(hi), .step=(increment), \
+      .writable=(editable), .boolean=(check) }; \
+   count++; \
+} while (0)
+   PROP("rate_hz", "PCM sample rate", "Hz", info.rate_hz, 16000, 48000, 1, false, false);
+   PROP("muted_pcm", "Output muted", "", info.muted_pcm, 0, 1, 1, false, true);
+   switch (info.kind) {
+      case 'F':
+         PROP("reduction_db", "Tone suppression", "dB", info.reduction_db, 0, 60, 1, true, false);
+         PROP("notch_hz", "Detected carrier", "Hz", info.notch_hz, 0, 8000, 1, false, false);
+         break;
+      case 'G':
+      case 'S':
+      case 'V':
+         PROP("threshold", "Threshold", info.kind == 'G' ? "dBFS" : "normalized",
+              info.threshold, info.kind == 'G' ? -80 : 0, info.kind == 'G' ? 0 : 1, .05, true, false);
+         if (info.kind == 'V') break;
+         PROP("offset", "Adaptive margin", "dB", info.offset, 3, 36, 1, true, false);
+         PROP("adaptive", "Adaptive tracking", "", info.adaptive, 0, 1, 1, true, true);
+         PROP("comfort", "Comfort noise", "", info.comfort, 0, 1, 1, true, true);
+         break;
+      case 'L':
+         PROP("ceiling", "Peak ceiling", "dBFS", info.threshold, -40, 0, 1, true, false);
+         PROP("mode", "Limiter mode", "", info.limiter_mode, 0, 2, 1, true, false);
+         break;
+      case 'N':
+      case 'C':
+         PROP("level", "Noise level", "dBFS", info.value, -100, -18, 1, true, false);
+         break;
+      case 'W':
+      case 'D':
+         PROP("select", "Selected path", "normalized", info.value, 0, 1, .05, true, false);
+         break;
+      default:
+         break;
+   }
+#undef PROP
+   return MIN(count, capacity);
+}
 static gboolean valid_kind(char kind) {
    return kind != 0 && strchr("GSLVNWCDMTREPF", kind) != NULL;
 }
