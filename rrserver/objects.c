@@ -1037,8 +1037,14 @@ static bool inventory_audio_rig(rr_server_rig_t *radio, void *userdata) {
    }
    const char *rx = rr_rig_config_get(alias, "audio.source");
    const char *tx = rr_rig_config_get(alias, "audio.sink");
-   bool rx_enabled = !rx || g_ascii_strcasecmp(rx, "none") != 0;
-   bool tx_enabled = !tx || g_ascii_strcasecmp(tx, "none") != 0;
+   /* Inventory reflects graph-owned devices even when a legacy rig
+    * endpoint was explicitly disabled. No physical audio is activated by
+    * exposing these descriptive ports. */
+   char graph_capture[256], graph_playback[256];
+   bool rx_enabled = rrserver_audio_routing_device_for_rig(uuid, true, graph_capture, sizeof(graph_capture)) ||
+                     !rx || g_ascii_strcasecmp(rx, "none") != 0;
+   bool tx_enabled = rrserver_audio_routing_device_for_rig(uuid, false, graph_playback, sizeof(graph_playback)) ||
+                     !tx || g_ascii_strcasecmp(tx, "none") != 0;
    int configured = rr_rig_config_get_int(alias, "audio.rate", cfg_get_int("audio.device-rate", 48000));
    unsigned rate = (configured == 44100 || configured == 48000) ? (unsigned)configured : 48000u;
    char block_id[384], title[128];
