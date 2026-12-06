@@ -52,6 +52,29 @@ static unsigned cable_gap_pixels(cairo_surface_t *surface) {
    }
    return count;
 }
+/* A cable through another block must stay behind that block even when
+ * highlighted. This guards against cables crossing the CW-notch readout. */
+static void check_wire_face_occlusion(void) {
+   rr_gtk_graph_node_t nodes[3] = {
+      {.x = 10., .y = 20., .title = "SOURCE", .io = RR_GTK_GRAPH_IO_SOURCE},
+      {.x = 258., .y = 20., .title = "MONITOR", .io = RR_GTK_GRAPH_IO_BOTH},
+      {.x = 510., .y = 20., .title = "SINK", .io = RR_GTK_GRAPH_IO_SINK}
+   };
+   rr_gtk_graph_edge_t edge = {.from = 0, .to = 2, .kind = RR_GTK_GRAPH_NORMAL};
+   cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 745, 220);
+   cairo_t *cr = cairo_create(surface);
+   rr_gtk_graph_draw_foreground(cr, nodes, 3, &edge, 1);
+   cairo_surface_flush(surface);
+   int stride = cairo_image_surface_get_stride(surface);
+   unsigned char saved[4];
+   memcpy(saved, cairo_image_surface_get_data(surface) + 118 * stride + 350 * 4, sizeof(saved));
+   rr_gtk_graph_draw_highlight(cr, nodes, 3, &edge, 1);
+   cairo_surface_flush(surface);
+   assert(!memcmp(saved, cairo_image_surface_get_data(surface) + 118 * stride + 350 * 4, sizeof(saved)));
+   assert(cairo_status(cr) == CAIRO_STATUS_SUCCESS);
+   cairo_destroy(cr);
+   cairo_surface_destroy(surface);
+}
 static void check_explicit_control_wires(void) {
    /* CAT frequency/mode connections use numbered ports, not audio pins.
     * The span between blocks must actually be painted. */
@@ -71,6 +94,7 @@ static void check_explicit_control_wires(void) {
    cairo_surface_destroy(surface);
 }
 int main(void) {
+   check_wire_face_occlusion();
    check_explicit_control_wires();
    check_hidden_nodes();
    for (unsigned shape = RR_GTK_GRAPH_SHAPE_RECT; shape <= RR_GTK_GRAPH_SHAPE_UTILITY; shape++) {
@@ -110,6 +134,19 @@ int main(void) {
    assert(notch[2].signal == RR_GTK_GRAPH_SIGNAL_AUDIO && notch[2].output);
    assert(notch[3].signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN && notch[3].output);
    assert(!g_strcmp0(notch[3].name, "NOTCH ACTIVE"));
+   rr_gtk_graph_node_t notch_node = {.x = 10., .y = 10., .title = "Auto-notch / CW Filter",
+                                      .shape = RR_GTK_GRAPH_SHAPE_UTILITY,
+                                      .notch_status = TRUE, .notch_active = TRUE,
+                                      .notch_center_hz = 680., .notch_width_hz = 24.,
+                                      .ports = notch, .port_count = notch_count};
+   assert(rr_gtk_graph_node_height(&notch_node) == RR_GTK_GRAPH_NODE_H);
+   assert(rr_gtk_graph_node_height(&(rr_gtk_graph_node_t){.title = "Stereo Listener"}) == RR_GTK_GRAPH_COMPACT_H);
+   cairo_surface_t *notch_surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 250, 220);
+   cairo_t *notch_cr = cairo_create(notch_surface);
+   rr_gtk_graph_draw_foreground(notch_cr, &notch_node, 1, NULL, 0);
+   assert(cairo_status(notch_cr) == CAIRO_STATUS_SUCCESS);
+   cairo_destroy(notch_cr);
+   cairo_surface_destroy(notch_surface);
    for (guint i = 0; i < notch_count; i++) {
       assert(rr_gtk_graph_shape_contains(RR_GTK_GRAPH_SHAPE_UTILITY, notch[i].x, notch[i].y));
    }
