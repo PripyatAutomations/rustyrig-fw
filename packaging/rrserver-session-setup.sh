@@ -67,7 +67,7 @@ for directory in /var/lib/rustyrig/db /var/lib/rustyrig/identity \
     chown -R "$owner:$group" "$directory"
 done
 chown "$owner:$group" /var/lib/rustyrig
-chmod 0750 /var/lib/rustyrig
+chmod 0755 /var/lib/rustyrig
 chmod 0700 /var/lib/rustyrig/identity
 for secret in server-ed25519.pem tls-key.pem; do
     [ ! -f "/var/lib/rustyrig/identity/$secret" ] ||
