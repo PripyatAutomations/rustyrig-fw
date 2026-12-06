@@ -2171,16 +2171,20 @@ static void routing_serial_line(cairo_t *cr, double ax, double ay, double bx, do
    cairo_set_dash(cr, dash, 2, 0);
    cairo_set_source_rgba(cr, .85, .89, .91, .72);
    cairo_set_line_width(cr, 4.);
-   double cx,cy0,cy1;
-   rr_patchbay_wire_controls(ax,ay,bx,by,rr_gtk_graph_wire_sag(),
-                             &cx,&cy0,&cy1);
-   cairo_move_to(cr, ax, ay);
-   cairo_curve_to(cr, cx, cy0, cx, cy1, bx, by);
+   double start,end,cx,cy0,cy1;
+   rr_patchbay_wire_stem_controls(ax,ay,bx,by,rr_gtk_graph_wire_sag(),
+                                  &start,&end,&cx,&cy0,&cy1);
+   cairo_move_to(cr,ax,ay);
+   cairo_line_to(cr,start,ay);
+   cairo_curve_to(cr,cx,cy0,cx,cy1,end,by);
+   cairo_line_to(cr,bx,by);
    cairo_stroke(cr);
-   cairo_set_source_rgb(cr, .06, .07, .08);
-   cairo_set_line_width(cr, 2.1);
-   cairo_move_to(cr, ax, ay);
-   cairo_curve_to(cr, cx, cy0, cx, cy1, bx, by);
+   cairo_set_source_rgb(cr,.06,.07,.08);
+   cairo_set_line_width(cr,2.1);
+   cairo_move_to(cr,ax,ay);
+   cairo_line_to(cr,start,ay);
+   cairo_curve_to(cr,cx,cy0,cx,cy1,end,by);
+   cairo_line_to(cr,bx,by);
    cairo_stroke(cr);
    cairo_set_dash(cr, NULL, 0, 0);
 }
@@ -2215,16 +2219,18 @@ static gboolean routing_serial_wire_highlighted(const char *from,
 static void routing_serial_highlight_line(cairo_t *cr,
    double x0,double y0,double x1,double y1)
 {
-   double cx,cy0,cy1;
-   rr_patchbay_wire_controls(x0,y0,x1,y1,rr_gtk_graph_wire_sag(),
-                             &cx,&cy0,&cy1);
+   double start,end,cx,cy0,cy1;
+   rr_patchbay_wire_stem_controls(x0,y0,x1,y1,rr_gtk_graph_wire_sag(),
+                                  &start,&end,&cx,&cy0,&cy1);
    cairo_save(cr);
    cairo_set_dash(cr,NULL,0,0);
    cairo_set_source_rgba(cr,.91,1.,.12,.98);
    cairo_set_line_width(cr,5.);
    cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
    cairo_move_to(cr,x0,y0);
-   cairo_curve_to(cr,cx,cy0,cx,cy1,x1,y1);
+   cairo_line_to(cr,start,y0);
+   cairo_curve_to(cr,cx,cy0,cx,cy1,end,y1);
+   cairo_line_to(cr,x1,y1);
    cairo_stroke(cr);
    cairo_restore(cr);
 }
@@ -2794,11 +2800,13 @@ static void onair_draw(cairo_t *cr) {
       cairo_set_dash(cr, dash, 2, 0);
       cairo_set_line_width(cr, 2.);
       cairo_set_source_rgb(cr, .96, .20, .20);
-      cairo_move_to(cr, sx, sy);
-      double cx,cy0,cy1;
-      rr_patchbay_wire_controls(sx,sy,dx,dy,rr_gtk_graph_wire_sag(),
-                                &cx,&cy0,&cy1);
-      cairo_curve_to(cr, cx, cy0, cx, cy1, dx, dy);
+      cairo_move_to(cr,sx,sy);
+      double start,end,cx,cy0,cy1;
+      rr_patchbay_wire_stem_controls(sx,sy,dx,dy,rr_gtk_graph_wire_sag(),
+                                     &start,&end,&cx,&cy0,&cy1);
+      cairo_line_to(cr,start,sy);
+      cairo_curve_to(cr,cx,cy0,cx,cy1,end,dy);
+      cairo_line_to(cr,dx,dy);
       cairo_stroke(cr);
       cairo_restore(cr);
    }
@@ -3943,10 +3951,12 @@ static void soundboard_trigger_draw(cairo_t *cr) {
          continue;
       }
       cairo_move_to(cr,x0,y0);
-      double cx,cy0,cy1;
-      rr_patchbay_wire_controls(x0,y0,x1,y1,
-         rr_gtk_graph_wire_sag(),&cx,&cy0,&cy1);
-      cairo_curve_to(cr,cx,cy0,cx,cy1,x1,y1);
+      double start,end,cx,cy0,cy1;
+      rr_patchbay_wire_stem_controls(x0,y0,x1,y1,
+         rr_gtk_graph_wire_sag(),&start,&end,&cx,&cy0,&cy1);
+      cairo_line_to(cr,start,y0);
+      cairo_curve_to(cr,cx,cy0,cx,cy1,end,y1);
+      cairo_line_to(cr,x1,y1);
       cairo_stroke(cr);
    }
    cairo_restore(cr);
@@ -4560,10 +4570,12 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          cairo_set_dash(cr, dash, 2, 0);
          cairo_set_line_width(cr, 2.5);
          cairo_move_to(cr, sx, sy);
-         double sag_cx,sag_y0,sag_y1;
-         rr_patchbay_wire_controls(sx,sy,ex,ey,rr_gtk_graph_wire_sag(),
-                                   &sag_cx,&sag_y0,&sag_y1);
-         cairo_curve_to(cr, sag_cx, sag_y0, sag_cx, sag_y1, ex, ey);
+         double start,end,sag_cx,sag_y0,sag_y1;
+         rr_patchbay_wire_stem_controls(sx,sy,ex,ey,
+            rr_gtk_graph_wire_sag(),&start,&end,&sag_cx,&sag_y0,&sag_y1);
+         cairo_line_to(cr,start,sy);
+         cairo_curve_to(cr,sag_cx,sag_y0,sag_cx,sag_y1,end,ey);
+         cairo_line_to(cr,ex,ey);
          cairo_stroke(cr);
          cairo_set_dash(cr, NULL, 0, 0);
          /* Free-moving tip follows the cable; snapped tip enters the destination socket horizontally, left-to-right. */
