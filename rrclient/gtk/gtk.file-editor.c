@@ -3505,6 +3505,13 @@ GtkWidget *init_config_tab(void) {
    g_signal_connect(profile_toggle,"toggled",G_CALLBACK(gtk_profile_toggle),NULL);
    gtk_box_pack_start(GTK_BOX(buttons),profile_toggle,FALSE,FALSE,0);
 
+   GtkWidget *btn_station=config_action_button("Station Location",
+      "mark-location-symbolic",
+      "Edit station callsign and Maidenhead grid; an empty grid follows the active rig");
+   g_signal_connect_swapped(btn_station,"clicked",
+      G_CALLBACK(rr_gtk_map_station_settings_show),NULL);
+   gtk_box_pack_start(GTK_BOX(buttons),btn_station,FALSE,FALSE,0);
+
    GtkWidget *btn_channels=config_action_button("Channel Memories",
       "view-list-symbolic","Edit, import and export channel memories; tune a chosen receiver");
    g_signal_connect_swapped(btn_channels,"clicked",
