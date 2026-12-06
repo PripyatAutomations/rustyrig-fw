@@ -237,12 +237,12 @@ static void routing_autopan_center(GtkButton *button,gpointer unused) {
    routing_autopan.velocity_x=routing_autopan.velocity_y=0.;
    graph_canvas_update_size();
 }
-static void routing_autopan_settings_ui(GtkWidget *parent) {
+static void routing_view_navigation_settings_ui(GtkWidget *parent) {
    routing_autopan_load();
    GtkWidget *button=gtk_menu_button_new();
-   gtk_button_set_label(GTK_BUTTON(button),"Panning ▸");
+   gtk_button_set_label(GTK_BUTTON(button),"View Navigation ▸");
    gtk_widget_set_tooltip_text(button,
-      "Edge auto-pan, drag behavior, speed, resistance and viewport reset");
+      "Viewport panning, edge scrolling and navigation settings");
    GtkWidget *popover=gtk_popover_new(button);
    GtkWidget *box=gtk_box_new(GTK_ORIENTATION_VERTICAL,5);
    gtk_container_set_border_width(GTK_CONTAINER(box),8);
@@ -281,6 +281,35 @@ static void routing_autopan_settings_ui(GtkWidget *parent) {
       gtk_grid_attach(GTK_GRID(grid),spin,1,i,1,1);
    }
    gtk_box_pack_start(GTK_BOX(box),grid,FALSE,FALSE,3);
+   GtkWidget *reset=gtk_button_new_with_label("Reset pan to origin");
+   g_signal_connect(reset,"clicked",G_CALLBACK(routing_autopan_center),NULL);
+   gtk_box_pack_start(GTK_BOX(box),reset,FALSE,FALSE,0);
+   GtkWidget *help=gtk_label_new(
+      "Default: smooth drag-only navigation. A wider edge zone\n"
+      "starts earlier; higher resistance makes movement gentler.\n"
+      "Reset viewport returns to the canvas origin.");
+   gtk_label_set_xalign(GTK_LABEL(help),0.);
+   gtk_box_pack_start(GTK_BOX(box),help,FALSE,FALSE,3);
+   gtk_container_add(GTK_CONTAINER(popover),box);
+   gtk_menu_button_set_popover(GTK_MENU_BUTTON(button),popover);
+   gtk_box_pack_start(GTK_BOX(parent),button,FALSE,FALSE,0);
+}
+static void routing_block_movement_settings_ui(GtkWidget *parent) {
+   GtkWidget *button=gtk_menu_button_new();
+   gtk_button_set_label(GTK_BUTTON(button),"Block Movement ▸");
+   gtk_widget_set_tooltip_text(button,
+      "Snap to grid, obstacle avoidance, shove mode and push resistance");
+   GtkWidget *popover=gtk_popover_new(button);
+   GtkWidget *box=gtk_box_new(GTK_ORIENTATION_VERTICAL,5);
+   gtk_container_set_border_width(GTK_CONTAINER(box),8);
+   GtkWidget *snap=gtk_check_button_new_with_label("Snap to grid");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(snap),
+      graph_snap_enabled);
+   gtk_widget_set_tooltip_text(snap,
+      "20px grid; hold Shift while dragging for precise placement");
+   g_signal_connect(snap,"toggled",
+      G_CALLBACK(routing_snap_checkbox_toggled),NULL);
+   gtk_box_pack_start(GTK_BOX(box),snap,FALSE,FALSE,0);
    GtkWidget *obstacle_row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
    GtkWidget *obstacle_label=gtk_label_new("Block obstacles");
    GtkWidget *obstacle_mode=gtk_combo_box_text_new();
@@ -308,17 +337,18 @@ static void routing_autopan_settings_ui(GtkWidget *parent) {
    gtk_box_pack_start(GTK_BOX(pressure_row),pressure_label,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(pressure_row),pressure,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(box),pressure_row,FALSE,FALSE,3);
-   GtkWidget *reset=gtk_button_new_with_label("Reset pan to origin");
-   g_signal_connect(reset,"clicked",G_CALLBACK(routing_autopan_center),NULL);
-   gtk_box_pack_start(GTK_BOX(box),reset,FALSE,FALSE,0);
    GtkWidget *help=gtk_label_new(
-      "Default: smooth drag-only navigation. A wider edge zone\n"
-      "starts earlier; higher resistance makes movement gentler.\n"
-      "Avoid keeps blocks fixed; Hybrid shoves after sustained pressure.\n"
-       "Shove moves neighbors immediately after a short resistance.");
+      "Hybrid glides around obstacles before shoving under pressure.\n"
+      "Avoid never moves neighbors; Shove pushes after brief resistance.\n"
+      "Edge scrolling is controlled in View Navigation.");
    gtk_label_set_xalign(GTK_LABEL(help),0.);
    gtk_box_pack_start(GTK_BOX(box),help,FALSE,FALSE,3);
    gtk_container_add(GTK_CONTAINER(popover),box);
    gtk_menu_button_set_popover(GTK_MENU_BUTTON(button),popover);
    gtk_box_pack_start(GTK_BOX(parent),button,FALSE,FALSE,0);
+}
+static void routing_autopan_settings_ui(GtkWidget *parent) {
+   routing_autopan_load();
+   routing_view_navigation_settings_ui(parent);
+   routing_block_movement_settings_ui(parent);
 }
