@@ -23,5 +23,6 @@ command -v flock >/dev/null 2>&1 || {
 }
 exec 9>"$lock"
 flock -n 9 || exit 0
+printf '%s\n' "$" > "$state/rrserver-session.pid"
 cd /var/lib/rustyrig
 exec /usr/bin/rrserver -f /etc/rustyrig/rrserver.cfg >> "$state/rrserver-session.log" 2>&1
