@@ -107,6 +107,11 @@ extern bool rr_backend_fini(void);
 /* Live in-place restart for an existing isolated Hamlib worker only.
  * Caller must have authenticated the admin and verified no active talker. */
 extern bool rr_backend_restart_hamlib(const char *alias);
+/* Hot-add an entirely NEW, already persisted rig. Provision VFOs, room,
+ * media owner and backend worker without restarting existing rigs. No live
+ * backend replacement or VFO topology swap is attempted; those still use
+ * the isolated restart/reconfiguration path. True means active. */
+extern bool rr_backend_add_rig_live(const char *alias);
 extern bool rr_backend_poll_all(void);
 extern void rr_backend_drain_all(void);
 extern bool rr_backend_poll_rig(struct rr_server_rig *radio, rr_server_vfo_t *vfo);
