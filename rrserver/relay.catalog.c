@@ -9,6 +9,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <glib.h>
+#include <librustyaxe/audio.host.h>
 #include <librrprotocol/ws.mediachan.h>
 #include <librrprotocol/media.health.h>
 #include <librrprotocol/server.events.h>
