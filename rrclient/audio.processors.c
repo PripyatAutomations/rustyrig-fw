@@ -454,7 +454,7 @@ void rr_audio_autonotch_init(rr_audio_autonotch_t *n) {
    n->cw_detect_ms=60.f; /* minimum tone element after a second CW burst */
    n->carrier_detect_ms=400.f;
 }
-static void autonotch_seen(rr_audio_autonotch_t *n,float hz,bool strong) {
+static void autonotch_seen(rr_audio_autonotch_t *n,float hz,bool strong,float peak_power) {
    rr_audio_notch_track_t *t=NULL;
    for(unsigned i=0;i<RR_AUDIO_AUTONOTCH_TRACKS;i++) {
       rr_audio_notch_track_t *v=&n->tracks[i];
@@ -469,14 +469,16 @@ static void autonotch_seen(rr_audio_autonotch_t *n,float hz,bool strong) {
    }
    if(!t) return; /* Never evict a live notch to acquire another pitch. */
    const bool remembered=t->hz>0.f && t->age_windows>2 &&
-                          t->age_windows<AN_HISTORY_WINDOWS;
+                          t->age_windows<AN_HISTORY_WINDOWS && !t->hold_frames;
    if(!t->hz || fabsf(t->hz-hz)>16.f || t->age_windows>=AN_HISTORY_WINDOWS) {
       memset(t,0,sizeof(*t));
       autonotch_coeff(t,hz);
    }
    /* Do not retune an active IIR without resetting its state. */
+   if(remembered) t->history_reacquire=true;
    t->observed=true;
    t->age_windows=0;
+   t->peak_power=peak_power;
    if(t->off_windows>=2) t->on_windows=0;
    t->off_windows=0;
    if(t->on_windows<10000) t->on_windows++;
@@ -493,7 +495,7 @@ static void autonotch_seen(rr_audio_autonotch_t *n,float hz,bool strong) {
    if(n->carrier_enabled && strong && t->steady_windows>=carrier_windows) mode=2;
    /* Remembered notch needs two consecutive windows at the same pitch,
     * not a single random spectral peak. */
-   if(!mode && remembered && t->on_windows>=2) {
+   if(!mode && t->history_reacquire && t->on_windows>=2) {
       if(t->mode==1 && n->cw_enabled) mode=1;
       if(t->mode==2 && n->carrier_enabled) mode=2;
    }
@@ -502,6 +504,7 @@ static void autonotch_seen(rr_audio_autonotch_t *n,float hz,bool strong) {
       if(t->mode==2 && n->carrier_enabled) mode=2;
    }
    if(mode) {
+      t->history_reacquire=false;
       t->mode=mode;
       const float tail=mode==1 ? n->cw_tail_ms : n->carrier_tail_ms;
       t->hold_frames=(unsigned)(16.f*bounded(tail,100.f,120000.f));
@@ -554,7 +557,7 @@ static void autonotch_detect(rr_audio_autonotch_t *n) {
          }
          if(duplicate) continue;
          const bool strong=main>.35f*total && peak>.24f*total;
-         autonotch_seen(n,hz,strong);
+         autonotch_seen(n,hz,strong,peak);
       }
    }
    n->active_count=0;
@@ -616,13 +619,16 @@ void rr_audio_autonotch_process(rr_audio_autonotch_t *n,const float *in,float *o
    }
    /* Legacy status for existing scripts/inspector clients. */
    n->active_count=0;n->hold_frames=0;n->blend=0.f;n->frequency_hz=0.f;
+   float strongest_power=-1.f;
    for(unsigned j=0;j<RR_AUDIO_AUTONOTCH_TRACKS;j++) {
       const rr_audio_notch_track_t *t=&n->tracks[j];
       if(t->hold_frames && t->blend>.5f) {
          n->active_count++;
-         if(t->hold_frames>n->hold_frames) {
-            n->hold_frames=t->hold_frames;n->blend=t->blend;n->frequency_hz=t->hz;
+         if(t->peak_power>strongest_power) {
+            strongest_power=t->peak_power;
+            n->blend=t->blend;n->frequency_hz=t->hz;
          }
+         if(t->hold_frames>n->hold_frames) n->hold_frames=t->hold_frames;
       }
    }
 }
