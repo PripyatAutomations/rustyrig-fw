@@ -2416,6 +2416,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          v->details[n]=g_strdup_printf("Paired trunk to Page %u",t->page[1-end]);
          rr_gtk_graph_trunk_node(&shape,&v->nodes[n],
                                   &v->ports[n*32u],32u);
+         v->nodes[n].subtitle=v->details[n];
          /* Port labels are borrowed by the renderer. The shape snapshot
           * is stack-local, so the view must own its own string storage. */
          for(guint k=0;k<shape.count;k++) {
