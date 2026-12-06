@@ -752,6 +752,20 @@ static void audio_devices_picker_refresh(const char *message);
 static gboolean audio_devices_pending, audio_devices_ready;
 static gboolean audio_devices_refresh_after_pending;
 static guint audio_devices_request_serial;
+static guint audio_devices_retry_source, audio_devices_retry_count;
+static void audio_devices_fetch(GtkButton *button, gpointer user);
+static gboolean audio_devices_retry(gpointer unused) {
+   (void)unused;
+   audio_devices_retry_source = 0;
+   if (!audio_loaded || !audio_profile[0] || g_strcmp0(selected(), audio_profile))
+      return G_SOURCE_REMOVE;
+   if (audio_devices_pending) {
+      audio_devices_retry_source = g_timeout_add_seconds(2, audio_devices_retry, NULL);
+      return G_SOURCE_REMOVE;
+   }
+   audio_devices_fetch(NULL, NULL);
+   return G_SOURCE_REMOVE;
+}
 static gboolean audio_devices_request_timeout(gpointer generation) {
    if (audio_devices_pending && audio_devices_request_serial == GPOINTER_TO_UINT(generation)) {
       audio_devices_pending = FALSE;
@@ -922,6 +936,19 @@ static gboolean audio_devices_result(const char *action, dict *row, const char *
    } else if (!strcmp(action, "end")) {
       audio_devices_pending = FALSE;
       audio_devices_ready = row && !strcmp(dict_get(row, "complete", "false"), "true");
+      if (audio_devices_ready) {
+         audio_devices_retry_count = 0;
+         if (audio_devices_retry_source) {
+            g_source_remove(audio_devices_retry_source);
+            audio_devices_retry_source = 0;
+         }
+      } else if (row && !strcmp(dict_get(row, "refreshing", "false"), "true") &&
+                 audio_devices_retry_count < 5 && !audio_devices_retry_source) {
+         /* Server discovery is asynchronous: an empty first result is not
+          * evidence of absent hardware. Query the completed inventory. */
+         audio_devices_retry_count++;
+         audio_devices_retry_source = g_timeout_add_seconds(2, audio_devices_retry, NULL);
+      }
       audio_devices_show_rows();
       const char *message = row ? dict_get(row, "message", "") : "";
       const gboolean pulse = row && !strcmp(dict_get(row, "pulse_loaded", "false"), "true");
