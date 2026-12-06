@@ -1585,6 +1585,52 @@ static void routing_layout_auto(gboolean reset) {
       return;
    }
    const guint count = MIN(graph_snapshot->node_count, RR_AUDIO_GRAPH_MAX_NODES);
+   if(reset) {
+      /* Explicit AUTO shares the exact SrvRouting arranger. The two graph
+       * models only supply an adapter from their own node/link snapshots.
+       * Duplicate physical nodes (e.g. modem RX/TX views) occupy one face. */
+      rr_gtk_graph_node_t *visual=g_new0(rr_gtk_graph_node_t,count);
+      guint *canonical=g_new(guint,count);
+      rr_gtk_graph_edge_t *wired=g_new0(rr_gtk_graph_edge_t,
+         MAX(graph_snapshot->link_count,1u));
+      guint used=0;
+      for(guint i=0;i<count;i++) {
+         canonical[i]=G_MAXUINT;
+         const rr_ag_view_node_t *node=&graph_snapshot->nodes[i];
+         if(!routing_pcm_node_visible(node)) {
+            visual[i].hidden=TRUE;continue;
+         }
+         char name[64];
+         const char *id=routing_visual_id(node->id,name);
+         for(guint j=0;j<i;j++) {
+            if(canonical[j]==G_MAXUINT || canonical[j]!=j)continue;
+            char prior[64];
+            if(!strcmp(id,routing_visual_id(graph_snapshot->nodes[j].id,prior))) {
+               canonical[i]=j;
+               visual[i].hidden=TRUE;
+               break;
+            }
+         }
+         if(canonical[i]==G_MAXUINT)canonical[i]=i;
+      }
+      for(guint j=0;j<graph_snapshot->link_count;j++) {
+         const rr_ag_view_link_t *edge=&graph_snapshot->links[j];
+         if(edge->src>=count || edge->dst>=count)continue;
+         guint src=canonical[edge->src],dst=canonical[edge->dst];
+         if(src==G_MAXUINT || dst==G_MAXUINT || src==dst)continue;
+         wired[used++]=(rr_gtk_graph_edge_t){.from=src,.to=dst,
+            .kind=RR_GTK_GRAPH_NORMAL};
+      }
+      rr_gtk_graph_auto_layout(visual,count,wired,used,125.,96.);
+      for(guint i=0;i<count;i++) {
+         if(visual[i].hidden)continue;
+         routing_layout_set(&graph_snapshot->nodes[i],
+            visual[i].x,visual[i].y,TRUE);
+      }
+      if(graph_pending_connected)g_hash_table_remove_all(graph_pending_connected);
+      g_free(wired);g_free(canonical);g_free(visual);
+      return;
+   }
    if (reset && graph_pending_connected) {
       g_hash_table_remove_all(graph_pending_connected);
    }
