@@ -112,6 +112,8 @@ typedef struct {
    unsigned window_count;
    unsigned candidate_bin, candidate_frames;
    unsigned cadence_bursts, cadence_off_frames; /* 20ms on/off evidence */
+   unsigned steady_windows, steady_misses; /* 20ms same-pitch carrier evidence; tolerate speech masking */
+   float steady_hz;
    unsigned hold_frames;
    float hold_ms; /* persist lock after last detected beep, 100..10000ms */
    float frequency_hz, candidate_hz, blend;
