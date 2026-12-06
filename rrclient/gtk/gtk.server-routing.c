@@ -4701,6 +4701,37 @@ static gboolean audio_canvas_press(GtkWidget *widget, GdkEventButton *event, gpo
       audio_pan_begin(event);
       return TRUE;
    }
+   /* Socket gestures take precedence over annotation tools. Annotation
+    * pens/erasers consume every left press otherwise, making the live
+    * server patchbay unwireable while an annotation tool is selected. */
+   if (audio_loaded && audio_editable && event->button == GDK_BUTTON_PRIMARY && event->type == GDK_BUTTON_PRESS) {
+      server_audio_view_t pins_view;
+      server_audio_view_build(&pins_view);
+      rr_gtk_graph_hit_t pin_hit;
+      gboolean on_pin = rr_gtk_graph_hit(pins_view.nodes, pins_view.count, event->x / audio_zoom, event->y / audio_zoom, 18., &pin_hit) &&
+                         pin_hit.on_port;
+      if (on_pin) {
+         const rr_gtk_graph_port_t *pin = &pins_view.nodes[pin_hit.node].ports[pin_hit.port];
+         audio_drag_node = -1;
+         audio_drag_source = pin->output ? (gint)pin_hit.node : -1;
+         audio_drag_target = pin->output ? -1 : (gint)pin_hit.node;
+         if (pin->output) {
+            audio_drag_source_pin = pin_hit.port;
+         } else {
+            audio_drag_target_pin = pin_hit.port;
+         }
+         audio_drag_x = event->x / audio_zoom;
+         audio_drag_y = event->y / audio_zoom;
+         gtk_widget_grab_focus(widget);
+         if (audio_status) {
+            gtk_label_set_text(GTK_LABEL(audio_status), "Drag to a matching socket and release to stage the cable.");
+         }
+         server_audio_view_clear(&pins_view);
+         gtk_widget_queue_draw(audio_canvas);
+         return TRUE;
+      }
+      server_audio_view_clear(&pins_view);
+   }
    if (server_mark_press(event)) {
       gtk_widget_grab_focus(widget);
       return TRUE;
