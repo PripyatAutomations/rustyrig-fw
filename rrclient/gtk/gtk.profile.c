@@ -70,7 +70,7 @@ static void profile_emit(const char *format, ...) {
    if(write_stdout) {fprintf(stdout,"%s\n",line);fflush(stdout);}
    g_mutex_unlock(&output_lock);
    /* In lightweight mode avoid the potentially blocked core logger. */
-   if(detailed && write_logger)Log(LOG_INFO,"gtk.profile","%s",line);
+   if(detailed && write_logger)Log(LOG_INFO,"profiling.gtk","%s",line);
    g_free(line);
 }
 
