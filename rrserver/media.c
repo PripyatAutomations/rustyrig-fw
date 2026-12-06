@@ -126,7 +126,13 @@ static const char *rig_endpoint(rr_server_rig_t *radio, bool tx, char *buf, size
       return NULL;
    }
    if (configured && *configured) {
-      return configured;
+      /* Graph lookups use a stack buffer; never return its address.
+       * Copy either graph-owned or legacy endpoint into caller storage. */
+      if (!buf || !len || g_strlcpy(buf, configured, len) >= len) {
+         Log(LOG_WARN, "routing", "Rig %s: endpoint name exceeds destination buffer", alias ? alias : "(unknown)");
+         return NULL;
+      }
+      return buf;
    }
    /* Only implicit/generated endpoints are retired. An explicitly
     * configured legacy fwdsp pipeline mode must remain usable while the
