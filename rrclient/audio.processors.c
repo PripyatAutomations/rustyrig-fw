@@ -575,6 +575,27 @@ static void autonotch_detect(rr_audio_autonotch_t *n) {
          autonotch_seen(n,hz,strong,peak);
       }
    }
+   /* Shrinking either quota in Properties/RustyScript applies within the
+    * next 20ms window. Release the weakest excess tracks, retaining their
+    * frequency history for quick reacquisition if capacity returns. */
+   for(unsigned mode=1;mode<=2;mode++) {
+      const unsigned limit=mode==1 ? n->max_cw : n->max_carriers;
+      unsigned count=0;
+      for(unsigned i=0;i<RR_AUDIO_AUTONOTCH_TRACKS;i++)
+         if(n->tracks[i].mode==mode && n->tracks[i].hold_frames) count++;
+      while(count>limit) {
+         rr_audio_notch_track_t *weakest=NULL;
+         for(unsigned i=0;i<RR_AUDIO_AUTONOTCH_TRACKS;i++) {
+            rr_audio_notch_track_t *candidate=&n->tracks[i];
+            if(candidate->mode!=mode || !candidate->hold_frames) continue;
+            if(!weakest || candidate->peak_power<weakest->peak_power)
+               weakest=candidate;
+         }
+         if(!weakest) break;
+         weakest->hold_frames=0;
+         count--;
+      }
+   }
    n->active_count=0;
    n->frequency_hz=0.f;
    n->hold_frames=0;
