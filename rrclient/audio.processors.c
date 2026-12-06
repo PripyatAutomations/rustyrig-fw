@@ -430,7 +430,7 @@ const char *rr_speech_level_name(rr_speech_level_t level) {
 }
 
 /* Spectral acquisition every 20 ms (16 kHz mono, Hann window).
- * Four independent tracks with separate CW and continuous-carrier tails.
+ * Six independent tracks with separate CW and continuous-carrier tails.
  * Retain inactive tracks for 120s: two familiar-pitch windows reacquire
  * immediately, without retaining the old notch indefinitely. */
 #define AN_RATE 16000u
@@ -453,7 +453,7 @@ void rr_audio_autonotch_init(rr_audio_autonotch_t *n) {
    n->carrier_tail_ms=45000.f;
    n->cw_detect_ms=60.f; /* minimum tone element after a second CW burst */
    n->carrier_detect_ms=400.f;
-   n->max_cw=2;
+   n->max_cw=4;
    n->max_carriers=2;
 }
 static void autonotch_seen(rr_audio_autonotch_t *n,float hz,bool strong,float peak_power) {
@@ -507,7 +507,7 @@ static void autonotch_seen(rr_audio_autonotch_t *n,float hz,bool strong,float pe
    }
    /* Both limits count only currently held tracks, not remembered/idle
     * candidates; a CW track switching to steady-carrier mode also releases
-    * its former quota. Limits do not change the global four-slot ceiling. */
+    * its former quota. Limits do not change the global six-slot ceiling. */
    if(mode) {
       const unsigned limit=mode==1 ? n->max_cw : n->max_carriers;
       unsigned occupied=0;
