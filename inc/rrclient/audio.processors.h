@@ -112,7 +112,7 @@ typedef struct {
    unsigned window_count;
    unsigned candidate_bin, candidate_frames;
    unsigned hold_frames;
-   float frequency_hz, blend;
+   float frequency_hz, candidate_hz, blend;
    float b0, b1, b2, a1, a2, z1, z2;
 } rr_audio_autonotch_t;
 void rr_audio_autonotch_init(rr_audio_autonotch_t *notch);
