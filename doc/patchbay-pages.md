@@ -26,8 +26,17 @@ The Hybrid patchbay visuals now use the **toolkit-neutral**
 shared silhouettes in `librustyui/shape.h`. The GTK adapter in
 `rrclient/gtk/gtk.graph.c` renders input/output strips, type-colored
 pin backgrounds, triple-chevron labels, and cable tips at exact socket
-centers. Local and server views use the same renderer. A global wire-sag
-preference affects both. `Alt+?` toggles the existing modeless contextual
+centers. Local and server views use the same `rr_gtk_graph_draw_foreground`
+renderer. The neutral `librustyui/patchbay.style.h` now owns the
+named-port face layout, three-chevron connector glyph geometry, and the
+single-chevron wire-end geometry. Both the server's explicit typed ports
+and the client's legacy gain-backed PCM sockets call the same GTK
+chevron adapter. L/R gain ports are redrawn at their respective physical
+rows after foreground cables, not mistakenly on one mono row.
+
+A global wire-sag preference affects both. Per-block controls may differ
+because local and server graph models have different available audio
+capabilities; visual rendering of equivalent ports must not diverge. `Alt+?` toggles the existing modeless contextual
 help panel; the patchbay view displays shape, port and cable legends.
 
 ## Context actions and cable highlighting
