@@ -404,8 +404,8 @@ static void graph_connector_chevrons(cairo_t *cr,double x,double y,
 /* RustyRig socket tabs: the actual connection point stays at the original
  * coordinates, but the legible label belongs to the port, not the cable.
  * Color is inherited from the existing signal classes. */
-static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
-                           double ox,double oy) {
+static void graph_port_tab_ex(cairo_t *cr,const rr_gtk_graph_port_t *p,
+                              double ox,double oy,gboolean full_height) {
    if(!p || !p->name)return;
    rrui_patch_signal_t type=RRUI_PATCH_AUDIO_L;
    if(p->disabled)type=RRUI_PATCH_DISABLED;
@@ -451,7 +451,7 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
     * Both Client Routing and SrvRouting use this single implementation. */
    const gboolean inset=p->x>1. && p->x<RR_GTK_GRAPH_NODE_W-1.;
    rrui_patch_port_layout_t tab=rrui_patch_face_port_layout(
-      ox+p->x,oy+p->y,ext.x_advance,type,p->output,inset);
+      ox+p->x,oy+p->y,ext.x_advance,type,p->output,inset,full_height);
    /* Only the chevron glyph projects beyond the connection edge.
     * Leave the colored tab, its label, and the electrical endpoint fixed. */
    double x=tab.bounds.x,y=tab.bounds.y;
@@ -499,6 +499,26 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
    cairo_restore(cr);
 }
 
+static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
+                           double ox,double oy) {
+   graph_port_tab_ex(cr,p,ox,oy,FALSE);
+}
+/* All normal rectangular PCM strips are tall, except when another port
+ * on the same side is too close to fit. This is independent of whether
+ * the graph originates from rrclient or rrserver. */
+static gboolean graph_port_full_height(const rr_gtk_graph_node_t *node,
+                                      guint index) {
+   if(!node || node->shape!=RR_GTK_GRAPH_SHAPE_RECT ||
+      !node->ports || index>=node->port_count)return FALSE;
+   const rr_gtk_graph_port_t *p=&node->ports[index];
+   for(guint i=0;i<node->port_count;i++) {
+      if(i==index || node->ports[i].disabled)continue;
+      const rr_gtk_graph_port_t *other=&node->ports[i];
+      if(other->output==p->output && fabs(other->y-p->y)<34.)
+         return FALSE;
+   }
+   return TRUE;
+}
 void rr_gtk_graph_named_port_draw(cairo_t *cr,double x,double y,
    rr_gtk_graph_signal_t signal,gboolean output,const char *name)
 {
@@ -1045,9 +1065,10 @@ static void graph_redraw_sockets(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
             if(p->x<0 || p->x>RR_GTK_GRAPH_NODE_W ||
                p->y<0 || p->y>RR_GTK_GRAPH_NODE_H)continue;
             if(!graph_rackbay_enabled) {
-               /* Foreground socket cover hides the portion of a cable
-                * inserted into the projecting connector housing. */
-               graph_port_tab(cr,p,n->x,n->y);
+               /* Redraw the matching socket face over the cable,
+                * using the same height as the initial node pass. */
+               graph_port_tab_ex(cr,p,n->x,n->y,
+                  graph_port_full_height(n,j));
                continue;
             }
             if(p->signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
@@ -1528,9 +1549,11 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
             if (port->x < 0 || port->x > RR_GTK_GRAPH_NODE_W ||
                 port->y < 0 || port->y > RR_GTK_GRAPH_NODE_H)
                continue;
-            /* Port housings intentionally project one third beyond the
-             * silhouette. Never clip them to the block body. */
-            graph_port_tab(cr,port,n->x,n->y);
+            /* Both local and server PCM faceplates use full-height
+             * strips when enough room exists. Crowded control lanes
+             * retain the compact size, without overlapping rows. */
+            graph_port_tab_ex(cr,port,n->x,n->y,
+               graph_port_full_height(n,p));
          }
          continue;
       }
