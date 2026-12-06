@@ -14,7 +14,7 @@ Build-Depends:
  librustyui-curses-dev,
  librustyscript-dev,
  librrprotocol-dev (>= 0.2.0-1),
- librustyirc-dev,
+ librustyirc-dev (>= 0.2.6),
  libcurl4-openssl-dev,
  libflac-dev,
  libudev-dev,
