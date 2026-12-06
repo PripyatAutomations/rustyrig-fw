@@ -47,8 +47,18 @@ static void routing_autopan_load(void) {
    routing_autopan.resistance=CLAMP(vals[5],1.,5.);
    routing_autopan.hover_delay_ms=(guint)CLAMP(vals[6],0.,2000.);
    gchar *obstacle=rrclient_database_setting_get("ui.patchbay.panning.obstacle-mode");
-   group_obstacle_mode=!obstacle || strcmp(obstacle,"glide")?1:0;
+   group_obstacle_mode=!obstacle || !strcmp(obstacle,"hybrid")?2:
+      !strcmp(obstacle,"glide")?0:1;
    g_free(obstacle);
+   char *pressure=rrclient_database_setting_get(
+      "ui.patchbay.panning.push-threshold");
+   if(pressure) {
+      char *end=NULL;
+      double amount=g_ascii_strtod(pressure,&end);
+      if(end!=pressure && !*end && isfinite(amount))
+         group_push_threshold=CLAMP(amount,8.,96.);
+   }
+   g_free(pressure);
 }
 static gboolean routing_autopan_dragging(void) {
    return group_dragging || graph_node_drag>=0 ||
@@ -206,9 +216,19 @@ static void routing_autopan_number(GtkSpinButton *widget,gpointer key) {
 static void routing_obstacle_changed(GtkComboBox *widget,gpointer unused) {
    (void)unused;
    const gchar *mode=gtk_combo_box_get_active_id(widget);
-   group_obstacle_mode=mode && !strcmp(mode,"shove")?1:0;
+   group_obstacle_mode=mode && !strcmp(mode,"glide")?0:
+      mode && !strcmp(mode,"shove")?1:2;
    rrclient_database_setting_set("ui.patchbay.panning.obstacle-mode",
-      group_obstacle_mode?"shove":"glide");
+      group_obstacle_mode==0?"glide":
+      group_obstacle_mode==1?"shove":"hybrid");
+}
+static void routing_push_threshold_changed(GtkSpinButton *widget,
+                                              gpointer unused) {
+   (void)unused;
+   group_push_threshold=gtk_spin_button_get_value(widget);
+   char value[24];
+   g_snprintf(value,sizeof(value),"%.0f",group_push_threshold);
+   rrclient_database_setting_set("ui.patchbay.panning.push-threshold",value);
 }
 static void routing_autopan_center(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
@@ -268,20 +288,34 @@ static void routing_autopan_settings_ui(GtkWidget *parent) {
       "glide","Glide past (gravity)");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(obstacle_mode),
       "shove","Shove neighbors");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(obstacle_mode),
+      "hybrid","Avoid, then shove (default)");
    gtk_combo_box_set_active_id(GTK_COMBO_BOX(obstacle_mode),
-      group_obstacle_mode?"shove":"glide");
+      group_obstacle_mode==0?"glide":
+      group_obstacle_mode==1?"shove":"hybrid");
    g_signal_connect(obstacle_mode,"changed",
       G_CALLBACK(routing_obstacle_changed),NULL);
    gtk_box_pack_start(GTK_BOX(obstacle_row),obstacle_label,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(obstacle_row),obstacle_mode,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(box),obstacle_row,FALSE,FALSE,3);
+   GtkWidget *pressure_row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
+   GtkWidget *pressure_label=gtk_label_new("Push resistance (px)");
+   GtkWidget *pressure=gtk_spin_button_new_with_range(8.,96.,4.);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(pressure),
+      group_push_threshold);
+   g_signal_connect(pressure,"value-changed",
+      G_CALLBACK(routing_push_threshold_changed),NULL);
+   gtk_box_pack_start(GTK_BOX(pressure_row),pressure_label,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(pressure_row),pressure,FALSE,FALSE,0);
+   gtk_box_pack_start(GTK_BOX(box),pressure_row,FALSE,FALSE,3);
    GtkWidget *reset=gtk_button_new_with_label("Reset pan to origin");
    g_signal_connect(reset,"clicked",G_CALLBACK(routing_autopan_center),NULL);
    gtk_box_pack_start(GTK_BOX(box),reset,FALSE,FALSE,0);
    GtkWidget *help=gtk_label_new(
       "Default: smooth drag-only navigation. A wider edge zone\n"
       "starts earlier; higher resistance makes movement gentler.\n"
-      "Glide keeps other blocks fixed; Shove moves and saves them.");
+      "Avoid keeps blocks fixed; Hybrid shoves after sustained pressure.\n"
+       "Shove moves neighbors immediately after a short resistance.");
    gtk_label_set_xalign(GTK_LABEL(help),0.);
    gtk_box_pack_start(GTK_BOX(box),help,FALSE,FALSE,3);
    gtk_container_add(GTK_CONTAINER(popover),box);
