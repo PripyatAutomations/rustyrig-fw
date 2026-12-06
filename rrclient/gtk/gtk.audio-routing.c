@@ -13256,10 +13256,16 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
    if(routing_trunk_wire_drag[0] && event->button==GDK_BUTTON_PRIMARY) {
       double gx=0.,gy=0.;
       gint node=-1,channel=-1;gboolean mixer=FALSE;
-      gboolean ok=graph_pointer(event->x,event->y,&gx,&gy) &&
-         graph_port_at(gx,gy,&node,&channel,&mixer) &&
+      gboolean valid=graph_pointer(event->x,event->y,&gx,&gy);
+      gboolean ok=valid && graph_port_at(gx,gy,&node,&channel,&mixer) &&
          routing_trunk_attach_host(routing_trunk_wire_drag,
             routing_trunk_pin_drag,node,channel,mixer,gx,gy);
+      if(!ok && valid) {
+         gint serial=-1;guint kind=0;gboolean virtual_pin=FALSE;
+         if(routing_serial_pin_hit(gx,gy,&serial,&kind,&virtual_pin))
+            ok=routing_trunk_attach_serial(routing_trunk_wire_drag,
+               routing_trunk_pin_drag,(guint)serial,kind,gx,gy);
+      }
       routing_trunk_wire_drag[0]=routing_trunk_pin_drag[0]=0;
       if(!ok)g_warning("Routing: trunk cable refused (type, page, or live route)");
       graph_canvas_update_size();
@@ -13380,6 +13386,16 @@ static gboolean routing_graph_released(GtkWidget *widget, GdkEventButton *event,
       gboolean valid = graph_pointer(event->x, event->y, &gx, &gy);
 
       if (routing_serial_drag >= 0 && routing_serial_moved && valid) {
+         char trunk[64],pin[16];
+         if(routing_trunk_pin_hit(gx,gy,trunk,pin)) {
+            if(!routing_trunk_attach_serial(trunk,pin,
+                 (guint)routing_serial_drag,routing_serial_kind,gx,gy))
+               g_warning("Routing: serial trunk binding was rejected");
+            routing_serial_drag=routing_serial_move=-1;
+            routing_serial_moved=FALSE;
+            graph_canvas_update_size();
+            return TRUE;
+         }
          gint target = -1;
          guint kind = 0;
          gboolean is_virtual = FALSE;
