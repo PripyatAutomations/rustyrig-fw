@@ -1024,7 +1024,7 @@ static gboolean frontend_gtk_deliver_event(gpointer opaque) {
       (elapsed>=250000 || waited>=1000000 ||
        started-gtk_event_last_warn>1000000)) {
       gtk_event_last_warn=started;
-      Log(LOG_DEBUG,"gtk.event.timing",
+      Log(LOG_DEBUG,"profiling.gtk",
          "GTK event callback_id=%08x queue_wait_us=%" G_GINT64_FORMAT
          " duration_us=%" G_GINT64_FORMAT
          " pending=%d event=%s subscriber_id=%08x",
