@@ -435,6 +435,18 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
    cairo_restore(cr);
 }
 
+void rr_gtk_graph_named_port_draw(cairo_t *cr,double x,double y,
+   rr_gtk_graph_signal_t signal,gboolean output,const char *name)
+{
+   if(!cr || !name)return;
+   /* Reuse the same faceplate, label lanes and chevrons as graph nodes.
+    * Translate the logical utility socket to the caller's exact endpoint. */
+   const double px=RR_GTK_GRAPH_NODE_W*(output?.91:.09);
+   rr_gtk_graph_port_t port={.name=name,.signal=signal,.output=output,
+      .x=px,.y=RR_GTK_GRAPH_PORT_Y(55),.disabled=FALSE};
+   graph_port_tab(cr,&port,x-px,y-port.y);
+}
+
 /* A filled circle sends audio; a hollow, heavy ring receives it. Keep this shared between the horizontal Routing and vertical editor. */
 static void pin(cairo_t *cr, double x, double y, gboolean bypass, gboolean input) {
    if (bypass) cairo_set_source_rgb(cr, .96, .65, .27);
