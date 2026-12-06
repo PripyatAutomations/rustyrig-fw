@@ -5660,6 +5660,19 @@ static void audio_auto_layout(GtkButton *button, gpointer unused) {
                                                   "Apply Routing to save positions.");
    }
 }
+/* The remote graph is owned by rrserver, but its device invalidations
+ * must not be pushed when the SrvRouting page is not visible. */
+static char audio_subscribed_profile[128];
+static void audio_view_subscription(const char *profile) {
+   if (!g_strcmp0(profile, audio_subscribed_profile))
+      return;
+   if (*audio_subscribed_profile)
+      (void)gtk_admin_command_event(NULL, audio_subscribed_profile, "audio-routing-unsubscribe", "", NULL, NULL);
+   audio_subscribed_profile[0] = 0;
+   if (profile && *profile &&
+       gtk_admin_command_event(NULL, profile, "audio-routing-subscribe", "", NULL, NULL))
+      g_strlcpy(audio_subscribed_profile, profile, sizeof(audio_subscribed_profile));
+}
 static void audio_fetch(GtkButton *button, gpointer unused) {
    (void)button;
    (void)unused;
@@ -5670,6 +5683,8 @@ static void audio_fetch(GtkButton *button, gpointer unused) {
    if (!*profile) {
       return;
    }
+   if (audio_canvas && gtk_widget_get_mapped(audio_canvas))
+      audio_view_subscription(profile);
    if (audio_dirty && audio_loaded && !g_strcmp0(profile, audio_profile)) {
       rrui_confirm_spec_t prompt = {.title = "Discard staged server routing?",
                                     .summary = "Refreshing reloads the live server graph and discards unapplied changes.",
@@ -6238,6 +6253,7 @@ static const char *selected(void) {
 }
 static void server_changed(GtkComboBox *combo, gpointer user) {
    (void)user;
+   audio_view_subscription(NULL);
    loaded = FALSE;
    may_edit = FALSE;
    audio_loaded = FALSE;
@@ -6285,9 +6301,15 @@ static void audio_entry_activate(GtkEntry *entry, gpointer user) {
 static void audio_page_mapped(GtkWidget *widget, gpointer user) {
    (void)widget;
    (void)user;
-   if (!audio_loaded && !audio_dirty && selected()[0]) {
+   if (selected()[0])
+      audio_view_subscription(selected());
+   if (!audio_loaded && !audio_dirty && selected()[0])
       audio_fetch(NULL, NULL);
-   }
+}
+static void audio_page_unmapped(GtkWidget *widget, gpointer user) {
+   (void)widget;
+   (void)user;
+   audio_view_subscription(NULL);
 }
 static void fetch(GtkButton *button, gpointer user) {
    (void)button;
@@ -6698,6 +6720,7 @@ GtkWidget *gtk_server_routing_page(void) {
    g_signal_connect(server_entry, "changed", G_CALLBACK(server_changed), NULL);
    g_signal_connect(server_text, "activate", G_CALLBACK(audio_entry_activate), NULL);
    g_signal_connect(page, "map", G_CALLBACK(audio_page_mapped), NULL);
+   g_signal_connect(page, "unmap", G_CALLBACK(audio_page_unmapped), NULL);
    g_signal_connect(auto_button, "clicked", G_CALLBACK(audio_auto_layout), NULL);
    g_signal_connect(snap, "toggled", G_CALLBACK(audio_snap_toggled), NULL);
    audio_wire_sag_handler = g_signal_connect(wire_sag, "value-changed", G_CALLBACK(audio_wire_sag_changed), NULL);
