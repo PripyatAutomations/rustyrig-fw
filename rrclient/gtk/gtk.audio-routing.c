@@ -11038,6 +11038,20 @@ static void routing_canvas_add_action(GtkMenuItem *item,gpointer unused) {
    GtkWidget *toplevel=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
    if(g_str_has_prefix(kind,"widget:")) {
       routing_compact_create((GtkButton *)item,(gpointer)(kind+7));
+   } else if(!strcmp(kind,"trunk")) {
+      routing_trunks_ensure();
+      if(routing_trunk_graph) {
+         double x,y;
+         routing_creation_point(&x,&y);
+         char left[RRS_PATCH_NAME_MAX],right[RRS_PATCH_NAME_MAX];
+         if(rrui_trunk_create(routing_trunk_graph,
+               rr_logic_canvas_get_page(),MAX(0.,x),MAX(0.,y),
+               left,right)) {
+            g_strlcpy(routing_trunk_selected,left,
+                       sizeof(routing_trunk_selected));
+            routing_trunks_save();
+         }
+      }
    } else if(!strcmp(kind,"effect")) {
       routing_add_effect((GtkButton *)item,NULL);
    } else if(!strcmp(kind,"oscillator")) {
@@ -11228,6 +11242,7 @@ static GtkWidget *routing_add_menu_items(void) {
    routing_add_subitem(processors,"Speech Detector…","utility:V");
    routing_add_subitem(processors,"Limiter / Clipper…","utility:L");
    GtkWidget *audio_routing=routing_add_category(audio,"Routing");
+   routing_add_subitem(audio_routing,"Trunk pair","trunk");
    routing_add_subitem(audio_routing,"Mono Mixer…","utility:M");
    routing_add_subitem(audio_routing,"Stereo Mixer…","utility:T");
    routing_add_subitem(audio_routing,"Stereo Listener (L/R)…","utility:E");
