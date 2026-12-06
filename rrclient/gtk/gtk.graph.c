@@ -521,7 +521,7 @@ static void graph_connector_chevrons(cairo_t *cr, double x, double y, gboolean o
 /* RustyRig socket tabs: the actual connection point stays at the original
  * coordinates, but the legible label belongs to the port, not the cable.
  * Color is inherited from the existing signal classes. */
-static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double ox, double oy, gboolean full_height) {
+static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double ox, double oy, gboolean full_height, const rr_gtk_graph_node_t *face) {
    if (!p || !p->name) {
       return;
    }
@@ -609,7 +609,11 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
     * Clip only their colored backing and caption, never the chevron:
     * the glyph alone is allowed to project past the connection point. */
    cairo_save(cr);
-   if (inset) {
+   if (face) {
+      /* Clip the colored band and its caption to the exact block face. */
+      graph_node_body_path(cr, face);
+      cairo_clip(cr);
+   } else if (inset) {
       rr_gtk_graph_shape_path(cr, RR_GTK_GRAPH_SHAPE_UTILITY, ox, oy, RR_GTK_GRAPH_NODE_W, RR_GTK_GRAPH_NODE_H);
       cairo_clip(cr);
    }
@@ -646,8 +650,12 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
 }
 
 static void graph_port_tab(cairo_t *cr, const rr_gtk_graph_port_t *p, double ox, double oy) {
-   graph_port_tab_ex(cr, p, ox, oy, FALSE);
+   graph_port_tab_ex(cr, p, ox, oy, FALSE, NULL);
 }
+static void graph_port_tab_node(cairo_t *cr, const rr_gtk_graph_port_t *p, const rr_gtk_graph_node_t *node) {
+   graph_port_tab_ex(cr, p, node->x, node->y, FALSE, node);
+}
+
 /* All normal rectangular PCM strips are tall, except when another port
  * on the same side is too close to fit. This is independent of whether
  * the graph originates from rrclient or rrserver. */
@@ -886,12 +894,12 @@ void rr_gtk_graph_draw_vertical(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                continue;
             }
             if (graph_rackbay_enabled) {
-               graph_port_tab(cr, port, n->x, n->y);
+               graph_port_tab_node(cr, port, n);
             } else {
                cairo_save(cr);
                graph_node_body_path(cr, n);
                cairo_clip(cr);
-               graph_port_tab(cr, port, n->x, n->y);
+               graph_port_tab_node(cr, port, n);
                cairo_restore(cr);
             }
          }
@@ -1170,11 +1178,16 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
       double ex;
       rrui_patch_wire_mate(b->x, 0., bp ? bp->x : 0., 0., &ex, NULL);
       double start, end, cx, cy0, cy1;
-      rr_patchbay_wire_stem_controls(sx, from_y, ex, to_y, graph_wire_sag, &start, &end, &cx, &cy0, &cy1);
-      cairo_move_to(cr, sx, from_y);
+      /* Put the cable ends under their single arrows, without pale socket stubs. */
+      const gboolean source_right = !ap || ap->x >= RR_GTK_GRAPH_NODE_W * .5;
+      const gboolean target_right = bp && bp->x >= RR_GTK_GRAPH_NODE_W * .5;
+      const double wire_sx = sx + (source_right ? 6. : -6.);
+      const double wire_ex = ex + (target_right ? 6. : -6.);
+      rr_patchbay_wire_stem_controls(wire_sx, from_y, wire_ex, to_y, graph_wire_sag, &start, &end, &cx, &cy0, &cy1);
+      cairo_move_to(cr, wire_sx, from_y);
       cairo_line_to(cr, start, from_y);
       cairo_curve_to(cr, cx, cy0, cx, cy1, end, to_y);
-      cairo_line_to(cr, ex, to_y);
+      cairo_line_to(cr, wire_ex, to_y);
       cairo_stroke(cr);
    }
 
@@ -1329,7 +1342,7 @@ static void graph_redraw_sockets(cairo_t *cr, const rr_gtk_graph_node_t *nodes, 
             if (!graph_rackbay_enabled) {
                /* Redraw the matching socket face over the cable,
                 * using the same height as the initial node pass. */
-               graph_port_tab_ex(cr, p, n->x, n->y, graph_port_full_height(n, j));
+               graph_port_tab_ex(cr, p, n->x, n->y, graph_port_full_height(n, j), n);
                continue;
             }
             if (p->signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN && !g_strcmp0(p->name, "COS")) {
@@ -1350,7 +1363,7 @@ static void graph_redraw_sockets(cairo_t *cr, const rr_gtk_graph_node_t *nodes, 
                if (n->io != RR_GTK_GRAPH_IO_SOURCE) {
                   rr_gtk_graph_port_t port = {
                      .name = channels == 2 ? (channel ? "R IN" : "L IN") : "IN", .signal = RR_GTK_GRAPH_SIGNAL_AUDIO, .output = FALSE, .x = 0., .y = yy};
-                  graph_port_tab(cr, &port, n->x, n->y);
+                  graph_port_tab_node(cr, &port, n);
                }
                if (n->io != RR_GTK_GRAPH_IO_SINK) {
                   rr_gtk_graph_port_t port = {.name = channels == 2 ? (channel ? "R OUT" : "L OUT") : "OUT",
@@ -1358,7 +1371,7 @@ static void graph_redraw_sockets(cairo_t *cr, const rr_gtk_graph_node_t *nodes, 
                                               .output = TRUE,
                                               .x = RR_GTK_GRAPH_NODE_W,
                                               .y = yy};
-                  graph_port_tab(cr, &port, n->x, n->y);
+                  graph_port_tab_node(cr, &port, n);
                }
             }
             continue;
@@ -1807,12 +1820,12 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             const char *names[] = {"FREQ", "LEVEL", "WAVE"};
             for (unsigned p = 0; p < 3; p++) {
                rr_gtk_graph_port_t port = {.name = names[p], .signal = RR_GTK_GRAPH_SIGNAL_NUMBER, .output = FALSE, .x = 0., .y = 55. + 19. * p};
-               graph_port_tab(cr, &port, n->x, n->y);
+               graph_port_tab_node(cr, &port, n);
             }
          } else if (n->title && !strncmp(n->title, "control.", 8)) {
             rr_gtk_graph_port_t port = {
                .name = "VALUE", .signal = RR_GTK_GRAPH_SIGNAL_NUMBER, .output = TRUE, .x = RR_GTK_GRAPH_NODE_W, .y = RR_GTK_GRAPH_PIN_MONO_Y};
-            graph_port_tab(cr, &port, n->x, n->y);
+            graph_port_tab_node(cr, &port, n);
          }
          if (n->cos_input) {
             const double px = n->x, py = n->y + 14.;
@@ -1828,7 +1841,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
          }
          if (n->ptt_pin) {
             rr_gtk_graph_port_t port = {.name = "PTT", .signal = RR_GTK_GRAPH_SIGNAL_BOOLEAN, .output = TRUE, .x = RR_GTK_GRAPH_NODE_W, .y = node_h - 16.};
-            graph_port_tab(cr, &port, n->x, n->y);
+            graph_port_tab_node(cr, &port, n);
          }
 
          if (n->fwdsp) {
@@ -1850,7 +1863,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                /* Both local and server PCM faceplates use full-height
                 * strips when enough room exists. Crowded control lanes
                 * retain the compact size, without overlapping rows. */
-               graph_port_tab_ex(cr, port, n->x, n->y, graph_port_full_height(n, p));
+               graph_port_tab_ex(cr, port, n->x, n->y, graph_port_full_height(n, p), n);
             }
             continue;
          }
@@ -1871,7 +1884,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                   } else {
                      rr_gtk_graph_port_t port = {
                         .name = channel ? "R IN" : "L IN", .signal = RR_GTK_GRAPH_SIGNAL_AUDIO, .output = FALSE, .x = 0., .y = py - n->y};
-                     graph_port_tab(cr, &port, n->x, n->y);
+                     graph_port_tab_node(cr, &port, n);
                   }
                }
                if (n->io != RR_GTK_GRAPH_IO_SINK) {
@@ -1886,7 +1899,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                                                  .output = TRUE,
                                                  .x = RR_GTK_GRAPH_NODE_W,
                                                  .y = py - n->y};
-                     graph_port_tab(cr, &port, n->x, n->y);
+                     graph_port_tab_node(cr, &port, n);
                   }
                }
             }
@@ -1895,18 +1908,18 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             gboolean lv2 = n->title && !strncmp(n->title, "proc.lv2.", 9);
             if (n->io != RR_GTK_GRAPH_IO_SOURCE) {
                rr_gtk_graph_port_t port = {.name = lv2 ? "MONO IN" : "IN", .signal = RR_GTK_GRAPH_SIGNAL_AUDIO, .output = FALSE, .x = 0., .y = py - n->y};
-               graph_port_tab(cr, &port, n->x, n->y);
+               graph_port_tab_node(cr, &port, n);
             }
             if (n->io != RR_GTK_GRAPH_IO_SINK) {
                rr_gtk_graph_port_t port = {
                   .name = lv2 ? "MONO OUT" : "OUT", .signal = RR_GTK_GRAPH_SIGNAL_AUDIO, .output = TRUE, .x = RR_GTK_GRAPH_NODE_W, .y = py - n->y};
-               graph_port_tab(cr, &port, n->x, n->y);
+               graph_port_tab_node(cr, &port, n);
             }
          }
 
          if (n->ptt_input) {
             rr_gtk_graph_port_t port = {.name = "PTT", .signal = RR_GTK_GRAPH_SIGNAL_BOOLEAN, .output = FALSE, .x = 0., .y = node_h - 16.};
-            graph_port_tab(cr, &port, n->x, n->y);
+            graph_port_tab_node(cr, &port, n);
          }
 
          if (n->bypass_pins) {
