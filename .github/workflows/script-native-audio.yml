@@ -126,6 +126,18 @@ jobs:
             -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
             $(pkg-config --cflags glib-2.0 gio-2.0 openssl) \
             rrserver/mesh.wss.c
+      - name: Assert Add Rig action reaches the server backend-stage handler
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("rrserver/events.admin.c").read_text()
+          dispatch = source.split("static void rrserver_handle_admin_cmd(", 1)[1]
+          dispatch = dispatch.split("admin_access_requests(client, request);", 1)[0]
+          assert '!strcmp(action, "rig-backend-stage")' in dispatch, "Add Rig action omitted from admin dispatcher"
+          assert 'if (!strcmp(action, "rig-backend-stage"))' in source
+          assert '"backend-staged"' in source, "Add Rig success response missing"
+          print("PASS: Add Rig admin action dispatch and response")
+          PY
       - name: Execute headless server audio graph and sound-card regressions
         run: bash rrserver/tests/test_audio_routing.sh
       - name: Build shared RustyScript runtime and run real PCM/sequence VM regression
