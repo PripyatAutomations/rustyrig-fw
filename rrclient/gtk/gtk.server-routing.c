@@ -4666,27 +4666,70 @@ static void audio_wire_sag_changed(GtkSpinButton *spin,gpointer unused) {
    (void)unused;
    rr_gtk_routing_wire_sag_set(gtk_spin_button_get_value(spin));
 }
+/* Reuse the exact same graph geometry and edge topology that the shared
+ * renderer paints. AUTO is a placement action only: never touch PCM cables,
+ * PTT privileges, engine settings or modem routing. */
 static void audio_auto_layout(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
-   if(!audio_loaded || !audio_editable || !audio_rigs) { return; }
-   gboolean changed=FALSE;
-   for(guint i=0;i<audio_rigs->len;i++) {
-      const rr_server_audio_rig_view_t *view=g_ptr_array_index(audio_rigs,i);
-      rr_audio_route_rig_t *rig=audio_edit_override(view->id);
-      if(!rig) { continue; }
-      for(guint slot=0;slot<SB_COUNT;slot++) {
-         if(rig->placed[slot]) {
-            rig->placed[slot]=false;
-            changed=TRUE;
+   if(!audio_loaded || !audio_editable || !audio_document)return;
+   server_audio_view_t view;
+   server_audio_view_build(&view);
+   rr_gtk_graph_auto_layout(view.nodes,view.count,view.edges,view.edge_count,
+                            125.,96.);
+   const guint rigs=audio_rigs?audio_rigs->len:0;
+   const guint modems=audio_modems?audio_modems->len:0;
+   const guint card_base=audio_capture_base();
+   for(guint i=0;i<view.count;i++) {
+      if(view.nodes[i].hidden)continue;
+      const double x=view.nodes[i].x,y=view.nodes[i].y;
+      if(i<rigs*SB_COUNT) {
+         const guint rig_index=i/SB_COUNT,slot=i%SB_COUNT;
+         const rr_server_audio_rig_view_t *item=g_ptr_array_index(audio_rigs,rig_index);
+         rr_audio_route_rig_t *rig=audio_edit_override(item->id);
+         if(!rig)continue;
+         rig->placed[slot]=true;
+         rig->x[slot]=x;rig->y[slot]=y;
+      } else if(i<rigs*SB_COUNT+modems) {
+         const rr_server_audio_modem_view_t *item=
+            g_ptr_array_index(audio_modems,i-rigs*SB_COUNT);
+         if(item->is_sdr) {
+            rr_audio_route_sdr_t *sdr=rr_audio_route_document_sdr(
+               audio_document,item->name,true);
+            if(sdr) {
+               sdr->placed[0]=true;sdr->x[0]=x;sdr->y[0]=y;
+            }
+         } else {
+            rr_audio_route_modem_t *modem=rr_audio_route_document_modem(
+               audio_document,item->rig_uuid,item->name,true);
+            if(modem) { modem->placed=true;modem->x=x;modem->y=y; }
+         }
+      } else if(i<card_base) {
+         guint modem_index=0,part=0;
+         if(audio_sdr_node(i,&modem_index,&part)) {
+            const rr_server_audio_modem_view_t *item=
+               g_ptr_array_index(audio_modems,modem_index);
+            rr_audio_route_sdr_t *sdr=rr_audio_route_document_sdr(
+               audio_document,item->name,true);
+            if(sdr && part<RR_AUDIO_ROUTE_SDR_BLOCKS) {
+               sdr->placed[part]=true;sdr->x[part]=x;sdr->y[part]=y;
+            }
+         }
+      } else if(i-card_base<audio_document->capture_count) {
+         rr_audio_route_capture_node_t *card=&audio_document->captures[i-card_base];
+         card->x=x;card->y=y;
+         if(card->sink_ref && card->sink_ref<=audio_document->sink_count) {
+            rr_audio_route_sink_node_t *sink=
+               &audio_document->sinks[card->sink_ref-1];
+            sink->x=x;sink->y=y;
          }
       }
    }
-   if(changed) {
-      audio_dirty=TRUE;
-      audio_size_canvas();
-      gtk_label_set_text(GTK_LABEL(audio_status),
-         "Default block layout staged; Apply Routing to save positions.");
-   }
+   server_audio_view_clear(&view);
+   audio_dirty=TRUE;
+   audio_size_canvas();
+   if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
+      "Connected blocks arranged left-to-right with wire clearance. "
+      "Apply Routing to save positions.");
 }
 static void audio_fetch(GtkButton *button,gpointer unused) {
    (void)button;(void)unused;
