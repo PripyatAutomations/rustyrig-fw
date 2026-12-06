@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <librustyui/patchbay.h>
 #include <librustyui/patchbay.menu.h>
+#include <librustyui/patchbay.style.h>
 #include <librustyscript/signal.gate.h>
 #include "gtk.toolbar-icons.h"
 /* Server-owned graph configuration editor. Uses the same validated neutral
@@ -2542,10 +2543,9 @@ static void server_audio_view_build(server_audio_view_t *v) {
    }
    /* Stale graph objects are retained as repairable configuration, but
     * their red faces and dashed wires are optional on this client UI. */
-   if (!server_show_inactive_blocks)
-      for (guint n = 0; n < v->count; n++)
-         if (v->nodes[n].stale || v->nodes[n].failed)
-            v->nodes[n].hidden = TRUE;
+   for (guint n = 0; n < v->count; n++)
+      if (!rrui_patch_block_visible(server_show_inactive_blocks, v->nodes[n].stale, v->nodes[n].failed))
+         v->nodes[n].hidden = TRUE;
 }
 static gboolean audio_draw(GtkWidget *widget, cairo_t *cr, gpointer user) {
    (void)widget;
@@ -6728,10 +6728,9 @@ GtkWidget *gtk_server_routing_page(void) {
                                                "highlighted automatically. Groups use Wires > Highlight.");
    server_auto_highlight_handler = g_signal_connect(auto_highlight, "toggled", G_CALLBACK(server_auto_highlight_changed), NULL);
    gtk_box_pack_start(GTK_BOX(settings_body), auto_highlight, FALSE, FALSE, 0);
-   GtkWidget *inactive_check = gtk_check_button_new_with_label("Show inactive blocks?");
+   GtkWidget *inactive_check = gtk_check_button_new_with_label(RRUI_PATCH_SHOW_INACTIVE_LABEL);
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(inactive_check), server_show_inactive_blocks);
-   gtk_widget_set_tooltip_text(inactive_check, "Show saved offline/failed server blocks with red outlines and dashed cables. "
-                                               "Hiding is local to the editor, not a server routing change.");
+   gtk_widget_set_tooltip_text(inactive_check, RRUI_PATCH_SHOW_INACTIVE_HELP);
    g_signal_connect(inactive_check, "toggled", G_CALLBACK(server_show_inactive_changed), NULL);
    gtk_box_pack_start(GTK_BOX(settings_body), inactive_check, FALSE, FALSE, 0);
    GtkWidget *wire_sag = gtk_spin_button_new_with_range(0., 240., 10.);
