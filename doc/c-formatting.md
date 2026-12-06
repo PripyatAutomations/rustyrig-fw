@@ -5,7 +5,11 @@ The second pass applies the final repository style and adds missing braces.
 The style follows librustyaxe: three spaces, no indentation tabs, opening braces
 on the same line (including functions), `} else {`, and a 160-column line limit.
 Always brace if/else, for, while and do bodies, including single statements.
-The existing full-brace settings add missing braces; one-line controls expand.
+No control body may be on the same line as its opening brace: write
+`if (condition) {\n   action();\n}`, never `if (condition) { action(); }`.
+The Uncrustify profile explicitly disables one-liner creation/collapse and
+expands existing one-line controls. These rules apply equally to nested blocks
+and both GTK routing editors.
 
 Preview a file from the repository root without changing the source:
 
@@ -28,7 +32,11 @@ and test directories and the owned librustyaxe, librrprotocol and callsign-looku
 submodules. Generated wire-registry and EEPROM headers are excluded; regenerate
 them using their generators. Incomplete reference fragments in `snippets/` are excluded because
 they are not parseable C translation units. Run `bash tools/indent.sh` from any
-directory, or use `make indent`. Both formatters must be installed before any
+directory, or use `make indent`. To validate the formatting pipeline without
+touching tracked source files, run `bash tools/indent.sh --self-test`.
+The full pass performs this smoke test before changing any tracked files.
+The preflight deliberately checks `if`, `else`, `for`, `while`, `do`, and
+`switch` bodies, and aborts if a one-line braced block survives. Both formatters must be installed before any
 source is changed. Each file is formatted in temporary storage and copied back
 only when both passes succeed; a failure stops the run, preserving that file.
 Earlier successfully formatted files remain changed. Unchanged files retain
