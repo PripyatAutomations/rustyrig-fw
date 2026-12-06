@@ -14,6 +14,7 @@
 #include <string.h>
 #include <librustyaxe/core.h>
 #include <librustyaxe/audio.host.h>
+#include <rustyrig/audio-device-uri.h>
 #include <librustyaxe/transport.h>
 #include <librrprotocol/media.health.h>
 #include <librrprotocol/rrprotocol.h>
@@ -340,9 +341,12 @@ static bool shared_rx_collect(rr_server_rig_t *radio,void *userdata) {
    const char *backend=rr_rig_config_get(alias,"audio.device-backend");
    if(!backend || !*backend) { backend=cfg_get("audio.device-backend"); }
    /* An explicit device prefix wins over the rig's default backend. */
-   const rr_pipeline_backend_t backend_type=
-      g_str_has_prefix(device,"alsa:")?RR_PIPELINE_BACKEND_ALSA:
-      g_str_has_prefix(device,"pulse:")?RR_PIPELINE_BACKEND_PULSE:
+   const bool explicit_alsa=g_str_has_prefix(device,"alsa:") ||
+                             g_str_has_prefix(device,"alsa://");
+   const bool explicit_pulse=g_str_has_prefix(device,"pulse:") ||
+                              g_str_has_prefix(device,"pulse://");
+   const rr_pipeline_backend_t backend_type=explicit_alsa?
+      RR_PIPELINE_BACKEND_ALSA:explicit_pulse?RR_PIPELINE_BACKEND_PULSE:
       (backend && !g_ascii_strcasecmp(backend,"alsa"))?
       RR_PIPELINE_BACKEND_ALSA:RR_PIPELINE_BACKEND_PULSE;
    shared_rx_card_t *card=NULL;
@@ -382,10 +386,10 @@ static bool shared_rx_start(void) {
       const char *backend=card->backend==RR_PIPELINE_BACKEND_ALSA?
          "alsa":"pulse";
       const char *name=card->device;
-      if(card->backend==RR_PIPELINE_BACKEND_ALSA &&
-         g_str_has_prefix(name,"alsa:"))name+=5;
-      else if(card->backend==RR_PIPELINE_BACKEND_PULSE &&
-              g_str_has_prefix(name,"pulse:"))name+=6;
+      if(g_str_has_prefix(name,"alsa://"))name+=7;
+      else if(g_str_has_prefix(name,"pulse://"))name+=8;
+      else if(g_str_has_prefix(name,"alsa:"))name+=5;
+      else if(g_str_has_prefix(name,"pulse:"))name+=6;
       if(!*name || !strcmp(name,"default"))name=NULL;
       const rr_audio_host_pcm_format_t format={
          .sample_rate=card->rate,.channels=2
@@ -519,9 +523,9 @@ static bool graph_capture_start(void) {
          g_ptr_array_add(card->lanes,edge);
       }
       if(ok) {
-         const bool alsa=g_str_has_prefix(card->name,"alsa:");
-         const char *device=alsa?card->name+5:
-            g_str_has_prefix(card->name,"pulse:")?card->name+6:card->name;
+         const char *device=NULL;
+         const bool alsa=!strcmp(rr_audio_device_uri_backend(
+            card->name,&device),"alsa");
          if(!*device || !strcmp(device,"default"))device=NULL;
          const rr_audio_host_pcm_format_t fmt={
             .sample_rate=card->rate,.channels=card->channels
@@ -715,9 +719,9 @@ static bool graph_sinks_start(void) {
       g_snprintf(sink->worker,sizeof(sink->worker),"sink.graph.%.16s",
                  digest?digest:"unknown");
       g_free(digest);
-      const bool alsa=g_str_has_prefix(node->name,"alsa:");
-      const char *device=alsa?node->name+5:
-         g_str_has_prefix(node->name,"pulse:")?node->name+6:node->name;
+      const char *device=NULL;
+      const bool alsa=!strcmp(rr_audio_device_uri_backend(
+         node->name,&device),"alsa");
       if(!*device || !strcmp(device,"default"))device=NULL;
       const rr_audio_host_pcm_format_t format={
          .sample_rate=sink->rate,.channels=sink->channels
@@ -1761,7 +1765,8 @@ static bool migrate_physical_rig(rr_server_rig_t *radio,void *opaque) {
       if(!device || !*device)device="default";
       if(!g_ascii_strcasecmp(device,"none"))continue;
       char id[256];
-      if(alsa && !g_str_has_prefix(device,"alsa:"))
+      if(alsa && !g_str_has_prefix(device,"alsa:") &&
+         !g_str_has_prefix(device,"alsa://"))
          g_snprintf(id,sizeof(id),"alsa:%s",device);
       else g_strlcpy(id,device,sizeof(id));
       unsigned card=ctx->doc->capture_count;
