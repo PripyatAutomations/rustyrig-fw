@@ -366,8 +366,35 @@ static void routing_trunk_menu_action(GtkMenuItem *item,gpointer unused) {
    guint page=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"page"));
    if(!id)return;
    gboolean ok=page?
-      rrui_trunk_send_to_page(routing_trunk_graph,id,page):
-      rrs_patch_node_remove(routing_trunk_graph,id);
+      rrui_trunk_send_to_page(routing_trunk_graph,id,page):TRUE;
+   if(!page) {
+      const char *peer=rrs_patch_trunk_peer(routing_trunk_graph,id);
+      char other[64]={0};
+      if(peer)g_strlcpy(other,peer,sizeof(other));
+      for(guint i=0;ok && routing_trunk_wires &&
+          i<routing_trunk_wires->len;) {
+         routing_trunk_wire_t copy=*(routing_trunk_wire_t *)
+            g_ptr_array_index(routing_trunk_wires,i);
+         if(strcmp(copy.trunk,id) && strcmp(copy.trunk,other)) {
+            i++;continue;
+         }
+         ok=routing_trunk_detach_wire(&copy);
+         /* Successful removal compacts the array; revisit index i. */
+      }
+      if(ok)ok=rrs_patch_node_remove(routing_trunk_graph,id);
+   }
+   if(!ok) {
+      GtkWidget *top=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
+      GtkWidget *dialog=gtk_message_dialog_new(
+         GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
+         GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_CLOSE,
+         "Trunk still has an active route");
+      gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+         "Disconnect the connected terminals first. The existing live "
+         "route was not removed, so the paired trunk remains visible.");
+      gtk_dialog_run(GTK_DIALOG(dialog));
+      gtk_widget_destroy(dialog);
+   }
    if(ok) {
       if(!strcmp(routing_trunk_selected,id))routing_trunk_selected[0]=0;
       routing_trunks_save();
@@ -380,6 +407,25 @@ static gboolean routing_trunk_context(GdkEventButton *event,double x,double y) {
    if(!routing_trunk_hit(x,y,id))return FALSE;
    GtkWidget *menu=gtk_menu_new();
    routing_send_to_page_menu(menu,id);
+   GtkWidget *wires=gtk_menu_item_new_with_label("Disconnect Wires");
+   GtkWidget *wire_submenu=gtk_menu_new();
+   guint count=0;
+   for(guint i=0;routing_trunk_wires && i<routing_trunk_wires->len;i++) {
+      const routing_trunk_wire_t *w=g_ptr_array_index(routing_trunk_wires,i);
+      if(strcmp(w->trunk,id) || !routing_trunk_wire_exists(w))continue;
+      char *label=g_strdup_printf("%s — %s",w->pin,w->terminal);
+      GtkWidget *option=gtk_menu_item_new_with_label(label);
+      g_free(label);
+      g_object_set_data_full(G_OBJECT(option),"trunk-wire",
+         g_memdup2(w,sizeof(*w)),g_free);
+      g_signal_connect(option,"activate",
+         G_CALLBACK(routing_trunk_disconnect_menu),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(wire_submenu),option);
+      count++;
+   }
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(wires),wire_submenu);
+   gtk_widget_set_sensitive(wires,count>0);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),wires);
    GtkWidget *remove=gtk_menu_item_new_with_label("Delete trunk pair");
    g_object_set_data_full(G_OBJECT(remove),"trunk-id",g_strdup(id),g_free);
    g_signal_connect(remove,"activate",G_CALLBACK(routing_trunk_menu_action),NULL);
