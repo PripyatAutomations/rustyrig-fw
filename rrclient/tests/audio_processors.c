@@ -286,7 +286,8 @@ static void adaptive_comfort_test(void) {
    }
    assert(power_low > 1e-11);
    assert(power_high > power_low * 10.);
-   assert(power_high < .02);
+   /* Aggregate power spans 320 samples; compare mean-square level, not sum. */
+   assert(power_high / 320. < .02);
    rr_audio_inline_gate_set_adaptive(&quiet, false, 15.f);
    assert(!quiet.comfort_adaptive);
 }
