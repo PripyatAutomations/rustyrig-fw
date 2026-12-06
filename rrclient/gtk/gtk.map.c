@@ -2526,7 +2526,18 @@ void rr_gtk_map_show(void) {
    g_signal_connect(v->decodes_toggle,"clicked",
       G_CALLBACK(map_decodes_toggle_clicked),v);
    gtk_box_pack_end(GTK_BOX(options),v->decodes_toggle,FALSE,FALSE,1);
-   gtk_box_pack_start(GTK_BOX(v->page),options,FALSE,FALSE,0);
+   /* The map has its own action row; don't let its natural width force
+    * a half-width client window wider than the desktop layout permits. */
+   GtkWidget *options_scroll=gtk_scrolled_window_new(NULL,NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(options_scroll),
+      GTK_POLICY_AUTOMATIC,GTK_POLICY_NEVER);
+   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(options_scroll),1);
+   gtk_scrolled_window_set_propagate_natural_width(
+      GTK_SCROLLED_WINDOW(options_scroll),FALSE);
+   gtk_scrolled_window_set_overlay_scrolling(GTK_SCROLLED_WINDOW(options_scroll),TRUE);
+   gtk_widget_set_hexpand(options_scroll,TRUE);
+   gtk_container_add(GTK_CONTAINER(options_scroll),options);
+   gtk_box_pack_start(GTK_BOX(v->page),options_scroll,FALSE,FALSE,0);
    v->canvas=gtk_drawing_area_new();
    gtk_widget_set_hexpand(v->canvas,TRUE);
    gtk_widget_set_vexpand(v->canvas,TRUE);
