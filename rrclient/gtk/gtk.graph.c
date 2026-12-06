@@ -1455,3 +1455,86 @@ void rr_gtk_graph_draw_foreground(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                                   guint n_edges) {
    graph_draw_internal(cr,nodes,n_nodes,edges,n_edges,TRUE);
 }
+
+
+/* One deterministic graph arranger for the client and server patchbays.
+ * Edges set horizontal flow, and disconnected pipelines occupy separate
+ * vertical bands. Do not co-locate 216x152 blocks or squeeze out wire aisles.
+ * Cycles are left at the nearest reachable layer (Kahn fallback). */
+void rr_gtk_graph_auto_layout(rr_gtk_graph_node_t *nodes,guint count,
+   const rr_gtk_graph_edge_t *edges,guint edge_count,
+   double column_gap,double row_gap)
+{
+   if(!nodes || !count)return;
+   const double sx=RR_GTK_GRAPH_NODE_W+MAX(90.,column_gap);
+   const double sy=RR_GTK_GRAPH_NODE_H+MAX(76.,row_gap);
+   guint *parent=g_new(guint,count);
+   guint *degree=g_new0(guint,count);
+   guint *level=g_new0(guint,count);
+   guint *queue=g_new(guint,count);
+   gboolean *visited=g_new0(gboolean,count);
+   guint *rank=g_new0(guint,count);
+   for(guint i=0;i<count;i++)parent[i]=i;
+   /* Component membership ignores link direction; hidden legacy rig
+    * hardware does not introduce invisible obstacles. */
+   for(guint e=0;edges && e<edge_count;e++) {
+      guint a=edges[e].from,b=edges[e].to;
+      if(a>=count || b>=count || a==b || nodes[a].hidden || nodes[b].hidden)continue;
+      while(parent[a]!=a)a=parent[a]=parent[parent[a]];
+      while(parent[b]!=b)b=parent[b]=parent[parent[b]];
+      if(a!=b)parent[b]=a;
+      degree[edges[e].to]++;
+   }
+   /* Longest path through acyclic parts, choosing the first available
+    * layer for any cycles instead of looping forever on feedback links. */
+   guint head=0,tail=0;
+   for(guint i=0;i<count;i++)if(!nodes[i].hidden && !degree[i])queue[tail++]=i;
+   while(head<tail) {
+      guint from=queue[head++];
+      if(visited[from])continue;
+      visited[from]=TRUE;
+      for(guint e=0;edges && e<edge_count;e++) {
+         if(edges[e].from!=from || edges[e].to>=count ||
+            nodes[edges[e].to].hidden)continue;
+         guint to=edges[e].to;
+         level[to]=MAX(level[to],level[from]+1);
+         if(degree[to] && !--degree[to])queue[tail++]=to;
+      }
+   }
+   /* Remaining strongly connected nodes use stable insertion order.
+    * Their connections are still drawn; they cannot inflate depth. */
+   for(guint i=0;i<count;i++)if(!nodes[i].hidden && !visited[i]) {
+      level[i]=0;
+      visited[i]=TRUE;
+   }
+   double next_y=38.;
+   for(guint seed=0;seed<count;seed++) {
+      if(nodes[seed].hidden)continue;
+      guint root=seed;
+      while(parent[root]!=root)root=parent[root]=parent[parent[root]];
+      if(root!=seed)continue;
+      guint max_level=0;
+      for(guint i=0;i<count;i++) {
+         if(nodes[i].hidden)continue;
+         guint r=i;
+         while(parent[r]!=r)r=parent[r]=parent[parent[r]];
+         if(r==seed)max_level=MAX(max_level,MIN(level[i],count-1));
+      }
+      memset(rank,0,sizeof(*rank)*count);
+      guint max_rows=0;
+      for(guint i=0;i<count;i++) {
+         if(nodes[i].hidden)continue;
+         guint r=i;
+         while(parent[r]!=r)r=parent[r]=parent[parent[r]];
+         if(r!=seed)continue;
+         const guint layer=MIN(level[i],count-1);
+         const guint row=rank[layer]++;
+         nodes[i].x=38.+layer*sx;
+         nodes[i].y=next_y+row*sy;
+         max_rows=MAX(max_rows,row+1);
+      }
+      next_y+=MAX(1u,max_rows)*sy+MAX(85.,row_gap);
+   }
+   g_free(parent);g_free(degree);g_free(level);
+   g_free(queue);g_free(visited);g_free(rank);
+}
