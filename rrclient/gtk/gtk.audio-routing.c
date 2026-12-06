@@ -7348,6 +7348,42 @@ static void routing_send_to_page(GtkMenuItem *item,gpointer unused) {
       g_hash_table_destroy(moving);
       return;
    }
+   /* Include trunk endpoints and their registered physical terminals in
+    * the same atomic page transaction. The peer A/B connection itself is
+    * intentionally not a physical wire and may cross pages. */
+   routing_trunks_ensure();
+   rrs_patch_graph_t *trunk_candidate=routing_trunk_graph?
+      rrs_patch_graph_copy(routing_trunk_graph):NULL;
+   GPtrArray *trunk_ids=g_ptr_array_new();
+   for(guint i=0;trunk_candidate && i<ids->len;i++) {
+      const char *id=g_ptr_array_index(ids,i);
+      if(rrs_patch_node_find(trunk_candidate,id))
+         g_ptr_array_add(trunk_ids,(gpointer)id);
+   }
+   const char *missing_trunk=NULL;
+   gboolean trunk_ok=!trunk_ids->len ||
+      (trunk_candidate && rrs_patch_nodes_set_page_many(trunk_candidate,
+         (const char *const *)trunk_ids->pdata,
+         trunk_ids->len,destination,&missing_trunk));
+   if(!trunk_ok) {
+      GtkWidget *top=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
+      GtkWidget *dialog=gtk_message_dialog_new(
+         GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
+         GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_CLOSE,
+         "Select all connected blocks before sending to another page");
+      gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+         "The connected block '%s' would be left behind. Select it "
+         "together with the trunk endpoint and the other connected "
+         "blocks. Ordinary dragging remains unrestricted.",
+         missing_trunk?missing_trunk:"(unknown)");
+      gtk_dialog_run(GTK_DIALOG(dialog));
+      gtk_widget_destroy(dialog);
+      rrs_patch_graph_free(trunk_candidate);
+      g_ptr_array_unref(trunk_ids);
+      g_hash_table_destroy(moving);
+      return;
+   }
+   g_ptr_array_unref(trunk_ids);
    /* The logic graph validates all selected nodes in one transaction.
     * A connected group can move together without intermediate invalid wires. */
    GPtrArray *logic_ids=g_ptr_array_new();
@@ -7359,6 +7395,10 @@ static void routing_send_to_page(GtkMenuItem *item,gpointer unused) {
       rr_logic_page_move_many((const char *const *)logic_ids->pdata,
                               logic_ids->len,destination);
    g_ptr_array_unref(logic_ids);
+   if(success && trunk_candidate && !rrs_patch_graph_restore(
+         routing_trunk_graph,trunk_candidate))success=FALSE;
+   if(success && trunk_candidate)routing_trunks_save();
+   rrs_patch_graph_free(trunk_candidate);
    if(!success) {
       GtkWidget *top=graph_canvas?gtk_widget_get_toplevel(graph_canvas):NULL;
       GtkWidget *dialog=gtk_message_dialog_new(
