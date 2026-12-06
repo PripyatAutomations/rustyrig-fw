@@ -1149,6 +1149,90 @@ static bool backend_stage_string(const char *value, size_t max) {
    }
    return true;
 }
+/* Add Rig provisions its *own* connected default chain in the one
+ * server-wide graph. It creates a new page only for layout. The snapshot
+ * and revision are committed together so other remote editors see a CAS
+ * conflict instead of overwriting the just-added rig. No host sound device
+ * is automatically claimed or opened by this operation. */
+static bool admin_backend_graph_provision(const char *alias, const char *uuid, unsigned *page_out) {
+   if (!alias || !uuid)
+      return false;
+   sqlite3 *db = rr_server_config_db();
+   char *before = rrserver_audio_routing_snapshot();
+   rr_audio_route_document_t *document = g_new0(rr_audio_route_document_t, 1);
+   if (!db || !before || !document) {
+      g_free(before);
+      g_free(document);
+      return false;
+   }
+   char error[256] = {0};
+   bool ok = rr_audio_route_document_parse(before, document, error, sizeof(error));
+   g_free(before);
+   bool existing = false;
+   for (unsigned i = 0; ok && i < document->rig_count; i++) {
+      if (!g_ascii_strcasecmp(document->rigs[i].uuid, uuid)) {
+         existing = true;
+         break;
+      }
+   }
+   unsigned page = 1;
+   if (ok)
+      ok = rr_audio_route_document_provision_rig(document, uuid, alias, &page);
+   char *text = ok && !existing ? rr_audio_route_document_format(document) : NULL;
+   if (ok && !existing)
+      ok = text && rrserver_audio_routing_document_validate(text, error, sizeof(error));
+   if (!ok)
+      Log(LOG_WARN, "routing", "Rig %s graph provisioning failed: %s", alias, error[0] ? error : "capacity or layout validation");
+   if (ok && !existing) {
+      sqlite3_stmt *st = NULL;
+      ok = sqlite3_exec(db, "BEGIN IMMEDIATE", NULL, NULL, NULL) == SQLITE_OK;
+      sqlite3_int64 revision = 0;
+      if (ok) {
+         ok = sqlite3_prepare_v2(db, "SELECT revision FROM server_routing_graphs WHERE name='audio'", -1, &st, NULL) == SQLITE_OK;
+         if (ok) {
+            int step = sqlite3_step(st);
+            if (step == SQLITE_ROW)
+               revision = sqlite3_column_int64(st, 0);
+            else if (step != SQLITE_DONE)
+               ok = false;
+         }
+         sqlite3_finalize(st);
+         st = NULL;
+      }
+      if (ok) {
+         ok = sqlite3_prepare_v2(db,
+             "INSERT INTO server_routing_graphs(name,revision,snapshot,updated_by,updated_at)"
+             " VALUES('audio',?1,?2,'rig.backend.provision',strftime('%s','now'))"
+             " ON CONFLICT(name) DO UPDATE SET revision=excluded.revision,"
+             "snapshot=excluded.snapshot,updated_by=excluded.updated_by,"
+             "updated_at=excluded.updated_at WHERE revision=?3",
+             -1, &st, NULL) == SQLITE_OK;
+         if (ok) {
+            sqlite3_bind_int64(st, 1, revision + 1);
+            sqlite3_bind_text(st, 2, text, -1, SQLITE_TRANSIENT);
+            sqlite3_bind_int64(st, 3, revision);
+            ok = sqlite3_step(st) == SQLITE_DONE && sqlite3_changes(db) == 1;
+         }
+         sqlite3_finalize(st);
+      }
+      if (ok)
+         ok = sqlite3_exec(db, "COMMIT", NULL, NULL, NULL) == SQLITE_OK;
+      if (!ok) {
+         (void)sqlite3_exec(db, "ROLLBACK", NULL, NULL, NULL);
+         Log(LOG_WARN, "routing", "Rig %s: could not save default graph revision", alias);
+      } else {
+         ok = rrserver_audio_routing_apply(text);
+         if (!ok)
+            Log(LOG_CRIT, "routing", "Rig %s: saved default graph but runtime activation failed", alias);
+      }
+   }
+   if (ok && page_out)
+      *page_out = page;
+   g_free(text);
+   g_free(document);
+   return ok;
+}
+
 /* Backend-stage errors use the same typed result channel as success.
  * Bare WebSocket errors alone never updated the SrvRouting GTK status and
  * left operators looking at "awaiting server response" indefinitely. */
