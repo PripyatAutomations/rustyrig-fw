@@ -409,6 +409,32 @@ static void autonotch_test(void) {
    }
    assert(notch.frequency_hz > 955.f && notch.frequency_hz < 995.f);
    assert(after < before * .015);
+   /* A strong 1000Hz interference tone must not suppress an unrelated
+    * 400Hz signal. Compare coherent amplitudes after the detector settles. */
+   rr_audio_autonotch_init(&notch);
+   double keep_in = 0., keep_out = 0., reject_in = 0., reject_out = 0.;
+   for (unsigned frame = 0; frame < 80; frame++) {
+      for (unsigned i = 0; i < 320; i++) {
+         const double t = (double)(frame * 320 + i) / 16000.;
+         in[i] = .20f * sinf((float)(6.283185307179586 * 1000. * t)) +
+                 .02f * sinf((float)(6.283185307179586 * 400. * t));
+      }
+      rr_audio_autonotch_process(&notch, in, out, 320, 30.f);
+      if (frame >= 70) {
+         for (unsigned i = 0; i < 320; i++) {
+            const double t = (double)(frame * 320 + i) / 16000.;
+            const double keep = sin(6.283185307179586 * 400. * t);
+            const double reject = sin(6.283185307179586 * 1000. * t);
+            keep_in += in[i] * keep;
+            keep_out += out[i] * keep;
+            reject_in += in[i] * reject;
+            reject_out += out[i] * reject;
+         }
+      }
+   }
+   assert(keep_in > 0. && reject_in > 0.);
+   assert(keep_out / keep_in > .90 && keep_out / keep_in < 1.10);
+   assert(fabs(reject_out / reject_in) < .12);
    /* Starting without a sustained carrier must not damage useful audio. */
    rr_audio_autonotch_init(&notch);
    for (unsigned frame = 0; frame < 15; frame++) {
