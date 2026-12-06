@@ -1011,6 +1011,24 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
       if (a->hidden || b->hidden) {
          continue;
       }
+      if (e->trunk_pair) {
+         /* Only SrvRouting adds these when both ends occupy one page.
+          * The connection denotes a shared trunk, not a PCM signal or
+          * an executable wire, and deliberately has no pin markers. */
+         cairo_save(cr);
+         cairo_set_source_rgba(cr, .70, .78, .86, graph_highlight_paint ? .35 : .85);
+         cairo_set_line_width(cr, graph_highlight_paint ? 12. : 5.);
+         const double sx = a->x + RR_GTK_GRAPH_NODE_W * .5;
+         const double sy = a->y + rr_gtk_graph_node_height(a) * .5;
+         const double ex = b->x + RR_GTK_GRAPH_NODE_W * .5;
+         const double ey = b->y + rr_gtk_graph_node_height(b) * .5;
+         cairo_move_to(cr, sx, sy);
+         cairo_curve_to(cr, (sx + ex) * .5, sy, (sx + ex) * .5, ey, ex, ey);
+         cairo_stroke(cr);
+         cairo_restore(cr);
+         continue;
+      }
+      const gboolean inactive = a->failed || a->stale || b->failed || b->stale;
       gboolean bypass = e->kind == RR_GTK_GRAPH_BYPASS;
       gboolean control = e->kind == RR_GTK_GRAPH_CONTROL;
       gboolean cos = e->kind == RR_GTK_GRAPH_COS;
@@ -1122,10 +1140,16 @@ static void graph_draw_edges(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guin
       /* Halo pass only: the normal signal-colored centerline is painted
        * immediately afterwards, restoring the original cable colors.
        * Alpha remains translucent so neighboring wires show through. */
-      if (graph_highlight_paint) {
+      if (inactive) {
+         /* Keep remembered topology visible but unmistakably not live. */
+         const double inactive_dashes[] = {8., 6.};
+         cairo_set_dash(cr, inactive_dashes, 2, 0.);
+         cairo_set_source_rgba(cr, 1., .27, .32, graph_highlight_paint ? .35 : .82);
+      } else if (graph_highlight_paint) {
          cairo_set_dash(cr, NULL, 0, 0);
          cairo_set_source_rgba(cr, .55, .78, 1., .50);
       }
+      cairo_set_line_width(cr, graph_highlight_paint ? 8. : 2.);
       if (ap) {
          from_y = a->y + ap->y;
       }
@@ -1196,7 +1220,9 @@ static void graph_draw_wire_markers(cairo_t *cr, const rr_gtk_graph_node_t *node
          continue;
       }
       const rr_gtk_graph_node_t *a = &nodes[e->from], *b = &nodes[e->to];
-      if (a->hidden || b->hidden) {
+      if (a->hidden || b->hidden || e->trunk_pair ||
+          a->stale || b->stale || a->failed || b->failed) {
+         /* A dead cable does not get a live-looking destination arrow. */
          continue;
       }
       gboolean number = e->kind == RR_GTK_GRAPH_NUMBER;
