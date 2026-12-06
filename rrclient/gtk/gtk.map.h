@@ -6,6 +6,8 @@
 void rr_gtk_map_init(void);
 /* One-time station setup; saves callsign/grid locally, including mobile empty grid. */
 void rr_gtk_map_station_setup_prompt(void);
+/* Open callsign and station-grid settings from Config. */
+void rr_gtk_map_station_settings_show(void);
 /* Present the full-size map in the main notebook, not in a floating window. */
 void rr_gtk_map_show(void);
 /* Apply live Theme-tab palette changes to the existing map. */
