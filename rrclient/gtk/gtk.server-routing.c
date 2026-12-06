@@ -2919,7 +2919,7 @@ static void audio_card_configure(gint edit_index) {
    }
    const rr_audio_route_capture_node_t *before = editing ? &audio_document->captures[edit_index] : NULL;
    const rr_audio_route_sink_node_t *old_sink = before && before->sink_ref ? &audio_document->sinks[before->sink_ref - 1] : NULL;
-   GtkWidget *dialog = gtk_dialog_new_with_buttons(editing ? "Configure sound card" : "Add sound card", NULL, GTK_DIALOG_MODAL, "_Cancel", GTK_RESPONSE_CANCEL,
+   GtkWidget *dialog = gtk_dialog_new_with_buttons(editing ? "Configure physical sound device" : "Add physical sound device", NULL, GTK_DIALOG_MODAL, "_Cancel", GTK_RESPONSE_CANCEL,
                                                    "_Refresh Devices", GTK_RESPONSE_APPLY, editing ? "_Apply" : "_Add", GTK_RESPONSE_ACCEPT, NULL);
    double *reveal_card = NULL;
    GtkWidget *body = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
@@ -3419,11 +3419,15 @@ static void audio_page_menu_append(GtkWidget *menu, const char *id) {
 }
 static void audio_physical_capture_menu(GdkEventButton *event, guint index) {
    GtkWidget *menu = gtk_menu_new();
-   GtkWidget *configure = gtk_menu_item_new_with_label("Configure microphone / speaker…");
-   g_object_set_data(G_OBJECT(configure), "capture-index", GUINT_TO_POINTER(index + 1u));
-   g_signal_connect(configure, "activate", G_CALLBACK(audio_card_edit_menu), NULL);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu), configure);
-   GtkWidget *remove = gtk_menu_item_new_with_label("Remove sound card");
+   const gboolean exported = audio_document && index < audio_document->capture_count &&
+                               audio_document->captures[index].virtual_slot != 0;
+   if (!exported) {
+      GtkWidget *configure = gtk_menu_item_new_with_label("Configure physical microphone / speaker…");
+      g_object_set_data(G_OBJECT(configure), "capture-index", GUINT_TO_POINTER(index + 1u));
+      g_signal_connect(configure, "activate", G_CALLBACK(audio_card_edit_menu), NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu), configure);
+   }
+   GtkWidget *remove = gtk_menu_item_new_with_label(exported ? "Remove virtual sound device" : "Remove physical sound device");
    gtk_widget_set_sensitive(remove, audio_editable);
    g_object_set_data(G_OBJECT(remove), "capture-index", GUINT_TO_POINTER(index + 1u));
    g_signal_connect(remove, "activate", G_CALLBACK(audio_remove_physical_capture), NULL);
