@@ -569,6 +569,7 @@ static bool audio_marquee_base[AUDIO_SELECTION_CAPACITY];
 static void audio_marquee_update(void);
 static void audio_marquee_end(void);
 static gboolean audio_panning;
+static double audio_push_pressure;
 static rrui_patch_view_t audio_patch_view;
 static rrui_patch_drag_t audio_patch_drag;
 /* GTK adjustments are viewport adapters; RustyUI owns gesture math. */
@@ -610,6 +611,7 @@ static void audio_rigs_clear(void) {
    if(server_wire_highlights)g_hash_table_remove_all(server_wire_highlights);
    audio_marquee_active=FALSE;
    audio_panning=FALSE;
+   audio_push_pressure=0.;
    if(!audio_rigs) { audio_rigs=g_ptr_array_new_with_free_func(g_free); }
    else { g_ptr_array_set_size(audio_rigs,0); }
    if(audio_canvas) {
@@ -4131,6 +4133,8 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
    }
    rr_gtk_graph_hit_t hit;
    gboolean found=rr_gtk_graph_hit(v.nodes,v.count,x,y,13.,&hit);
+   if(found && !hit.on_port && event->button==GDK_BUTTON_PRIMARY)
+      audio_push_pressure=0.;
    if(found && !hit.on_port &&
       event->button==GDK_BUTTON_PRIMARY &&
       event->type==GDK_BUTTON_PRESS && audio_editable) {
@@ -4418,6 +4422,41 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
          return FALSE;
       }
       if(dx || dy) {
+         /* Match Routing: a short resistant contact, then shove the
+          * obstructing chain using the shared graph geometry. */
+         rr_gtk_graph_shove_box_t *boxes=g_new0(rr_gtk_graph_shove_box_t,count);
+         gboolean collision=FALSE;
+         for(guint n=0;n<count;n++) {
+            boxes[n]=(rr_gtk_graph_shove_box_t){
+               .x=graph.nodes[n].x,.y=graph.nodes[n].y,
+               .w=RR_GTK_GRAPH_NODE_W,.h=RR_GTK_GRAPH_NODE_H,
+               .selected=audio_selected_nodes[n],
+               .hidden=graph.nodes[n].hidden};
+         }
+         for(guint n=0;n<count;n++) {
+            if(!boxes[n].selected || boxes[n].hidden)continue;
+            for(guint k=0;k<count;k++) {
+               if(n==k || boxes[k].selected || boxes[k].hidden)continue;
+               if(boxes[n].x+dx<boxes[k].x+boxes[k].w &&
+                  boxes[n].x+dx+boxes[n].w>boxes[k].x &&
+                  boxes[n].y+dy<boxes[k].y+boxes[k].h &&
+                  boxes[n].y+dy+boxes[n].h>boxes[k].y) {
+                  collision=TRUE;break;
+               }
+            }
+            if(collision)break;
+         }
+         if(collision) {
+            audio_push_pressure+=hypot(dx,dy);
+            if(audio_push_pressure<12. ||
+               !rr_gtk_graph_shove(boxes,count,dx,dy,6.,
+                                  MAX(100000.,audio_drag_limit_x+500.),
+                                  MAX(100000.,audio_drag_limit_y+500.))) {
+               g_free(boxes);
+               server_audio_view_clear(&graph);
+               return TRUE;
+            }
+         } else audio_push_pressure=0.;
          /* Cache positions before moving the rig anchor. Unplaced workers
           * derive their initial positions from it, but must only move once. */
          double before_x[AUDIO_SELECTION_CAPACITY]={0};
@@ -4425,7 +4464,7 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
          double min_dx=-G_MAXDOUBLE,max_dx=G_MAXDOUBLE;
          double min_dy=-G_MAXDOUBLE,max_dy=G_MAXDOUBLE;
          for(guint n=0;n<count && n<AUDIO_SELECTION_CAPACITY;n++) {
-            if(!audio_selected_nodes[n]) { continue; }
+            if(!audio_selected_nodes[n] && !collision) { continue; }
             double bx=0.,by=0.;
             if(n<rig_count) {
                audio_block_position(n/SB_COUNT,n%SB_COUNT,&bx,&by);
@@ -4447,15 +4486,20 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
          dx=CLAMP(dx,min_dx,max_dx);
          dy=CLAMP(dy,min_dy,max_dy);
          for(guint n=0;n<count && n<AUDIO_SELECTION_CAPACITY;n++) {
-            if(!audio_selected_nodes[n]) { continue; }
+            if(!audio_selected_nodes[n] &&
+               (!collision || (boxes[n].x==before_x[n] &&
+                                boxes[n].y==before_y[n])))continue;
+            double move_dx=collision?boxes[n].x-before_x[n]:dx;
+            double move_dy=collision?boxes[n].y-before_y[n]:dy;
+            if(!move_dx && !move_dy)continue;
             if(n<rig_count) {
                const rr_server_audio_rig_view_t *view=
                   g_ptr_array_index(audio_rigs,n/SB_COUNT);
                rr_audio_route_rig_t *rig=audio_edit_override(view->id);
                if(!rig) { continue; }
                const guint slot=n%SB_COUNT;
-               rig->x[slot]=CLAMP(before_x[n]+dx,0.,audio_drag_limit_x);
-               rig->y[slot]=CLAMP(before_y[n]+dy,0.,audio_drag_limit_y);
+               rig->x[slot]=CLAMP(before_x[n]+move_dx,0.,audio_drag_limit_x);
+               rig->y[slot]=CLAMP(before_y[n]+move_dy,0.,audio_drag_limit_y);
                rig->placed[slot]=true;
                audio_dirty=TRUE;
             } else if(n<sink_base) {
@@ -4465,8 +4509,8 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
                   rr_audio_route_sdr_t *slice=rr_audio_route_document_sdr(
                      audio_document,worker->name,true);
                   if(!slice) { continue; }
-                  slice->x[0]=CLAMP(before_x[n]+dx,0.,audio_drag_limit_x);
-                  slice->y[0]=CLAMP(before_y[n]+dy,0.,audio_drag_limit_y);
+                  slice->x[0]=CLAMP(before_x[n]+move_dx,0.,audio_drag_limit_x);
+                  slice->y[0]=CLAMP(before_y[n]+move_dy,0.,audio_drag_limit_y);
                   slice->placed[0]=true;
                   audio_dirty=TRUE;
                } else {
@@ -4476,8 +4520,8 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
                      audio_document,worker->rig_uuid,worker->name,true);
                   if(!modem) { continue; }
                   if(!existed) { modem->inherit_routing=true; }
-                  modem->x=CLAMP(before_x[n]+dx,0.,audio_drag_limit_x);
-                  modem->y=CLAMP(before_y[n]+dy,0.,audio_drag_limit_y);
+                  modem->x=CLAMP(before_x[n]+move_dx,0.,audio_drag_limit_x);
+                  modem->y=CLAMP(before_y[n]+move_dy,0.,audio_drag_limit_y);
                   modem->placed=true;
                   audio_dirty=TRUE;
                }
@@ -4485,8 +4529,8 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
                n<audio_capture_base()+audio_document->capture_count) {
                rr_audio_route_capture_node_t *card=
                   &audio_document->captures[n-audio_capture_base()];
-               card->x=CLAMP(before_x[n]+dx,0.,audio_drag_limit_x);
-               card->y=CLAMP(before_y[n]+dy,0.,audio_drag_limit_y);
+               card->x=CLAMP(before_x[n]+move_dx,0.,audio_drag_limit_x);
+               card->y=CLAMP(before_y[n]+move_dy,0.,audio_drag_limit_y);
                if(card->sink_ref) {
                   rr_audio_route_sink_node_t *sink=
                      &audio_document->sinks[card->sink_ref-1];
@@ -4501,12 +4545,13 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
                rr_audio_route_sdr_t *slice=rr_audio_route_document_sdr(
                   audio_document,worker->name,true);
                if(!slice) { continue; }
-               slice->x[part]=CLAMP(before_x[n]+dx,0.,audio_drag_limit_x);
-               slice->y[part]=CLAMP(before_y[n]+dy,0.,audio_drag_limit_y);
+               slice->x[part]=CLAMP(before_x[n]+move_dx,0.,audio_drag_limit_x);
+               slice->y[part]=CLAMP(before_y[n]+move_dy,0.,audio_drag_limit_y);
                slice->placed[part]=true;
                audio_dirty=TRUE;
             }
          }
+         g_free(boxes);
       }
       server_audio_view_clear(&graph);
    }
