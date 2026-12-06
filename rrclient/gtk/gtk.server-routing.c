@@ -540,6 +540,7 @@ static double audio_push_pressure,audio_push_last_x,audio_push_last_y;
 static double audio_push_threshold=28.;
 static guint audio_obstacle_mode=2;
 static gboolean audio_push_latched;
+static gint64 audio_blocked_since_us;
 static gboolean server_rackbay_view;
 static gboolean audio_edge_scroll_enabled=TRUE;
 static rrui_patch_view_t audio_patch_view;
@@ -4828,6 +4829,7 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
       g_free(edge);
       audio_push_pressure=0.;
       audio_push_latched=FALSE;
+      audio_blocked_since_us=0;
       audio_push_last_x=x;audio_push_last_y=y;
    }
    if(found && !hit.on_port &&
@@ -5158,6 +5160,8 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
          const double previous_y=audio_push_last_y;
          audio_push_last_x=x;audio_push_last_y=y;
          if(collision) {
+            if(!audio_blocked_since_us)
+               audio_blocked_since_us=g_get_monotonic_time();
             /* Move along an unobstructed edge first. Repeated motion into
              * the blocked direction transitions hybrid mode to shove. */
             double push=0.;
@@ -5170,8 +5174,9 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
             gboolean shove=audio_obstacle_mode==1 ?
                audio_push_pressure>=12. :
                audio_obstacle_mode==2 &&
-               (audio_push_latched ||
-                audio_push_pressure>=audio_push_threshold);
+               audio_push_pressure>=audio_push_threshold &&
+               g_get_monotonic_time()-audio_blocked_since_us>=
+                  500*G_TIME_SPAN_MILLISECOND;
             if(shove)audio_push_latched=TRUE;
             if(shove) {
                dx=CLAMP(dx,-16.,16.);
@@ -5197,6 +5202,7 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
          } else {
             audio_push_pressure=0.;
             audio_push_latched=FALSE;
+            audio_blocked_since_us=0;
          }
          /* Cache positions before moving the rig anchor. Unplaced workers
           * derive their initial positions from it, but must only move once. */
