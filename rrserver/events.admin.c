@@ -1271,7 +1271,8 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
    const bool is_internal = type && !strcmp(type, "internal");
    const bool is_hamlib = type && (!strcmp(type, "hamlib") || !strcmp(type, "hamlib-legacy"));
    const bool is_yaesu = type && !strcmp(type, "yaesu");
-   ok = ok && rr_rig_config_alias_valid(alias) && (is_internal || is_hamlib || is_yaesu) && backend_stage_string(vfos, 64);
+   ok = ok && backend_stage_string(alias, 64) && rr_rig_config_alias_valid(alias) &&
+        (is_internal || is_hamlib || is_yaesu) && backend_stage_string(vfos, 64);
    if (ok) {
       for (const char *p = vfos; *p; p++) {
          if (!g_ascii_isalpha(*p) && *p != ' ' && *p != ',') {
