@@ -1917,7 +1917,16 @@ static void server_audio_view_clear(server_audio_view_t *view) {
    memset(view, 0, sizeof(*view));
 }
 static void server_audio_edge(server_audio_view_t *v, guint rig_index, guint src, guint dst) {
-   v->edges[v->edge_count++] = (rr_gtk_graph_edge_t){.from = rig_index * SB_COUNT + src, .to = rig_index * SB_COUNT + dst, .kind = RR_GTK_GRAPH_NORMAL};
+   if (src == SB_AUTH_PTT && dst == SB_RIG) {
+      /* This is an authorized PTT *gate*, not PCM or a request to key TX.
+       * Bind the Boolean source directly to backend input pin PTT.
+       * The former generic PCM cable landed at invented block coordinates. */
+      v->edges[v->edge_count++] = (rr_gtk_graph_edge_t){
+         .from = rig_index * SB_COUNT + src, .to = rig_index * SB_COUNT + dst,
+         .kind = RR_GTK_GRAPH_CONTROL, .exact_ports = TRUE, .from_port = 0, .to_port = 0};
+   } else {
+      v->edges[v->edge_count++] = (rr_gtk_graph_edge_t){.from = rig_index * SB_COUNT + src, .to = rig_index * SB_COUNT + dst, .kind = RR_GTK_GRAPH_NORMAL};
+   }
 }
 /* The editor retains disconnected/offline sound-card blocks for repair.
  * Only mark a card stale when the server has supplied a complete inventory;
