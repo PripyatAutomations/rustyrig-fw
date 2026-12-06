@@ -344,6 +344,33 @@ rr_audio_graph_t *rr_audio_route_fabric_create_rate(const rr_audio_route_state_t
 rr_audio_graph_t *rr_audio_route_fabric_create(const rr_audio_route_state_t *state) {
    return rr_audio_route_fabric_create_rate(state, 48000);
 }
+/* Shared headless topology for the entire server document. A separate
+ * fabric is only a temporary validated template; it is copied into one
+ * host graph with stable rig UUID namespaces before it is destroyed.
+ * Pages and trunk presentation never alter the PCM executor topology. */
+rr_audio_graph_t *rr_audio_route_document_pcm_graph(const rr_audio_route_document_t *doc, unsigned hq_rate) {
+   if (!doc || doc->rig_count > RR_AUDIO_ROUTE_MAX_RIGS ||
+       (hq_rate != 44100 && hq_rate != 48000))
+      return NULL;
+   rr_audio_graph_t *combined = rr_audio_graph_new();
+   if (!combined)
+      return NULL;
+   rr_audio_graph_snapshot_t *template = g_new0(rr_audio_graph_snapshot_t, 1);
+   bool ok = template != NULL;
+   for (unsigned i = 0; ok && i < doc->rig_count; i++) {
+      const rr_audio_route_rig_t *rig = &doc->rigs[i];
+      rr_audio_graph_t *part = rr_audio_route_fabric_create_rate(&rig->state, hq_rate);
+      ok = part && rr_audio_graph_snapshot(part, template) &&
+           rr_audio_graph_append_pcm_snapshot(combined, template, rig->uuid);
+      rr_audio_graph_free(part);
+   }
+   g_free(template);
+   if (!ok) {
+      rr_audio_graph_free(combined);
+      return NULL;
+   }
+   return combined;
+}
 rr_audio_graph_t *rr_audio_route_graph_create(const rr_audio_route_state_t *state) {
    rr_audio_route_topology_t topology;
    if (!rr_audio_route_topology(state, &topology)) {
