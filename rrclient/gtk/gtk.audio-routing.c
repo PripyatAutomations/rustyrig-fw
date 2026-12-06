@@ -11263,6 +11263,7 @@ static gboolean group_dragging,group_moved;
 /* 0 = glide around stationary blocks; 1 = shove neighboring blocks. */
 static guint group_obstacle_mode;
 static int group_glide_side;
+static double group_push_pressure;
 static void group_block_free(gpointer data) {
    group_block_t *b=data;
    g_free(b->id);
@@ -11404,6 +11405,7 @@ static gboolean group_begin(double x,double y,guint modifiers) {
    group_dragging=TRUE; group_moved=FALSE;
    group_last_dx=group_last_dy=0.;
    group_glide_side=0;
+   group_push_pressure=0.;
    graph_canvas_update_size();
    return TRUE;
 }
@@ -11473,12 +11475,15 @@ static gboolean group_shove_offset(double dx,double dy) {
    for(guint i=0;i<n;i++) {
       const group_block_t *b=g_ptr_array_index(group_blocks,i);
       boxes[i]=(rr_gtk_graph_shove_box_t){
-         .x=b->x,.y=b->y,.w=b->w,.h=b->h,
+         .x=b->x+(routing_graph_is_selected(b->id)?group_last_dx:0.),
+         .y=b->y+(routing_graph_is_selected(b->id)?group_last_dy:0.),
+         .w=b->w,.h=b->h,
          .selected=routing_graph_is_selected(b->id)};
    }
    /* The signed incremental displacement preserves the shove direction
     * while the candidate selected positions use their drag origin. */
-   const gboolean ok=rr_gtk_graph_shove(boxes,n,dx,dy,6.,100000.,100000.);
+   const gboolean ok=rr_gtk_graph_shove(boxes,n,
+      dx-group_last_dx,dy-group_last_dy,6.,100000.,100000.);
    if(ok) {
       for(guint i=0;i<n;i++) {
          group_block_t *b=g_ptr_array_index(group_blocks,i);
@@ -11520,7 +11525,9 @@ static gboolean group_motion(double x,double y,guint modifiers) {
    gboolean shoved=FALSE;
    if(!group_offset_clear(dx,dy)) {
       if(group_obstacle_mode==1) {
-         if(!(shoved=group_shove_offset(dx,dy))) {
+         group_push_pressure+=hypot(dx-group_last_dx,dy-group_last_dy);
+         if(group_push_pressure<12. ||
+            !(shoved=group_shove_offset(dx,dy))) {
             /* Pressure against an immovable wall: stay at the last
              * non-overlapping position, rather than jumping through it. */
             dx=group_last_dx; dy=group_last_dy;
@@ -11554,6 +11561,8 @@ static gboolean group_motion(double x,double y,guint modifiers) {
             }
          }
       }
+   } else if(group_obstacle_mode==1) {
+      group_push_pressure=0.;
    } else if(group_obstacle_mode==0 &&
              fabs(target_dy-dy)<step && fabs(target_dx-dx)<step) {
       group_glide_side=0; /* Gentle pull back to cursor after clearance. */
