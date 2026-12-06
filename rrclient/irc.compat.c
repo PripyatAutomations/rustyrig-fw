@@ -55,6 +55,9 @@ irc_conn_t *rrclient_irc_state(const rrconn_t *connection) {
 
       if (c->server) {
          rustyirc_connection_set_sasl(c->irc_conn, c->server->sasl_user, c->server->sasl_pass, c->server->sasl_mechanism);
+         /* The IRC engine owns paced auto-joins. Updating with the same
+          * list is idempotent, so parsing incoming lines never restarts it. */
+         rustyirc_connection_set_autojoin(c->irc_conn,c->server->autojoin);
       }
    }
 
@@ -124,7 +127,9 @@ void irc_capabilities_reset(rrconn_t *c) {
 }
 
 void irc_capabilities_poll(rrconn_t *c) {
-   rustyirc_capabilities_poll(rrclient_irc_state(c));
+   irc_conn_t *irc=rrclient_irc_state(c);
+   rustyirc_capabilities_poll(irc);
+   rustyirc_connection_poll(irc);
 }
 
 void irc_capabilities_message(rrconn_t *c, const irc_message_t *m) {
