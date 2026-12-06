@@ -2052,7 +2052,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                        .hidden = slot == SB_CAPTURE || slot == SB_PLAYBACK,
                                        .ports = pins};
          if (slot == SB_AUTH_PTT) {
-            pins[0] = (rr_gtk_graph_port_t){.name = "AUTHORIZED", .signal = RR_GTK_GRAPH_SIGNAL_BOOLEAN, .output = TRUE, .x = RR_GTK_GRAPH_NODE_W, .y = 98.};
+            pins[0] = (rr_gtk_graph_port_t){.name = "AUTHORIZED", .signal = RR_GTK_GRAPH_SIGNAL_BOOLEAN, .output = TRUE, .x = RR_GTK_GRAPH_NODE_W, .y = 74.};
             node->port_count = 1;
          } else if (slot == SB_RIG) {
             /* This is the CAT/control backend, not a second audio path.
