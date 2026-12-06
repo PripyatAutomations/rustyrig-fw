@@ -63,6 +63,47 @@ static void selected_device_inventory(void) {
    g_ptr_array_unref(items);
    g_string_free(names, TRUE);
 }
+static void one_server_graph_test(void) {
+   rr_audio_route_document_t *doc = g_new0(rr_audio_route_document_t, 1);
+   assert(doc);
+   rr_audio_route_document_init(doc);
+   const char *a = "8debe6b4-1b35-4101-904d-2e4e853d760b";
+   const char *b = "c4135633-b71a-4f48-aaf2-62b824c39100";
+   rr_audio_route_rig_t *first = rr_audio_route_document_ensure(doc, a);
+   rr_audio_route_rig_t *second = rr_audio_route_document_ensure(doc, b);
+   assert(first && second);
+   second->state.remote_rx = false;
+   rr_audio_graph_t *graph = rr_audio_route_document_pcm_graph(doc, 48000);
+   assert(graph);
+   rr_audio_graph_snapshot_t *view = g_new0(rr_audio_graph_snapshot_t, 1);
+   assert(view && rr_audio_graph_snapshot(graph, view));
+   assert(view->node_count == 20);
+   bool has_first = false, has_second = false, cross_rig = false;
+   for (unsigned i = 0; i < view->node_count; i++) {
+      if (g_str_has_prefix(view->nodes[i].id, a))
+         has_first = true;
+      if (g_str_has_prefix(view->nodes[i].id, b))
+         has_second = true;
+   }
+   for (unsigned i = 0; i < view->link_count; i++) {
+      const char *src = view->nodes[view->links[i].src].id;
+      const char *dst = view->nodes[view->links[i].dst].id;
+      if (g_str_has_prefix(src, a) && g_str_has_prefix(dst, b))
+         cross_rig = true;
+   }
+   assert(has_first && has_second && !cross_rig);
+   unsigned page = 0;
+   assert(rr_audio_route_page_add(doc, "Test chains", "Layout does not change PCM", &page));
+   assert(rr_audio_route_page_move(doc, "rig0.rx", page));
+   rr_audio_graph_t *same_graph = rr_audio_route_document_pcm_graph(doc, 48000);
+   assert(same_graph && rr_audio_graph_node_count(same_graph) == rr_audio_graph_node_count(graph));
+   assert(rr_audio_graph_link_count(same_graph) == rr_audio_graph_link_count(graph));
+   rr_audio_graph_free(graph);
+   rr_audio_graph_free(same_graph);
+   g_free(view);
+   g_free(doc);
+}
+
 static void live_per_rig_routes(void) {
    const char *first = "8debe6b4-1b35-4101-904d-2e4e853d760b";
    const char *second = "c4135633-b71a-4f48-aaf2-62b824c39100";
@@ -561,6 +602,7 @@ static void server_page_roundtrip(void) {
    g_free(doc);
 }
 int main(void) {
+   one_server_graph_test();
    const char *first = "8debe6b4-1b35-4101-904d-2e4e853d760b";
    selected_device_inventory();
    server_page_roundtrip();
