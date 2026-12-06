@@ -1897,6 +1897,14 @@ static bool warn_imported_config_rig(rr_server_rig_t *radio, void *unused) {
       if (configured && *configured && rrserver_audio_routing_endpoint_for_rig(uuid,sink,endpoint,sizeof(endpoint)))
          Log(LOG_WARN,"routing","Rig %s: ignoring imported %s=%s from config; graph endpoint %s is authoritative",alias,key,configured,endpoint);
    }
+   for (unsigned direction=0;direction<2;++direction) {
+      const bool capture=direction==0;
+      const bool wired=capture ? graph_capture_connected(uuid) : graph_playback_connected(uuid);
+      const char *key=capture ? "audio.capture-device" : "audio.playback-device";
+      const char *configured=rr_rig_config_get(alias,key);
+      if (wired && configured && *configured)
+         Log(LOG_WARN,"routing","Rig %s: ignoring imported %s=%s; graph sound-card wiring is authoritative",alias,key,configured);
+   }
    return false;
 }
 static bool migrate_physical_rig(rr_server_rig_t *radio, void *opaque) {
