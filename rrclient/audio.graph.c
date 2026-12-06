@@ -499,6 +499,69 @@ bool rr_audio_graph_snapshot(const rr_audio_graph_t *g, rr_audio_graph_snapshot_
    return true;
 }
 
+/* Merge a self-contained PCM subgraph without making a separate runtime
+ * graph for each rig. Validate the entire candidate and publish atomically.
+ * This is the same headless topology type used by local Routing. */
+bool rr_audio_graph_append_pcm_snapshot(rr_audio_graph_t *graph, const rr_audio_graph_snapshot_t *source, const char *namespace_id) {
+   if (!graph || !source || !namespace_id || !*namespace_id ||
+       source->node_count > RR_AUDIO_GRAPH_MAX_NODES || source->link_count > RR_AUDIO_GRAPH_MAX_LINKS ||
+       graph->nodes->len + source->node_count > RR_AUDIO_GRAPH_MAX_NODES ||
+       graph->edges->len + source->link_count > RR_AUDIO_GRAPH_MAX_LINKS) {
+      return false;
+   }
+   rr_audio_graph_t *draft = rr_audio_graph_new();
+   if (!draft)
+      return false;
+   if (graph->nodes->len)
+      g_array_append_vals(draft->nodes, graph->nodes->data, graph->nodes->len);
+   if (graph->edges->len)
+      g_array_append_vals(draft->edges, graph->edges->data, graph->edges->len);
+   char ids[RR_AUDIO_GRAPH_MAX_NODES][64];
+   bool ok = true;
+   for (unsigned i = 0; ok && i < source->node_count; i++) {
+      const rr_ag_view_node_t *n = &source->nodes[i];
+      int size = g_snprintf(ids[i], sizeof(ids[i]), "%s.%s", namespace_id, n->id);
+      if (size <= 0 || size >= (int)sizeof(ids[i]) || n->type > RR_AG_SINK ||
+          n->input_policy > RR_AG_INPUT_MIX || n->health > RR_AG_FAILED) {
+         ok = false;
+         break;
+      }
+      guint32 input_rate = n->type == RR_AG_SOURCE ? 0 : n->rate_hz;
+      guint32 output_rate = n->type == RR_AG_SINK ? 0 : (n->downstream_rate_hz ? n->downstream_rate_hz : n->rate_hz);
+      ok = rr_audio_graph_add_node(draft, ids[i], n->type) &&
+           rr_audio_graph_set_input_policy(draft, ids[i], n->input_policy) &&
+           rr_audio_graph_set_pcm_rates(draft, ids[i], input_rate, output_rate) &&
+           rr_audio_graph_set_health(draft, ids[i], n->health);
+      if (ok && n->route)
+         ok = rr_audio_graph_set_route(draft, ids[i], n->route);
+   }
+   for (unsigned i = 0; ok && i < source->link_count; i++) {
+      const rr_ag_view_link_t *e = &source->links[i];
+      if (e->src >= source->node_count || e->dst >= source->node_count || e->kind > RR_AG_CONTROL) {
+         ok = false;
+         break;
+      }
+      /* Numeric controls have a separate typed property protocol.
+       * Reject rather than silently converting them to PCM cables. */
+      if (e->kind == RR_AG_NUMBER) {
+         ok = false;
+         break;
+      }
+      ok = rr_audio_graph_add_port_link(draft, ids[e->src], ids[e->dst], e->kind,
+                                        e->src_channels ? e->src_channels : e->channels,
+                                        e->dst_channels ? e->dst_channels : e->channels);
+   }
+   if (ok) {
+      GArray *old_nodes = graph->nodes, *old_edges = graph->edges;
+      graph->nodes = draft->nodes;
+      graph->edges = draft->edges;
+      draft->nodes = old_nodes;
+      draft->edges = old_edges;
+   }
+   rr_audio_graph_free(draft);
+   return ok;
+}
+
 bool rr_audio_graph_set_route(rr_audio_graph_t *g, const char *id, char route) {
    gint index = lookup(g, id);
 
