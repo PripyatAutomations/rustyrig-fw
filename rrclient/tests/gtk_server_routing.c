@@ -21,6 +21,27 @@ void rr_gtk_graph_draw_highlight(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
 void rr_gtk_routing_wire_sag_set(double sag) { graph_wire_sag=sag; }
 void rr_gtk_graph_set_wire_sag(double sag) { graph_wire_sag=sag; }
 double rr_gtk_graph_wire_sag(void) { return graph_wire_sag; }
+static gboolean fixture_rackbay;
+void rr_gtk_graph_set_rackbay_style(gboolean enabled) {
+   fixture_rackbay=enabled;
+}
+gboolean rr_gtk_graph_rackbay_style(void) {
+   return fixture_rackbay;
+}
+/* Standalone GTK fixture: the production collision algorithm lives in
+ * gtk.graph.c and is exercised separately by the geometry checks. */
+gboolean rr_gtk_graph_shove(rr_gtk_graph_shove_box_t *boxes,guint count,
+   double dx,double dy,double gap,double limit_x,double limit_y) {
+   (void)gap;
+   for(guint i=0;i<count;i++) {
+      if(!boxes[i].selected)continue;
+      double nx=boxes[i].x+dx,ny=boxes[i].y+dy;
+      if(nx<0 || ny<0 || nx+boxes[i].w>limit_x ||
+         ny+boxes[i].h>limit_y)return FALSE;
+      boxes[i].x=nx;boxes[i].y=ny;
+   }
+   return TRUE;
+}
 void rr_gtk_graph_draw(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                        guint node_count,const rr_gtk_graph_edge_t *edges,
                        guint edge_count) {
