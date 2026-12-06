@@ -4418,7 +4418,6 @@ static gboolean audio_canvas_motion(GtkWidget *widget,GdkEventMotion *event,
          /* Match Routing: a short resistant contact, then shove the
           * obstructing chain using the shared graph geometry. */
          rr_gtk_graph_shove_box_t *boxes=g_new0(rr_gtk_graph_shove_box_t,count);
-         gboolean collision=FALSE;
          for(guint n=0;n<count;n++) {
             boxes[n]=(rr_gtk_graph_shove_box_t){
                .x=graph.nodes[n].x,.y=graph.nodes[n].y,
