@@ -11421,68 +11421,33 @@ static gboolean group_offset_clear(double dx,double dy) {
    }
    return TRUE;
 }
-static gboolean group_shove_chain(guint index,double shift_x,double shift_y,
-                                  guint depth) {
-   if(depth>=group_blocks->len)return FALSE;
-   group_block_t *b=g_ptr_array_index(group_blocks,index);
-   b->x+=shift_x;b->y+=shift_y;
-   if(b->x<0. || b->y<0. || b->x+b->w>100000. ||
-      b->y+b->h>100000.)return FALSE;
-   for(guint j=0;j<group_blocks->len;j++) {
-      group_block_t *o=g_ptr_array_index(group_blocks,j);
-      if(j==index || routing_graph_is_selected(o->id) ||
-         !routing_rect_overlap(b->x,b->y,b->w,b->h,
-                               o->x,o->y,o->w,o->h))continue;
-      double sx=shift_x?copysign(shift_x>0.?
-         b->x+b->w-o->x+2.:o->x+o->w-b->x+2.,shift_x):0.;
-      double sy=shift_y?copysign(shift_y>0.?
-         b->y+b->h-o->y+2.:o->y+o->h-b->y+2.,shift_y):0.;
-      if(!group_shove_chain(j,sx,sy,depth+1))return FALSE;
-   }
-   return TRUE;
-}
+/* Use the shared geometric transaction for both graph editors. An entire
+ * selected group moves rigidly; unselected blocks propagate out of the
+ * way. A failed chain leaves every position untouched. */
 static gboolean group_shove_offset(double dx,double dy) {
-   guint n=group_blocks->len;
-   double *xs=g_new(double,n),*ys=g_new(double,n);
-   for(guint j=0;j<n;j++) {
-      group_block_t *b=g_ptr_array_index(group_blocks,j);
-      xs[j]=b->x;ys[j]=b->y;
-   }
-   gboolean ok=TRUE;
-   for(guint i=0;i<n && ok;i++) {
+   if(!group_blocks || !group_blocks->len)return FALSE;
+   const guint n=group_blocks->len;
+   rr_gtk_graph_shove_box_t *boxes=g_new0(rr_gtk_graph_shove_box_t,n);
+   for(guint i=0;i<n;i++) {
       const group_block_t *b=g_ptr_array_index(group_blocks,i);
-      if(!routing_graph_is_selected(b->id))continue;
-      for(guint j=0;j<n;j++) {
-         group_block_t *o=g_ptr_array_index(group_blocks,j);
-         if(routing_graph_is_selected(o->id) ||
-            !routing_rect_overlap(b->x+dx,b->y+dy,b->w,b->h,
-                                  o->x,o->y,o->w,o->h))continue;
-         double sx=dx-group_last_dx,sy=dy-group_last_dy;
-         if(fabs(sx)>=fabs(sy)) {
-            if(sx==0.)sx=dx>=0.?1.:-1.;
-            sx=sx>0.?b->x+dx+b->w-o->x+2.:
-                      b->x+dx-o->x-o->w-2.;
-            sy=0.;
-         } else {
-            if(sy==0.)sy=dy>=0.?1.:-1.;
-            sy=sy>0.?b->y+dy+b->h-o->y+2.:
-                      b->y+dy-o->y-o->h-2.;
-            sx=0.;
-         }
-         if(!group_shove_chain(j,sx,sy,0)) {ok=FALSE;break;}
-      }
+      boxes[i]=(rr_gtk_graph_shove_box_t){
+         .x=b->x,.y=b->y,.w=b->w,.h=b->h,
+         .selected=routing_graph_is_selected(b->id)};
    }
-   if(ok)ok=group_offset_clear(dx,dy);
-   for(guint j=0;j<n;j++) {
-      group_block_t *b=g_ptr_array_index(group_blocks,j);
-      if(!ok) {b->x=xs[j];b->y=ys[j];}
-      else if(!routing_graph_is_selected(b->id) &&
-              (b->x!=xs[j] || b->y!=ys[j])) {
+   /* The signed incremental displacement preserves the shove direction
+    * while the candidate selected positions use their drag origin. */
+   const gboolean ok=rr_gtk_graph_shove(boxes,n,dx,dy,6.,100000.,100000.);
+   if(ok) {
+      for(guint i=0;i<n;i++) {
+         group_block_t *b=g_ptr_array_index(group_blocks,i);
+         if(routing_graph_is_selected(b->id))continue;
+         if(b->x==boxes[i].x && b->y==boxes[i].y)continue;
+         b->x=boxes[i].x;b->y=boxes[i].y;
          b->pushed=TRUE;
          group_move_block(b,b->x,b->y,FALSE);
       }
    }
-   g_free(xs);g_free(ys);
+   g_free(boxes);
    return ok;
 }
 static gboolean group_motion(double x,double y,guint modifiers) {
@@ -11510,9 +11475,10 @@ static gboolean group_motion(double x,double y,guint modifiers) {
    double target_dx=dx,target_dy=dy;
    dx=group_last_dx+CLAMP(target_dx-group_last_dx,-step,step);
    dy=group_last_dy+CLAMP(target_dy-group_last_dy,-step,step);
+   gboolean shoved=FALSE;
    if(!group_offset_clear(dx,dy)) {
       if(group_obstacle_mode==1) {
-         if(!group_shove_offset(dx,dy)) {
+         if(!(shoved=group_shove_offset(dx,dy))) {
             /* Pressure against an immovable wall: stay at the last
              * non-overlapping position, rather than jumping through it. */
             dx=group_last_dx; dy=group_last_dy;
@@ -11553,7 +11519,7 @@ static gboolean group_motion(double x,double y,guint modifiers) {
    /* Shove may also be needed for a candidate reached without the initial
     * collision check (e.g. concurrent layout changes). Never move selected
     * blocks into an unresolved overlap. */
-   if(!group_offset_clear(dx,dy)) {
+   if(!shoved && !group_offset_clear(dx,dy)) {
       dx=group_last_dx;dy=group_last_dy;
    }
    dx=CLAMP(dx,minx,maxx);dy=CLAMP(dy,miny,maxy);
