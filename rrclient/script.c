@@ -1544,7 +1544,7 @@ static rrs_value_t *native_routing_utility(rrs_vm_t *vm, int argc, const rrs_val
               strcmp(property, "notch_cw_enabled") && strcmp(property, "notch_carrier_enabled") &&
               strcmp(property, "notch_cw_detect_ms") && strcmp(property, "notch_carrier_detect_ms") &&
               strcmp(property, "notch_cw_tail_ms") && strcmp(property, "notch_carrier_tail_ms") &&
-              strcmp(property, "notch_max_cw") && strcmp(property, "notch_max_carriers"))) {
+              strcmp(property, "notch_max_cw") && strcmp(property, "notch_max_carriers")) {
             rrs_vm_raise(vm, "Unsupported utility property");
             return NULL;
          }
