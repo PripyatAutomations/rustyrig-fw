@@ -476,15 +476,15 @@ static void autonotch_test(void) {
       }
    }
    assert(notch.hold_frames && notch.blend > .5f);
-   if (!(notch.frequency_hz > 975.f && notch.frequency_hz < 1025.f)) {
-      fprintf(stderr,"quiet CW debug active=%u hz=%.1f before=%.4f after=%.4f\\n",
-              notch.active_count,notch.frequency_hz,before,after);
-      for(unsigned t=0;t<RR_AUDIO_AUTONOTCH_TRACKS;t++)
-         fprintf(stderr,"track[%u] hz=%.1f mode=%u on=%u steady=%u hold=%u blend=%.2f\\n",t,
-                 notch.tracks[t].hz,notch.tracks[t].mode,notch.tracks[t].on_windows,
-                 notch.tracks[t].steady_windows,notch.tracks[t].hold_frames,notch.tracks[t].blend);
+   /* A multi-notch bank may display another active frequency in its
+    * legacy status field; require a real 1 kHz notch in the track table. */
+   bool found_quiet_tone=false;
+   for(unsigned t=0;t<RR_AUDIO_AUTONOTCH_TRACKS;t++) {
+      if(notch.tracks[t].hz>975.f && notch.tracks[t].hz<1025.f &&
+         notch.tracks[t].hold_frames && notch.tracks[t].blend>.5f)
+         found_quiet_tone=true;
    }
-   assert(notch.frequency_hz > 975.f && notch.frequency_hz < 1025.f);
+   assert(found_quiet_tone);
    assert(before > 0. && fabs(after / before) < .25);
    assert(voice_in > 0. && voice_out / voice_in > .85);
    /* Continuous heterodyne with speech masking: the steady detector
