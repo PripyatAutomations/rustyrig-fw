@@ -106,6 +106,11 @@ extern bool rr_backend_init(void);
 extern bool rr_backend_fini(void);
 /* Live in-place restart for an existing isolated Hamlib worker only.
  * Caller must have authenticated the admin and verified no active talker. */
+/* Replace only this rig's backend worker/type and reconcile its VFO children.
+ * Other rigs, media graphs, identities and rooms remain owned/online.
+ * False means reconfiguration failed; TX remains halted. */
+extern bool rr_backend_reconfigure_rig_live(const char *alias);
+extern bool rr_backend_vfo_spec_valid(const char *vfos);
 extern bool rr_backend_restart_hamlib(const char *alias);
 /* Hot-add an entirely NEW, already persisted rig. Provision VFOs, room,
  * media owner and backend worker without restarting existing rigs. No live
