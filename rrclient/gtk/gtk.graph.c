@@ -794,7 +794,7 @@ static void graph_mating_chevrons(cairo_t *cr,double x,double y);
 static void graph_draw_edges(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                              guint n_nodes,const rr_gtk_graph_edge_t *edges,
                              guint n_edges) {
-   cairo_set_line_width(cr,graph_highlight_paint?5.:2.);
+   cairo_set_line_width(cr,graph_highlight_paint?8.:2.);
    for (guint i = 0 ; i < n_edges ; i++) {
       const rr_gtk_graph_edge_t *e = &edges[i];
 
@@ -890,11 +890,12 @@ static void graph_draw_edges(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       if(!bp && signal==RR_GTK_GRAPH_SIGNAL_AUDIO) {
          bp=rr_gtk_graph_find_port(b->ports,b->port_count,FALSE,signal,0);
       }
-      /* An explicit highlight is an overlay, not a replacement for the
-       * signal-type wire. The bright lime path covers only one hop. */
+      /* Halo pass only: the normal signal-colored centerline is painted
+       * immediately afterwards, restoring the original cable colors.
+       * Alpha remains translucent so neighboring wires show through. */
       if(graph_highlight_paint) {
          cairo_set_dash(cr,NULL,0,0);
-         cairo_set_source_rgb(cr,.88,1.,.18);
+         cairo_set_source_rgba(cr,.55,.78,1.,.50);
       }
       if(ap) { from_y=a->y+ap->y; }
       if(bp) { to_y=b->y+bp->y; }
@@ -1506,9 +1507,14 @@ void rr_gtk_graph_draw_highlight(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
 {
    if(!cr||!nodes||!edges||!n_edges)return;
    cairo_save(cr);
+   /* The halo is painted first, with a thicker, translucent stroke.
+    * Repainting just the selected cable cores in their original colors
+    * avoids obscuring audio/channel/CAT/PTT/COS signal identity. */
    graph_highlight_paint=TRUE;
    graph_draw_edges(cr,nodes,n_nodes,edges,n_edges);
    graph_highlight_paint=FALSE;
+   graph_draw_edges(cr,nodes,n_nodes,edges,n_edges);
+   graph_redraw_sockets(cr,nodes,n_nodes);
    cairo_restore(cr);
 }
 void rr_gtk_graph_draw(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
