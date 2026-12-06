@@ -3050,6 +3050,59 @@ static void audio_remove_physical_capture(GtkMenuItem *item,gpointer unused) {
    audio_dirty=TRUE;
    audio_size_canvas();
 }
+/* One guarded page move entry point for every server block type.
+ * No invisible cross-page physical cable may be created by a move. */
+static void audio_page_move_action(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   if(!audio_document || !audio_editable)return;
+   const char *id=g_object_get_data(G_OBJECT(item),"block-id");
+   unsigned page=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"page"));
+   if(!id || !rr_audio_route_page_valid(audio_document,page))return;
+   server_audio_view_t v;
+   server_audio_view_build(&v);
+   guint node=v.count;
+   for(guint i=0;i<v.count;i++)
+      if(v.ids[i] && !strcmp(v.ids[i],id)) {node=i;break;}
+   gboolean connected=FALSE;
+   for(guint i=0;i<v.edge_count && node<v.count;i++) {
+      if(v.edges[i].from==node || v.edges[i].to==node) {
+         connected=TRUE;break;
+      }
+   }
+   server_audio_view_clear(&v);
+   if(connected) {
+      if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
+         "Cannot move a wired block across pages. Connect it through a paired trunk first.");
+      return;
+   }
+   if(rr_audio_route_page_move(audio_document,id,page)) {
+      audio_dirty=TRUE;
+      audio_size_canvas();
+      if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
+         "Block page staged; Apply Routing to save.");
+   }
+}
+static void audio_page_menu_append(GtkWidget *menu,const char *id) {
+   if(!menu || !id || !audio_document || audio_document->page_count<2)return;
+   GtkWidget *root=gtk_menu_item_new_with_label("Send to Page");
+   GtkWidget *submenu=gtk_menu_new();
+   unsigned current=rr_audio_route_page_of(audio_document,id);
+   for(unsigned i=0;i<audio_document->page_count;i++) {
+      const rr_audio_route_page_t *p=&audio_document->pages[i];
+      char *label=*p->title?g_strdup_printf("Page %u — %s",p->id,p->title):
+                             g_strdup_printf("Page %u",p->id);
+      GtkWidget *option=gtk_menu_item_new_with_label(label);
+      g_free(label);
+      gtk_widget_set_sensitive(option,p->id!=current);
+      g_object_set_data_full(G_OBJECT(option),"block-id",g_strdup(id),g_free);
+      g_object_set_data(G_OBJECT(option),"page",GUINT_TO_POINTER(p->id));
+      g_signal_connect(option,"activate",
+                       G_CALLBACK(audio_page_move_action),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(submenu),option);
+   }
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(root),submenu);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),root);
+}
 static void audio_physical_capture_menu(GdkEventButton *event,guint index) {
    GtkWidget *menu=gtk_menu_new();
    GtkWidget *configure=gtk_menu_item_new_with_label(
@@ -3067,6 +3120,11 @@ static void audio_physical_capture_menu(GdkEventButton *event,guint index) {
    g_signal_connect(remove,"activate",
       G_CALLBACK(audio_remove_physical_capture),NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),remove);
+   server_audio_view_t view;
+   server_audio_view_build(&view);
+   guint node=audio_capture_base()+index;
+   if(node<view.count)audio_page_menu_append(menu,view.ids[node]);
+   server_audio_view_clear(&view);
    audio_append_wire_actions(menu,audio_capture_base()+index);
    g_signal_connect_swapped(menu,"selection-done",
       G_CALLBACK(gtk_widget_destroy),menu);
@@ -3505,6 +3563,13 @@ static void audio_block_menu(GdkEventButton *event,guint rig_index,guint slot) {
    audio_menu_item_data(reset,rig_index,slot);
    g_signal_connect(reset,"activate",G_CALLBACK(audio_menu_reset),NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),reset);
+   const rr_server_audio_rig_view_t *owner=
+      g_ptr_array_index(audio_rigs,rig_index);
+   char *block=slot==SB_RIG?
+      g_strdup_printf("%s.backend",owner->alias):
+      g_strdup_printf("%s.%s",owner->alias,server_specs[slot].name);
+   audio_page_menu_append(menu,block);
+   g_free(block);
    audio_append_wire_actions(menu,rig_index*SB_COUNT+slot);
    g_signal_connect_swapped(menu,"selection-done",
                             G_CALLBACK(gtk_widget_destroy),menu);
@@ -3638,6 +3703,11 @@ static void audio_modem_block_menu(GdkEventButton *event,guint index) {
    g_object_set_data(G_OBJECT(reset),"modem",GUINT_TO_POINTER(index+1));
    g_signal_connect(reset,"activate",G_CALLBACK(audio_modem_menu_reset),NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),reset);
+   server_audio_view_t view;
+   server_audio_view_build(&view);
+   guint node=audio_rigs->len*SB_COUNT+index;
+   if(node<view.count)audio_page_menu_append(menu,view.ids[node]);
+   server_audio_view_clear(&view);
    audio_append_wire_actions(menu,audio_rigs->len*SB_COUNT+index);
    g_signal_connect_swapped(menu,"selection-done",
                             G_CALLBACK(gtk_widget_destroy),menu);
@@ -4134,6 +4204,10 @@ static void audio_sdr_block_menu(GdkEventButton *event,guint node) {
                        G_CALLBACK(audio_sdr_menu_action),NULL);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu),option);
    }
+   server_audio_view_t view;
+   server_audio_view_build(&view);
+   if(node<view.count)audio_page_menu_append(menu,view.ids[node]);
+   server_audio_view_clear(&view);
    audio_append_wire_actions(menu,node);
    g_signal_connect_swapped(menu,"selection-done",
                             G_CALLBACK(gtk_widget_destroy),menu);
