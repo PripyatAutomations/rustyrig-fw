@@ -290,14 +290,15 @@ Backend blocks now open a **Configure backend** dialog, and the toolbar's
 and committed transactionally to the server's SQLite configuration layer,
 which overrides file defaults when `core.dynamic-config=true`.
 
-An existing isolated `hamlib` backend with an unchanged rig type and VFO
-layout can apply changes to model, serial/rigctld endpoint, baud rate, and
-Hamlib TX opt-in **without restarting rrserver**. The server halts the rig,
-rejects active transmitters, drains queued backend commands, stops the old
-Hamlib worker (including PTT release), refreshes only that rig's configuration
-overlay, and starts a new worker. The rig UUID, rooms, permissions and PCM
-routing remain intact. If the worker cannot restart, the rig stays halted
-rather than permitting an unsafe key-down.
+**Existing rigs now reload in place**, including backend type and configured
+VFO membership. rrserver halts only the selected rig, rejects key-down and
+waits for the worker to release hardware before disposing its backend
+instance. It refreshes that rig's configuration overlay, reconciles persistent
+VFO children by their stable identities, and starts the new backend worker.
+The rig UUID, room, media graph, other rigs and surviving VFO objects remain
+untouched. If creation, validation or worker startup fails, that rig stays
+halted rather than permitting an unsafe key-down; the editor shows the failure
+and a retry can restore it without restarting rrserver.
 
 **Add Rig now hot-provisions new rigs**: a committed SQLite backend definition
 gets a stable UUID, its own VFOs/room and isolated backend worker immediately.
@@ -308,8 +309,9 @@ operator can then move, reconnect or disable individual blocks. No physical
 ALSA/Pulse sound card is automatically opened or connected, and no PTT is
 asserted by graph provisioning. If graph provisioning or backend startup fails,
 the reply includes a warning and a restart fallback; it must not claim the
-rig was activated. Existing backend-type changes and VFO topology swaps
-still require the safe replacement path and may require daemon restart.
+rig was activated. Existing backend-type changes and VFO topology swaps use the same
+PTT-gated in-place replacement path; no daemon restart is required for
+successful reconfiguration.
 The UI distinguishes live activation from configuration that was only saved.
 
 Backend settings are deliberately **not PCM wires**. The rig's backend
@@ -345,11 +347,11 @@ starting graph and any saved SQLite revision takes precedence.
   Disabling dynamic config neither deletes nor overwrites earlier persistent
   configuration rows; re-enabling it restores their precedence
 - Backend-specific hardware parameters and rig inventory initially come
-  from file configuration when dynamic config is disabled. Existing isolated
-  Hamlib instances may be edited live using the temporary in-memory SQLite
-  store; those edits vanish when the daemon restarts. Adding a rig, changing
-  backend type or altering VFO topology still requires persistent config
-  or editing the configuration file, because the registry must be rebuilt
+  from file configuration when dynamic config is disabled. Existing rig
+  backends and VFOs can be reconfigured live using the temporary in-memory
+  SQLite store; those edits vanish when the daemon restarts. Adding a new
+  persistent rig still requires dynamic configuration, or editing the site
+  file followed by server startup.
 
 The config-database switch is deliberately scoped; it does not disable
 unrelated persistence such as users, logs, identity or access controls.
