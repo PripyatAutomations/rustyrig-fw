@@ -916,6 +916,16 @@ int main(void) {
    /* Exercise the existing server Pulse discovery protocol feeding the
     * same canvas's device picker and serialized rig configuration. */
    audio_devices_pending=TRUE;
+   /* A modal Add Sound Device picker must be updated by server inventory
+    * replies even if Manage Sound Devices was never opened. */
+   GtkWidget *device_mic=gtk_combo_box_text_new();
+   GtkWidget *device_speaker=gtk_combo_box_text_new();
+   GtkWidget *device_notice=gtk_label_new("");
+   audio_picker_source=device_mic;
+   audio_picker_speaker=device_speaker;
+   audio_picker_notice=device_notice;
+   audio_card_device_options(GTK_COMBO_BOX_TEXT(device_mic),TRUE,"default");
+   audio_card_device_options(GTK_COMBO_BOX_TEXT(device_speaker),FALSE,"none");
    /* A duplex physical card is one chooser entry, including its actual
     * multichannel profile, capture pins and playback channel map. */
    audio_device_rows=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);
@@ -955,10 +965,32 @@ int main(void) {
    assert(audio_devices_result("row",device,"node-a"));
    dict_free(device);
    device=dict_new();
+   dict_add(device,"direction","playback");
+   dict_add(device,"backend","alsa");
+   dict_add(device,"name","hw:3,0");
+   dict_add(device,"description","Server USB speaker");
+   assert(audio_devices_result("row",device,"node-a"));
+   dict_free(device);
+   device=dict_new();
    dict_add(device,"complete","true");
    assert(audio_devices_result("end",device,"node-a"));
    dict_free(device);
-   assert(audio_devices_ready && audio_capture_devices->len==1);
+   assert(audio_devices_ready && audio_capture_devices->len==1 &&
+          audio_playback_devices && audio_playback_devices->len==1);
+   /* The server's stable endpoint IDs (including ALSA prefix) are now
+    * selectable without closing the dialog or losing a prior choice. */
+   assert(!strcmp(gtk_combo_box_get_active_id(
+      GTK_COMBO_BOX(device_mic)),"default"));
+   assert(gtk_combo_box_set_active_id(
+      GTK_COMBO_BOX(device_mic),"alsa_input.test_rig"));
+   assert(gtk_combo_box_set_active_id(
+      GTK_COMBO_BOX(device_speaker),"alsa:hw:3,0"));
+   assert(strstr(gtk_label_get_text(GTK_LABEL(device_notice)),
+                 "1 capture device(s), 1 playback device(s)"));
+   audio_picker_source=audio_picker_speaker=audio_picker_notice=NULL;
+   gtk_widget_destroy(device_mic);
+   gtk_widget_destroy(device_speaker);
+   gtk_widget_destroy(device_notice);
    GList *card_rows=gtk_container_get_children(GTK_CONTAINER(audio_device_rows));
    GtkWidget *card_frame=card_rows->data;
    GtkWidget *card_check=g_object_get_data(G_OBJECT(card_frame),"pa-check");
