@@ -7154,8 +7154,9 @@ static void routing_send_to_page(GtkMenuItem *item,gpointer unused) {
          GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_CLOSE,
          "Cannot send connected blocks to another page");
       gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
-         "Moving %s would leave a direct cable across pages. "
-         "Disconnect it first and connect the pages through a paired trunk.",
+         "A block connected to %s would be left behind. Select all "
+         "connected blocks and send the entire selection to the new page "
+         "together. Ordinary dragging within a page is unaffected.",
          problem);
       gtk_dialog_run(GTK_DIALOG(dialog));
       gtk_widget_destroy(dialog);
@@ -7180,8 +7181,9 @@ static void routing_send_to_page(GtkMenuItem *item,gpointer unused) {
          GTK_DIALOG_MODAL,GTK_MESSAGE_WARNING,GTK_BUTTONS_CLOSE,
          "Cannot move selection to Page %u",destination);
       gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
-         "A logic/control wire would cross a page boundary. "
-         "Move both endpoints together or connect through a trunk.");
+         "Select every connected logic/control block, then use "
+         "Send to Page on the complete selection. You can move them "
+         "together without disconnecting their wires.");
       gtk_dialog_run(GTK_DIALOG(dialog));
       gtk_widget_destroy(dialog);
    }
