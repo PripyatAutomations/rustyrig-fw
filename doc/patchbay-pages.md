@@ -34,14 +34,30 @@ PCM, serial and logic/control links against the entire selected group,
 and now prompts the operator to select all connected blocks. Ordinary
 dragging within the same page is not restricted by this policy.
 
-**Not yet complete:** Client Routing trunk pins are not hooked into the live
-local PCM/serial/control execution model. The server bridge resolves routes
-supported by its existing route policy, not arbitrary graph edges or all
-typed signal families. The headless model and GTK tests were added but have
-not been run successfully in this environment. Server-side admission must
-also validate every page-crossing cable (including imported routes);
-the current GUI guards do not replace authoritative checking. Do not
-claim full end-to-end multi-page trunk support until these are done.
+**December 6 trunk executor follow-up:** Client Routing's trunk sockets
+now accept physical cables from either side, preserve typed terminal metadata,
+and persist them across restarts. Once both ends of a circuit exist, the
+endpoint pair is dispatched through the exact same local DSP route-commit
+handler as an ordinary drag; it can resolve the PCM, numeric and supported
+PTT routes that handler already authorizes, with no implicit TX grant.
+Serial/CAT/modem pin pairs also use the existing serial bind/unbind events.
+The shared GTK compositor paints each actual page-local cable to the
+trunk's exact socket. Removing an attached wire first requests removal of
+its live route; an unconfirmed removal does not silently erase the cable.
+The RustyScript graph now supports one atomic all-connected-block page move,
+also used by local Routing, and the server page editor validates complete
+selections atomically. Trunk A/B peers may occupy different pages.
+
+**Still requires live verification and additional adapters:** No native
+build or GTK/PCM/serial regression run was available in the repository editing
+environment. Arbitrary RustyScript/logic, spectrum and IQ stream endpoints
+do not yet have a full client-side source/sink adapter for the trunk UI;
+they must not be represented as working physical routes. The server adapter
+still resolves only routes supported by existing server DSP policies.
+Server-side admission needs exhaustive checking of all page-crossing
+direct links, including imported documents; GUI restrictions alone do not
+replace it. Verify the complete route matrix on hardware before claiming
+full cross-signal support.
 
 ## Shared UI styling (December 5, 2026)
 
