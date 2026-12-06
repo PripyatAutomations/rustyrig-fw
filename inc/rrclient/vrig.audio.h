@@ -6,6 +6,16 @@
 #include <stdint.h>
 #define RR_VRIG_AUDIO_REQUEST "client.routing.vrig.audio.request"
 #define RR_VRIG_AUDIO_RESULT "client.routing.vrig.audio.result"
+/* Exported Pulse virtual sound-device channel mode. Device names and
+ * virtual-rig slots stay stable when the format is reconfigured. */
+#define RR_VRIG_AUDIO_CHANNELS_REQUEST "client.routing.vrig.audio.channels"
+typedef struct {
+   unsigned slot, channels; /* 1=mono, 2=stereo (default) */
+} rr_vrig_audio_channels_request_t;
+unsigned rr_vrig_audio_channels(unsigned slot);
+bool rr_vrig_audio_enabled(unsigned slot);
+void rr_vrig_audio_set_channels(const rr_vrig_audio_channels_request_t *request);
+
 typedef struct {
    unsigned slot;
    bool enabled;
