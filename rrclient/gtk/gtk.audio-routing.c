@@ -58,6 +58,11 @@ static GtkWidget *graph_canvas;
 #define ROUTING_TRUNKS_KEY "audio.graph.trunks.v1"
 static rrs_patch_graph_t *routing_trunk_graph;
 static char routing_trunk_drag[64],routing_trunk_selected[64];
+static char routing_trunk_wire_drag[64],routing_trunk_pin_drag[16];
+static double routing_trunk_wire_x,routing_trunk_wire_y;
+static gboolean routing_trunk_attach_host(const char *trunk,
+   const char *pin,gint host_index,gint channel,gboolean mixer,
+   double local_x,double local_y);
 static gboolean routing_trunk_resolving;
 typedef struct {
    char trunk[64],pin[16],terminal[64],terminal_pin[16];
@@ -243,6 +248,28 @@ static gboolean routing_trunk_hit(double x,double y,char id[64]) {
    return FALSE;
 }
 
+static gboolean routing_trunk_pin_hit(double x,double y,
+                                       char id[64],char pin[16]) {
+   routing_trunks_ensure();
+   if(!routing_trunk_graph)return FALSE;
+   for(size_t i=rrs_patch_node_count(routing_trunk_graph);i>0;i--) {
+      const rrs_patch_node_t *node=
+         rrs_patch_node_at(routing_trunk_graph,i-1);
+      if(!node || node->page_id!=rr_logic_canvas_get_page() ||
+         !rrs_patch_trunk_peer(routing_trunk_graph,node->id))continue;
+      rrui_trunk_block_t shape;
+      if(!rrui_trunk_block(routing_trunk_graph,node->id,&shape))continue;
+      for(size_t j=0;j<shape.count;j++) {
+         const rrui_trunk_pin_t *p=&shape.pins[j];
+         if(hypot(x-shape.x-p->x,y-shape.y-p->y)<=15.) {
+            g_strlcpy(id,node->id,64);
+            g_strlcpy(pin,p->id,16);
+            return TRUE;
+         }
+      }
+   }
+   return FALSE;
+}
 static void routing_trunk_menu_action(GtkMenuItem *item,gpointer unused) {
    (void)unused;
    routing_trunks_ensure();
@@ -11938,6 +11965,12 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
    }
 
    if(event->type==GDK_BUTTON_PRESS) {
+      if(routing_trunk_pin_hit(gx,gy,routing_trunk_wire_drag,
+                               routing_trunk_pin_drag)) {
+         routing_trunk_wire_x=gx;routing_trunk_wire_y=gy;
+         graph_drag_source=graph_drag_channel=-1;
+         return TRUE;
+      }
       char trunk_id[64];
       if(routing_trunk_hit(gx,gy,trunk_id)) {
          const rrs_patch_node_t *node=
@@ -12291,6 +12324,12 @@ static gboolean routing_graph_motion(GtkWidget *widget, GdkEventMotion *event, g
    (void)unused;
    routing_autopan_pointer(event->x,event->y,event->state);
 
+   if(routing_trunk_wire_drag[0]) {
+      graph_pointer(event->x,event->y,&routing_trunk_wire_x,
+                    &routing_trunk_wire_y);
+      if(graph_canvas)gtk_widget_queue_draw(graph_canvas);
+      return TRUE;
+   }
    if(routing_trunk_drag[0]) {
       double x,y;
       if(graph_pointer(event->x,event->y,&x,&y) && routing_trunk_graph) {
