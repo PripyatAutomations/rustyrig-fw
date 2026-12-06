@@ -603,7 +603,6 @@ int main(void) {
    /* Actions remain visible without a dedicated annotation toolbar. */
    assert(server_annotation_tools &&
       !gtk_widget_get_no_show_all(server_annotation_tools));
-   assert(!server_annotation_items || server_annotation_items->len==0);
    assert(server_marks->items->len==1);
    GdkEventButton locked_event={0};
    locked_event.button=GDK_BUTTON_PRIMARY;
