@@ -2579,8 +2579,10 @@ static void audio_card_configure(gint edit_index) {
       "alsa://plughw:1,0 or alsa://sysdefault:CARD=USB.\n"
       "Pulse/PipeWire: pulse://alsa_input.pci-... or "
       "pulse://alsa_output.pci-... (source/sink name), "
-      "pulse://0 (sink index for playback, source index for capture), "
-      "or pulse://default. On the server, run pactl list short sinks "
+      "pulse://0 (sink/source index), pulse://dev=*Pro* "
+      "(wildcard matching device name or description), or pulse://default. "
+      "Wildcards are case-sensitive and must match exactly one endpoint. "
+      "On the server, run pactl list short sinks "
       "or pactl list short sources to inspect names and indexes. "
       "Indexes can change after hotplug; prefer stable device names.");
    gtk_label_set_xalign(GTK_LABEL(address_help),0.);
