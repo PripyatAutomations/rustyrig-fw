@@ -509,9 +509,9 @@ static void autonotch_detect(rr_audio_autonotch_t *n) {
       n->frequency_hz = target_hz;
       n->blend = 0.f;
    }
-   /* Short carrier hang: don't keep filtering an unrelated subsequent
-    * speech segment for over a second after the beep stops. */
-   n->hold_frames = 2400; /* 150ms at 16kHz */
+   /* Each confirmed tone refreshes the existing lock; hold the narrow
+    * notch through pauses between beeps without acquiring a new center. */
+   n->hold_frames = (unsigned)(16000.f * bounded(n->hold_ms, 100.f, 10000.f) / 1000.f);
 }
 void rr_audio_autonotch_process(rr_audio_autonotch_t *n, const float *in, float *out, size_t frames, float reduction_db) {
    if (!n || !in || !out) return;
