@@ -41,6 +41,7 @@ static gboolean audio_add_at_cursor;
 static double audio_add_x,audio_add_y;
 static gboolean audio_page_refilling;
 static void audio_size_canvas(void);
+static guint audio_trunk_base(void);
 static void audio_page_fill(unsigned wanted);
 static GtkWidget *audio_zoom_slider;
 static gboolean audio_snap_enabled;
