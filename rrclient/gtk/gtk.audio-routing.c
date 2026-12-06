@@ -7483,7 +7483,8 @@ static void routing_send_to_page(GtkMenuItem *item,gpointer unused) {
                       !strcmp(src->pin_profile[k],dst->profile) &&
                       !strcmp(src->pin_rig[k],dst->rig))connected=TRUE;
          }
-         if(!connected)continue;
+         if(!connected || routing_trunk_bridges(src->id,dst->id) ||
+            routing_trunk_bridges(dst->id,src->id))continue;
          gboolean a=g_hash_table_contains(moving,src->id);
          gboolean b=g_hash_table_contains(moving,dst->id);
          if(!a && !b)continue;
