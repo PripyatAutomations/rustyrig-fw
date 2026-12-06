@@ -1,6 +1,16 @@
 #!/bin/sh
 set -e
 
+# Keep the selected runtime owner on upgrades. The first install is always
+# bootstrapped as rustyrig before the explicit service-mode switch.
+server_state_owner=rustyrig
+if [ -r /etc/rustyrig/rrserver.run-mode ]; then
+    read -r saved_mode saved_user < /etc/rustyrig/rrserver.run-mode || true
+    if [ "$saved_mode" = desktop ] && [ -n "${saved_user:-}" ] &&
+       getent passwd "$saved_user" >/dev/null; then
+        server_state_owner=$saved_user
+    fi
+fi
 
 # Apply the administrator's explicitly confirmed debconf hardware-group
 # selection. Do not silently add privileges on ordinary package upgrades.
@@ -28,18 +38,18 @@ if command -v db_get >/dev/null 2>&1 &&
 fi
 
 for dir in /var/lib/rustyrig/db /var/lib/rustyrig/recordings /var/lib/rustyrig/modems /var/log/rustyrig; do
-    install -d -o rustyrig -g rustyrig -m 0770 "$dir"
+    install -d -o "$server_state_owner" -g rustyrig -m 0770 "$dir"
 done
 # Exported shared storage; preserve an existing directory's permissions.
 if [ ! -d /home/rustyrig/SHARED ]; then
-    install -d -o rustyrig -g rustyrig -m 0770 /home/rustyrig/SHARED
+    install -d -o "$server_state_owner" -g rustyrig -m 0770 /home/rustyrig/SHARED
 fi
 install -d -o rustyrig-modems -g rustyrig-modems -m 0770 /var/lib/rustyrig/modems
-install -d -o rustyrig -g rustyrig -m 0770 /var/run/rustyrig
+install -d -o "$server_state_owner" -g rustyrig -m 0770 /var/run/rustyrig
 # Mesh identity files are durable trust anchors. Never recreate them on upgrade.
 # rr_identity_init rejects a directory writable/readable by group or others.
 # Restrict the directory itself without touching existing private keys.
-install -d -o rustyrig -g rustyrig -m 0700 /var/lib/rustyrig/identity
+install -d -o "$server_state_owner" -g rustyrig -m 0700 /var/lib/rustyrig/identity
 
 # The preload SQL contains a disabled admin placeholder with an empty password.
 # Enable it with the chosen password before the service can start. Existing
@@ -116,7 +126,7 @@ if [ ! -e "$master_db" ]; then
     fi
     # All SQLite connections have closed. Publish without replacing an
     # existing database, including one created concurrently.
-    chown rustyrig:rustyrig "$bootstrap_db"
+    chown "$server_state_owner:rustyrig" "$bootstrap_db"
     chmod 0660 "$bootstrap_db"
     ln -T -- "$bootstrap_db" "$master_db"
     rm -f -- "$bootstrap_db" "$bootstrap_db-journal" "$bootstrap_db-wal" "$bootstrap_db-shm"
@@ -157,18 +167,18 @@ fi
 # are durable mesh trust anchors: change permissions, never replace content.
 identity=/var/lib/rustyrig/identity
 if [ -d "$identity" ] && [ ! -L "$identity" ]; then
-    chown rustyrig:rustyrig "$identity"
+    chown "$server_state_owner:rustyrig" "$identity"
     setfacl -b -k "$identity"
     chmod 0700 "$identity"
     for private in server-ed25519.pem tls-key.pem; do
         if [ -f "$identity/$private" ] && [ ! -L "$identity/$private" ]; then
-            chown rustyrig:rustyrig "$identity/$private"
+            chown "$server_state_owner:rustyrig" "$identity/$private"
             setfacl -b "$identity/$private"
             chmod 0600 "$identity/$private"
         fi
     done
     if [ -f "$identity/tls-cert.pem" ] && [ ! -L "$identity/tls-cert.pem" ]; then
-        chown rustyrig:rustyrig "$identity/tls-cert.pem"
+        chown "$server_state_owner:rustyrig" "$identity/tls-cert.pem"
         setfacl -b "$identity/tls-cert.pem"
         chmod 0644 "$identity/tls-cert.pem"
     fi
@@ -218,14 +228,6 @@ if command -v db_get >/dev/null 2>&1 &&
     fi
     /usr/lib/rustyrig/rrserver-session-setup "$selected_mode" "$selected_user"
     db_set rustyrig-server/run-mode-pending false || true
-elif [ -r "$mode_state" ]; then
-    # The postinst intentionally repairs some legacy private permissions above.
-    # Reapply ownership for the selected service account, without recreating
-    # the database or identity. This mode was already chosen by the operator.
-    read -r selected_mode selected_user < "$mode_state" || true
-    if [ "$selected_mode" = desktop ]; then
-        /usr/lib/rustyrig/rrserver-session-setup desktop "$selected_user"
-    fi
 fi
 #DEBHELPER#
 exit 0
