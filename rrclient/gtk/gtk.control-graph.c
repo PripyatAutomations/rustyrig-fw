@@ -71,7 +71,7 @@ static logic_sign_dimensions_t logic_sign_size(const gate_view_t *b) {
    if(!sign_dimensions_cache)
       sign_dimensions_cache=g_hash_table_new_full(
          g_str_hash,g_str_equal,g_free,g_free);
-   char *key=g_strdup_printf("%s\\037%s",b->font,b->label);
+   char *key=g_strdup_printf("%s\037%s",b->font,b->label);
    logic_sign_dimensions_t *cached=g_hash_table_lookup(sign_dimensions_cache,key);
    if(cached) {
       logic_sign_dimensions_t size=*cached;
