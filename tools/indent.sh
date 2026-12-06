@@ -1,137 +1,86 @@
 #!/usr/bin/env bash
-# Format tracked, owned C sources, including frontend and test subdirectories.
+# Format tracked first-party C with clang-format (no GNU indent/Uncrustify).
 set -euo pipefail
-root=$(cd "$(dirname "$0")/.." && pwd)
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
-for formatter in uncrustify; do
-   if ! command -v "$formatter" >/dev/null; then
-      printf 'Required formatter not found: %s\n' "$formatter" >&2
-      exit 1
-   fi
-done
-if ! command -v timeout >/dev/null; then
-   printf 'Required command not found: timeout (GNU coreutils)\n' >&2
+formatter=${CLANG_FORMAT:-clang-format}
+if ! command -v "$formatter" >/dev/null 2>&1; then
+   printf 'clang-format is required (install clang-format >= 15).\n' >&2
    exit 1
 fi
-format_timeout=${FORMAT_TIMEOUT:-120}
-if [[ ! "$format_timeout" =~ ^[1-9][0-9]*$ ]]; then
-   printf 'FORMAT_TIMEOUT must be a positive integer (seconds)\n' >&2
+version=$("$formatter" --version)
+if [[ ! $version =~ version[[:space:]]+([0-9]+) ]] || ((10#${BASH_REMATCH[1]} < 15)); then
+   printf 'Requires clang-format >= 15 (found: %s).\n' "$version" >&2
    exit 1
 fi
+style="file:$root/.clang-format"
 workdir=$(mktemp -d)
 trap 'rm -rf "$workdir"' EXIT
 
-# Verify the two-pass pipeline really expands one-line control bodies before
-# touching any tracked file. Uncrustify options alone are easy to regress.
+# Test formatting and C syntax, especially compound literals lost by GNU indent.
 cat > "$workdir/smoke.c" <<'C'
-int format_smoke(int x) {
+typedef struct { int x, y; } format_rect_t;
+typedef struct { unsigned rgb[3]; } format_theme_t;
+int format_smoke(int x, format_rect_t *out, format_theme_t *theme) {
    if (x) { x++; } else { x--; }
    if (x) x++;
-   else x--;
-   for (int j = 0; j < 2; j++) x += j;
+   for (int i = 0; i < 2; i++) out[i] = (format_rect_t){0};
+   if (theme) *theme = (format_theme_t){{1, 2, 3}};
    while (x < 9) x++;
-   for (int i = 0; i < 3; i++) { x += i; }
-   while (x < 4) { x++; }
    do { x--; } while (x > 2);
-   switch (x) { default: { x++; break; } }
    return x;
 }
 C
-# GNU indent is intentionally omitted: it can corrupt compound literals.
-cp "$workdir/smoke.c" "$workdir/indent.c"
-timeout --signal=TERM --kill-after=5s "${format_timeout}s" \
-   uncrustify -q -c "$root/.uncrustify.cfg" -l C \
-   -f "$workdir/indent.c" -o "$workdir/formatted.c" \
-   2>"$workdir/uncrustify.err"
-if [[ -s "$workdir/uncrustify.err" ]]; then
-   printf 'Uncrustify diagnostic during preflight (aborting):\n' >&2
-   cat "$workdir/uncrustify.err" >&2
-   exit 1
-fi
-# The fixture covers both braced and unbraced controls. Require the
-# formatter to add braces to single statements and expand compact blocks.
-# A same-line opening and closing brace means the formatter collapsed one.
-if grep -Eq '\{[^}]*\}' "$workdir/formatted.c"; then
-   printf 'Formatter still emits one-line blocks; aborting before editing files.\n' >&2
+"$formatter" --style="$style" "$workdir/smoke.c" > "$workdir/formatted.c"
+if grep -Eq 'if[[:space:]]*\(x\)[[:space:]]*\{[^}]*\}' "$workdir/formatted.c" ||
+   grep -Eq 'if[[:space:]]*\(x\)[[:space:]]*x\+\+;' "$workdir/formatted.c"; then
+   printf 'clang-format left one-line if bodies; aborting.\n' >&2
    cat "$workdir/formatted.c" >&2
-   exit 1
-fi
-# Also reject surviving unbraced one-line bodies. A brace-only check
-# cannot detect "if (x) x++;" or "while (x < 9) x++;".
-if grep -Eq 'if[[:space:]]*\\(x\\)[[:space:]]*x\\+\\+;' "$workdir/formatted.c" ||
-   grep -Eq 'while[[:space:]]*\\(x[[:space:]]*<[[:space:]]*9\\)[[:space:]]*x\\+\\+;' "$workdir/formatted.c"; then
-   printf 'Formatter left unbraced one-line controls (aborting).\\n' >&2
-   cat "$workdir/formatted.c" >&2
-   exit 1
-fi
-# Compile a separate C99 compound-literal fixture after formatting.
-# Brace expansion must not consume the semicolon following a literal.
-cat > "$workdir/literals.c" <<'C'
-typedef struct { int x, y; } format_rect_t;
-typedef struct { unsigned rgb[3]; } format_theme_t;
-void format_compound_literals(format_rect_t *out, format_theme_t *theme) {
-   for (int i = 0; i < 2; i++) out[i] = (format_rect_t){0};
-   if (theme) *theme = (format_theme_t){{1, 2, 3}};
-}
-C
-timeout --signal=TERM --kill-after=5s "${format_timeout}s" \
-   uncrustify -q -c "$root/.uncrustify.cfg" -l C \
-   -f "$workdir/literals.c" -o "$workdir/literals.formatted.c" \
-   2>"$workdir/uncrustify.err"
-if [[ -s "$workdir/uncrustify.err" ]]; then
-   cat "$workdir/uncrustify.err" >&2
    exit 1
 fi
 if command -v cc >/dev/null 2>&1; then
-   if ! cc -std=c11 -fsyntax-only "$workdir/literals.formatted.c"; then
-      printf 'Formatter corrupted C compound literals (aborting).\\n' >&2
-      cat "$workdir/literals.formatted.c" >&2
+   if ! cc -std=c11 -fsyntax-only "$workdir/formatted.c"; then
+      printf 'clang-format damaged compound-literal syntax; aborting.\n' >&2
       exit 1
    fi
+else
+   printf 'C compiler required for formatter safety preflight.\n' >&2
+   exit 1
 fi
-if [[ "${1:-}" == "--self-test" ]]; then
-   printf 'Formatter one-line control-flow smoke test passed.\n'
-   exit 0
-elif [[ $# -gt 0 ]]; then
-   printf 'Usage: %s [--self-test]\n' "$0" >&2
-   exit 2
-fi
-mapfile -d '' files < <(git ls-files -z -- '*.c' '*.h')
 
-TGT="callsign-lookup fwdsp libfwdspmgr librrprotocol librustyaxe rrclient rrserver rrbridge"
-for component in ${TGT}; do
-   while IFS= read -r -d '' file; do
-      files+=("$component/$file")
-   done < <(git -C "$component" ls-files -z -- '*.c' '*.h')
-done
-total=${#files[@]}
-current=0
-printf 'Discovered %d tracked C/header files; per-tool timeout: %ss\n' "$total" "$format_timeout"
-for file in "${files[@]}"; do
-   current=$((current + 1))
+mode=${1:---write}
+case "$mode" in
+   --self-test)
+      [[ $# == 1 ]] || exit 2
+      printf 'clang-format syntax and one-line control smoke test passed.\n'
+      exit 0 ;;
+   --check|--write)
+      [[ $# -le 1 ]] || exit 2 ;;
+   *)
+      printf 'Usage: %s [--self-test|--check|--write]\n' "$0" >&2
+      exit 2 ;;
+esac
+
+changed=0
+total=0
+# Standalone mode formats the current tracked checkout only; rrpk toolkit
+# discovers and formats every repo from its own script.
+while IFS= read -r -d '' file; do
    case "$file" in
-      ext/*|*/ext/*|www/*|debian/*|build/*|snippets/*) continue ;;
-      librrprotocol/wire-registry.h) continue ;; # Regenerated from wire-schema.json.
-      inc/eeprom_layout.h|inc/eeprom_types.h) continue ;; # Generated by buildconf.
+      ext/*|*/ext/*|vendor/*|*/vendor/*|build/*|*/build/*|debian/*|*/debian/*|www/*|*/www/*|snippets/*|*/snippets/*) continue ;;
+      librrprotocol/wire-registry.h|inc/eeprom_layout.h|inc/eeprom_types.h) continue ;;
    esac
-   [[ -f "$file" ]] || continue
-   printf '[%d/%d] %s: indent\n' "$current" "$total" "$file"
-   # Preserve C99 compound literal syntax by avoiding GNU indent.
-   cp "$file" "$workdir/indent.c"
-   printf '[%d/%d] %s: uncrustify\n' "$current" "$total" "$file"
-   if ! timeout --signal=TERM --kill-after=5s "${format_timeout}s" \
-      uncrustify -q -c "$root/.uncrustify.cfg" -l C -f "$workdir/indent.c" -o "$workdir/formatted.c" \
-      2>"$workdir/uncrustify.err"; then
-      printf 'uncrustify failed or timed out on %s\n' "$file" >&2
-      exit 1
-   fi
-   if [[ -s "$workdir/uncrustify.err" ]]; then
-      printf 'Uncrustify diagnostic on %s (aborting):\n' "$file" >&2
-      cat "$workdir/uncrustify.err" >&2
-      exit 1
-   fi
+   [[ -f "$file" && ! -L "$file" ]] || continue
+   total=$((total+1))
+   "$formatter" --style="$style" "$file" > "$workdir/formatted.c"
    if ! cmp -s "$file" "$workdir/formatted.c"; then
-      cat "$workdir/formatted.c" > "$file"
+      changed=$((changed+1))
+      if [[ "$mode" == --check ]]; then
+         printf 'Would format: %s\n' "$file"
+      else
+         cat "$workdir/formatted.c" > "$file"
+      fi
    fi
-done
-printf 'Formatting complete.\n'
+done < <(git ls-files -z -- '*.c' '*.h')
+printf 'Processed %d C files (%d %s).\n' "$total" "$changed" "$([[ "$mode" == --check ]] && echo pending || echo changed)"
+if [[ "$mode" == --check && $changed -gt 0 ]]; then exit 1; fi
