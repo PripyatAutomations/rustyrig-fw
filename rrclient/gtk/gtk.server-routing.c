@@ -2564,8 +2564,8 @@ static void audio_card_configure(gint edit_index) {
    GtkWidget *body=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    gtk_container_set_border_width(GTK_CONTAINER(body),8);
    gtk_box_set_spacing(GTK_BOX(body),5);
-   GtkWidget *note=gtk_label_new("Pick server hardware or type an address. "
-      "Either direction may be disabled; connect pins in SrvRouting.");
+   GtkWidget *note=gtk_label_new("Type a Pulse/ALSA URI directly; device discovery is optional. "
+      "Use none for an unused direction.");
    gtk_label_set_line_wrap(GTK_LABEL(note),TRUE);
    gtk_label_set_max_width_chars(GTK_LABEL(note),52);
    gtk_label_set_xalign(GTK_LABEL(note),0.);
@@ -2574,19 +2574,21 @@ static void audio_card_configure(gint edit_index) {
    GtkWidget *speaker=gtk_combo_box_text_new();
    GtkWidget *source_uri=gtk_entry_new();
    GtkWidget *speaker_uri=gtk_entry_new();
-   gtk_entry_set_placeholder_text(GTK_ENTRY(source_uri),"pulse://dev=*Pro*");
+   gtk_entry_set_placeholder_text(GTK_ENTRY(source_uri),"pulse://dev=*Yaesu*");
    gtk_entry_set_placeholder_text(GTK_ENTRY(speaker_uri),"pulse://default");
    gtk_entry_set_width_chars(GTK_ENTRY(source_uri),36);
    gtk_entry_set_width_chars(GTK_ENTRY(speaker_uri),36);
    GtkWidget *picker_grid=gtk_grid_new();
    gtk_grid_set_row_spacing(GTK_GRID(picker_grid),4);
    gtk_grid_set_column_spacing(GTK_GRID(picker_grid),8);
-   gtk_grid_attach(GTK_GRID(picker_grid),gtk_label_new("Microphone"),0,0,1,1);
-   gtk_grid_attach(GTK_GRID(picker_grid),source,1,0,1,1);
-   gtk_grid_attach(GTK_GRID(picker_grid),source_uri,1,1,1,1);
-   gtk_grid_attach(GTK_GRID(picker_grid),gtk_label_new("Speaker"),0,2,1,1);
-   gtk_grid_attach(GTK_GRID(picker_grid),speaker,1,2,1,1);
-   gtk_grid_attach(GTK_GRID(picker_grid),speaker_uri,1,3,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),gtk_label_new("Capture URI"),0,0,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),source_uri,1,0,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),gtk_label_new("Detected input (optional)"),0,1,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),source,1,1,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),gtk_label_new("Playback URI"),0,2,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),speaker_uri,1,2,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),gtk_label_new("Detected output (optional)"),0,3,1,1);
+   gtk_grid_attach(GTK_GRID(picker_grid),speaker,1,3,1,1);
    gtk_box_pack_start(GTK_BOX(body),picker_grid,FALSE,FALSE,2);
    const char *mic_initial=before && before->channels?before->name:"none";
    const char *spk_initial=old_sink?old_sink->name:"none";
@@ -2607,7 +2609,7 @@ static void audio_card_configure(gint edit_index) {
    gtk_box_pack_start(GTK_BOX(body),inventory_note,FALSE,FALSE,2);
    GtkWidget *help=gtk_expander_new("Address examples");
    GtkWidget *help_text=gtk_label_new(
-      "Pulse: pulse://default, pulse://0, pulse://dev=*Pro*\n"
+      "Pulse: pulse://default, pulse://0, pulse://dev=*Yaesu*\n"
       "ALSA: alsa://default, alsa://hw:0,0, alsa://hw:CARD=USB,DEV=0\n"
       "Wildcards must match exactly one Pulse device.");
    gtk_label_set_line_wrap(GTK_LABEL(help_text),TRUE);
@@ -2660,6 +2662,10 @@ static void audio_card_configure(gint edit_index) {
    gtk_grid_attach(GTK_GRID(advanced_grid),gtk_label_new("Speaker channels"),0,3,1,1);
    gtk_grid_attach(GTK_GRID(advanced_grid),layout,1,3,1,1);
    gtk_widget_show_all(dialog);
+   /* Manual URI fields are primary and never locked by remote enumeration.
+    * Give keyboard focus to capture so a server with no enumerated cards
+    * is still immediately usable. */
+   gtk_widget_grab_focus(source_uri);
    /* Enumeration runs on the server asynchronously; the device picker
     * updates in place when the remote inventory response arrives. */
    if(!audio_devices_pending)
