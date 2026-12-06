@@ -2051,7 +2051,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          *node = (rr_gtk_graph_node_t){.x = x,
                                        .y = y,
                                        .selected = audio_selected_nodes[n],
-                                       .title = v->ids[n],
+                                       .title = pink_generator ? "src.pink" : v->ids[n],
                                        /* UUID stays in v->ids/details for tooltips, not as pin text. */
                                        .subtitle = pink_generator ? "Signal Generator · Pink Noise"
                                                     : slot == SB_RIG      ? rig->backend_type
