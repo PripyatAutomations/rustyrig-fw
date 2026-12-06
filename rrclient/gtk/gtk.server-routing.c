@@ -1765,16 +1765,19 @@ static void server_audio_view_build(server_audio_view_t *v) {
       if(((const rr_server_audio_modem_view_t *)
           g_ptr_array_index(audio_modems,i))->is_sdr) { sdrs++; }
    }
-   v->count=rigs*SB_COUNT+modems+sdrs*3u+captures;
+   const guint existing=rigs*SB_COUNT+modems+sdrs*3u+captures;
+   const guint trunks=audio_document?audio_document->trunk_count:0;
+   v->count=existing+trunks*2u;
    v->nodes=g_new0(rr_gtk_graph_node_t,MAX(v->count,1u));
-   v->ports=g_new0(rr_gtk_graph_port_t,MAX(v->count,1u)*12u);
+   v->ports=g_new0(rr_gtk_graph_port_t,MAX(v->count,1u)*32u);
    v->ids=g_new0(gchar *,MAX(v->count,1u));
    v->details=g_new0(gchar *,MAX(v->count,1u));
    v->titles=g_new0(gchar *,MAX(v->count,1u));
    v->edges=g_new0(rr_gtk_graph_edge_t,
                    MAX(rigs*20u+modems*5u+sdrs*3u+
                        (audio_document?audio_document->sink_edge_count:0)+
-                       (audio_document?audio_document->capture_edge_count:0),1u));
+                       (audio_document?audio_document->capture_edge_count:0)+
+                       trunks*RR_AUDIO_ROUTE_TRUNK_MAX_CIRCUITS*2u,1u));
    static const guint topology[][2]={
       {SB_CAPTURE,SB_RX_HQ},{SB_RX_HQ,SB_RX_SRC},
       {SB_RX_SRC,SB_RX_16},{SB_RX_16,SB_GAIN_CODEC},
@@ -1791,7 +1794,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
       for(guint slot=0;slot<SB_COUNT;slot++) {
          guint n=i*SB_COUNT+slot;
          rr_gtk_graph_node_t *node=&v->nodes[n];
-         rr_gtk_graph_port_t *pins=&v->ports[n*12u];
+         rr_gtk_graph_port_t *pins=&v->ports[n*32u];
          const server_block_spec_t *spec=&server_specs[slot];
          double x,y;
          audio_block_position(i,slot,&x,&y);
@@ -2058,7 +2061,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          g_ptr_array_index(audio_modems,i);
       const guint n=rigs*SB_COUNT+i;
       rr_gtk_graph_node_t *node=&v->nodes[n];
-      rr_gtk_graph_port_t *pins=&v->ports[n*12u];
+      rr_gtk_graph_port_t *pins=&v->ports[n*32u];
       guint rig_index=0;
       double x=0.,y=0.;
       const gboolean known=audio_modem_position(i,&x,&y,&rig_index);
@@ -2242,7 +2245,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
       };
       for(guint j=0;j<3;j++) {
          const guint n=first+j;
-         rr_gtk_graph_port_t *pins=&v->ports[n*12u];
+         rr_gtk_graph_port_t *pins=&v->ports[n*32u];
          v->ids[n]=g_strdup_printf("%s.%s",receiver->name,suffixes[j]);
          v->details[n]=g_strdup_printf(
             "%s · independent SDR slice %s · RX only",
@@ -2288,7 +2291,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          &audio_document->sinks[card->sink_ref-1]:NULL;
       const unsigned ins=speaker?speaker->channels:0;
       const guint n=base+sdrs*3u+i;
-      rr_gtk_graph_port_t *pins=&v->ports[n*12u];
+      rr_gtk_graph_port_t *pins=&v->ports[n*32u];
       v->ids[n]=g_strdup_printf("soundcard:%s",card->name[0]?
           card->name:speaker?speaker->name:"unavailable");
       v->titles[n]=g_strdup_printf("rrserver-dsp%u",i);
@@ -2357,6 +2360,72 @@ static void server_audio_view_build(server_audio_view_t *v) {
             };
             break;
          }
+      }
+   }
+   /* Paired trunk endpoints use the same shared RustyUI snapshot/render. */
+   for(guint i=0;i<trunks;i++) {
+      const rr_audio_route_trunk_t *t=&audio_document->trunks[i];
+      for(guint end=0;end<2;end++) {
+         guint n=existing+i*2u+end;
+         rrui_trunk_block_t shape={0};
+         g_strlcpy(shape.id,t->id,sizeof(shape.id));
+         shape.is_a=end==0;
+         shape.page_id=t->page[end];shape.peer_page_id=t->page[1-end];
+         shape.x=t->x[end];shape.y=t->y[end];
+         shape.count=MIN(t->circuits,RR_AUDIO_ROUTE_TRUNK_MAX_CIRCUITS)+1u;
+         shape.width=RRUI_TRUNK_BLOCK_WIDTH;
+         shape.height=RRUI_TRUNK_HEADER_HEIGHT+
+            shape.count*RRUI_TRUNK_ROW_HEIGHT+RRUI_TRUNK_FOOTER_HEIGHT;
+         for(guint k=0;k<shape.count;k++) {
+            rrui_trunk_pin_t *p=&shape.pins[k];
+            g_snprintf(p->id,sizeof(p->id),"P%u",k+1);
+            p->y=RRUI_TRUNK_HEADER_HEIGHT+(k+.5)*RRUI_TRUNK_ROW_HEIGHT;
+            if(k>=t->circuits || !t->channel[k].direction) {
+               p->spare=TRUE;p->direction=RRS_PATCH_UNBOUND;
+               p->x=shape.width*.5;
+               strcpy(p->label,"SPARE");
+            } else {
+               const rr_audio_route_trunk_circuit_t *ch=&t->channel[k];
+               p->type=ch->type;p->role=ch->role;
+               gboolean incoming=end==(ch->direction==1?0u:1u);
+               p->direction=incoming?RRS_PATCH_INPUT:RRS_PATCH_OUTPUT;
+               p->x=incoming?0.:shape.width;
+               strcpy(p->label,ch->direction==1?"A>B":"B>A");
+            }
+         }
+         v->ids[n]=g_strdup_printf("%s.%c",t->id,end?'B':'A');
+         v->details[n]=g_strdup_printf("Paired trunk to Page %u",t->page[1-end]);
+         rr_gtk_graph_trunk_node(&shape,&v->nodes[n],
+                                  &v->ports[n*32u],32u);
+         v->nodes[n].selected=n<AUDIO_SELECTION_CAPACITY?
+                                   audio_selected_nodes[n]:FALSE;
+         v->nodes[n].hidden=t->page[end]!=audio_active_page;
+      }
+   }
+   for(guint i=0;i<trunks;i++) {
+      const rr_audio_route_trunk_t *t=&audio_document->trunks[i];
+      for(guint k=0;k<t->circuits;k++) {
+         const rr_audio_route_trunk_circuit_t *ch=&t->channel[k];
+         guint in_end=ch->direction==1?0u:1u;
+         guint out_end=1u-in_end;
+         guint in_block=existing+i*2u+in_end;
+         guint out_block=existing+i*2u+out_end;
+         guint source=v->count,destination=v->count;
+         for(guint n=0;n<existing;n++) {
+            if(v->ids[n] && ch->source[0] &&
+               !strcmp(v->ids[n],ch->source))source=n;
+            if(v->ids[n] && ch->destination[0] &&
+               !strcmp(v->ids[n],ch->destination))destination=n;
+         }
+         if(source<existing && ch->source_pin<v->nodes[source].port_count)
+            v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
+               .from=source,.to=in_block,.exact_ports=TRUE,
+               .from_port=ch->source_pin,.to_port=k};
+         if(destination<existing &&
+            ch->destination_pin<v->nodes[destination].port_count)
+            v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
+               .from=out_block,.to=destination,.exact_ports=TRUE,
+               .from_port=k,.to_port=ch->destination_pin};
       }
    }
    /* Page selection changes visibility only. Preserve original indices so
