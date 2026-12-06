@@ -11483,7 +11483,7 @@ static gboolean group_shove_offset(double dx,double dy) {
    /* The signed incremental displacement preserves the shove direction
     * while the candidate selected positions use their drag origin. */
    const gboolean ok=rr_gtk_graph_shove(boxes,n,
-      dx-group_last_dx,dy-group_last_dy,6.,100000.,100000.);
+      dx-group_last_dx,dy-group_last_dy,0.,100000.,100000.);
    if(ok) {
       for(guint i=0;i<n;i++) {
          group_block_t *b=g_ptr_array_index(group_blocks,i);
