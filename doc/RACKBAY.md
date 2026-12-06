@@ -260,9 +260,10 @@ temporarily disables grid snapping during a drag.
 - **Indicators → ON AIR** uses a centered status display with a lower-left
   **PTT INPUT** chevron socket. **Indicators → Text Indicator…** creates a
   freely named indicator backed by the same Boolean listener semantics and
-  editable ON/OFF colors and font. Sign width follows the actual Pango text
-  measurement. Text editing, selection, dragging and pin positioning use
-  the same width, so the visual face and hit geometry stay aligned.
+  editable ON/OFF colors and font. Sign width and height follow the
+  actual Pango text measurement; larger fonts expand the block instead of
+  painting over its footer. Text editing, selection, dragging and pin
+  positioning use those same dimensions, keeping visuals and hits aligned.
 - LV2 parameter captions use the free horizontal lane between control pins
   instead of truncating every name to nine vertical characters.
 
