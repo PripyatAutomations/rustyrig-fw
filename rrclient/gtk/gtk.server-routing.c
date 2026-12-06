@@ -5052,6 +5052,82 @@ static gboolean audio_server_link_edit(const server_audio_view_t *v,
             }
    return accepted;
 }
+/* A paired trunk is a transparent same-type bridge. Its two local cables
+ * resolve back to the existing authorized server route edit. Neither side
+ * can fabricate a PTT transition or bypass route-policy validation. */
+static unsigned audio_trunk_signal(const rr_gtk_graph_port_t *port) {
+   if(!port)return 0;
+   switch(port->signal) {
+      case RR_GTK_GRAPH_SIGNAL_AUDIO: return RR_SIGNAL_PCM;
+      case RR_GTK_GRAPH_SIGNAL_BOOLEAN: return RR_SIGNAL_BOOL;
+      case RR_GTK_GRAPH_SIGNAL_NUMBER: return RR_SIGNAL_NUMBER;
+      case RR_GTK_GRAPH_SIGNAL_SERIAL: return RR_SIGNAL_SERIAL;
+      case RR_GTK_GRAPH_SIGNAL_SPECTRUM: return RR_SIGNAL_SPECTRUM;
+      case RR_GTK_GRAPH_SIGNAL_TEXT: return RR_SIGNAL_STRING;
+      default: return 0;
+   }
+}
+static gboolean audio_trunk_attach(const server_audio_view_t *view,
+   guint trunk_node,guint channel,guint endpoint,guint endpoint_pin) {
+   if(!view || !audio_document || !audio_editable ||
+      trunk_node<audio_trunk_base() || trunk_node>=view->count ||
+      endpoint>=audio_trunk_base() || endpoint_pin>=view->nodes[endpoint].port_count)
+      return FALSE;
+   guint relative=trunk_node-audio_trunk_base();
+   guint index=relative/2u,side=relative%2u;
+   if(index>=audio_document->trunk_count)return FALSE;
+   rr_audio_route_trunk_t *t=&audio_document->trunks[index];
+   if(channel>t->circuits || channel>=RR_AUDIO_ROUTE_TRUNK_MAX_CIRCUITS)
+      return FALSE;
+   const rr_gtk_graph_port_t *p=&view->nodes[endpoint].ports[endpoint_pin];
+   unsigned type=audio_trunk_signal(p);
+   if(!type || p->disabled || !view->ids[endpoint] ||
+      rr_audio_route_page_of(audio_document,view->ids[endpoint])!=t->page[side])
+      return FALSE;
+   unsigned role=p->role;
+   if(type==RR_SIGNAL_BOOL && !role && p->name) {
+      if(!strcmp(p->name,"COS"))role=RR_SIGNAL_ROLE_COS;
+      else if(!strcmp(p->name,"PTT") || !strcmp(p->name,"AUTHORIZED"))
+         role=RR_SIGNAL_ROLE_PTT;
+   }
+   unsigned direction=p->output?(side==0?1u:2u):(side==0?2u:1u);
+   gboolean fresh=channel==t->circuits;
+   rr_audio_route_trunk_circuit_t *ch=&t->channel[channel];
+   rr_audio_route_trunk_circuit_t original=*ch;
+   if(!fresh && (ch->direction!=direction || ch->type!=type ||
+                 ch->role!=role))return FALSE;
+   if(p->output && ch->source[0])return FALSE;
+   if(!p->output && ch->destination[0])return FALSE;
+   if(fresh) {
+      *ch=(rr_audio_route_trunk_circuit_t){
+         .type=type,.role=role,.direction=direction};
+      t->circuits++;
+   }
+   if(p->output) {
+      g_strlcpy(ch->source,view->ids[endpoint],sizeof(ch->source));
+      ch->source_pin=endpoint_pin;
+   } else {
+      g_strlcpy(ch->destination,view->ids[endpoint],sizeof(ch->destination));
+      ch->destination_pin=endpoint_pin;
+   }
+   if(ch->source[0] && ch->destination[0]) {
+      guint src=view->count,dst=view->count;
+      for(guint n=0;n<audio_trunk_base();n++) {
+         if(view->ids[n] && !strcmp(view->ids[n],ch->source))src=n;
+         if(view->ids[n] && !strcmp(view->ids[n],ch->destination))dst=n;
+      }
+      if(src>=audio_trunk_base() || dst>=audio_trunk_base() ||
+         !audio_server_link_edit(view,src,ch->source_pin,
+                                dst,ch->destination_pin,TRUE)) {
+         *ch=original;
+         if(fresh)t->circuits--;
+         return FALSE;
+      }
+   }
+   audio_dirty=TRUE;
+   audio_size_canvas();
+   return TRUE;
+}
 static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
                                       gpointer user) {
    (void)widget;(void)user;
@@ -5095,7 +5171,18 @@ static gboolean audio_canvas_release(GtkWidget *widget,GdkEventButton *event,
                v.nodes[from].ports[source_pin].output,
                (unsigned)v.nodes[to].ports[target_pin].signal+1u,
                v.nodes[to].ports[target_pin].output);
-         if(from>=0 && to>=0 && compatible_direction) {
+         const guint trunk_base=audio_trunk_base();
+         if(from>=0 && to>=0 &&
+            ((guint)from>=trunk_base || (guint)to>=trunk_base)) {
+            guint trunk=(guint)from>=trunk_base?(guint)from:(guint)to;
+            guint endpoint=trunk==(guint)from?(guint)to:(guint)from;
+            guint trunk_pin=trunk==(guint)from?source_pin:target_pin;
+            guint terminal_pin=trunk==(guint)from?target_pin:source_pin;
+            gboolean accepted=!(event->state&GDK_CONTROL_MASK) &&
+               audio_trunk_attach(&v,trunk,trunk_pin,endpoint,terminal_pin);
+            if(!accepted && audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
+               "Invalid trunk pin, direction, type or server route.");
+         } else if(from>=0 && to>=0 && compatible_direction) {
             gboolean accepted=audio_server_link_edit(&v,
                (guint)from,source_pin,(guint)to,target_pin,
                !(event->state&GDK_CONTROL_MASK));
