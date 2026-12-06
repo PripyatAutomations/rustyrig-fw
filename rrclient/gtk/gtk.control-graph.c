@@ -77,7 +77,7 @@ static logic_sign_dimensions_t logic_sign_size(const gate_view_t *b) {
    if (!sign_dimensions_cache) {
       sign_dimensions_cache = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
    }
-   char *key = g_strdup_printf("%s\037%s", b->font, b->label);
+   char *key = g_strdup_printf("%s\037%s\037%s", b->font, b->label, b->off_label);
    logic_sign_dimensions_t *cached = g_hash_table_lookup(sign_dimensions_cache, key);
    if (cached) {
       logic_sign_dimensions_t size = *cached;
@@ -92,6 +92,13 @@ static logic_sign_dimensions_t logic_sign_size(const gate_view_t *b) {
    pango_layout_set_text(layout, b->label, -1);
    int measured_w = 0, measured_h = 0;
    pango_layout_get_pixel_size(layout, &measured_w, &measured_h);
+   if (b->off_label[0]) {
+      pango_layout_set_text(layout, b->off_label, -1);
+      int off_w = 0, off_h = 0;
+      pango_layout_get_pixel_size(layout, &off_w, &off_h);
+      measured_w = MAX(measured_w, off_w);
+      measured_h = MAX(measured_h, off_h);
+   }
    logic_sign_dimensions_t size = {CLAMP((double)measured_w + 72., (double)RR_GTK_GRAPH_NODE_W, 1600.),
                                    CLAMP(((double)measured_h + 46.) / .67, (double)RR_GTK_GRAPH_NODE_H, 800.)};
    pango_font_description_free(font);
@@ -604,7 +611,7 @@ static void logic_draw_sign(cairo_t *cr, const gate_view_t *b, gboolean valid, g
    pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
    pango_layout_set_alignment(layout, PANGO_ALIGN_CENTER);
    pango_layout_set_width(layout, (int)((w - 60.) * PANGO_SCALE));
-   pango_layout_set_text(layout, b->label, -1);
+   pango_layout_set_text(layout, (!valid || !high) && b->off_label[0] ? b->off_label : b->label, -1);
    int tw = 0, th = 0;
    pango_layout_get_pixel_size(layout, &tw, &th);
    cairo_set_source_rgb(cr, ((fg >> 16) & 255) / 255., ((fg >> 8) & 255) / 255., (fg & 255) / 255.);
@@ -1063,11 +1070,16 @@ static void properties(gate_view_t *b, GtkWidget *parent) {
       GtkWidget *dialog = gtk_dialog_new_with_buttons("Sign properties", GTK_IS_WINDOW(parent) ? GTK_WINDOW(parent) : NULL, GTK_DIALOG_MODAL, "_Cancel",
                                                       GTK_RESPONSE_CANCEL, "_Remove", GTK_RESPONSE_REJECT, "_Apply", GTK_RESPONSE_ACCEPT, NULL);
       GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
-      GtkWidget *entry = gtk_entry_new(), *font = gtk_font_button_new();
+      GtkWidget *entry = gtk_entry_new(), *off_entry = gtk_entry_new(), *font = gtk_font_button_new();
       gtk_entry_set_max_length(GTK_ENTRY(entry), 63);
+      gtk_entry_set_max_length(GTK_ENTRY(off_entry), 63);
       gtk_entry_set_text(GTK_ENTRY(entry), b->label);
+      gtk_entry_set_text(GTK_ENTRY(off_entry), b->off_label);
+      gtk_box_pack_start(GTK_BOX(box), gtk_label_new("ON text (Boolean HIGH)"), FALSE, FALSE, 2);
+      gtk_box_pack_start(GTK_BOX(box), entry, FALSE, FALSE, 2);
+      gtk_box_pack_start(GTK_BOX(box), gtk_label_new("OFF text (Boolean LOW; blank repeats ON text)"), FALSE, FALSE, 2);
+      gtk_box_pack_start(GTK_BOX(box), off_entry, FALSE, FALSE, 2);
       gtk_font_chooser_set_font(GTK_FONT_CHOOSER(font), b->font);
-      gtk_box_pack_start(GTK_BOX(box), entry, FALSE, FALSE, 5);
       const char *labels[] = {"ON foreground", "ON background", "OFF foreground", "OFF background"};
       uint32_t colors[] = {b->on_fg, b->color, b->off_fg, b->off_bg};
       GtkWidget *buttons[4];
@@ -1093,8 +1105,9 @@ static void properties(gate_view_t *b, GtkWidget *parent) {
             colors[i] = ((uint32_t)lround(rgb.red * 255.) << 16) | ((uint32_t)lround(rgb.green * 255.) << 8) | (uint32_t)lround(rgb.blue * 255.);
          }
          char *selected = gtk_font_chooser_get_font(GTK_FONT_CHOOSER(font));
-         rr_logic_sign_style(b->id, gtk_entry_get_text(GTK_ENTRY(entry)), colors[0], colors[1], colors[2], colors[3], selected,
-                             gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(border)));
+         if (rr_logic_sign_style(b->id, gtk_entry_get_text(GTK_ENTRY(entry)), colors[0], colors[1], colors[2], colors[3], selected,
+                             gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(border))))
+            rr_logic_sign_texts(b->id, gtk_entry_get_text(GTK_ENTRY(entry)), gtk_entry_get_text(GTK_ENTRY(off_entry)));
          g_free(selected);
          changed();
       } else if (result == GTK_RESPONSE_REJECT) {
@@ -1575,18 +1588,27 @@ void rr_logic_canvas_add_text(void) {
    GtkWidget *dialog =
       gtk_dialog_new_with_buttons("New text indicator", GTK_IS_WINDOW(parent) ? GTK_WINDOW(parent) : NULL, GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
                                   "_Cancel", GTK_RESPONSE_CANCEL, "_Add", GTK_RESPONSE_ACCEPT, NULL);
-   GtkWidget *entry = gtk_entry_new();
+   GtkWidget *entry = gtk_entry_new(), *off = gtk_entry_new();
    gtk_entry_set_max_length(GTK_ENTRY(entry), 63);
-   gtk_entry_set_text(GTK_ENTRY(entry), "STATUS");
+   gtk_entry_set_max_length(GTK_ENTRY(off), 63);
+   gtk_entry_set_text(GTK_ENTRY(entry), "ON");
+   gtk_entry_set_text(GTK_ENTRY(off), "OFF");
    gtk_entry_set_activates_default(GTK_ENTRY(entry), TRUE);
    gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
-   gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), entry);
+   GtkWidget *fields = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
+   gtk_container_set_border_width(GTK_CONTAINER(fields), 10);
+   gtk_box_pack_start(GTK_BOX(fields), gtk_label_new("Boolean HIGH text"), FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(fields), entry, FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(fields), gtk_label_new("Boolean LOW text"), FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(fields), off, FALSE, FALSE, 0);
+   gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), fields);
    gtk_widget_show_all(dialog);
    if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
       const char *label = gtk_entry_get_text(GTK_ENTRY(entry));
       if (label && *label) {
          gate_view_t *b = rr_logic_add_sign(label, 0x26784d);
          if (b) {
+            rr_logic_sign_texts(b->id, label, gtk_entry_get_text(GTK_ENTRY(off)));
             placement(b);
             g_strlcpy(last_created, b->id, sizeof(last_created));
             save_model();
