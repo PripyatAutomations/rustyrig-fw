@@ -2817,14 +2817,10 @@ static void onair_draw(cairo_t *cr) {
    cairo_set_font_size(cr, 10.);
    cairo_move_to(cr, ptt_x + 12., ptt_y + 48.);
    cairo_show_text(cr, "Local command pin");
-   /* Filled RED circle = boolean output. Isolate the path completely:
-    * cairo_show_text leaves a current point, which cairo_arc would join to. */
-   cairo_save(cr);
-   cairo_new_path(cr);
-   cairo_set_source_rgb(cr, .96, .20, .20);
-   cairo_arc(cr, ptt_x + 150., ptt_y + 35., 6., 0, 2. * G_PI);
-   cairo_fill(cr);
-   cairo_restore(cr);
+   /* Same chevron terminal as the rest of the patchbay. The cable
+    * still ends at the exact exported PTT output coordinate. */
+   rr_gtk_graph_named_port_draw(cr,ptt_x+150.,ptt_y+35.,
+      RR_GTK_GRAPH_SIGNAL_BOOLEAN,TRUE,"PTT");
    }
    if (onair_visible && routing_block_on_page("ui.onair")) {
    /* This is the *input* endpoint. The real illuminated display lives in a floating panel; there is no second output PTT pin on the sign. */
