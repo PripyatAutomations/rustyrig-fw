@@ -1,0 +1,21 @@
+# RustyRig C formatting, shared by rrpk and first-party source repositories.
+# Requires clang-format 15+ for InsertBraces.
+BasedOnStyle: LLVM
+Language: Cpp
+IndentWidth: 3
+ContinuationIndentWidth: 3
+TabWidth: 3
+UseTab: Never
+ColumnLimit: 160
+BreakBeforeBraces: Attach
+InsertBraces: true
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+AllowShortFunctionsOnASingleLine: None
+AllowShortCaseLabelsOnASingleLine: false
+IndentCaseLabels: true
+SpaceBeforeParens: ControlStatements
+PointerAlignment: Right
+DerivePointerAlignment: false
+SortIncludes: Never
