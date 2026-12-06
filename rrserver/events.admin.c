@@ -1272,7 +1272,8 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
    const bool is_hamlib = type && (!strcmp(type, "hamlib") || !strcmp(type, "hamlib-legacy"));
    const bool is_yaesu = type && !strcmp(type, "yaesu");
    ok = ok && backend_stage_string(alias, 64) && rr_rig_config_alias_valid(alias) &&
-        (is_internal || is_hamlib || is_yaesu) && backend_stage_string(vfos, 64);
+        (is_internal || is_hamlib || is_yaesu) && backend_stage_string(vfos, 64) &&
+        rr_backend_vfo_spec_valid(vfos);
    if (ok) {
       for (const char *p = vfos; *p; p++) {
          if (!g_ascii_isalpha(*p) && *p != ' ' && *p != ',') {
@@ -1321,17 +1322,17 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
       admin_backend_stage_failed(client, "Invalid backend options or database unavailable");
       goto backend_done;
    }
-   /* Reconfigure only an existing, unchanged Hamlib instance with identical
-    * VFO topology. New rigs, type swaps and VFO changes need registry
-    * reprovisioning and remain restart-applied for now. */
+   /* New rigs and all existing backend/VFO changes use the per-rig live
+    * registry/worker lifecycle. The remote editor never reloads rrserver's
+    * whole module registry, other rigs, or the server-wide media graph. */
    rr_server_rig_t *current_rig = rig.rigs ? rr_rig_registry_find_alias(rig.rigs, alias) : NULL;
    rr_backend_t *current_backend = current_rig ? rr_server_rig_backend(current_rig) : NULL;
    const char *previous_vfos = rr_rig_config_get(alias, "vfos");
-   gboolean live_hamlib = is_hamlib && !strcmp(type, "hamlib") && current_backend && current_backend->type && !strcmp(current_backend->type->name, "hamlib") &&
-                          current_backend->worker && !g_strcmp0(previous_vfos ? previous_vfos : "A B", vfos);
-   if (!cfg_get_bool("core.dynamic-config", true) && !live_hamlib) {
-      admin_backend_stage_failed(client, "Temporary config permits live Hamlib settings only; adding rigs "
-                                   "or changing backend/VFO topology requires persistent configuration");
+   /* File-managed deployments can still reconfigure an existing rig
+    * temporarily in their in-memory settings DB. A newly created rig
+    * needs the persistent registry entry for future reconnects. */
+   if (!cfg_get_bool("core.dynamic-config", true) && !current_rig) {
+      admin_backend_stage_failed(client, "Creating a persistent rig requires dynamic configuration; existing rigs may be reloaded temporarily");
       goto backend_done;
    }
    if (sqlite3_exec(configdb,
@@ -1401,10 +1402,10 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
    } else {
       /* The worker's physical key-up path is serialized by its shutdown.
        * Do not start a replacement while any talker is active. */
-      gboolean restarted = live_hamlib && !whos_talking() && rr_backend_restart_hamlib(alias);
-      /* A NEW rig is provisioned now, not on the next server startup:
-       * stable UUID + one shared graph page + isolated backend/VFO/room.
-       * Existing type/VFO swaps remain restart-applied for TX safety. */
+      gboolean restarted = current_rig && !whos_talking() && rr_backend_reconfigure_rig_live(alias);
+      /* A NEW rig is provisioned now, with its own RX/TX graph page.
+       * Existing rig workers/types/VFOs are replaced in place, safely
+       * gated from TX, without changing the shared PCM graph. */
       const gboolean newly_added = current_rig == NULL;
       char *new_uuid = NULL;
       unsigned new_page = 0;
@@ -1428,18 +1429,20 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
             dict_add(reply, "id", new_uuid);
          if (graph_ready)
             dict_add_uint(reply, "page", new_page);
-         dict_add(reply, "restart_required", active ? "false" : "true");
+         dict_add(reply, "restart_required", "false");
          dict_add(reply, "worker_restarted", restarted ? "true" : "false");
          if (newly_added && !graph_ready)
             dict_add(reply, "warning", "Backend saved, but default graph provisioning failed. Check routing logs; rig not activated.");
          else if (newly_added && !live_added)
-            dict_add(reply, "warning", "Rig graph saved, but live VFO/room/worker startup failed. The new rig may require server restart.");
+            dict_add(reply, "warning", "Rig graph saved, but live worker initialization failed. Check backend logs before retrying; TX is not enabled.");
+         else if (!newly_added && !restarted)
+            dict_add(reply, "warning", "Rig settings saved, but in-place backend/VFO reload failed; rig remains halted for TX safety. Review backend logs and retry.");
          rrserver_admin_send(client, "server-audio-routing", "backend-staged", reply);
          dict_free(reply);
       }
       char *audit = g_strdup_printf("rig=%s backend=%s %s", alias, type,
                                     live_added ? "hot-added-with-default-graph" :
-                                    restarted ? "hamlib-worker-restarted" : "server-restart-required");
+                                    restarted ? "backend-worker-reloaded" : "live-reload-failed");
       free(new_uuid);
       if (audit) {
          db_add_audit_event(masterdb, client->chatname, "rig.backend.stage", audit);
