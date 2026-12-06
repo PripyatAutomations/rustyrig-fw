@@ -719,7 +719,7 @@ typedef struct {
    rr_gtk_graph_node_t *nodes;
    rr_gtk_graph_port_t *ports;
    rr_gtk_graph_edge_t *edges;
-   gchar **ids,**details,**titles;
+   gchar **ids,**details,**titles,**port_labels;
    guint count,edge_count;
 } server_audio_view_t;
 typedef struct {
@@ -1759,6 +1759,9 @@ static void server_audio_view_clear(server_audio_view_t *view) {
       g_free(view->titles[i]);
    }
    g_free(view->ids);g_free(view->details);g_free(view->titles);
+   for(guint i=0;view->port_labels && i<view->count*32u;i++)
+      g_free(view->port_labels[i]);
+   g_free(view->port_labels);
    g_free(view->nodes);
    g_free(view->ports);g_free(view->edges);
    memset(view,0,sizeof(*view));
@@ -1785,6 +1788,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
    v->count=existing+trunks*2u;
    v->nodes=g_new0(rr_gtk_graph_node_t,MAX(v->count,1u));
    v->ports=g_new0(rr_gtk_graph_port_t,MAX(v->count,1u)*32u);
+   v->port_labels=g_new0(gchar *,MAX(v->count,1u)*32u);
    v->ids=g_new0(gchar *,MAX(v->count,1u));
    v->details=g_new0(gchar *,MAX(v->count,1u));
    v->titles=g_new0(gchar *,MAX(v->count,1u));
@@ -2412,6 +2416,13 @@ static void server_audio_view_build(server_audio_view_t *v) {
          v->details[n]=g_strdup_printf("Paired trunk to Page %u",t->page[1-end]);
          rr_gtk_graph_trunk_node(&shape,&v->nodes[n],
                                   &v->ports[n*32u],32u);
+         /* Port labels are borrowed by the renderer. The shape snapshot
+          * is stack-local, so the view must own its own string storage. */
+         for(guint k=0;k<shape.count;k++) {
+            guint offset=n*32u+k;
+            v->port_labels[offset]=g_strdup(shape.pins[k].label);
+            v->ports[offset].name=v->port_labels[offset];
+         }
          v->nodes[n].selected=n<AUDIO_SELECTION_CAPACITY?
                                    audio_selected_nodes[n]:FALSE;
          v->nodes[n].hidden=t->page[end]!=audio_active_page;
