@@ -249,6 +249,37 @@ static char *sdr_watch_fingerprint(void) {
    rrserver_sdr_local_devices_foreach(sdr_watch_fingerprint_row, inventory, NULL, 0);
    return g_string_free(inventory, FALSE);
 }
+bool rrserver_hardware_audio_load_backends(void) {
+   /* Installed modules may have appeared after rrserver started (or a
+    * startup path was transiently unavailable). An inventory request is
+    * the safe control-thread opportunity to retry. Never override noload
+    * or imply that having an audio session requires opening a device. */
+   static const struct { const char *provider, *module; } backends[] = {
+      {"pulse", "librustyaxe-pulse"}, {"alsa", "librustyaxe-alsa"}
+   };
+   bool available = false;
+   for (unsigned i = 0; i < G_N_ELEMENTS(backends); i++) {
+      const char *provider = backends[i].provider;
+      const char *module = backends[i].module;
+      if (rr_audio_host_available(provider)) {
+         available = true;
+         continue;
+      }
+      if (rr_autoload_optional_module(module) && rr_audio_host_available(provider)) {
+         available = true;
+         Log(LOG_INFO, "audio.device", "Recovered %s host audio provider on inventory request", provider);
+      } else {
+         char *path = rr_find_module(module);
+         Log(LOG_WARN, "audio.device",
+             "Host audio provider %s unavailable: module=%s resolved=%s readable=%s; "
+             "check package installation, [modules] noload, and dlopen errors",
+             provider, module, path ? path : "(no module path)",
+             path && access(path, R_OK) == 0 ? "yes" : "no");
+         free(path);
+      }
+   }
+   return available;
+}
 bool rrserver_hardware_audio_refresh(void) {
    /* libRustyAxe enumerates on a worker. No direct ALSA/Pulse call here. */
    if (!rr_audio_host_inventory_request()) {
