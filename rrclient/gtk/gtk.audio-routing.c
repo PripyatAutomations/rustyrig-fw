@@ -10986,6 +10986,10 @@ static void routing_annotation_menu_action(GtkMenuItem *item,gpointer unused) {
          rr_marks_checkpoint(routing_marks);
          gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(dialog),
             &routing_marks->default_color);
+         for(guint i=0;i<routing_marks->items->len;i++) {
+            RRMark *mark=g_ptr_array_index(routing_marks->items,i);
+            if(mark->selected)mark->color=routing_marks->default_color;
+         }
          routing_marks_changed(NULL);
          routing_marks_save();
       }
@@ -11001,8 +11005,14 @@ static void routing_annotation_menu_action(GtkMenuItem *item,gpointer unused) {
          GTK_DIALOG(dialog))),spin);
       gtk_widget_show_all(dialog);
       if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_OK) {
+         rr_marks_checkpoint(routing_marks);
          routing_marks->default_width=gtk_spin_button_get_value(
             GTK_SPIN_BUTTON(spin));
+         for(guint i=0;i<routing_marks->items->len;i++) {
+            RRMark *mark=g_ptr_array_index(routing_marks->items,i);
+            if(mark->selected)mark->width=routing_marks->default_width;
+         }
+         routing_marks_changed(NULL);
          routing_marks_save();
       }
       gtk_widget_destroy(dialog);
