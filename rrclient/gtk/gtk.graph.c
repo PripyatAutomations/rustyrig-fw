@@ -451,6 +451,15 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
     * Leave the colored tab, its label, and the electrical endpoint fixed. */
    double x=tab.bounds.x,y=tab.bounds.y;
    double w=tab.bounds.w,h=tab.bounds.h;
+   /* Shaped utility sockets are inset from an angled silhouette.
+    * Clip only their colored backing and caption, never the chevron:
+    * the glyph alone is allowed to project past the connection point. */
+   cairo_save(cr);
+   if(inset) {
+      rr_gtk_graph_shape_path(cr,RR_GTK_GRAPH_SHAPE_UTILITY,ox,oy,
+         RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
+      cairo_clip(cr);
+   }
    cairo_rectangle(cr,x,y,w,h);
    cairo_set_source_rgba(cr,r,g,b,p->disabled?.13:.24);
    cairo_set_line_width(cr,4.);cairo_stroke(cr);
@@ -473,6 +482,7 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
    pango_cairo_show_layout(cr,layout);
    pango_font_description_free(font);
    g_object_unref(layout);
+   cairo_restore(cr); /* release shape clip before painting the glyph */
    /* Three tightly nested drawn chevrons: unlike ">>>" text they
     * remain compact at every zoom and never depend on the system font. */
    cairo_save(cr);
