@@ -25,6 +25,15 @@ route. Server snapshot parsing includes page and trunk record validation.
 Client Routing now also exposes a page-local paired-trunk canvas overlay,
 creation, dragging, persistence and Send to Page through the same adapter.
 
+**Page move safety (December 6):** Send to Page moves the selected
+connected group as an atomic transaction in SrvRouting, or rejects the
+operation and identifies a connected block left behind. Both ends of every
+physical cable must have the same destination page; only the internal
+A/B trunk peer connection may cross pages. Local Routing already checks
+PCM, serial and logic/control links against the entire selected group,
+and now prompts the operator to select all connected blocks. Ordinary
+dragging within the same page is not restricted by this policy.
+
 **Not yet complete:** Client Routing trunk pins are not hooked into the live
 local PCM/serial/control execution model. The server bridge resolves routes
 supported by its existing route policy, not arbitrary graph edges or all
