@@ -68,7 +68,7 @@ For `vrig0`, external programs use:
 
 Replace `0` with the virtual rig slot (0–7). Use `pactl list short sources` and `pactl list short sinks` to inspect the exported endpoints. TX remains gated by explicit patchbay wiring and server PTT authorization; creating a sound card never keys a transmitter.
 
-**ALSA applications:** The `rustyrig-client` Debian package installs named ALSA PCM definitions `rrclient-vrig0` through `rrclient-vrig7` via `/usr/share/alsa/alsa.conf.d/95-rrclient-vrig.conf`. With `libasound2-plugins` (ALSA Pulse bridge) installed, select **`rrclient-vrig0`** as both input and output in an ALSA application. Verify with `aplay -L | grep rrclient-vrig` or `arecord -L | grep rrclient-vrig`. These are ALSA **PCM names**, not kernel hardware `hw:` card IDs; they require an accessible PulseAudio/PipeWire-Pulse service and an active exported virtual rig. For non-Debian installs, copy the shipped file to a directory loaded by your ALSA configuration.
+**ALSA applications:** The `rustyrig-client` Debian package installs named ALSA PCM definitions `rrclient-vrig0` through `rrclient-vrig7` via `/etc/alsa/conf.d/95-rrclient-vrig.conf`. With `libasound2-plugins` (ALSA Pulse bridge) installed, select **`rrclient-vrig0`** as both input and output in an ALSA application. Verify with `aplay -L | grep rrclient-vrig` or `arecord -L | grep rrclient-vrig`. These are ALSA **PCM names**, not kernel hardware `hw:` card IDs; they require an accessible PulseAudio/PipeWire-Pulse service and an active exported virtual rig. For non-Debian installs, copy the shipped file to a directory loaded by your ALSA configuration.
 
 ### Per-virtual-rig TX mixers
 
