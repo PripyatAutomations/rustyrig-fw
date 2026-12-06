@@ -1771,43 +1771,36 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                graph_rackbay_controls(cr, n);
             }
             if (n->notch_status) {
-               /* The 34px lower socket row extends through y=125. Status
-                * must occupy its own footer rows, not intersect the green
-                * REDUCE DB / red NOTCH ACTIVE terminal strips. */
+               /* Six visible rows below the terminal strips, with each track's
+                * actual DSP state. IDLE slots retain recent pitch history. */
                cairo_save(cr);
-               cairo_rectangle(cr, n->x + 24., n->y + 131., RR_GTK_GRAPH_NODE_W - 48., 46.);
+               cairo_rectangle(cr, n->x + 22., n->y + 131., RR_GTK_GRAPH_NODE_W - 44., 146.);
                cairo_clip(cr);
-               cairo_set_source_rgba(cr, .02, .07, .11, .34);
-               cairo_rectangle(cr, n->x + 24., n->y + 131., RR_GTK_GRAPH_NODE_W - 48., 45.);
-               cairo_fill(cr);
-               cairo_set_source_rgba(cr, .6, .8, .9, .25);
-               cairo_set_line_width(cr, .8);
-               cairo_move_to(cr, n->x + 27., n->y + 131.5);
-               cairo_line_to(cr, n->x + RR_GTK_GRAPH_NODE_W - 27., n->y + 131.5);
-               cairo_stroke(cr);
+               cairo_set_source_rgba(cr, .02, .07, .11, .45);
+               cairo_paint(cr);
                cairo_set_font_size(cr, 9.);
-               cairo_set_source_rgb(cr, .88, .91, .93);
-               char status[80];
-               if (n->notch_active) {
-                  g_snprintf(status, sizeof(status), "Center %.0f Hz  /  Width %.1f Hz",
-                             n->notch_center_hz, n->notch_width_hz);
-               } else {
-                  g_strlcpy(status, "Center --  /  Width --", sizeof(status));
+               char status[96];
+               g_snprintf(status, sizeof(status), "NOTCHES  %u / 6", n->notch_count);
+               cairo_set_source_rgb(cr, .87, .92, .96);
+               graph_node_caption(cr, status, n->x + 31., n->y + 147., n->x);
+               for (guint i = 0; i < 6; i++) {
+                  const double y = n->y + 165. + i * 20.;
+                  const gboolean active = n->notch_tracks[i].active;
+                  const guint mode = n->notch_tracks[i].mode;
+                  const char *kind = mode == 1 ? "CW" : mode == 2 ? "CAR" : "--";
+                  const char *state = active ? (n->notch_tracks[i].observed ? "ON" : "HOLD") :
+                        n->notch_tracks[i].hz > 0. ? "MEM" : "FREE";
+                  cairo_set_source_rgb(cr, active ? .98 : .35, active ? .18 : .38, active ? .16 : .40);
+                  cairo_arc(cr, n->x + 33., y - 3., 3.8, 0, 2. * G_PI);
+                  cairo_fill(cr);
+                  if (n->notch_tracks[i].hz > 0.)
+                     g_snprintf(status, sizeof(status), "%u %-3s %4.0f Hz %-4s",
+                                i + 1, kind, n->notch_tracks[i].hz, state);
+                  else
+                     g_snprintf(status, sizeof(status), "%u ---  ---- Hz FREE", i + 1);
+                  cairo_set_source_rgb(cr, .86, .9, .93);
+                  graph_node_caption(cr, status, n->x + 44., y, n->x);
                }
-               graph_node_caption(cr, status, n->x + 34., n->y + 149., n->x);
-               /* Red only while the CW notch is actually active. */
-               const double cx = n->x + 40., cy = n->y + 164.;
-               cairo_set_line_width(cr, 1.2);
-               cairo_arc(cr, cx, cy, 5.5, 0, 2. * G_PI);
-               cairo_set_source_rgb(cr, n->notch_active ? .98 : .24,
-                                    n->notch_active ? .12 : .25,
-                                    n->notch_active ? .14 : .28);
-               cairo_fill_preserve(cr);
-               cairo_set_source_rgb(cr, .80, .82, .84);
-               cairo_stroke(cr);
-               cairo_set_source_rgb(cr, .88, .91, .93);
-               graph_node_caption(cr, n->notch_active ? "NOTCH ACTIVE" : "NOTCH IDLE",
-                                  n->x + 55., n->y + 169., n->x);
                cairo_restore(cr);
             }
 
