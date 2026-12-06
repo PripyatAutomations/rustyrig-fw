@@ -3647,7 +3647,8 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       return FALSE;
    }
    const rr_ag_view_node_t *origin_node = &graph_snapshot->nodes[origin];
-   if(!routing_pcm_node_visible(origin_node))return FALSE;
+   if(!routing_trunk_resolving && !routing_pcm_node_visible(origin_node))
+      return FALSE;
    unsigned modem_slot = 0;
    gboolean from_modem = graph_drag_mixer && routing_modem_slot(origin_node, &modem_slot);
    gboolean from_lv2 = !graph_drag_mixer && g_str_has_prefix(origin_node->id, "proc.lv2.");
@@ -3689,7 +3690,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
    for(guint i=0;i<graph_snapshot->node_count;i++) {
       const rr_ag_view_node_t *target=&graph_snapshot->nodes[i];
       if(graph_missing_since[i] || (gint)i==origin ||
-         !routing_pcm_node_visible(target)) { continue; }
+         (!routing_trunk_resolving && !routing_pcm_node_visible(target))) { continue; }
       const rr_ag_view_node_t *u=graph_drag_mixer?origin_node:target;
       const rr_ag_view_node_t *other=graph_drag_mixer?target:origin_node;
       if(!g_str_has_prefix(u->id,"proc.utility.")) { continue; }
@@ -3837,7 +3838,8 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
    for (guint i = 0 ; i < graph_snapshot->node_count ; i++) {
       const rr_ag_view_node_t *n = &graph_snapshot->nodes[i];
 
-      if (graph_missing_since[i] || !routing_pcm_node_visible(n)) {
+      if (graph_missing_since[i] ||
+          (!routing_trunk_resolving && !routing_pcm_node_visible(n))) {
          continue;
       }
       unsigned target_slot = 0;
