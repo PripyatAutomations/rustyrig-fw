@@ -661,6 +661,14 @@ int main(void) {
    assert(g_list_length(categories) == 3);
    GtkWidget *category = categories->data;
    assert(!strcmp(gtk_menu_item_get_label(GTK_MENU_ITEM(category)), "Devices"));
+   GtkWidget *audio_category = g_list_nth_data(categories, 1);
+   assert(!strcmp(gtk_menu_item_get_label(GTK_MENU_ITEM(audio_category)), "Audio"));
+   GtkWidget *audio_submenu = gtk_menu_item_get_submenu(GTK_MENU_ITEM(audio_category));
+   GList *audio_actions = gtk_container_get_children(GTK_CONTAINER(audio_submenu));
+   assert(g_list_length(audio_actions) == 3);
+   assert(!strcmp(gtk_menu_item_get_label(GTK_MENU_ITEM(g_list_nth_data(audio_actions, 0))), "Physical Sound Device"));
+   assert(!strcmp(gtk_menu_item_get_label(GTK_MENU_ITEM(g_list_nth_data(audio_actions, 1))), "Virtual Sound Device"));
+   g_list_free(audio_actions);
    GtkWidget *annotation_category = g_list_nth_data(categories, 2);
    assert(!strcmp(gtk_menu_item_get_label(GTK_MENU_ITEM(annotation_category)), "Annotations"));
    GtkWidget *annotation_menu = gtk_menu_item_get_submenu(GTK_MENU_ITEM(annotation_category));
