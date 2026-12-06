@@ -4320,13 +4320,13 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          {.42,.45,.50},{.86,.66,.25},{.60,.78,.33},
          {.35,.80,.32},{.10,.78,.31}
       };
-      const char *labels[]={
-         "NOT SPEECH","MAYBE","PROBABLY","SPEECH","DEFINITELY"
-      };
-      /* Footer stays inside the clipped utility silhouette, next to the
-       * lower input label and clear of its full-width threshold tag. */
+      /* The qualitative state is already on the Speech Detector's
+       * second title line. Keep only a compact centered LED confidence
+       * indicator in the footer, below the THRESHOLD/COS sockets. */
       const double nx=routing_node_x(node),ny=routing_node_y(node);
-      const double x=nx+(RR_GTK_GRAPH_NODE_W-5.*14.)*.5,y=ny+119.;
+      const double pitch=12.,lamp_width=9.;
+      const double x=nx+(RR_GTK_GRAPH_NODE_W-5.*pitch)*.5;
+      const double y=ny+136.;
       cairo_save(cr);
       rr_gtk_graph_shape_path(cr,RR_GTK_GRAPH_SHAPE_UTILITY,nx,ny,
                               RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
@@ -4334,18 +4334,9 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
       for(unsigned step=0;step<5;step++) {
          cairo_set_source_rgba(cr,colors[step][0],colors[step][1],
             colors[step][2],step<=level?.95:.20);
-         cairo_rectangle(cr,x+step*14.,y,11.,6.);
+         cairo_rectangle(cr,x+step*pitch,y,lamp_width,7.);
          cairo_fill(cr);
       }
-      cairo_set_source_rgb(cr,.94,.94,.95);
-      cairo_select_font_face(cr,"Sans",CAIRO_FONT_SLANT_NORMAL,
-         CAIRO_FONT_WEIGHT_BOLD);
-      cairo_set_font_size(cr,9.);
-      cairo_text_extents_t label_ext;
-      cairo_text_extents(cr,labels[level],&label_ext);
-      cairo_move_to(cr,nx+(RR_GTK_GRAPH_NODE_W-label_ext.width)*.5,
-         y+23.);
-      cairo_show_text(cr,labels[level]);
       cairo_restore(cr);
    }
 
