@@ -8540,7 +8540,8 @@ static void routing_context_properties(GtkMenuItem *item, gpointer unused) {
    }
    if (utility) {
       GtkWidget *section = gtk_label_new(NULL);
-      gtk_label_set_markup(GTK_LABEL(section), "<b>Properties</b>");
+      gtk_label_set_markup(GTK_LABEL(section),
+          info.kind == 'F' ? "<b>AutoNotch settings</b>" : "<b>Properties</b>");
       gtk_label_set_xalign(GTK_LABEL(section), 0.);
       gtk_grid_attach(GTK_GRID(grid), section, 0, row++, 2, 1);
       for (size_t i = 0; i < count && i < G_N_ELEMENTS(inputs); i++) {
@@ -8582,8 +8583,9 @@ static void routing_context_properties(GtkMenuItem *item, gpointer unused) {
       gtk_grid_attach(GTK_GRID(grid), wires, 0, row++, 2, 1);
       if (info.kind == 'F') {
          GtkWidget *hint = gtk_label_new(
-            "Tracks sustained 350–1700 Hz tones. 0 dB bypasses filtering.\n"
-            "Connect a numeric control to REDUCE dB (0–60) to override the saved value.");
+            "Up to four simultaneous 350–1700 Hz notches. CW and steady carriers have\n"
+            "independent detection, decay and maximum active-track settings.\n"
+            "Remembered pitches reacquire quickly; 0 dB bypasses filtering.");
          gtk_label_set_line_wrap(GTK_LABEL(hint), TRUE);
          gtk_label_set_xalign(GTK_LABEL(hint), 0.);
          gtk_grid_attach(GTK_GRID(grid), hint, 0, row++, 2, 1);
