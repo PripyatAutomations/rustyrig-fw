@@ -526,7 +526,7 @@ static bool graph_capture_start(void) {
          const char *device=NULL;
          const bool alsa=!strcmp(rr_audio_device_uri_backend(
             card->name,&device),"alsa");
-         if(!*device || !strcmp(device,"default"))device=NULL;
+         if(!device || !*device || !strcmp(device,"default"))device=NULL;
          const rr_audio_host_pcm_format_t fmt={
             .sample_rate=card->rate,.channels=card->channels
          };
@@ -722,7 +722,7 @@ static bool graph_sinks_start(void) {
       const char *device=NULL;
       const bool alsa=!strcmp(rr_audio_device_uri_backend(
          node->name,&device),"alsa");
-      if(!*device || !strcmp(device,"default"))device=NULL;
+      if(!device || !*device || !strcmp(device,"default"))device=NULL;
       const rr_audio_host_pcm_format_t format={
          .sample_rate=sink->rate,.channels=sink->channels
       };
