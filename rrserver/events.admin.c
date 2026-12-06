@@ -2617,6 +2617,7 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio, void *userdata)
       playback_device = cfg_get("audio.playback-device");
    }
    dict_add(item, "audio_source", source ? source : "");
+   dict_add(item, "audio_sink", sink ? sink : "");
    dict_add(item, "capture_device", capture_device && *capture_device ? capture_device : "default");
    dict_add(item, "playback_device", playback_device && *playback_device ? playback_device : "default");
    dict_add(item, "rx_configured", rx ? "true" : "false");
