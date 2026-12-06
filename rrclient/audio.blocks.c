@@ -1064,6 +1064,17 @@ static void util_process(utility_t *u, const char *id, const int16_t *in, size_t
             const float db = u->info.control[0] ? control : u->info.reduction_db;
             rr_audio_autonotch_process(&u->notch, samples, out, n, db);
             u->info.notch_count = db > 0.f ? u->notch.active_count : 0;
+            for (unsigned i = 0; i < RR_AUDIO_AUTONOTCH_TRACKS; i++) {
+               const rr_audio_notch_track_t *t = &u->notch.tracks[i];
+               u->info.notch_tracks[i].hz = t->hz;
+               u->info.notch_tracks[i].width_hz = t->hz > 0.f ? t->hz / 45.f : 0.f;
+               u->info.notch_tracks[i].reduction_db = db;
+               u->info.notch_tracks[i].mode = t->mode;
+               u->info.notch_tracks[i].hold_ms = t->hold_frames / 16;
+               u->info.notch_tracks[i].observed = t->observed;
+               u->info.notch_tracks[i].active = db > 0.f && t->hold_frames && t->blend > .01f &&
+                  ((t->mode == 1 && u->notch.cw_enabled) || (t->mode == 2 && u->notch.carrier_enabled));
+            }
             u->info.notch_active = u->info.notch_count > 0;
             u->info.notch_hz = u->info.notch_active ? u->notch.frequency_hz : 0.f;
             u->info.notch_width_hz = u->info.notch_active ? u->notch.frequency_hz / 45.f : 0.f;
