@@ -58,6 +58,14 @@ if grep -Eq '\{[^}]*\}' "$workdir/formatted.c"; then
    cat "$workdir/formatted.c" >&2
    exit 1
 fi
+# Also reject surviving unbraced one-line bodies. A brace-only check
+# cannot detect "if (x) x++;" or "while (x < 9) x++;".
+if grep -Eq 'if[[:space:]]*\\(x\\)[[:space:]]*x\\+\\+;' "$workdir/formatted.c" ||
+   grep -Eq 'while[[:space:]]*\\(x[[:space:]]*<[[:space:]]*9\\)[[:space:]]*x\\+\\+;' "$workdir/formatted.c"; then
+   printf 'Formatter left unbraced one-line controls (aborting).\\n' >&2
+   cat "$workdir/formatted.c" >&2
+   exit 1
+fi
 if [[ "${1:-}" == "--self-test" ]]; then
    printf 'Formatter one-line control-flow smoke test passed.\n'
    exit 0
