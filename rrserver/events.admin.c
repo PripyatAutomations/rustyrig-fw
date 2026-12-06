@@ -2561,8 +2561,11 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio, void *userdata)
    if (!id || !*id || !alias) {
       return false;
    }
-   const char *source = rr_rig_config_get(alias, "audio.source");
-   const char *sink = rr_rig_config_get(alias, "audio.sink");
+   char routed_source[256], routed_sink[256];
+   const char *source = rrserver_audio_routing_endpoint_for_rig(id,false,routed_source,sizeof(routed_source))
+                        ? routed_source : rr_rig_config_get(alias,"audio.source");
+   const char *sink = rrserver_audio_routing_endpoint_for_rig(id,true,routed_sink,sizeof(routed_sink))
+                      ? routed_sink : rr_rig_config_get(alias,"audio.sink");
    /* Graph-owned physical sound devices override legacy rig-local
     * source/sink=none. Those settings describe fallback fwdsp endpoints,
     * not whether the CAT/control block may expose RX/TX patchbay pins. */
