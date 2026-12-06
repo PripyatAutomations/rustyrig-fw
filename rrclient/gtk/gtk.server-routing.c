@@ -4349,6 +4349,64 @@ static gboolean audio_boxes_overlap(const rr_gtk_graph_shove_box_t *boxes,
    }
    return FALSE;
 }
+static guint audio_trunk_base(void) {
+   return audio_capture_base()+(audio_document?audio_document->capture_count:0);
+}
+static void audio_trunk_menu_action(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   if(!audio_document || !audio_editable)return;
+   guint i=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"trunk-index"));
+   guint side=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"trunk-side"));
+   guint page=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"trunk-page"));
+   if(i>=audio_document->trunk_count)return;
+   gboolean ok=page?
+      rr_audio_route_trunk_move(audio_document,i,side,page):
+      rr_audio_route_trunk_remove(audio_document,i);
+   if(ok) {
+      audio_dirty=TRUE;audio_size_canvas();
+   } else if(audio_status) {
+      gtk_label_set_text(GTK_LABEL(audio_status),
+         "Trunk has active wires on this page, or a live route. Disconnect first.");
+   }
+}
+static void audio_trunk_menu(GdkEventButton *event,guint node) {
+   if(!audio_document || !audio_editable || node<audio_trunk_base())return;
+   guint relative=node-audio_trunk_base();
+   guint i=relative/2u,side=relative%2u;
+   if(i>=audio_document->trunk_count)return;
+   GtkWidget *menu=gtk_menu_new();
+   GtkWidget *pages=gtk_menu_item_new_with_label("Send to Page");
+   GtkWidget *submenu=gtk_menu_new();
+   for(unsigned p=0;p<audio_document->page_count;p++) {
+      const rr_audio_route_page_t *page=&audio_document->pages[p];
+      char *label=*page->title?
+         g_strdup_printf("Page %u — %s",page->id,page->title):
+         g_strdup_printf("Page %u",page->id);
+      GtkWidget *option=gtk_menu_item_new_with_label(label);
+      g_free(label);
+      gtk_widget_set_sensitive(option,
+         page->id!=audio_document->trunks[i].page[side]);
+      g_object_set_data(G_OBJECT(option),"trunk-index",GUINT_TO_POINTER(i));
+      g_object_set_data(G_OBJECT(option),"trunk-side",GUINT_TO_POINTER(side));
+      g_object_set_data(G_OBJECT(option),"trunk-page",
+                        GUINT_TO_POINTER(page->id));
+      g_signal_connect(option,"activate",
+         G_CALLBACK(audio_trunk_menu_action),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(submenu),option);
+   }
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(pages),submenu);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),pages);
+   GtkWidget *remove=gtk_menu_item_new_with_label("Delete trunk pair");
+   g_object_set_data(G_OBJECT(remove),"trunk-index",GUINT_TO_POINTER(i));
+   g_object_set_data(G_OBJECT(remove),"trunk-side",GUINT_TO_POINTER(side));
+   g_signal_connect(remove,"activate",
+      G_CALLBACK(audio_trunk_menu_action),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),remove);
+   g_signal_connect_swapped(menu,"selection-done",
+      G_CALLBACK(gtk_widget_destroy),menu);
+   gtk_widget_show_all(menu);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
+}
 static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
                                     gpointer user) {
    (void)user;
@@ -4460,6 +4518,32 @@ static gboolean audio_canvas_press(GtkWidget *widget,GdkEventButton *event,
          return TRUE;
       }
       return FALSE;
+   }
+   if(audio_document && hit.node>=audio_trunk_base()) {
+      if(event->button==GDK_BUTTON_SECONDARY && !hit.on_port)
+         audio_trunk_menu(event,hit.node);
+      else if(event->button==GDK_BUTTON_PRIMARY &&
+              event->type==GDK_BUTTON_PRESS && audio_editable) {
+         if(hit.on_port) {
+            const rr_gtk_graph_port_t *pin=&v.nodes[hit.node].ports[hit.port];
+            if(pin->unbound || !pin->output) {
+               audio_drag_target=(gint)hit.node;
+               audio_drag_target_pin=hit.port;
+            } else {
+               audio_drag_source=(gint)hit.node;
+               audio_drag_source_pin=hit.port;
+            }
+         } else {
+            audio_selected_nodes[hit.node]=TRUE;
+            audio_drag_node=(gint)hit.node;
+            audio_drag_offset_x=x-v.nodes[hit.node].x;
+            audio_drag_offset_y=y-v.nodes[hit.node].y;
+         }
+      }
+      audio_drag_x=x;audio_drag_y=y;
+      server_audio_view_clear(&v);
+      gtk_widget_queue_draw(audio_canvas);
+      return TRUE;
    }
    const guint capture_base=audio_capture_base();
    const guint capture_count=audio_document?audio_document->capture_count:0;
