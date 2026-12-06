@@ -1392,6 +1392,10 @@ void rr_gtk_routing_wire_sag_set(double sag) {
    gtk_server_routing_wire_sag_sync(sag);
    gtk_script_gui_wire_sag_sync(sag);
 }
+static void routing_wire_knob_toggled(GtkToggleButton *toggle,gpointer unused) {
+   (void)unused;
+   gtk_patchbay_wire_knob_set_visible(gtk_toggle_button_get_active(toggle));
+}
 static void routing_wire_sag_changed(GtkSpinButton *spin,gpointer user) {
    (void)user;
    rr_gtk_routing_wire_sag_set(gtk_spin_button_get_value(spin));
@@ -14357,6 +14361,13 @@ void gtk_audio_graph_present(void) {
       routing_wire_sag_handler=g_signal_connect(wire_sag,"value-changed",
          G_CALLBACK(routing_wire_sag_changed),NULL);
       gtk_grid_attach(GTK_GRID(settings_grid),wire_sag,1,1,1,1);
+      GtkWidget *wire_knob=gtk_check_button_new_with_label("Knob?");
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wire_knob),
+         gtk_patchbay_wire_knob_visible());
+      gtk_widget_set_tooltip_text(wire_knob,"Show the floating Wire Sag knob");
+      g_signal_connect(wire_knob,"toggled",
+         G_CALLBACK(routing_wire_knob_toggled),NULL);
+      gtk_grid_attach(GTK_GRID(settings_grid),wire_knob,2,1,1,1);
       gtk_box_pack_start(GTK_BOX(settings_box),settings_grid,FALSE,FALSE,0);
 
       routing_auto_highlight_enabled=rr_gtk_routing_auto_highlight_get();
