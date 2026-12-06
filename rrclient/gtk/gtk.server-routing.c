@@ -2596,6 +2596,32 @@ static void audio_new_card_place(guint index) {
 }
 static gboolean audio_physical_capture_link(guint capture_index,
    guint source_channel,guint rig_index,guint target_channel,gboolean enabled);
+/* A newly staged card can be below the current viewport. Reveal it
+ * after the modal dialog closes and the canvas expands. */
+static gboolean audio_reveal_staged_card(gpointer data) {
+   double *xy=data;
+   if(GTK_IS_SCROLLED_WINDOW(audio_scroller)) {
+      GtkAdjustment *h=gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(audio_scroller));
+      GtkAdjustment *v=gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(audio_scroller));
+      const double x=xy[0]*audio_zoom,y=xy[1]*audio_zoom;
+      const double w=RR_GTK_GRAPH_NODE_W*audio_zoom;
+      const double height=RR_GTK_GRAPH_NODE_H*audio_zoom;
+      const double pad=28.;
+      const double vx=gtk_adjustment_get_value(h),vy=gtk_adjustment_get_value(v);
+      const double pw=gtk_adjustment_get_page_size(h),ph=gtk_adjustment_get_page_size(v);
+      double nx=vx,ny=vy;
+      if(x<vx+pad)nx=x-pad;
+      else if(x+w>vx+pw-pad)nx=x+w-pw+pad;
+      if(y<vy+pad)ny=y-pad;
+      else if(y+height>vy+ph-pad)ny=y+height-ph+pad;
+      gtk_adjustment_set_value(h,CLAMP(nx,gtk_adjustment_get_lower(h),
+         MAX(gtk_adjustment_get_lower(h),gtk_adjustment_get_upper(h)-pw)));
+      gtk_adjustment_set_value(v,CLAMP(ny,gtk_adjustment_get_lower(v),
+         MAX(gtk_adjustment_get_lower(v),gtk_adjustment_get_upper(v)-ph)));
+   }
+   g_free(xy);
+   return G_SOURCE_REMOVE;
+}
 static void audio_card_configure(gint edit_index) {
    if(!audio_loaded || !audio_editable || !audio_document)return;
    const gboolean editing=edit_index>=0 &&
@@ -2611,6 +2637,7 @@ static void audio_card_configure(gint edit_index) {
       "_Cancel",GTK_RESPONSE_CANCEL,
       "_Refresh Devices",GTK_RESPONSE_APPLY,
       editing?"_Apply":"_Add",GTK_RESPONSE_ACCEPT,NULL);
+   double *reveal_card=NULL;
    GtkWidget *body=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    gtk_container_set_border_width(GTK_CONTAINER(body),8);
    gtk_box_set_spacing(GTK_BOX(body),5);
@@ -2903,6 +2930,15 @@ static void audio_card_configure(gint edit_index) {
             }
          }
          audio_dirty=TRUE;audio_size_canvas();
+         if(!editing) {
+            memset(audio_selected_nodes,0,sizeof(audio_selected_nodes));
+            const guint node=audio_capture_base()+index;
+            if(node<G_N_ELEMENTS(audio_selected_nodes))
+               audio_selected_nodes[node]=TRUE;
+            reveal_card=g_new(double,2);
+            reveal_card[0]=card->x;reveal_card[1]=card->y;
+            gtk_widget_queue_draw(audio_canvas);
+         }
          if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
             server_auto_route_enabled?
                "Sound card staged; optional RX cables added. Apply Routing to save.":
@@ -2917,6 +2953,7 @@ static void audio_card_configure(gint edit_index) {
    audio_picker_speaker_uri=NULL;
    audio_picker_notice=NULL;
    gtk_widget_destroy(dialog);
+   if(reveal_card)g_idle_add(audio_reveal_staged_card,reveal_card);
 }
 static void audio_card_edit_menu(GtkMenuItem *item,gpointer unused) {
    (void)unused;
