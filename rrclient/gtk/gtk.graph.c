@@ -1514,7 +1514,7 @@ static void graph_node_body_path(cairo_t *cr, const rr_gtk_graph_node_t *n) {
 /* Stereo PCM blocks have gain controls above the label row.
  * Give the sockets a type-colored backing without overwriting the dynamic
  * dB readouts painted by the routing view. */
-static void graph_pin_backing(cairo_t *cr, double x, double y, rrui_patch_signal_t type, gboolean output, gboolean compact) {
+static void graph_pin_backing(cairo_t *cr, double x, double y, rrui_patch_signal_t type, gboolean output, gboolean compact, const rr_gtk_graph_node_t *face) {
    if (graph_rackbay_enabled) {
       return;
    }
@@ -1525,6 +1525,11 @@ static void graph_pin_backing(cairo_t *cr, double x, double y, rrui_patch_signal
     * an imaginary point in the middle of the colored socket label. */
    double left = output ? x - w : x;
    cairo_save(cr);
+   cairo_save(cr);
+   if (face) {
+      graph_node_body_path(cr,face);
+      cairo_clip(cr);
+   }
    cairo_rectangle(cr, left, y - h * .5, w, h);
    cairo_pattern_t *finish = cairo_pattern_create_linear(left, y - h * .5, left, y + h * .5);
    cairo_pattern_add_color_stop_rgba(finish, 0., rgb.r, rgb.g, rgb.b, .30);
@@ -1546,9 +1551,8 @@ static void graph_pin_backing(cairo_t *cr, double x, double y, rrui_patch_signal
       cairo_move_to(cr, output ? x - w + 9. : x + 23., y + 11.);
       cairo_show_text(cr, name);
    }
-   /* Gain-backed and compact PCM sockets were missing these symbols
-    * because only named ports used graph_port_tab(). A shared geometry
-    * helper now paints their three chevrons identically. */
+   cairo_restore(cr); /* colored surface and caption clipped to the block */
+   /* Chevron tips remain visible outside the faceplate silhouette. */
    graph_connector_chevrons(cr, x, y, output, output, .98);
    cairo_restore(cr);
 }
@@ -1829,13 +1833,13 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
          }
          if (n->cos_input) {
             const double px = n->x, py = n->y + 14.;
-            graph_pin_backing(cr, px, py, RRUI_PATCH_COS, FALSE, TRUE);
+            graph_pin_backing(cr, px, py, RRUI_PATCH_COS, FALSE, TRUE, n);
             cairo_set_source_rgb(cr, 1., .87, .13);
             pin(cr, px, py, FALSE, TRUE);
          }
          if (n->cos_pin) {
             const double px = n->x + RR_GTK_GRAPH_NODE_W, py = n->y + 14.;
-            graph_pin_backing(cr, px, py, RRUI_PATCH_COS, TRUE, TRUE);
+            graph_pin_backing(cr, px, py, RRUI_PATCH_COS, TRUE, TRUE, n);
             cairo_set_source_rgb(cr, 1., .87, .13);
             pin(cr, px, py, FALSE, FALSE);
          }
@@ -1878,7 +1882,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                rrui_patch_signal_t type = channel ? RRUI_PATCH_AUDIO_R : RRUI_PATCH_AUDIO_L;
                if (n->io != RR_GTK_GRAPH_IO_SOURCE) {
                   if (n->gain_pins) {
-                     graph_pin_backing(cr, n->x, py, type, FALSE, FALSE);
+                     graph_pin_backing(cr, n->x, py, type, FALSE, FALSE, n);
                      cairo_set_source_rgb(cr, channel ? .73 : .34, channel ? .48 : .78, channel ? 1. : .93);
                      pin(cr, n->x, py, FALSE, TRUE);
                   } else {
@@ -1889,7 +1893,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                }
                if (n->io != RR_GTK_GRAPH_IO_SINK) {
                   if (n->gain_pins) {
-                     graph_pin_backing(cr, n->x + RR_GTK_GRAPH_NODE_W, py, type, TRUE, FALSE);
+                     graph_pin_backing(cr, n->x + RR_GTK_GRAPH_NODE_W, py, type, TRUE, FALSE, n);
                      cairo_set_source_rgb(cr, channel ? .73 : .34, channel ? .48 : .78, channel ? 1. : .93);
                      pin(cr, n->x + RR_GTK_GRAPH_NODE_W, py, FALSE, FALSE);
                   } else {
@@ -1925,12 +1929,12 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
          if (n->bypass_pins) {
             if (n->io != RR_GTK_GRAPH_IO_SOURCE) {
                double y = pin_y(n, RR_GTK_GRAPH_PIN_DEFAULT, TRUE);
-               graph_pin_backing(cr, n->x, y, RRUI_PATCH_BYPASS, FALSE, TRUE);
+               graph_pin_backing(cr, n->x, y, RRUI_PATCH_BYPASS, FALSE, TRUE, n);
                pin(cr, n->x, y, TRUE, TRUE);
             }
             if (n->io != RR_GTK_GRAPH_IO_SINK) {
                double y = pin_y(n, RR_GTK_GRAPH_PIN_DEFAULT, TRUE);
-               graph_pin_backing(cr, n->x + RR_GTK_GRAPH_NODE_W, y, RRUI_PATCH_BYPASS, TRUE, TRUE);
+               graph_pin_backing(cr, n->x + RR_GTK_GRAPH_NODE_W, y, RRUI_PATCH_BYPASS, TRUE, TRUE, n);
                pin(cr, n->x + RR_GTK_GRAPH_NODE_W, y, TRUE, FALSE);
             }
             cairo_set_source_rgb(cr, .96, .65, .27);
