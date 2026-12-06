@@ -971,6 +971,15 @@ static rrs_value_t *native_utility_state(unsigned slot) {
    native_utility_dict_put(dict, "value", rrs_floating(info.value));
    native_utility_dict_put(dict, "reduction_db", rrs_floating(info.reduction_db));
    native_utility_dict_put(dict, "notch_hold_ms", rrs_floating(info.notch_hold_ms));
+   native_utility_dict_put(dict, "notch_cw_enabled", rrs_boolean(info.notch_cw_enabled));
+   native_utility_dict_put(dict, "notch_carrier_enabled", rrs_boolean(info.notch_carrier_enabled));
+   native_utility_dict_put(dict, "notch_cw_detect_ms", rrs_floating(info.notch_cw_detect_ms));
+   native_utility_dict_put(dict, "notch_carrier_detect_ms", rrs_floating(info.notch_carrier_detect_ms));
+   native_utility_dict_put(dict, "notch_cw_tail_ms", rrs_floating(info.notch_cw_tail_ms));
+   native_utility_dict_put(dict, "notch_carrier_tail_ms", rrs_floating(info.notch_carrier_tail_ms));
+   native_utility_dict_put(dict, "notch_max_cw", rrs_integer(info.notch_max_cw));
+   native_utility_dict_put(dict, "notch_max_carriers", rrs_integer(info.notch_max_carriers));
+   native_utility_dict_put(dict, "notch_count", rrs_integer(info.notch_count));
    native_utility_dict_put(dict, "notch_hz", rrs_floating(info.notch_hz));
    native_utility_dict_put(dict, "notch_width_hz", rrs_floating(info.notch_width_hz));
    native_utility_dict_put(dict, "notch_active", rrs_boolean(info.notch_active));
@@ -1039,7 +1048,14 @@ static rrs_value_t *native_utility_export(void) {
       }
       if (info.kind == 'F') {
          g_string_append_printf(script, "routing.utility.set(\"%s\", \"reduction_db\", %.7g);\n", id, (double)info.reduction_db);
-         g_string_append_printf(script, "routing.utility.set(\"%s\", \"notch_hold_ms\", %.7g);\n", id, (double)info.notch_hold_ms);
+         g_string_append_printf(script, "routing.utility.set(\"%s\", \"notch_cw_enabled\", %u);\n", id, info.notch_cw_enabled ? 1u : 0u);
+         g_string_append_printf(script, "routing.utility.set(\"%s\", \"notch_carrier_enabled\", %u);\n", id, info.notch_carrier_enabled ? 1u : 0u);
+         g_string_append_printf(script, "routing.utility.set(\"%s\", \"notch_cw_detect_ms\", %.7g);\n", id, (double)info.notch_cw_detect_ms);
+         g_string_append_printf(script, "routing.utility.set(\"%s\", \"notch_carrier_detect_ms\", %.7g);\n", id, (double)info.notch_carrier_detect_ms);
+         g_string_append_printf(script, "routing.utility.set(\"%s\", \"notch_cw_tail_ms\", %.7g);\n", id, (double)info.notch_cw_tail_ms);
+         g_string_append_printf(script, "routing.utility.set(\"%s\", \"notch_carrier_tail_ms\", %.7g);\n", id, (double)info.notch_carrier_tail_ms);
+         g_string_append_printf(script, "routing.utility.set(\"%s\", \"notch_max_cw\", %u);\n", id, info.notch_max_cw);
+         g_string_append_printf(script, "routing.utility.set(\"%s\", \"notch_max_carriers\", %u);\n", id, info.notch_max_carriers);
       }
       if (info.kind == 'L') {
          g_string_append_printf(script,
@@ -1516,7 +1532,12 @@ static rrs_value_t *native_routing_utility(rrs_vm_t *vm, int argc, const rrs_val
          double number = 0;
          if (!native_routing_number(args[2], &number) ||
              (strcmp(property, "threshold") && strcmp(property, "offset") && strcmp(property, "level") && strcmp(property, "ceiling") &&
-              strcmp(property, "mode") && strcmp(property, "adaptive") && strcmp(property, "comfort") && strcmp(property, "select"))) {
+              strcmp(property, "mode") && strcmp(property, "adaptive") && strcmp(property, "comfort") && strcmp(property, "select") &&
+              strcmp(property, "reduction_db") && strcmp(property, "notch_hold_ms") &&
+              strcmp(property, "notch_cw_enabled") && strcmp(property, "notch_carrier_enabled") &&
+              strcmp(property, "notch_cw_detect_ms") && strcmp(property, "notch_carrier_detect_ms") &&
+              strcmp(property, "notch_cw_tail_ms") && strcmp(property, "notch_carrier_tail_ms") &&
+              strcmp(property, "notch_max_cw") && strcmp(property, "notch_max_carriers"))) {
             rrs_vm_raise(vm, "Unsupported utility property");
             return NULL;
          }
