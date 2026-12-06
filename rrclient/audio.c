@@ -5744,6 +5744,10 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                                   : state.kind == 'D' ? "A/B Out"
                                   : state.kind == 'M' ? "Mono Mixer"
                                   : state.kind == 'T' ? "Stereo Mixer"
+                                  : state.kind == 'F' ? "Auto-notch / CW Filter"
+                                  : state.kind == 'R' ? "Resampler"
+                                  : state.kind == 'E' ? "Stereo Listener"
+                                  : state.kind == 'P' ? "Multi-input Selector"
                                                       : "A/B Switch";
                g_strlcpy(node->rig, name, sizeof(node->rig));
                node->rate_hz = node->downstream_rate_hz = state.rate_hz;
@@ -5759,6 +5763,10 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                   g_snprintf(node->rig, sizeof(node->rig), "Squelch + CNG\nCOS: %s", !valid ? "NO SIGNAL" : cos >= .5 ? "HIGH" : "LOW");
                   node->signal_valid = valid;
                   node->signal_level = valid ? CLAMP(cos, 0., 1.) : 0.;
+               }
+               if (state.kind == 'F') {
+                  g_snprintf(node->rig, sizeof(node->rig), "Auto-notch / CW Filter\n%.0f dB · %s",
+                             state.reduction_db, state.notch_hz > 0.f ? "TRACKING" : "BYPASS");
                }
                if (state.kind == 'V') {
                   /* Show a meaningful qualitative state on the block.
