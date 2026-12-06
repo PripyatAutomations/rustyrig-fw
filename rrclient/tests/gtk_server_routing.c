@@ -844,9 +844,20 @@ int main(void) {
    assert(view.nodes[SB_RIG].port_count == rr_audio_route_rig_control_port_count());
    assert(!strcmp(view.nodes[SB_RIG].ports[0].name, "PTT"));
    assert(view.nodes[SB_RIG].ports[0].x == 0.);
-   assert(view.nodes[SB_RIG].ports[0].y == 55.);
+   assert(view.nodes[SB_RIG].ports[0].y == 74.);
    assert(view.nodes[SB_RIG].ports[1].x == RR_GTK_GRAPH_NODE_W);
-   assert(view.nodes[SB_RIG].ports[1].y == 55.);
+   assert(view.nodes[SB_RIG].ports[1].y == 74.);
+   assert(view.nodes[SB_AUTH_PTT].ports[0].y == view.nodes[SB_RIG].ports[0].y);
+   gboolean found_ptt_wire = FALSE;
+   for (guint e = 0; e < view.edge_count; e++) {
+      const rr_gtk_graph_edge_t *wire = &view.edges[e];
+      if (wire->from == SB_AUTH_PTT && wire->to == SB_RIG) {
+         assert(wire->kind == RR_GTK_GRAPH_CONTROL && wire->exact_ports);
+         assert(wire->from_port == 0 && wire->to_port == 0);
+         found_ptt_wire = TRUE;
+      }
+   }
+   assert(found_ptt_wire);
    /* All six backend control sockets remain on the rectangular block,
     * with matching input/output rows and no phantom pin below its edge. */
    for (guint pin_index = 0; pin_index < view.nodes[SB_RIG].port_count; pin_index++) {
@@ -870,7 +881,7 @@ int main(void) {
    ptt_click.type = GDK_BUTTON_PRESS;
    ptt_click.button = GDK_BUTTON_PRIMARY;
    ptt_click.x = view.nodes[SB_RIG].x * audio_zoom;
-   ptt_click.y = (view.nodes[SB_RIG].y + 55.) * audio_zoom;
+   ptt_click.y = (view.nodes[SB_RIG].y + view.nodes[SB_RIG].ports[0].y) * audio_zoom;
    const gboolean ptt_before = audio_rig_state(((rr_server_audio_rig_view_t *)g_ptr_array_index(audio_rigs, 0))->id).ptt_control_enabled;
    assert(audio_canvas_press(audio_canvas, &ptt_click, NULL));
    assert(audio_drag_source < 0 && audio_drag_target == SB_RIG && audio_drag_node < 0);
