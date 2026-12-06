@@ -1194,19 +1194,19 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       if(graph_rackbay_enabled) {
          graph_rackbay_title(cr,n->x,n->y,title);
       } else if(n->shape!=RR_GTK_GRAPH_SHAPE_RECT && newline) {
-         /* Cairo cannot draw embedded newlines. Put a status on the first
-          * line and its percentage below, centered inside the utility. */
+         /* Status and percentage get independent non-port rows. The
+          * upper ports span roughly y=44..71 and lower ports y=94..123:
+          * status goes into the header, percentage between those rows.
+          * The previous y=65/93 layout painted both OVER pin labels. */
          char *first=g_strndup(title,(gsize)(newline-title));
          const char *second=newline+1;
          cairo_text_extents_t ext;
          cairo_text_extents(cr,first,&ext);
          double center=n->x+RR_GTK_GRAPH_NODE_W*.54;
-         graph_node_caption(cr,first,center-ext.width/2.,
-            n->y+RR_GTK_GRAPH_NODE_H*.43,n->x);
+         graph_node_caption(cr,first,center-ext.width/2.,n->y+27.,n->x);
          cairo_set_font_size(cr,11.);
          cairo_text_extents(cr,second,&ext);
-         graph_node_caption(cr,second,center-ext.width/2.,
-            n->y+RR_GTK_GRAPH_NODE_H*.61,n->x);
+         graph_node_caption(cr,second,center-ext.width/2.,n->y+87.,n->x);
          cairo_set_font_size(cr,12.);
          g_free(first);
       } else {
