@@ -5332,12 +5332,15 @@ static gboolean audio_canvas_release(GtkWidget *widget, GdkEventButton *event, g
             }
          } else if (from >= 0 && to >= 0 && compatible_direction) {
             gboolean accepted = audio_server_link_edit(&v, (guint)from, source_pin, (guint)to, target_pin, !(event->state & GDK_CONTROL_MASK));
-            if (!accepted && audio_status) {
-               gtk_label_set_text(GTK_LABEL(audio_status), "Unsupported or unsafe cable; no routing changes staged.");
+            if (audio_status) {
+               gtk_label_set_text(GTK_LABEL(audio_status),
+                                  accepted ? "Cable staged. Click Apply Routing to update the live server."
+                                           : "Unsupported or unsafe cable; no routing changes staged.");
             }
+         } else if (audio_status) {
+            gtk_label_set_text(GTK_LABEL(audio_status), "Sockets must have matching signal types and opposite IN/OUT directions.");
          }
-      }
-      else if (audio_status) {
+      } else if (audio_status) {
          gtk_label_set_text(GTK_LABEL(audio_status), "Cable not staged: release on a compatible socket, or click the first socket and then the second.");
       }
       server_audio_view_clear(&v);
