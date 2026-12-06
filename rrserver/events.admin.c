@@ -2574,17 +2574,31 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio, void *userdata)
    }
    return false;
 }
+/* The admin WebSocket error remains for existing clients. The structured
+ * rejection is additionally consumed by the GTK SrvRouting editor, so a
+ * failed Apply never silently replaces the user's staged graph. */
+static void admin_routing_failed(rrconn_t *client, bool audio, const char *reason) {
+   if (audio) {
+      dict *row = dict_new();
+      if (row) {
+         dict_add(row, "message", reason ? reason : "Unknown routing error");
+         rrserver_admin_send(client, "server-audio-routing", "rejected", row);
+         dict_free(row);
+      }
+   }
+   ws_send_error(client, "%s", reason ? reason : "Unknown routing error");
+}
 static void admin_routing_config(rrconn_t *client, dict *request, const char *action) {
    const gboolean audio = !strncmp(action, "audio-routing-", 14);
    const gboolean write = !strcmp(action, "routing-put") || !strcmp(action, "audio-routing-put");
    if ((!audio || write) && !admin_actor_has_priv(client, "admin|owner|superadmin")) {
-      ws_send_error(client, "Server Routing requires administration privilege");
+      admin_routing_failed(client, audio, "Server Routing requires administration privilege");
       return;
    }
    const char *graph_name = audio ? "audio" : "default";
    const gboolean editable = admin_actor_has_priv(client, "owner|superadmin");
    if (write && !editable) {
-      ws_send_error(client, "Only owner or superadmin may edit Server Routing");
+      admin_routing_failed(client, audio, "Only owner or superadmin may edit Server Routing");
       return;
    }
    const gboolean dynamic_config = cfg_get_bool("core.dynamic-config", true);
@@ -2595,7 +2609,7 @@ static void admin_routing_config(rrconn_t *client, dict *request, const char *ac
                                  "snapshot TEXT NOT NULL, updated_by TEXT NOT NULL,"
                                  "updated_at INTEGER NOT NULL)",
                                  NULL, NULL, NULL) != SQLITE_OK) {
-      ws_send_error(client, "Server Routing database unavailable");
+      admin_routing_failed(client, audio, "Server Routing database unavailable");
       return;
    }
    const char *initial = audio ? rrserver_audio_routing_default() : "[control]\nversion=2\ngates=0\nwires=0\nserial=0\n";
@@ -2622,6 +2636,8 @@ static void admin_routing_config(rrconn_t *client, dict *request, const char *ac
          existing = g_strdup(initial);
       }
    }
+   gboolean saved = FALSE;
+   gboolean runtime_ok = TRUE;
    if (write) {
       const char *data = dict_get(request, "talk.data", "");
       const char *expect = dict_get(request, "talk.target", "");
@@ -2633,17 +2649,19 @@ static void admin_routing_config(rrconn_t *client, dict *request, const char *ac
       const gboolean device_change = audio && rrserver_audio_routing_devices_changed(data);
       const gboolean ptt_change = audio && rrserver_audio_routing_ptt_changed(data);
       if (!*expect || !end || *end || errno == ERANGE || requested != revision) {
-         ws_send_error(client, "Server Routing revision changed; refresh before saving");
+         admin_routing_failed(client, audio, "Server Routing revision changed; refresh before saving");
       } else if (ptt_change && whos_talking()) {
-         ws_send_error(client, "PTT control wiring cannot change while a transmitter is active");
+         admin_routing_failed(client, audio, "PTT control wiring cannot change while a transmitter is active");
       } else if (device_change && whos_talking()) {
-         ws_send_error(client, "Audio device changes are blocked during an active transmission");
+         admin_routing_failed(client, audio, "Audio device changes are blocked during an active transmission");
       } else if (audio && !cfg_get_bool("audio.routing.use-engine", true) && (device_change || rrserver_audio_routing_needs_engine(data))) {
-         ws_send_error(client, "Live HQ playback routing and device selection require audio.routing.use-engine=true");
+         admin_routing_failed(client, audio, "Live HQ playback routing and device selection require audio.routing.use-engine=true");
       } else if (audio ? !rrserver_audio_routing_document_validate(data, audio_error, sizeof(audio_error))
                        : !rr_control_graph_text_validate(data, &validation_error)) {
-         ws_send_error(client, "Server Routing validation failed: %s",
+         char *reason = g_strdup_printf("Server Routing validation failed: %s",
                        audio ? (audio_error[0] ? audio_error : "invalid audio graph") : (validation_error ? validation_error : "invalid graph"));
+         admin_routing_failed(client, audio, reason);
+         g_free(reason);
       } else {
          gboolean ok = sqlite3_exec(configdb, "BEGIN IMMEDIATE", NULL, NULL, NULL) == SQLITE_OK;
          sqlite3_stmt *put = NULL;
@@ -2669,16 +2687,20 @@ static void admin_routing_config(rrconn_t *client, dict *request, const char *ac
          }
          if (!ok) {
             sqlite3_exec(configdb, "ROLLBACK", NULL, NULL, NULL);
-            ws_send_error(client, "Server Routing save failed or revision conflict");
+            admin_routing_failed(client, audio, "Server Routing save failed or revision conflict");
          } else {
+            saved = TRUE;
             revision++;
             g_free(existing);
             existing = g_strdup(data);
             if (audio) {
-               rrserver_audio_routing_apply(existing);
-               if (device_change && !rrserver_media_audio_reload_devices()) {
-                  ws_send_error(client, "PCM graph saved, but audio devices could not be restarted; check fwdsp logs or restart rrserver");
-                  Log(LOG_WARN, "routing", "Per-rig Pulse/PipeWire device reload failed after graph commit");
+               runtime_ok = rrserver_audio_routing_apply(existing);
+               if (!runtime_ok) {
+                  Log(LOG_WARN, "routing", "PCM graph revision %" G_GINT64_FORMAT " persisted but runtime graph could not be activated", revision);
+               }
+               if (runtime_ok && device_change && !rrserver_media_audio_reload_devices()) {
+                  runtime_ok = FALSE;
+                  Log(LOG_WARN, "routing", "PCM graph saved, but server sound card endpoints failed to restart");
                }
                db_add_audit_event(masterdb, client->chatname, "routing.audio.saved",
                                   "per-rig RX capture, codec and authorized talker playback graph applied; no PTT activation");
@@ -2691,11 +2713,21 @@ static void admin_routing_config(rrconn_t *client, dict *request, const char *ac
       }
       g_free(validation_error);
    }
+   /* A rejected PUT is not a GET. Do not send a snapshot that would cause
+    * GTK to overwrite and clear the still-unapplied local draft. */
+   if (write && !saved) {
+      g_free(existing);
+      return;
+   }
    dict *row = dict_new();
    if (row) {
       char num[32];
       g_snprintf(num, sizeof(num), "%" G_GINT64_FORMAT, revision);
       dict_add(row, "revision", num);
+      dict_add_bool(row, "saved", write);
+      dict_add_bool(row, "applied", !write || runtime_ok);
+      if (write && !runtime_ok)
+         dict_add(row, "warning", "Routing saved, but the live PCM graph or audio devices could not be activated; inspect server routing/audio.device logs");
       /* The running graph may have transparently converted old per-rig
        * physical devices into card-owned PCM routes. Show that exact live
        * graph, not the pre-migration SQLite snapshot; Save persists it. */
