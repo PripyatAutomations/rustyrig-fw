@@ -723,7 +723,7 @@ GtkWidget *gtk_soundboard_widget_new(unsigned slot) {
    board_build_grid(panel);
    return outer;
 }
-void gtk_soundboard_open(unsigned slot, gboolean create) {
+static void gtk_soundboard_open_internal(unsigned slot, gboolean create, gboolean automatic) {
    if (!slot || slot > RR_SOUNDBOARD_MAX) {
       return;
    }
@@ -775,7 +775,15 @@ void gtk_soundboard_open(unsigned slot, gboolean create) {
    board_ui[slot - 1] = panel;
    gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(floating)), controls, TRUE, TRUE, 0);
    gtk_widget_show_all(controls);
-   rr_floating_panel_present(floating);
+   if (automatic) rr_floating_panel_show(floating);
+   else rr_floating_panel_present(floating);
+}
+void gtk_soundboard_open(unsigned slot, gboolean create) {
+   gtk_soundboard_open_internal(slot, create, FALSE);
+}
+void gtk_soundboard_restore_enabled(void) {
+   for (unsigned slot = 1; slot <= RR_SOUNDBOARD_MAX; slot++)
+      if (board_is_enabled(slot)) gtk_soundboard_open_internal(slot, FALSE, TRUE);
 }
 void gtk_soundboard_add(void) {
    for (unsigned slot = 1; slot <= RR_SOUNDBOARD_MAX; slot++) {
