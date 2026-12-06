@@ -478,10 +478,10 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
    cairo_set_line_width(cr,1.35);
    cairo_set_line_join(cr,CAIRO_LINE_JOIN_ROUND);
    cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
-   const double direction=p->output?1.:-1.;
+   const double direction=1.; /* signal always travels left to right */
    /* Keep receive chevrons INSIDE the actual left wall. Their tip
     * remains in the socket while the cable end lands exactly on the wall. */
-   const double tip_x=p->output?tab.chevron_x+3.:ox+p->x+5.;
+   const double tip_x=p->output?tab.chevron_x+3.:ox+p->x+12.;
    const double mid_y=tab.chevron_y-3.;
    for(unsigned i=0;i<3;i++) {
       const double tip=tip_x-direction*i*2.8;
@@ -493,9 +493,9 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
    cairo_restore(cr);
    /* Tiny outward/input notch makes direction visible without giant arrows. */
    cairo_set_source_rgb(cr,r,g,b);
-   cairo_move_to(cr,ox+p->x+(p->output?4.:-4.),oy+p->y);
-   cairo_line_to(cr,ox+p->x+(p->output?-2.:2.),oy+p->y-3.);
-   cairo_line_to(cr,ox+p->x+(p->output?-2.:2.),oy+p->y+3.);
+   cairo_move_to(cr,ox+p->x+4.,oy+p->y);
+   cairo_line_to(cr,ox+p->x-2.,oy+p->y-3.);
+   cairo_line_to(cr,ox+p->x-2.,oy+p->y+3.);
    cairo_close_path(cr);cairo_fill(cr);
    /* No circular socket over the shaped faceplate: a fine terminal bar
     * marks the unchanged cable endpoint, without a disc over the tab. */
@@ -1139,8 +1139,8 @@ static void graph_pin_backing(cairo_t *cr,double x,double y,
       cairo_set_source_rgba(cr,.98,.99,1.,.86);
       cairo_set_line_width(cr,1.5);
       for(int i=0;i<3;i++) {
-         double tip=output?x-5.-i*4.:x+5.+i*4.;
-         double back=output?tip-4.:tip+4.;
+         double tip=output?x-5.-i*4.:x+13.-i*4.;
+         double back=tip-4.;
          cairo_move_to(cr,back,y-4.);
          cairo_line_to(cr,tip,y);
          cairo_line_to(cr,back,y+4.);
@@ -1283,15 +1283,23 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
           * The previous y=65/93 layout painted both OVER pin labels. */
          char *first=g_strndup(title,(gsize)(newline-title));
          const char *second=newline+1;
+         const char *third=strchr(second,'\n');
+         char *state=third?g_strndup(second,(gsize)(third-second)):NULL;
          cairo_text_extents_t ext;
          cairo_text_extents(cr,first,&ext);
          double center=n->x+RR_GTK_GRAPH_NODE_W*.54;
-         graph_node_caption(cr,first,center-ext.width/2.,n->y+27.,n->x);
+         /* Inset header from the sloped upper wall, including speech and
+          * squelch modules. Extra VAD status uses its own second line. */
+         graph_node_caption(cr,first,center-ext.width/2.,n->y+33.,n->x);
+         if(third) {
+            cairo_set_font_size(cr,10.);
+            cairo_text_extents(cr,state,&ext);
+            graph_node_caption(cr,state,center-ext.width/2.,n->y+49.,n->x);
+            second=third+1;
+         }
          cairo_set_font_size(cr,11.);
          cairo_text_extents(cr,second,&ext);
-         /* The status lives on the isolated center line between the
-          * two 24px socket lanes (60 and 108). Draw it in the center
-          * gutter only, never across the two facing connector tabs. */
+         /* Percentage / COS is on the clear center line, not a port row. */
          cairo_save(cr);
          cairo_rectangle(cr,n->x+23.,n->y+76.,
             RR_GTK_GRAPH_NODE_W-46.,17.);
@@ -1299,6 +1307,7 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
          graph_node_caption(cr,second,center-ext.width/2.,n->y+88.,n->x);
          cairo_restore(cr);
          cairo_set_font_size(cr,12.);
+         g_free(state);
          g_free(first);
       } else {
          if(n->shape!=RR_GTK_GRAPH_SHAPE_RECT && !graph_rackbay_enabled) {
@@ -1308,7 +1317,7 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                /* Utility shapes have a sloping upper-left corner.
                 * Place the heading inside the upper face, away from
                 * the angled wall and the first socket row. */
-               cairo_move_to(cr,n->x+43.,n->y+30.);
+               cairo_move_to(cr,n->x+43.,n->y+34.);
             else {
                cairo_text_extents_t ext;
                cairo_text_extents(cr,title,&ext);
