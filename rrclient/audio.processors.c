@@ -516,7 +516,10 @@ static void autonotch_detect(rr_audio_autonotch_t *n) {
          n->cadence_bursts = 0;
          n->candidate_hz = 0.f;
       }
-      return;
+      /* The keyed detector may consider a different continuous pitch
+       * an off interval. Do not prevent the independent carrier detector
+       * from acquiring that stable interferer. */
+      if (!(steady_evidence && n->steady_windows >= 20)) return;
    }
    const bool same_pitch = n->candidate_hz > 0.f &&
                            fabsf(hz - n->candidate_hz) <= 12.f;
