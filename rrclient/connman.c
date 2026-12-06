@@ -2327,6 +2327,16 @@ bool rrclient_connect_url_proxy(const char *profile, const char *url, const char
    g_strlcpy(native->connection.nick, nick, sizeof(native->connection.nick));
    g_strlcpy(native->server.nick, nick, sizeof(native->server.nick));
    g_strlcpy(native->server.pass, password ? password : "", sizeof(native->server.pass));
+   /* Native IRC must receive the same channel list as Mongoose IRC.
+    * librustyirc handles 2.5-second JOIN pacing after welcome numeric 001. */
+   const char *autojoin=get_server_property(s->name,"autojoin");
+   if(autojoin && strlen(autojoin)>=sizeof(native->server.autojoin)) {
+      Log(LOG_WARN,"irc.autojoin","Auto-join list too long for %s",s->name);
+      free(native);
+      return true;
+   }
+   g_strlcpy(native->server.autojoin,autojoin?autojoin:"",
+             sizeof(native->server.autojoin));
    const char *ca = get_server_property(s->name, "server.tls-ca");
 
    if (!ca || !*ca) {
