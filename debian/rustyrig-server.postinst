@@ -201,5 +201,31 @@ if command -v db_get >/dev/null 2>&1 && db_get rustyrig/serial-users; then
         adduser "$user" rruser
     done
 fi
+# Service mode is selected explicitly on first installation or via
+# dpkg-reconfigure. Never silently switch owners on a package upgrade.
+# The helper stops the old owner BEFORE changing private database/key ownership.
+mode_state=/etc/rustyrig/rrserver.run-mode
+selected_mode=
+selected_user=
+if command -v db_get >/dev/null 2>&1 &&
+   db_get rustyrig-server/run-mode-pending &&
+   [ "${RET:-false}" = true ]; then
+    db_get rustyrig-server/run-mode || true
+    selected_mode=${RET:-system}
+    if [ "$selected_mode" = desktop ]; then
+        db_get rustyrig-server/desktop-user || true
+        selected_user=${RET:-}
+    fi
+    /usr/lib/rustyrig/rrserver-session-setup "$selected_mode" "$selected_user"
+    db_set rustyrig-server/run-mode-pending false || true
+elif [ -r "$mode_state" ]; then
+    # The postinst intentionally repairs some legacy private permissions above.
+    # Reapply ownership for the selected service account, without recreating
+    # the database or identity. This mode was already chosen by the operator.
+    read -r selected_mode selected_user < "$mode_state" || true
+    if [ "$selected_mode" = desktop ]; then
+        /usr/lib/rustyrig/rrserver-session-setup desktop "$selected_user"
+    fi
+fi
 #DEBHELPER#
 exit 0
