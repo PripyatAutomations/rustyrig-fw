@@ -230,7 +230,7 @@ typedef struct {
    unsigned hq_rate;
    bool pulse;
    char backend_type[64];
-   char capture_device[256], playback_device[256], audio_source[256];
+   char capture_device[256], playback_device[256], audio_source[256], audio_sink[256];
    char backend_device[256], backend_model[64], backend_baud[24];
    char backend_vfos[64];
    gboolean backend_tx_enabled;
@@ -644,6 +644,7 @@ static void audio_rig_update(dict *row) {
    view->backend_tx_enabled = !strcmp(dict_get(row, "backend_tx_enabled", "false"), "true");
    g_strlcpy(view->capture_device, dict_get(row, "capture_device", "default"), sizeof(view->capture_device));
    g_strlcpy(view->audio_source, dict_get(row, "audio_source", ""), sizeof(view->audio_source));
+   g_strlcpy(view->audio_sink, dict_get(row, "audio_sink", ""), sizeof(view->audio_sink));
    g_strlcpy(view->playback_device, dict_get(row, "playback_device", "default"), sizeof(view->playback_device));
    view->has_rx = !strcmp(dict_get(row, "rx_configured", "false"), "true");
    view->has_tx = !strcmp(dict_get(row, "tx_configured", "false"), "true");
@@ -1994,6 +1995,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
       /* audio.source describes the rig's existing fwdsp source, not its
        * independently routable physical capture_device. */
       const char *rig_capture=rig->audio_source;
+      const char *rig_playback=rig->audio_sink;
       for (guint slot = 0; slot < SB_COUNT; slot++) {
          guint n = i * SB_COUNT + slot;
          rr_gtk_graph_node_t *node = &v->nodes[n];
@@ -2002,10 +2004,12 @@ static void server_audio_view_build(server_audio_view_t *v) {
          double x, y;
          audio_block_position(i, slot, &x, &y);
          /* Reuse the rig's configured generator; never create another DSP source. */
-         const gboolean pink_generator=slot==SB_CAPTURE && !g_strcmp0(rig_capture,"src.pink");
+         const gboolean pink_generator=slot==SB_CAPTURE && g_str_has_prefix(rig_capture,"src.");
+         const gboolean named_sink=slot==SB_PLAYBACK && g_str_has_prefix(rig_playback,"sink.");
          /* Only the backend control node has a special suffix. All other
           * per-rig blocks use their spec name; physical sinks are separate. */
-         v->ids[n] = pink_generator ? g_strdup_printf("%s.src.pink",rig->alias) :
+         v->ids[n] = pink_generator ? g_strdup_printf("%s.%s",rig->alias,rig_capture) :
+                        named_sink ? g_strdup_printf("%s.%s",rig->alias,rig_playback) :
                         slot == SB_RIG ? g_strdup_printf("%s.backend", rig->alias) : g_strdup_printf("%s.%s", rig->alias, spec->name);
          if (pink_generator) {
              v->details[n]=g_strdup("Existing src.pink generator · RX pink-noise PCM source");
@@ -2051,9 +2055,10 @@ static void server_audio_view_build(server_audio_view_t *v) {
          *node = (rr_gtk_graph_node_t){.x = x,
                                        .y = y,
                                        .selected = audio_selected_nodes[n],
-                                       .title = pink_generator ? "src.pink" : v->ids[n],
+                                       .title = pink_generator ? rig_capture : named_sink ? rig_playback : v->ids[n],
                                        /* UUID stays in v->ids/details for tooltips, not as pin text. */
-                                       .subtitle = pink_generator ? "Signal Generator · Pink Noise"
+                                       .subtitle = pink_generator ? (!strcmp(rig_capture,"src.pink") ? "Signal Generator · Pink Noise" : "Configured Signal Source")
+                                                    : named_sink ? "Configured Signal Sink"
                                                     : slot == SB_RIG      ? rig->backend_type
                                                    : slot == SB_NET_RX ? "server → listeners"
                                                    : slot == SB_NET_TX ? "authorized talker → rig"
@@ -2066,7 +2071,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                        .fwdsp = slot == SB_NET_RX || slot == SB_NET_TX,
                                        /* Hide obsolete rig-owned hardware devices; keep their slot
                                         * indices reserved for backward-compatible v5 graph layouts. */
-                                       .hidden = (slot == SB_CAPTURE && !pink_generator) || slot == SB_PLAYBACK,
+                                       .hidden = (slot == SB_CAPTURE && !pink_generator) || (slot == SB_PLAYBACK && !named_sink),
                                        .ports = pins};
          if (slot == SB_AUTH_PTT) {
             pins[0] = (rr_gtk_graph_port_t){.name = "AUTHORIZED", .signal = RR_GTK_GRAPH_SIGNAL_BOOLEAN, .output = TRUE, .x = RR_GTK_GRAPH_NODE_W, .y = 74.};
@@ -2149,7 +2154,8 @@ static void server_audio_view_build(server_audio_view_t *v) {
       }
       for (guint link = 0; link < G_N_ELEMENTS(topology); link++) {
          guint src = topology[link][0], dst = topology[link][1];
-         if ((src == SB_CAPTURE && g_strcmp0(rig_capture,"src.pink")) || dst == SB_PLAYBACK || (src == SB_RX_HQ && dst == SB_TX_HQ && (!rig->has_rx || !rig->has_tx))) {
+         if ((src == SB_CAPTURE && !g_str_has_prefix(rig_capture,"src.")) ||
+             (dst == SB_PLAYBACK && !g_str_has_prefix(rig_playback,"sink.")) || (src == SB_RX_HQ && dst == SB_TX_HQ && (!rig->has_rx || !rig->has_tx))) {
             continue;
          }
          if (audio_link_on(&state, src, dst)) {
