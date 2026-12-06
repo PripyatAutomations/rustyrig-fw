@@ -289,7 +289,7 @@ static decode_tab_t *decode_tab_for(const rr_local_modem_decode_t *d) {
    GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(tab->scroll));
    g_signal_connect(adj, "value-changed", G_CALLBACK(decode_scroll_changed), tab);
    GtkWidget *title = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
-   gchar *name = d->slot > RR_LOCAL_MODEM_MAX ? g_strdup_printf("%s (%s)", d->engine, d->source) : g_strdup_printf("%s-%u", d->engine, d->slot);
+   gchar *name = d->slot > RR_LOCAL_MODEM_MAX ? g_strdup_printf("%s (%s)", d->engine, d->source) : g_strdup_printf("%s #%u", !g_ascii_strcasecmp(d->engine, "sstv") ? "SSTV" : d->engine, d->slot);
    gtk_box_pack_start(GTK_BOX(title), gtk_label_new(name), FALSE, FALSE, 0);
    g_free(name);
    GtkWidget *close = gtk_button_new_from_icon_name("window-close", GTK_ICON_SIZE_MENU);
