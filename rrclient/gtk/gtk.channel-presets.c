@@ -265,6 +265,10 @@ void gtk_channel_presets_show(void) {
       return;
    }
    rr_floating_panel_set_default_dimensions(ui->panel, 980, 650);
+   /* A persisted shrinkwrap flag can otherwise suppress the resize grips
+    * despite the table/editor being explicitly user-resizable. */
+   rr_floating_panel_set_resizable(ui->panel, TRUE);
+   rr_floating_panel_enable_maximize(ui->panel, TRUE);
    g_signal_connect(rr_floating_panel_widget(ui->panel), "destroy", G_CALLBACK(destroyed), ui);
    GtkWidget *main = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
    gtk_container_set_border_width(GTK_CONTAINER(main), 6);
