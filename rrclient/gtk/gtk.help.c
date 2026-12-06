@@ -170,6 +170,11 @@ void gtk_help_show(void) {
       g_signal_connect_after(main_notebook,"switch-page",
          G_CALLBACK(help_main_page_changed),NULL);
       help_stack=gtk_stack_new();
+      /* GTK Stack is homogeneous by default and otherwise sizes this small
+       * context panel to the largest *hidden* help page (the full legend or
+       * command reference). Follow the currently visible content instead. */
+      gtk_stack_set_hhomogeneous(GTK_STACK(help_stack),FALSE);
+      gtk_stack_set_vhomogeneous(GTK_STACK(help_stack),FALSE);
       gtk_style_context_add_class(gtk_widget_get_style_context(help_stack),
          "rr-help-compact");
       gtk_stack_set_transition_type(GTK_STACK(help_stack),GTK_STACK_TRANSITION_TYPE_CROSSFADE);
