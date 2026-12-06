@@ -394,8 +394,10 @@ static bool shared_rx_start(void) {
       const rr_audio_host_pcm_format_t format={
          .sample_rate=card->rate,.channels=2
       };
-      card->native=rr_audio_host_endpoint_new(backend,name,
-         RR_AUDIO_HOST_CAPTURE,&format);
+      char dsp_name[32];
+      g_snprintf(dsp_name,sizeof(dsp_name),"rrserver-dsp%u",i);
+      card->native=rr_audio_host_endpoint_new_named(backend,name,
+         RR_AUDIO_HOST_CAPTURE,&format,dsp_name);
       const bool ok=card->native!=NULL;
       if(!ok) {
          Log(LOG_WARN,"routing","Unable to start shared capture %s",
@@ -530,8 +532,10 @@ static bool graph_capture_start(void) {
          const rr_audio_host_pcm_format_t fmt={
             .sample_rate=card->rate,.channels=card->channels
          };
-         card->native=rr_audio_host_endpoint_new(alsa?"alsa":"pulse",
-            device,RR_AUDIO_HOST_CAPTURE,&fmt);
+         char dsp_name[32];
+         g_snprintf(dsp_name,sizeof(dsp_name),"rrserver-dsp%u",i);
+         card->native=rr_audio_host_endpoint_new_named(alsa?"alsa":"pulse",
+            device,RR_AUDIO_HOST_CAPTURE,&fmt,dsp_name);
          if(!card->native) {
             Log(LOG_WARN,"routing","Capture %s: no native backend",card->name);
             ok=false;
@@ -726,8 +730,10 @@ static bool graph_sinks_start(void) {
       const rr_audio_host_pcm_format_t format={
          .sample_rate=sink->rate,.channels=sink->channels
       };
-      sink->native=rr_audio_host_endpoint_new(alsa?"alsa":"pulse",
-         device,RR_AUDIO_HOST_PLAYBACK,&format);
+      char dsp_name[32];
+      g_snprintf(dsp_name,sizeof(dsp_name),"rrserver-dsp%u",i);
+      sink->native=rr_audio_host_endpoint_new_named(alsa?"alsa":"pulse",
+         device,RR_AUDIO_HOST_PLAYBACK,&format,dsp_name);
       if(!sink->native) {
          Log(LOG_WARN,"routing","Unable to start graph sound card %s",
              node->name);
