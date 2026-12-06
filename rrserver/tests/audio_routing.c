@@ -98,6 +98,17 @@ static void one_server_graph_test(void) {
    rr_audio_graph_t *same_graph = rr_audio_route_document_pcm_graph(doc, 48000);
    assert(same_graph && rr_audio_graph_node_count(same_graph) == rr_audio_graph_node_count(graph));
    assert(rr_audio_graph_link_count(same_graph) == rr_audio_graph_link_count(graph));
+   /* Server's public aggregate snapshot must come from its saved document,
+    * not an unrelated per-rig GTK display graph. */
+   char *saved = rr_audio_route_document_format(doc);
+   assert(saved && rrserver_audio_routing_apply(saved));
+   rr_audio_graph_snapshot_t *published = g_new0(rr_audio_graph_snapshot_t, 1);
+   assert(published && rrserver_audio_routing_graph_snapshot_all(published));
+   assert(published->node_count == 20);
+   assert(published->link_count == rr_audio_graph_link_count(graph));
+   g_free(published);
+   g_free(saved);
+   assert(rrserver_audio_routing_apply(rrserver_audio_routing_default()));
    rr_audio_graph_free(graph);
    rr_audio_graph_free(same_graph);
    g_free(view);
