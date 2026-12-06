@@ -27,10 +27,20 @@ configuration until capture, playback and transmit safety have been
 verified in the live graph. A saved graph with existing physical
 sound-card blocks is not silently re-imported from INI settings.
 
-**Migration remaining:** deprecate implicit rig-owned default pipeline
-startup once sound-card graph coverage, old saved graphs, RX/TX
-unconnected-state handling, and regression tests are complete. The
-legacy execution path is intentionally retained until then.
+**Runtime migration (December 6):** when the live routing graph contains
+physical sound-card blocks, a rig with no explicit graph connection no longer
+opens an **implicit** `src.<alias>` or `sink.<alias>` fallback device.
+Explicitly named legacy sources/sinks and rigs using
+`audio.pipeline-mode=configured` are still honored for compatibility.
+No graph-owned hardware is present on older installations, so their previous
+implicit endpoint behavior is preserved. The server reports `graph-wired`
+or `unwired` instead of mislabeling an empty rig route as an audio fault.
+
+**Migration remaining:** finish verification of custom, mixed-mode and
+previously saved graphs, add hardware integration coverage for RX/TX and
+remove legacy defaults once the graph path has been exercised in production.
+Neither the legacy execution path nor the original INI source is deleted by
+these changes.
 
 **Srv Routing** uses one interactive, scrollable GTK patchbay canvas instead
 of the old stacked diagrams, checkboxes and source-text editor. It uses the
