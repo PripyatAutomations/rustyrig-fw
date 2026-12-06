@@ -63,6 +63,9 @@ typedef struct {
    /* Empty inherits the rig's configured device; "default" selects
     * the server Pulse/PipeWire default, otherwise use a discovered name. */
    char capture_device[256], playback_device[256];
+   /* Imported explicit fwdsp pipeline references, owned by the graph after
+    * first-boot conversion. These do not claim a hardware sound card. */
+   char source_endpoint[256], sink_endpoint[256];
    /* 0 = inherit existing capture; 1 = stereo left; 2 = stereo right.
     * The two explicit choices share one physical fwdsp capture worker. */
    unsigned capture_channel;
