@@ -483,36 +483,8 @@ static void graph_port_tab(cairo_t *cr,const rr_gtk_graph_port_t *p,
    pango_font_description_free(font);
    g_object_unref(layout);
    cairo_restore(cr); /* release shape clip before painting the glyph */
-   /* Three tightly nested drawn chevrons: unlike ">>>" text they
-    * remain compact at every zoom and never depend on the system font. */
-   cairo_save(cr);
-   cairo_set_source_rgba(cr,.98,.99,1.,p->disabled?.48:.98);
-   cairo_set_line_width(cr,1.35);
-   cairo_set_line_join(cr,CAIRO_LINE_JOIN_ROUND);
-   cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
-   /* The three right-pointing chevrons span 8.6px in total.
-    * Exactly one third of the glyph is outside its pin's wall: on the
-    * left for an inlet, on the right for an outlet. The cable still
-    * terminates at that same wall coordinate. */
-   const double glyph_width=3.+2.*2.8;
-   const double wall=ox+p->x;
-   const double tip_x=wall+(p->output?glyph_width/3.:
-      glyph_width*2./3.);
-   const double mid_y=tab.chevron_y-3.;
-   for(unsigned i=0;i<3;i++) {
-      const double tip=tip_x-i*2.8;
-      cairo_move_to(cr,tip-3.,mid_y-3.5);
-      cairo_line_to(cr,tip,mid_y);
-      cairo_line_to(cr,tip-3.,mid_y+3.5);
-   }
-   cairo_stroke(cr);
-   cairo_restore(cr);
-   /* Tiny outward/input notch makes direction visible without giant arrows. */
-   cairo_set_source_rgb(cr,r,g,b);
-   cairo_move_to(cr,ox+p->x+4.,oy+p->y);
-   cairo_line_to(cr,ox+p->x-2.,oy+p->y-3.);
-   cairo_line_to(cr,ox+p->x-2.,oy+p->y+3.);
-   cairo_close_path(cr);cairo_fill(cr);
+   /* The direction marker belongs to a connected wire, not to an
+    * unconnected socket. It is painted after the wire and port face. */
    /* No circular socket over the shaped faceplate: a fine terminal bar
     * marks the unchanged cable endpoint, without a disc over the tab. */
    cairo_set_source_rgba(cr,r,g,b,p->disabled?.35:.96);
@@ -821,7 +793,7 @@ static void graph_node_caption(cairo_t *cr,const char *text,
    cairo_restore(cr);
 }
 static gboolean graph_highlight_paint;
-static void graph_mating_chevrons(cairo_t *cr,double x,double y);
+/* Wire-end markers are drawn in a separate foreground pass. */
 /* Single cable painter shared by the local and remote render order. */
 static void graph_draw_edges(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                              guint n_nodes,const rr_gtk_graph_edge_t *edges,
@@ -946,37 +918,112 @@ static void graph_draw_edges(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
       cairo_line_to(cr,ex,to_y);
       cairo_stroke(cr);
 
-      /* Arrow tip reaches the true receiving socket; the socket face
-       * masks its center when redrawn, like a fitted plug. */
-      if (!bypass) {
-         cairo_set_dash(cr, NULL, 0, 0);
-         /* A named input port already paints three chevrons on its face.
-          * Do not add a detached second set in front of the socket. */
-         if(!bp) {
-            if(graph_rackbay_enabled)graph_arrow(cr,ex,to_y,1.,0.,8.);
-            else graph_mating_chevrons(cr,ex,to_y);
-         }
-      }
    }
 
    cairo_set_dash(cr,NULL,0,0);
 }
-/* A cable's three chevrons fit the receiving pin, rather than being
- * decorative triangles offset from the actual connection point. */
-static void graph_mating_chevrons(cairo_t *cr,double x,double y) {
+/* A single terminal glyph belongs to the wire destination, never the
+ * colored tab. Direction follows the cable's actual approach; a reverse
+ * mate denotes a bidirectional connection and gets a circular endpoint.
+ * The tip protrudes one third of its width beyond the pin coordinate. */
+static void graph_wire_end_marker(cairo_t *cr,double x,double y,
+                                  double approach_x,gboolean bidirectional) {
    cairo_save(cr);
-   cairo_set_line_width(cr,2.);
-   cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
-   cairo_set_line_join(cr,CAIRO_LINE_JOIN_ROUND);
-   for(unsigned i=0;i<3;i++) {
-      double pts[6];
-      rrui_patch_chevron_points(x+3.,y,1,i,pts);
-      cairo_move_to(cr,pts[0],pts[1]);
-      cairo_line_to(cr,pts[2],pts[3]);
-      cairo_line_to(cr,pts[4],pts[5]);
+   cairo_set_dash(cr,NULL,0,0);
+   cairo_set_line_width(cr,1.8);
+   if(bidirectional) {
+      cairo_arc(cr,x,y,3.5,0.,2.*G_PI);
+      cairo_stroke(cr);
+   } else {
+      const double direction=approach_x<=x?1.:-1.;
+      const double tip=x+direction*2.3;
+      cairo_move_to(cr,tip-direction*7.,y-4.);
+      cairo_line_to(cr,tip,y);
+      cairo_line_to(cr,tip-direction*7.,y+4.);
+      cairo_stroke(cr);
    }
-   cairo_stroke(cr);
    cairo_restore(cr);
+}
+/* Paint one destination marker per connected wire after socket facings.
+ * This also prevents markers from appearing on unconnected inputs. */
+static void graph_draw_wire_markers(cairo_t *cr,
+   const rr_gtk_graph_node_t *nodes,guint node_count,
+   const rr_gtk_graph_edge_t *edges,guint edge_count) {
+   for(guint i=0;i<edge_count;i++) {
+      const rr_gtk_graph_edge_t *e=&edges[i];
+      if(e->from>=node_count || e->to>=node_count)continue;
+      const rr_gtk_graph_node_t *a=&nodes[e->from],*b=&nodes[e->to];
+      if(a->hidden || b->hidden)continue;
+      gboolean number=e->kind==RR_GTK_GRAPH_NUMBER;
+      gboolean control=e->kind==RR_GTK_GRAPH_CONTROL;
+      gboolean cos=e->kind==RR_GTK_GRAPH_COS;
+      gboolean bypass=e->kind==RR_GTK_GRAPH_BYPASS;
+      rr_gtk_graph_signal_t signal=number?RR_GTK_GRAPH_SIGNAL_NUMBER:
+         (control||cos)?RR_GTK_GRAPH_SIGNAL_BOOLEAN:
+         RR_GTK_GRAPH_SIGNAL_AUDIO;
+      const rr_gtk_graph_port_t *ap=rr_gtk_graph_find_port(
+         a->ports,a->port_count,TRUE,signal,
+         !number&&!control&&!cos&&e->src_pin==RR_GTK_GRAPH_PIN_RIGHT);
+      const rr_gtk_graph_port_t *bp=rr_gtk_graph_find_port(
+         b->ports,b->port_count,FALSE,signal,
+         number?e->control_pin:
+         (!control&&!cos&&e->dst_pin==RR_GTK_GRAPH_PIN_RIGHT));
+      if(number&&!ap)ap=rr_gtk_graph_find_port(a->ports,a->port_count,
+         TRUE,RR_GTK_GRAPH_SIGNAL_BOOLEAN,0);
+      if(e->exact_ports) {
+         if(!a->ports||!b->ports||e->from_port>=a->port_count ||
+            e->to_port>=b->port_count)continue;
+         ap=&a->ports[e->from_port];
+         bp=&b->ports[e->to_port];
+         if(ap->disabled||bp->disabled||!ap->output||bp->output||
+            ap->signal!=bp->signal)continue;
+      }
+      if(!ap&&signal==RR_GTK_GRAPH_SIGNAL_AUDIO)
+         ap=rr_gtk_graph_find_port(a->ports,a->port_count,TRUE,signal,0);
+      if(!bp&&number)bp=rr_gtk_graph_find_port(b->ports,b->port_count,
+         FALSE,RR_GTK_GRAPH_SIGNAL_NUMBER,0);
+      if(!bp&&signal==RR_GTK_GRAPH_SIGNAL_AUDIO)
+         bp=rr_gtk_graph_find_port(b->ports,b->port_count,FALSE,signal,0);
+      double ex=b->x+(bp?bp->x:0.);
+      double ey=bp?b->y+bp->y:number?
+         b->y+(b->ports&&b->port_count &&
+         b->ports[0].signal==RR_GTK_GRAPH_SIGNAL_NUMBER?
+         b->ports[0].y:55.+19.*MIN(e->control_pin,2)):
+         cos?b->y+14.:control?b->y+RR_GTK_GRAPH_NODE_H-16.:
+         pin_y(b,e->dst_pin,bypass);
+      double sx=a->x+(ap?ap->x:RR_GTK_GRAPH_NODE_W);
+      gboolean bidirectional=FALSE;
+      for(guint j=0;j<edge_count;j++) {
+         const rr_gtk_graph_edge_t *reverse=&edges[j];
+         if(reverse->from==e->to&&reverse->to==e->from &&
+            reverse->kind==e->kind &&
+            (!e->exact_ports||!reverse->exact_ports||
+             (reverse->from_port==e->to_port &&
+              reverse->to_port==e->from_port))) {
+            bidirectional=TRUE;break;
+         }
+      }
+      if(e->kind==RR_GTK_GRAPH_NUMBER)
+         cairo_set_source_rgb(cr,.29,.84,.46);
+      else if(e->kind==RR_GTK_GRAPH_COS)
+         cairo_set_source_rgb(cr,1.,.87,.13);
+      else if(e->kind==RR_GTK_GRAPH_CONTROL)
+         cairo_set_source_rgb(cr,.96,.20,.20);
+      else if(bypass)cairo_set_source_rgb(cr,.96,.65,.27);
+      else if(e->src_pin==RR_GTK_GRAPH_PIN_RIGHT||
+              e->dst_pin==RR_GTK_GRAPH_PIN_RIGHT)
+         cairo_set_source_rgb(cr,.73,.48,1.);
+      else cairo_set_source_rgb(cr,.34,.78,.93);
+      if(e->exact_ports&&ap) {
+         if(ap->signal==RR_GTK_GRAPH_SIGNAL_NUMBER)
+            cairo_set_source_rgb(cr,.29,.84,.46);
+         else if(ap->signal==RR_GTK_GRAPH_SIGNAL_IQ)
+            cairo_set_source_rgb(cr,.80,.52,.98);
+         else if(ap->signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN)
+            cairo_set_source_rgb(cr,.96,.20,.20);
+      }
+      graph_wire_end_marker(cr,ex,ey,sx,bidirectional);
+   }
 }
 static void graph_redraw_sockets(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
                                   guint n_nodes) {
@@ -1184,17 +1231,6 @@ static void graph_pin_backing(cairo_t *cr,double x,double y,
          (output?"R OUT":"R IN"):(output?"L OUT":"L IN");
       cairo_move_to(cr,output?x-w+9.:x+23.,y+11.);
       cairo_show_text(cr,name);
-      /* The exposed terminal bar is at the exact logical wire endpoint. */
-      cairo_set_source_rgba(cr,.98,.99,1.,.86);
-      cairo_set_line_width(cr,1.5);
-      for(int i=0;i<3;i++) {
-         double tip=output?x-5.-i*4.:x+13.-i*4.;
-         double back=tip-4.;
-         cairo_move_to(cr,back,y-4.);
-         cairo_line_to(cr,tip,y);
-         cairo_line_to(cr,back,y+4.);
-      }
-      cairo_stroke(cr);
    }
    cairo_restore(cr);
 }
@@ -1566,6 +1602,7 @@ static void graph_draw_internal(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
    if(foreground) {
       graph_draw_edges(cr,nodes,n_nodes,edges,n_edges);
       graph_redraw_sockets(cr,nodes,n_nodes);
+      graph_draw_wire_markers(cr,nodes,n_nodes,edges,n_edges);
    }
 }
 /* Draw only the requested hops with the same socket/curve code used by
@@ -1583,6 +1620,7 @@ void rr_gtk_graph_draw_highlight(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
    graph_highlight_paint=FALSE;
    graph_draw_edges(cr,nodes,n_nodes,edges,n_edges);
    graph_redraw_sockets(cr,nodes,n_nodes);
+   graph_draw_wire_markers(cr,nodes,n_nodes,edges,n_edges);
    cairo_restore(cr);
 }
 void rr_gtk_graph_draw(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
