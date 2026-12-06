@@ -103,21 +103,31 @@ float rr_speech_detector_process(rr_speech_detector_t *vad, const float *mono, s
 rr_speech_level_t rr_speech_level(float score);
 const char *rr_speech_level_name(rr_speech_level_t level);
 
-/* Mono 16 kHz adaptive narrowband interferer suppressor.
- * A sustained, spectrally isolated tone is tracked with Goertzel bins;
- * the resulting biquad notch is blended with dry PCM to give a controlled
- * 0..60 dB reduction at its center frequency. No PCM allocation/FFT/locks. */
+/* Mono 16 kHz adaptive notch bank: up to four independent narrow tones.
+ * Detection lives at 20ms cadence; the per-sample IIR and fade are real-time
+ * safe (no allocations, locks, or GUI calls). */
+#define RR_AUDIO_AUTONOTCH_TRACKS 4
+typedef struct {
+   float hz, b0, b1, b2, a1, a2, z1, z2, blend;
+   unsigned hold_frames, age_windows, on_windows, off_windows;
+   unsigned bursts, steady_windows;
+   unsigned mode; /* 0 candidate/history, 1 CW, 2 continuous carrier */
+   bool observed;
+} rr_audio_notch_track_t;
 typedef struct {
    float window[320];
    unsigned window_count;
-   unsigned candidate_bin, candidate_frames;
-   unsigned cadence_bursts, cadence_off_frames; /* 20ms on/off evidence */
-   unsigned steady_windows, steady_misses; /* 20ms same-pitch carrier evidence; tolerate speech masking */
-   float steady_hz;
+   unsigned candidate_bin, candidate_frames; /* legacy diagnostic fields */
+   unsigned cadence_bursts, cadence_off_frames;
+   unsigned steady_windows, steady_misses;
    unsigned hold_frames;
-   float hold_ms; /* persist lock after last detected beep, 100..10000ms */
-   float frequency_hz, candidate_hz, blend;
-   float b0, b1, b2, a1, a2, z1, z2;
+   float hold_ms; /* legacy alias of CW tail */
+   float frequency_hz, candidate_hz, steady_hz, blend;
+   float b0, b1, b2, a1, a2, z1, z2; /* legacy diagnostics */
+   bool cw_enabled, carrier_enabled;
+   float cw_tail_ms, carrier_tail_ms;
+   rr_audio_notch_track_t tracks[RR_AUDIO_AUTONOTCH_TRACKS];
+   unsigned active_count;
 } rr_audio_autonotch_t;
 void rr_audio_autonotch_init(rr_audio_autonotch_t *notch);
 void rr_audio_autonotch_process(rr_audio_autonotch_t *notch, const float *in, float *out, size_t frames, float reduction_db);
