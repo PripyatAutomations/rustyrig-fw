@@ -970,6 +970,7 @@ static rrs_value_t *native_utility_state(unsigned slot) {
    native_utility_dict_put(dict, "threshold", rrs_floating(info.threshold));
    native_utility_dict_put(dict, "value", rrs_floating(info.value));
    native_utility_dict_put(dict, "reduction_db", rrs_floating(info.reduction_db));
+   native_utility_dict_put(dict, "notch_hold_ms", rrs_floating(info.notch_hold_ms));
    native_utility_dict_put(dict, "notch_hz", rrs_floating(info.notch_hz));
    native_utility_dict_put(dict, "notch_width_hz", rrs_floating(info.notch_width_hz));
    native_utility_dict_put(dict, "notch_active", rrs_boolean(info.notch_active));
@@ -1038,6 +1039,7 @@ static rrs_value_t *native_utility_export(void) {
       }
       if (info.kind == 'F') {
          g_string_append_printf(script, "routing.utility.set(\"%s\", \"reduction_db\", %.7g);\n", id, (double)info.reduction_db);
+         g_string_append_printf(script, "routing.utility.set(\"%s\", \"notch_hold_ms\", %.7g);\n", id, (double)info.notch_hold_ms);
       }
       if (info.kind == 'L') {
          g_string_append_printf(script,
