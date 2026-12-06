@@ -20,6 +20,45 @@ GtkWidget *rr_gtk_graph_toolbar_new(void) {
    gtk_widget_set_hexpand(tools,TRUE);
    return tools;
 }
+void rr_gtk_graph_annotation_toolbar(GtkFlowBox *flow,
+   const GdkRGBA *color,double width,
+   GCallback tool_changed,GCallback color_changed,GCallback width_changed,
+   GPtrArray *children)
+{
+   static const char *labels[]={
+      "↖ Select","✎ Pencil","─ Divider","□ Box",
+      "T Note","▣ Section","⌫ Eraser"
+   };
+   static const char *names[]={
+      "Select","Pencil","Divider","Box","Note","Section","Eraser"
+   };
+   GSList *group=NULL;
+   for(guint i=0;i<G_N_ELEMENTS(labels);i++) {
+      GtkWidget *button=gtk_radio_button_new_with_label(group,labels[i]);
+      group=gtk_radio_button_get_group(GTK_RADIO_BUTTON(button));
+      gtk_widget_set_tooltip_text(button,names[i]);
+      gtk_widget_set_size_request(button,-1,28);
+      g_object_set_data(G_OBJECT(button),"mark-tool",GINT_TO_POINTER(i));
+      if(tool_changed)
+         g_signal_connect(button,"toggled",tool_changed,NULL);
+      gtk_flow_box_insert(flow,button,-1);
+      if(children)g_ptr_array_add(children,gtk_widget_get_parent(button));
+      if(!i)gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(button),TRUE);
+   }
+   GtkWidget *paint=gtk_color_button_new_with_rgba(color);
+   gtk_widget_set_tooltip_text(paint,"Color for new or selected shapes");
+   if(color_changed)
+      g_signal_connect(paint,"color-set",color_changed,NULL);
+   gtk_flow_box_insert(flow,paint,-1);
+   if(children)g_ptr_array_add(children,gtk_widget_get_parent(paint));
+   GtkWidget *stroke=gtk_spin_button_new_with_range(.5,30.,.5);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(stroke),width);
+   gtk_widget_set_tooltip_text(stroke,"Stroke width for new or selected shapes");
+   if(width_changed)
+      g_signal_connect(stroke,"value-changed",width_changed,NULL);
+   gtk_flow_box_insert(flow,stroke,-1);
+   if(children)g_ptr_array_add(children,gtk_widget_get_parent(stroke));
+}
 GtkWidget *rr_gtk_graph_menu_category(GtkWidget *parent,const char *label) {
    GtkWidget *item=gtk_menu_item_new_with_label(label);
    GtkWidget *submenu=gtk_menu_new();
