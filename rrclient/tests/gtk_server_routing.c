@@ -87,6 +87,11 @@ bool rrclient_database_setting_set(const char *key,const char *value) {
 }
 /* These GTK menu constructors are deliberately equivalent to the shared
  * graph helpers; this isolated fixture already stubs drawing/hit-testing. */
+GtkWidget *rr_gtk_graph_toolbar_new(void) {
+   GtkWidget *flow=gtk_flow_box_new();
+   gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(flow),GTK_SELECTION_NONE);
+   return flow;
+}
 GtkWidget *rr_gtk_graph_menu_category(GtkWidget *parent,const char *label) {
    GtkWidget *item=gtk_menu_item_new_with_label(label);
    GtkWidget *submenu=gtk_menu_new();
