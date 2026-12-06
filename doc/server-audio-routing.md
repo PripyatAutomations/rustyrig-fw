@@ -1,5 +1,37 @@
 # Server-owned routing
 
+## Rig audio ownership and legacy migration
+
+**New installations:** select a server in rrclient's **SrvRouting**, open
+**Add → Audio → Sound Device**, choose one or more ALSA/Pulse/PipeWire
+capture/playback endpoints, wire the desired PCM pins, and **Apply Routing**.
+The server persists the graph in SQLite. Rig backend configuration is for
+CAT, VFOs, PTT authorization and hardware control, *not* for choosing a
+physical microphone or speaker. An unconnected PCM pin is not a disabled
+rig and does not grant or revoke TX permission.
+
+`[rig:*] audio.source` and `audio.sink` are **legacy custom fwdsp
+pipeline selectors** only. New configurations should not use them; old
+`src.*`/`sink.*` definitions remain loadable for compatibility. When a
+graph-owned physical sound device is selected for a rig, its presence
+overrides an old `audio.source=none` or `audio.sink=none` for patchbay
+RX/TX availability reporting. Neither discovery nor graph pin visibility
+starts transmission or bypasses the usual server ACL/PTT interlocks.
+
+At startup, the existing `migrate_physical_devices()` compatibility
+routine can populate an empty graph from eligible generated legacy
+device settings. It does **not** replace custom fwdsp pipelines or
+rewrite the original INI file. The administrator must inspect and
+**Apply Routing** to persist the migrated graph; do not delete old
+configuration until capture, playback and transmit safety have been
+verified in the live graph. A saved graph with existing physical
+sound-card blocks is not silently re-imported from INI settings.
+
+**Migration remaining:** deprecate implicit rig-owned default pipeline
+startup once sound-card graph coverage, old saved graphs, RX/TX
+unconnected-state handling, and regression tests are complete. The
+legacy execution path is intentionally retained until then.
+
 **Srv Routing** uses one interactive, scrollable GTK patchbay canvas instead
 of the old stacked diagrams, checkboxes and source-text editor. It uses the
 same GTK graph renderer, typed socket geometry and hit-test toolkit as the
