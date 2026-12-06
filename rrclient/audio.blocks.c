@@ -445,7 +445,10 @@ static void util_apply(const rr_audio_utility_request_t *r) {
    } while (0)
       if (original.kind == 'F') {
          CLONE_PROP("reduction_db", original.reduction_db);
-         CLONE_PROP("notch_hold_ms", original.notch_hold_ms);
+         CLONE_PROP("notch_cw_enabled", original.notch_cw_enabled);
+         CLONE_PROP("notch_carrier_enabled", original.notch_carrier_enabled);
+         CLONE_PROP("notch_cw_tail_ms", original.notch_cw_tail_ms);
+         CLONE_PROP("notch_carrier_tail_ms", original.notch_carrier_tail_ms);
       } else if (original.kind == 'L') {
          CLONE_PROP("ceiling", original.threshold);
          CLONE_PROP("mode", original.limiter_mode);
