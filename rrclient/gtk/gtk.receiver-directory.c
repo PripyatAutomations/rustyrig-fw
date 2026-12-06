@@ -140,7 +140,7 @@ static void rr_list_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell,
 }
 
 extern GtkWidget *main_window, *main_notebook;
-static GtkWidget *directory_page, *search_entry, *show_unavailable, *connected_only, *favorites_only, *proxy_bridge, *directory_tree;
+static GtkWidget *directory_page, *search_entry, *show_unavailable, *connected_only, *favorites_only, *directory_tree;
 static GtkWidget *directory_status, *directory_details, *refresh_button, *url_button;
 static guint directory_sources_mask = RR_SDR_SOURCE_ALL;
 /* GTK_SELECTION_MULTIPLE does not support get_selected(); use the
@@ -2674,27 +2674,13 @@ static gboolean proxy_server_online(void) {
    return connection && connection->is_ws && connection->authenticated && profile && rrclient_connection_state(profile) == 1;
 }
 
-static void proxy_refresh(void) {
-   if (!proxy_bridge) {
-      return;
-   }
-   gboolean online = proxy_server_online();
-   gtk_widget_set_sensitive(proxy_bridge, online);
-
-   if (!online) {
-      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(proxy_bridge), FALSE);
-   }
-}
-
-static gboolean proxy_refresh_timer(gpointer unused) {
-   (void)unused;
-
-   if (!directory_page || !proxy_bridge) {
-      return G_SOURCE_REMOVE;
-   }
-   proxy_refresh();
-
-   return G_SOURCE_CONTINUE;
+/* rrserver bridge mode is a routing choice, not a SOCKS tunnel.
+ * Saved independently of the two actual SOCKS proxy selections. */
+static gboolean directory_rrbridge_enabled(void) {
+   char *saved=rrclient_database_setting_get("receiver-directory.bridge.rrprotocol");
+   gboolean active=saved && !strcmp(saved,"true");
+   g_free(saved);
+   return active;
 }
 
 /* Thread boundary: GTK must not run the receiver connection state machine. */
@@ -2863,7 +2849,7 @@ static void directory_failover_start(gboolean random_order, gboolean all_visible
       return;
    }
    directory_failover_cancel();
-   directory_attempt_proxy = proxy_bridge && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(proxy_bridge));
+   directory_attempt_proxy = directory_rrbridge_enabled();
    if (directory_attempt_proxy && !proxy_server_online()) {
       if (directory_status) {
          gtk_label_set_text(GTK_LABEL(directory_status), "A connected rrserver is required for proxy SDR group connections.");
@@ -3160,15 +3146,13 @@ static void connect_clicked(GtkButton *button, gpointer save) {
 
       return;
    }
-   proxy_refresh();
-
    if (GPOINTER_TO_INT(save) && !proxy_server_online()) {
       gtk_label_set_text(GTK_LABEL(directory_status), "Remote SDR connection requires an online rrserver");
 
       return;
    }
 
-   if (!GPOINTER_TO_INT(save) && !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(proxy_bridge))) {
+   if (!GPOINTER_TO_INT(save) && !directory_rrbridge_enabled()) {
       /* Create the destination before the bridge emits its connecting message. */
       gtk_chat_room_add("&local-sdr");
 
@@ -3643,7 +3627,7 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
    gtk_entry_set_input_purpose(GTK_ENTRY(password), GTK_INPUT_PURPOSE_PASSWORD);
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(proxy), "local", "Local rrbridge");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(proxy), "remote", "Proxy via connected rrserver");
-   gtk_combo_box_set_active(GTK_COMBO_BOX(proxy), proxy_bridge && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(proxy_bridge)) ? 1 : 0);
+   gtk_combo_box_set_active(GTK_COMBO_BOX(proxy), directory_rrbridge_enabled() ? 1 : 0);
    const char *selected_profile = rrclient_selected_server();
    for (unsigned i = 0;; i++) {
       const char *profile = rrclient_connection_iter(i);
@@ -3855,6 +3839,18 @@ static void directory_proxy_settings(GtkButton *button,gpointer unused) {
    GtkWidget *area=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    gtk_container_set_border_width(GTK_CONTAINER(area),12);
    gtk_box_set_spacing(GTK_BOX(area),8);
+   GtkWidget *rrbridge=gtk_check_button_new_with_label("Proxy rrbridge via connected rrserver");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(rrbridge),directory_rrbridge_enabled());
+   gtk_widget_set_tooltip_text(rrbridge,
+       "Use the existing rrprotocol connection to the selected rrserver. "
+       "The rrserver runs rrbridge and relays SDR audio over rrprotocol. "
+       "This does NOT send rrbridge or its SDR stream through a SOCKS proxy; "
+       "the SOCKS selections below are separate and affect local connections only.");
+   gtk_box_pack_start(GTK_BOX(area),rrbridge,FALSE,FALSE,0);
+   GtkWidget *rrbridge_note=gtk_label_new(
+       "Uses rrprotocol to your connected rrserver (NOT the SOCKS proxy).");
+   gtk_label_set_xalign(GTK_LABEL(rrbridge_note),0.);
+   gtk_box_pack_start(GTK_BOX(area),rrbridge_note,FALSE,FALSE,0);
    GtkWidget *updates=gtk_combo_box_text_new(),*connections=gtk_combo_box_text_new();
    GtkWidget *label=gtk_label_new("Directory updates (HTTP)");
    gtk_label_set_xalign(GTK_LABEL(label),0.);
@@ -3885,6 +3881,8 @@ static void directory_proxy_settings(GtkButton *button,gpointer unused) {
          const char *connect_id=gtk_combo_box_get_active_id(GTK_COMBO_BOX(connections));
          rrclient_database_setting_set(update_key,updates_id ? updates_id : "@none");
          rrclient_database_setting_set(connect_key,connect_id ? connect_id : "@none");
+         rrclient_database_setting_set("receiver-directory.bridge.rrprotocol",
+             gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(rrbridge)) ? "true" : "false");
       }
       break;
    }
@@ -3938,15 +3936,10 @@ static gboolean directory_finish_show(gpointer unused) {
    gtk_box_pack_start(GTK_BOX(filters), connected_only, FALSE, FALSE, 0);
    favorites_only = gtk_check_button_new_with_label("Favorites only");
    gtk_box_pack_start(GTK_BOX(filters), favorites_only, FALSE, FALSE, 0);
-   proxy_bridge = gtk_check_button_new_with_label("Proxy rrbridge?");
-   gtk_widget_set_tooltip_text(proxy_bridge, "Use a connected rrserver for shared upstream SDR reception instead of a local bridge");
-   gtk_box_pack_start(GTK_BOX(filters), proxy_bridge, FALSE, FALSE, 0);
    GtkWidget *random = gtk_button_new_with_label("Random SDR");
    gtk_widget_set_tooltip_text(random, "Connect to a random accessible receiver matching the current filters");
    gtk_box_pack_start(GTK_BOX(filters), random, FALSE, FALSE, 0);
    g_signal_connect(random, "clicked", G_CALLBACK(random_receiver_clicked), NULL);
-   proxy_refresh();
-   g_timeout_add_seconds(1, proxy_refresh_timer, NULL);
    directory_store = gtk_tree_store_new(COL_COUNT, G_TYPE_UINT, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING,
                                         G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
    directory_filter = GTK_TREE_MODEL_FILTER(gtk_tree_model_filter_new(GTK_TREE_MODEL(directory_store), NULL));
@@ -4088,8 +4081,7 @@ static void show_directory(const char *event, const char *data, rrconn_t *connec
    }
 
    if (directory_page) {
-      proxy_refresh();
-      int index = gtk_notebook_page_num(GTK_NOTEBOOK(main_notebook), directory_page);
+         int index = gtk_notebook_page_num(GTK_NOTEBOOK(main_notebook), directory_page);
 
       if (index >= 0) {
          gtk_notebook_set_current_page(GTK_NOTEBOOK(main_notebook), index);
