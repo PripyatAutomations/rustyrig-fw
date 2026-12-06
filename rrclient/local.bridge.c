@@ -1592,6 +1592,14 @@ static gboolean poll_local(gpointer unused) {
           * Retire a terminally failed worker so its slot cannot stay wedged. */
          if(memchr(m.metadata_key,0,sizeof(m.metadata_key)) &&
             memchr(m.metadata_value,0,sizeof(m.metadata_value))) {
+            if(!strcmp(m.metadata_key,"connection.progress")) {
+               char *notice=g_strdup_printf("%s: %s",
+                  b->stream,m.metadata_value);
+               event_emit("client.receiver-directory.connection",NULL,notice);
+               Log(LOG_INFO,"local.bridge","%s",notice);
+               g_free(notice);
+               continue;
+            }
             if(!strcmp(m.metadata_key,"connection.failure")) {
                g_strlcpy(b->connection_error,m.metadata_value,
                          sizeof(b->connection_error));
