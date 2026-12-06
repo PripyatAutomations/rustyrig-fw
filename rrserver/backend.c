@@ -181,10 +181,13 @@ static bool rr_configure_vfos(rr_server_rig_t *radio, const char *alias) {
       snprintf(key, sizeof(key), "vfo.%s.title", tokens[i]);
       const char *title = rr_rig_config_get(alias, key);
       char *uuid = rr_runtime_vfo_uuid(rr_server_rig_id(radio), config_id ? config_id : tokens[i]);
-      rr_server_vfo_t *vfo = uuid ? rr_server_vfo_add(radio, uuid, tokens[i], title ? title : tokens[i], RR_VFO_PERSISTENT) : NULL;
+      rr_server_vfo_t *vfo = rr_server_vfo_find_alias(radio, tokens[i]);
+      const bool reused = vfo != NULL;
+      if (!vfo)
+         vfo = uuid ? rr_server_vfo_add(radio, uuid, tokens[i], title ? title : tokens[i], RR_VFO_PERSISTENT) : NULL;
       free(uuid);
 
-      if (!vfo || !rr_backend_vfo_supported(radio, vfo) || rr_rig_define_vfo_properties(radio, tokens[i][0])) {
+      if (!vfo || !rr_backend_vfo_supported(radio, vfo) || (!reused && rr_rig_define_vfo_properties(radio, tokens[i][0]))) {
          Log(LOG_CRIT, "core", "Unable to instantiate VFO %s for rig %s", tokens[i], alias);
          failed = true;
          break;
@@ -428,6 +431,115 @@ bool rr_backend_add_rig_live(const char *alias) {
    }
    free(uuid);
    return !failed;
+}
+
+/* Validate VFO topology before committing an edited backend, never
+ * while physical hardware is stopped halfway through reconfiguration. */
+bool rr_backend_vfo_spec_valid(const char *vfos) {
+   if (!vfos || !*vfos)
+      return false;
+   char **tokens = g_strsplit_set(vfos, " ,\\t\\r\\n", -1);
+   unsigned mask = 0;
+   bool ok = true;
+   for (unsigned i = 0, seen = 0; tokens && tokens[i]; i++) {
+      if (!*tokens[i])
+         continue;
+      if (strlen(tokens[i]) != 1 || !isalpha((unsigned char)tokens[i][0])) {
+         ok = false;
+         break;
+      }
+      unsigned bit = (unsigned)(toupper((unsigned char)tokens[i][0]) - 'A');
+      if (bit >= 26u || (mask & (1u << bit))) {
+         ok = false;
+         break;
+      }
+      mask |= 1u << bit;
+      seen++;
+   }
+   if (!mask)
+      ok = false;
+   g_strfreev(tokens);
+   return ok;
+}
+typedef struct {
+   const char *wanted;
+   GPtrArray *remove;
+} backend_vfo_reconcile_t;
+static bool backend_vfo_mark_removed(rr_server_vfo_t *vfo, void *user) {
+   backend_vfo_reconcile_t *ctx = user;
+   if (rr_server_vfo_lifecycle(vfo) != RR_VFO_PERSISTENT)
+      return false;
+   const char *alias = rr_server_vfo_alias(vfo);
+   const char *spec = ctx->wanted;
+   bool found = false;
+   for (const char *p = spec; p && *p; p++)
+      if (alias && alias[0] && !alias[1] && toupper((unsigned char)*p) == toupper((unsigned char)alias[0]))
+         found = true;
+   if (!found)
+      g_ptr_array_add(ctx->remove, g_strdup(rr_server_vfo_id(vfo)));
+   return false;
+}
+
+/* All backend implementations share this control-loop lifecycle: halt PTT,
+ * stop that worker, release that rig's backend instance, reload config and
+ * replace it without removing the rig from the server-wide graph or room.
+ * VFOs whose alias/UUID remain the same retain their property objects. */
+bool rr_backend_reconfigure_rig_live(const char *alias) {
+   if (!alias || !*alias || !rig.rigs)
+      return false;
+   rr_server_rig_t *radio = rr_rig_registry_find_alias(rig.rigs, alias);
+   if (!radio || rr_rig_halted(radio) || whos_talking())
+      return false;
+   rr_rig_set_halted(radio, true);
+   /* Closing the race with new PTT requests makes hardware release fail
+    * closed, while other rig workers keep processing their own jobs. */
+   if (whos_talking()) {
+      rr_rig_set_halted(radio, false);
+      return false;
+   }
+   rr_backend_t *old = rr_server_rig_backend(radio);
+   if (old)
+      rr_backend_instance_free(old); /* serializes key-up before unbinding */
+   if (!rr_rig_config_refresh_alias(alias)) {
+      Log(LOG_CRIT, "backend", "Rig %s: reload could not refresh saved configuration; TX stays halted", alias);
+      return false;
+   }
+   const char *name = rr_rig_config_get(alias, "backend");
+   const char *vfos = rr_rig_config_get(alias, "vfos");
+   if (!rr_backend_vfo_spec_valid(vfos)) {
+      Log(LOG_CRIT, "backend", "Rig %s: invalid replacement VFO topology; TX stays halted", alias);
+      return false;
+   }
+   const rr_backend_type_t *type = rr_backend_type_find(name);
+   if (!type && name && !strcmp(name, "hamlib-legacy")) {
+      (void)rr_load_module("rrserver-hamlib");
+      type = rr_backend_type_find(name);
+   }
+   if (!type) {
+      Log(LOG_CRIT, "backend", "Rig %s: requested backend %s not installed/registered; TX stays halted", alias, name ? name : "(missing)");
+      return false;
+   }
+   backend_vfo_reconcile_t ctx = {.wanted = vfos, .remove = g_ptr_array_new_with_free_func(g_free)};
+   if (!ctx.remove)
+      return false;
+   (void)rr_server_vfo_foreach(radio, backend_vfo_mark_removed, &ctx);
+   for (unsigned i = 0; i < ctx.remove->len; i++)
+      (void)rr_server_vfo_remove(radio, g_ptr_array_index(ctx.remove, i));
+   g_ptr_array_free(ctx.remove, TRUE);
+   rr_backend_t *replacement = rr_backend_instance_new(type, radio, alias);
+   if (!replacement) {
+      Log(LOG_CRIT, "backend", "Rig %s: new backend create failed; TX stays halted", alias);
+      return false;
+   }
+   if (rr_configure_vfos(radio, alias) ||
+       rr_backend_worker_start(replacement, rr_backend_publish_worker)) {
+      Log(LOG_CRIT, "backend", "Rig %s: replacement VFO/worker initialization failed; TX stays halted", alias);
+      rr_backend_instance_free(replacement);
+      return false;
+   }
+   rr_rig_set_halted(radio, false);
+   Log(LOG_AUDIT, "backend", "Rig %s: backend %s reloaded in place; rig UUID, room and PCM graph preserved", alias, type->name);
+   return true;
 }
 
 /* Existing Hamlib instances keep their stable rig/VFO identities and
