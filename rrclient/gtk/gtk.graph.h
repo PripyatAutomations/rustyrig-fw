@@ -109,7 +109,10 @@ typedef struct {
 /* Enlarged Hybrid faceplate. All topology and pointer consumers share these
  * logical dimensions; the drawn wire still ends at the actual socket. */
 #define RR_GTK_GRAPH_NODE_W 216
-#define RR_GTK_GRAPH_NODE_H 152
+/* Taller common faceplate: LV2 bottom parameter captions sit BELOW the
+ * lower R-channel socket strip instead of intersecting it. This is the
+ * shared drawing, hit-test, auto-layout and shove bounding-box height. */
+#define RR_GTK_GRAPH_NODE_H 184
 #define RR_GTK_GRAPH_PIN_L_Y 80.
 #define RR_GTK_GRAPH_PIN_R_Y 116.
 #define RR_GTK_GRAPH_PIN_MONO_Y 98.
