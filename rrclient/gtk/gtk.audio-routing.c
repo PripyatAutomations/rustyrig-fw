@@ -5271,7 +5271,9 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
                     node->starvation_events);
          cairo_set_source_rgb(cr, .72, .80, .84);
          cairo_set_font_size(cr, 8);
-         cairo_move_to(cr, routing_node_x(node) + 9, y0 + RR_GTK_GRAPH_NODE_H - 7.);
+         /* Use the actual compact/tall block height, not the 184px maximum. */
+         cairo_move_to(cr, routing_node_x(node) + 9,
+                       y0 + rr_gtk_graph_node_height(&nodes[i]) - 9.);
          cairo_show_text(cr, status);
       }
 
