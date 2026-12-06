@@ -776,6 +776,7 @@ static void audio_card_device_options(GtkComboBoxText *combo,
                                        gboolean capture,const char *active);
 static void audio_devices_picker_refresh(const char *message);
 static gboolean audio_devices_pending,audio_devices_ready;
+static gboolean audio_devices_refresh_after_pending;
 static guint audio_devices_request_serial;
 static gboolean audio_devices_request_timeout(gpointer generation) {
    if(audio_devices_pending &&
@@ -873,8 +874,8 @@ static gboolean audio_devices_result(const char *action,dict *row,
       /* Refresh cached inventory even when only the Add Sound Device
        * selector is open, or the routing page is visible. The previous
        * implementation required Manage Sound Devices to be open. */
-      if(audio_loaded && !audio_devices_pending)
-         audio_devices_fetch(NULL,NULL);
+      if(audio_devices_pending)audio_devices_refresh_after_pending=TRUE;
+      else if(audio_loaded)audio_devices_fetch(NULL,NULL);
       return TRUE;
    }
    if(!audio_devices_pending) { return FALSE; }
@@ -957,6 +958,12 @@ static gboolean audio_devices_result(const char *action,dict *row,
             audio_devices_ready?
                "Server card profiles, sinks and sources discovered.":
                "Server device discovery still in progress");
+      }
+      /* A completion notification can overtake the end of an older
+       * snapshot. Don't discard it merely because that read was pending. */
+      if(audio_devices_refresh_after_pending) {
+         audio_devices_refresh_after_pending=FALSE;
+         audio_devices_fetch(NULL,NULL);
       }
    }
    return TRUE;
@@ -4544,6 +4551,7 @@ static void audio_fetch(GtkButton *button,gpointer unused) {
    audio_rigs_clear();
    audio_devices_clear();
    audio_devices_pending=FALSE;
+   audio_devices_refresh_after_pending=FALSE;
    gtk_widget_set_sensitive(audio_save_button,FALSE);
    if(gtk_admin_command_event(audio_status,profile,"audio-routing-get","",NULL,NULL)) {
       gtk_label_set_text(GTK_LABEL(audio_status),"Loading live server PCM graph…");
@@ -5051,6 +5059,7 @@ static void server_changed(GtkComboBox *combo,gpointer user) {
    audio_rigs_clear();
    audio_devices_clear();
    audio_devices_pending=FALSE;
+   audio_devices_refresh_after_pending=FALSE;
    g_clear_pointer(&audio_document,g_free);
    audio_dirty=FALSE;
    audio_drag_node=audio_drag_source=audio_drag_target=-1;
