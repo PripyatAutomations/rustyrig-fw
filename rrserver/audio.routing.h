@@ -35,6 +35,8 @@ char *rrserver_audio_routing_snapshot(void);
 /* Copy the complete authoritative physical graph under its revision lock.
  * Caller supplies heap storage; no GTK or fwdsp dependency. */
 bool rrserver_audio_routing_sink_snapshot(rr_audio_route_document_t *out);
+/* Lightweight check for graph-owned physical cards, safe on PCM paths. */
+bool rrserver_audio_routing_has_physical_cards(void);
 /* Read-only, bounded PCM topology for one physical rig's current server
  * routing policy (including inherited defaults). The caller validates the
  * rig UUID against the registry; this function never grants rig/room access.
