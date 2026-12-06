@@ -6,6 +6,7 @@
 #ifndef RRCLIENT_GTK_GRAPH_H
 #define RRCLIENT_GTK_GRAPH_H
 #include <gtk/gtk.h>
+#include <librustyui/patchbay.trunk.h>
 /* Aesthetic cable droop in logical canvas units, not part of DSP routing. */
 void rr_gtk_graph_set_wire_sag(double sag);
 double rr_gtk_graph_wire_sag(void);
@@ -60,6 +61,7 @@ typedef struct {
    rr_gtk_graph_signal_t signal;
    gboolean output;
    double x, y; /* offsets from node's top-left; use shared node geometry */
+   gboolean unbound; /* Trunk spare: neutral but wire-hit-testable. */
    gboolean disabled; /* Grey socket, ignored by hits and typed links.
                        * Appended to preserve existing positional initializers. */
 } rr_gtk_graph_port_t;
@@ -92,6 +94,7 @@ typedef struct {
    guint8 rack_finish; /* 0 slate, 1 silver, 2 copper, 3 blue; view only. */
    const rr_gtk_rack_control_t *rack_controls; /* Borrowed per-draw metadata. */
    guint rack_control_count;
+   guint trunk_rows; /* Zero for ordinary blocks; dynamic height for trunks. */
 } rr_gtk_graph_node_t;
 typedef enum {
    RR_GTK_GRAPH_PIN_DEFAULT,
@@ -118,6 +121,9 @@ typedef struct {
  * reserve a bottom parameter lane and A/B Switch has two stereo inputs.
  * All ordinary blocks retain the original compact height. */
 static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
+   if(node && node->trunk_rows)
+      return RRUI_TRUNK_HEADER_HEIGHT+
+         node->trunk_rows*RRUI_TRUNK_ROW_HEIGHT+RRUI_TRUNK_FOOTER_HEIGHT;
    if(node && node->title &&
       (g_str_has_prefix(node->title,"proc.lv2.") ||
        !g_strcmp0(node->title,"A/B Switch")))return RR_GTK_GRAPH_NODE_H;
@@ -131,6 +137,10 @@ static inline double rr_gtk_graph_node_height(const rr_gtk_graph_node_t *node) {
 /* Match the 23%-77% straight side of the Utility silhouette:
  * legacy rows 20..92 map to 38..116 within the 152px face. */
 #define RR_GTK_GRAPH_PORT_Y(legacy_y) (38. + ((legacy_y)-20.)*1.08)
+/* Adapt the shared librustyui trunk snapshot to normal GTK graph nodes.
+ * Caller retains both snapshot and ports through the draw/hit pass. */
+gboolean rr_gtk_graph_trunk_node(const rrui_trunk_block_t *trunk,
+   rr_gtk_graph_node_t *node,rr_gtk_graph_port_t *ports,guint capacity);
 /* Draw a shape-independent block silhouette and reusable typed pins.
  * Shape helpers do not infer wiring or mutate processing/control state. */
 void rr_gtk_graph_shape_path(cairo_t *cr, rr_gtk_graph_shape_t shape,
