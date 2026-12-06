@@ -182,13 +182,13 @@ enabled=false
             # admin dispatcher. Previously it silently fell through to
             # the generic table command and never returned backend-staged.
             action(owner, "rig-backend-stage",
-                   "[backend]\\nalias=rig0\\ntype=internal\\nvfos=A\\ntx_enabled=false\\n")
+                   "[backend]\nalias=rig0\ntype=internal\nvfos=A\ntx_enabled=false\n")
             staged = result(owner, "server-audio-routing", "backend-staged")
             assert staged["alias"] == "rig0" and staged["type"] == "internal", staged
             # A refused staging request must send a typed failure so GTK
             # can replace 'awaiting server response' with a reason.
             action(owner, "rig-backend-stage",
-                   "[backend]\\nalias=rig0\\ntype=unsupported\\nvfos=A\\n")
+                   "[backend]\nalias=rig0\ntype=unsupported\nvfos=A\n")
             rejected_stage = result(owner, "server-audio-routing", "backend-failed")
             assert "Invalid backend" in rejected_stage["message"], rejected_stage
             owner.until(lambda m: m.get("msg", {}).get("type") == "error")
