@@ -3152,37 +3152,99 @@ static void audio_remove_physical_capture(GtkMenuItem *item,gpointer unused) {
    audio_dirty=TRUE;
    audio_size_canvas();
 }
-/* One guarded page move entry point for every server block type.
- * No invisible cross-page physical cable may be created by a move. */
-static void audio_page_move_action(GtkMenuItem *item,gpointer unused) {
-   (void)unused;
-   if(!audio_document || !audio_editable)return;
-   const char *id=g_object_get_data(G_OBJECT(item),"block-id");
-   unsigned page=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"page"));
-   if(!id || !rr_audio_route_page_valid(audio_document,page))return;
-   server_audio_view_t v;
-   server_audio_view_build(&v);
-   guint node=v.count;
-   for(guint i=0;i<v.count;i++)
-      if(v.ids[i] && !strcmp(v.ids[i],id)) {node=i;break;}
-   gboolean connected=FALSE;
-   for(guint i=0;i<v.edge_count && node<v.count;i++) {
-      if(v.edges[i].from==node || v.edges[i].to==node) {
-         connected=TRUE;break;
+/* Atomic selected-block move. Ordinary connections are page-local; a trunk
+ * crosses pages via its paired endpoints, never via a dangling direct cable.
+ * Selection is evaluated as one transaction, not block-by-block. */
+static gboolean audio_page_move_group(const char *id,unsigned page) {
+   if(!audio_document || !audio_editable || !id ||
+      !rr_audio_route_page_valid(audio_document,page))return FALSE;
+   server_audio_view_t view;
+   server_audio_view_build(&view);
+   guint clicked=view.count;
+   for(guint i=0;i<view.count;i++)
+      if(view.ids[i] && !strcmp(view.ids[i],id)) {clicked=i;break;}
+   if(clicked==view.count) {
+      server_audio_view_clear(&view);return FALSE;
+   }
+   gboolean *moving=g_new0(gboolean,MAX(1u,view.count));
+   gboolean group=clicked<G_N_ELEMENTS(audio_selected_nodes) &&
+                  audio_selected_nodes[clicked];
+   for(guint i=0;i<view.count;i++)
+      moving[i]=!view.nodes[i].hidden &&
+         (i==clicked || (group && i<G_N_ELEMENTS(audio_selected_nodes) &&
+                                   audio_selected_nodes[i]));
+   const char *missing=NULL;
+   /* Validate the FINAL page of every affected physical connection. A
+    * temporary incomplete group must never mutate the document. */
+   for(guint e=0;e<view.edge_count;e++) {
+      const rr_gtk_graph_edge_t *wire=&view.edges[e];
+      if(wire->from>=view.count || wire->to>=view.count ||
+         (!moving[wire->from] && !moving[wire->to]))continue;
+      guint ends[2]={wire->from,wire->to};
+      unsigned final_page[2]={0,0};
+      for(unsigned k=0;k<2;k++) {
+         guint n=ends[k];
+         if(moving[n])final_page[k]=page;
+         else if(n>=audio_trunk_base()) {
+            guint relative=n-audio_trunk_base();
+            guint ti=relative/2u,side=relative%2u;
+            if(ti<audio_document->trunk_count)
+               final_page[k]=audio_document->trunks[ti].page[side];
+         } else if(view.ids[n])
+            final_page[k]=rr_audio_route_page_of(audio_document,view.ids[n]);
+      }
+      if(final_page[0]!=final_page[1] || !final_page[0]) {
+         guint stranded=moving[wire->from]?wire->to:wire->from;
+         missing=view.ids[stranded];
+         break;
       }
    }
-   server_audio_view_clear(&v);
-   if(connected) {
-      if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
-         "Cannot move a wired block across pages. Connect it through a paired trunk first.");
-      return;
+   if(missing) {
+      GtkWidget *top=audio_canvas?gtk_widget_get_toplevel(audio_canvas):NULL;
+      GtkWidget *dialog=gtk_message_dialog_new(
+         GTK_IS_WINDOW(top)?GTK_WINDOW(top):NULL,
+         GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,
+         GTK_MESSAGE_WARNING,GTK_BUTTONS_CLOSE,
+         "Select all connected blocks before sending to another page");
+      gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+         "The connected block '%s' would be left behind. Select it and "
+         "all other blocks connected to the moving selection, then use "
+         "Send to Page again. Ordinary dragging is unaffected.",
+         missing?missing:"(unknown)");
+      gtk_dialog_run(GTK_DIALOG(dialog));
+      gtk_widget_destroy(dialog);
+      g_free(moving);server_audio_view_clear(&view);
+      return FALSE;
    }
-   if(rr_audio_route_page_move(audio_document,id,page)) {
+   rr_audio_route_document_t *staged=g_memdup2(
+      audio_document,sizeof(*audio_document));
+   gboolean ok=TRUE;
+   for(guint i=0;i<view.count && ok;i++) {
+      if(!moving[i] || !view.ids[i])continue;
+      if(i>=audio_trunk_base()) {
+         guint relative=i-audio_trunk_base();
+         guint ti=relative/2u,side=relative%2u;
+         if(ti>=staged->trunk_count)ok=FALSE;
+         else staged->trunks[ti].page[side]=page;
+      } else
+         ok=rr_audio_route_page_move(staged,view.ids[i],page);
+   }
+   if(ok) {
+      memcpy(audio_document,staged,sizeof(*staged));
       audio_dirty=TRUE;
+      memset(audio_selected_nodes,0,sizeof(audio_selected_nodes));
       audio_size_canvas();
       if(audio_status)gtk_label_set_text(GTK_LABEL(audio_status),
-         "Block page staged; Apply Routing to save.");
+         "Connected selection moved together. Apply Routing to save.");
    }
+   g_free(staged);g_free(moving);server_audio_view_clear(&view);
+   return ok;
+}
+static void audio_page_move_action(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   const char *id=g_object_get_data(G_OBJECT(item),"block-id");
+   unsigned page=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"page"));
+   (void)audio_page_move_group(id,page);
 }
 static void audio_page_menu_append(GtkWidget *menu,const char *id) {
    if(!menu || !id || !audio_document || audio_document->page_count<2)return;
@@ -4618,8 +4680,13 @@ static void audio_trunk_menu_action(GtkMenuItem *item,gpointer unused) {
    guint page=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"trunk-page"));
    if(i>=audio_document->trunk_count)return;
    gboolean ok=FALSE;
-   if(page)ok=rr_audio_route_trunk_move(audio_document,i,side,page);
-   else {
+   if(page) {
+      char *id=g_strdup_printf("%s.%c",audio_document->trunks[i].id,
+                                side?'B':'A');
+      ok=audio_page_move_group(id,page);
+      g_free(id);
+      return;
+   } else {
       server_audio_view_t view;
       server_audio_view_build(&view);
       rr_audio_route_trunk_t *t=&audio_document->trunks[i];
