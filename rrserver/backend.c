@@ -441,7 +441,7 @@ bool rr_backend_vfo_spec_valid(const char *vfos) {
    char **tokens = g_strsplit_set(vfos, " ,\\t\\r\\n", -1);
    unsigned mask = 0;
    bool ok = true;
-   for (unsigned i = 0, seen = 0; tokens && tokens[i]; i++) {
+   for (unsigned i = 0; tokens && tokens[i]; i++) {
       if (!*tokens[i])
          continue;
       if (strlen(tokens[i]) != 1 || !isalpha((unsigned char)tokens[i][0])) {
@@ -454,7 +454,6 @@ bool rr_backend_vfo_spec_valid(const char *vfos) {
          break;
       }
       mask |= 1u << bit;
-      seen++;
    }
    if (!mask)
       ok = false;
@@ -488,7 +487,7 @@ bool rr_backend_reconfigure_rig_live(const char *alias) {
    if (!alias || !*alias || !rig.rigs)
       return false;
    rr_server_rig_t *radio = rr_rig_registry_find_alias(rig.rigs, alias);
-   if (!radio || rr_rig_halted(radio) || whos_talking())
+   if (!radio || whos_talking())
       return false;
    rr_rig_set_halted(radio, true);
    /* Closing the race with new PTT requests makes hardware release fail
