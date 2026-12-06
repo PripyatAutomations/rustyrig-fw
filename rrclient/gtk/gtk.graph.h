@@ -142,6 +142,10 @@ void rr_gtk_graph_named_port_draw(cairo_t *cr,double x,double y,
 /* Identical wrapping action/drawing toolbar for both patchbays.
  * The caller supplies the actions and handlers, never custom flowbox CSS. */
 GtkWidget *rr_gtk_graph_toolbar_new(void);
+/* Shared Add > Annotations palette. Actions 0..6 select a drawing tool,
+ * 7 edits the pen color, 8 edits the stroke width. */
+GtkWidget *rr_gtk_graph_annotations_menu(GtkWidget *parent,
+   GCallback activate,gpointer user);
 /* One annotation toolbox UI and gestures for both routing editors.
  * Handlers operate on each editor's own marks/model. */
 void rr_gtk_graph_annotation_toolbar(GtkFlowBox *flow,
