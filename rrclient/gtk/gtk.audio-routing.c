@@ -3331,14 +3331,14 @@ static const rr_gtk_graph_port_t *routing_utility_ports(char kind,
    rr_gtk_graph_port_t *out=ports[slot-1];
    /* Two stereo pairs: L/R stay together; a visible aisle separates
     * group A from group B. Four sockets fit the taller switch face. */
-   const double pair_span=visible>1?76./(visible-1.):0.;
+   const double pair_span=visible>1?54./(visible-1.):0.;
    for(unsigned i=0;i<visible;i++) {
       for(unsigned side=0;side<2;side++) {
          unsigned index=2*i+side;
          out[index]=(rr_gtk_graph_port_t){
             .name=names[index],.signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
             .output=FALSE,.x=RR_GTK_GRAPH_NODE_W*.09,
-            .y=62.+i*pair_span+side*23.
+            .y=68.+i*pair_span+side*23.
          };
       }
    }
