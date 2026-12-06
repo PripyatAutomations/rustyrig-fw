@@ -440,6 +440,7 @@ void rr_audio_autonotch_init(rr_audio_autonotch_t *n) {
 static void autonotch_detect(rr_audio_autonotch_t *n) {
    float peak = 0.f, total = 0.f;
    unsigned strongest = 0;
+   float powers[35] = {0.f};
    float weighted[320];
    for (unsigned i = 0; i < 320; i++) {
       const float w = .5f - .5f * cosf(6.283185307179586f * (float)i / 319.f);
@@ -456,6 +457,7 @@ static void autonotch_detect(rr_audio_autonotch_t *n) {
          q1 = q0;
       }
       float power = fmaxf(0.f, q1*q1 + q2*q2 - coeff*q1*q2);
+      powers[bin] = power;
       total += power;
       if (power > peak) { peak = power; strongest = bin; }
    }
@@ -463,15 +465,26 @@ static void autonotch_detect(rr_audio_autonotch_t *n) {
    if (tonal) {
       if (n->candidate_bin && (strongest == n->candidate_bin || strongest + 1 == n->candidate_bin || n->candidate_bin + 1 == strongest)) {
          if (n->candidate_frames < 100) n->candidate_frames++;
+         n->candidate_bin = strongest;
       } else {
          n->candidate_bin = strongest;
          n->candidate_frames = 1;
       }
       if (n->candidate_frames >= 7) {
-         const float hz = 50.f * (float)n->candidate_bin;
-         /* Don't retune the biquad on every window: stay put on a
-          * stable CW carrier, switch only after a new sustained tone. */
-         if (n->frequency_hz != hz) {
+         /* Interpolate the Hann peak between 50Hz Goertzel bins.
+          * A bin-quantized notch can miss an off-grid tone by 25Hz
+          * and fail to deliver the requested reduction. */
+         float bin_offset = 0.f;
+         if (strongest > 7 && strongest < 34) {
+            const float left = powers[strongest - 1];
+            const float right = powers[strongest + 1];
+            const float curvature = left - 2.f * peak + right;
+            if (fabsf(curvature) > 1e-6f)
+               bin_offset = bounded(.5f * (left - right) / curvature, -.5f, .5f);
+         }
+         const float hz = 50.f * ((float)strongest + bin_offset);
+         /* Keep the IIR stable across small estimates of the same tone. */
+         if (!n->frequency_hz || fabsf(n->frequency_hz - hz) > 12.f) {
             const float omega = 6.283185307179586f * hz / 16000.f;
             const float cs = cosf(omega);
             const float alpha = sinf(omega) / 24.f; /* Q=12 */
