@@ -221,6 +221,12 @@ bool rr_audio_route_trunk_add(rr_audio_route_document_t *doc, unsigned page, dou
 bool rr_audio_route_trunk_move(rr_audio_route_document_t *doc, unsigned index, unsigned end, unsigned page);
 bool rr_audio_route_trunk_remove(rr_audio_route_document_t *doc, unsigned index);
 rr_audio_route_rig_t *rr_audio_route_document_ensure(rr_audio_route_document_t *doc, const char *rig_uuid);
+/* Provision the complete initial RX, TX and authorized-PTT chain for a
+ * NEW rig in the one server-wide document. The rig gets its own page for
+ * organization; pages never partition the executable graph. This is
+ * transactional and idempotent (existing rigs are not moved or rewired).
+ * Runtime device selection stays explicit and cannot key a transmitter. */
+bool rr_audio_route_document_provision_rig(rr_audio_route_document_t *doc, const char *rig_uuid, const char *alias, unsigned *page_id);
 rr_audio_route_state_t rr_audio_route_document_state(const rr_audio_route_document_t *doc, const char *rig_uuid);
 bool rr_audio_route_document_parse(const char *text, rr_audio_route_document_t *out, char *error, size_t error_size);
 char *rr_audio_route_document_format(const rr_audio_route_document_t *doc);
