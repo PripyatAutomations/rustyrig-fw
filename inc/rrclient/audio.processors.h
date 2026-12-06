@@ -126,6 +126,7 @@ typedef struct {
    float b0, b1, b2, a1, a2, z1, z2; /* legacy diagnostics */
    bool cw_enabled, carrier_enabled;
    float cw_tail_ms, carrier_tail_ms;
+   float cw_detect_ms, carrier_detect_ms;
    rr_audio_notch_track_t tracks[RR_AUDIO_AUTONOTCH_TRACKS];
    unsigned active_count;
 } rr_audio_autonotch_t;
