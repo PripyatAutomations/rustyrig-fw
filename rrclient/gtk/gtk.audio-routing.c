@@ -12,6 +12,7 @@
 #include <librustyaxe/json.h>
 #include <librustyui/patchbay.h>
 #include <librustyui/patchbay.menu.h>
+#include <librustyscript/signal.gate.h>
 #include <librustyaxe/event-bus.h>
 #include <librustyaxe/config.h>
 #include <rrclient/audio.h>
