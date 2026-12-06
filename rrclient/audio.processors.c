@@ -436,6 +436,7 @@ const char *rr_speech_level_name(rr_speech_level_t level) {
 void rr_audio_autonotch_init(rr_audio_autonotch_t *n) {
    if (!n) return;
    memset(n, 0, sizeof(*n));
+   n->hold_ms = 4000.f; /* CW/beep groups: preserve the acquired frequency */
 }
 static void autonotch_detect(rr_audio_autonotch_t *n) {
    float peak = 0.f, total = 0.f;
