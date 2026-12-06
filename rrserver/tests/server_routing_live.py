@@ -133,6 +133,19 @@ enabled=false
                 except ConnectionRefusedError:
                     time.sleep(0.05)
             login(owner, "OWNER")
+            # A server-owned, read-only audio catalog must be queryable
+            # through the same admin transport used by SrvRouting Add.
+            # Headless CI can legitimately report no installed audio module.
+            action(owner, "audio-devices-list")
+            result(owner, "audio-devices", "begin")
+            catalog = result(owner, "audio-devices", "end")
+            assert int(catalog["count"]) >= 0, catalog
+            assert "complete" in catalog, catalog
+            action(owner, "audio-devices-rescan")
+            result(owner, "audio-devices", "begin")
+            rescanned = result(owner, "audio-devices", "end")
+            assert int(rescanned["count"]) >= 0, rescanned
+            assert "complete" in rescanned, rescanned
             # Persist a physical card choice independently of rig streams.
             # The test runs without a Pulse daemon or actual sound hardware.
             action(owner, "audio-card-configure",
