@@ -11090,6 +11090,46 @@ static void routing_canvas_add_menu_done(GtkWidget *menu,gpointer unused) {
 static GtkWidget *routing_add_category(GtkWidget *parent,const char *label) {
    return rr_gtk_graph_menu_category(parent,label);
 }
+static void routing_annotation_menu_action(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   routing_marks_ensure();
+   guint action=GPOINTER_TO_UINT(g_object_get_data(
+      G_OBJECT(item),"mark-tool-action"));
+   if(action>=1 && action<=7) {
+      rr_marks_release(routing_marks);
+      routing_marks->tool=(RRMarkTool)(action-1);
+      routing_annotation_tools_set_visible(TRUE);
+      if(graph_canvas)gtk_widget_grab_focus(graph_canvas);
+   } else if(action==8) {
+      GtkWidget *dialog=gtk_color_chooser_dialog_new("Annotation Color",NULL);
+      gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(dialog),
+         &routing_marks->default_color);
+      if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_OK) {
+         rr_marks_checkpoint(routing_marks);
+         gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(dialog),
+            &routing_marks->default_color);
+         routing_marks_changed(NULL);
+         routing_marks_save();
+      }
+      gtk_widget_destroy(dialog);
+   } else if(action==9) {
+      GtkWidget *dialog=gtk_dialog_new_with_buttons("Annotation Stroke Width",
+         NULL,GTK_DIALOG_MODAL,"_Cancel",GTK_RESPONSE_CANCEL,
+         "_Apply",GTK_RESPONSE_OK,NULL);
+      GtkWidget *spin=gtk_spin_button_new_with_range(.5,30.,.5);
+      gtk_spin_button_set_value(GTK_SPIN_BUTTON(spin),
+         routing_marks->default_width);
+      gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(
+         GTK_DIALOG(dialog))),spin);
+      gtk_widget_show_all(dialog);
+      if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_OK) {
+         routing_marks->default_width=gtk_spin_button_get_value(
+            GTK_SPIN_BUTTON(spin));
+         routing_marks_save();
+      }
+      gtk_widget_destroy(dialog);
+   }
+}
 static GtkWidget *routing_add_menu_items(void) {
    GtkWidget *menu=gtk_menu_new();
    /* Frequently used routing choices should not require navigating
@@ -11168,6 +11208,8 @@ static GtkWidget *routing_add_menu_items(void) {
    routing_add_subitem(indicator,"PTT","ptt");
    GtkWidget *misc=routing_add_category(menu,"Misc");
    routing_add_subitem(misc,"Note","note");
+   rr_gtk_graph_annotations_menu(menu,
+      G_CALLBACK(routing_annotation_menu_action),NULL);
    return menu;
 }
 static void routing_select_all_blocks(void);
@@ -13637,12 +13679,10 @@ void gtk_audio_graph_present(void) {
       /* The actions stay at the front of the same wrapping toolbar.
        * Annotation buttons follow with icon AND caption; hiding drawing
        * tools never hides Add/Refresh/Settings/Auto. */
-      routing_marks_toolbar(GTK_FLOW_BOX(tools));
+      /* Drawing tools now live under Add > Annotations, preserving canvas height. */
       gtk_box_pack_start(GTK_BOX(routing_page), profiles, FALSE, FALSE, 0);
       gtk_box_pack_start(GTK_BOX(routing_page), tools, FALSE, FALSE, 0);
-      gtk_widget_add_events(tools,GDK_BUTTON_PRESS_MASK);
-      g_signal_connect(tools,"button-press-event",
-         G_CALLBACK(routing_toolbar_button_press),NULL);
+
       if(!routing_annotation_tools_visible && routing_annotation_widgets) {
          for(guint i=0;i<routing_annotation_widgets->len;i++) {
             gtk_widget_set_no_show_all(
