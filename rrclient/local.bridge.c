@@ -48,6 +48,7 @@ typedef struct bridge_instance {
    uint64_t iq_frames, iq_bad;
    size_t diagnostic_len;
    char diagnostic[1024];
+   char startup_error[256]; /* Latest child stderr line for actionable failures. */
    pid_t pid;
    subproc_t process;
    guint timer, kill_timer;
@@ -1097,7 +1098,11 @@ static void bridge_diagnostic_emit(bridge_instance *b) {
       return;
    }
    b->diagnostic[b->diagnostic_len] = 0;
-   Log(LOG_INFO, "local.bridge.stdio", "%s: %s", b->stream, b->diagnostic);
+   /* Retain the child's exact failure reason across IPC teardown. */
+   if (!b->ever_online) {
+      g_strlcpy(b->startup_error, b->diagnostic, sizeof(b->startup_error));
+   }
+   Log(b->ever_online ? LOG_INFO : LOG_WARN, "local.bridge.stdio", "%s: %s", b->stream, b->diagnostic);
    b->diagnostic_len = 0;
 }
 static void bridge_diagnostic_drain(bridge_instance *b) {
@@ -1414,9 +1419,9 @@ static void local_child_exited(GPid pid, gint status, gpointer user) {
       if (never_online) {
          char notice[384];
          g_snprintf(notice, sizeof(notice),
-                    "SDR worker exited before reaching online state (%s). "
-                    "Check Client Log: local.bridge.stdio for module/config/ABI errors.",
-                    detail);
+                    "SDR worker exited before reaching online state (%s)%s%s. "
+                    "See local.bridge.stdio for all child diagnostics.",
+                    detail, b->startup_error[0] ? ": " : "", b->startup_error);
          Log(LOG_WARN, "local.bridge", "%s", notice);
          event_emit("client.receiver-directory.failed", NULL, notice);
       }
