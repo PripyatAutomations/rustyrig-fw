@@ -860,26 +860,42 @@ static bool capabilities(struct bridge_child *b, const rrp_bridge_ipc_message_t 
    if (!(m->flags & RRP_BRIDGE_RX) || m->rx_max_hz > LONG_MAX) {
       return false;
    }
-   // Generic rig modes use canonical names understood by existing clients.
+   /* The bridge protocol carries modulation names as strings. KiwiSDR
+    * supports narrower/wider and synchronous demodulators than the generic
+    * rig-mode enum. Do not reject a healthy receiver because the enum
+    * cannot represent one of its native modes. Preserve its advertised
+    * tokens for the VFO string property and bridge tuning requests. */
    gchar **modes = g_strsplit(m->rx_modes, " ", -1);
    bool valid = true;
    unsigned count = 0;
-
+   static const char *const kiwi_extended_modes[] = {
+      "USN", "LSN", "AMN", "AMW", "SAM", "SAL", "SAU",
+      "SAS", "QAM", "CWN", "NBFM", "NNFM", "IQ"
+   };
    for (int i = 0; modes[i]; i++) {
-      if (*modes[i]) {
-         rr_mode_t parsed = vfo_parse_mode(modes[i]);
-
-         if (parsed == MODE_NONE || strlen(modes[i]) >= 16 || strcmp(modes[i], vfo_mode_name(parsed))) {
-            valid = false;
+      if (!*modes[i])
+         continue;
+      bool accepted = false;
+      if (strlen(modes[i]) < 16) {
+         for (unsigned j = 0; j < G_N_ELEMENTS(kiwi_extended_modes); j++) {
+            if (!strcmp(modes[i], kiwi_extended_modes[j])) {
+               accepted = true;
+               break;
+            }
          }
-         count++;
+         if (!accepted) {
+            rr_mode_t parsed = vfo_parse_mode(modes[i]);
+            accepted = parsed != MODE_NONE && !strcmp(modes[i], vfo_mode_name(parsed));
+         }
       }
+      if (!accepted)
+         valid = false;
+      count++;
    }
-
    valid = valid && count;
    g_strfreev(modes);
-
    if (!valid) {
+      Log(LOG_WARN, "bridge", "[%s] rejecting malformed or unsupported receiver mode list", bridge_public_name(b));
       return false;
    }
    rr_server_vfo_t *vfo = receiver(b);
