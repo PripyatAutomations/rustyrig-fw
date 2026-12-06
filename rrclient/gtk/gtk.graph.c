@@ -981,6 +981,12 @@ static void graph_redraw_sockets(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
             const rr_gtk_graph_port_t *p=&n->ports[j];
             if(p->x<0 || p->x>RR_GTK_GRAPH_NODE_W ||
                p->y<0 || p->y>RR_GTK_GRAPH_NODE_H)continue;
+            if(!graph_rackbay_enabled) {
+               /* Foreground socket cover hides the portion of a cable
+                * inserted into the projecting connector housing. */
+               graph_port_tab(cr,p,n->x,n->y);
+               continue;
+            }
             if(p->signal==RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
                !g_strcmp0(p->name,"COS")) {
                cairo_set_source_rgb(cr,1.,.87,.13);
@@ -995,6 +1001,31 @@ static void graph_redraw_sockets(cairo_t *cr,const rr_gtk_graph_node_t *nodes,
             }
          }
       } else if(!n->ports_only) {
+         if(!graph_rackbay_enabled && !n->gain_pins) {
+            const unsigned channels=n->stereo_pins?2u:1u;
+            for(unsigned channel=0;channel<channels;channel++) {
+               const double yy=pin_y(n,channels==2?
+                  (channel?RR_GTK_GRAPH_PIN_RIGHT:RR_GTK_GRAPH_PIN_LEFT):
+                  RR_GTK_GRAPH_PIN_DEFAULT,FALSE)-n->y;
+               if(n->io!=RR_GTK_GRAPH_IO_SOURCE) {
+                  rr_gtk_graph_port_t port={
+                     .name=channels==2?(channel?"R IN":"L IN"):"IN",
+                     .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+                     .output=FALSE,.x=0.,.y=yy
+                  };
+                  graph_port_tab(cr,&port,n->x,n->y);
+               }
+               if(n->io!=RR_GTK_GRAPH_IO_SINK) {
+                  rr_gtk_graph_port_t port={
+                     .name=channels==2?(channel?"R OUT":"L OUT"):"OUT",
+                     .signal=RR_GTK_GRAPH_SIGNAL_AUDIO,
+                     .output=TRUE,.x=RR_GTK_GRAPH_NODE_W,.y=yy
+                  };
+                  graph_port_tab(cr,&port,n->x,n->y);
+               }
+            }
+            continue;
+         }
          if(n->io!=RR_GTK_GRAPH_IO_SOURCE) {
             cairo_set_source_rgb(cr,.30,.77,.92);
             pin(cr,n->x,pin_y(n,RR_GTK_GRAPH_PIN_DEFAULT,FALSE),FALSE,TRUE);
