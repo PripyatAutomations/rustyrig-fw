@@ -126,11 +126,14 @@ static const char *rig_endpoint(rr_server_rig_t *radio, bool tx, char *buf, size
    if (configured && *configured) {
       return configured;
    }
-   /* The graph is authoritative: an unwired rig cannot silently open
-    * default Pulse/ALSA devices or create a hidden physical PCM route. */
-   if (graph_owns_physical_audio()) {
+   /* Only implicit/generated endpoints are retired. An explicitly
+    * configured legacy fwdsp pipeline mode must remain usable while the
+    * operator migrates, even when other rigs use graph-owned cards. */
+   const char *mode = rr_rig_config_get(alias, "audio.pipeline-mode");
+   if (!mode || !*mode)
+      mode = cfg_get("audio.pipeline-mode");
+   if (graph_owns_physical_audio() && (!mode || g_ascii_strcasecmp(mode, "configured")))
       return NULL;
-   }
    snprintf(buf, len, "%s.%s", tx ? "sink" : "src", alias);
    return buf;
 }
@@ -1618,14 +1621,12 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
       g_mutex_unlock(&server_audio_lock);
    }
 
-   Log(source_ok && sink_ok ? LOG_INFO : LOG_WARN, "Rig %s PCM endpoints: RX=%s (%s), TX=%s (%s)", rr_rig_registry_alias(rig.rigs, radio), rx ? rx : "none",
-       !rx         ? "disabled"
-       : source_ok ? "ready"
-                   : "unavailable",
-       tx ? tx : "none",
-       !tx       ? "disabled"
-       : sink_ok ? "ready"
-                 : "unavailable");
+   Log(source_ok && sink_ok ? LOG_INFO : LOG_WARN, "audio.device",
+       "Rig %s PCM endpoints: RX=%s (%s), TX=%s (%s)", alias,
+       graph_capture ? "SrvRouting" : rx ? rx : "none",
+       graph_capture ? "graph-wired" : !rx ? "unwired" : source_ok ? "ready" : "unavailable",
+       graph_playback ? "SrvRouting" : tx ? tx : "none",
+       graph_playback ? "graph-wired" : !tx ? "unwired" : sink_ok ? "ready" : "unavailable");
 
    return !source_ok || !sink_ok;
 }
