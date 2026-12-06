@@ -291,6 +291,7 @@ static void routing_view_navigation_settings_ui(GtkWidget *parent) {
    gtk_label_set_xalign(GTK_LABEL(help),0.);
    gtk_box_pack_start(GTK_BOX(box),help,FALSE,FALSE,3);
    gtk_container_add(GTK_CONTAINER(popover),box);
+   gtk_widget_show_all(box); /* Nested popovers are separate GTK toplevels. */
    gtk_menu_button_set_popover(GTK_MENU_BUTTON(button),popover);
    gtk_box_pack_start(GTK_BOX(parent),button,FALSE,FALSE,0);
 }
@@ -344,6 +345,7 @@ static void routing_block_movement_settings_ui(GtkWidget *parent) {
    gtk_label_set_xalign(GTK_LABEL(help),0.);
    gtk_box_pack_start(GTK_BOX(box),help,FALSE,FALSE,3);
    gtk_container_add(GTK_CONTAINER(popover),box);
+   gtk_widget_show_all(box); /* Nested popovers are separate GTK toplevels. */
    gtk_menu_button_set_popover(GTK_MENU_BUTTON(button),popover);
    gtk_box_pack_start(GTK_BOX(parent),button,FALSE,FALSE,0);
 }
