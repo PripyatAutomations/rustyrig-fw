@@ -1880,6 +1880,16 @@ bool rr_audio_route_document_parse(const char *text,rr_audio_route_document_t *o
             const rr_audio_route_trunk_circuit_t *ch=&t->channel[k];
             if(ch->direction<1 || ch->direction>2 ||
                ch->type<1 || ch->type>6)ok=false;
+            unsigned incoming=ch->direction==1?0u:1u;
+            unsigned outgoing=1u-incoming;
+            /* Every physical cable terminates on its own page. The
+             * unpainted peer link is the ONLY inter-page segment. */
+            if(ch->source[0] &&
+               rr_audio_route_page_of(staged,ch->source)!=t->page[incoming])
+               ok=false;
+            if(ch->destination[0] &&
+               rr_audio_route_page_of(staged,ch->destination)!=t->page[outgoing])
+               ok=false;
          }
       }
       for(unsigned i=0;ok && i<staged->page_block_count;i++) {
