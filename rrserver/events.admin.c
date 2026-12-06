@@ -144,6 +144,11 @@ static void admin_audio_devices_list(rrconn_t *client,bool rescan) {
       dict_add_uint(end,"count",scan.count);
       dict_add_bool(end,"complete",revision>0);
       dict_add_uint(end,"revision",(unsigned)revision);
+      dict_add_bool(end,"pulse_loaded",pulse);
+      dict_add_bool(end,"alsa_loaded",alsa);
+      /* Device count excludes card profile rows, which are metadata. */
+      dict_add_bool(end,"refreshing",!revision ||
+         (rescan && !whos_talking() && (pulse || alsa)));
       if(!pulse && !alsa)
          dict_add(end,"message",
             "No host audio backends loaded on this server; install librustyaxe-pulseaudio or librustyaxe-alsa and restart rrserver");
