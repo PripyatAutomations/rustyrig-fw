@@ -485,6 +485,12 @@ void rrserver_audio_routing_script_routes(const char *source, rrserver_script_pc
       visit(rigs[i], user);
    }
 }
+bool rrserver_audio_routing_has_physical_cards(void) {
+   g_mutex_lock(&route_lock);
+   const bool present = route_doc && (route_doc->capture_count || route_doc->sink_count);
+   g_mutex_unlock(&route_lock);
+   return present;
+}
 bool rrserver_audio_routing_sink_snapshot(rr_audio_route_document_t *out) {
    if (!out) {
       return false;
