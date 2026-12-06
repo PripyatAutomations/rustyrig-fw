@@ -5,6 +5,41 @@
 #include <stdio.h>
 #include <rrclient/audio.graph.h>
 
+static void global_rig_graph_tests(void) {
+   rr_audio_graph_t *source = rr_audio_graph_new();
+   rr_audio_graph_t *server = rr_audio_graph_new();
+   rr_audio_graph_snapshot_t *sample = g_new0(rr_audio_graph_snapshot_t, 1);
+   rr_audio_graph_snapshot_t *combined = g_new0(rr_audio_graph_snapshot_t, 1);
+   assert(source && server && sample && combined);
+   assert(rr_audio_graph_add_node(source, "rx", RR_AG_SOURCE));
+   assert(rr_audio_graph_add_node(source, "gain", RR_AG_PROCESSOR));
+   assert(rr_audio_graph_add_node(source, "speaker", RR_AG_SINK));
+   assert(rr_audio_graph_set_pcm_rates(source, "rx", 0, 16000));
+   assert(rr_audio_graph_set_pcm_rates(source, "gain", 16000, 16000));
+   assert(rr_audio_graph_set_pcm_rates(source, "speaker", 16000, 0));
+   assert(rr_audio_graph_add_link(source, "rx", "gain", RR_AG_NORMAL));
+   assert(rr_audio_graph_add_link(source, "gain", "speaker", RR_AG_NORMAL));
+   assert(rr_audio_graph_snapshot(source, sample));
+   assert(rr_audio_graph_append_pcm_snapshot(server, sample, "rig0"));
+   assert(rr_audio_graph_append_pcm_snapshot(server, sample, "rig1"));
+   assert(rr_audio_graph_node_count(server) == 6);
+   assert(rr_audio_graph_link_count(server) == 4);
+   assert(rr_audio_graph_snapshot(server, combined));
+   assert(!strcmp(combined->nodes[0].id, "rig0.rx"));
+   assert(!strcmp(combined->nodes[3].id, "rig1.rx"));
+   assert(combined->links[2].src == 3 && combined->links[2].dst == 4);
+   /* A duplicate is rejected atomically, without half a rig. */
+   assert(!rr_audio_graph_append_pcm_snapshot(server, sample, "rig0"));
+   assert(rr_audio_graph_node_count(server) == 6);
+   assert(rr_audio_graph_link_count(server) == 4);
+   assert(!rr_audio_graph_append_pcm_snapshot(server, sample, "this-rig-name-is-far-too-long-for-the-64-byte-node-id-buffer"));
+   assert(rr_audio_graph_node_count(server) == 6);
+   g_free(sample);
+   g_free(combined);
+   rr_audio_graph_free(source);
+   rr_audio_graph_free(server);
+}
+
 static void clock_domain_tests(void) {
    rr_audio_graph_t *g = rr_audio_graph_new();
    assert(g);
@@ -119,6 +154,7 @@ static void graph_capacity_test(void) {
    rr_audio_graph_free(g);
 }
 int main(void) {
+   global_rig_graph_tests();
    clock_domain_tests();
    graph_capacity_test();
    /* Soundboard is a mono source with a numeric selector input. The
