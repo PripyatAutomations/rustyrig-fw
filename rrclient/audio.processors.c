@@ -451,6 +451,8 @@ void rr_audio_autonotch_init(rr_audio_autonotch_t *n) {
    n->carrier_enabled=true;
    n->cw_tail_ms=n->hold_ms=8000.f;
    n->carrier_tail_ms=45000.f;
+   n->cw_detect_ms=60.f; /* minimum tone element after a second CW burst */
+   n->carrier_detect_ms=400.f;
 }
 static void autonotch_seen(rr_audio_autonotch_t *n,float hz,bool strong) {
    rr_audio_notch_track_t *t=NULL;
@@ -485,8 +487,10 @@ static void autonotch_seen(rr_audio_autonotch_t *n,float hz,bool strong) {
       t->steady_windows--;
    }
    unsigned mode=0;
-   if(n->cw_enabled && t->bursts>=2 && t->on_windows>=3) mode=1;
-   if(n->carrier_enabled && strong && t->steady_windows>=20) mode=2;
+   const unsigned cw_windows=(unsigned)ceilf(bounded(n->cw_detect_ms,40.f,2000.f)/20.f);
+   const unsigned carrier_windows=(unsigned)ceilf(bounded(n->carrier_detect_ms,100.f,10000.f)/20.f);
+   if(n->cw_enabled && t->bursts>=2 && t->on_windows>=cw_windows) mode=1;
+   if(n->carrier_enabled && strong && t->steady_windows>=carrier_windows) mode=2;
    /* Remembered notch needs two consecutive windows at the same pitch,
     * not a single random spectral peak. */
    if(!mode && remembered && t->on_windows>=2) {
