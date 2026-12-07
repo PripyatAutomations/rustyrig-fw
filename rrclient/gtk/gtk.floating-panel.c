@@ -1572,7 +1572,10 @@ static void panel_layout_sync(RRFloatPanel *p) {
    if (!p || p->dock_edge >= 0 || p->modal || !p->frame || p->dragging || p->resizing) {
       return;
    }
-   gint width = gtk_widget_get_allocated_width(GTK_WIDGET(p->overlay));
+   if (p->ever_shown && (!gtk_widget_get_mapped(p->frame) || p->temporarily_hidden || p->room_hidden))
+      return;
+   GtkWidget *top = gtk_widget_get_toplevel(GTK_WIDGET(p->overlay));
+   gint width = gtk_widget_get_allocated_width(GTK_IS_WINDOW(top) ? top : GTK_WIDGET(p->overlay));
 
    if (width < 320) {
       return;
@@ -1603,7 +1606,7 @@ static void panel_layout_sync(RRFloatPanel *p) {
 /* Persist expanded dimensions, never the collapsed title-bar height. */
 static void panel_state_save(RRFloatPanel *p) {
    if (!p || !p->frame || p->maximized || p->dock_edge >= 0 || p->restoring_state || !p->ever_shown || p->modal || p->temporarily_hidden ||
-       !p->initial_positioned) {
+       !p->initial_positioned || p->room_hidden) {
       return;
    }
    gint w = gtk_widget_get_allocated_width(p->frame);
@@ -1935,6 +1938,8 @@ static void panel_enforce_viewport(RRFloatPanel *p) {
    if (!p || p->dock_edge >= 0 || p->modal || p->dragging || p->resizing || !p->frame || !GTK_IS_OVERLAY(p->overlay)) {
       return;
    }
+   if (!gtk_widget_get_mapped(p->frame) || p->temporarily_hidden || p->room_hidden)
+      return;
    int ow = gtk_widget_get_allocated_width(GTK_WIDGET(p->overlay));
    int oh = gtk_widget_get_allocated_height(GTK_WIDGET(p->overlay));
    if (ow < 160 || oh < 120) {
@@ -1954,7 +1959,10 @@ static void panel_enforce_viewport(RRFloatPanel *p) {
    gtk_widget_get_size_request(p->frame, &request_w, &request_h);
    int allocated_w = gtk_widget_get_allocated_width(p->frame);
    int allocated_h = gtk_widget_get_allocated_height(p->frame);
-   int width = MAX(allocated_w, request_w), height = MAX(allocated_h, request_h);
+   /* Explicit user geometry is authoritative. A stale allocation from
+    * another tab or a HiDPI reflow is not a new resize request. */
+   int width = request_w > 1 ? request_w : allocated_w;
+   int height = request_h > 1 ? request_h : allocated_h;
    if (p->content_sized && p->content_scroller) {
       /* Measure real child requisition rather than an old saved rectangle.
        * Keep natural sizing until the controls exceed the viewport. */
@@ -2012,8 +2020,8 @@ static void panel_enforce_viewport(RRFloatPanel *p) {
    }
    int x = gtk_widget_get_margin_start(p->frame);
    int y = gtk_widget_get_margin_top(p->frame);
-   int w = MIN(MAX(1, allocated_w), max_w);
-   int h = MIN(MAX(1, allocated_h), max_h);
+   int w = MIN(MAX(1, width), max_w);
+   int h = MIN(MAX(1, height), max_h);
    int nx = CLAMP(x, 0, MAX(0, ow - right - w));
    int ny = CLAMP(y, 0, MAX(0, oh - h));
    if (x != nx) {
@@ -2047,6 +2055,8 @@ static void panel_overlay_allocation(GtkWidget *widget, GtkAllocation *allocatio
    (void)widget;
    RRFloatPanel *p = data;
 
+   if (!p->frame || (p->ever_shown && (!gtk_widget_get_mapped(p->frame) || p->temporarily_hidden || p->room_hidden)))
+      return;
    if (p->maximized) {
       panel_maximize_apply(p);
       return;
