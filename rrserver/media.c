@@ -693,8 +693,12 @@ static gpointer graph_sink_clock(gpointer data) {
       }
       const bool mixed = rr_audio_channels_mix_s16(output, sink->frames, sink->channels, edges, sink->lane_count);
       g_mutex_unlock(&sink->lock);
-      if (!mixed || (sink->native ? !rr_audio_host_endpoint_submit(sink->native, output, sink->frames)
-                                  : (sink->fd < 0 || !fwdsp_pcm_write_fd(sink->fd, output, samples * sizeof(int16_t))))) {
+      const bool submitted = mixed && (sink->native ? rr_audio_host_endpoint_submit(sink->native, output, sink->frames)
+                                                    : (sink->fd >= 0 && fwdsp_pcm_write_fd(sink->fd, output, samples * sizeof(int16_t))));
+      if (!submitted) {
+         Log(LOG_WARN, "audio.device", "Graph playback worker stopped: %s (rate=%u Hz, channels=%u, native=%s, fd=%d)",
+             mixed ? "PCM device write failed or disconnected" : "PCM channel mix failed",
+             sink->rate, sink->channels, sink->native ? "yes" : "no", sink->fd);
          if (sink->fd >= 0) {
             close(sink->fd);
             sink->fd = -1;
@@ -1857,15 +1861,22 @@ static bool reload_rig_audio(rr_server_rig_t *radio, void *user) {
          fwdsp_processor_stop(previous);
       }
    }
-   return start_rig_audio(radio, NULL);
+   Log(LOG_INFO, "audio.device", "Rig %s: reopening PCM endpoints (capture=%s, playback=%s, mode=%s)",
+       alias ? alias : "(unknown)", capture, playback, generated ? "generated" : "legacy");
+   const bool failed = start_rig_audio(radio, NULL);
+   Log(failed ? LOG_WARN : LOG_INFO, "audio.device", "Rig %s: PCM endpoint reopen %s",
+       alias ? alias : "(unknown)", failed ? "failed" : "completed");
+   return failed;
 }
 bool rrserver_media_audio_reload_devices(void) {
    if (!rig.rigs || whos_talking() || g_atomic_int_get(&server_audio_stopping)) {
       return false;
    }
+   Log(LOG_INFO, "audio.device", "Server audio device reload requested; closing existing capture/playback endpoints");
    shared_rx_stop();
    graph_capture_stop();
    graph_sinks_stop(); /* release endpoints before removing Pulse modules */
+   Log(LOG_INFO, "audio.device", "Server audio endpoints closed; reopening configured PCM devices");
    const bool virtual_ok = server_virtual_devices_sync();
    const bool rigs_ok = !rr_rig_registry_foreach(rig.rigs, reload_rig_audio, NULL);
    const bool captures_ok = shared_rx_start();
