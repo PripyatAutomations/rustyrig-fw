@@ -1310,6 +1310,18 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
    gchar *baud = ok ? g_key_file_get_string(kf, "backend", "baud", NULL) : NULL;
    gchar *tx = ok ? g_key_file_get_string(kf, "backend", "tx_enabled", NULL) : NULL;
    gchar *vfos = ok ? g_key_file_get_string(kf, "backend", "vfos", NULL) : NULL;
+   /* Optional for older rrclient versions; absent values must not erase
+    * existing [rig] or SQLite settings. */
+   static const struct {const char *wire, *config;} extras[] = {
+      {"name", "name"}, {"reconnect_interval", "reconnect-interval"},
+      {"state_interval", "state-interval"}, {"hamlib_timeout", "hamlib.timeout-ms"},
+      {"rx_independent", "rx-independent-tuning"}, {"audio_per_vfo", "audio.per-vfo"},
+      {"audio_backend", "audio.device-backend"}, {"audio_rate", "audio.rate"},
+      {"audio_mode", "audio.pipeline-mode"}
+   };
+   gchar *extra_values[G_N_ELEMENTS(extras)] = {0};
+   for (guint i = 0; ok && i < G_N_ELEMENTS(extras); i++)
+      extra_values[i] = g_key_file_get_string(kf, "backend", extras[i].wire, NULL);
    const bool create_only = ok && g_key_file_get_boolean(kf, "backend", "create", NULL);
    gchar *previous_vfos = NULL;
    const bool is_internal = type && !strcmp(type, "internal");
@@ -1343,7 +1355,27 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
       ok = false;
    }
    if (ok) {
-      const char *allowed[] = {"alias", "type", "device", "model", "baud", "tx_enabled", "vfos", "create"};
+      for (guint i = 0; i < G_N_ELEMENTS(extras); i++) {
+         const char *v = extra_values[i];
+         if (!v) continue;
+         switch (i) {
+         case 0: ok = backend_stage_string(v, 120); break;
+         case 1: ok = backend_stage_number(v, 0, 3600); break;
+         case 2: ok = backend_stage_number(v, 1, 3600); break;
+         case 3: ok = backend_stage_number(v, 1, 5000); break;
+         case 4: case 5: ok = !strcmp(v, "true") || !strcmp(v, "false"); break;
+         case 6: ok = !strcmp(v, "alsa") || !strcmp(v, "pulse"); break;
+         case 7: ok = !strcmp(v, "44100") || !strcmp(v, "48000"); break;
+         case 8: ok = !strcmp(v, "generated") || !strcmp(v, "configured"); break;
+         default: ok = false; break;
+         }
+         if (!ok) break;
+      }
+   }
+   if (ok) {
+      const char *allowed[] = {"alias", "type", "device", "model", "baud", "tx_enabled", "vfos", "create",
+                               "name", "reconnect_interval", "state_interval", "hamlib_timeout",
+                               "rx_independent", "audio_per_vfo", "audio_backend", "audio_rate", "audio_mode"};
       gsize count = 0;
       gchar **keys = g_key_file_get_keys(kf, "backend", &count, NULL);
       ok = keys && count <= G_N_ELEMENTS(allowed);
@@ -1432,6 +1464,21 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
          sqlite3_bind_text(stmt, 1, alias, -1, SQLITE_TRANSIENT);
          sqlite3_bind_text(stmt, 2, fields[i], -1, SQLITE_STATIC);
          sqlite3_bind_text(stmt, 3, values[i], -1, SQLITE_TRANSIENT);
+         saved = sqlite3_step(stmt) == SQLITE_DONE;
+      }
+      sqlite3_finalize(stmt);
+   }
+   for (guint i = 0; saved && i < G_N_ELEMENTS(extras); i++) {
+      if (!extra_values[i]) continue;
+      stmt = NULL;
+      saved = sqlite3_prepare_v2(configdb,
+               "INSERT INTO server_rig_backend_settings(alias,key,value) VALUES(?1,?2,?3)"
+               " ON CONFLICT(alias,key) DO UPDATE SET value=excluded.value",
+               -1, &stmt, NULL) == SQLITE_OK;
+      if (saved) {
+         sqlite3_bind_text(stmt, 1, alias, -1, SQLITE_TRANSIENT);
+         sqlite3_bind_text(stmt, 2, extras[i].config, -1, SQLITE_STATIC);
+         sqlite3_bind_text(stmt, 3, extra_values[i], -1, SQLITE_TRANSIENT);
          saved = sqlite3_step(stmt) == SQLITE_DONE;
       }
       sqlite3_finalize(stmt);
@@ -1529,6 +1576,7 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
       }
    }
 backend_done:
+   for (guint i = 0; i < G_N_ELEMENTS(extras); i++) g_free(extra_values[i]);
    g_free(previous_vfos);
    g_free(alias);
    g_free(type);
