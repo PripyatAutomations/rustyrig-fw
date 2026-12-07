@@ -41,7 +41,7 @@ rr_directory_source_t *rr_directory_source_clone(const rr_directory_source_t *r)
    return copy;
 }
 static bool valid_provider(const char *s) {
-   const char *const allowed[] = {"auto", "kiwi", "openwebrx", "spyserver", "ubersdr", "fmdx", "sdrlist", "receiverbook", "websdr", "phantomsdr", "novasdr", "web888", "sdrpp", "soapyremote", "rtl_tcp", "ka9q"};
+   const char *const allowed[] = {"auto", "kiwi", "openwebrx", "spyserver", "ubersdr", "fmdx", "sdrlist", "receiverbook", "sdrx", "websdr", "phantomsdr", "novasdr", "web888", "sdrpp", "soapyremote", "rtl_tcp", "ka9q"};
    for (unsigned i = 0; i < G_N_ELEMENTS(allowed); i++) {
       if (!g_strcmp0(s, allowed[i])) {
          return true;
@@ -90,6 +90,8 @@ const char *rr_directory_source_detect(const char *url, const char *body) {
       found = "kiwi";
    } else if (host && !g_ascii_strcasecmp(host, "sdr-list.xyz") && path && !strcmp(path, "/api/v1/receivers")) {
       found = "sdrlist";
+   } else if (host && !g_ascii_strcasecmp(host, "sdrx.io") && path && !strcmp(path, "/stations.json")) {
+      found = "sdrx";
    } else if (host && !g_ascii_strcasecmp(host, "instances.ubersdr.org")) {
       found = "ubersdr";
    } else if (host && !g_ascii_strcasecmp(host, "servers.fmdx.org")) {
@@ -185,6 +187,8 @@ GPtrArray *rr_directory_sources_load(void) {
                                     "https://www.rx-888.com/web/rx.html", true, 20));
       /* Catalog references without a verified machine-readable bulk API.
        * Keep disabled to avoid treating HTML as JSON or scraping operators. */
+      g_ptr_array_add(items, preset("sdrx", "SDRx.io experimental station list (24h cache)",
+                                    "sdrx", "https://sdrx.io/stations.json", true, 45));
       g_ptr_array_add(items, preset("receiverbook", "Receiverbook online OpenWebRX catalog (cluster cached)",
                                     "receiverbook", "https://www.receiverbook.de/map?type=openwebrx", true, 19));
       g_ptr_array_add(items, preset("phantom-official", "PhantomSDR official receiver list (browser)",
@@ -221,9 +225,10 @@ GPtrArray *rr_directory_sources_load(void) {
     * platform catalogs shipped. Add only the new presets once, preserving
     * all existing enable/disable, priority and URL choices. On subsequent
     * saves a schema marker ensures operator-deleted presets stay deleted. */
-   if (configured && !g_key_file_has_key(key, "catalog", "presets_v5", NULL)) {
+   if (configured && !g_key_file_has_key(key, "catalog", "presets_v6", NULL)) {
       struct { const char *id, *name, *provider, *url; gboolean enabled; int priority; } additions[] = {
          {"sdrlist", "SDR List (PhantomSDR+, NovaSDR, UberSDR, etc.)", "sdrlist", "https://sdr-list.xyz/api/v1/receivers", TRUE, 50},
+         {"sdrx", "SDRx.io experimental station list (24h cache)", "sdrx", "https://sdrx.io/stations.json", TRUE, 45},
          {"websdr", "Classic WebSDR directory (browser)", "websdr", "https://www.websdr.org/", TRUE, 30},
          {"web888", "Web-888 receiver directory (browser)", "web888", "https://www.rx-888.com/web/rx.html", TRUE, 20},
          {"receiverbook", "Receiverbook VHF/UHF and HF reference (browser)", "receiverbook", "https://www.receiverbook.de/map?type=openwebrx", TRUE, 19},
@@ -261,7 +266,7 @@ GPtrArray *rr_directory_sources_load(void) {
     * A blank OpenWebRX feed cannot be enabled until a URL is supplied. */
    if (configured && !g_key_file_has_key(key, "catalog", "presets_v4", NULL)) {
       const char *const ids[] = {"kiwi","openwebrx","spyserver","ubersdr","fmdx",
-         "sdrlist","websdr","web888","receiverbook","phantom-official","phantom-community"};
+         "sdrlist","sdrx","websdr","web888","receiverbook","phantom-official","phantom-community"};
       for (guint i=0;i<items->len;++i) {
          rr_directory_source_t *item=g_ptr_array_index(items,i);
          for (guint j=0;j<G_N_ELEMENTS(ids);++j)
@@ -280,7 +285,7 @@ bool rr_directory_sources_save(const GPtrArray *items) {
       return false;
    }
    GKeyFile *key = g_key_file_new();
-   g_key_file_set_boolean(key, "catalog", "presets_v5", TRUE);
+   g_key_file_set_boolean(key, "catalog", "presets_v6", TRUE);
    GHashTable *ids = g_hash_table_new(g_str_hash, g_str_equal);
    bool valid = true;
    for (guint i = 0; i < items->len; i++) {
