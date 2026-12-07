@@ -124,7 +124,11 @@ static void decoder_flush(fmdx_receiver *r) {
                         r->pending_len - r->pending_pos);
       if (n > 0) r->pending_pos += (size_t)n;
       else if (n < 0 && errno == EINTR) continue;
-      else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return;
+      else if (n < 0 && (errno == EAGAIN
+#if EWOULDBLOCK != EAGAIN
+                         || errno == EWOULDBLOCK
+#endif
+                        )) return;
       else { mark_offline(r, "FM-DX MP3 decoder input closed or failed"); return; }
    }
    r->pending_pos = r->pending_len = 0;
