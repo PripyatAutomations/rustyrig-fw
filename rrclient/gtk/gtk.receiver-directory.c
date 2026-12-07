@@ -1528,17 +1528,9 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
    if (!r) {
       return FALSE;
    }
-   /* A published web-only/API opt-out is never a usable SDR entry.
-    * This exclusion precedes Favorites and Show unavailable, deliberately. */
-   if (receiver_directory_entry_web_only(r)) {
-      return FALSE;
-   }
-   if (!rr_sdr_source_visible(r->driver, r->manual, directory_sources_mask)) {
-      return FALSE;
-   }
-   /* A favorite remains visible in Favorites (including custom folders)
-    * regardless of upstream/API/local availability. Its geographic and
-    * Connected copies still obey Show unavailable as before. */
+   /* Connected SDRs must not disappear because a provider was disabled,
+    * a stale catalog entry became unavailable, or a filter changed.
+    * Connection state is authoritative for this navigation branch. */
    gboolean favorite_branch = FALSE, connected_branch = FALSE;
    GtkTreeIter parent;
    if (gtk_tree_model_iter_parent(model, &parent, iter)) {
@@ -1547,19 +1539,16 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
       favorite_branch = kind && (!strcmp(kind, "1") || !strcmp(kind, "1.5") || !strcmp(kind, "1.6"));
       connected_branch = kind && !strcmp(kind, "0");
       g_free(kind);
-      if (favorite_branch && !r->favorite) {
-         return FALSE;
-      }
+      if (favorite_branch && !r->favorite) return FALSE;
    }
-   if (!favorite_branch && show_unavailable && !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(show_unavailable)) &&
-       !receiver_directory_entry_listed_available(r)) {
-      return FALSE;
-   }
-   /* Connected stays independent of the other search/favorites filters. */
-   if (connected_branch) {
-      return directory_connected_local(r->url) || directory_connected_remote(r->url) || directory_pending_local(r->url);
-   }
-
+   if (connected_branch)
+      return directory_connected_local(r->url) || directory_connected_remote(r->url) ||
+             directory_pending_local(r->url);
+   if (receiver_directory_entry_web_only(r)) return FALSE;
+   if (!rr_sdr_source_visible(r->driver, r->manual, directory_sources_mask)) return FALSE;
+   if (!favorite_branch && show_unavailable &&
+       !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(show_unavailable)) &&
+       !receiver_directory_entry_listed_available(r)) return FALSE;
    if (connected_only && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(connected_only)) && !directory_connected_local(r->url) &&
        !directory_connected_remote(r->url) && !directory_pending_local(r->url)) {
       return FALSE;
