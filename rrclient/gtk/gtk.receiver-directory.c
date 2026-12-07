@@ -83,9 +83,10 @@ static void rr_list_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell,
    gboolean connected = connected_color && !strcmp(connected_color, "connected");
    gboolean missing = connected_color && !strcmp(connected_color, "missing");
    gboolean pending = connected_color && !strcmp(connected_color, "pending");
+   gboolean failed = connected_color && !strcmp(connected_color, "failed");
    g_free(connected_color);
 
-   if ((header || connected || missing || pending || odd) && !selected && view) {
+   if ((header || connected || missing || pending || failed || odd) && !selected && view) {
       GtkStyleContext *style = gtk_widget_get_style_context(view);
       GdkRGBA base, ink, shade;
       gtk_style_context_get_background_color(style, GTK_STATE_FLAG_NORMAL, &base);
@@ -94,16 +95,19 @@ static void rr_list_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell,
        * striping or receiver availability colors. Selection still wins. */
       shade.red = header      ? base.red * 0.76 + ink.red * 0.24
                   : missing   ? 0.78
+                  : failed    ? 0.86
                   : pending   ? 0.94
                   : connected ? base.red * 0.82 + 0.10
                               : base.red * 0.915 + ink.red * 0.085;
       shade.green = header      ? base.green * 0.76 + ink.green * 0.24
                     : missing   ? 0.39
+                    : failed    ? 0.24
                     : pending   ? 0.82
                     : connected ? base.green * 0.82 + 0.18
                                 : base.green * 0.915 + ink.green * 0.085;
       shade.blue = header      ? base.blue * 0.76 + ink.blue * 0.24
                    : missing   ? 0.10
+                   : failed    ? 0.24
                    : pending   ? 0.26
                    : connected ? base.blue * 0.82 + 0.10
                                : base.blue * 0.915 + ink.blue * 0.085;
@@ -1710,6 +1714,7 @@ static gboolean directory_update_row(GtkTreeModel *model, GtkTreePath *path, Gtk
    gboolean local = directory_connected_local(r->url);
    gboolean remote = directory_connected_remote(r->url);
    gboolean pending = directory_pending_local(r->url);
+   gboolean failed = !local && !remote && !pending && rrclient_local_bridge_ui_failed(r->url);
    char *name = g_strdup_printf("[%s] %s", rr_sdr_platform_label(r->driver), *r->name ? r->name : r->url);
    char users[32];
    g_snprintf(users, sizeof(users), "%d / %d", r->users, r->users_max);
@@ -1723,12 +1728,14 @@ static gboolean directory_update_row(GtkTreeModel *model, GtkTreePath *path, Gtk
                            : remote                                        ? "Connected (server)"
                            : rrclient_local_bridge_ui_reconnecting(r->url) ? "Pending reconnect…"
                            : rrclient_local_bridge_ui_connecting(r->url)   ? "Pending connection…"
+                           : failed                                         ? "FAILED"
                                                                            : receiver_state(r),
                            r->url,
                            rr_sdr_platform_label(r->driver),
                            r->favorite && r->missing_upstream ? "missing"
                            : local || remote                  ? "connected"
                            : pending                          ? "pending"
+                           : failed                           ? "failed"
                                                               : NULL};
    const gint columns[] = {COL_NAME, COL_LOCATION, COL_COUNTRY, COL_CONTINENT, COL_USERS, COL_API, COL_STATE, COL_URL, COL_TYPE, COL_CONNECTED_COLOR};
    for (guint j = 0; j < G_N_ELEMENTS(columns); ++j) {
@@ -2028,6 +2035,7 @@ static void populate(void) {
       bool local = directory_connected_local(r->url);
       bool remote = directory_connected_remote(r->url);
       bool pending = directory_pending_local(r->url);
+      bool failed = !local && !remote && !pending && rrclient_local_bridge_ui_failed(r->url);
       directory_connection_layout[i] = (local ? 1 : 0) | (remote ? 2 : 0) | (pending ? 4 : 0);
       char users[32];
       g_snprintf(users, sizeof(users), "%d / %d", r->users, r->users_max);
@@ -2063,11 +2071,13 @@ static void populate(void) {
                             : remote                                        ? "Connected (server)"
                             : rrclient_local_bridge_ui_reconnecting(r->url) ? "Pending reconnect…"
                             : rrclient_local_bridge_ui_connecting(r->url)   ? "Pending connection…"
+                            : failed                                         ? "FAILED"
                                                                             : receiver_state(r),
                             COL_CONNECTED_COLOR,
                             r->favorite && r->missing_upstream ? "missing"
                                                                : (local || remote ? "connected"
                                                                   : pending       ? "pending"
+                                                                  : failed        ? "failed"
                                                                                   : NULL),
                             COL_URL, r->url, COL_CONTINENT, continent, COL_TYPE, rr_sdr_platform_label(r->driver), COL_GROUP, "5", -1);
       }
