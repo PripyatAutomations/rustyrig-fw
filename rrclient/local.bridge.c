@@ -1634,6 +1634,7 @@ static gboolean poll_local(gpointer unused) {
          } else {
             ui_print("&local-sdr", "%s: rrbridge control channel closed (see client log for details and child exit status)", b->stream);
          }
+         bridge_terminal_failure(b,"rrbridge control IPC closed unexpectedly");
          b->timer = 0;
          bridge_stop(b);
 
