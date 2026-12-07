@@ -2733,6 +2733,9 @@ static void admin_routing_failed(rrconn_t *client, bool audio, const char *reaso
 static void admin_routing_config(rrconn_t *client, dict *request, const char *action) {
    const gboolean audio = !strncmp(action, "audio-routing-", 14);
    const gboolean write = !strcmp(action, "routing-put") || !strcmp(action, "audio-routing-put");
+   const gint64 routing_started = g_get_monotonic_time();
+   if (audio)
+      Log(LOG_INFO, "routing", "SrvRouting %s received from %s", action, client->chatname);
    if ((!audio || write) && !admin_actor_has_priv(client, "admin|owner|superadmin")) {
       admin_routing_failed(client, audio, "Server Routing requires administration privilege");
       return;
@@ -2836,13 +2839,22 @@ static void admin_routing_config(rrconn_t *client, dict *request, const char *ac
             g_free(existing);
             existing = g_strdup(data);
             if (audio) {
+               const gint64 apply_start = g_get_monotonic_time();
                runtime_ok = rrserver_audio_routing_apply(existing);
+               Log(LOG_INFO, "routing", "SrvRouting graph apply duration=%" G_GINT64_FORMAT "ms success=%d",
+                   (g_get_monotonic_time() - apply_start) / 1000, runtime_ok);
                if (!runtime_ok) {
                   Log(LOG_WARN, "routing", "PCM graph revision %" G_GINT64_FORMAT " persisted but runtime graph could not be activated", revision);
                }
-               if (runtime_ok && device_change && !rrserver_media_audio_reload_devices()) {
-                  runtime_ok = FALSE;
-                  Log(LOG_WARN, "routing", "PCM graph saved, but server sound card endpoints failed to restart");
+               if (runtime_ok && device_change) {
+                  const gint64 reload_start = g_get_monotonic_time();
+                  const bool reloaded = rrserver_media_audio_reload_devices();
+                  Log(LOG_INFO, "routing", "SrvRouting audio device reload duration=%" G_GINT64_FORMAT "ms success=%d",
+                      (g_get_monotonic_time() - reload_start) / 1000, reloaded);
+                  if (!reloaded) {
+                     runtime_ok = FALSE;
+                     Log(LOG_WARN, "routing", "PCM graph saved, but server sound card endpoints failed to restart");
+                  }
                }
                db_add_audit_event(masterdb, client->chatname, "routing.audio.saved",
                                   "per-rig RX capture, codec and authorized talker playback graph applied; no PTT activation");
@@ -2879,7 +2891,12 @@ static void admin_routing_config(rrconn_t *client, dict *request, const char *ac
       dict_add(row, "writable", editable ? "true" : "false");
       dict_add(row, "persistent", dynamic_config ? "true" : "false");
       dict_add(row, "live", audio ? "true" : "false");
-      rrserver_admin_send(client, audio ? "server-audio-routing" : "server-routing", "snapshot", row);
+      const bool response_sent = rrserver_admin_send(client, audio ? "server-audio-routing" : "server-routing", "snapshot", row);
+      if (audio)
+         Log(response_sent ? LOG_INFO : LOG_WARN, "routing",
+             "SrvRouting %s snapshot revision=%" G_GINT64_FORMAT " saved=%d sent=%d elapsed=%" G_GINT64_FORMAT "ms bytes=%zu",
+             action, revision, saved, response_sent, (g_get_monotonic_time() - routing_started) / 1000,
+             strlen(dict_get(row, "data", "")));
       dict_free(row);
    }
    if (audio) {
