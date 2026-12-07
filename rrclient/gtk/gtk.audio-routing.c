@@ -11,6 +11,7 @@
 #include <rrclient/connman.h>
 #include <librustyaxe/json.h>
 #include <librustyui/patchbay.h>
+#include <librustyui/patchbay.history.h>
 #include <librustyui/patchbay.group.h>
 #include <librustyui/patchbay.menu.h>
 #include <librustyui/patchbay.arrange.h>
@@ -1139,22 +1140,76 @@ static void routing_marks_save(void) {
    g_free(text);
 }
 
-/* Routing currently has persisted annotation undo/redo. Graph wires and
- * device configuration mutate live external state and are NOT silently
- * rolled back by these arrows. Both mouse and keyboard share this path. */
+/* Only logic graphs can be replayed safely through the validated importer.
+ * PCM/devices have external lifetimes and are deliberately excluded. */
+static rrui_patch_history_t routing_logic_history;
+static gboolean routing_logic_history_ready, routing_logic_history_restoring;
+static guint routing_logic_history_source;
+static void routing_logic_history_capture(void) {
+   if (!routing_logic_history_ready || routing_logic_history_restoring) return;
+   gchar *snapshot = rr_logic_export();
+   if (snapshot) {
+      rrui_patch_history_capture(&routing_logic_history, snapshot);
+      g_free(snapshot);
+   }
+}
+static gboolean routing_logic_history_step(gboolean redo) {
+   if (!routing_logic_history_ready) return FALSE;
+   routing_logic_history_capture();
+   const char *candidate = rrui_patch_history_candidate(&routing_logic_history, redo);
+   if (!candidate) return FALSE;
+   routing_logic_history_restoring = TRUE;
+   const gboolean ok = rr_logic_import(candidate);
+   if (ok) {
+      rrui_patch_history_commit_step(&routing_logic_history, redo);
+      uint32_t page = rr_logic_canvas_get_page();
+      gboolean exists = FALSE;
+      rr_page_info_t entry;
+      for (size_t i = 0; i < rr_logic_page_count(); i++)
+         if (rr_logic_page_at(i, &entry) && entry.id == page) { exists = TRUE; break; }
+      if (!exists) {
+         routing_marks_switch_page(1);
+         rr_logic_canvas_set_page(1);
+         page = 1;
+      }
+      routing_logic_page_fill(page);
+      routing_graph_clear_selection();
+      graph_canvas_update_size();
+      gtk_script_gui_patchbay_update();
+   }
+   routing_logic_history_restoring = FALSE;
+   return ok;
+}
 static void routing_history_refresh(void) {
+   gboolean undo = routing_logic_history_ready &&
+      rrui_patch_history_can_step(&routing_logic_history, FALSE);
+   gboolean redo = routing_logic_history_ready &&
+      rrui_patch_history_can_step(&routing_logic_history, TRUE);
    if (GTK_IS_WIDGET(routing_history_undo_button))
       gtk_widget_set_sensitive(routing_history_undo_button,
-         routing_marks && routing_marks->undo->len > 0);
+         undo || (routing_marks && routing_marks->undo->len > 0));
    if (GTK_IS_WIDGET(routing_history_redo_button))
       gtk_widget_set_sensitive(routing_history_redo_button,
-         routing_marks && routing_marks->redo->len > 0);
+         redo || (routing_marks && routing_marks->redo->len > 0));
+}
+static gboolean routing_history_step(gboolean redo) {
+   if (routing_logic_history_step(redo)) return TRUE;
+   if (routing_marks && rr_marks_history(routing_marks, redo)) {
+      routing_marks_save();
+      graph_canvas_update_size();
+      return TRUE;
+   }
+   return FALSE;
+}
+static gboolean routing_logic_history_tick(gpointer unused) {
+   (void)unused;
+   routing_logic_history_capture();
+   routing_history_refresh();
+   return G_SOURCE_CONTINUE;
 }
 static void routing_history_clicked(GtkButton *button, gpointer ignored) {
    (void)ignored;
-   if (!routing_marks) return;
-   const gboolean redo = GTK_WIDGET(button) == routing_history_redo_button;
-   if (rr_marks_history(routing_marks, redo)) routing_marks_save();
+   routing_history_step(GTK_WIDGET(button) == routing_history_redo_button);
    routing_history_refresh();
 }
 void gtk_audio_routing_theme_refresh(void) {
@@ -1622,14 +1677,16 @@ static gboolean routing_marks_key(GtkWidget *w, GdkEventKey *e, gpointer unused)
       graph_canvas_update_size();
       return TRUE;
    }
+   if (shortcut == RRUI_GTK_PATCH_KEY_UNDO ||
+       shortcut == RRUI_GTK_PATCH_KEY_REDO) {
+      gboolean handled = routing_history_step(shortcut == RRUI_GTK_PATCH_KEY_REDO);
+      routing_history_refresh();
+      return handled;
+   }
    if (!routing_annotation_tools_visible || !routing_marks)
       return FALSE;
    gboolean handled = FALSE;
-   if (shortcut == RRUI_GTK_PATCH_KEY_UNDO ||
-       shortcut == RRUI_GTK_PATCH_KEY_REDO)
-      handled = rr_marks_history(routing_marks,
-                                shortcut == RRUI_GTK_PATCH_KEY_REDO);
-   else if ((e->keyval == GDK_KEY_Delete || e->keyval == GDK_KEY_BackSpace) &&
+   if ((e->keyval == GDK_KEY_Delete || e->keyval == GDK_KEY_BackSpace) &&
             routing_marks->tool == RR_MARK_SELECT) {
       handled = routing_delete_selected();
       handled = rr_marks_delete_selected(routing_marks) || handled;
@@ -15439,9 +15496,17 @@ void gtk_audio_graph_present(void) {
       g_object_add_weak_pointer(G_OBJECT(history_controls.undo), (gpointer *)&routing_history_undo_button);
       g_object_add_weak_pointer(G_OBJECT(history_controls.redo), (gpointer *)&routing_history_redo_button);
       gtk_widget_set_tooltip_text(history_controls.undo,
-         "Undo annotation edit (Ctrl+Z). Live routing graph changes are not yet undoable.");
+         "Undo local logic graph or annotation edit (Ctrl+Z); PCM/device changes excluded.");
       gtk_widget_set_tooltip_text(history_controls.redo,
-         "Redo annotation edit (Ctrl+Shift+Z). Live routing graph changes are not yet undoable.");
+         "Redo local logic graph or annotation edit (Ctrl+Shift+Z); PCM/device changes excluded.");
+      if (!routing_logic_history_ready) {
+         rrui_patch_history_init(&routing_logic_history, 64);
+         routing_logic_history_ready = TRUE;
+         gchar *baseline = rr_logic_export();
+         rrui_patch_history_reset(&routing_logic_history, baseline);
+         g_free(baseline);
+         routing_logic_history_source = g_timeout_add(250, routing_logic_history_tick, NULL);
+      }
       routing_history_refresh();
       GtkWidget *add_button = gtk_button_new_with_label("Add");
       gtk_widget_set_tooltip_text(add_button, "Add controls, effects, modems and gates (same menu as right-click on empty patchbay space)");
@@ -15867,6 +15932,14 @@ void gtk_audio_routing_shutdown(void) {
    if (routing_watchdog_source) {
       g_source_remove(routing_watchdog_source);
       routing_watchdog_source = 0;
+   }
+   if (routing_logic_history_source) {
+      g_source_remove(routing_logic_history_source);
+      routing_logic_history_source = 0;
+   }
+   if (routing_logic_history_ready) {
+      rrui_patch_history_clear(&routing_logic_history);
+      routing_logic_history_ready = FALSE;
    }
 
    if (graph_token) {
