@@ -275,7 +275,7 @@ GPtrArray *rr_directory_sources_load(void) {
     * A blank OpenWebRX feed cannot be enabled until a URL is supplied. */
    if (configured && !g_key_file_has_key(key, "catalog", "presets_v4", NULL)) {
       const char *const ids[] = {"kiwi","openwebrx","spyserver","ubersdr","fmdx",
-         "sdrlist","sdrx","websdr","web888","receiverbook","phantom-official","phantom-community"};
+         "sdrlist","websdr","web888","receiverbook","phantom-official","phantom-community"};
       for (guint i=0;i<items->len;++i) {
          rr_directory_source_t *item=g_ptr_array_index(items,i);
          for (guint j=0;j<G_N_ELEMENTS(ids);++j)
