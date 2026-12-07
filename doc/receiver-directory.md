@@ -606,3 +606,37 @@ metadata about an unconfirmed protocol, not a station's published
 operator opt-out. An explicit Kiwi-compatible connection to a
 PhantomSDR+/Web-888 station may be saved as a manual receiver only when
 the operator has enabled the optional compatibility endpoint.
+
+## Beyond HF: public VHF/UHF/microwave directory references
+
+The receiver source editor now includes optional **browser reference**
+presets for Receiverbook (OpenWebRX and WebSDR HF/VHF/UHF stations),
+the official PhantomSDR receiver list, and the community SDR list
+at sdr.shbrg.nl. These are **disabled by default**: they are useful
+discovery pages, but we do not claim they have a stable, authorized
+machine-readable public export endpoint. We do not scrape HTML listings
+as if they were JSON directories.
+
+The machine-readable SDR List, SpyServer and FM-DX feeds remain the
+primary source of broader-spectrum coverage. Exact coverage depends on
+each station's front end, antenna and advertised frequency bands; a
+receiver being listed never proves a specific band is available.
+
+### Cluster-first network policy
+
+While any authenticated rrserver connection is available, the client
+maintenance scheduler requests the **shared server-side snapshots**,
+not a separate public HTTP download. The server independently refreshes
+each feed according to its persisted TTL and serves verified cached
+generations to clients. Directory browsing and ordinary UI refreshing
+are local cache operations. An explicit user-forced refresh is the
+exception, subject to the cluster's authorization/rate limits.
+Standalone clients can continue to refresh their own persistent
+cache on the normal daily schedule.
+
+**Privacy boundary:** Manual/User SDRs, their folders, credentials,
+favorites and recents belong to each individual rrclient's local
+storage. They are not uploaded as directory additions to rrserver,
+published into the global public catalog, or synchronized to other
+clients. A manually requested *remote connection* can of course
+disclose the selected endpoint to the chosen server for that session.
