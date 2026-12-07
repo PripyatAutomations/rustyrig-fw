@@ -77,7 +77,13 @@ static gpointer verify(gpointer data) {
    result->total=job->total;
    result->generation=job->generation;
    g_strlcpy(result->provider,job->provider,sizeof(result->provider));
-   g_main_context_invoke(job->context,apply,result);
+   /* Do not let g_main_context_invoke() run apply() immediately on the
+    * verification worker if it happens to acquire an idle core context.
+    * SQLite directory state belongs to the client core thread. */
+   GSource *idle=g_idle_source_new();
+   g_source_set_callback(idle,apply,result,NULL);
+   g_source_attach(idle,job->context);
+   g_source_unref(idle);
    g_main_context_unref(job->context);
    g_ptr_array_unref(job->chunks);
    g_free(hash);g_free(job);
