@@ -92,6 +92,38 @@ int main(int argc, char **argv) {
       assert(!parse(invalid[i], strlen(invalid[i])));
    }
 
+   const char *fmdx_api = "{\"dataset\":[{\"status\":1,\"url\":\"https://fm.example.invalid/\","
+      "\"name\":\"FM Test\",\"city\":\"Somewhere\",\"countryName\":\"Testland\",\"tuner\":\"TEF\"},"
+      "{\"status\":2,\"url\":\"https://inactive.example.invalid/\",\"name\":\"Offline\"}]}";
+   GString *fmdx_catalog = web_directory_normalize(fmdx_api, "fmdx");
+   assert(fmdx_catalog);
+   GPtrArray *fmdx_entries = parse(fmdx_catalog->str, fmdx_catalog->len);
+   assert(fmdx_entries && fmdx_entries->len == 1);
+   receiver_directory_entry_t *fmdx_entry = g_ptr_array_index(fmdx_entries, 0);
+   assert(!strcmp(fmdx_entry->driver, "fmdx"));
+   assert(receiver_directory_entry_web_only(fmdx_entry));
+   assert(!receiver_directory_entry_accessible(fmdx_entry));
+   assert(!receiver_directory_bridge_config(fmdx_entry));
+   g_ptr_array_unref(fmdx_entries);
+   g_string_free(fmdx_catalog, TRUE);
+
+   const char *uber_api = "{\"instances\":[{\"name\":\"Uber Test\","
+      "\"public_url\":\"https://uber.example.invalid/\",\"location\":\"Europe\","
+      "\"is_online\":true,\"max_clients\":5},"
+      "{\"name\":\"Offline Uber\",\"public_url\":\"https://offline-uber.example.invalid/\","
+      "\"is_online\":false}]}";
+   GString *uber_catalog = web_directory_normalize(uber_api, "ubersdr");
+   assert(uber_catalog);
+   GPtrArray *uber_entries = parse(uber_catalog->str, uber_catalog->len);
+   assert(uber_entries && uber_entries->len == 2);
+   receiver_directory_entry_t *uber_entry = g_ptr_array_index(uber_entries, 0);
+   assert(!strcmp(uber_entry->driver, "ubersdr") && receiver_directory_entry_web_only(uber_entry));
+   assert(!receiver_directory_entry_accessible(uber_entry));
+   assert(((receiver_directory_entry_t *)g_ptr_array_index(uber_entries, 1))->offline);
+   g_ptr_array_unref(uber_entries);
+   g_string_free(uber_catalog, TRUE);
+   puts("PASS: FM-DX and UberSDR public feed adapters produce browser-only cached entries");
+
    GPtrArray *list = parse(fixture, strlen(fixture));
    assert(list && list->len == 6);
    receiver_directory_entry_t *first = g_ptr_array_index(list, 0);
