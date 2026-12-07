@@ -39,6 +39,7 @@ on:
       - 'rrclient/audio.route.model.c'
       - 'inc/rrclient/audio.route.model.h'
       - 'rrserver/media.c'
+      - 'tools/rr-audio-preflight'
       - 'rrserver/events.admin.c'
       - 'rrserver/backend.c'
       - 'inc/rrserver/backend.h'
@@ -141,6 +142,10 @@ jobs:
             -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
             $(pkg-config --cflags glib-2.0 gio-2.0 openssl) \
             rrserver/mesh.wss.c
+      - name: Verify read-only first-QSO audio preflight
+        run: |
+          perl -c tools/rr-audio-preflight
+          printf '%s\n' '[2026/12/07 12:00:00] <audio.device@info> Native alsa capture device '\''hw:0'\'' opened at 48000 Hz / 2 channels' '[2026/12/07 12:00:01] <audio.device@info> SrvRouting capture mic: first 960 PCM frames from physical card; 1 rig lane(s)' '[2026/12/07 12:00:02] <pcm.hub@info> Rig rig0: accepted authenticated talker PCM (320 samples, playback=wired, serial=disconnected, codec=wired)' | perl tools/rr-audio-preflight - | grep -F 'Talker PCM seen:  yes'
       - name: Assert Add Rig action reaches the server backend-stage handler
         run: |
           python3 - <<'PY'
