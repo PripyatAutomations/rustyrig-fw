@@ -42,7 +42,8 @@ static PublicSource sources[] = {
    {.provider="fmdx", .default_url="https://servers.fmdx.org/api/"},
    {.provider="ubersdr", .default_url="https://instances.ubersdr.org/api/instances"},
    {.provider="sdrlist", .default_url="https://sdr-list.xyz/api/v1/receivers"},
-   {.provider="receiverbook", .default_url="https://www.receiverbook.de/map?type=openwebrx"}
+   {.provider="receiverbook", .default_url="https://www.receiverbook.de/map?type=openwebrx"},
+   {.provider="sdrx", .default_url="https://sdrx.io/stations.json"}
 };
 static sqlite3 *db;
 static char *cache_path;
@@ -156,9 +157,70 @@ static char *normalize_receiverbook(const char *html) {
    if (!added || out->len>MAX_BODY) {g_string_free(out,TRUE);return NULL;}
    return g_string_free(out,FALSE);
 }
+/* Experimental SDRx.io listing. Accept only explicit supported protocols
+ * and public endpoints; a broken/unavailable feed never replaces cache. */
+static char *normalize_sdrx(const char *raw) {
+   const char *p=raw;
+   while (g_ascii_isspace(*p)) ++p;
+   char *wrapped=*p=='['?g_strdup_printf("{\\"stations\\":%s}",p):g_strdup(p);
+   dict *d=json2dict(wrapped);
+   g_free(wrapped);
+   if (!d) return NULL;
+   if (!present(d,"stations[0]","url") && !present(d,"stations[0]","host") &&
+       !present(d,"stations[0]","hostname")) {
+      dict_free(d);return NULL;
+   }
+   GString *out=g_string_new("{\\"schema\\":1,\\"provider\\":\\"sdrx\\",\\"receivers\\":[");
+   unsigned added=0;
+   for (unsigned i=0;i<10000 && out->len<MAX_BODY;i++) {
+      char prefix[64];
+      g_snprintf(prefix,sizeof(prefix),"stations[%u]",i);
+      if (!present(d,prefix,"url") && !present(d,prefix,"host") &&
+          !present(d,prefix,"hostname")) break;
+      const char *protocol=field(d,prefix,"protocol",field(d,prefix,"type",""));
+      const char *driver=NULL;
+      if (!g_ascii_strcasecmp(protocol,"rtl_tcp") || !g_ascii_strcasecmp(protocol,"rtl-tcp"))
+         driver="rtl_tcp";
+      else if (!g_ascii_strcasecmp(protocol,"spyserver")) driver="spyserver";
+      else if (!g_ascii_strcasecmp(protocol,"openwebrx")) driver="openwebrx";
+      if (!driver) continue;
+      const char *url=field(d,prefix,"url","");
+      char *constructed=NULL;
+      if (!*url) {
+         const char *host=field(d,prefix,"host",field(d,prefix,"hostname",""));
+         long long port=number(d,prefix,"port",0);
+         if (port<1 || port>65535 || strlen(host)>253 ||
+             strspn(host,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")!=strlen(host)) continue;
+         constructed=g_strdup_printf("%s://%s:%lld",
+            !strcmp(driver,"rtl_tcp")?"rtl_tcp":!strcmp(driver,"spyserver")?"spyserver":"http",host,port);
+         url=constructed;
+      }
+      bool native=!strcmp(driver,"rtl_tcp") || !strcmp(driver,"spyserver");
+      if (!(native?g_str_has_prefix(url,!strcmp(driver,"rtl_tcp")?"rtl_tcp://":"spyserver://"):
+            receiver_url(url)) || strlen(url)>511) {
+         g_free(constructed);continue;
+      }
+      const char *name=field(d,prefix,"name",field(d,prefix,"label","SDRx receiver"));
+      if (strlen(name)>512) {g_free(constructed);continue;}
+      char *u=json_escape(url),*n=json_escape(name);
+      if (u && n) {
+         g_string_append_printf(out,
+            "%s{\\"url\\":\\"%s\\",\\"driver\\":\\"%s\\",\\"name\\":\\"%s\\","
+            "\\"description\\":\\"SDRx.io public listing\\",\\"ext_api\\":%d}",
+            added?",":"",u,driver,n,native?0:1);
+         ++added;
+      }
+      free(u);free(n);g_free(constructed);
+   }
+   dict_free(d);
+   g_string_append(out,"]}");
+   if (!added || out->len>MAX_BODY) {g_string_free(out,TRUE);return NULL;}
+   return g_string_free(out,FALSE);
+}
 static char *normalize(PublicSource *s,const char *raw) {
    if (!raw || strlen(raw)>MAX_BODY) return NULL;
    if (!strcmp(s->provider,"receiverbook")) return normalize_receiverbook(raw);
+   if (!strcmp(s->provider,"sdrx")) return normalize_sdrx(raw);
    bool list=!strcmp(s->provider,"sdrlist");
    bool fm=!strcmp(s->provider,"fmdx");
    char *wrapped=list ? g_strdup_printf("{\"items\":%s}",raw) : g_strdup(raw);
@@ -325,7 +387,7 @@ static void collect_finished(PublicSource *s) {
       Log(LOG_INFO,"receiver.public","Cached %s SDR catalog generation %llu",s->provider,(unsigned long long)s->generation);
    } else {
       g_free(new_json);
-      s->next=now+RETRY;
+      s->next=now+(!strcmp(s->provider,"sdrx")?TTL:RETRY);
       Log(LOG_WARN,"receiver.public","%s feed failed HTTP=%ld curl=%d; retaining last good cache",
           s->provider,s->job.http,s->job.result);
    }
