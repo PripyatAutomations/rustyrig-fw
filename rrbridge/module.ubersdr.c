@@ -360,7 +360,8 @@ static void poll_receiver(void *instance) {
    }
    /* UberSDR's supported client sends JSON application keepalives. Keep
     * them on this nonblocking receiver poll, without a separate thread. */
-   if (r->ws && (!r->last_ping || now-r->last_ping >= UINT64_C(10000000))) {
+   if (r->ws && rr_transport_state(r->ws)==RR_TRANSPORT_OPEN &&
+       (!r->last_ping || now-r->last_ping >= UINT64_C(10000000))) {
       static const char ping[]="{\"type\":\"ping\"}";
       if (rr_transport_send_message(r->ws,ping,sizeof(ping)-1)==RR_TRANSPORT_OK) {
          r->pings_sent++;
