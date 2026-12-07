@@ -1925,6 +1925,74 @@ static GString *receiverbook_normalize(const char *html) {
    return out;
 }
 
+/* Public directory adapters produce browser-first metadata. Listings do not
+ * grant third-party access to a receiver's tuner/audio protocol. */
+static GString *web_directory_normalize(const char *body, const char *provider) {
+   if (!body || strlen(body) > DIRECTORY_MAX_BODY ||
+       (strcmp(provider, "fmdx") && strcmp(provider, "ubersdr")))
+      return NULL;
+   dict *src = json2dict(body);
+   if (!src) return NULL;
+   const bool fmdx = !strcmp(provider, "fmdx");
+   const char *root = fmdx ? "dataset" : "instances";
+   GString *out = g_string_new(NULL);
+   g_string_append_printf(out, "{\"schema\":1,\"provider\":\"%s\",\"receivers\":[", provider);
+   guint count = 0;
+   for (guint i = 0; i < DIRECTORY_MAX_ROWS; i++) {
+      char prefix[64], key[128];
+      g_snprintf(prefix, sizeof(prefix), "%s[%u]", root, i);
+      entry_key(key, prefix, fmdx ? "url" : "name");
+      if (dict_get_type(src, key) == VAL_END) break;
+      if (fmdx && entry_integer(src, prefix, "status", 0) != 1) continue;
+      char *url = entry_field(src, prefix, fmdx ? "url" : "public_url");
+      if (!fmdx && !*url) {
+         char *host = entry_field(src, prefix, "host");
+         long long port = entry_integer(src, prefix, "port", 0);
+         bool tls = entry_flag(src, prefix, "tls");
+         if (*host && port >= 0 && port <= 65535) {
+            g_free(url);
+            url = port ? g_strdup_printf("%s://%s:%lld", tls ? "https" : "http", host, port)
+                       : g_strdup_printf("%s://%s", tls ? "https" : "http", host);
+         }
+         g_free(host);
+      }
+      GUri *uri = http_uri(url);
+      if (!uri) { g_free(url); continue; }
+      g_uri_unref(uri);
+      char *name = entry_field(src, prefix, "name");
+      if (!*name && !fmdx) {
+         g_free(name);
+         name = entry_field(src, prefix, "callsign");
+      }
+      char *loc = entry_field(src, prefix, fmdx ? "city" : "location");
+      char *country = entry_field(src, prefix, fmdx ? "countryName" : "country_code");
+      char *description = entry_field(src, prefix, fmdx ? "tuner" : "callsign");
+      char *u = json_escape(url), *n = json_escape(*name ? name : (fmdx ? "FM-DX" : "UberSDR"));
+      char *l = json_escape(loc), *c = json_escape(country), *d = json_escape(description);
+      if (u && n && l && c && d) {
+         entry_key(key, prefix, "is_online");
+         const bool online = fmdx || dict_get_type(src, key) == VAL_END || entry_flag(src, prefix, "is_online");
+         g_string_append_printf(out,
+             "%s{\"url\":\"%s\",\"name\":\"%s\",\"loc\":\"%s\","
+             "\"country\":\"%s\",\"driver\":\"%s\",\"description\":\"%s\","
+             "\"ext_api\":0,\"offline\":%s}",
+             count ? "," : "", u, n, l, c, provider, d, online ? "false" : "true");
+         count++;
+      }
+      g_free(u); g_free(n); g_free(l); g_free(c); g_free(d);
+      g_free(url); g_free(name); g_free(loc); g_free(country); g_free(description);
+      if (out->len > DIRECTORY_MAX_BODY) break;
+   }
+   dict_free(src);
+   g_string_append(out, "]}");
+   if (out->len > DIRECTORY_MAX_BODY) {
+      g_string_free(out, TRUE);
+      return NULL;
+   }
+   Log(LOG_INFO, "receiver.directory", "Normalized %u public %s entries (browser access)", count, provider);
+   return out;
+}
+
 /* Convert Airspy's public "servers" listing to RustyRig schema 1.
  * Treat it strictly as catalog metadata; do not probe listed hosts or
  * mistake fullControlAllowed for permission to open a receiver.
@@ -2079,6 +2147,13 @@ static gpointer fetch(gpointer user) {
    }
 
    if (j->result == CURLE_OK && j->status == 200) {
+      if (!strcmp(j->provider, "fmdx") || !strcmp(j->provider, "ubersdr")) {
+         GString *normalized = web_directory_normalize(j->body->str, j->provider);
+         if (normalized) {
+            g_string_free(j->body, TRUE);
+            j->body = normalized;
+         }
+      }
       if (!strcmp(j->provider, "spyserver")) {
          GString *normalized = spyserver_normalize(j->body->str);
          if (normalized) {
