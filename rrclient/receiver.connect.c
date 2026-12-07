@@ -808,9 +808,37 @@ static rr_event_token_t snapshot_token;
 static void receiver_snapshot_request(const rr_event_message_t *message, void *unused) {
    (void)message;
    (void)unused;
-   size_t count = receiver_directory_count();
-
+   size_t catalog_count = receiver_directory_count();
+   /* The catalog is advisory. Active session attachments are authoritative
+    * and may disappear from a newly downloaded/switching directory snapshot. */
+   GPtrArray *extra = g_ptr_array_new_with_free_func(g_free);
+   GHashTable *seen = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+   if (connected_receivers) {
+      GHashTableIter it;
+      gpointer key;
+      g_hash_table_iter_init(&it, connected_receivers);
+      while (g_hash_table_iter_next(&it, &key, NULL)) {
+         const char *identity = key;
+         const char *sep = strchr(identity, '\n');
+         if (!sep || !sep[1]) continue;
+         char *profile = g_strndup(identity, (gsize)(sep - identity));
+         rrconn_t *conn = rrclient_connection_find(profile);
+         bool online = conn && conn->authenticated && rrclient_connection_state(profile) == 1;
+         g_free(profile);
+         if (!online || receiver_directory_find_url(sep + 1) ||
+             g_hash_table_contains(seen, sep + 1)) continue;
+         if (strlen(sep + 1) >= sizeof(((rr_receiver_directory_snapshot_row_t *)0)->url)) {
+            Log(LOG_WARN, "receiver.directory", "Connected receiver URL too long to represent in directory snapshot");
+            continue;
+         }
+         g_hash_table_add(seen, g_strdup(sep + 1));
+         g_ptr_array_add(extra, g_strdup(sep + 1));
+      }
+   }
+   g_hash_table_destroy(seen);
+   size_t count = catalog_count + extra->len;
    if (count > 10000 || count > (SIZE_MAX - sizeof(rr_receiver_directory_snapshot_header_t)) / sizeof(rr_receiver_directory_snapshot_row_t)) {
+      g_ptr_array_unref(extra);
       return;
    }
    size_t length = sizeof(rr_receiver_directory_snapshot_header_t) + count * sizeof(rr_receiver_directory_snapshot_row_t);
@@ -868,6 +896,18 @@ static void receiver_snapshot_request(const rr_event_message_t *message, void *u
    }
 
 #undef COPY_FIELD
+   for (guint i = 0; i < extra->len; i++) {
+      const char *url = g_ptr_array_index(extra, i);
+      rr_receiver_directory_snapshot_row_t *dst = &rows[catalog_count + i];
+      g_strlcpy(dst->url, url, sizeof(dst->url));
+      g_strlcpy(dst->name, url, sizeof(dst->name));
+      g_strlcpy(dst->location, "Live receiver (not in current catalog)", sizeof(dst->location));
+      g_strlcpy(dst->country, "Unknown", sizeof(dst->country));
+      g_strlcpy(dst->driver, g_str_has_prefix(url, "openwebrx") ? "openwebrx" :
+                       g_str_has_prefix(url, "spyserver") ? "spyserver" : "kiwi", sizeof(dst->driver));
+      dst->manual = true;
+   }
+   g_ptr_array_unref(extra);
    rr_event_message_t event = {.name = "client.ui.receiver.snapshot", .payload = buffer, .length = length};
    event_emit_message(&event);
    g_free(buffer);
