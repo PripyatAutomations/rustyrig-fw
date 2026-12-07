@@ -5744,7 +5744,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                                   : state.kind == 'D' ? "A/B Out"
                                   : state.kind == 'M' ? "Mono Mixer"
                                   : state.kind == 'T' ? "Stereo Mixer"
-                                  : state.kind == 'F' ? "Auto-notch / CW Filter"
+                                  : state.kind == 'F' ? "Beep Buster"
                                   : state.kind == 'R' ? "Resampler"
                                   : state.kind == 'E' ? "Stereo Listener"
                                   : state.kind == 'P' ? "Multi-input Selector"
@@ -5765,7 +5765,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                   node->signal_level = valid ? CLAMP(cos, 0., 1.) : 0.;
                }
                if (state.kind == 'F') {
-                  g_snprintf(node->rig, sizeof(node->rig), "Auto-notch / CW Filter\n%.0f dB · %s",
+                  g_snprintf(node->rig, sizeof(node->rig), "Beep Buster\n%.0f dB · %s",
                              state.reduction_db, state.reduction_db <= 0.f ? "BYPASS" : state.notch_count ? "TRACKING" : "IDLE");
                }
                if (state.kind == 'V') {
