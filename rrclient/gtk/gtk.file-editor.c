@@ -2773,7 +2773,7 @@ static GtkWidget *client_audio_setup_panel(void) {
       gtk_box_pack_start(GTK_BOX(rates), rate_widgets[i], FALSE, FALSE, 0);
    }
    ui->status = gtk_label_new("");
-   rr_gtk_status_watch(ui->status,"gtk.file-editor",LOG_INFO);
+   rr_gtk_status_watch(ui->status,"gtk.audio-devices",LOG_INFO);
    ui->result_token = event_on_message_domain_token(RRCLIENT_AUDIO_DEVICES_RESULT, client_audio_applied, ui, "gtk");
    gtk_label_set_xalign(GTK_LABEL(ui->status), 0);
    gtk_label_set_line_wrap(GTK_LABEL(ui->status), TRUE);
@@ -3375,7 +3375,7 @@ static GtkWidget *window_state_editor_page(void) {
    gtk_container_add(GTK_CONTAINER(scroll), tree);
    gtk_box_pack_start(GTK_BOX(box), scroll, TRUE, TRUE, 0);
    ui->status = gtk_label_new("");
-   rr_gtk_status_watch(ui->status,"gtk.file-editor",LOG_INFO);
+   rr_gtk_status_watch(ui->status,"gtk.audio-devices",LOG_INFO);
    gtk_label_set_xalign(GTK_LABEL(ui->status), 0);
    gtk_box_pack_start(GTK_BOX(box), ui->status, FALSE, FALSE, 4);
    g_signal_connect(ui->regex_entry, "changed", G_CALLBACK(window_editor_refresh), ui);
