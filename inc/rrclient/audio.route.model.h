@@ -179,6 +179,7 @@ typedef struct {
 } rr_audio_route_trunk_circuit_t;
 typedef struct {
    char id[64];
+   char label[96]; /* Shared visible/scriptable tape label on both ends. */
    unsigned page[2]; /* A and B may move independently */
    double x[2], y[2];
    unsigned circuits;
@@ -225,6 +226,8 @@ bool rr_audio_route_page_valid(const rr_audio_route_document_t *doc, unsigned pa
 bool rr_audio_route_trunk_add(rr_audio_route_document_t *doc, unsigned page, double x, double y, unsigned *index);
 bool rr_audio_route_trunk_move(rr_audio_route_document_t *doc, unsigned index, unsigned end, unsigned page);
 bool rr_audio_route_trunk_remove(rr_audio_route_document_t *doc, unsigned index);
+/* Pair-wide description; edits are graph metadata and never change PCM flow. */
+bool rr_audio_route_trunk_set_label(rr_audio_route_document_t *doc, unsigned index, const char *label);
 rr_audio_route_rig_t *rr_audio_route_document_ensure(rr_audio_route_document_t *doc, const char *rig_uuid);
 /* Provision the complete initial RX, TX and authorized-PTT chain for a
  * NEW rig in the one server-wide document. The rig gets its own page for
