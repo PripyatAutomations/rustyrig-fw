@@ -7037,41 +7037,11 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_widget_show_all(nav_box);
    gtk_menu_button_set_popover(GTK_MENU_BUTTON(navigation), nav_popup);
    gtk_box_pack_start(GTK_BOX(settings_body), navigation, FALSE, FALSE, 0);
-   GtkWidget *movement = gtk_menu_button_new();
-   gtk_button_set_label(GTK_BUTTON(movement), "Block Movement ▸");
-   GtkWidget *movement_popup = gtk_popover_new(movement);
-   GtkWidget *move_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
-   gtk_container_set_border_width(GTK_CONTAINER(move_box), 8);
-   GtkWidget *snap = gtk_check_button_new_with_label("Snap to grid");
-   gtk_widget_set_tooltip_text(snap, "20px grid; hold Shift while dragging to move freely");
-   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(snap), audio_snap_enabled);
-   gtk_box_pack_start(GTK_BOX(move_box), snap, FALSE, FALSE, 0);
-   GtkWidget *obstacle_label = gtk_label_new("Collision behavior");
-   gtk_label_set_xalign(GTK_LABEL(obstacle_label), 0.);
-   gtk_box_pack_start(GTK_BOX(move_box), obstacle_label, FALSE, FALSE, 0);
-   GtkWidget *obstacles = gtk_combo_box_text_new();
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(obstacles), "glide", "Avoid neighboring blocks");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(obstacles), "shove", "Shove neighbors");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(obstacles), "hybrid", "Avoid, then shove (default)");
-   gtk_combo_box_set_active_id(GTK_COMBO_BOX(obstacles), audio_obstacle_mode == 0 ? "glide" : audio_obstacle_mode == 1 ? "shove" : "hybrid");
-   g_signal_connect(obstacles, "changed", G_CALLBACK(server_obstacle_mode_changed), NULL);
-   gtk_box_pack_start(GTK_BOX(move_box), obstacles, FALSE, FALSE, 0);
-   GtkWidget *pressure_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-   GtkWidget *pressure_label = gtk_label_new("Push resistance (px)");
-   GtkWidget *pressure = gtk_spin_button_new_with_range(8., 96., 4.);
-   gtk_spin_button_set_value(GTK_SPIN_BUTTON(pressure), audio_push_threshold);
-   g_signal_connect(pressure, "value-changed", G_CALLBACK(server_push_resistance_changed), NULL);
-   gtk_box_pack_start(GTK_BOX(pressure_row), pressure_label, FALSE, FALSE, 0);
-   gtk_box_pack_start(GTK_BOX(pressure_row), pressure, FALSE, FALSE, 0);
-   gtk_box_pack_start(GTK_BOX(move_box), pressure_row, FALSE, FALSE, 0);
-   GtkWidget *move_help = gtk_label_new("Hybrid avoids obstacles first, then shoves under pressure.\n"
-                                        "The movement preferences are shared with Routing.");
-   gtk_label_set_xalign(GTK_LABEL(move_help), 0.);
-   gtk_box_pack_start(GTK_BOX(move_box), move_help, FALSE, FALSE, 0);
-   gtk_container_add(GTK_CONTAINER(movement_popup), move_box);
-   gtk_widget_show_all(move_box);
-   gtk_menu_button_set_popover(GTK_MENU_BUTTON(movement), movement_popup);
-   gtk_box_pack_start(GTK_BOX(settings_body), movement, FALSE, FALSE, 0);
+   (void)rrui_gtk_patch_movement_settings(settings_body,audio_snap_enabled,
+      audio_obstacle_mode,audio_push_threshold,
+      G_CALLBACK(audio_snap_toggled),
+      G_CALLBACK(server_obstacle_mode_changed),
+      G_CALLBACK(server_push_resistance_changed),NULL);
    char *place_saved = rrclient_database_setting_get(SERVER_AUTO_PLACE_KEY);
    server_auto_place_enabled = !place_saved || g_ascii_strcasecmp(place_saved, "false");
    g_free(place_saved);
@@ -7209,7 +7179,6 @@ GtkWidget *gtk_server_routing_page(void) {
    g_signal_connect(page, "map", G_CALLBACK(audio_page_mapped), NULL);
    g_signal_connect(page, "unmap", G_CALLBACK(audio_page_unmapped), NULL);
    g_signal_connect(auto_button, "clicked", G_CALLBACK(audio_auto_layout), NULL);
-   g_signal_connect(snap, "toggled", G_CALLBACK(audio_snap_toggled), NULL);
    audio_wire_sag_handler = g_signal_connect(wire_sag, "value-changed", G_CALLBACK(audio_wire_sag_changed), NULL);
    g_signal_connect(refresh, "clicked", G_CALLBACK(audio_fetch), NULL);
    g_signal_connect(audio_save_button, "clicked", G_CALLBACK(audio_save), NULL);
