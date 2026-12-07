@@ -118,8 +118,8 @@ static char *normalize_receiverbook(const char *html) {
    if (!json) return NULL;
    dict *d=json2dict(json);
    g_free(json);
-   if (!d || !present(d,"items[0]","url") &&
-       !present(d,"items[0].receivers[0]","url")) {
+   if (!d || (!present(d,"items[0]","url") &&
+              !present(d,"items[0].receivers[0]","url"))) {
       if (d) dict_free(d);
       return NULL;
    }
