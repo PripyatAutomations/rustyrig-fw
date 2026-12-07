@@ -59,7 +59,7 @@ bool rrclient_local_bridge_ui_reconnecting(const char *url);
 /* An SDR whose plugin exhausted retries is unreachable until the one-hour
  * cooldown expires. These queries are thread-safe for GTK's snapshot view. */
 bool rrclient_local_bridge_ui_failed(const char *url);
-int64_t rrclient_local_bridge_ui_unreachable_until(const char *url); /* Unix microseconds */
+int64_t rrclient_local_bridge_ui_unreachable_until(const char *url); /* monotonic microseconds */
 bool rrclient_local_bridge_ui_expire_failures(void);
 #define RRCLIENT_LOCAL_BRIDGE_WATERFALL_REQUEST "client.local-bridge.waterfall.request"
 typedef struct {
