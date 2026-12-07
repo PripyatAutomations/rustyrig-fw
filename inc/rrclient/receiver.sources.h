@@ -67,6 +67,21 @@ static inline const char *rr_sdr_platform_label(const char *driver) {
    if (!strcmp(driver, "fmdx") || !strcmp(driver, "fm-dx")) {
       return "FM-DX Webserver";
    }
+   if (!strcmp(driver, "sdrlist")) {
+      return "SDR List (PhantomSDR / NovaSDR / UberSDR)";
+   }
+   if (!strcmp(driver, "websdr")) {
+      return "WebSDR (browser)";
+   }
+   if (!strcmp(driver, "phantomsdr")) {
+      return "PhantomSDR";
+   }
+   if (!strcmp(driver, "novasdr")) {
+      return "NovaSDR";
+   }
+   if (!strcmp(driver, "vertexsdr")) {
+      return "VertexSDR";
+   }
    if (!strcmp(driver, "web888") || !strcmp(driver, "web-888")) {
       return "Web-888";
    }
