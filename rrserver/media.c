@@ -873,9 +873,9 @@ static void graph_sinks_stop(void) {
 /* Report actual worker-open state to the remote SrvRouting rig inspector.
  * A graph edge is configured but NOT ready until the native backend opens.
  * Keep physical endpoint ownership on this side of the media boundary. */
-bool rrserver_media_audio_rig_device_ready(const char *uuid, bool capture, bool *ready) {
-   if (!uuid || !*uuid || !ready) return false;
-   bool found = false, all_ready = true;
+bool rrserver_media_audio_rig_device_ready(const char *uuid, bool capture, bool *ready, bool *failed) {
+   if (!uuid || !*uuid || !ready || !failed) return false;
+   bool found = false, all_ready = true, any_failed = false;
    if (capture) {
       for (guint i = 0; graph_captures && i < graph_captures->len; i++) {
          const rr_graph_capture_t *card = g_ptr_array_index(graph_captures, i);
@@ -884,6 +884,7 @@ bool rrserver_media_audio_rig_device_ready(const char *uuid, bool capture, bool 
             if (!g_ascii_strcasecmp(edge->rig_uuid, uuid)) {
                found = true;
                all_ready = all_ready && rr_audio_host_endpoint_ready(card->native);
+               any_failed |= rr_audio_host_endpoint_failed(card->native);
                break;
             }
          }
@@ -896,6 +897,7 @@ bool rrserver_media_audio_rig_device_ready(const char *uuid, bool capture, bool 
             if (!g_ascii_strcasecmp(sink->lanes[n].rig_uuid, uuid)) {
                found = true;
                all_ready = all_ready && rr_audio_host_endpoint_ready(sink->native);
+               any_failed |= rr_audio_host_endpoint_failed(sink->native);
                break;
             }
          }
@@ -903,6 +905,7 @@ bool rrserver_media_audio_rig_device_ready(const char *uuid, bool capture, bool 
       g_mutex_unlock(&graph_sinks_lock);
    }
    *ready = found && all_ready;
+   *failed = found && any_failed;
    return found;
 }
 
