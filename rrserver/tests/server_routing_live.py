@@ -223,6 +223,7 @@ enabled=false
             hot = result(owner, "server-audio-routing", "backend-staged")
             assert hot["alias"] == "rig1" and hot["new_rig"] == "true", hot
             assert hot["live"] == "true" and hot["restart_required"] == "false", hot
+            assert hot["media_ready"] == "true", hot
             assert hot["graph_ready"] == "true" and int(hot["page"]) > 1, hot
             action(owner, "audio-routing-get")
             provisioned = result(owner, "server-audio-routing", "snapshot")
