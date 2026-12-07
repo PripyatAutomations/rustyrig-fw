@@ -603,6 +603,23 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
       return route.result;
    }
 
+   if (!strcmp(msg_type, "receiver-directory")) {
+      /* A failed directory cache initialization leaves no registered
+       * handler. Return a terminal, provider-scoped response instead of
+       * "Invalid command", which caused the client to retry in bursts. */
+      dict *unavailable = dict_new();
+      if (unavailable) {
+         dict_add(unavailable, "msg.type", "receiver-directory");
+         dict_add(unavailable, "directory.cmd", "unavailable");
+         dict_add(unavailable, "directory.provider", dict_get(d, "directory.provider", "kiwi"));
+         dict_add(unavailable, "directory.request", dict_get(d, "directory.request", ""));
+         dict_add(unavailable, "directory.error", "Receiver directory provider unavailable on this server; check receiver.directory logs");
+         ws_send_dict(NULL, cptr, unavailable, WEBSOCKET_OP_TEXT);
+         dict_free(unavailable);
+      }
+      return true;
+   }
+
    if (!strcmp(msg_type, "cap")) {
       const char *cmd = dict_get(d, "cap.cmd", "");
       const char *requested = dict_get(d, "cap.features", "");
