@@ -690,14 +690,16 @@ static gboolean composer_profile_builtin(const char *name) {
    }
    return FALSE;
 }
-static gboolean composer_profile_user_exists(const char *name) {
+/* Return the stored spelling, so replacing "My Profile" via
+ * "my profile" updates its existing key rather than orphaning a new one. */
+static gchar *composer_profile_user_name(const char *name) {
    gchar *list = rrclient_database_setting_get("ui.gtk.log.profile.names");
-   gboolean found = FALSE;
+   gchar *found = NULL;
    if (list) {
       gchar **names = g_strsplit(list, "\n", -1);
       for (unsigned i = 0; names[i]; i++) {
          if (!g_ascii_strcasecmp(name, names[i])) {
-            found = TRUE;
+            found = g_strdup(names[i]);
             break;
          }
       }
@@ -782,7 +784,15 @@ static void composer_profile_save(GtkButton *button, gpointer data) {
          logview_io_error(c->view, "Reserved profile name",
                           "That name belongs to a system-supplied log profile. Choose another name.");
       } else {
-         gboolean existing = composer_profile_user_exists(name);
+         gchar *stored_name = composer_profile_user_name(name);
+         gboolean registered = stored_name != NULL;
+         gboolean existing = registered;
+         /* Use the existing user's canonical spelling for the key and
+          * overwrite confirmation. */
+         if (stored_name) {
+            g_free(name);
+            name = stored_name;
+         }
          /* The list is the normal index, but an orphaned saved key may
           * also be present after an interrupted or older profile save. */
          gchar *key = composer_profile_key(name);
@@ -804,7 +814,7 @@ static void composer_profile_save(GtkButton *button, gpointer data) {
          }
          if (proceed) {
             if (rrclient_database_setting_set(key, gtk_entry_get_text(GTK_ENTRY(c->spec)))) {
-               if (!composer_profile_user_exists(name)) {
+               if (!registered) {
                   gchar *old = rrclient_database_setting_get("ui.gtk.log.profile.names");
                   gchar *list = g_strdup_printf("%s%s%s", old ? old : "",
                                                 old && *old ? "\n" : "", name);
