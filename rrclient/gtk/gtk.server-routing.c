@@ -964,7 +964,7 @@ static gboolean audio_devices_result(const char *action, dict *row, const char *
          gchar *status = g_strdup_printf(applied
                    ? "Applied %s card profile live; server PCM endpoints reconnected without a restart."
                    : "Saved %s card configuration but live PCM reactivation failed. "
-                     "Inspect server audio.device logs; retry Apply Routing or change the profile.",
+                     "Inspect server audio.device logs; retry APPLY or change the profile.",
                    dict_get(row, "name", "server"));
          audio_status_set( status);
          g_free(status);
@@ -1274,6 +1274,28 @@ static void audio_devices_dialog_open(GtkButton *button, gpointer unused) {
    gtk_widget_destroy(dialog);
 }
 static rr_audio_route_document_t *audio_document;
+static rr_audio_route_document_t *audio_applied_devices;
+static gboolean audio_devices_changed(void) {
+   const rr_audio_route_document_t *a = audio_applied_devices, *b = audio_document;
+   if (!a || !b || a->capture_count != b->capture_count || a->sink_count != b->sink_count) return TRUE;
+   for (unsigned i = 0; i < b->capture_count; i++) {
+      const rr_audio_route_capture_node_t *x = &a->captures[i], *y = &b->captures[i];
+      if (strcmp(x->name,y->name) || x->sample_rate_hz != y->sample_rate_hz || x->channels != y->channels || x->sink_ref != y->sink_ref || x->virtual_slot != y->virtual_slot) return TRUE;
+   }
+   for (unsigned i = 0; i < b->sink_count; i++) {
+      const rr_audio_route_sink_node_t *x = &a->sinks[i], *y = &b->sinks[i];
+      if (strcmp(x->name,y->name) || x->sample_rate_hz != y->sample_rate_hz || x->channels != y->channels) return TRUE;
+   }
+   for (unsigned i = 0; i < b->rig_count; i++) {
+      const rr_audio_route_rig_t *y = &b->rigs[i];
+      for (unsigned j = 0; j < a->rig_count; j++) {
+         const rr_audio_route_rig_t *x = &a->rigs[j];
+         if (!strcmp(x->uuid,y->uuid) && (strcmp(x->capture_device,y->capture_device) || strcmp(x->playback_device,y->playback_device) || strcmp(x->source_endpoint,y->source_endpoint) || strcmp(x->sink_endpoint,y->sink_endpoint) || x->capture_channel != y->capture_channel || x->playback_channels != y->playback_channels || x->playback_left_channel != y->playback_left_channel || x->playback_right_channel != y->playback_right_channel)) return TRUE;
+      }
+   }
+   return FALSE;
+}
+
 
 static gint audio_drag_node = -1, audio_drag_source = -1, audio_drag_target = -1;
 static guint audio_drag_source_pin, audio_drag_target_pin;
@@ -1385,7 +1407,7 @@ static gboolean audio_history_step(gboolean redo) {
    audio_size_canvas();
    gtk_widget_queue_draw(audio_canvas);
    if (audio_status)
-      audio_status_set( redo ? "Redo staged; Apply Routing to save." : "Undo staged; Apply Routing to save.");
+      audio_status_set( redo ? "Redo staged; APPLY to save." : "Undo staged; APPLY to save.");
    audio_history_restoring = FALSE;
    audio_live_last_edit_us = g_get_monotonic_time();
    audio_history_refresh();
@@ -1497,8 +1519,8 @@ static void audio_page_edit(GtkButton *button, gpointer user) {
          audio_size_canvas();
          if (audio_status)
             audio_status_set(
-               deleting ? "Page deleted (and explicitly selected removable blocks removed). Apply Routing to save; Undo available."
-                        : "Server page staged; Apply Routing to persist.");
+               deleting ? "Page deleted (and explicitly selected removable blocks removed). APPLY to save; Undo available."
+                        : "Server page staged; APPLY to persist.");
       } else if (audio_status) {
          audio_status_set(
             deleting ? "Page not empty or contains protected rig/worker or cross-page trunk blocks. Move or remove them first."
@@ -1832,7 +1854,7 @@ static gboolean audio_modem_link_edit(guint modem_index, guint destination, gboo
    audio_dirty = TRUE;
    gtk_widget_queue_draw(audio_canvas);
    if (audio_status) {
-      audio_status_set( "Modem PCM cable staged; Apply Routing to update the server.");
+      audio_status_set( "Modem PCM cable staged; APPLY to update the server.");
    }
    return TRUE;
 }
@@ -1852,7 +1874,7 @@ static gboolean audio_modem_hq_link_edit(guint modem_index, gboolean enable) {
    audio_dirty = TRUE;
    gtk_widget_queue_draw(audio_canvas);
    if (audio_status) {
-      audio_status_set( "Native-rate modem PCM cable staged; Apply Routing to activate.");
+      audio_status_set( "Native-rate modem PCM cable staged; APPLY to activate.");
    }
    return TRUE;
 }
@@ -1969,7 +1991,7 @@ static gboolean audio_link_edit(guint rig_index, guint src, guint dst, gboolean 
    audio_dirty = TRUE;
    gtk_widget_queue_draw(audio_canvas);
    if (audio_status) {
-      audio_status_set( "PCM cable staged. Apply Routing to change the live server.");
+      audio_status_set( "PCM cable staged. APPLY to change the live server.");
    }
    return TRUE;
 }
@@ -3117,7 +3139,7 @@ static void audio_gain_dialog(guint rig_index, guint slot) {
          }
          audio_dirty = TRUE;
          gtk_widget_queue_draw(audio_canvas);
-         audio_status_set( "Gain staged; Apply Routing to update the server mixer.");
+         audio_status_set( "Gain staged; APPLY to update the server mixer.");
       }
    }
    gtk_widget_destroy(dialog);
@@ -3352,19 +3374,11 @@ static gboolean audio_reveal_staged_card(gpointer data) {
    return G_SOURCE_REMOVE;
 }
 static void audio_save(GtkButton *button, gpointer unused);
-static gboolean audio_card_apply_after_add(gpointer unused) {
-   (void)unused;
-   if (audio_loaded && audio_editable && audio_dirty && !*audio_pending_kind)
-      audio_save(NULL, NULL); /* Existing privileged Apply confirmation. */
-   return G_SOURCE_REMOVE;
-}
 static void audio_card_configure(gint edit_index) {
    if (!audio_loaded || !audio_editable || !audio_document) {
       return;
    }
    const gboolean editing = edit_index >= 0 && (guint)edit_index < audio_document->capture_count;
-   const gboolean clean_on_entry = !audio_dirty;
-   gboolean auto_apply_rx = FALSE;
    if (editing && audio_document->captures[edit_index].virtual_slot) {
       /* Virtual endpoints are process-owned, not manually selected cards.
        * Preserve their immutable generated monitor/remap identity. */
@@ -3378,12 +3392,12 @@ static void audio_card_configure(gint edit_index) {
    const rr_audio_route_capture_node_t *before = editing ? &audio_document->captures[edit_index] : NULL;
    const rr_audio_route_sink_node_t *old_sink = before && before->sink_ref ? &audio_document->sinks[before->sink_ref - 1] : NULL;
    GtkWidget *dialog = gtk_dialog_new_with_buttons(editing ? "Configure physical sound device" : "Add physical sound device", NULL, GTK_DIALOG_MODAL, "_Cancel", GTK_RESPONSE_CANCEL,
-                                                   "_Refresh Devices", GTK_RESPONSE_APPLY, editing ? "_Apply" : "_Add", GTK_RESPONSE_ACCEPT, NULL);
+                                                   "_Refresh Devices", GTK_RESPONSE_APPLY, editing ? "_OK" : "_Add", GTK_RESPONSE_ACCEPT, NULL);
    double *reveal_card = NULL;
    GtkWidget *body = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    gtk_container_set_border_width(GTK_CONTAINER(body), 8);
    gtk_box_set_spacing(GTK_BOX(body), 5);
-   GtkWidget *note = gtk_label_new("Choose a server device below, or enter an address manually.");
+   GtkWidget *note = gtk_label_new("Choose a server device below, or enter an address manually. Click APPLY in SrvRouting to activate the changes.");
    gtk_label_set_xalign(GTK_LABEL(note), 0.);
    gtk_box_pack_start(GTK_BOX(body), note, FALSE, FALSE, 2);
    GtkWidget *source = gtk_combo_box_text_new();
@@ -3661,10 +3675,6 @@ static void audio_card_configure(gint edit_index) {
             }
          }
          audio_dirty = TRUE;
-         /* A new microphone with a freshly created RX edge is ready to
-          * apply immediately, but do not auto-save any pre-existing draft. */
-         auto_apply_rx = !editing && clean_on_entry && server_auto_route_enabled && mic_on &&
-                         audio_document->capture_edge_count > 0;
          audio_size_canvas();
          if (!editing) {
             memset(audio_selected_nodes, 0, sizeof(audio_selected_nodes));
@@ -3678,8 +3688,8 @@ static void audio_card_configure(gint edit_index) {
             gtk_widget_queue_draw(audio_canvas);
          }
          if (audio_status) {
-            audio_status_set( server_auto_route_enabled ? "Sound card staged; optional RX cables added. Apply Routing to save."
-                                                                                  : "Sound card staged. Wire PCM pins and Apply Routing.");
+            audio_status_set( server_auto_route_enabled ? "Sound card staged; optional RX cables added. APPLY to save."
+                                                                                  : "Sound card staged. Wire PCM pins and APPLY.");
          }
          staged = TRUE;
       }
@@ -3695,11 +3705,6 @@ static void audio_card_configure(gint edit_index) {
    gtk_widget_destroy(dialog);
    if (reveal_card) {
       g_idle_add(audio_reveal_staged_card, reveal_card);
-   }
-   if (auto_apply_rx) {
-      /* Keep the normal confirmation and server CAS validation. Schedule
-       * after the add dialog closes, never during a nested GTK dialog. */
-      g_idle_add(audio_card_apply_after_add, NULL);
    }
 }
 static void audio_card_edit_menu(GtkMenuItem *item, gpointer unused) {
@@ -3848,7 +3853,7 @@ static gboolean audio_page_move_group(const char *id, unsigned page) {
       memset(audio_selected_nodes, 0, sizeof(audio_selected_nodes));
       audio_size_canvas();
       if (audio_status) {
-         audio_status_set( "Connected selection moved together. Apply Routing to save.");
+         audio_status_set( "Connected selection moved together. APPLY to save.");
       }
    }
    g_free(staged);
@@ -4011,7 +4016,7 @@ static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
     * server revision. Preserve staged changes until explicitly applied. */
    if (!existing && audio_dirty) {
       if (audio_status)
-         audio_status_set( "Apply Routing before adding a rig so your staged cables are preserved.");
+         audio_status_set( "APPLY before adding a rig so your staged cables are preserved.");
       return;
    }
    if (!audio_loaded || !audio_editable || !*audio_profile) {
@@ -4220,7 +4225,7 @@ static void audio_add_virtual_sound_menu(GtkMenuItem *item, gpointer user) {
       audio_selected_nodes[node] = TRUE;
    audio_size_canvas();
    if (audio_status) {
-      gchar *note = g_strdup_printf("Virtual rrserver-dsp%u staged. Apply Routing to export "
+      gchar *note = g_strdup_printf("Virtual rrserver-dsp%u staged. APPLY to export "
                                     "rrserver-dsp%u-tx (app playback) and rrserver-dsp%u-rx (app recording).", slot, slot, slot);
       audio_status_set( note);
       g_free(note);
@@ -4401,7 +4406,7 @@ static void audio_menu_talkback(GtkMenuItem *item, gpointer user) {
    audio_dirty = TRUE;
    gtk_widget_queue_draw(audio_canvas);
    if (audio_status) {
-      audio_status_set( "Decoded talkback fan-out staged; Apply Routing to update fwdsp feed.");
+      audio_status_set( "Decoded talkback fan-out staged; APPLY to update fwdsp feed.");
    }
 }
 static void audio_menu_reset(GtkMenuItem *item, gpointer user) {
@@ -4864,7 +4869,7 @@ static void audio_wire_menu_disconnect_all(GtkMenuItem *item, gpointer unused) {
    GtkWidget *dialog = gtk_message_dialog_new(GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL, GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
                                               GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE, "Disconnect %u server routing wire%s?", count, count == 1 ? "" : "s");
    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "Only editable links will be disconnected in the current draft. "
-                                                                        "Fixed internal links remain unchanged. Use Apply Routing to commit.");
+                                                                        "Fixed internal links remain unchanged. Use APPLY to commit.");
    gtk_dialog_add_buttons(GTK_DIALOG(dialog), "_Cancel", GTK_RESPONSE_CANCEL, "_Disconnect", GTK_RESPONSE_ACCEPT, NULL);
    gint response = gtk_dialog_run(GTK_DIALOG(dialog));
    gtk_widget_destroy(dialog);
@@ -4895,7 +4900,7 @@ static void audio_wire_menu_disconnect_all(GtkMenuItem *item, gpointer unused) {
    server_audio_view_clear(&graph);
    if (audio_status) {
       char *status_text = g_strdup_printf("%u of %u selected server wires disconnected in draft. "
-                                          "Apply Routing to commit.",
+                                          "APPLY to commit.",
                                           removed, count);
       audio_status_set( status_text);
       g_free(status_text);
@@ -5476,7 +5481,7 @@ static void audio_trunk_properties(guint index) {
       audio_dirty = TRUE;
       audio_size_canvas();
       if (audio_status) audio_status_set(
-         "Trunk pair label updated (staged). Apply Routing to save both ends.");
+         "Trunk pair label updated (staged). APPLY to save both ends.");
    }
 }
 static void audio_trunk_properties_action(GtkMenuItem *item, gpointer unused) {
@@ -5657,7 +5662,7 @@ static gboolean audio_canvas_press(GtkWidget *widget, GdkEventButton *event, gpo
                removed = audio_wire_disconnect(&v, (guint)cable);
             }
             if (audio_status) {
-               audio_status_set( removed ? "PCM cable disconnected (staged). Apply Routing to save."
+               audio_status_set( removed ? "PCM cable disconnected (staged). APPLY to save."
                                                                    : "Fixed internal PCM connection cannot be disconnected.");
             }
             server_audio_view_clear(&v);
@@ -6214,7 +6219,7 @@ static gboolean audio_canvas_release(GtkWidget *widget, GdkEventButton *event, g
             gboolean accepted = audio_server_link_edit(&v, (guint)from, source_pin, (guint)to, target_pin, !(event->state & GDK_CONTROL_MASK));
             if (audio_status) {
                audio_status_set(
-                                  accepted ? "Cable staged. Click Apply Routing to update the live server."
+                                  accepted ? "Cable staged. Click APPLY to update the live server."
                                            : "Unsupported or unsafe cable; no routing changes staged.");
             }
          } else if (audio_status) {
@@ -6540,7 +6545,7 @@ static void server_live_apply_changed(GtkToggleButton *toggle, gpointer unused) 
    audio_live_last_edit_us = enabled && audio_dirty ? g_get_monotonic_time() : 0;
    if (audio_status) audio_status_set(
        enabled ? "Live Apply enabled. Edits are debounced, revision-checked, and saved automatically."
-               : "Live Apply disabled. Changes remain staged until Apply Routing.");
+               : "Live Apply disabled. Changes remain staged until APPLY.");
 }
 static void server_auto_route_changed(GtkToggleButton *button, gpointer unused) {
    (void)unused;
@@ -6640,7 +6645,7 @@ static void audio_auto_layout(GtkButton *button, gpointer unused) {
    audio_size_canvas();
    if (audio_status) {
       audio_status_set( "Connected blocks arranged left-to-right with wire clearance. "
-                                                  "Apply Routing to save positions.");
+                                                  "APPLY to save positions.");
    }
 }
 /* The remote graph is owned by rrserver, but its device invalidations
@@ -6693,6 +6698,7 @@ static void audio_fetch(GtkButton *button, gpointer unused) {
    audio_drag_node = audio_drag_source = audio_drag_target = -1;
    audio_panning = FALSE;
    g_clear_pointer(&audio_document, g_free);
+   g_clear_pointer(&audio_applied_devices, g_free);
    audio_rigs_clear();
    audio_devices_clear();
    audio_devices_pending = FALSE;
@@ -6718,7 +6724,7 @@ static void audio_sdr_refresh_graph(void) {
    }
    /* Do not discard unsaved graph edits just because a receiver was added.
     * Fetch the authoritative device/worker inventory while preserving the
-    * draft graph. The ordinary Apply Routing button remains responsible
+    * draft graph. The ordinary APPLY button remains responsible
     * for saving that draft with its original revision. */
    audio_sdr_refresh_preserve_draft = TRUE;
    audio_modems_clear();
@@ -6876,7 +6882,7 @@ static void audio_import_graph(GtkButton *button, gpointer unused) {
    audio_dirty = TRUE;
    audio_size_canvas();
    gtk_widget_queue_draw(audio_canvas);
-   audio_status_set( "PCM graph imported and staged. Review wiring; Apply Routing to save on server.");
+   audio_status_set( "PCM graph imported and staged. Review wiring; APPLY to save on server.");
 }
 static void local_export_graph(GtkButton *button, gpointer unused) {
    (void)button;
@@ -6914,6 +6920,7 @@ static void audio_save(GtkButton *button, gpointer unused) {
    if (!audio_loaded || !audio_editable || !audio_document || !*audio_profile || g_strcmp0(selected(), audio_profile)) {
       return;
    }
+   if (*audio_pending_kind) return;
    if (!audio_dirty) {
       audio_status_set( "No staged PCM changes to apply.");
       return;
@@ -6933,7 +6940,13 @@ static void audio_save(GtkButton *button, gpointer unused) {
                                  .required_role = "owner or superadmin",
                                  .confirmation = "APPLY",
                                  .severity = RRUI_CONFIRM_PRIVILEGED};
-   if (audio_live_apply_dispatch || rr_gtk_confirm_operation(NULL, &prompt)) {
+   const gboolean device_change = audio_devices_changed();
+   if (device_change && audio_live_apply_dispatch) {
+      audio_status_set("Audio device changes staged; click APPLY to confirm and activate.");
+      g_free(graph);
+      return;
+   }
+   if (!device_change || rr_gtk_confirm_operation(NULL, &prompt)) {
       char revision[32];
       g_snprintf(revision, sizeof(revision), "%" G_GINT64_FORMAT, audio_revision);
       if (gtk_admin_command_event(audio_status, audio_profile, "audio-routing-put", graph, revision, NULL)) {
@@ -6977,6 +6990,9 @@ static gboolean audio_result(dict *row, const char *profile) {
    /* An Apply acknowledgement is not permission to overwrite edits
     * made after the request was sent. Keep the newer draft, but accept
     * the authoritative revision so its next CAS save can proceed. */
+   g_free(audio_applied_devices);
+   audio_applied_devices = g_new(rr_audio_route_document_t, 1);
+   *audio_applied_devices = *document;
    const gboolean saved_reply = !g_strcmp0(dict_get(row, "saved", "false"), "true");
    if (saved_reply && audio_pending_snapshot && audio_dirty && audio_document) {
       char *current = rr_audio_route_document_format(audio_document);
@@ -6990,7 +7006,7 @@ static gboolean audio_result(dict *row, const char *profile) {
          gtk_label_set_text(GTK_LABEL(audio_revision_label), revision_label);
          g_free(revision_label);
          audio_status_set(
-                            "Server applied earlier revision; newer local edits preserved. Apply again to send them.");
+                            "Server applied earlier revision; newer local edits preserved. Click APPLY again to send them.");
          return TRUE;
       }
    }
@@ -7043,7 +7059,7 @@ static gboolean audio_result(dict *row, const char *profile) {
                       saved && (!applied || *warning) ? (*warning ? warning : "Routing persisted but not active; see rrserver logs.")
                     : saved ? (audio_persistent ? "Server PCM graph applied and saved (SQLite)." : "Temporary server PCM graph applied.")
                     : !audio_editable ? "Server PCM routing read-only; owner/superadmin required"
-                    : audio_persistent ? "Live server routing loaded. Drag pins; Apply Routing persists to SQLite."
+                    : audio_persistent ? "Live server routing loaded. Drag pins; APPLY persists to SQLite."
                                        : "File-managed server: live routing edits are temporary and will reset at restart.");
    /* Every successful server graph load also requests that same server's
     * RustyAxe device inventory. Add → Sound Card must not require opening
@@ -7669,7 +7685,7 @@ GtkWidget *gtk_server_routing_page(void) {
    GtkWidget *import_graph = gtk_button_new_with_label("Import");
    g_signal_connect(export_graph, "clicked", G_CALLBACK(audio_export_graph), NULL);
    g_signal_connect(import_graph, "clicked", G_CALLBACK(audio_import_graph), NULL);
-   audio_save_button = gtk_button_new_with_label("Apply Routing");
+   audio_save_button = gtk_button_new_with_label("APPLY");
    GtkWidget *advanced = gtk_button_new_with_label("Advanced");
    gtk_widget_set_tooltip_text(advanced, "Stored server control graph (not yet executing)");
    gtk_widget_set_sensitive(audio_save_button, FALSE);
@@ -7799,7 +7815,7 @@ gboolean gtk_server_routing_result(const char *table, const char *action, dict *
          if (!backend && audio_live_apply_enabled && GTK_IS_TOGGLE_BUTTON(server_live_apply_toggle))
             gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(server_live_apply_toggle), FALSE);
          const char *reason = dict_get(row, "message", "Server rejected the request");
-         gchar *message = g_strdup_printf("%s: %s", backend ? "Add Rig rejected" : "Apply Routing rejected", reason);
+         gchar *message = g_strdup_printf("%s: %s", backend ? "Add Rig rejected" : "APPLY rejected", reason);
          if (audio_status)
             audio_status_set( message);
          g_free(message);
