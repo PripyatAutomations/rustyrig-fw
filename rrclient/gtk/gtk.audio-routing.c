@@ -13254,6 +13254,9 @@ static gboolean routing_blank_double_menu(GdkEventButton *event,double x,double 
       return FALSE;
    char trunk[64];
    if (routing_trunk_hit(x,y,trunk) || onair_hit(x,y)) return TRUE;
+   if (routing_logic_visible &&
+       (rr_logic_canvas_hit_block(x,y) || rr_logic_canvas_pin_at(x,y)))
+      return TRUE;
    for (guint i=0;i<routing_serial_count;i++) {
       const routing_serial_node_t *n=&routing_serial_nodes[i];
       if (!routing_block_on_page(n->id)) continue;
