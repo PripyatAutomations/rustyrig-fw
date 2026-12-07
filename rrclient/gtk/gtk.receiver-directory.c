@@ -2402,6 +2402,18 @@ static void directory_menu_command(GtkMenuItem *item, gpointer user) {
       favorite_clicked(NULL, NULL);
    } else if (!strcmp(command, "copy-url")) {
       copy_clicked(NULL, NULL);
+   } else if (!strcmp(command, "try-kiwi")) {
+      const receiver_directory_entry_t *r = selected_receiver();
+      if (r && r->url && r->driver && !strcmp(r->driver,"sdrlist") &&
+          r->description &&
+          (g_strrstr(r->description,"Web-888") || g_strrstr(r->description,"PhantomSDR"))) {
+         Log(LOG_INFO,"receiver.directory","Operator requested native Kiwi-compatible receive: %s",r->url);
+         gtk_chat_room_add("&local-sdr");
+         receiver_local_lifecycle(r->url,"kiwi",FALSE);
+         if (directory_status)
+            gtk_label_set_text(GTK_LABEL(directory_status),
+               "Trying Kiwi-compatible audio. This optional protocol may not be enabled on the station.");
+      }
    } else if (!strcmp(command, "open-browser")) {
       const receiver_directory_entry_t *r = selected_receiver();
       if (r && r->url && (g_str_has_prefix(r->url, "https://") || g_str_has_prefix(r->url, "http://"))) {
@@ -2638,7 +2650,12 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
    if (kiwi_candidate) {
       GUri *uri = g_uri_parse(r->url, G_URI_FLAGS_NONE, NULL);
       const char *host = uri ? g_uri_get_host(uri) : NULL;
-      if (host && *host) {
+      if (host && *host && !strcmp(r->driver,"sdrlist")) {
+         GtkWidget *try_kiwi=gtk_menu_item_new_with_label("Try Native Kiwi Audio (experimental)");
+         g_signal_connect(try_kiwi,"activate",G_CALLBACK(directory_menu_command),(gpointer)"try-kiwi");
+         gtk_menu_shell_append(GTK_MENU_SHELL(menu),try_kiwi);
+      }
+      if (host && *host && !strcmp(r->driver,"ubersdr")) {
          /* UberSDR's optional Kiwi emulation is a separate endpoint.
           * Do not assume it is enabled, or connect without operator action. */
          /* Web-888 and PhantomSDR Kiwi emulation normally uses the public
