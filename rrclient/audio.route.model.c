@@ -639,8 +639,15 @@ bool rr_audio_route_page_remove(rr_audio_route_document_t *doc, unsigned id, boo
    for (unsigned i = 0; ok && i < candidate->page_block_count; i++) {
       const rr_audio_route_page_block_t *placement = &candidate->page_blocks[i];
       if (placement->page_id != id) continue;
-      if (!delete_blocks || page_soundcard_index(candidate, placement->block_id) < 0)
-         ok = false;
+      const int card_index = delete_blocks ?
+         page_soundcard_index(candidate, placement->block_id) : -1;
+      if (card_index < 0) { ok = false; break; }
+      /* A playback sink shared with another card is not exclusively
+       * owned by this page. Never erase another card's audio resource. */
+      const unsigned sink_ref = candidate->captures[card_index].sink_ref;
+      for (unsigned j = 0; sink_ref && j < candidate->capture_count; j++)
+         if (j != (unsigned)card_index &&
+             candidate->captures[j].sink_ref == sink_ref) ok = false;
    }
    for (unsigned i = 0; ok && i < candidate->trunk_count; i++) {
       const rr_audio_route_trunk_t *trunk = &candidate->trunks[i];
