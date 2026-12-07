@@ -1002,10 +1002,8 @@ int main(int argc, char **argv) {
    if (!rrserver_sdr_local_init()) {
       Log(LOG_WARN, "sdr.local", "Local SDR supervisor unavailable; USB receiver configuration disabled");
    }
-   /* Use the same probe and actionable diagnostics as an explicit SrvRouting
-    * refresh. Startup module failures were previously silent, making a
-    * desktop-session server look as if it had no host audio hardware. */
-   (void)rrserver_hardware_audio_load_backends();
+   /* Report the providers registered before graph restoration. The
+    * hardware watcher retries any transient registration failure. */
    const bool pulse_loaded = rr_audio_host_available("pulse");
    const bool alsa_loaded = rr_audio_host_available("alsa");
    Log(pulse_loaded || alsa_loaded ? LOG_INFO : LOG_WARN, "audio.device",
