@@ -5437,6 +5437,11 @@ static void audio_trunk_menu(GdkEventButton *event, guint node) {
    g_object_set_data(G_OBJECT(remove), "trunk-side", GUINT_TO_POINTER(side));
    g_signal_connect(remove, "activate", G_CALLBACK(audio_trunk_menu_action), NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), remove);
+   server_audio_view_t group_view;
+   server_audio_view_build(&group_view);
+   if (node < group_view.count && group_view.ids[node])
+      rig_visual_menu(menu, group_view.ids[node]);
+   server_audio_view_clear(&group_view);
    g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
    gtk_widget_show_all(menu);
    gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
