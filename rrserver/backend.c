@@ -410,7 +410,9 @@ bool rr_backend_add_rig_live(const char *alias) {
    char *uuid = station && *station ? rr_runtime_uuid(station, alias) : NULL;
    if (!uuid)
       return false;
-   rr_server_rig_t *radio = rr_rig_registry_add(rig.rigs, uuid, alias, alias, type);
+   const char *display_name = rr_rig_config_get(alias, "name");
+   if (!display_name || !*display_name) display_name = alias;
+   rr_server_rig_t *radio = rr_rig_registry_add(rig.rigs, uuid, alias, display_name, type);
    if (!radio) {
       Log(LOG_WARN, "backend", "Hot-add %s: registry registration rejected", alias);
       free(uuid);
