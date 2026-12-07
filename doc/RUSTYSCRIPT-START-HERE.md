@@ -237,7 +237,7 @@ event script.init {
 
 This displays `Pitch CV −1.25 V`. `ui.set` accepts signed values and rejects nonfinite text for display. **It does not yet sample every physical pin**: the graph still needs a calibrated, typed per-pin voltage tap. A disconnected/unbound meter displays `-- V`, not an invented reading.
 
-The complete virtual piano in `doc/examples/scripts/rack-keyboard.rrs` demonstrates script-owned QWERTY/ZXCVB mapping, press/release, panic, and `rackbay.midi.note(note,on,velocity,channel)`. These MIDI messages are presently **virtual events**, not an ALSA output or fully connected MIDI-to-CV graph module.
+The complete virtual piano in `rrscripts/rack-keyboard.rrs` demonstrates script-owned QWERTY/ZXCVB mapping, press/release, panic, and `rackbay.midi.note(note,on,velocity,channel)`. These MIDI messages are presently **virtual events**, not an ALSA output or fully connected MIDI-to-CV graph module.
 
 ## 9. Label-maker tape and themes
 
@@ -253,4 +253,4 @@ Older `gui.*`, `control.val/set`, and `panel.*` aliases are retained for compati
 
 Before shipping a script, check: every command has a description, events filter `event.id`, timers are cancelled on unload, held keys release on focus loss, a call that can affect RF has proper host authorization, and new APIs are listed in `api.capabilities()` if they are advertised for discovery. Prefer a small reproducible test for every new native function. `/script debug` and the built-in scripting log are your starting point for errors.
 
-**Next references:** [complete language/API](RUSTYSCRIPT.md) · [UI and placement](RUSTYSCRIPT-UI.md) · [RackBay modules and voltage](RACKBAY.md) · [worked examples](../doc/examples/scripts/)
+**Next references:** [complete language/API](RUSTYSCRIPT.md) · [UI and placement](RUSTYSCRIPT-UI.md) · [RackBay modules and voltage](RACKBAY.md) · [worked examples](../rrscripts/)
