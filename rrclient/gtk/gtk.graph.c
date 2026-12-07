@@ -172,7 +172,8 @@ static void graph_rackbay_title(cairo_t *cr, double x, double y, const char *tit
  * the crown and above the first socket strip. */
 static void graph_rackbay_notch_title(cairo_t *cr, double x, double y) {
    cairo_save(cr);
-   const double left = x + 29., top = y + 22., width = RR_GTK_GRAPH_NODE_W - 58.;
+   /* Fit entirely within the flat center of the sloped top, not its angled shoulders. */
+   const double left = x + 43., top = y + 29., width = RR_GTK_GRAPH_NODE_W - 86.;
    cairo_rectangle(cr, left, top, width, 19.);
    cairo_set_source_rgba(cr, graph_rackbay_tape.red, graph_rackbay_tape.green, graph_rackbay_tape.blue, graph_rackbay_tape.alpha);
    cairo_fill(cr);
@@ -182,7 +183,7 @@ static void graph_rackbay_notch_title(cairo_t *cr, double x, double y) {
    pango_layout_set_single_paragraph_mode(layout, TRUE);
    pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
    pango_layout_set_width(layout, (int)((width - 8.) * PANGO_SCALE));
-   pango_layout_set_text(layout, "Auto-notch / CW Filter", -1);
+   pango_layout_set_text(layout, "CW / Carrier Notch", -1);
    cairo_set_source_rgba(cr, graph_rackbay_ink.red, graph_rackbay_ink.green, graph_rackbay_ink.blue, graph_rackbay_ink.alpha);
    cairo_move_to(cr, left + 4., top + 2.);
    pango_cairo_show_layout(cr, layout);
