@@ -22,12 +22,24 @@
 #include <librrprotocol/rrprotocol.h>
 #include <rrserver/database.h>
 #include <rrserver/usage.h>
+#include <rustyrig/sql.trace.h>
 
 #ifdef USE_SQLITE
 #include <sqlite3.h>
 
 // database handle
 sqlite3 *masterdb = NULL;
+
+static int server_sql_trace(unsigned type, void *unused, void *statement, void *extra) {
+   (void)unused;
+   (void)extra;
+   if (type == SQLITE_TRACE_STMT && statement && cfg_get_bool("debug.db.show-sql", false)) {
+      char *safe = rr_sql_trace_safe_statement(statement);
+      Log(LOG_INFO, "debug.db", "Server SQL: %s", safe);
+      g_free(safe);
+   }
+   return 0;
+}
 
 /* Execute a complete shipped schema/migration file, reporting read/SQL failures. */
 static bool db_run_sql_file(sqlite3 *db, const char *path, const char *description) {
@@ -854,6 +866,7 @@ sqlite3 *db_open(const char *path) {
    if (sqlite3_open(path, &db) == SQLITE_OK) {
       /* Readers must not block final usage/audit writes. Bound contention with other writers so the network loop never waits indefinitely. */
       sqlite3_busy_timeout(db, 50);
+      sqlite3_trace_v2(db, SQLITE_TRACE_STMT, server_sql_trace, NULL);
 
       /* Privilege-set assignments and entries use cascading foreign keys. */
       if (sqlite3_exec(db, "PRAGMA foreign_keys=ON;", NULL, NULL, NULL) != SQLITE_OK) {
