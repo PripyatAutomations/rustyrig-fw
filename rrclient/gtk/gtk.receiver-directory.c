@@ -148,6 +148,8 @@ extern GtkWidget *main_window, *main_notebook;
 static GtkWidget *directory_page, *search_entry, *show_unavailable, *show_web_only, *connected_only, *favorites_only, *directory_tree;
 static GtkWidget *directory_status, *directory_details, *refresh_button, *url_button;
 static guint directory_sources_mask = RR_SDR_SOURCE_ALL;
+static gboolean show_unreachable_pref;
+static guint unreachable_expiry_source;
 /* GTK_SELECTION_MULTIPLE does not support get_selected(); use the
  * first selected row for legacy single-target actions and preserve all
  * selected paths for explicit group/failover commands. */
@@ -1339,7 +1341,10 @@ static void selection_changed(GtkTreeSelection *selection, gpointer unused) {
                                                     : connecting   ? "Cancel Connection"
                                                                    : "Connect");
    gtk_widget_set_sensitive(connect_button,
-                            local_device || cluster || cluster_room || (r && !pending && (connected || connecting || receiver_directory_entry_can_retry(r))));
+                            local_device || cluster || cluster_room ||
+                            (r && !pending && (connected || connecting ||
+                             (!rrclient_local_bridge_ui_failed(r->url) &&
+                              receiver_directory_entry_can_retry(r)))));
    gtk_widget_set_tooltip_text(connect_button, r && !g_strcmp0(r->driver, "spyserver")
                                                   ? (r->manual ? "Connect using the experimental native SpyServer IQ bridge."
                                                                : "Public listing only: this entry has no published API permission.")
@@ -1560,6 +1565,9 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
       if (favorite_branch && !r->favorite) return FALSE;
    }
    if (user_branch && !r->manual) return FALSE;
+   if (!show_unreachable_pref && rrclient_local_bridge_ui_failed(r->url) &&
+       !directory_connected_local(r->url) && !directory_connected_remote(r->url) &&
+       !directory_pending_local(r->url)) return FALSE;
    if (connected_branch)
       return directory_connected_local(r->url) || directory_connected_remote(r->url) ||
              directory_pending_local(r->url);
@@ -1728,7 +1736,7 @@ static gboolean directory_update_row(GtkTreeModel *model, GtkTreePath *path, Gtk
                            : remote                                        ? "Connected (server)"
                            : rrclient_local_bridge_ui_reconnecting(r->url) ? "Pending reconnect…"
                            : rrclient_local_bridge_ui_connecting(r->url)   ? "Pending connection…"
-                           : failed                                         ? "FAILED"
+                           : failed                                         ? "UNREACHABLE"
                                                                            : receiver_state(r),
                            r->url,
                            rr_sdr_platform_label(r->driver),
@@ -2071,7 +2079,7 @@ static void populate(void) {
                             : remote                                        ? "Connected (server)"
                             : rrclient_local_bridge_ui_reconnecting(r->url) ? "Pending reconnect…"
                             : rrclient_local_bridge_ui_connecting(r->url)   ? "Pending connection…"
-                            : failed                                         ? "FAILED"
+                            : failed                                         ? "UNREACHABLE"
                                                                             : receiver_state(r),
                             COL_CONNECTED_COLOR,
                             r->favorite && r->missing_upstream ? "missing"
@@ -2777,7 +2785,9 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
    /* Connection is the primary action. Offer the actual receiver's web
     * interface immediately below it for side-by-side bridge troubleshooting. */
    GtkWidget *connect = gtk_menu_item_new_with_label(labels[0]);
-   gtk_widget_set_sensitive(connect, receiver_directory_entry_accessible(r) ||
+   gtk_widget_set_sensitive(connect,
+                            (receiver_directory_entry_accessible(r) &&
+                             !rrclient_local_bridge_ui_failed(r->url)) ||
                             rrclient_receiver_is_connected(r->url) ||
                             rrclient_local_bridge_ui_connected(r->url) ||
                             rrclient_local_bridge_ui_connecting(r->url));
@@ -4120,6 +4130,12 @@ static void directory_proxy_settings(GtkButton *button,gpointer unused) {
    GtkWidget *area=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    gtk_container_set_border_width(GTK_CONTAINER(area),12);
    gtk_box_set_spacing(GTK_BOX(area),8);
+   GtkWidget *unreachable=gtk_check_button_new_with_label("Show unreachable?");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(unreachable),show_unreachable_pref);
+   gtk_widget_set_tooltip_text(unreachable,
+       "Show SDRs whose connection retries failed. They appear red and "
+       "cannot be reconnected for one hour after the failure.");
+   gtk_box_pack_start(GTK_BOX(area),unreachable,FALSE,FALSE,0);
    GtkWidget *rrbridge=gtk_check_button_new_with_label("Proxy rrbridge via connected rrserver");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(rrbridge),directory_rrbridge_enabled());
    gtk_widget_set_tooltip_text(rrbridge,
@@ -4164,10 +4180,24 @@ static void directory_proxy_settings(GtkButton *button,gpointer unused) {
          rrclient_database_setting_set(connect_key,connect_id ? connect_id : "@none");
          rrclient_database_setting_set("receiver-directory.bridge.rrprotocol",
              gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(rrbridge)) ? "true" : "false");
+         gboolean changed = show_unreachable_pref != gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(unreachable));
+         show_unreachable_pref=gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(unreachable));
+         rrclient_database_setting_set("receiver-directory.show-unreachable",show_unreachable_pref?"1":"0");
+         if (changed && directory_filter) gtk_tree_model_filter_refilter(directory_filter);
       }
       break;
    }
    gtk_widget_destroy(dialog);
+}
+/* Refresh only when a receiver's one-hour cooldown actually expires.
+ * This keeps an idle directory responsive even with thousands of entries. */
+static gboolean directory_unreachable_tick(gpointer unused) {
+   (void)unused;
+   if (rrclient_local_bridge_ui_expire_failures()) {
+      Log(LOG_INFO,"gtk.receiver-directory","SDR unreachable cooldown expired; entries available again");
+      if (directory_page && directory_store) populate();
+   }
+   return G_SOURCE_CONTINUE;
 }
 static gboolean directory_finish_show(gpointer unused) {
    (void)unused;
@@ -4199,9 +4229,12 @@ static gboolean directory_finish_show(gpointer unused) {
    GtkWidget *filters = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
    gtk_box_pack_start(GTK_BOX(box), filters, FALSE, FALSE, 0);
    directory_sources_mask = rr_sdr_sources_load();
+   char *unreachable_setting=rrclient_database_setting_get("receiver-directory.show-unreachable");
+   show_unreachable_pref=unreachable_setting && !strcmp(unreachable_setting,"1");
+   g_free(unreachable_setting);
    gtk_box_pack_start(GTK_BOX(filters), directory_source_menu(), FALSE, FALSE, 0);
    GtkWidget *proxy_settings=gtk_button_new_from_icon_name("preferences-system-symbolic",GTK_ICON_SIZE_BUTTON);
-   gtk_widget_set_tooltip_text(proxy_settings,"SDR directory network and proxy settings");
+   gtk_widget_set_tooltip_text(proxy_settings,"SDR Directory Settings: visibility, network and proxies");
    gtk_box_pack_start(GTK_BOX(filters),proxy_settings,FALSE,FALSE,0);
    g_signal_connect(proxy_settings,"clicked",G_CALLBACK(directory_proxy_settings),NULL);
    GtkWidget *source_edit = gtk_button_new_with_label("Edit Directories…");
@@ -4352,6 +4385,8 @@ static gboolean directory_finish_show(gpointer unused) {
    snapshot_request();
    directory_refresh_with_wait(FALSE);
    g_timeout_add(60, directory_populate_idle, NULL);
+   if (!unreachable_expiry_source)
+      unreachable_expiry_source=g_timeout_add_seconds(15,directory_unreachable_tick,NULL);
 
    /* Keep loading visible until asynchronous directory fetch completes. */
    return G_SOURCE_REMOVE;
@@ -4534,6 +4569,10 @@ void gtk_receiver_directory_init(void) {
 
 void gtk_receiver_directory_shutdown(void) {
    directory_failover_cancel();
+   if (unreachable_expiry_source) {
+      g_source_remove(unreachable_expiry_source);
+      unreachable_expiry_source=0;
+   }
    if (snapshot_timeout_source) {
       g_source_remove(snapshot_timeout_source);
       snapshot_timeout_source = 0;
