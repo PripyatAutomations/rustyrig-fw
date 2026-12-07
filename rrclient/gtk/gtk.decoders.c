@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 // SPDX-License-Identifier: GPL-2.0-only
 // GTK decode output and callsign highlighting (separate from serial terminal).
 #include <gtk/gtk.h>
@@ -212,6 +213,7 @@ static decode_tab_t *decode_tab_for(const rr_local_modem_decode_t *d) {
       gtk_label_set_xalign(GTK_LABEL(tab->time_station), 0.);
       gtk_box_pack_start(GTK_BOX(body), tab->time_station, FALSE, FALSE, 0);
       tab->time_status = gtk_label_new("Awaiting 100 Hz WWV time-code frame (60 seconds)");
+      rr_gtk_status_watch(tab->time_status,"gtk.decoders",LOG_CRAZY);
       gtk_label_set_xalign(GTK_LABEL(tab->time_status), 0.);
       gtk_label_set_line_wrap(GTK_LABEL(tab->time_status), TRUE);
       gtk_box_pack_start(GTK_BOX(body), tab->time_status, FALSE, FALSE, 0);
@@ -254,6 +256,7 @@ static decode_tab_t *decode_tab_for(const rr_local_modem_decode_t *d) {
       gtk_box_pack_start(GTK_BOX(meters), tab->sstv_level_text, TRUE, TRUE, 0);
       gtk_box_pack_start(GTK_BOX(tab->page), meters, FALSE, FALSE, 3);
       tab->sstv_status = gtk_label_new("Searching for SSTV VIS header…");
+      rr_gtk_status_watch(tab->sstv_status,"gtk.decoders",LOG_CRAZY);
       gtk_label_set_xalign(GTK_LABEL(tab->sstv_status), 0.);
       gtk_label_set_line_wrap(GTK_LABEL(tab->sstv_status), TRUE);
       gtk_box_pack_start(GTK_BOX(tab->page), tab->sstv_status, FALSE, FALSE, 2);
@@ -282,6 +285,7 @@ static decode_tab_t *decode_tab_for(const rr_local_modem_decode_t *d) {
       gtk_box_pack_start(GTK_BOX(tx_box), tab->send, FALSE, FALSE, 0);
       gtk_box_pack_start(GTK_BOX(tab->page), tx_box, FALSE, FALSE, 2);
       tab->tx_status = gtk_label_new("Enable TX for this modem in Routing before composing");
+      rr_gtk_status_watch(tab->tx_status,"gtk.decoders",LOG_INFO);
       gtk_label_set_xalign(GTK_LABEL(tab->tx_status), 0.f);
       gtk_label_set_ellipsize(GTK_LABEL(tab->tx_status), PANGO_ELLIPSIZE_END);
       gtk_box_pack_start(GTK_BOX(tab->page), tab->tx_status, FALSE, FALSE, 2);
