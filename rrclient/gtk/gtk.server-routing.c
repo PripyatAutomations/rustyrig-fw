@@ -4,6 +4,7 @@
 #include <librustyui/patchbay.arrange.h>
 #include <librustyui/patchbay.style.h>
 #include <librustyui/gtk.patchbay.page.h>
+#include <librustyaxe/config.h>
 #include <librustyscript/signal.gate.h>
 #include "gtk.toolbar-icons.h"
 /* Server-owned graph configuration editor. Uses the same validated neutral
@@ -2724,6 +2725,9 @@ static gboolean audio_draw(GtkWidget *widget, cairo_t *cr, gpointer user) {
    (void)user;
    server_audio_view_t graph;
    server_audio_view_build(&graph);
+   /* Identical faceplate policy for local and remote graphs. */
+   rr_gtk_graph_set_appearance(cfg ? cfg_get("ui.gtk.patchbay.block-style") : NULL,
+                               cfg ? cfg_get("ui.gtk.patchbay.block-decoration") : NULL);
    audio_page_background_draw(widget, cr);
    cairo_save(cr);
    cairo_scale(cr, audio_zoom, audio_zoom);
