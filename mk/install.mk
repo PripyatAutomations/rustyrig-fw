@@ -82,13 +82,13 @@ install-dev: install-libs
 install-assets:
 	install -Dm644 config/radio.channels.json "$(DESTDIR)$(PREFIX)/share/rustyrig/channels/radio.channels.json"
 	install -d "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/autoload"
-	install -m644 doc/examples/scripts/soundboard.rrs doc/examples/scripts/rack-keyboard.rrs doc/examples/scripts/callsign-az.rrs doc/examples/scripts/wire-sag.rrs doc/examples/scripts/listener-routing.rrs doc/examples/scripts/voltmeter.rrs doc/examples/scripts/annotation-editor.rrs "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/autoload/"
+	install -m644 rrscripts/soundboard.rrs rrscripts/rack-keyboard.rrs rrscripts/callsign-az.rrs rrscripts/wire-sag.rrs rrscripts/listener-routing.rrs rrscripts/voltmeter.rrs rrscripts/annotation-editor.rrs "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/autoload/"
 	install -d "$(DESTDIR)$(UI_SCRIPT_DIR)"
-	install -m644 doc/examples/scripts/ui/*.rrs doc/examples/scripts/ui/default.theme "$(DESTDIR)$(UI_SCRIPT_DIR)/"
+	install -m644 rrscripts/ui/*.rrs rrscripts/ui/default.theme "$(DESTDIR)$(UI_SCRIPT_DIR)/"
 	install -d "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/rackbay"
-	install -m644 doc/examples/scripts/rackbay/*.rrs "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/rackbay/"
+	install -m644 rrscripts/rackbay/*.rrs "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/rackbay/"
 	install -d "$(DESTDIR)$(CONF_DIR)/scripts/client/ui"
-	@test -e "$(DESTDIR)$(CONF_DIR)/scripts/README.md" || install -m644 doc/examples/scripts/ui/README.md "$(DESTDIR)$(CONF_DIR)/scripts/README.md"
+	@test -e "$(DESTDIR)$(CONF_DIR)/scripts/README.md" || install -m644 rrscripts/ui/README.md "$(DESTDIR)$(CONF_DIR)/scripts/README.md"
 	# Generated from the built-in stylesheet. Reference only; never loaded by GTK.
 	install -d "$(DESTDIR)$(CONF_DIR)"
 	perl tools/releng-dump-css.pl --css > "$(DESTDIR)$(CONF_DIR)/rrclient.css"
@@ -159,7 +159,7 @@ uninstall:
 		rm -f "$(DESTDIR)$(LIBDIR)/$$(basename "$$src")" "$(DESTDIR)$(LIBDIR)/$$(basename "$$src").0"; \
 	done
 	@set -e; for src in $(LOG_TOOLS); do rm -f "$(DESTDIR)$(BINDIR)/$$(basename "$$src")"; done
-	@for src in doc/examples/scripts/ui/*.rrs doc/examples/scripts/ui/default.theme; do rm -f "$(DESTDIR)$(UI_SCRIPT_DIR)/${src##*/}"; done
+	@for src in rrscripts/ui/*.rrs rrscripts/ui/default.theme; do rm -f "$(DESTDIR)$(UI_SCRIPT_DIR)/${src##*/}"; done
 	rm -f "$(DESTDIR)$(CONF_DIR)/rrclient.css"
 	rm -f "$(DESTDIR)$(PREFIX)/lib/rustyrig/rrhashpass"
 	rm -f "$(DESTDIR)$(PREFIX)/share/icons/hicolor/48x48/apps/rustyrig.png"
