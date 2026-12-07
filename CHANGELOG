@@ -10,6 +10,14 @@ rustyrig-fw (1.0.8) testing; urgency=medium
     stable page identities and the Routing-style names and descriptions.
   * Add a focused syntax-check workflow for the GTK Routing and SrvRouting
     sources against the extracted RustyUI headers.
+  * Consolidate GTK zoom footers, pin-color legend, wheel/trackpad zoom
+    policy, Arrange menus, Wires/Highlight/Duplicate and Send to Page
+    menus in shared RustyUI controls. Routing remains the appearance and
+    interaction reference; server adapters own validation and remote apply.
+  * Use the same Block Movement settings, page-properties editor and
+    keyboard shortcut decoder in local and server patchbay views.
+  * Preserve server revision history and permission checks while removing
+    duplicated GTK presentation code from the host editors.
 
   * Prepare rustyrig-fw 1.0.8 release.
 
