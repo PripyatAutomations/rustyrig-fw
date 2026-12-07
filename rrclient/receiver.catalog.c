@@ -12,6 +12,7 @@
 #include <rrclient/receiver.catalog.h>
 #include <rrclient/receiver.catalog.openwebrx.h>
 #include <rrclient/receiver.catalog.spyserver.h>
+#include <rrclient/receiver.catalog.public.h>
 #include <rrclient/rrclient.h>
 #define CATALOG_MAX (8u * 1024u * 1024u)
 #define CATALOG_CHUNK 12000u
@@ -189,6 +190,7 @@ bool rrclient_receiver_catalog_request(bool force) {
    arm();
    rrclient_openwebrx_catalog_request(force);
    rrclient_spyserver_catalog_request(force);
+   rrclient_public_catalog_request(force);
 
    return true;
 }
@@ -360,12 +362,14 @@ void rrclient_receiver_catalog_init(void) {
    catalog_token = event_on_token("ws.msg.receiver-directory", received, NULL);
    rrclient_openwebrx_catalog_init();
    rrclient_spyserver_catalog_init();
+   rrclient_public_catalog_init();
    event_on("disconnected", disconnected, NULL);
 }
 
 void rrclient_receiver_catalog_shutdown(void) {
    rrclient_openwebrx_catalog_shutdown();
    rrclient_spyserver_catalog_shutdown();
+   rrclient_public_catalog_shutdown();
    if (timer_id) {
       rrclient_core_source_cancel(&timer_id);
       timer_id = 0;
