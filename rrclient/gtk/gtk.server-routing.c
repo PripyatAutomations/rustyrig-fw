@@ -783,6 +783,8 @@ typedef struct {
    gchar **ids, **details, **titles, **port_labels;
    guint count, edge_count;
 } server_audio_view_t;
+static server_audio_view_t audio_motion_view;
+static gboolean audio_motion_view_valid;
 typedef struct {
    char name[256], description[256];
    char card_index[256], channel_map[256], backend[16], uri[288];
@@ -1307,7 +1309,8 @@ static void audio_history_reset(void) {
    audio_history_refresh();
 }
 static void audio_history_capture(void) {
-   if (!audio_document || !audio_loaded || !audio_dirty || audio_history_restoring) return;
+   if (!audio_document || !audio_loaded || !audio_dirty || audio_history_restoring ||
+       audio_drag_node >= 0) return;
    char *snapshot = rr_audio_route_document_format(audio_document);
    if (!snapshot) return;
    if (!audio_history_ready || !audio_history.states->len) {
@@ -1399,6 +1402,7 @@ static void audio_page_changed(GtkComboBox *combo, gpointer user) {
    }
    server_marks_save();
    g_clear_pointer(&audio_group_controller, rrui_patch_group_free);
+   server_audio_motion_clear();
    audio_drag_node = audio_drag_source = audio_drag_target = -1;
    memset(audio_selected_nodes, 0, sizeof(audio_selected_nodes));
    audio_active_page = page;
@@ -2079,6 +2083,12 @@ static void server_audio_view_clear(server_audio_view_t *view) {
    g_free(view->ports);
    g_free(view->edges);
    memset(view, 0, sizeof(*view));
+}
+static void server_audio_motion_clear(void) {
+   if (audio_motion_view_valid) {
+      server_audio_view_clear(&audio_motion_view);
+      audio_motion_view_valid = FALSE;
+   }
 }
 static void server_audio_edge(server_audio_view_t *v, guint rig_index, guint src, guint dst) {
    if (src == SB_AUTH_PTT && dst == SB_RIG) {
@@ -5710,9 +5720,12 @@ static gboolean audio_canvas_motion(GtkWidget *widget, GdkEventMotion *event, gp
       const guint rig_count = audio_rigs->len * SB_COUNT;
       const guint modem_count = audio_modems ? audio_modems->len : 0;
       const guint sink_base = rig_count + modem_count;
-      server_audio_view_t graph;
-      server_audio_view_build(&graph);
-      const guint count = MIN(graph.count, AUDIO_SELECTION_CAPACITY);
+      if (!audio_motion_view_valid) {
+         server_audio_view_build(&audio_motion_view);
+         audio_motion_view_valid = TRUE;
+      }
+      server_audio_view_t *graph = &audio_motion_view;
+      const guint count = MIN(graph->count, AUDIO_SELECTION_CAPACITY);
       double old_x = 0., old_y = 0.;
       if (index < rig_count) {
          audio_block_position(index / SB_COUNT, index % SB_COUNT, &old_x, &old_y);
@@ -5721,10 +5734,10 @@ static gboolean audio_canvas_motion(GtkWidget *widget, GdkEventMotion *event, gp
             return FALSE;
          }
       } else if (index < count) {
-         old_x = graph.nodes[index].x;
-         old_y = graph.nodes[index].y;
+         old_x = graph->nodes[index].x;
+         old_y = graph->nodes[index].y;
       } else {
-         server_audio_view_clear(&graph);
+         /* Cached until gesture finishes. */
          return FALSE;
       }
       if (!audio_group_controller) {
@@ -5732,9 +5745,9 @@ static gboolean audio_canvas_motion(GtkWidget *widget, GdkEventMotion *event, gp
          audio_selected_nodes[index] = true;
          for (guint n = 0; n < count; n++) {
             initial[n] = (rrui_patch_box_t){
-               .x=graph.nodes[n].x, .y=graph.nodes[n].y,
+               .x=graph->nodes[n].x, .y=graph->nodes[n].y,
                .w=RR_GTK_GRAPH_NODE_W, .h=RR_GTK_GRAPH_NODE_H,
-               .selected=audio_selected_nodes[n], .hidden=graph.nodes[n].hidden
+               .selected=audio_selected_nodes[n], .hidden=graph->nodes[n].hidden
             };
          }
          audio_group_controller = rrui_patch_group_begin(initial, count, index,
@@ -5758,17 +5771,17 @@ static gboolean audio_canvas_motion(GtkWidget *widget, GdkEventMotion *event, gp
          if (!rrui_patch_group_motion(audio_group_controller,x,y,
                  (event->state&GDK_SHIFT_MASK)!=0,
                  g_get_monotonic_time(),&policy)) {
-            server_audio_view_clear(&graph);
+            /* Cached until gesture finishes. */
             return FALSE;
          }
          /* The shared controller owns geometry. Server-specific document
           * writes below are still staged and revision-checked by RustyRig. */
          rr_gtk_graph_shove_box_t *boxes = g_new0(rr_gtk_graph_shove_box_t, count);
          for (guint n = 0; n < count; n++) {
-            boxes[n] = (rr_gtk_graph_shove_box_t){.x=graph.nodes[n].x,
-              .y=graph.nodes[n].y,.w=RR_GTK_GRAPH_NODE_W,
+            boxes[n] = (rr_gtk_graph_shove_box_t){.x=graph->nodes[n].x,
+              .y=graph->nodes[n].y,.w=RR_GTK_GRAPH_NODE_W,
               .h=RR_GTK_GRAPH_NODE_H,.selected=audio_selected_nodes[n],
-              .hidden=graph.nodes[n].hidden};
+              .hidden=graph->nodes[n].hidden};
             (void)rrui_patch_group_position(audio_group_controller,n,
                   &boxes[n].x,&boxes[n].y,NULL);
          }
@@ -5785,8 +5798,8 @@ static gboolean audio_canvas_motion(GtkWidget *widget, GdkEventMotion *event, gp
                   continue;
                }
             } else {
-               bx = graph.nodes[n].x;
-               by = graph.nodes[n].y;
+               bx = graph->nodes[n].x;
+               by = graph->nodes[n].y;
             }
             before_x[n] = bx;
             before_y[n] = by;
@@ -5871,9 +5884,13 @@ static gboolean audio_canvas_motion(GtkWidget *widget, GdkEventMotion *event, gp
                audio_dirty = TRUE;
             }
          }
+         for (guint n = 0; n < count; n++) {
+            graph->nodes[n].x = boxes[n].x;
+            graph->nodes[n].y = boxes[n].y;
+         }
          g_free(boxes);
       }
-      server_audio_view_clear(&graph);
+      /* Cached until gesture finishes. */
    }
    if (audio_drag_source >= 0 || audio_drag_target >= 0 || audio_drag_node >= 0) {
       audio_drag_x = x;
@@ -5962,7 +5979,9 @@ static gboolean audio_canvas_release(GtkWidget *widget, GdkEventButton *event, g
       audio_size_canvas();
    }
    audio_drag_node = -1;
+   server_audio_motion_clear();
    g_clear_pointer(&audio_group_controller, rrui_patch_group_free);
+   audio_history_capture();
    if (!audio_wire_armed) {
       audio_drag_source = audio_drag_target = -1;
    }
