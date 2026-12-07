@@ -13246,6 +13246,25 @@ static gboolean routing_rackbay_gain_press(double x, double y, GdkEventButton *e
 static gboolean routing_graph_motion(GtkWidget *widget, GdkEventMotion *event, gpointer unused);
 #include "gtk.routing-autopan.inc"
 
+/* A blank-canvas double click is a convenient alternative to right click.
+ * Keep block, trunk, ON AIR and wire double-click gestures authoritative. */
+static gboolean routing_blank_double_menu(GdkEventButton *event,double x,double y) {
+   if (event->type != GDK_2BUTTON_PRESS || event->button != GDK_BUTTON_PRIMARY ||
+       (event->state & (GDK_SHIFT_MASK|GDK_CONTROL_MASK|GDK_MOD1_MASK)))
+      return FALSE;
+   char trunk[64];
+   if (routing_trunk_hit(x,y,trunk) || onair_hit(x,y)) return TRUE;
+   for (guint i=0;i<routing_serial_count;i++) {
+      const routing_serial_node_t *n=&routing_serial_nodes[i];
+      if (!routing_block_on_page(n->id)) continue;
+      if (x>=n->x && x<=n->x+ROUTING_SERIAL_W &&
+          y>=n->y && y<=n->y+ROUTING_SERIAL_H) return TRUE;
+   }
+   guint link=0;
+   gint channel=-1;
+   if (graph_snapshot && graph_link_at(x,y,&link,&channel)) return TRUE;
+   return routing_canvas_add_menu(event,x,y);
+}
 static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, gpointer unused) {
    (void)unused;
 
@@ -13481,7 +13500,7 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
 
    /* Compact controls have their own persistent graph state; a missing live audio snapshot must not prevent moving or editing them. */
    if (!graph_snapshot) {
-      return FALSE;
+      return routing_blank_double_menu(event,gx,gy);
    }
 
    /* Modifier clicks select a whole block, even over a slider or port:
@@ -13618,7 +13637,7 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
          gtk_widget_destroy(item);
          return TRUE;
       }
-      return FALSE;
+      return routing_blank_double_menu(event,gx,gy);
    }
 
    if (graph_port_at(gx, gy, &source, &channel, &mixer)) {
