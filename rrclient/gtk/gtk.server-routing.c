@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 // SPDX-License-Identifier: GPL-2.0-only
 #include <librustyui/patchbay.h>
 #include <librustyui/patchbay.history.h>
@@ -7525,6 +7526,7 @@ static void advanced_graph_open(GtkButton *button, gpointer user) {
    gtk_widget_set_vexpand(scroll, TRUE);
    gtk_box_pack_start(GTK_BOX(area), scroll, TRUE, TRUE, 0);
    status = gtk_label_new("Choose a server and Refresh.");
+   rr_gtk_status_watch(status,"gtk.server-control-graph",LOG_INFO);
    gtk_label_set_xalign(GTK_LABEL(status), 0.);
    gtk_box_pack_start(GTK_BOX(area), status, FALSE, FALSE, 2);
    revision_label = gtk_label_new("Revision: —");
@@ -7739,6 +7741,7 @@ GtkWidget *gtk_server_routing_page(void) {
     * the same footer, so nothing increases the vertical toolbar count. */
    GtkWidget *footer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
    audio_status = gtk_label_new("Open the tab to load the live server graph.");
+   rr_gtk_status_watch(audio_status,"gtk.srvrouting",LOG_INFO);
    audio_revision_label = gtk_label_new("Revision: —");
    gtk_label_set_xalign(GTK_LABEL(audio_status), 0.);
    gtk_label_set_ellipsize(GTK_LABEL(audio_status), PANGO_ELLIPSIZE_END);
@@ -7984,6 +7987,7 @@ GtkWidget *gtk_server_pipelines_page(void) {
    gtk_widget_set_vexpand(scroll, TRUE);
    gtk_box_pack_start(GTK_BOX(page), scroll, TRUE, TRUE, 0);
    pipeline_status = gtk_label_new("");
+   rr_gtk_status_watch(pipeline_status,"gtk.server-pipelines",LOG_INFO);
    gtk_label_set_xalign(GTK_LABEL(pipeline_status), 0.);
    gtk_box_pack_start(GTK_BOX(page), pipeline_status, FALSE, FALSE, 0);
    g_signal_connect(refresh, "clicked", G_CALLBACK(pipeline_fetch), NULL);
