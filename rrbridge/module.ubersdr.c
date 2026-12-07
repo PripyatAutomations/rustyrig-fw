@@ -33,6 +33,8 @@ typedef struct {
    char url[1024], mode[16];
    uint64_t frequency, wanted, request, deadline, retry, last_audio, last_ts;
    unsigned attempts, rate, channels;
+   uint64_t audio_packets, decoded_samples, binary_packets, ws_disconnects;
+   uint64_t connection_started, last_report;
    bool started, stopping, online, metadata, failed;
    bool registration_denied;
    void *opus_lib, *opus;
@@ -202,6 +204,19 @@ static bool opus_frame(uber *r,const uint8_t *data,size_t len) {
    if (r->channels!=1) return false;
    if (r->host.audio_pcm16) r->host.audio_pcm16(r->host.user,pcm,(size_t)frames,r->rate);
    r->last_audio=mono_us();
+   r->audio_packets++;
+   r->decoded_samples+=(uint64_t)frames;
+   /* Report actual demodulated audio rather than treating WebSocket/session
+    * registration alone as evidence of a playable receiver. */
+   if (!r->last_report || r->last_audio-r->last_report>=UINT64_C(30000000)) {
+      char message[240];
+      snprintf(message,sizeof(message),
+         "UberSDR Opus RX: %llu packets, %llu samples, rate=%u channels=%u, frequency=%" PRIu64 " mode=%s",
+         (unsigned long long)r->audio_packets,
+         (unsigned long long)r->decoded_samples,r->rate,r->channels,r->frequency,r->mode);
+      status(r,message);
+      r->last_report=r->last_audio;
+   }
    if (!r->online) {
       r->online=true;r->failed=false;
       if (r->host.state) r->host.state(r->host.user,true,r->frequency,*r->mode?r->mode:"USB");
@@ -218,6 +233,7 @@ static void ws_event(rr_transport_t *t,enum rr_transport_event event,
    (void)t;(void)channel;
    uber *r=opaque;
    if (event==RR_TRANSPORT_EVENT_BINARY_MESSAGE && data) {
+      r->binary_packets++;
       if (len>=4 && !memcmp(data,"PCM4",4)) {
          fail(r,"UberSDR switched to lossless IQ/PCM; use USB/LSB/AM/FM/CW Opus mode");
       } else if (!opus_frame(r,data,len)) {
@@ -239,7 +255,13 @@ static void ws_event(rr_transport_t *t,enum rr_transport_event event,
       }
       g_free(json);
    } else if ((event==RR_TRANSPORT_EVENT_CLOSE || event==RR_TRANSPORT_EVENT_ERROR) && !r->stopping) {
-      fail(r,"UberSDR WebSocket disconnected");
+      r->ws_disconnects++;
+      char message[200];
+      snprintf(message,sizeof(message),
+         "UberSDR WebSocket %s: decoded=%llu Opus packets; binary=%llu; reconnect=%u",
+         event==RR_TRANSPORT_EVENT_ERROR?"error":"closed",
+         (unsigned long long)r->audio_packets,(unsigned long long)r->binary_packets,r->attempts);
+      fail(r,message);
    }
 }
 static void *create(const rrp_sdr_host_t *host) {
@@ -310,6 +332,7 @@ static void poll_receiver(void *instance) {
    if (!r->ws && r->attempts<UBER_RETRIES && now>=r->retry) {
       close_decoder(r);r->metadata=false;r->rate=0;r->channels=0;
       r->attempts++;r->failed=false;r->online=false;r->last_audio=0;
+      r->connection_started=now; r->last_report=0;
       const char *proxy=setting(r,"proxy");
       rr_wss_client_options_proxy_t options={.secure={.user_agent="RustyRig/rrbridge-ubersdr"},.proxy_url=proxy};
       r->ws=proxy && *proxy ?
@@ -326,11 +349,23 @@ static void poll_receiver(void *instance) {
       }
    }
    if (r->ws && !r->online && now>r->deadline) {
-      fail(r,"UberSDR connection/audio timeout");
+      char message[224];
+      snprintf(message,sizeof(message),
+          "UberSDR no decodable audio within 15s: websocket=%d binary=%llu opus=%llu attempt=%u/%u",
+          (int)rr_transport_state(r->ws),(unsigned long long)r->binary_packets,
+          (unsigned long long)r->audio_packets,r->attempts,UBER_RETRIES);
+      fail(r,message);
       rr_transport_close(r->ws);
    }
    if (r->online && r->last_audio && now-r->last_audio>UINT64_C(15000000)) {
-      fail(r,"UberSDR audio stream stalled");
+      char message[248];
+      snprintf(message,sizeof(message),
+          "UberSDR audio stalled: silent=%llums Opus=%llu samples=%llu binary=%llu socket=%d, reconnecting",
+          (unsigned long long)((now-r->last_audio)/1000),
+          (unsigned long long)r->audio_packets,
+          (unsigned long long)r->decoded_samples,
+          (unsigned long long)r->binary_packets,(int)rr_transport_state(r->ws));
+      fail(r,message);
       if (r->ws) rr_transport_close(r->ws);
    }
    if (r->request && now>r->deadline) {
