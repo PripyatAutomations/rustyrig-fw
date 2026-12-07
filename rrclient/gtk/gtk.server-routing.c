@@ -291,13 +291,6 @@ static GPtrArray *audio_rigs;
 static double audio_status_hz = 1.;
 static GtkWidget *audio_status_rate_note;
 static guint audio_status_rate_timer;
-static guint8 audio_runtime_led(const char *runtime) {
-   if (!g_strcmp0(runtime, "ready")) return 1;
-   if (!g_strcmp0(runtime, "opening")) return 2;
-   if (!g_strcmp0(runtime, "failed")) return 3;
-   if (!g_strcmp0(runtime, "unwired")) return 4;
-   return 0;
-}
 /* The inventory comes from the selected server's rrsdr process, not from
  * GTK's local host. Keep serials as opaque USB identities. */
 typedef struct {
@@ -2304,12 +2297,9 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                        .io = spec->io,
                                        .shape = RR_GTK_GRAPH_SHAPE_RECT,
                                        .fwdsp = slot == SB_NET_RX || slot == SB_NET_TX,
-                                       /* The two legacy rig-owned endpoints are hidden.
-                                        * Display live readiness only where it is observed. */
-                                       .runtime_led = (slot == SB_CAPTURE && pink_generator)
-                                                       ? audio_runtime_led(rig->capture_runtime)
-                                                       : (slot == SB_PLAYBACK && named_sink)
-                                                       ? audio_runtime_led(rig->playback_runtime) : 0,
+                                       /* Rig, generator and transport worker states need
+                                        * their own authoritative readback. Never infer they
+                                        * are running from physical sound-card readiness. */
                                        /* Hide obsolete rig-owned hardware devices; keep their slot
                                         * indices reserved for backward-compatible v5 graph layouts. */
                                        .hidden = (slot == SB_CAPTURE && !pink_generator) || (slot == SB_PLAYBACK && !named_sink),
