@@ -140,7 +140,7 @@ static void rr_list_zebra_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell,
 }
 
 extern GtkWidget *main_window, *main_notebook;
-static GtkWidget *directory_page, *search_entry, *show_unavailable, *connected_only, *favorites_only, *directory_tree;
+static GtkWidget *directory_page, *search_entry, *show_unavailable, *show_web_only, *connected_only, *favorites_only, *directory_tree;
 static GtkWidget *directory_status, *directory_details, *refresh_button, *url_button;
 static guint directory_sources_mask = RR_SDR_SOURCE_ALL;
 /* GTK_SELECTION_MULTIPLE does not support get_selected(); use the
@@ -1544,6 +1544,8 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
    if (connected_branch)
       return directory_connected_local(r->url) || directory_connected_remote(r->url) ||
              directory_pending_local(r->url);
+   if (receiver_directory_entry_web_only(r) &&
+       (!show_web_only || !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(show_web_only)))) return FALSE;
    if (!rr_sdr_source_visible(r->driver, r->manual, directory_sources_mask)) return FALSE;
    if (!favorite_branch && show_unavailable &&
        !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(show_unavailable)) &&
@@ -1624,6 +1626,12 @@ static GtkWidget *directory_source_menu(void) {
    return button;
 }
 
+static void directory_web_only_changed(GtkToggleButton *button, gpointer unused) {
+   (void)unused;
+   rrclient_database_setting_set("receiver-directory.show-web-only",
+                                  gtk_toggle_button_get_active(button) ? "1" : "0");
+   if (directory_filter) gtk_tree_model_filter_refilter(directory_filter);
+}
 static void filter_changed(GtkWidget *widget, gpointer unused) {
    (void)widget;
    (void)unused;
@@ -3929,6 +3937,14 @@ static gboolean directory_finish_show(gpointer unused) {
    gtk_widget_set_tooltip_text(source_edit, "Configure source URLs, automatic or explicit type, grouping and priority");
    gtk_box_pack_start(GTK_BOX(filters), source_edit, FALSE, FALSE, 0);
    g_signal_connect(source_edit, "clicked", G_CALLBACK(directory_source_editor_clicked), NULL);
+   show_web_only = gtk_check_button_new_with_label("Show Web-only");
+   gtk_widget_set_tooltip_text(show_web_only,
+      "Show receivers that only permit access through their browser interface, including KiwiSDRs with external API disabled. "
+      "Web-only stations remain cached and can be saved to Favorites even when hidden.");
+   char *web_only_pref = rrclient_database_setting_get("receiver-directory.show-web-only");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(show_web_only), web_only_pref && !strcmp(web_only_pref, "1"));
+   g_free(web_only_pref);
+   gtk_box_pack_start(GTK_BOX(filters), show_web_only, FALSE, FALSE, 0);
    show_unavailable = gtk_check_button_new_with_label("Show unavailable");
    gtk_widget_set_tooltip_text(show_unavailable, "Unchecked: hide unavailable receivers in the directory, except in Favorites (including custom folders). "
                                                  "Check to inspect all entries, including their reasons.");
@@ -4042,6 +4058,7 @@ static gboolean directory_finish_show(gpointer unused) {
    g_signal_connect(url_button, "clicked", G_CALLBACK(copy_clicked), NULL);
    g_signal_connect(search_entry, "search-changed", G_CALLBACK(filter_changed), NULL);
    g_signal_connect(show_unavailable, "toggled", G_CALLBACK(filter_changed), NULL);
+   g_signal_connect(show_web_only, "toggled", G_CALLBACK(directory_web_only_changed), NULL);
    g_signal_connect(connected_only, "toggled", G_CALLBACK(filter_changed), NULL);
    g_signal_connect(favorites_only, "toggled", G_CALLBACK(filter_changed), NULL);
    g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(directory_tree)), "changed", G_CALLBACK(selection_changed), NULL);
