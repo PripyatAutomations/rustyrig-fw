@@ -40,7 +40,6 @@ typedef struct {
    int (*opus_decode)(void *, const unsigned char *, int, short *, int, int);
    void (*opus_destroy)(void *);
 } uber;
-static uint16_t le16(const uint8_t *p) { return (uint16_t)p[0] | ((uint16_t)p[1]<<8); }
 static uint64_t le64(const uint8_t *p) {
    uint64_t n=0;
    for (unsigned i=0;i<8;i++) n |= (uint64_t)p[i] << (8*i);
