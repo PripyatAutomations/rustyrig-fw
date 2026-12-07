@@ -945,7 +945,7 @@ static void composer_open(GtkButton *button, gpointer data) {
    GtkLogView *view = data;
    LogComposer c = {.current_target = -1};
    c.dialog =
-      gtk_dialog_new_with_buttons("Log-level composer", GTK_WINDOW(gtk_widget_get_toplevel(view->page)), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+      gtk_dialog_new_with_buttons("Logger Settings", GTK_WINDOW(gtk_widget_get_toplevel(view->page)), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
                                   "_Close", GTK_RESPONSE_CLOSE, "_Copy", GTK_RESPONSE_APPLY, "_Apply to Client", GTK_RESPONSE_ACCEPT, NULL);
    c.apply = gtk_dialog_get_widget_for_response(GTK_DIALOG(c.dialog), GTK_RESPONSE_ACCEPT);
    GtkWidget *area = gtk_dialog_get_content_area(GTK_DIALOG(c.dialog));
@@ -1111,7 +1111,7 @@ GtkLogView *gtk_logview_new(unsigned limit) {
    GtkWidget *settings_label = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
    GtkWidget *settings_icon = gtk_image_new_from_icon_name("preferences-system", GTK_ICON_SIZE_BUTTON);
    gtk_box_pack_start(GTK_BOX(settings_label), settings_icon, FALSE, FALSE, 0);
-   gtk_box_pack_start(GTK_BOX(settings_label), gtk_label_new("Settings"), FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(settings_label), gtk_label_new("Logger Settings"), FALSE, FALSE, 0);
    gtk_container_add(GTK_CONTAINER(levels_button), settings_label);
    gtk_widget_show_all(settings_label);
    GtkWidget *export_button = gtk_button_new_with_label("Export ▾");
