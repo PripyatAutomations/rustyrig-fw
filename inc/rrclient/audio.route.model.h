@@ -217,6 +217,9 @@ bool rr_audio_route_document_modem_hq_input(const rr_audio_route_document_t *doc
 void rr_audio_route_document_init(rr_audio_route_document_t *doc);
 /* Server page IDs survive save/reload. Legacy nodes are on Page 1. */
 bool rr_audio_route_page_add(rr_audio_route_document_t *doc, const char *title, const char *description, unsigned *id);
+/* Remove a non-default page, moving its blocks/trunk ends to Page 1 without
+ * altering audio routes. Reject if the resulting document is invalid. */
+bool rr_audio_route_page_remove(rr_audio_route_document_t *doc, unsigned id);
 bool rr_audio_route_page_update(rr_audio_route_document_t *doc, unsigned id, const char *title, const char *description);
 unsigned rr_audio_route_page_of(const rr_audio_route_document_t *doc, const char *block_id);
 bool rr_audio_route_page_move(rr_audio_route_document_t *doc, const char *block_id, unsigned page_id);
