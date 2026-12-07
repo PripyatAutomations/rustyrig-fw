@@ -82,7 +82,7 @@ channel.save("BEACON", 20, "WWV 10 MHz", 10000000, "AM", 12000, 0)
 channel.apply("BEACON", 20, "#testsite-rig0", "A", "localhost")
 ```
 
-The example script `doc/examples/scripts/channel-memories.rrs` uses the
+The example script `rrscripts/channel-memories.rrs` uses the
 new API and offers an independent script-created UI at `/memories`.
 
 ## Compatibility and behavior
