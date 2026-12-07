@@ -3979,6 +3979,23 @@ static gboolean audio_page_move_group(const char *id, unsigned page) {
       }
    }
    if (ok) {
+      /* Validate the complete staged document, not just visible cable
+       * endpoints. A failed cross-page move must never reach APPLY. */
+      char reason[256] = "";
+      char *snapshot = rr_audio_route_document_format(staged);
+      rr_audio_route_document_t *verified = g_new0(rr_audio_route_document_t, 1);
+      ok = snapshot && verified &&
+           rr_audio_route_document_parse(snapshot, verified, reason, sizeof(reason));
+      if (!ok) {
+         gchar *message = g_strdup_printf("Page move rejected: %s",
+                                           reason[0] ? reason : "invalid staged PCM graph");
+         audio_status_set(message);
+         g_free(message);
+      }
+      g_free(verified);
+      g_free(snapshot);
+   }
+   if (ok) {
       memcpy(audio_document, staged, sizeof(*staged));
       audio_dirty = TRUE;
       memset(audio_selected_nodes, 0, sizeof(audio_selected_nodes));
@@ -7111,6 +7128,18 @@ static void audio_save(GtkButton *button, gpointer unused) {
    char *graph = rr_audio_route_document_format(audio_document);
    if (!graph) {
       audio_status_set( "Invalid staged PCM graph");
+      return;
+   }
+   char parse_error[256] = "";
+   rr_audio_route_document_t *preflight = g_new0(rr_audio_route_document_t, 1);
+   const gboolean valid = rr_audio_route_document_parse(graph, preflight, parse_error, sizeof(parse_error));
+   g_free(preflight);
+   if (!valid) {
+      gchar *message = g_strdup_printf("Invalid staged PCM graph: %s",
+                                        parse_error[0] ? parse_error : "document validation failed");
+      audio_status_set(message);
+      g_free(message);
+      g_free(graph);
       return;
    }
    rrui_confirm_spec_t prompt = {.title = "Apply live server routing",
