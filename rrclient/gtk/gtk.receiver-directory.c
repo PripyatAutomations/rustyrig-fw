@@ -2414,6 +2414,44 @@ static void directory_favorite_group_move(GtkMenuItem *item, gpointer unused) {
       populate();
    }
 }
+static void directory_user_group_create(GtkMenuItem *item, gpointer unused) {
+   (void)item;(void)unused;
+   GtkWidget *dlg = gtk_dialog_new_with_buttons("New User SDR group", GTK_WINDOW(main_window),
+      GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "_Cancel", GTK_RESPONSE_CANCEL,
+      "_Create", GTK_RESPONSE_ACCEPT, NULL);
+   GtkWidget *entry = gtk_entry_new();
+   gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "Group name");
+   gtk_container_set_border_width(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dlg))), 12);
+   gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dlg))), entry, TRUE, TRUE, 4);
+   gtk_widget_show_all(dlg);
+   if (gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_ACCEPT) {
+      if (rr_receiver_user_group_create(gtk_entry_get_text(GTK_ENTRY(entry)))) populate();
+      else if (directory_status)
+         gtk_label_set_text(GTK_LABEL(directory_status), "Invalid or duplicate User SDR group name.");
+   }
+   gtk_widget_destroy(dlg);
+}
+static void directory_user_group_delete(GtkMenuItem *item, gpointer unused) {
+   (void)unused;
+   const char *name = g_object_get_data(G_OBJECT(item), "user-group");
+   if (!name || !*name) return;
+   GtkWidget *dlg = gtk_message_dialog_new(GTK_WINDOW(main_window),
+      GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+      GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "Delete User SDR group '%s'?", name);
+   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dlg),
+      "The receivers remain in User SDRs / Ungrouped. Only the folder is deleted.");
+   gtk_dialog_add_buttons(GTK_DIALOG(dlg), "_Cancel", GTK_RESPONSE_CANCEL,
+                          "_Delete Group", GTK_RESPONSE_ACCEPT, NULL);
+   gboolean confirmed = gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_ACCEPT;
+   gtk_widget_destroy(dlg);
+   if (confirmed && rr_receiver_user_group_delete(name)) populate();
+}
+static void directory_user_group_move(GtkMenuItem *item, gpointer unused) {
+   (void)unused;
+   const char *url = g_object_get_data(G_OBJECT(item), "user-url");
+   const char *folder = g_object_get_data(G_OBJECT(item), "user-group");
+   if (url && rr_receiver_user_group_assign(url, folder)) populate();
+}
 static void add_sdr_clicked(GtkButton *button, gpointer unused);
 static void receiver_local_lifecycle(const char *url, const char *driver, gboolean disconnect);
 static void directory_menu_command(GtkMenuItem *item, gpointer user) {
@@ -2630,6 +2668,18 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
             GtkWidget *create = gtk_menu_item_new_with_label("New Favorites Group…");
             g_signal_connect(create, "activate", G_CALLBACK(directory_favorite_group_create), NULL);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), create);
+         } else if (!g_strcmp0(kind, "1.9")) {
+            GtkWidget *create = gtk_menu_item_new_with_label("New User SDR Group…");
+            g_signal_connect(create, "activate", G_CALLBACK(directory_user_group_create), NULL);
+            gtk_menu_shell_append(GTK_MENU_SHELL(menu), create);
+            GtkWidget *add = gtk_menu_item_new_with_label("Add SDR…");
+            g_signal_connect(add, "activate", G_CALLBACK(add_sdr_clicked), NULL);
+            gtk_menu_shell_append(GTK_MENU_SHELL(menu), add);
+         } else if (!g_strcmp0(kind, "1.91")) {
+            GtkWidget *remove = gtk_menu_item_new_with_label("Delete User SDR Group…");
+            g_object_set_data_full(G_OBJECT(remove), "user-group", g_strdup(name), g_free);
+            g_signal_connect(remove, "activate", G_CALLBACK(directory_user_group_delete), NULL);
+            gtk_menu_shell_append(GTK_MENU_SHELL(menu), remove);
          } else if (!g_strcmp0(kind, "1.5")) {
             GtkWidget *remove = gtk_menu_item_new_with_label("Delete Favorites Group…");
             g_object_set_data_full(G_OBJECT(remove), "favorite-group", g_strdup(name), g_free);
@@ -2709,6 +2759,26 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
    }
 
+   if (r->manual) {
+      GtkWidget *user_move = gtk_menu_item_new_with_label("Move to User SDR Group");
+      GtkWidget *folders = gtk_menu_new();
+      GtkWidget *ungrouped = gtk_menu_item_new_with_label("Ungrouped");
+      g_object_set_data_full(G_OBJECT(ungrouped), "user-url", g_strdup(r->url), g_free);
+      g_signal_connect(ungrouped, "activate", G_CALLBACK(directory_user_group_move), NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(folders), ungrouped);
+      GPtrArray *names = rr_receiver_user_groups();
+      for (guint i = 0; i < names->len; ++i) {
+         const char *group = g_ptr_array_index(names, i);
+         GtkWidget *choice = gtk_menu_item_new_with_label(group);
+         g_object_set_data_full(G_OBJECT(choice), "user-group", g_strdup(group), g_free);
+         g_object_set_data_full(G_OBJECT(choice), "user-url", g_strdup(r->url), g_free);
+         g_signal_connect(choice, "activate", G_CALLBACK(directory_user_group_move), NULL);
+         gtk_menu_shell_append(GTK_MENU_SHELL(folders), choice);
+      }
+      g_ptr_array_unref(names);
+      gtk_menu_item_set_submenu(GTK_MENU_ITEM(user_move), folders);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu), user_move);
+   }
    GtkWidget *mark = gtk_menu_item_new_with_label("Mark");
    GtkWidget *submenu = gtk_menu_new();
    const char *marks[] = {"Unreachable", "Restricted", "Good", "Clear Mark"};
