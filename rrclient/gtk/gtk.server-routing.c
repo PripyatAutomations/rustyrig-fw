@@ -5,6 +5,7 @@
 #include <librustyui/patchbay.arrange.h>
 #include <librustyui/patchbay.style.h>
 #include <librustyui/gtk.patchbay.page.h>
+#include <librustyui/gtk.patchbay.controls.h>
 #include <librustyaxe/config.h>
 #include <librustyscript/signal.gate.h>
 #include "gtk.toolbar-icons.h"
@@ -4625,33 +4626,11 @@ static void audio_arrange_action(GtkMenuItem *item, gpointer unused) {
 }
 static void audio_arrange_menu(GtkWidget *menu) {
    if (!audio_editable) return;
-   guint count=0;
-   for (guint i=0;i<G_N_ELEMENTS(audio_selected_nodes);++i)
-      if (audio_selected_nodes[i]) ++count;
-   if (count<2) return;
-   static const struct { const char *label; rrui_patch_arrange_action_t mode; } entries[]={
-      {"Left",RRUI_PATCH_ALIGN_LEFT},{"Right",RRUI_PATCH_ALIGN_RIGHT},
-      {"Top",RRUI_PATCH_ALIGN_TOP},{"Bottom",RRUI_PATCH_ALIGN_BOTTOM},
-      {"Horizontal Centers",RRUI_PATCH_ALIGN_HCENTER},
-      {"Vertical Centers",RRUI_PATCH_ALIGN_VCENTER},
-      {"Horizontally",RRUI_PATCH_DISTRIBUTE_HORIZONTAL},
-      {"Vertically",RRUI_PATCH_DISTRIBUTE_VERTICAL},
-      {"Compact Horizontally",RRUI_PATCH_PACK_HORIZONTAL},
-      {"Compact Vertically",RRUI_PATCH_PACK_VERTICAL}
-   };
-   const char *names[]={"Align","Distribute","Arrange"};
-   for (guint k=0;k<3;++k) {
-      GtkWidget *parent=gtk_menu_item_new_with_label(names[k]);
-      GtkWidget *sub=gtk_menu_new();
-      gtk_menu_item_set_submenu(GTK_MENU_ITEM(parent),sub);
-      for (guint i=k==0?0:k==1?6:8;i<(k==0?6:k==1?8:10);++i) {
-         GtkWidget *entry=gtk_menu_item_new_with_label(entries[i].label);
-         g_object_set_data(G_OBJECT(entry),"rr-arrange-action",GINT_TO_POINTER(entries[i].mode));
-         g_signal_connect(entry,"activate",G_CALLBACK(audio_arrange_action),NULL);
-         gtk_menu_shell_append(GTK_MENU_SHELL(sub),entry);
-      }
-      gtk_menu_shell_append(GTK_MENU_SHELL(menu),parent);
-   }
+   guint count = 0;
+   for (guint i = 0; i < G_N_ELEMENTS(audio_selected_nodes); i++)
+      if (audio_selected_nodes[i]) count++;
+   if (count < 2) return;
+   rrui_gtk_patch_arrange_menu(menu,G_CALLBACK(audio_arrange_action),NULL);
 }
 static void audio_append_wire_actions(GtkWidget *menu, guint node) {
    audio_arrange_menu(menu);
@@ -5953,51 +5932,46 @@ static void audio_zoom_changed(GtkRange *range, gpointer user) {
 }
 static void audio_zoom_step(GtkButton *button, gpointer direction) {
    (void)button;
-   double step = GPOINTER_TO_INT(direction) < 0 ? -.15 : .15;
-   gtk_range_set_value(GTK_RANGE(audio_zoom_slider), CLAMP(audio_zoom + step, .10, 6.));
+   gtk_range_set_value(GTK_RANGE(audio_zoom_slider),
+                       rrui_gtk_patch_zoom_step(audio_zoom,GPOINTER_TO_INT(direction)));
 }
 static void audio_zoom_reset(GtkButton *button, gpointer unused) {
    (void)button;
    (void)unused;
    gtk_range_set_value(GTK_RANGE(audio_zoom_slider), 1.);
 }
-/* Ordinary wheel scrolls the canvas; Shift+wheel scrolls horizontally.
- * Ctrl+wheel deliberately zooms, matching desktop patchbay conventions. */
+/* Use Routing's wheel semantics and preserve the graph point under the
+ * mouse when the server canvas is resized by zoom. */
 static gboolean audio_canvas_scroll(GtkWidget *widget, GdkEventScroll *event, gpointer unused) {
    (void)widget;
    (void)unused;
-   if (!audio_scroller) {
-      return FALSE;
-   }
-   double dx = 0., dy = 0.;
-   if (event->direction == GDK_SCROLL_UP) {
-      dy = -1.;
-   } else if (event->direction == GDK_SCROLL_DOWN) {
-      dy = 1.;
-   } else if (event->direction == GDK_SCROLL_LEFT) {
-      dx = -1.;
-   } else if (event->direction == GDK_SCROLL_RIGHT) {
-      dx = 1.;
-   } else if (event->direction == GDK_SCROLL_SMOOTH) {
-      dx = event->delta_x;
-      dy = event->delta_y;
-   } else {
-      return FALSE;
-   }
-   if (event->state & GDK_CONTROL_MASK) {
-      double delta = dx != 0. ? dx : dy;
-      gtk_range_set_value(GTK_RANGE(audio_zoom_slider), CLAMP(audio_zoom - delta * .10, .10, 6.));
-      return TRUE;
-   }
-   if (event->state & GDK_SHIFT_MASK) {
-      dx += dy;
-      dy = 0.;
-   }
-   audio_patch_read_view();
+   if (!audio_scroller) return FALSE;
+   const rrui_gtk_patch_scroll_t scroll = rrui_gtk_patch_scroll_parse(event);
+   if (scroll.mode == RRUI_GTK_PATCH_SCROLL_IGNORE) return FALSE;
    GtkAdjustment *h = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(audio_scroller));
    GtkAdjustment *v = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(audio_scroller));
-   rrui_patch_scroll(&audio_patch_view, dx * gtk_adjustment_get_step_increment(h) * 3., dy * gtk_adjustment_get_step_increment(v) * 3.);
-   audio_patch_apply_view();
+   if (scroll.mode == RRUI_GTK_PATCH_SCROLL_PAN) {
+      audio_patch_read_view();
+      rrui_patch_scroll(&audio_patch_view,
+          scroll.dx * gtk_adjustment_get_step_increment(h) * 3.,
+          scroll.dy * gtk_adjustment_get_step_increment(v) * 3.);
+      audio_patch_apply_view();
+      return TRUE;
+   }
+   const double px = event->x - gtk_adjustment_get_value(h);
+   const double py = event->y - gtk_adjustment_get_value(v);
+   const double gx = event->x / MAX(.10,audio_zoom);
+   const double gy = event->y / MAX(.10,audio_zoom);
+   gtk_range_set_value(GTK_RANGE(audio_zoom_slider),
+      rrui_gtk_patch_zoom_clamp(audio_zoom * scroll.factor));
+   gtk_adjustment_set_value(h,CLAMP(gx * audio_zoom - px,
+      gtk_adjustment_get_lower(h),
+      MAX(gtk_adjustment_get_lower(h),
+          gtk_adjustment_get_upper(h)-gtk_adjustment_get_page_size(h))));
+   gtk_adjustment_set_value(v,CLAMP(gy * audio_zoom - py,
+      gtk_adjustment_get_lower(v),
+      MAX(gtk_adjustment_get_lower(v),
+          gtk_adjustment_get_upper(v)-gtk_adjustment_get_page_size(v))));
    return TRUE;
 }
 static void server_obstacle_mode_changed(GtkComboBox *combo, gpointer unused) {
@@ -7259,41 +7233,11 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_widget_set_hexpand(audio_status, TRUE);
    gtk_box_pack_start(GTK_BOX(footer), audio_status, TRUE, TRUE, 0);
    gtk_box_pack_start(GTK_BOX(footer), audio_revision_label, FALSE, FALSE, 4);
-   GtkWidget *pin_colors = gtk_menu_button_new();
-   gtk_button_set_label(GTK_BUTTON(pin_colors), "Pin colors");
-   gtk_widget_set_tooltip_text(pin_colors, "Audio/control pin and cable colors");
-   GtkWidget *colors_popover = gtk_popover_new(pin_colors);
-   GtkWidget *colors = gtk_label_new("Cyan: mono / left PCM   •   Purple: right PCM\n"
-                                     "Green: numeric control   •   Red: boolean / PTT\n"
-                                     "Yellow: carrier / COS");
-   gtk_widget_set_margin_start(colors, 8);
-   gtk_widget_set_margin_end(colors, 8);
-   gtk_widget_set_margin_top(colors, 8);
-   gtk_widget_set_margin_bottom(colors, 8);
-   gtk_container_add(GTK_CONTAINER(colors_popover), colors);
-   gtk_widget_show(colors);
-   gtk_menu_button_set_popover(GTK_MENU_BUTTON(pin_colors), colors_popover);
-   gtk_box_pack_start(GTK_BOX(footer), pin_colors, FALSE, FALSE, 0);
-   GtkWidget *zoom_out = rr_icon_button("zoom-out");
-   GtkWidget *zoom_popup = gtk_menu_button_new();
-   gtk_button_set_label(GTK_BUTTON(zoom_popup), "Zoom");
-   GtkWidget *zoom_in = rr_icon_button("zoom-in");
-   GtkWidget *zoom_reset = gtk_button_new_with_label("100%");
-   GtkWidget *zoom_popover = gtk_popover_new(zoom_popup);
-   audio_zoom_slider = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, .10, 6., .05);
-   gtk_scale_set_draw_value(GTK_SCALE(audio_zoom_slider), TRUE);
-   gtk_range_set_value(GTK_RANGE(audio_zoom_slider), audio_zoom);
-   gtk_widget_set_size_request(audio_zoom_slider, 220, 40);
-   gtk_widget_set_margin_start(audio_zoom_slider, 8);
-   gtk_widget_set_margin_end(audio_zoom_slider, 8);
-   gtk_container_add(GTK_CONTAINER(zoom_popover), audio_zoom_slider);
-   gtk_widget_show(audio_zoom_slider);
-   gtk_menu_button_set_popover(GTK_MENU_BUTTON(zoom_popup), zoom_popover);
-   GtkWidget *zoom_buttons[] = {zoom_out, zoom_popup, zoom_in, zoom_reset};
-   for (guint i = 0; i < G_N_ELEMENTS(zoom_buttons); i++) {
-      gtk_widget_set_size_request(zoom_buttons[i], 40, 30);
-      gtk_box_pack_start(GTK_BOX(footer), zoom_buttons[i], FALSE, FALSE, 0);
-   }
+   rrui_gtk_patch_zoom_bar_t zoom = rrui_gtk_patch_zoom_bar_new(
+      audio_zoom,G_CALLBACK(audio_zoom_step),G_CALLBACK(audio_zoom_reset),
+      G_CALLBACK(audio_zoom_changed),NULL);
+   audio_zoom_slider = zoom.slider;
+   gtk_box_pack_start(GTK_BOX(footer),zoom.bar,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(page), footer, FALSE, FALSE, 0);
 
    g_signal_connect(server_entry, "changed", G_CALLBACK(server_changed), NULL);
@@ -7306,10 +7250,6 @@ GtkWidget *gtk_server_routing_page(void) {
    g_signal_connect(refresh, "clicked", G_CALLBACK(audio_fetch), NULL);
    g_signal_connect(audio_save_button, "clicked", G_CALLBACK(audio_save), NULL);
    g_signal_connect(advanced, "clicked", G_CALLBACK(advanced_graph_open), NULL);
-   g_signal_connect(zoom_out, "clicked", G_CALLBACK(audio_zoom_step), GINT_TO_POINTER(-1));
-   g_signal_connect(zoom_in, "clicked", G_CALLBACK(audio_zoom_step), GINT_TO_POINTER(1));
-   g_signal_connect(zoom_reset, "clicked", G_CALLBACK(audio_zoom_reset), NULL);
-   g_signal_connect(audio_zoom_slider, "value-changed", G_CALLBACK(audio_zoom_changed), NULL);
    g_signal_connect(audio_canvas, "scroll-event", G_CALLBACK(audio_canvas_scroll), NULL);
    g_signal_connect(audio_canvas, "key-press-event", G_CALLBACK(audio_canvas_key), NULL);
    g_signal_connect(audio_canvas, "draw", G_CALLBACK(audio_draw), NULL);
