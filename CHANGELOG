@@ -1,5 +1,10 @@
 rustyrig-fw (1.0.8) testing; urgency=medium
 
+  * Move the one-shot WWV system clock setter to a tiny standalone
+    systime-helper/ component with its own auditable build and threat model.
+    Before reading stdin, drop root and all groups to UID/GID 65534, retaining
+    only CAP_SYS_TIME; refuse clock changes if privilege reduction fails.
+
   * Route client and server patchbay group movement through the same
     RustyUI controller, including snap, obstruction resistance, bounded
     movement, chained shoves and restoring displaced neighbors. Keep
@@ -21,7 +26,7 @@ rustyrig-fw (1.0.8) testing; urgency=medium
 
   * Prepare rustyrig-fw 1.0.8 release.
 
- -- Pripyat Automations <dangerousdevices@istabpeople.com>  Mon, 07 Dec 2026 02:14:01 -0500
+ -- Pripyat Automations <dangerousdevices@istabpeople.com>  Mon, 07 Dec 2026 18:04:52 -0500
 
 rustyrig-fw (1.0.7) testing; urgency=medium
 
