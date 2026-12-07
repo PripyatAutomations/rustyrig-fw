@@ -4846,11 +4846,12 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
                                            : n->type == RR_AG_SINK                     ? "GStreamer playback"
                                            : n->type == RR_AG_MIXER                    ? "Core PCM mixer"
                                                                                        : "Audio source",
-                               .detail = graph_missing_since[i]         ? "Disconnected"
-                                         : routing_modem_slot_id(n->id) ? ""
-                                                                        : format_details[i],
+                               .detail = graph_missing_since[i] ? "Disconnected"
+                                         : n->health == RR_AG_STARTING ? "Opening audio device"
+                                         : n->health == RR_AG_FAILED ? "Audio device failed"
+                                         : routing_modem_slot_id(n->id) ? "" : format_details[i],
                                .failed = n->health == RR_AG_FAILED,
-                               .stale = graph_missing_since[i] != 0,
+                               .stale = graph_missing_since[i] != 0 || n->health == RR_AG_STARTING,
                                .selected = routing_graph_is_selected(n->id) || !g_strcmp0(graph_focus_id, n->id),
                                .bypass_pins = FALSE,
                                .stereo_pins = n->channels == 2 || (source && !n->read_only && !g_str_has_prefix(n->id, "src.client.")),
