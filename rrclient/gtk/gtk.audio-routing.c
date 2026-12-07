@@ -975,19 +975,72 @@ static void routing_logic_page_edit(GtkButton *button, gpointer user) {
    rrui_gtk_patch_page_edit_result_t result = {0};
    const gboolean accepted = rrui_gtk_patch_page_edit_dialog(
       owner,create,page.name,page.description,saved_color,
-      RR_PAGES_NAME_MAX-1,RR_PAGES_DESC_MAX-1,&result);
+      RR_PAGES_NAME_MAX-1,RR_PAGES_DESC_MAX-1,!create && page.id != 1,&result);
    g_free(saved_color);
    g_free(color_key);
    if (accepted) {
       uint32_t id = page.id;
-      const gboolean ok = create ?
-         rr_logic_page_add(result.name,result.description,&id) :
-         rr_logic_page_update(id,result.name,result.description);
+      const gboolean deleting = result.delete_requested;
+      gboolean ok = FALSE;
+      if (!deleting) {
+         ok = create ? rr_logic_page_add(result.name,result.description,&id) :
+                       rr_logic_page_update(id,result.name,result.description);
+      } else {
+         /* A page is NOT permission to delete its attached hardware,
+          * virtual devices or cross-page trunks. Deleting logic gates is
+          * supported only with the explicit destructive checkbox. */
+         routing_trunks_ensure();
+         gboolean protected_blocks = FALSE;
+         for (size_t i = 0; routing_trunk_graph &&
+                 i < rrs_patch_node_count(routing_trunk_graph); i++) {
+            const rrs_patch_node_t *n = rrs_patch_node_at(routing_trunk_graph, i);
+            if (n && n->page_id == id) { protected_blocks = TRUE; break; }
+         }
+         for (guint i = 0; graph_snapshot && i < graph_snapshot->node_count; i++) {
+            const char *block_id = graph_snapshot->nodes[i].id;
+            if (routing_block_page(block_id) == id && !rr_logic_find(block_id))
+               protected_blocks = TRUE;
+         }
+         GPtrArray *deletable = g_ptr_array_new_with_free_func(g_free);
+         for (unsigned i = 0; i < rr_logic_block_count; i++) {
+            const char *block_id = rr_logic_blocks[i].id;
+            if (rr_logic_page_of(block_id) == id)
+               g_ptr_array_add(deletable, g_strdup(block_id));
+         }
+         if (!protected_blocks && (result.delete_blocks || !deletable->len)) {
+            gchar *backup = rr_logic_export();
+            ok = backup != NULL;
+            for (guint i = 0; ok && i < deletable->len; i++)
+               ok = rr_logic_remove(g_ptr_array_index(deletable, i));
+            if (ok) ok = rr_logic_page_remove(id);
+            if (!ok && backup) (void)rr_logic_import(backup);
+            g_free(backup);
+         }
+         g_ptr_array_unref(deletable);
+         if (!ok) {
+            GtkWidget *warning = gtk_message_dialog_new(GTK_IS_WINDOW(owner) ? GTK_WINDOW(owner) : NULL,
+               GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_CLOSE,
+               "Cannot delete this non-empty page safely");
+            gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(warning),
+               "Move or remove hardware/audio blocks and trunk ends first. "
+               "Only local logic blocks can be deleted with the explicit checkbox.");
+            gtk_dialog_run(GTK_DIALOG(warning));
+            gtk_widget_destroy(warning);
+         } else {
+            id = 1;
+         }
+      }
       if (ok) {
-         char *key = routing_page_background_key(id);
-         rrclient_database_setting_set(key,result.background);
-         g_free(key);
          routing_page_view_save(rr_logic_canvas_get_page());
+         if (deleting) {
+            char *key = routing_page_background_key(page.id);
+            rrclient_database_setting_set(key,"auto");
+            g_free(key);
+         } else {
+            char *key = routing_page_background_key(id);
+            rrclient_database_setting_set(key,result.background);
+            g_free(key);
+         }
          routing_logic_page_fill(id);
          routing_marks_switch_page(id);
          rr_logic_canvas_set_page(id);
@@ -996,6 +1049,9 @@ static void routing_logic_page_edit(GtkButton *button, gpointer user) {
          routing_graph_clear_selection();
          routing_compact_page_update();
          gtk_script_gui_patchbay_update();
+         char page_value[24];
+         g_snprintf(page_value, sizeof(page_value), "%u", id);
+         rrclient_database_setting_set("audio.graph.logic.active-page", page_value);
          graph_canvas_update_size();
       }
    }
