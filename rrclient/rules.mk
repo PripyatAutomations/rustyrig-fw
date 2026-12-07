@@ -305,12 +305,12 @@ GTK_LDFLAGS += $(shell pkg-config --libs gstreamer-1.0 gstreamer-pbutils-1.0)
 endif
 
 # Generate a catalog of literal log subsystems for the GTK level composer.
-RR_LOG_SUBSYSTEM_SOURCES := $(shell find rrclient rrserver rrbridge fwdsp libfwdspmgr -type f -name '*.c' 2>/dev/null)
+RR_LOG_SUBSYSTEM_SOURCES := $(shell find rrclient rrserver rrbridge fwdsp libfwdspmgr -type f \( -name '*.c' -o -name '*.h' \) 2>/dev/null)
 RR_LOG_SUBSYSTEM_HEADER := ${BUILD_DIR}/rrclient/log-subsystems.h
 ${RR_LOG_SUBSYSTEM_HEADER}: tools/releng-log-subsystems.pl ${RR_LOG_SUBSYSTEM_SOURCES}
 	@mkdir -p $(dir $@)
-	@perl tools/releng-log-subsystems.pl > $@.tmp
-	@mv $@.tmp $@
+	@perl tools/releng-log-subsystems.pl > $@.tmp || { rm -f $@.tmp; exit 1; }
+	@if test -r $@ && cmp -s $@.tmp $@; then touch $@; rm -f $@.tmp; else mv $@.tmp $@; fi
 
 ${BUILD_DIR}/rrclient/gtk/gtk.logview.o: ${RR_LOG_SUBSYSTEM_HEADER}
 ${BUILD_DIR}/rrclient/gtk/gtk.logview.o: extra_cflags += -I${BUILD_DIR}/rrclient
