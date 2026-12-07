@@ -3566,30 +3566,26 @@ static gboolean audio_page_move_group(const char *id, unsigned page) {
 }
 static void audio_page_move_action(GtkMenuItem *item, gpointer unused) {
    (void)unused;
-   const char *id = g_object_get_data(G_OBJECT(item), "block-id");
-   unsigned page = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item), "page"));
+   const char *id = g_object_get_data(G_OBJECT(item), "rrui-page-target");
+   unsigned page = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item), "rrui-page"));
    (void)audio_page_move_group(id, page);
 }
 static void audio_page_menu_append(GtkWidget *menu, const char *id) {
-   if (!menu || !id || !audio_document || audio_document->page_count < 2) {
+   if (!menu || !id || !audio_document || audio_document->page_count < 2)
       return;
-   }
-   GtkWidget *root = gtk_menu_item_new_with_label("Send to Page");
-   GtkWidget *submenu = gtk_menu_new();
-   unsigned current = rr_audio_route_page_of(audio_document, id);
-   for (unsigned i = 0; i < audio_document->page_count; i++) {
+   const size_t count = audio_document->page_count;
+   rrui_gtk_patch_page_item_t *pages =
+      g_new0(rrui_gtk_patch_page_item_t,count);
+   for (size_t i = 0; i < count; i++) {
       const rr_audio_route_page_t *p = &audio_document->pages[i];
-      char *label = *p->title ? g_strdup_printf("Page %u — %s", p->id, p->title) : g_strdup_printf("Page %u", p->id);
-      GtkWidget *option = gtk_menu_item_new_with_label(label);
-      g_free(label);
-      gtk_widget_set_sensitive(option, p->id != current);
-      g_object_set_data_full(G_OBJECT(option), "block-id", g_strdup(id), g_free);
-      g_object_set_data(G_OBJECT(option), "page", GUINT_TO_POINTER(p->id));
-      g_signal_connect(option, "activate", G_CALLBACK(audio_page_move_action), NULL);
-      gtk_menu_shell_append(GTK_MENU_SHELL(submenu), option);
+      pages[i] = (rrui_gtk_patch_page_item_t){
+         .id=p->id,.name=p->title,.description=NULL
+      };
    }
-   gtk_menu_item_set_submenu(GTK_MENU_ITEM(root), submenu);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu), root);
+   rrui_gtk_patch_send_to_page_menu(menu,pages,count,
+      rr_audio_route_page_of(audio_document,id),id,NULL,
+      G_CALLBACK(audio_page_move_action),NULL);
+   g_free(pages);
 }
 static void audio_physical_capture_menu(GdkEventButton *event, guint index) {
    GtkWidget *menu = gtk_menu_new();
