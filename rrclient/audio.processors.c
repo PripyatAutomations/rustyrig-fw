@@ -278,9 +278,17 @@ void rr_audio_inline_gate_process(rr_audio_inline_gate_t *block, const float *in
          float wanted = sqrtf(block->recent_power) * powf(10.f, -block->comfort_below_db / 20.f) / .218f;
          amplitude = fminf(cap, wanted);
       }
-      /* Complement the audio envelope, rather than toggling from the
-       * end-of-buffer gate state: avoids audible block-edge steps. */
-      const bool cng_closed = block->comfort_enabled && !g->open;
+      /* Do not inject the comfort-noise bed into a fresh speech/talker
+       * signal while the detector is still opening its smoothed envelope.
+       * Its fade gain may decay internally, but valid incoming audio
+       * must not contain a leftover noise tail. */
+      float level = control >= 0.f ? bounded(control, 0.f, 1.f) : 0.f;
+      if (control < 0.f) {
+         for (unsigned ch = 0; ch < g->channels; ch++)
+            level = fmaxf(level, fabsf(isfinite(in[base + ch]) ? in[base + ch] : 0.f));
+      }
+      const bool incoming_signal = dbfs(level) >= g->threshold_open_db;
+      const bool cng_closed = block->comfort_enabled && !g->open && !incoming_signal;
       float target = cng_closed ? (1.f - gain) : 0.f;
       noise->gain += (target - noise->gain) * fade;
       noise->gain = bounded(noise->gain, 0.f, 1.f);
