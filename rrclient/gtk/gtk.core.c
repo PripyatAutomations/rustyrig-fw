@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 #include "gtk.chat-context.h"
 #include <rrclient/config.layers.h>
 #include <rrclient/database.h>
@@ -1094,6 +1095,7 @@ static void frontend_gtk_password_prompt_event(const rr_event_message_t *message
    gtk_box_pack_start(GTK_BOX(area), first, FALSE, FALSE, 4);
    gtk_box_pack_start(GTK_BOX(area), second, FALSE, FALSE, 4);
    GtkWidget *error = gtk_label_new("");
+   rr_gtk_status_watch(error,"gtk.core",LOG_INFO);
    gtk_box_pack_start(GTK_BOX(area), error, FALSE, FALSE, 4);
    gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_CANCEL);
    gtk_widget_show_all(dialog);
