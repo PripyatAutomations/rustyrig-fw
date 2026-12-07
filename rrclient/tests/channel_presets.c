@@ -12,7 +12,8 @@
 
 static rr_channel_preset_t library[256];
 static size_t library_count;
-static bool seeded_initial = true, seeded_oz7igy = false;
+static char *template_checksum;
+static unsigned factory_imports;
 static rrconn_t connection;
 static int sent_freq, sent_mode, sent_width, local_freq, local_mode, local_width;
 static const char *last_room, *last_vfo;
@@ -69,21 +70,40 @@ void rr_channel_preset_foreach(rr_channel_preset_visitor cb, void *user) {
       cb(&library[i], user);
    }
 }
+bool rr_channel_preset_seed_many(const rr_channel_preset_t *items, size_t count) {
+   factory_imports++;
+   for (size_t i = 0; i < count; i++) {
+      const rr_channel_preset_t *p = &items[i];
+      bool duplicate = false;
+      for (size_t j = 0; j < library_count; j++) {
+         const rr_channel_preset_t *e = &library[j];
+         if (!g_ascii_strcasecmp(p->group,e->group) && !strcmp(p->name,e->name) &&
+             p->frequency_hz == e->frequency_hz && !strcmp(p->mode,e->mode) &&
+             p->bandwidth_hz == e->bandwidth_hz && p->tx_power == e->tx_power &&
+             !strcmp(p->notes,e->notes)) { duplicate = true; break; }
+      }
+      if (duplicate) continue;
+      rr_channel_preset_t item = *p;
+      for (unsigned tries = 0; tries < 100000; tries++) {
+         bool taken = false;
+         for (size_t j = 0; j < library_count; j++)
+            if (!g_ascii_strcasecmp(item.group,library[j].group) && item.slot == library[j].slot)
+               taken = true;
+         if (!taken) break;
+         item.slot = (item.slot+1)%100000;
+      }
+      if (library_count >= G_N_ELEMENTS(library) ||
+          !rr_channel_preset_replace_many(&item, 1, false)) return false;
+   }
+   return true;
+}
 char *rrclient_database_setting_get(const char *key) {
-   if (!strcmp(key, "channel.presets.seeded")) {
-      return g_strdup(seeded_initial ? "true" : "false");
-   }
-   if (!strcmp(key, "channel.presets.oz7igy.2026")) {
-      return g_strdup(seeded_oz7igy ? "true" : "false");
-   }
-   return NULL;
+   return !strcmp(key, "channel.presets.template.sha256") ? g_strdup(template_checksum) : NULL;
 }
 bool rrclient_database_setting_set(const char *key, const char *value) {
-   if (!strcmp(key, "channel.presets.seeded")) {
-      seeded_initial = !strcmp(value, "true");
-   }
-   if (!strcmp(key, "channel.presets.oz7igy.2026")) {
-      seeded_oz7igy = !strcmp(value, "true");
+   if (!strcmp(key, "channel.presets.template.sha256")) {
+      g_free(template_checksum);
+      template_checksum = g_strdup(value);
    }
    return true;
 }
@@ -190,19 +210,32 @@ int main(int argc, char **argv) {
    assert(rr_channel_preset_save(&manual));
    assert(!find("OZ7IGY", 1));
    assert(rr_channel_preset_seed_defaults());
-   assert(seeded_oz7igy);
+   assert(template_checksum && factory_imports == 1);
    assert(find("OZ7IGY", 11)->frequency_hz == 24048929200ULL);
    assert(!strcmp(find("OZ7IGY", 0)->name, "My custom OZ7IGY memory"));
    assert(!strcmp(find("BEACON", 0)->name, "WWV user edit"));
    size_t after_seed = library_count;
    assert(rr_channel_preset_seed_defaults());
-   assert(library_count == after_seed);
+   assert(library_count == after_seed && factory_imports == 1);
    size_t original_count = library_count;
    assert(rr_channel_preset_export(argv[1], &error));
    assert(!error);
    assert(rr_channel_preset_import(argv[1], true, &error));
    assert(!error && library_count == original_count);
    assert(find("BEACON", 0)->frequency_hz == 2500000);
+   /* Factory importer must ignore slot numbers for duplicate detection. */
+   rr_channel_preset_t changed_slot = *find("BEACON", 0);
+   changed_slot.slot = 900;
+   size_t before_duplicate = library_count;
+   assert(rr_channel_preset_seed_many(&changed_slot, 1));
+   assert(library_count == before_duplicate);
+   /* A genuinely new memory at an occupied slot is placed elsewhere. */
+   g_strlcpy(changed_slot.name, "Additional template station", sizeof(changed_slot.name));
+   changed_slot.slot = 0;
+   assert(rr_channel_preset_seed_many(&changed_slot, 1));
+   assert(library_count == before_duplicate + 1);
+   assert(!strcmp(find("BEACON", 0)->name, "WWV user edit"));
+
    /* Import without replacement must retain edited DB records. */
    rr_channel_preset_t edited_after_export = *find("BEACON", 0);
    g_strlcpy(edited_after_export.name, "My persisted WWV", sizeof(edited_after_export.name));
