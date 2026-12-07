@@ -333,8 +333,16 @@ void gtk_channel_presets_show(void) {
    }
    extern GtkWidget *main_window, *main_notebook;
    GtkWidget *root = main_window && GTK_IS_BIN(main_window) ? gtk_bin_get_child(GTK_BIN(main_window)) : NULL;
+   /* Main window layouts may wrap the notebook/overlay with additional
+    * containers; locate the actual overlay instead of silently failing. */
+   if (!GTK_IS_OVERLAY(root) && GTK_IS_NOTEBOOK(main_notebook)) {
+      GtkWidget *walk = GTK_WIDGET(main_notebook);
+      while (walk && !GTK_IS_OVERLAY(walk)) walk = gtk_widget_get_parent(walk);
+      if (GTK_IS_OVERLAY(walk)) root = walk;
+   }
    if (!GTK_IS_OVERLAY(root) || !GTK_IS_NOTEBOOK(main_notebook)) {
-      g_warning("Channel Memories cannot open: main overlay or notebook is unavailable");
+      g_warning("Channel Memories cannot open: main overlay or notebook is unavailable (overlay=%p notebook=%p)",
+                (void *)root, (void *)main_notebook);
       return;
    }
    PresetUI *ui = g_new0(PresetUI, 1);
