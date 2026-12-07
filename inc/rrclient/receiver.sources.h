@@ -67,6 +67,9 @@ static inline const char *rr_sdr_platform_label(const char *driver) {
    if (!strcmp(driver, "fmdx") || !strcmp(driver, "fm-dx")) {
       return "FM-DX Webserver";
    }
+   if (!strcmp(driver, "novasdr")) {
+      return "NovaSDR (native audio)";
+   }
    if (!strcmp(driver, "sdrlist")) {
       return "SDR List (PhantomSDR / NovaSDR / UberSDR)";
    }
