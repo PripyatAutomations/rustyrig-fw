@@ -4573,7 +4573,7 @@ static const rr_gtk_graph_port_t *audio_wire_port(const rr_gtk_graph_node_t *nod
    }
    return first;
 }
-static gint audio_wire_hit(const server_audio_view_t *v, double x, double y) {
+static gint audio_wire_hit_mode(const server_audio_view_t *v, double x, double y, gboolean inspect_all) {
    if (!v) {
       return -1;
    }
@@ -4586,7 +4586,7 @@ static gint audio_wire_hit(const server_audio_view_t *v, double x, double y) {
       }
       const rr_gtk_graph_node_t *from = &v->nodes[edge->from];
       const rr_gtk_graph_node_t *to = &v->nodes[edge->to];
-      if (from->hidden || to->hidden || edge->trunk_pair) {
+      if (from->hidden || to->hidden || edge->trunk_pair || (!inspect_all && edge->kind != RR_GTK_GRAPH_NORMAL)) {
          continue;
       }
       const rr_gtk_graph_port_t *out = NULL, *in = NULL;
@@ -4624,6 +4624,9 @@ static gint audio_wire_hit(const server_audio_view_t *v, double x, double y) {
       }
    }
    return result;
+}
+static gint audio_wire_hit(const server_audio_view_t *v, double x, double y) {
+   return audio_wire_hit_mode(v,x,y,FALSE);
 }
 static gboolean audio_wire_disconnect(const server_audio_view_t *v, guint index) {
    if (!v || index >= v->edge_count || !audio_rigs || !audio_editable) {
@@ -6220,7 +6223,7 @@ static gboolean audio_canvas_tooltip(GtkWidget *widget, gint px, gint py, gboole
       return TRUE;
    }
    if (!found) {
-      gint wire=audio_wire_hit(&graph,px/audio_zoom,py/audio_zoom);
+      gint wire=audio_wire_hit_mode(&graph,px/audio_zoom,py/audio_zoom,TRUE);
       if (wire>=0) {
          gchar *details=audio_edge_hover_details(&graph,(guint)wire);
          gboolean ok=details!=NULL;
