@@ -1692,7 +1692,7 @@ static void admin_sdr_tune(rrconn_t *client, dict *request) {
 }
 typedef struct {
    rrconn_t *creator;
-   char name[32], room[32];
+   char name[64], room[32];
    gint64 created_at;
 } RequestedSdrSlice;
 static GHashTable *requested_sdr_slices;
@@ -1778,6 +1778,13 @@ static bool admin_sdr_visible_slice(const struct rr_server_sdr_config *c, bool o
       dict_add(row, "serial", c->serial);
       dict_add(row, "slice", canonical);
       dict_add(row, "frequency", tune);
+      char center[32];
+      g_snprintf(center, sizeof(center), "%u", c->center_hz);
+      dict_add(row, "center", center);
+      char room[32] = {0};
+      const gboolean occupied = rrserver_media_sdr_room(canonical, room, sizeof(room)) &&
+                                 requested_sdr_has_listener(room, NULL);
+      dict_add(row, "occupied", occupied ? "true" : "false");
       dict_add(row, "mode", c->mode);
       dict_add(row, "online", online ? "true" : "false");
       dict_add(row, "connected", connected ? "true" : "false");
@@ -1812,9 +1819,8 @@ typedef struct {
    char slice[64];
 } SdrReuseRequest;
 static bool admin_sdr_find_slice(const struct rr_server_sdr_config *c, bool online, bool connected, void *user) {
-   (void)online;
-   (void)connected;
    SdrReuseRequest *request = user;
+   if (!online || !connected) return false;
    if (strcmp(c->serial, request->serial)) {
       return false;
    }
@@ -1863,7 +1869,7 @@ static void admin_sdr_request_slice(rrconn_t *client, dict *request) {
          g_strlcpy(slice, request.slice, sizeof(slice));
          allocated = true;
       } else {
-         g_strlcpy(error, "Select an existing slice belonging to this USB receiver", sizeof(error));
+         g_strlcpy(error, "Select an online, tuned slice belonging to this USB receiver", sizeof(error));
       }
    } else if (valid) {
       allocated = rrserver_sdr_local_request_slice(serial, (uint32_t)hz, mode, slice, sizeof(slice), error, sizeof(error));
