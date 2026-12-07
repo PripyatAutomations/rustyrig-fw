@@ -8397,53 +8397,31 @@ static void routing_duplicate_action(GtkMenuItem *item, gpointer unused) {
 static void routing_wires_menu(GtkWidget *menu, const char *target) {
    GPtrArray *ids = routing_wire_action_targets(target);
    GHashTable *selected = routing_wire_action_set(ids);
-   guint links = routing_wire_action_link_count(selected);
+   const guint links = routing_wire_action_link_count(selected);
+   gboolean highlighted = ids->len > 0 && routing_wire_highlights;
+   for (guint i = 0; highlighted && i < ids->len; i++) {
+      if (!g_hash_table_contains(routing_wire_highlights,
+                                 g_ptr_array_index(ids,i))) highlighted = FALSE;
+   }
+   gboolean clonable = ids->len > 0;
+   for (guint i = 0; clonable && i < ids->len; i++) {
+      if (!routing_can_duplicate_id(g_ptr_array_index(ids,i))) clonable = FALSE;
+   }
    rrui_patch_menu_state_t policy = {
-      .selected_blocks = ids->len, .adjacent_links = links, .editable = TRUE, .autorouter_available = FALSE, .all_clonable = FALSE};
-   GtkWidget *parent = gtk_menu_item_new_with_label("Wires");
-   GtkWidget *sub = gtk_menu_new();
-   GtkWidget *automatic = gtk_menu_item_new_with_label("Auto-Connect");
-   gtk_widget_set_sensitive(automatic, rrui_patch_menu_enabled(RRUI_PATCH_WIRE_AUTOCONNECT, policy));
-   gtk_widget_set_tooltip_text(automatic, "Disabled until a type-safe auto-router is available.");
-   gtk_menu_shell_append(GTK_MENU_SHELL(sub), automatic);
-   GtkWidget *disconnect = gtk_menu_item_new_with_label("Disconnect All");
-   gtk_widget_set_sensitive(disconnect, rrui_patch_menu_enabled(RRUI_PATCH_WIRE_DISCONNECT_ALL, policy));
-   gtk_widget_set_tooltip_text(disconnect, "Disconnect all supported PCM, control, logic, and serial links to these blocks.");
-   g_object_set_data_full(G_OBJECT(disconnect), "routing-wire-action-ids", g_ptr_array_ref(ids), (GDestroyNotify)g_ptr_array_unref);
-   g_signal_connect(disconnect, "activate", G_CALLBACK(routing_wire_disconnect_all_action), NULL);
-   gtk_menu_shell_append(GTK_MENU_SHELL(sub), disconnect);
-   GtkWidget *highlight = gtk_check_menu_item_new_with_label("Highlight");
-   gtk_widget_set_sensitive(highlight, rrui_patch_menu_enabled(RRUI_PATCH_WIRE_HIGHLIGHT, policy));
-   gboolean all = ids->len > 0 && routing_wire_highlights;
-   for (guint i = 0; all && i < ids->len; i++) {
-      if (!g_hash_table_contains(routing_wire_highlights, g_ptr_array_index(ids, i))) {
-         all = FALSE;
-      }
-   }
-   gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(highlight), all);
-   g_object_set_data_full(G_OBJECT(highlight), "routing-wire-action-ids", g_ptr_array_ref(ids), (GDestroyNotify)g_ptr_array_unref);
-   g_signal_connect(highlight, "toggled", G_CALLBACK(routing_wire_highlight_action), NULL);
-   gtk_menu_shell_append(GTK_MENU_SHELL(sub), highlight);
-   gtk_menu_item_set_submenu(GTK_MENU_ITEM(parent), sub);
-   gtk_widget_set_sensitive(parent, ids->len > 0);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu), parent);
-   GtkWidget *duplicate = gtk_menu_item_new_with_label(ids->len == 1 ? "Duplicate Block" : "Duplicate Selected Blocks");
-   /* Factory-backed logic and DSP utility blocks can be instantiated without
-    * cloning connections or live runtime state. Hardware remains disabled. */
-   gboolean can_clone = ids->len > 0;
-   for (guint i = 0; can_clone && i < ids->len; i++) {
-      if (!routing_can_duplicate_id(g_ptr_array_index(ids, i))) {
-         can_clone = FALSE;
-      }
-   }
-   policy.all_clonable = can_clone;
-   gtk_widget_set_sensitive(duplicate, rrui_patch_menu_enabled(RRUI_PATCH_DUPLICATE_BLOCK, policy));
-   if (!can_clone) {
-      gtk_widget_set_tooltip_text(duplicate, "This block has no safe independent-instance factory.");
-   }
-   g_object_set_data_full(G_OBJECT(duplicate), "routing-duplicate-ids", g_ptr_array_ref(ids), (GDestroyNotify)g_ptr_array_unref);
-   g_signal_connect(duplicate, "activate", G_CALLBACK(routing_duplicate_action), NULL);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu), duplicate);
+      .selected_blocks = ids->len, .adjacent_links = links,
+      .editable = TRUE, .autorouter_available = FALSE, .all_clonable = clonable
+   };
+   rrui_gtk_patch_wire_items_t ui = rrui_gtk_patch_wires_menu(
+      menu,policy,TRUE,highlighted,
+      G_CALLBACK(routing_wire_disconnect_all_action),
+      G_CALLBACK(routing_wire_highlight_action),
+      G_CALLBACK(routing_duplicate_action),NULL);
+   g_object_set_data_full(G_OBJECT(ui.disconnect),"routing-wire-action-ids",
+       g_ptr_array_ref(ids),(GDestroyNotify)g_ptr_array_unref);
+   g_object_set_data_full(G_OBJECT(ui.highlight),"routing-wire-action-ids",
+       g_ptr_array_ref(ids),(GDestroyNotify)g_ptr_array_unref);
+   g_object_set_data_full(G_OBJECT(ui.duplicate),"routing-duplicate-ids",
+       g_ptr_array_ref(ids),(GDestroyNotify)g_ptr_array_unref);
    g_hash_table_destroy(selected);
    g_ptr_array_unref(ids);
 }
