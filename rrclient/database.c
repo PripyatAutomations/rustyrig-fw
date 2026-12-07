@@ -2214,8 +2214,12 @@ bool rr_channel_preset_seed_many(const rr_channel_preset_t *items, size_t count)
 /* Empty groups persist independently from their memory rows.
  * Existing installations may have rows without entries in this table. */
 static bool channel_group_valid(const char *name) {
-   return name && *name && strlen(name) < sizeof(((rr_channel_preset_t *)0)->group) &&
-          g_utf8_validate(name, -1, NULL) && !g_ascii_isspace(name[0]);
+   if (!name || !*name || strlen(name) >= sizeof(((rr_channel_preset_t *)0)->group) ||
+       !g_utf8_validate(name, -1, NULL) || g_ascii_isspace(name[0]) ||
+       g_ascii_isspace(name[strlen(name)-1])) return false;
+   for (const unsigned char *p = (const unsigned char *)name; *p; p++)
+      if (*p < 32 || *p == 127) return false;
+   return true;
 }
 void rr_channel_group_foreach(rr_channel_group_visitor visitor, void *user) {
    if (!client_db || !visitor) return;
