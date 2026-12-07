@@ -1017,6 +1017,41 @@ static gboolean decode_time_event(decode_tab_t *tab, const rr_local_modem_decode
       }
    radio_decode_finished:
       gtk_widget_set_sensitive(tab->time_sync, tab->time_have_utc && tab->time_consecutive_frames >= 2);
+      if (tab->time_authorized && tab->time_authorizer && !tab->time_setting &&
+          tab->time_consecutive_frames >= 2 && tab->time_have_utc) {
+         /* The decoder is approximate: require a recent marker and refuse
+          * extreme steps in addition to the two independent minute frames. */
+         gint64 realtime = g_get_real_time(), offset = 0;
+         if (rr_radio_time_estimate_offset_us(tab->time_utc_anchor_us, tab->time_anchor_sample,
+                                               tab->time_last_marker_sample, tab->time_sample_rate,
+                                               tab->time_last_marker_mono_us, g_get_monotonic_time(),
+                                               realtime, &offset)) {
+            if (offset < -INT64_C(86400000000) || offset > INT64_C(86400000000)) {
+               gtk_label_set_text(GTK_LABEL(tab->time_system_status),
+                   "WWV clock difference exceeds 24 hours; refusing clock change");
+            } else {
+               char command[80];
+               gint64 target_utc = realtime + offset;
+               g_snprintf(command, sizeof(command), "SET %" G_GINT64_FORMAT "\n", target_utc);
+               GOutputStream *pipe = g_subprocess_get_stdin_pipe(tab->time_authorizer);
+               GError *write_error = NULL;
+               gsize written = 0;
+               tab->time_setting = TRUE;
+               tab->time_authorized = FALSE;
+               if (g_output_stream_write_all(pipe, command, strlen(command), &written, NULL, &write_error)) {
+                  gtk_label_set_text(GTK_LABEL(tab->time_system_status),
+                     "Sent WWV time to authorized clock helper; awaiting system result…");
+               } else {
+                  gtk_label_set_text(GTK_LABEL(tab->time_system_status),
+                     "Failed to send WWV time to authorized clock helper");
+                  Log(LOG_WARN, "gtk.decoders.time-system", "Clock helper write failed: %s",
+                      write_error ? write_error->message : "unknown error");
+               }
+               g_clear_error(&write_error);
+               g_output_stream_close(pipe, NULL, NULL);
+            }
+         }
+      }
    } else if (!strcmp(type, "time.minute_marker")) {
       tab->time_frame_anchor_seconds = dict_get_double(event, "stream_seconds", 0);
       double sample_at = dict_get_double(event, "sample_index", -1);
