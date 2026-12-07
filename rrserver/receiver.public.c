@@ -224,6 +224,14 @@ static gpointer fetch(gpointer user) {
       curl_easy_getinfo(curl,CURLINFO_RESPONSE_CODE,&s->job.http);
       curl_easy_cleanup(curl);
    } else s->job.result=CURLE_FAILED_INIT;
+   if (s->job.result==CURLE_OK && s->job.http==200 && s->job.bytes) {
+      /* Parse large upstream feeds off the real-time server event loop.
+       * Only the finished, bounded schema-1 snapshot crosses threads. */
+      char *converted=normalize(s,s->job.bytes);
+      g_clear_pointer(&s->job.bytes,g_free);
+      s->job.bytes=converted;
+      s->job.size=converted?strlen(converted):0;
+   }
    g_atomic_int_set(&s->job.done,1);
    return NULL;
 }
@@ -233,7 +241,7 @@ static void collect_finished(PublicSource *s) {
    time_t now=time(NULL);
    s->last_attempt=now;s->http=s->job.http;s->curl=s->job.result;
    char *new_json=s->job.result==CURLE_OK && s->job.http==200 ?
-      normalize(s,s->job.bytes) : NULL;
+      g_steal_pointer(&s->job.bytes) : NULL;
    if (new_json && valid_snapshot(s,new_json)) {
       g_free(s->payload);s->payload=new_json;
       g_free(s->source);s->source=g_strdup(s->job.url);
