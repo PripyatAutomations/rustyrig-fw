@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // roger-beep.rrs — OPT-IN example of a modular courtesy tone.
-// NEVER autoload. Load manually from doc/examples/scripts/.
+// NEVER autoload. Load manually from rrscripts/.
 //
 // This example runs on the *client*: its /roger-annotation command uses the
 // client logic-graph annotation API. The control sequencing and sound output
