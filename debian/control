@@ -78,8 +78,8 @@ Build-Profiles: <!pkg.rustyrig.client-only>
 Architecture: any
 Pre-Depends: adduser
 Depends: rustyrig-common (= ${binary:Version}), acl, debconf, jq, sqlite3, python3, rustyrig-fwdsp (= ${binary:Version}), librustyaxe1 (>= 0.2.7), ${shlibs:Depends}, ${misc:Depends}
-Recommends: rustyrig-rrbridge (= ${binary:Version}), rustyrig-callsign-lookup (>= 1.0.3), rustyrig-modems (= ${binary:Version}), librustyaxe-pulseaudio
-Suggests: rustyrig-server-hamlib, librustyaxe-alsa
+Recommends: rustyrig-rrbridge (= ${binary:Version}), rustyrig-callsign-lookup (>= 1.0.3), rustyrig-modems (= ${binary:Version}), librustyaxe-pulseaudio, librustyaxe-alsa
+Suggests: rustyrig-server-hamlib
 Description: RustyRig server
  Backend server for remote radio operation.
  GPIO support: ${gpiod:Description}.
