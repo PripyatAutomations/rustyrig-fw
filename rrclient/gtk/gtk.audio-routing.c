@@ -912,6 +912,23 @@ static void routing_logic_page_changed(GtkComboBox *combo, gpointer unused) {
       graph_canvas_update_size();
    }
 }
+/* Page presentation is local, never part of the DSP or control topology. */
+static char *routing_page_background_key(uint32_t page) {
+   return g_strdup_printf("audio.graph.page.%u.background", page);
+}
+static void routing_page_background_draw(cairo_t *cr) {
+   char *key = routing_page_background_key(rr_logic_canvas_get_page());
+   char *value = rrclient_database_setting_get(key);
+   GdkRGBA color;
+   if (value && *value && strcmp(value, "auto") && gdk_rgba_parse(&color, value)) {
+      cairo_save(cr);
+      cairo_set_source_rgba(cr, color.red, color.green, color.blue, color.alpha);
+      cairo_paint(cr);
+      cairo_restore(cr);
+   }
+   g_free(value);
+   g_free(key);
+}
 static void routing_logic_page_edit(GtkButton *button, gpointer user) {
    gboolean create = GPOINTER_TO_INT(user) != 0;
    gint index = routing_logic_pages_combo ? gtk_combo_box_get_active(GTK_COMBO_BOX(routing_logic_pages_combo)) : -1;
@@ -919,7 +936,8 @@ static void routing_logic_page_edit(GtkButton *button, gpointer user) {
    if (!create && (index < 0 || !rr_logic_page_at(index, &page))) {
       return;
    }
-   GtkWidget *top = gtk_widget_get_toplevel(GTK_WIDGET(button));
+   GtkWidget *top = GTK_IS_WIDGET(button) ? gtk_widget_get_toplevel(GTK_WIDGET(button)) :
+                     GTK_IS_WIDGET(graph_canvas) ? gtk_widget_get_toplevel(graph_canvas) : NULL;
    GtkWidget *dialog =
       gtk_dialog_new_with_buttons(create ? "New Logic Page" : "Edit Logic Page", GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL,
                                   GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "_Cancel", GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_ACCEPT, NULL);
@@ -936,6 +954,21 @@ static void routing_logic_page_edit(GtkButton *button, gpointer user) {
    gtk_box_pack_start(GTK_BOX(body), name, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(body), gtk_label_new("Description"), FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(body), description, FALSE, FALSE, 0);
+   GtkWidget *auto_bg = gtk_check_button_new_with_label("Automatic background (follow theme)");
+   GtkWidget *color_button = gtk_color_button_new();
+   gtk_color_chooser_set_use_alpha(GTK_COLOR_CHOOSER(color_button), FALSE);
+   char *color_key = routing_page_background_key(page.id);
+   char *saved_color = create ? NULL : rrclient_database_setting_get(color_key);
+   GdkRGBA color = { .red = .16, .green = .17, .blue = .19, .alpha = 1. };
+   gboolean custom_color = saved_color && gdk_rgba_parse(&color, saved_color);
+   gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(color_button), &color);
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(auto_bg), !custom_color);
+   g_object_bind_property(auto_bg, "active", color_button, "sensitive",
+                          G_BINDING_SYNC_CREATE | G_BINDING_INVERT_BOOLEAN);
+   gtk_box_pack_start(GTK_BOX(body), auto_bg, FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(body), color_button, FALSE, FALSE, 0);
+   g_free(saved_color);
+   g_free(color_key);
    gtk_widget_set_size_request(body, 420, -1);
    gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), body);
    gtk_widget_show_all(dialog);
@@ -944,6 +977,14 @@ static void routing_logic_page_edit(GtkButton *button, gpointer user) {
       gboolean ok = create ? rr_logic_page_add(gtk_entry_get_text(GTK_ENTRY(name)), gtk_entry_get_text(GTK_ENTRY(description)), &id)
                            : rr_logic_page_update(id, gtk_entry_get_text(GTK_ENTRY(name)), gtk_entry_get_text(GTK_ENTRY(description)));
       if (ok) {
+         char *key = routing_page_background_key(id);
+         GdkRGBA selected_color;
+         gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(color_button), &selected_color);
+         char *stored_color = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(auto_bg))
+                            ? g_strdup("auto") : gdk_rgba_to_string(&selected_color);
+         rrclient_database_setting_set(key, stored_color);
+         g_free(stored_color);
+         g_free(key);
          routing_page_view_save(rr_logic_canvas_get_page());
          routing_logic_page_fill(id);
          routing_marks_switch_page(id);
@@ -4775,6 +4816,8 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    if (g->node_count > RR_AUDIO_GRAPH_MAX_NODES || g->link_count > RR_AUDIO_GRAPH_MAX_LINKS) {
       return FALSE;
    }
+   /* A per-page canvas color stays behind every patch, wire and mark. */
+   routing_page_background_draw(cr);
    /* Flows are background organization, never interactive obstacles. */
    routing_flows_draw(cr, g);
    rr_gtk_graph_node_t nodes[RR_AUDIO_GRAPH_MAX_NODES] = {{0}};
