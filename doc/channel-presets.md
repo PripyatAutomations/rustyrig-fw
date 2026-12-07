@@ -3,8 +3,15 @@
 The client imports the reference `config/radio.channels.json` into its
 `client.db` channel library on first startup. Debian/source installations
 ship a read-only copy at
-`/usr/share/rustyrig/channels/radio.channels.json`. Existing channel records
-are never replaced by later startups or package upgrades.
+`/usr/share/rustyrig/channels/radio.channels.json`. The client stores the
+system template's SHA-256 in SQLite and checks it on startup. An unchanged
+file is skipped; a changed file is imported transactionally. Factory
+deduplication compares group, name, frequency, mode, bandwidth, TX power
+and notes, **not the JSON channel number/slot**. Matching content is skipped;
+new content is added into a free slot if its preferred one is occupied.
+Existing channel records and user edits are never overwritten by automatic
+template imports or package upgrades. Manual JSON import retains its
+separate checkbox-controlled matching-slot behavior.
 
 Channel memories are **portable receiver presets**, not server-specific
 settings. Each channel contains a group, numeric slot, display name,
