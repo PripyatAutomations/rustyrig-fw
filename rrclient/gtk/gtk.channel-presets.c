@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 // SPDX-License-Identifier: GPL-2.0-only
 /* Client channel-memory manager, intentionally independent of a specific rig.
  * All edits and imports operate on the same core-owned client.db table. */
@@ -784,6 +785,7 @@ void gtk_channel_presets_show(void) {
    action(buttons, "Apply to receiver", G_CALLBACK(apply_clicked), ui);
    gtk_box_pack_start(GTK_BOX(main), buttons, FALSE, FALSE, 0);
    ui->status = gtk_label_new("Select a memory or enter a new group and slot. Applying never changes TX power.");
+   rr_gtk_status_watch(ui->status,"gtk.channel-presets",LOG_INFO);
    gtk_label_set_xalign(GTK_LABEL(ui->status), 0.);
    gtk_label_set_line_wrap(GTK_LABEL(ui->status), TRUE);
    gtk_box_pack_start(GTK_BOX(main), ui->status, FALSE, FALSE, 0);
