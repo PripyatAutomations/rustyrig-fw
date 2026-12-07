@@ -1398,7 +1398,15 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
    const char *values[7] = {type, vfos, device, model, baud, device, model};
    gboolean saved = TRUE;
    sqlite3_stmt *stmt = NULL;
-   if (sqlite3_prepare_v2(configdb, "DELETE FROM server_rig_backend_settings WHERE alias=?1", -1, &stmt, NULL) == SQLITE_OK) {
+   /* Replace only fields owned by the SrvRouting backend editor.
+    * Deleting every override also erased settings not exposed by this
+    * dialog (PTT, audio, model-specific options, names, etc.), making a
+    * live-created rig diverge from an equivalent [rig] configuration. */
+   if (sqlite3_prepare_v2(configdb,
+         "DELETE FROM server_rig_backend_settings WHERE alias=?1 AND key IN ("
+         "'backend','vfos','hamlib.device','hamlib.model','hamlib.baud',"
+         "'hamlib.tx-enabled','yaesu.device','yaesu.model','yaesu.baud')",
+         -1, &stmt, NULL) == SQLITE_OK) {
       sqlite3_bind_text(stmt, 1, alias, -1, SQLITE_TRANSIENT);
       saved = sqlite3_step(stmt) == SQLITE_DONE;
    } else {
