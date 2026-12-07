@@ -135,15 +135,17 @@ int main(int argc, char **argv) {
    GPtrArray *sdrlist_entries = parse(sdrlist_catalog->str, sdrlist_catalog->len);
    assert(sdrlist_entries && sdrlist_entries->len == 1);
    receiver_directory_entry_t *new_sdr = g_ptr_array_index(sdrlist_entries, 0);
-   assert(!strcmp(new_sdr->driver, "sdrlist"));
-   assert(receiver_directory_entry_web_only(new_sdr));
-   assert(!receiver_directory_entry_accessible(new_sdr));
+   assert(!strcmp(new_sdr->driver, "novasdr"));
+   assert(!receiver_directory_entry_web_only(new_sdr));
+   assert(receiver_directory_entry_accessible(new_sdr));
+   g_autofree char *nova_config = receiver_directory_bridge_config(new_sdr);
+   assert(nova_config && strstr(nova_config, "driver = novasdr"));
    assert(!strcmp(new_sdr->url, "http://nova.example.invalid:8073"));
    assert(new_sdr->users == 2 && new_sdr->users_max == 10);
    g_ptr_array_unref(sdrlist_entries);
    g_string_free(sdrlist_catalog, TRUE);
    assert(!sdrlist_normalize("{\"error\":\"denied\"}"));
-   puts("PASS: SDR List API normalization, host validation and browser-only policy");
+   puts("PASS: SDR List NovaSDR native adapter, host validation, and metadata policy");
 
    GPtrArray *list = parse(fixture, strlen(fixture));
    assert(list && list->len == 6);
