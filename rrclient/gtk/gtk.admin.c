@@ -117,7 +117,9 @@ static bool admin_command_queue(admin_table_t *table, GtkWidget *status, const c
       GtkWidget *label = status ? status : table ? table->status : NULL;
 
       if (label) {
-         gtk_label_set_text(GTK_LABEL(label), "Select a server and Refresh");
+         char *hint = g_strdup_printf("Select a connected server in Admin > %s, then Refresh", table && table->name ? table->name : "this section");
+         gtk_label_set_text(GTK_LABEL(label), hint);
+         g_free(hint);
       }
 
       return false;
@@ -1770,7 +1772,8 @@ GtkWidget *init_admin_tab(void) {
       GtkWidget *room_actions = !strcmp(table->name, "rooms") ? gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6) : NULL;
       GtkWidget *refresh = gtk_button_new_with_label("Refresh");
       table->older = gtk_button_new_with_label("Load older / more");
-      table->status = gtk_label_new("Select a server and Refresh");
+      /* Initial placeholder is not an event. Log only subsequent user-visible results. */
+      table->status = gtk_label_new("");
       rr_gtk_status_watch(table->status,"gtk.admin",LOG_INFO);
       GtkWidget *filter = gtk_search_entry_new();
       gtk_entry_set_placeholder_text(GTK_ENTRY(filter), "Filter rows");
