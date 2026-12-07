@@ -18,6 +18,7 @@ const char *receiver_directory_source_url(void) {
 
 time_t now;
 static rrconn_t alpha = {.is_ws = true, .authenticated = true}, beta;
+static unsigned catalog_checks, upstream_checks;
 /* Standalone core/test environment: all the receiver lifecycle and
  * request assertions below still run against receiver.connect.c itself. */
 GMainContext *rrclient_core_context(void) {
@@ -56,8 +57,9 @@ bool receiver_directory_set_state(const char *url, const char *state, const char
    return false;
 }
 bool rrclient_receiver_catalog_request(bool force) {
-   (void)force;
-   return false;
+   assert(!force);
+   catalog_checks++;
+   return true;
 }
 bool receiver_directory_refresh_force(bool force) {
    (void)force;
@@ -70,10 +72,11 @@ char *receiver_directory_info(void) {
    return g_strdup("");
 }
 bool receiver_directory_refresh_due(void) {
-   return false;
+   return true;
 }
 bool receiver_directory_refresh(void) {
-   return false;
+   upstream_checks++;
+   return true;
 }
 void rrclient_receiver_catalog_init(void) {
 }
@@ -173,6 +176,16 @@ int main(void) {
    event_init();
    assert(event_domain_register("core", dispatch_immediately, NULL));
    rrclient_receiver_connect_init();
+   /* An authenticated cluster forbids implicit upstream requests. The
+    * standalone client retains a daily direct-fetch fallback. */
+   catalog_next_check = 0;
+   receiver_directory_maintenance(NULL);
+   assert(catalog_checks == 1 && upstream_checks == 0);
+   alpha.authenticated = false;
+   catalog_next_check = 0;
+   receiver_directory_maintenance(NULL);
+   assert(upstream_checks == 1);
+   alpha.authenticated = true;
    assert(rrclient_receiver_connect_room_ex(receiver.url, false, NULL, true));
    assert(sent && !strcmp(dict_get(sent, "msg.type", ""), "bridge"));
    assert(!strcmp(dict_get(sent, "bridge.cmd", ""), "connect"));
