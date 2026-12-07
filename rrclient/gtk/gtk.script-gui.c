@@ -8,6 +8,7 @@
 #include "gtk.local-browser.h"
 #include "gtk.file-editor.h"
 #include "gtk.audio-routing.h"
+#include <rrclient/database.h>
 #include "gtk.control-graph.h"
 #include <glib/gstdio.h>
 #include <rrclient/gtk/gtk.core.h>
@@ -29,6 +30,15 @@ typedef struct {
 static GHashTable *script_widgets;
 static rr_event_token_t script_gui_token;
 static gulong script_main_switch_handler;
+#define PATCHBAY_WIRE_KNOB_VISIBLE_KEY "ui.patchbay.wire-sag.knob-visible"
+
+static gboolean patchbay_wire_knob_saved_visible(void) {
+   char *saved = rrclient_database_setting_get(PATCHBAY_WIRE_KNOB_VISIBLE_KEY);
+   /* The original default is visible; only an explicit false hides it. */
+   gboolean visible = !saved || g_strcmp0(saved, "false") != 0;
+   g_free(saved);
+   return visible;
+}
 
 static char *widget_key(const char *owner, const char *id) {
    return g_strdup_printf("%s:%s", owner, id);
@@ -945,9 +955,11 @@ static script_widget_t *patchbay_wire_knob(void) {
 }
 gboolean gtk_patchbay_wire_knob_visible(void) {
    script_widget_t *entry = patchbay_wire_knob();
-   return entry && entry->requested_visible;
+   return entry ? entry->requested_visible : patchbay_wire_knob_saved_visible();
 }
 void gtk_patchbay_wire_knob_set_visible(gboolean visible) {
+   rrclient_database_setting_set(PATCHBAY_WIRE_KNOB_VISIBLE_KEY,
+                                 visible ? "true" : "false");
    script_widget_t *entry = patchbay_wire_knob();
    if (!entry) {
       return;
@@ -1080,6 +1092,7 @@ static void script_gui_command(const rr_event_message_t *message, void *unused) 
          }
          rr_floating_panel_set_resizable(panel, TRUE);
          if (wire_knob) {
+            record->requested_visible = patchbay_wire_knob_saved_visible();
             record->root_patchbay = TRUE;
             record->patchbay_page = 0; /* Global wire sag preference */
             /* First appearance only. Saved user placement always wins. */
