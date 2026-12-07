@@ -5236,6 +5236,17 @@ static gboolean audio_canvas_press(GtkWidget *widget, GdkEventButton *event, gpo
    const guint capture_count = audio_document ? audio_document->capture_count : 0;
    if (hit.node >= capture_base && hit.node < capture_base + capture_count) {
       const guint index = hit.node - capture_base;
+      if (!hit.on_port && event->button == GDK_BUTTON_PRIMARY && event->type == GDK_2BUTTON_PRESS) {
+         const rr_audio_route_capture_node_t *card = &audio_document->captures[index];
+         server_audio_view_clear(&v);
+         if (!card->virtual_slot) {
+            audio_card_configure((gint)index);
+         } else if (audio_status) {
+            gtk_label_set_text(GTK_LABEL(audio_status),
+                               "Virtual sound device: generated Pulse/PipeWire endpoints; edit cables or use its context menu.");
+         }
+         return TRUE;
+      }
       if (event->button == GDK_BUTTON_PRIMARY && !hit.on_port && event->type == GDK_BUTTON_PRESS) {
          const gboolean multi = (event->state & (GDK_CONTROL_MASK | GDK_SHIFT_MASK)) != 0;
          (void)rrui_patch_selection_index(audio_selected_nodes, MIN(v.count, G_N_ELEMENTS(audio_selected_nodes)), hit.node,
@@ -5326,9 +5337,16 @@ static gboolean audio_canvas_press(GtkWidget *widget, GdkEventButton *event, gpo
       return TRUE;
    }
    guint rig_index = hit.node / SB_COUNT, slot = hit.node % SB_COUNT;
-   if (event->type == GDK_2BUTTON_PRESS && event->button == GDK_BUTTON_PRIMARY && (slot == SB_GAIN_CODEC || slot == SB_GAIN_SERIAL)) {
+   if (event->type == GDK_2BUTTON_PRESS && event->button == GDK_BUTTON_PRIMARY && !hit.on_port) {
       server_audio_view_clear(&v);
-      audio_gain_dialog(rig_index, slot);
+      if (slot == SB_RIG) {
+         audio_backend_dialog(g_ptr_array_index(audio_rigs, rig_index));
+      } else if (slot == SB_GAIN_CODEC || slot == SB_GAIN_SERIAL) {
+         audio_gain_dialog(rig_index, slot);
+      } else if (audio_status) {
+         gtk_label_set_text(GTK_LABEL(audio_status),
+                            "This block has no separate settings yet; right-click for available routing actions.");
+      }
       return TRUE;
    }
    if (event->button == GDK_BUTTON_SECONDARY) {
