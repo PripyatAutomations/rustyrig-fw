@@ -21,11 +21,16 @@ typedef struct {
    GSubprocess *player;
    guint64 generation;
    bool trigger_high;
+   guint fade_position;
+   int16_t last_left, last_right;
+   bool last_valid;
 } rr_board_t;
 static rr_board_t boards[RR_SOUNDBOARD_MAX];
 /* A stalled core must not grow an unbounded queue of decoded sound samples. */
 static volatile gint board_pending[RR_SOUNDBOARD_MAX];
 #define RR_BOARD_MAX_PENDING 8
+/* Five milliseconds at the board's fixed 16-kHz PCM rate. */
+#define RR_BOARD_FADE_FRAMES 80u
 static rr_event_token_t board_request_token;
 typedef struct {
    unsigned slot;
@@ -37,6 +42,7 @@ typedef struct {
    guint64 generation;
    guint frames;
    unsigned channels;
+   bool final;
    int16_t pcm[640];
 } rr_board_pcm_t;
 static gboolean board_pcm_core(gpointer data) {
@@ -49,23 +55,51 @@ static gboolean board_pcm_core(gpointer data) {
       }
       int16_t left[320], right[320];
       for (unsigned i = 0; i < chunk->frames; i++) {
-         int16_t l = chunk->pcm[i * chunk->channels];
-         int16_t r = chunk->channels == 2 ? chunk->pcm[i * 2 + 1] : 0;
-         left[i] = chunk->channels == 2 && !right_connected ? (int16_t)(((int32_t)l + r) / 2) : l;
-         right[i] = r;
+         const int32_t l = chunk->pcm[i * chunk->channels];
+         const int32_t r = chunk->channels == 2 ? chunk->pcm[i * 2 + 1] : 0;
+         const int32_t mono = chunk->channels == 2 && !right_connected ? (l + r) / 2 : l;
+         const unsigned elapsed = board->fade_position++;
+         const float attack = elapsed < RR_BOARD_FADE_FRAMES ? (float)elapsed / RR_BOARD_FADE_FRAMES : 1.f;
+         const unsigned remaining = chunk->frames - i;
+         const float release = chunk->final && remaining <= RR_BOARD_FADE_FRAMES
+                                     ? (float)(remaining - 1) / RR_BOARD_FADE_FRAMES : 1.f;
+         const float gain = fminf(attack, release);
+         left[i] = (int16_t)lrintf(mono * gain);
+         right[i] = (int16_t)lrintf(r * gain);
       }
       audio_soundboard_feed(board->id, left, chunk->frames);
       audio_soundboard_feed(board->right_id, right, chunk->frames);
+      board->last_left = left[chunk->frames - 1];
+      board->last_right = right[chunk->frames - 1];
+      board->last_valid = !chunk->final;
+      if (chunk->final) board->fade_position = 0;
    }
    g_atomic_int_add(&board_pending[chunk->slot], -1);
    g_free(chunk);
    return G_SOURCE_REMOVE;
+}
+/* The original clip has already ended, but an interrupted clip may end
+ * at any nonzero sample. Ramp from the last emitted stereo pair instead
+ * of snapping either PCM source to zero. */
+static void board_release(rr_board_t *board) {
+   if (!board->last_valid) return;
+   int16_t left[RR_BOARD_FADE_FRAMES], right[RR_BOARD_FADE_FRAMES];
+   for (unsigned i = 0; i < RR_BOARD_FADE_FRAMES; i++) {
+      const float gain = (float)(RR_BOARD_FADE_FRAMES - 1 - i) / RR_BOARD_FADE_FRAMES;
+      left[i] = (int16_t)lrintf(board->last_left * gain);
+      right[i] = (int16_t)lrintf(board->last_right * gain);
+   }
+   audio_soundboard_feed(board->id, left, RR_BOARD_FADE_FRAMES);
+   audio_soundboard_feed(board->right_id, right, RR_BOARD_FADE_FRAMES);
+   board->last_valid = false;
+   board->fade_position = 0;
 }
 static gboolean board_done_core(gpointer data) {
    rr_board_reader_t *reader = data;
    rr_board_t *board = &boards[reader->slot];
    if (board->generation == reader->generation) {
       if (!g_subprocess_get_successful(reader->player)) {
+         board_release(board);
          Log(LOG_WARN, "soundboard", "Soundboard %u decoder exited unsuccessfully; check installed GStreamer audio plugins", reader->slot + 1);
       }
       board->info.playing = false;
@@ -117,6 +151,15 @@ static unsigned board_wav_channels(GInputStream *stream) {
    }
    return 0;
 }
+static void board_queue_pcm(rr_board_reader_t *reader, rr_board_pcm_t *chunk) {
+   if (!chunk) return;
+   if (chunk->frames && g_atomic_int_get(&board_pending[reader->slot]) < RR_BOARD_MAX_PENDING) {
+      g_atomic_int_inc(&board_pending[reader->slot]);
+      g_main_context_invoke_full(rrclient_core_context(), G_PRIORITY_DEFAULT, board_pcm_core, chunk, NULL);
+   } else {
+      g_free(chunk);
+   }
+}
 static gpointer board_read_pcm(gpointer data) {
    rr_board_reader_t *reader = data;
    GInputStream *stream = g_subprocess_get_stdout_pipe(reader->player);
@@ -124,6 +167,9 @@ static gpointer board_read_pcm(gpointer data) {
    if (!channels) {
       g_subprocess_force_exit(reader->player);
    }
+   /* Hold one decoded buffer so EOF can fade its actual final samples.
+    * No file-length probing, seek, or synthetic post-EOF clipping needed. */
+   rr_board_pcm_t *previous = NULL;
    while (channels) {
       rr_board_pcm_t *chunk = g_new0(rr_board_pcm_t, 1);
       chunk->slot = reader->slot;
@@ -137,9 +183,9 @@ static gpointer board_read_pcm(gpointer data) {
       for (unsigned i = 0; i < chunk->frames * channels; i++) {
          chunk->pcm[i] = GINT16_FROM_LE(chunk->pcm[i]);
       }
-      if (chunk->frames && g_atomic_int_get(&board_pending[reader->slot]) < RR_BOARD_MAX_PENDING) {
-         g_atomic_int_inc(&board_pending[reader->slot]);
-         g_main_context_invoke_full(rrclient_core_context(), G_PRIORITY_DEFAULT, board_pcm_core, chunk, NULL);
+      if (chunk->frames) {
+         board_queue_pcm(reader, previous);
+         previous = chunk;
       } else {
          g_free(chunk);
       }
@@ -155,6 +201,10 @@ static gpointer board_read_pcm(gpointer data) {
          break;
       }
    }
+   if (previous) {
+      previous->final = true;
+      board_queue_pcm(reader, previous);
+   }
    /* Reap the child before reporting completion/exit status on core. */
    g_subprocess_wait(reader->player, NULL, NULL);
    g_main_context_invoke_full(rrclient_core_context(), G_PRIORITY_DEFAULT, board_done_core, reader, NULL);
@@ -162,6 +212,7 @@ static gpointer board_read_pcm(gpointer data) {
 }
 static void board_stop(rr_board_t *board) {
    board->generation++;
+   board_release(board);
    if (board->player) {
       g_subprocess_force_exit(board->player);
       g_clear_object(&board->player);
@@ -193,6 +244,7 @@ static void board_play(rr_board_t *board, unsigned pad) {
       return;
    }
    board_stop(board);
+   board->fade_position = 0;
    char *location = g_strdup_printf("location=%s", path);
    const char *args[] = {"gst-launch-1.0",
                          "-q",
