@@ -168,6 +168,7 @@ endif
 ifeq ($(RR_BUILD_CLIENT),yes)
 	install -Dm755 bin/rrclient debian/rustyrig-client$(BINDIR)/rrclient
 	install -Dm755 bin/rr-time-set-helper debian/rustyrig-client$(LIBEXECDIR)/rr-time-set-helper
+	install -Dm644 packaging/org.rustyrig.set-system-time.policy debian/rustyrig-client/usr/share/polkit-1/actions/org.rustyrig.set-system-time.policy
 	# Read-only reference channel library for the client. First startup seeds
 	# client.db; subsequent upgrades never overwrite user-edited memories.
 	install -Dm644 config/radio.channels.json debian/rustyrig-client/usr/share/rustyrig/channels/radio.channels.json
