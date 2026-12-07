@@ -69,9 +69,14 @@ static char audio_profile[128];
 static char audio_pending_kind[24], audio_pending_profile[128];
 static guint audio_pending_timer;
 static char *audio_pending_snapshot;
+static gboolean audio_live_apply_enabled;
+static GtkWidget *server_live_apply_toggle;
 static gboolean audio_pending_timed_out(gpointer unused) {
    (void)unused;
    audio_pending_timer = 0;
+   if (audio_live_apply_enabled && !g_strcmp0(audio_pending_kind, "routing") &&
+       GTK_IS_TOGGLE_BUTTON(server_live_apply_toggle))
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(server_live_apply_toggle), FALSE);
    if (*audio_pending_kind && audio_status && !g_strcmp0(audio_profile, audio_pending_profile) &&
        !g_strcmp0(selected(), audio_pending_profile)) {
       gtk_label_set_text(GTK_LABEL(audio_status),
@@ -1257,8 +1262,6 @@ static gboolean audio_history_restoring;
 static gboolean audio_history_timer_started;
 /* Deliberately opt-in: automatic live PUTs may reopen hardware endpoints.
  * Each PUT remains revision-checked and server-authorized. */
-static gboolean audio_live_apply_enabled;
-static GtkWidget *server_live_apply_toggle;
 static gboolean audio_live_apply_dispatch;
 static gint64 audio_live_last_edit_us;
 static void audio_save(GtkButton *button, gpointer unused);
