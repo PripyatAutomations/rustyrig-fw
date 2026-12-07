@@ -265,7 +265,7 @@ Events include `callsign`, `kind` (`own` or `watchlist`), `origin` (`modem`), `m
 `engine`, `mode`, `band`, `source`, `audio_source`, optional `vfo_uuid`, `frequency_hz`, `slot`, and
 `watch_id`. A decode may match multiple watch rules and the operator
 callsign. See [RustyScript reference](RUSTYSCRIPT.md#callsign-decode-events)
-and [callsign-alert.rrs](examples/scripts/callsign-alert.rrs).
+and [callsign-alert.rrs](../rrscripts/callsign-alert.rrs).
 
 ## Client-local multi-decoder sessions
 
