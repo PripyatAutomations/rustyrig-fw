@@ -96,7 +96,6 @@ for module in bin/rrserver-gps*.so; do install -Dpm0755 "$module" "%{buildroot}/
 install -Dpm0755 tools/rr-get-audit-log %{buildroot}%{_bindir}/rr-get-audit-log
 install -Dpm0755 tools/rr-get-chat-log %{buildroot}%{_bindir}/rr-get-chat-log
 install -Dpm0755 tools/rr-get-ptt-log %{buildroot}%{_bindir}/rr-get-ptt-log
-%{_bindir}/rr-audio-preflight
 install -Dpm0755 tools/rr-audio-preflight %{buildroot}%{_bindir}/rr-audio-preflight
 install -Dpm0755 bin/rrclient %{buildroot}%{_bindir}/rrclient
 install -Dpm0755 bin/rrclient-gtk.so %{buildroot}/usr/lib/rustyrig/modules/rrclient/rrclient-gtk.so
@@ -166,6 +165,7 @@ getent passwd rustyrig-modems >/dev/null || useradd -r -g rustyrig-modems -d /va
 %{_bindir}/rr-get-audit-log
 %{_bindir}/rr-get-chat-log
 %{_bindir}/rr-get-ptt-log
+%{_bindir}/rr-audio-preflight
 %{_unitdir}/rustyrig-server.service
 %{_tmpfilesdir}/rustyrig.conf
 %config(noreplace) %{_sysconfdir}/init.d/rrserver
