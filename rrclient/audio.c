@@ -7226,7 +7226,30 @@ bool audio_init(void) {
          g_free(dest);
       }
    }
-   Log(LOG_INFO, "audio", "Client AF buses ready: RX 16 kHz -> HQ %u Hz -> sink.client.dsp0; mic device -> 16 kHz TX", rr_audio_engine_sample_rate(hq_engine));
+   /* These are mixing buses, not an unconditional hardware route. Device
+    * endpoints come from the complete selected capture/playback lists. */
+   Log(LOG_INFO, "audio", "Client PCM mixing buses ready: RX 16 kHz -> HQ %u Hz; TX 16 kHz. Physical devices and routes follow saved selections (not automatically wired).",
+       rr_audio_engine_sample_rate(hq_engine));
+   {
+      GPtrArray *choices = rr_audio_route_devices_collect(cfg_get("audio.capture-devices"), cfg_get("audio.playback-devices"),
+                                                           cfg_get("audio.capture-device"), cfg_get("audio.playback-device"));
+      unsigned cap = 0, play = 0, primary = 0;
+      if (choices) {
+         for (guint i = 0; i < choices->len; ++i) {
+            const rr_audio_route_device_selection_t *choice = g_ptr_array_index(choices, i);
+            cap += choice->capture ? 1u : 0u;
+            play += choice->capture ? 0u : 1u;
+            primary += choice->primary ? 1u : 0u;
+            Log(LOG_INFO, "audio.device", "Selected %s endpoint: %s (%s)",
+                choice->capture ? "capture" : "playback", choice->name,
+                choice->primary ? "primary" : "secondary");
+         }
+         g_ptr_array_unref(choices);
+      }
+      Log(LOG_INFO, "audio.device", "Configured audio endpoints: capture=%u playback=%u primary=%u secondary=%u; primary playback=%s; primary capture=%s; secondary registered=%u",
+          cap, play, primary, cap + play - primary, speaker_ok ? "ready" : "unavailable",
+          mic_ok ? "ready" : "unavailable", extra_audio_count);
+   }
 
    return false;
 }
