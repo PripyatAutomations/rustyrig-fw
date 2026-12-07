@@ -320,7 +320,7 @@ static void bridge_failure_set(const char *url, bool failed) {
       if (!bridge_failed_urls)
          bridge_failed_urls=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
       gint64 *expiry=g_new(gint64,1);
-      *expiry=g_get_real_time()+RR_SDR_UNREACHABLE_US;
+      *expiry=g_get_monotonic_time()+RR_SDR_UNREACHABLE_US;
       g_hash_table_replace(bridge_failed_urls,g_strdup(url),expiry);
    } else if (bridge_failed_urls) {
       g_hash_table_remove(bridge_failed_urls,url);
@@ -332,7 +332,7 @@ gint64 rrclient_local_bridge_ui_unreachable_until(const char *url) {
    gint64 expiry=0;
    g_mutex_lock(&bridge_ui_lock);
    gint64 *value=bridge_failed_urls ? g_hash_table_lookup(bridge_failed_urls,url) : NULL;
-   if (value && *value>g_get_real_time()) expiry=*value;
+   if (value && *value>g_get_monotonic_time()) expiry=*value;
    g_mutex_unlock(&bridge_ui_lock);
    return expiry;
 }
@@ -347,7 +347,7 @@ bool rrclient_local_bridge_ui_expire_failures(void) {
    if (bridge_failed_urls) {
       GHashTableIter iter;
       gpointer key,value;
-      gint64 now=g_get_real_time();
+      gint64 now=g_get_monotonic_time();
       g_hash_table_iter_init(&iter,bridge_failed_urls);
       while (g_hash_table_iter_next(&iter,&key,&value)) {
          if (*(gint64 *)value<=now) {
@@ -1986,7 +1986,7 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    }
    gint64 cooldown=rrclient_local_bridge_ui_unreachable_until(url);
    if (cooldown) {
-      gint64 remaining=(cooldown-g_get_real_time()+G_USEC_PER_SEC-1)/G_USEC_PER_SEC;
+      gint64 remaining=(cooldown-g_get_monotonic_time()+G_USEC_PER_SEC-1)/G_USEC_PER_SEC;
       Log(LOG_WARN,"local.bridge.lifecycle",
           "driver=%s endpoint=%s UNREACHABLE; connection suppressed for %lld more seconds",
           driver,url,(long long)MAX((gint64)1,remaining));
