@@ -334,22 +334,18 @@ void gtk_channel_presets_show(void) {
    extern GtkWidget *main_window, *main_notebook;
    GtkWidget *root = main_window && GTK_IS_BIN(main_window) ? gtk_bin_get_child(GTK_BIN(main_window)) : NULL;
    if (!GTK_IS_OVERLAY(root) || !GTK_IS_NOTEBOOK(main_notebook)) {
+      g_warning("Channel Memories cannot open: main overlay or notebook is unavailable");
       return;
    }
    PresetUI *ui = g_new0(PresetUI, 1);
-   active = ui;
-   memory_vfo_known = FALSE;
-   memory_vfo_token = event_on_message_domain_token(RRCLIENT_VFO_SNAPSHOT_EVENT,
-                                                     memory_vfo_received, NULL, "gtk");
    ui->window = main_window;
    ui->panel = rr_floating_panel_new(GTK_OVERLAY(root), GTK_NOTEBOOK(main_notebook), "channel-memories", "Channel Memories");
    if (!ui->panel) {
-      if (memory_vfo_token) event_off_token(memory_vfo_token);
-      memory_vfo_token = 0;
+      g_warning("Channel Memories panel construction failed");
       g_free(ui);
-      active = NULL;
       return;
    }
+   active = ui;
    rr_floating_panel_set_default_dimensions(ui->panel, 980, 650);
    /* A persisted shrinkwrap flag can otherwise suppress the resize grips
     * despite the table/editor being explicitly user-resizable. */
@@ -431,4 +427,11 @@ void gtk_channel_presets_show(void) {
    gtk_box_pack_start(GTK_BOX(main), ui->status, FALSE, FALSE, 0);
    refresh(ui);
    rr_floating_panel_present(ui->panel);
+   /* Subscribe only after the panel is fully constructed and visible.
+    * Failure to subscribe must not prevent normal memory editing. */
+   memory_vfo_known = FALSE;
+   memory_vfo_token = event_on_message_domain_token(RRCLIENT_VFO_SNAPSHOT_EVENT,
+                                                     memory_vfo_received, NULL, "gtk");
+   if (!memory_vfo_token)
+      g_warning("Channel Memories opened without VFO snapshot subscription");
 }
