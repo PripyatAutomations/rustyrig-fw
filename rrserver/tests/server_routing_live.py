@@ -178,6 +178,15 @@ enabled=false
             assert [row["primary"] for row in selected] == [
                 "true", "false", "false"], selected
             assert all(row["direction"] == "playback" for row in selected)
+            # A mapped SrvRouting tab subscribes once. The server pushes
+            # lightweight runtime state instead of making the client poll
+            # the full graph; leaving the tab explicitly unsubscribes.
+            action(owner, "audio-routing-subscribe", "5")
+            live = result(owner, "server-audio-routing", "status-rig")
+            assert live["id"] == rig["id"], live
+            assert live["capture_runtime"] in ("ready", "opening", "failed", "unwired"), live
+            assert live["playback_runtime"] in ("ready", "opening", "failed", "unwired"), live
+            action(owner, "audio-routing-unsubscribe")
             # Exercise the real Add Rig GTK path through the top-level
             # admin dispatcher. Previously it silently fell through to
             # the generic table command and never returned backend-staged.
