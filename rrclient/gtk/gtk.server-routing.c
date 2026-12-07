@@ -3980,6 +3980,47 @@ static void audio_add_button_clicked(GtkButton *button, gpointer user) {
    gtk_widget_show_all(menu);
    gtk_menu_popup_at_widget(GTK_MENU(menu), GTK_WIDGET(button), GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST, NULL);
 }
+static void audio_canvas_menu_zoom(GtkMenuItem *item, gpointer unused) {
+   (void)unused;
+   guint pct = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item), "rrui-menu-action"));
+   if (pct && GTK_IS_RANGE(audio_zoom_slider))
+      gtk_range_set_value(GTK_RANGE(audio_zoom_slider), CLAMP((double)pct / 100., .10, 6.));
+}
+static void audio_canvas_menu_select(GtkMenuItem *item, gpointer unused) {
+   (void)unused;
+   guint mode = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item), "rrui-menu-action"));
+   server_audio_view_t view;
+   server_audio_view_build(&view);
+   /* Evaluate against the old selection, then apply once. */
+   gboolean wanted[AUDIO_SELECTION_CAPACITY] = {FALSE};
+   for (guint i = 0; i < view.count && i < G_N_ELEMENTS(wanted); i++) {
+      const rr_gtk_graph_node_t *n = &view.nodes[i];
+      gboolean connected = FALSE;
+      for (guint j = 0; j < view.edge_count; j++) {
+         if (view.edges[j].from == i || view.edges[j].to == i) {
+            connected = TRUE;
+            break;
+         }
+      }
+      gboolean inactive = n->stale || n->failed;
+      wanted[i] = (mode == 0 && !n->hidden) ||
+                  (mode == 2 && !audio_selected_nodes[i] && !n->hidden) ||
+                  (mode == 3 && !connected && !n->hidden) ||
+                  (mode == 4 && inactive);
+   }
+   memcpy(audio_selected_nodes, wanted, sizeof(wanted));
+   server_audio_view_clear(&view);
+   gtk_widget_queue_draw(audio_canvas);
+}
+static void audio_canvas_menu_page(GtkMenuItem *item, gpointer unused) {
+   (void)item; (void)unused;
+   audio_page_edit(NULL, NULL);
+}
+static void audio_canvas_view_menu(GtkWidget *menu) {
+   rrui_gtk_patch_view_menu(menu, G_CALLBACK(audio_canvas_menu_zoom),
+                            G_CALLBACK(audio_canvas_menu_select),
+                            G_CALLBACK(audio_canvas_menu_page), NULL);
+}
 static void audio_add_canvas_menu(GdkEventButton *event) {
    audio_add_at_cursor = TRUE;
    audio_add_x = event ? event->x / MAX(.1, audio_zoom) : 120.;
@@ -3988,6 +4029,8 @@ static void audio_add_canvas_menu(GdkEventButton *event) {
    GtkWidget *add = gtk_menu_item_new_with_label("Add");
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(add), audio_add_menu_items());
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), add);
+   audio_canvas_view_menu(menu);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
    audio_arrange_menu(menu);
    g_signal_connect(menu, "selection-done", G_CALLBACK(audio_add_menu_done), NULL);
    gtk_widget_show_all(menu);
