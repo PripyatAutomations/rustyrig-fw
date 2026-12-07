@@ -34,8 +34,9 @@ static gulong script_main_switch_handler;
 
 static gboolean patchbay_wire_knob_saved_visible(void) {
    char *saved = rrclient_database_setting_get(PATCHBAY_WIRE_KNOB_VISIBLE_KEY);
-   /* The original default is visible; only an explicit false hides it. */
-   gboolean visible = !saved || g_strcmp0(saved, "false") != 0;
+   /* Optional floating knob is opt-in. Wire sag remains adjustable from
+    * either Routing settings menu without the overlay widget. */
+   gboolean visible = saved && !g_strcmp0(saved, "true");
    g_free(saved);
    return visible;
 }
