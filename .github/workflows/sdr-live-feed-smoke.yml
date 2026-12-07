@@ -16,6 +16,8 @@ jobs:
             https://servers.fmdx.org/api/ -o /tmp/fmdx.json
           curl --retry 0 --max-time 15 -fsS -A 'RustyRig/SDR-directory-smoke (+https://github.com/PripyatAutomations/rustyrig-fw)' \
             https://instances.ubersdr.org/api/instances -o /tmp/ubersdr.json
+          curl --retry 0 --max-time 15 -fsS -A 'RustyRig/SDR-directory-smoke (+https://github.com/PripyatAutomations/rustyrig-fw)' \
+            https://sdr-list.xyz/api/v1/receivers -o /tmp/sdrlist.json
       - name: Validate provider envelope and report representative field names
         run: |
           python3 - <<'PY'
@@ -30,4 +32,9 @@ jobs:
               if entries:
                   assert isinstance(entries[0], dict)
                   print("keys:", ",".join(sorted(entries[0].keys())))
+          with open("/tmp/sdrlist.json", encoding="utf-8") as f:
+              entries = json.load(f)
+          assert isinstance(entries, list), "SDR List API must be a top-level array"
+          assert entries and isinstance(entries[0], dict), "SDR List API missing receiver records"
+          print(f"sdrlist: {len(entries)} entries; keys: {','.join(sorted(entries[0]))}")
           PY
