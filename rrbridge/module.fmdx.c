@@ -301,6 +301,12 @@ static bool fmdx_start(void *instance) {
    r->started = true;
    return true;
 }
+static bool fmdx_audio_stalled(const fmdx_receiver *r, uint64_t now) {
+   if (!r->audio) return false;
+   if (!r->online) return now > r->deadline;
+   return r->last_audio && now > r->last_audio &&
+      now - r->last_audio > UINT64_C(15000000);
+}
 static void fmdx_poll(void *instance) {
    fmdx_receiver *r = instance;
    if (!r || !r->started || r->stopping) return;
@@ -349,11 +355,11 @@ static void fmdx_poll(void *instance) {
    decoder_flush(r);
    /* A timeout must close the stale session, not merely update status:
     * otherwise r->audio stays non-NULL and no reconnect can ever occur. */
-   if (r->audio && !r->online && now > r->deadline) {
+   if (!r->online && fmdx_audio_stalled(r, now)) {
       mark_offline(r, "FM-DX audio stream timeout; reconnecting");
       r->reconnect_requested = true;
    }
-   if (r->online && r->last_audio && now - r->last_audio > UINT64_C(15000000)) {
+   if (r->online && fmdx_audio_stalled(r, now)) {
       mark_offline(r, "FM-DX PCM stream stalled; reconnecting");
       r->reconnect_requested = true;
    }
