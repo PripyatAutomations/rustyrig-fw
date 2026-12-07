@@ -222,3 +222,94 @@ bool rr_receiver_favorite_group_assign(const char *url, const char *name) {
    g_free(hash);
    return ok;
 }
+
+/* User SDR folders live beside Favorites, but do not share its membership.
+ * A station can independently belong to a Favorites group and a User SDR
+ * group. Hash URL keys so arbitrary endpoint strings never become INI keys. */
+GPtrArray *rr_receiver_user_groups(void) {
+   GKeyFile *key = load();
+   GPtrArray *names = g_ptr_array_new_with_free_func(g_free);
+   gsize n = 0;
+   char **items = g_key_file_get_string_list(key, "user-sdrs", "groups", &n, NULL);
+   for (gsize i = 0; items && i < n; ++i)
+      if (valid_name(items[i]) && !contains(names, items[i]))
+         g_ptr_array_add(names, g_strdup(items[i]));
+   g_strfreev(items);
+   g_key_file_unref(key);
+   return names;
+}
+char *rr_receiver_user_group_of(const char *url) {
+   if (!url || !*url || strlen(url) > 2048) return NULL;
+   char *hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, url, -1);
+   GKeyFile *key = load();
+   char *name = g_key_file_get_string(key, "user-members", hash, NULL);
+   GPtrArray *groups = rr_receiver_user_groups();
+   if (name && !contains(groups, name)) g_clear_pointer(&name, g_free);
+   g_ptr_array_unref(groups);
+   g_key_file_unref(key);
+   g_free(hash);
+   return name;
+}
+bool rr_receiver_user_group_create(const char *name) {
+   if (!valid_name(name)) return false;
+   GPtrArray *groups = rr_receiver_user_groups();
+   if (contains(groups, name) || groups->len >= 64) {
+      g_ptr_array_unref(groups);
+      return false;
+   }
+   g_ptr_array_add(groups, g_strdup(name));
+   const char **names = g_new(const char *, groups->len);
+   for (guint i = 0; i < groups->len; ++i) names[i] = g_ptr_array_index(groups, i);
+   GKeyFile *key = load();
+   g_key_file_set_string_list(key, "user-sdrs", "groups", names, groups->len);
+   bool ok = persist(key);
+   g_key_file_unref(key);
+   g_free(names);
+   g_ptr_array_unref(groups);
+   return ok;
+}
+bool rr_receiver_user_group_delete(const char *name) {
+   if (!valid_name(name)) return false;
+   GPtrArray *groups = rr_receiver_user_groups();
+   if (!contains(groups, name)) { g_ptr_array_unref(groups); return false; }
+   GPtrArray *keep = g_ptr_array_new_with_free_func(g_free);
+   for (guint i = 0; i < groups->len; ++i) {
+      const char *item = g_ptr_array_index(groups, i);
+      if (strcmp(item, name)) g_ptr_array_add(keep, g_strdup(item));
+   }
+   const char **names = g_new0(const char *, keep->len ? keep->len : 1);
+   for (guint i = 0; i < keep->len; ++i) names[i] = g_ptr_array_index(keep, i);
+   GKeyFile *key = load();
+   g_key_file_set_string_list(key, "user-sdrs", "groups", names, keep->len);
+   gsize n = 0;
+   char **members = g_key_file_get_keys(key, "user-members", &n, NULL);
+   for (gsize i = 0; members && i < n; ++i) {
+      char *old = g_key_file_get_string(key, "user-members", members[i], NULL);
+      if (!g_strcmp0(old, name)) g_key_file_remove_key(key, "user-members", members[i], NULL);
+      g_free(old);
+   }
+   g_strfreev(members);
+   bool ok = persist(key);
+   g_key_file_unref(key);
+   g_free(names);
+   g_ptr_array_unref(keep);
+   g_ptr_array_unref(groups);
+   return ok;
+}
+bool rr_receiver_user_group_assign(const char *url, const char *name) {
+   if (!url || !*url || strlen(url) > 2048 || (name && *name && !valid_name(name))) return false;
+   if (name && *name) {
+      GPtrArray *groups = rr_receiver_user_groups();
+      bool found = contains(groups, name);
+      g_ptr_array_unref(groups);
+      if (!found) return false;
+   }
+   GKeyFile *key = load();
+   char *hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, url, -1);
+   if (name && *name) g_key_file_set_string(key, "user-members", hash, name);
+   else g_key_file_remove_key(key, "user-members", hash, NULL);
+   bool ok = persist(key);
+   g_key_file_unref(key);
+   g_free(hash);
+   return ok;
+}
