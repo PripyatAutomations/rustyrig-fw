@@ -640,3 +640,27 @@ storage. They are not uploaded as directory additions to rrserver,
 published into the global public catalog, or synchronized to other
 clients. A manually requested *remote connection* can of course
 disclose the selected endpoint to the chosen server for that session.
+
+## Receiverbook OpenWebRX map importer (experimental)
+
+Receiverbook's open-source `views/map.ejs` embeds a JSON array of public
+**online** receivers. The global catalog now imports the OpenWebRX map
+using exactly one bounded HTTPS map request per normal 24-hour cache
+period, rather than crawling the paginated directory or contacting
+individual receivers. It validates the embedded data before replacing
+its last-good SQLite snapshot. Authenticated clients receive the result
+through the same SHA-256-verified, paged `receiver-directory` protocol,
+with `directory.provider=receiverbook`, and merge it as a separate
+source while retaining normal OpenWebRX backend identifiers.
+
+Upstream Receiverbook is an **unsupported integration**: its site markup
+is not a stable public API. If the embedded JSON format changes, RustyRig
+retains its last-good snapshot and reports a catalog warning. Do not
+increase request frequency to compensate. SDRx.io's historical
+`stations.json` endpoint remains disabled until a working feed can be
+verified.
+
+`receiverbook` is a public metadata directory, not a remote tuner
+permission grant. Only connect when each listed receiver supports a
+compatible, operator-enabled receive protocol. User SDRs and their
+subgroups remain client-private.
