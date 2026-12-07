@@ -10,7 +10,7 @@ const char *rrclient_selected_server(void) {
    return "test";
 }
 rrconn_t *ws_conn = &connection, *ws_tx_conn;
-static struct rr_client_media_chan channel = {.uuid = "stream-rx", .room = "#rplywv00-rig0"};
+static struct rr_client_media_chan channel = {.uuid = "stream-rx", .room = "#testsite-rig0"};
 
 static bool fail_select, selected_context = true;
 static unsigned selections;
@@ -43,7 +43,7 @@ bool rrclient_media_select_codec_channel(rrconn_t *cptr, bool is_tx, const char 
 
 void rrclient_media_description(const char *uuid, char *out, size_t capacity) {
    assert(!strcmp(uuid, "stream-rx"));
-   snprintf(out, capacity, "rplywv00.rig0.rx (codec=pc16; uuid=stream-rx)");
+   snprintf(out, capacity, "testsite.rig0.rx (codec=pc16; uuid=stream-rx)");
 }
 
 const char *ui_active_window_name(void) {
@@ -68,8 +68,8 @@ int main(int argc, char **argv) {
    gtk_combo_box_set_active(GTK_COMBO_BOX(combo), 0);
    CodecSelectorCtx ctx = {.is_tx = false};
    codec_changed_cb(GTK_COMBO_BOX_TEXT(combo), &ctx);
-   assert(!strcmp(reply_room, "#rplywv00-rig0"));
-   assert(strstr(reply, "Requested RX codec pc1P for rplywv00.rig0.rx"));
+   assert(!strcmp(reply_room, "#testsite-rig0"));
+   assert(strstr(reply, "Requested RX codec pc1P for testsite.rig0.rx"));
    reply[0] = 0;
    fail_select = true;
    codec_changed_cb(GTK_COMBO_BOX_TEXT(combo), &ctx);
