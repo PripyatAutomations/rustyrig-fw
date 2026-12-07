@@ -32,6 +32,7 @@ rrclient_objs += receiver.connect.o
 rrclient_objs += receiver.catalog.o
 rrclient_objs += receiver.catalog.openwebrx.o
 rrclient_objs += receiver.catalog.spyserver.o
+rrclient_objs += receiver.catalog.public.o
 rrclient_objs += directory.sources.edit.o # Editable prioritized SDR directory feeds
 rrclient_objs += receiver.failover.o # Priority sequential/random connection candidate planner
 rrclient_objs += receiver.favorite-groups.o # Local Favorites folders survive upstream refreshes
