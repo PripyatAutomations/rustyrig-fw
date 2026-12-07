@@ -30,10 +30,15 @@ channel file; **applying a preset never keys PTT or changes TX power**.
 Open **Config → Settings → Channel Memories**, or use the main
 **Panels (Windows) → Radio & Audio → Channel Memories** launcher. The latter
 remains available before the panel has been opened for the first time.
-This opens the normal dockable RustyRig floating panel.
+This opens the resizable floating RustyRig editor; its Always on Top preference\nis saved independently for each user.
 
 - Select a memory to populate its fields. Choose group and slot to create
   or overwrite a channel, then use **Save** or **Delete**.
+- Memories appear as **expandable groups** with theme-matched alternating rows.
+  Use **New Group**, **Rename Group**, or **Delete Group** (also available by
+  right-clicking a group). Empty groups persist in `client.db`. Renaming a
+  group moves all its memories to the new name transactionally. Deleting a
+  group requires confirmation and permanently deletes its memories.
 - **Copy from VFO** reads the active receiver/VFO frequency and mode, and
   numeric bandwidth when available, into a new unsaved memory in the chosen
   group (default `USER`). It finds a free slot, sets TX power metadata to 0,
