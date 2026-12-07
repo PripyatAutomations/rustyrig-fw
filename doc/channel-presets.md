@@ -28,6 +28,10 @@ This opens the normal dockable RustyRig floating panel.
 
 - Select a memory to populate its fields. Choose group and slot to create
   or overwrite a channel, then use **Save** or **Delete**.
+- **Copy from VFO** reads the active receiver/VFO frequency and mode, and
+  numeric bandwidth when available, into a new unsaved memory in the chosen
+  group (default `USER`). It finds a free slot, sets TX power metadata to 0,
+  and focuses the editable name. Existing memories are not overwritten.
 - **Import JSON** provides an unchecked-by-default **Replace existing memories**
   checkbox. Unchecked, the import adds only missing group/slot entries and
   preserves all existing memories. Checked, matching group/slot entries are
