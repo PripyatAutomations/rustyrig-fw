@@ -1278,6 +1278,8 @@ static void gps_output(const char *event, const char *data, rrconn_t *client, vo
 
       for (serial_binding_t *b = bindings; b; b = b->next) {
          if (!strcmp(gps_service(b), "gps-out") || !strcmp(gps_service(b), "nmea-out")) {
+            /* An unbound numbered vRig never follows the focused radio. */
+            if (!strcmp(b->service, "vrig.gps-out")) continue;
             /* A floating GPS port accepts whichever NMEA representation its rig advertises: original NMEA or synthesized RMC. */
             if (d && strcmp(b->service, "rig.gps-out") && dict_get_bool(d, "gps.raw", false) != !strcmp(gps_service(b), "nmea-out")) {
                continue;
@@ -1672,7 +1674,8 @@ static bool serial_attach(const char *name, const char *service, const char *dev
       snprintf(b->host_port, sizeof(b->host_port), "%s", b->service + 5);
    }
 
-   if (host_binding(b) || b->radio[0] || !strcmp(gps_service(b), "gps-out") || !strcmp(gps_service(b), "nmea-out")) {
+   if (host_binding(b) || b->radio[0] || (vrig_profile && *vrig_profile) ||
+       !strcmp(gps_service(b), "gps-out") || !strcmp(gps_service(b), "nmea-out")) {
       const char *profile = vrig_profile ? vrig_profile : rrclient_connection_name(rrclient_active_connection());
 
       if (profile) {
@@ -1967,6 +1970,23 @@ static bool vrig_removed(unsigned slot) {
    g_free(saved);
    return removed;
 }
+/* Create stable CAT/GPS exports when the block exists, even before wiring.
+ * The dummy profile deliberately resolves to no connection; an unbound
+ * numbered PTY must never follow the foreground radio or accept PTT. */
+bool rr_sercom_vrig_ensure_ports(unsigned slot) {
+   if (slot >= RR_SERCOM_VRIG_MAX || !rr_vrig_present(slot)) return false;
+   bool ok = true;
+   for (unsigned j = 0; j < 2; j++) {
+      char name[32];
+      g_snprintf(name, sizeof(name), "tty%s%u", j ? "GPS" : "CAT", slot);
+      if (!binding(name) && !serial_attach(name, j ? "vrig.gps-out@4800" : "rig.cat@38400",
+                                           NULL, "vrig-unbound")) {
+         Log(LOG_WARN, "serial", "vrig%u: unable to export %s", slot, name);
+         ok = false;
+      }
+   }
+   return ok;
+}
 static bool vrig_restore(void) {
    bool ok = true;
    for (unsigned i = 0; i < RR_SERCOM_VRIG_MAX; i++) {
@@ -1987,6 +2007,7 @@ static bool vrig_restore(void) {
          g_free(profile);
          g_free(rig);
       }
+      if (rr_vrig_present(i) && !rr_sercom_vrig_ensure_ports(i)) ok = false;
    }
    return ok;
 }
@@ -2024,7 +2045,9 @@ static void vrig_bind_request(const rr_event_message_t *message, void *unused) {
       char expected[80];
       g_snprintf(expected, sizeof(expected), "%s.%s", owned[j] ? rigs[j] : "", j ? "gps-out" : "cat");
       serial_binding_t *b = binding(names[j]);
-      if (b && (!owned[j] || strcmp(b->service, expected) || strcmp(b->profile, profiles[j]))) {
+      const bool unbound = b && !strcmp(b->profile, "vrig-unbound") &&
+                           !strcmp(b->service, j ? "vrig.gps-out" : "rig.cat");
+      if (b && !unbound && (!owned[j] || strcmp(b->service, expected) || strcmp(b->profile, profiles[j]))) {
          g_snprintf(result.detail, sizeof(result.detail), "%s is manually configured; detach it first", names[j]);
          goto done;
       }
@@ -2080,6 +2103,11 @@ static void vrig_bind_request(const rr_event_message_t *message, void *unused) {
       g_snprintf(key, sizeof(key), "serial.vrig.%u.rig", req->slot);
       rrclient_database_setting_set(key, req->rig);
    }
+   /* A disconnected pin remains a usable local PTY but fails closed. */
+   if (disconnect && !rr_sercom_vrig_ensure_ports(req->slot)) {
+      g_strlcpy(result.detail, "Binding removed, but virtual PTY could not be restored", sizeof(result.detail));
+      goto done;
+   }
    result.success = true;
    g_snprintf(result.detail, sizeof(result.detail), "vrig%u %s %s", req->slot,
               pins == RR_SERCOM_VRIG_BOTH  ? "CAT/GPS"
@@ -2108,6 +2136,7 @@ rollback:
          }
       }
    }
+   (void)rr_sercom_vrig_ensure_ports(req->slot);
 done:
    for (unsigned j = 0; j < 2; j++) {
       g_free(profiles[j]);
