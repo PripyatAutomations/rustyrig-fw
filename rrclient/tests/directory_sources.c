@@ -10,8 +10,8 @@ int main(void) {
    char *path = g_build_filename(tmp, "sources.ini", NULL);
    g_setenv("RR_SDR_SOURCE_CONFIG_PATH", path, TRUE);
    GPtrArray *sources = rr_directory_sources_load();
-   assert(sources && sources->len == 8);
-   const rr_directory_source_t *spy = NULL, *owrx = NULL, *uber = NULL, *fmdx = NULL, *sdrlist = NULL, *websdr = NULL, *web888 = NULL;
+   assert(sources && sources->len == 12);
+   const rr_directory_source_t *spy = NULL, *owrx = NULL, *uber = NULL, *fmdx = NULL, *sdrlist = NULL, *websdr = NULL, *web888 = NULL, *sdrx = NULL, *receiverbook = NULL;
    for (guint i = 0; i < sources->len; i++) {
       const rr_directory_source_t *src = g_ptr_array_index(sources, i);
       if (!g_strcmp0(src->id, "spyserver")) {
@@ -25,14 +25,19 @@ int main(void) {
       if (!g_strcmp0(src->id, "sdrlist")) sdrlist = src;
       if (!g_strcmp0(src->id, "websdr")) websdr = src;
       if (!g_strcmp0(src->id, "web888")) web888 = src;
+      if (!g_strcmp0(src->id, "sdrx")) sdrx = src;
+      if (!g_strcmp0(src->id, "receiverbook")) receiverbook = src;
    }
    assert(spy && spy->enabled && !strcmp(spy->url, "https://airspy.com/directory/status.json"));
    assert(owrx && !owrx->enabled && !*owrx->url);
    assert(uber && uber->enabled && !strcmp(uber->url, "https://instances.ubersdr.org/api/instances"));
    assert(fmdx && fmdx->enabled && !strcmp(fmdx->url, "https://servers.fmdx.org/api/"));
    assert(sdrlist && sdrlist->enabled && !strcmp(sdrlist->url, "https://sdr-list.xyz/api/v1/receivers"));
-   assert(websdr && !websdr->enabled && web888 && !web888->enabled);
+   assert(websdr && websdr->enabled && web888 && web888->enabled);
+   assert(sdrx && sdrx->enabled && !strcmp(sdrx->url, "https://sdrx.io/stations.json"));
+   assert(receiverbook && receiverbook->enabled && !strcmp(receiverbook->url, "https://www.receiverbook.de/map?type=openwebrx"));
    assert(!strcmp(rr_directory_source_detect(sdrlist->url, NULL), "sdrlist"));
+   assert(!strcmp(rr_directory_source_detect(sdrx->url, NULL), "sdrx"));
    assert(!strcmp(rr_directory_source_provider(spy), "spyserver"));
    char *url = rr_directory_source_url("kiwi", "https://fallback.invalid/kiwi.json");
    assert(!strcmp(url, "https://fallback.invalid/kiwi.json"));
@@ -74,7 +79,7 @@ int main(void) {
     * presets appear once, without resetting a custom source/priority. */
    GKeyFile *legacy = g_key_file_new();
    assert(g_key_file_load_from_file(legacy, path, G_KEY_FILE_NONE, NULL));
-   g_key_file_remove_key(legacy, "catalog", "presets_v2", NULL);
+   g_key_file_remove_key(legacy, "catalog", "presets_v6", NULL);
    g_key_file_remove_group(legacy, "source:sdrlist", NULL);
    g_key_file_remove_group(legacy, "source:websdr", NULL);
    g_key_file_remove_group(legacy, "source:web888", NULL);
