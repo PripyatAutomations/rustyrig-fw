@@ -34,7 +34,8 @@ typedef struct {
    uint64_t frequency, wanted, request, deadline, retry, last_audio, last_ts;
    unsigned attempts, rate, channels;
    uint64_t audio_packets, decoded_samples, binary_packets, ws_disconnects;
-   uint64_t connection_started, last_report;
+   uint64_t connection_started, last_report, last_ping;
+   unsigned pings_sent, pongs_seen;
    bool started, stopping, online, metadata, failed;
    bool registration_denied;
    void *opus_lib, *opus;
@@ -244,7 +245,9 @@ static void ws_event(rr_transport_t *t,enum rr_transport_event event,
       dict *d=json2dict(json);
       if (d) {
          const char *type=dict_get(d,"type","");
-         if (!strcmp(type,"error")) {
+         if (!strcmp(type,"pong")) {
+            r->pongs_seen++;
+         } else if (!strcmp(type,"error")) {
             const char *why=dict_get(d,"error","UberSDR rejected operation");
             fail(r,why);
          } else if (!strcmp(type,"status")) {
@@ -339,7 +342,7 @@ static void poll_receiver(void *instance) {
       snprintf(message,sizeof(message),"UberSDR opening Opus WebSocket (attempt %u, max backoff %us)",
           r->attempts, 3u << (UBER_RETRIES-1));
       status(r,message);
-      r->connection_started=now; r->last_report=0;
+      r->connection_started=now; r->last_report=0; r->last_ping=0;
       const char *proxy=setting(r,"proxy");
       rr_wss_client_options_proxy_t options={.secure={.user_agent="RustyRig/rrbridge-ubersdr"},.proxy_url=proxy};
       r->ws=proxy && *proxy ?
@@ -353,6 +356,18 @@ static void poll_receiver(void *instance) {
       if (rr_transport_state(r->ws)==RR_TRANSPORT_CLOSED) {
          rr_transport_wss_release(r->ws);r->ws=NULL;
          r->retry=now+UINT64_C(3000000)*(UINT64_C(1)<<(r->attempts ? r->attempts-1 : 0));
+      }
+   }
+   /* UberSDR's supported client sends JSON application keepalives. Keep
+    * them on this nonblocking receiver poll, without a separate thread. */
+   if (r->ws && (!r->last_ping || now-r->last_ping >= UINT64_C(10000000))) {
+      static const char ping[]="{\"type\":\"ping\"}";
+      if (rr_transport_send_message(r->ws,ping,sizeof(ping)-1)==RR_TRANSPORT_OK) {
+         r->pings_sent++;
+         r->last_ping=now;
+      } else {
+         /* Retry later or let the normal WebSocket close handler reconnect. */
+         r->last_ping=now;
       }
    }
    if (r->ws && !r->online && now>r->deadline) {
@@ -371,11 +386,12 @@ static void poll_receiver(void *instance) {
    if (r->online && r->last_audio && now-r->last_audio>UINT64_C(15000000)) {
       char message[248];
       snprintf(message,sizeof(message),
-          "UberSDR audio stalled: silent=%llums Opus=%llu samples=%llu binary=%llu socket=%d, reconnecting",
+          "UberSDR audio stalled: silent=%llums Opus=%llu samples=%llu binary=%llu ping/pong=%u/%u socket=%d; reconnecting",
           (unsigned long long)((now-r->last_audio)/1000),
           (unsigned long long)r->audio_packets,
           (unsigned long long)r->decoded_samples,
-          (unsigned long long)r->binary_packets,(int)rr_transport_state(r->ws));
+          (unsigned long long)r->binary_packets,r->pings_sent,r->pongs_seen,
+          (int)rr_transport_state(r->ws));
       fail(r,message);
       if (r->ws) rr_transport_close(r->ws);
    }
