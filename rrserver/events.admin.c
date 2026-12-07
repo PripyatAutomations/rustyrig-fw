@@ -3554,6 +3554,50 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       return;
    }
 
+   if (!strcmp(action, "room-purge-one")) {
+      const char *room = dict_get(request, "talk.target", "");
+      const char *confirmation = dict_get(request, "talk.data", "");
+      bool exists = false, deleted = false;
+      if (!room || !*room || !masterdb || !db_room_status(masterdb, room, &exists, &deleted) || !exists || !deleted) {
+         ws_send_error(client, "Only an existing banned room can be permanently deleted");
+         dict_free(request);
+         return;
+      }
+      if (strcmp(confirmation, room)) {
+         ws_send_error(client, "Confirm permanent deletion with the exact room name");
+         dict_free(request);
+         return;
+      }
+      bool ok = sqlite3_exec(masterdb, "SAVEPOINT room_purge_one;", NULL, NULL, NULL) == SQLITE_OK;
+      const char *queries[] = {"DELETE FROM chat_log WHERE msg_dest=?1 COLLATE NOCASE;",
+                               "DELETE FROM room_vfos WHERE room=?1 COLLATE NOCASE;",
+                               "DELETE FROM rooms WHERE name=?1 COLLATE NOCASE AND deleted=1;"};
+      for (size_t i = 0; ok && i < G_N_ELEMENTS(queries); i++) {
+         sqlite3_stmt *st = NULL;
+         ok = sqlite3_prepare_v2(masterdb, queries[i], -1, &st, NULL) == SQLITE_OK;
+         if (ok) {
+            sqlite3_bind_text(st, 1, room, -1, SQLITE_TRANSIENT);
+            ok = sqlite3_step(st) == SQLITE_DONE;
+            if (ok && i == G_N_ELEMENTS(queries) - 1)
+               ok = sqlite3_changes(masterdb) == 1;
+         }
+         sqlite3_finalize(st);
+      }
+      if (ok)
+         ok = db_add_audit_event(masterdb, client->chatname, "room.permanently-deleted", room);
+      if (ok)
+         ok = sqlite3_exec(masterdb, "RELEASE room_purge_one;", NULL, NULL, NULL) == SQLITE_OK;
+      if (!ok) {
+         sqlite3_exec(masterdb, "ROLLBACK TO room_purge_one; RELEASE room_purge_one;", NULL, NULL, NULL);
+         ws_send_error(client, "Permanent room deletion failed; no changes committed");
+      } else {
+         Log(LOG_AUDIT, "admin", "%s permanently deleted banned room %s", client->chatname, room);
+         rrserver_admin_send(client, "rooms", "changed", NULL);
+      }
+      dict_free(request);
+      return;
+   }
+
    if (!strcmp(action, "room-purge-deleted")) {
       if (!masterdb || sqlite3_exec(masterdb, "SAVEPOINT admin_room_purge;", NULL, NULL, NULL) != SQLITE_OK) {
          ws_send_error(client, "Cannot begin deleted-room purge");
@@ -3600,7 +3644,7 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       const char *room = dict_get(request, "talk.target", "");
       bool exists, deleted;
 
-      if (db_room_status(masterdb, room, &exists, &deleted) && exists) {
+      if (db_room_status(masterdb, room, &exists, &deleted) && exists && !deleted) {
          dict *removal = dict_new();
 
          if (removal) {
@@ -3610,8 +3654,8 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
             dict_add_ulong(removal, "msg.ts", now);
             dict_add(removal, "talk.room", room);
             dict_add(removal, "talk.action", "admin-remove");
-            dict_add_bool(removal, "talk.force", deleted);
-            dict_add_bool(removal, "talk.history", deleted);
+            dict_add_bool(removal, "talk.force", false);
+            dict_add_bool(removal, "talk.history", false);
             const char *token = dict_get(request, "talk.data", "");
 
             if (*token) {
