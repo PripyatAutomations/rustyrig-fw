@@ -159,7 +159,7 @@ static const char *kiwi_valid_mode(const char *mode) {
 }
 static const char *bridge_plugin_initial_mode(const char *driver) {
    if (!strcmp(driver, "novasdr")) {
-      return "USB";
+      return ""; /* Adopt receiver's advertised demodulation mode on startup. */
    }
    if (!strcmp(driver, "fmdx")) {
       return "WFM";
