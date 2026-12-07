@@ -7,6 +7,7 @@
 #include "gtk.floating-panel.h"
 #include "gtk.core.h"
 #include "gtk.tree-style.h"
+#include <librustyui/groups.h>
 #include <rrclient/channel.presets.h>
 #include <rrclient/vfo.h>
 #include <rrclient/vfo.snapshot.h>
@@ -250,7 +251,10 @@ static gchar *group_prompt(PresetUI *ui, const char *title, const char *original
    gchar *result = NULL;
    if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
       const char *value = gtk_entry_get_text(GTK_ENTRY(entry));
-      if (value && *value) result = g_strdup(value);
+      if (rrui_group_name_valid(value, 64))
+         result = g_strdup(value);
+      else
+         tell(ui, "Group name must be 1–63 bytes, without surrounding whitespace or control characters.");
    }
    gtk_widget_destroy(dialog);
    return result;
