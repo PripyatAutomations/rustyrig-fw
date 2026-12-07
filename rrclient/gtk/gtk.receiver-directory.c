@@ -2098,7 +2098,7 @@ static void populate(void) {
    for (gboolean valid = gtk_tree_model_get_iter_first(view, &top); valid; valid = gtk_tree_model_iter_next(view, &top)) {
       char *name = NULL;
       gtk_tree_model_get(view, &top, COL_LOCATION, &name, -1);
-      if (name && ((!strcmp(name, "Connected SDRs") && connected_open) || (!had_groups && (!strcmp(name, "Favorites") || !strcmp(name, "Recent SDRs"))))) {
+      if (name && ((!strcmp(name, "Connected SDRs") && connected_open) || (!had_groups && (!strcmp(name, "Favorites") || !strcmp(name, "Recent SDRs") || !strcmp(name, "User SDRs"))))) {
          GtkTreePath *path = gtk_tree_model_get_path(view, &top);
          gtk_tree_view_expand_row(GTK_TREE_VIEW(directory_tree), path, FALSE);
          gtk_tree_path_free(path);
