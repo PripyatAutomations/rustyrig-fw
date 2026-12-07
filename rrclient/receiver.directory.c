@@ -655,7 +655,12 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
          return NULL;
       }
    }
-   Log(LOG_INFO, "receiver.directory", "Directory parsed: provider=%s rows=%zu accepted=%u unsupported-driver=%zu invalid-url=%zu web-only=%zu", provider, count, list->len, bad_driver, bad_url, web_only);
+   /* Parsing cached single-record rows is routine; don't emit hundreds of
+    * identical INFO entries after every directory refresh. */
+   if (count > 1 || bad_driver || bad_url) {
+      Log(LOG_INFO, "receiver.directory", "Directory parsed: provider=%s rows=%zu accepted=%u unsupported-driver=%zu invalid-url=%zu web-only=%zu",
+          provider, count, list->len, bad_driver, bad_url, web_only);
+   }
    dict_free(json);
 
    return list;
