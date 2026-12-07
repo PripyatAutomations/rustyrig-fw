@@ -129,11 +129,12 @@ static void cfg_editor_changed(GtkWidget *widget, gpointer user_data) {
    if (!binding || !binding->key) {
       return;
    }
+   if (GTK_IS_RADIO_BUTTON(widget) && !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(widget))) return;
    char value[512] = "";
 
    switch (binding->type) {
       case DEFCONFIG_BOOL: {
-         snprintf(value, sizeof(value), "%s", gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(widget)) ? "true" : "false");
+         snprintf(value, sizeof(value), "%s", GTK_IS_RADIO_BUTTON(widget) ? gtk_button_get_label(GTK_BUTTON(widget)) : gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(widget)) ? "true" : "false");
          break;
       }
       case DEFCONFIG_INT:
@@ -158,6 +159,10 @@ static void cfg_editor_changed(GtkWidget *widget, gpointer user_data) {
       Log(LOG_WARN, "gtk.config", "Rejected value for %s", binding->key);
    } else {
       rrclient_config_mark_dirty();
+      if (g_str_has_prefix(binding->key, "profiling.gtk.")) {
+         rr_gtk_profile_stop();
+         rr_gtk_profile_start();
+      }
    }
 }
 
@@ -1701,15 +1706,6 @@ typedef struct {
    char value[1024], state[128];
    char sections;
 } PortableDirectoryMutation;
-static void gtk_profile_toggle(GtkToggleButton *toggle, gpointer unused) {
-   (void)unused;
-   gboolean on = gtk_toggle_button_get_active(toggle);
-   cfg_set_value("profiling.gtk.detailed", on ? "true" : "false");
-   rrclient_config_mark_dirty();
-   /* Re-read all profiler switches on the GTK owner thread. */
-   rr_gtk_profile_stop();
-   rr_gtk_profile_start();
-}
 static void gtk_portable_json_action(GtkButton *button, gpointer unused) {
    (void)unused;
    gboolean importing = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button), "portable-import")) != 0;
@@ -3480,6 +3476,97 @@ static void on_compact_db_button(GtkButton *button, gpointer userdata) {
    g_free(reason);
 }
 
+/* A compact, fresh projection of the same typed global configuration.
+ * Match complete debug components, not arbitrary substrings like debugger. */
+static gboolean cfg_debug_key(const char *key) {
+   if (g_str_has_prefix(key, "debug.") || g_str_has_prefix(key, "profiling.")) return TRUE;
+   for (const char *p = strstr(key, ".debug"); p; p = strstr(p + 6, ".debug"))
+      if (!p[6] || p[6] == '.') return TRUE;
+   return FALSE;
+}
+
+static void debug_current_refresh(GtkWidget *widget, gpointer data) {
+   (void)widget;
+   GtkWidget *label = data;
+   const defconfig_t *def = g_object_get_data(G_OBJECT(label), "rr-debug-definition");
+   const char *value = cfg_get(def->key);
+   gtk_label_set_text(GTK_LABEL(label), def->type == DEFCONFIG_PASSWORD ? "********" : value ? value : def->val ? def->val : "");
+}
+
+static void debug_popover_refresh(GtkWidget *popover, gpointer unused) {
+   (void)unused;
+   GtkWidget *old = gtk_bin_get_child(GTK_BIN(popover));
+   if (old) gtk_widget_destroy(old);
+   GtkWidget *body = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+   gtk_container_set_border_width(GTK_CONTAINER(body), 8);
+   GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+   gtk_widget_set_size_request(scroll, 720, 320);
+   GtkWidget *grid = gtk_grid_new();
+   gtk_grid_set_row_spacing(GTK_GRID(grid), 5);
+   gtk_grid_set_column_spacing(GTK_GRID(grid), 10);
+   const char *head[] = {"Setting", "Default", "Current", "Edit", "Description"};
+   for (int c = 0; c < 5; c++) {
+      GtkWidget *label = gtk_label_new(head[c]);
+      gtk_label_set_xalign(GTK_LABEL(label), 0);
+      gtk_grid_attach(GTK_GRID(grid), label, c, 0, 1, 1);
+   }
+   int row = 1;
+   for (const defconfig_t *def = defcfg; def->key; ++def) {
+      if (!cfg_debug_key(def->key)) continue;
+      const char *value = cfg_get(def->key);
+      GtkWidget *editor = cfg_editor_widget(def, value ? value : def->val, NULL);
+      if (!editor) continue;
+      GtkWidget *name = gtk_label_new(def->key);
+      GtkWidget *initial = gtk_label_new(def->type == DEFCONFIG_PASSWORD ? "********" : def->val ? def->val : "");
+      GtkWidget *current = gtk_label_new("");
+      GtkWidget *help = gtk_label_new(def->help ? def->help : "");
+      gtk_label_set_line_wrap(GTK_LABEL(help), TRUE);
+      gtk_label_set_max_width_chars(GTK_LABEL(help), 40);
+      gtk_label_set_xalign(GTK_LABEL(help), 0);
+      gtk_label_set_xalign(GTK_LABEL(name), 0);
+      gtk_label_set_xalign(GTK_LABEL(initial), 0);
+      gtk_label_set_xalign(GTK_LABEL(current), 0);
+      g_object_set_data(G_OBJECT(current), "rr-debug-definition", (gpointer)def);
+      debug_current_refresh(NULL, current);
+      if (GTK_IS_ENTRY(editor) || GTK_IS_COMBO_BOX(editor))
+         g_signal_connect_object(editor, "changed", G_CALLBACK(debug_current_refresh), current, 0);
+      else if (GTK_IS_TOGGLE_BUTTON(editor))
+         g_signal_connect_object(editor, "toggled", G_CALLBACK(debug_current_refresh), current, 0);
+      else if (GTK_IS_BOX(editor)) {
+         GList *children = gtk_container_get_children(GTK_CONTAINER(editor));
+         for (GList *it = children; it; it = it->next)
+            if (GTK_IS_TOGGLE_BUTTON(it->data))
+               g_signal_connect_object(it->data, "toggled", G_CALLBACK(debug_current_refresh), current, 0);
+         g_list_free(children);
+      }
+      gtk_grid_attach(GTK_GRID(grid), name, 0, row, 1, 1);
+      gtk_grid_attach(GTK_GRID(grid), initial, 1, row, 1, 1);
+      gtk_grid_attach(GTK_GRID(grid), current, 2, row, 1, 1);
+      gtk_grid_attach(GTK_GRID(grid), editor, 3, row, 1, 1);
+      gtk_grid_attach(GTK_GRID(grid), help, 4, row++, 1, 1);
+   }
+   gtk_container_add(GTK_CONTAINER(scroll), grid);
+   gtk_box_pack_start(GTK_BOX(body), scroll, TRUE, TRUE, 0);
+   GtkWidget *save = gtk_button_new_with_label("Save Config");
+   g_signal_connect(save, "clicked", G_CALLBACK(on_save_config_button), NULL);
+   gtk_box_pack_start(GTK_BOX(body), save, FALSE, FALSE, 0);
+   gtk_container_add(GTK_CONTAINER(popover), body);
+   gtk_widget_show_all(body);
+}
+
+GtkWidget *gtk_debug_menu_button_new(void);
+GtkWidget *gtk_debug_menu_button_new(void) {
+   GtkWidget *button = gtk_menu_button_new();
+   gtk_button_set_label(GTK_BUTTON(button), "Debug");
+   gtk_button_set_relief(GTK_BUTTON(button), GTK_RELIEF_NONE);
+   gtk_widget_set_tooltip_text(button, "Debug and profiling settings");
+   GtkWidget *popover = gtk_popover_new(button);
+   gtk_menu_button_set_popover(GTK_MENU_BUTTON(button), popover);
+   g_signal_connect(popover, "show", G_CALLBACK(debug_popover_refresh), NULL);
+   return button;
+}
+
 GtkWidget *init_config_tab(void) {
    GtkWidget *nw = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
 
@@ -3580,20 +3667,10 @@ GtkWidget *init_config_tab(void) {
       }
    }
 
-   GtkWidget *profile_toggle = gtk_check_button_new_with_label("Profile GTK");
-   gtk_widget_set_tooltip_text(profile_toggle, "Toggle detailed GTK diagnostics (profiling.gtk.detailed); see TROUBLESHOOTING.md for other profiling switches");
-   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(profile_toggle), cfg_get_bool("profiling.gtk.detailed", false));
-   g_signal_connect(profile_toggle, "toggled", G_CALLBACK(gtk_profile_toggle), NULL);
-   gtk_box_pack_start(GTK_BOX(buttons), profile_toggle, FALSE, FALSE, 0);
-
    GtkWidget *btn_station =
       config_action_button("Station Location", "mark-location-symbolic", "Edit station callsign and Maidenhead grid; an empty grid follows the active rig");
    g_signal_connect_swapped(btn_station, "clicked", G_CALLBACK(rr_gtk_map_station_settings_show), NULL);
    gtk_box_pack_start(GTK_BOX(buttons), btn_station, FALSE, FALSE, 0);
-
-   GtkWidget *btn_channels = config_action_button("Channel Memories", "channels", "Edit, import and export channel memories; tune a chosen receiver");
-   g_signal_connect_swapped(btn_channels, "clicked", G_CALLBACK(gtk_channel_presets_show), NULL);
-   gtk_box_pack_start(GTK_BOX(buttons), btn_channels, FALSE, FALSE, 0);
 
    GtkWidget *btn_certificates = gtk_certificates_button_new();
    gtk_box_pack_start(GTK_BOX(buttons), btn_certificates, FALSE, FALSE, 0);
