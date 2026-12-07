@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 // This is part of RustyRig: https://github.com/PripyatAutomations/rustyrig-fw
 // SPDX-License-Identifier: GPL-2.0-only
 // See doc/LICENSE for the full GNU General Public License version 2 text.
@@ -305,6 +306,7 @@ GtkWidget *gtk_admin_access_page(GtkListStore *groups) {
    GtkWidget *approve = gtk_button_new_with_label("Approve");
    GtkWidget *deny = gtk_button_new_with_label("Deny");
    access_request_status = gtk_label_new("");
+   rr_gtk_status_watch(access_request_status,"gtk.admin.access",LOG_INFO);
    access_request_filter = gtk_search_entry_new();
    gtk_entry_set_width_chars(GTK_ENTRY(access_request_filter), 16);
    gtk_entry_set_placeholder_text(GTK_ENTRY(access_request_filter), "Filter requests…");
