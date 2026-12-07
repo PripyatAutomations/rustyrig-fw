@@ -78,6 +78,7 @@ static void close_decoder(uber *r) {
    r->opus_lib=NULL;
    r->opus_create=NULL; r->opus_decode=NULL; r->opus_destroy=NULL;
 }
+static void fail(uber *r,const char *reason);
 static size_t registration_recv(char *data,size_t size,size_t n,void *user) {
    uber *r=user;
    if (size && n>SIZE_MAX/size) return 0;
@@ -99,6 +100,7 @@ static void registration_close(uber *r) {
 }
 static bool registration_start(uber *r) {
    if (r->registration || r->registered || r->registration_denied) return false;
+   if (curl_global_init(CURL_GLOBAL_DEFAULT)!=CURLE_OK) return false;
    r->multi=curl_multi_init();
    r->registration=curl_easy_init();
    if (!r->multi || !r->registration) { registration_close(r); return false; }
@@ -128,7 +130,7 @@ static void registration_poll(uber *r) {
    long status_code=0;
    curl_easy_getinfo(r->registration,CURLINFO_RESPONSE_CODE,&status_code);
    dict *reply=json2dict(r->registration_reply);
-   bool allowed=status_code==200 && reply && !strcmp(dict_get(reply,"allowed","false"),"true");
+   bool allowed=status_code==200 && reply && (!strcmp(dict_get(reply,"allowed","false"),"true") || dict_get_llong(reply,"allowed",0)==1);
    const char *reason=reply ? dict_get(reply,"reason","") : "";
    char message[256];
    snprintf(message,sizeof(message),"UberSDR connection denied (%ld): %s",status_code,*reason?reason:"registration failed");
@@ -282,6 +284,7 @@ static bool start(void *instance) {
       if (end==frequency || *end || r->frequency<10000 || r->frequency>60000000) return false;
    } else r->frequency=7100000;
    snprintf(r->mode,sizeof(r->mode),"%s",valid_mode(mode)?mode:"USB");
+   for (char *c=r->mode; *c; ++c) *c=(char)g_ascii_tolower(*c);
    char *session=g_uuid_string_random();
    char *encoded=g_uri_escape_string(session,NULL,FALSE);
    int reg=snprintf(r->registration_url,sizeof(r->registration_url),"%s://%s:%lu/connection",tls?"https":"http",host,p);
@@ -349,12 +352,15 @@ static bool set_receiver(void *instance,uint64_t request,uint64_t hz,const char 
    int lo=!strcasecmp(mode,"LSB") ? -2700 : !strcasecmp(mode,"AM") || !strcasecmp(mode,"SAM") || !strcasecmp(mode,"FM") ? -4000 : 0;
    int hi=!strcasecmp(mode,"CWU") || !strcasecmp(mode,"CWL") ? 600 :
       !strcasecmp(mode,"AM") || !strcasecmp(mode,"SAM") || !strcasecmp(mode,"FM") ? 4000 : 2700;
+   char lowercase[16]; snprintf(lowercase,sizeof(lowercase),"%s",mode);
+   for (char *c=lowercase; *c; ++c) *c=(char)g_ascii_tolower(*c);
    int n=snprintf(message,sizeof(message),
-      "{\"type\":\"tune\",\"frequency\":%" PRIu64 ",\"mode\":\"%s\",\"bandwidthLow\":%d,\"bandwidthHigh\":%d}",hz,mode,lo,hi);
+      "{\"type\":\"tune\",\"frequency\":%" PRIu64 ",\"mode\":\"%s\",\"bandwidthLow\":%d,\"bandwidthHigh\":%d}",hz,lowercase,lo,hi);
    if (n<0 || (size_t)n>=sizeof(message) ||
        rr_transport_send_message(r->ws,message,(size_t)n)!=RR_TRANSPORT_OK) return false;
    r->frequency=hz;
    snprintf(r->mode,sizeof(r->mode),"%s",mode);
+   for (char *c=r->mode; *c; ++c) *c=(char)g_ascii_tolower(*c);
    r->request=request;r->deadline=mono_us()+UINT64_C(8000000);
    return true;
 }
