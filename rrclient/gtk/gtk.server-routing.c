@@ -3680,6 +3680,8 @@ static gboolean audio_physical_sink_link(guint rig_index, guint source_channel, 
 }
 typedef struct {
    GtkWidget *type, *device, *model, *baud, *tx, *vfos;
+   GtkWidget *name, *reconnect, *state_interval, *hamlib_timeout;
+   GtkWidget *audio_rate, *audio_backend, *audio_mode, *rx_independent, *audio_per_vfo;
 } server_backend_form_t;
 static void backend_form_type_changed(GtkComboBox *combo, gpointer user) {
    server_backend_form_t *f = user;
@@ -3779,6 +3781,37 @@ static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
    gtk_entry_set_text(GTK_ENTRY(form.vfos), existing ? existing->backend_vfos : "A B");
    form.tx = backend_form_row(grid, 6, "Enable Hamlib TX", gtk_check_button_new());
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(form.tx), existing && existing->backend_tx_enabled);
+   /* Use the exact [rig] keys on the server, not a separate SrvRouting
+    * configuration vocabulary. Settings not shown here remain untouched. */
+   form.name = backend_form_row(grid, 7, "Display name", gtk_entry_new());
+   gtk_entry_set_text(GTK_ENTRY(form.name), existing ? existing->rig_name : new_alias);
+   form.reconnect = backend_form_row(grid, 8, "Reconnect interval (seconds)", gtk_entry_new());
+   gtk_entry_set_text(GTK_ENTRY(form.reconnect), existing ? existing->reconnect_interval : "30");
+   form.state_interval = backend_form_row(grid, 9, "State update interval (seconds)", gtk_entry_new());
+   gtk_entry_set_text(GTK_ENTRY(form.state_interval), existing ? existing->state_interval : "15");
+   form.hamlib_timeout = backend_form_row(grid, 10, "Hamlib timeout (ms)", gtk_entry_new());
+   gtk_entry_set_text(GTK_ENTRY(form.hamlib_timeout), existing ? existing->hamlib_timeout : "250");
+   form.rx_independent = backend_form_row(grid, 11, "Independent RX tuning", gtk_check_button_new());
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(form.rx_independent), existing && existing->rx_independent);
+   form.audio_per_vfo = backend_form_row(grid, 12, "Separate media channels per VFO", gtk_check_button_new());
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(form.audio_per_vfo), existing && existing->audio_per_vfo);
+   form.audio_backend = backend_form_row(grid, 13, "Rig audio backend", gtk_combo_box_text_new());
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(form.audio_backend), "alsa", "ALSA");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(form.audio_backend), "pulse", "Pulse / PipeWire");
+   if (!gtk_combo_box_set_active_id(GTK_COMBO_BOX(form.audio_backend), existing ? existing->audio_backend : "pulse"))
+      gtk_combo_box_set_active_id(GTK_COMBO_BOX(form.audio_backend), "pulse");
+   form.audio_rate = backend_form_row(grid, 14, "Rig audio rate", gtk_combo_box_text_new());
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(form.audio_rate), "44100", "44100 Hz");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(form.audio_rate), "48000", "48000 Hz");
+   if (!gtk_combo_box_set_active_id(GTK_COMBO_BOX(form.audio_rate), existing ? existing->audio_rate : "48000"))
+      gtk_combo_box_set_active_id(GTK_COMBO_BOX(form.audio_rate), "48000");
+   form.audio_mode = backend_form_row(grid, 15, "Audio pipeline mode", gtk_combo_box_text_new());
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(form.audio_mode), "generated", "Generated / SrvRouting");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(form.audio_mode), "configured", "Configured legacy pipeline");
+   if (!gtk_combo_box_set_active_id(GTK_COMBO_BOX(form.audio_mode), existing ? existing->audio_mode : "generated"))
+      gtk_combo_box_set_active_id(GTK_COMBO_BOX(form.audio_mode), "generated");
+   gtk_widget_set_tooltip_text(form.audio_backend, "This selects the server rig's physical audio provider; it does not create a client vRig.");
+   gtk_widget_set_tooltip_text(form.audio_mode, "Sound cards are connected separately as SrvRouting blocks; configured mode uses legacy custom pipelines.");
    g_signal_connect(form.type, "changed", G_CALLBACK(backend_form_type_changed), &form);
    backend_form_type_changed(GTK_COMBO_BOX(form.type), &form);
    gtk_widget_show_all(dialog);
@@ -3802,6 +3835,15 @@ static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
       g_key_file_set_string(kf, "backend", "baud", baud);
       g_key_file_set_string(kf, "backend", "vfos", vfos);
       g_key_file_set_string(kf, "backend", "tx_enabled", gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(form.tx)) ? "true" : "false");
+      g_key_file_set_string(kf, "backend", "name", gtk_entry_get_text(GTK_ENTRY(form.name)));
+      g_key_file_set_string(kf, "backend", "reconnect_interval", gtk_entry_get_text(GTK_ENTRY(form.reconnect)));
+      g_key_file_set_string(kf, "backend", "state_interval", gtk_entry_get_text(GTK_ENTRY(form.state_interval)));
+      g_key_file_set_string(kf, "backend", "hamlib_timeout", gtk_entry_get_text(GTK_ENTRY(form.hamlib_timeout)));
+      g_key_file_set_string(kf, "backend", "rx_independent", gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(form.rx_independent)) ? "true" : "false");
+      g_key_file_set_string(kf, "backend", "audio_per_vfo", gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(form.audio_per_vfo)) ? "true" : "false");
+      g_key_file_set_string(kf, "backend", "audio_backend", gtk_combo_box_get_active_id(GTK_COMBO_BOX(form.audio_backend)));
+      g_key_file_set_string(kf, "backend", "audio_rate", gtk_combo_box_get_active_id(GTK_COMBO_BOX(form.audio_rate)));
+      g_key_file_set_string(kf, "backend", "audio_mode", gtk_combo_box_get_active_id(GTK_COMBO_BOX(form.audio_mode)));
       gchar *data = g_key_file_to_data(kf, NULL, NULL);
       g_key_file_unref(kf);
       gboolean sent = data && gtk_admin_command_event(audio_status, audio_profile, "rig-backend-stage", data, NULL, NULL);
