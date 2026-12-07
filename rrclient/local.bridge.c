@@ -1879,9 +1879,18 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    /* Enforce published API opt-out even for direct /sdr commands,
     * local connections and manually supplied receiver URLs. */
    const receiver_directory_entry_t *published = receiver_directory_find_url(url);
-   if (receiver_directory_entry_web_only(published)) {
+   /* An SDR List browser-only row has unknown native capability, not an
+    * explicit Kiwi ext_api=0 operator denial. Permit only an operator-chosen
+    * Kiwi compatibility attempt for identified Web-888/PhantomSDR stations;
+    * genuine KiwiSDR ext_api=0 opt-outs remain hard-blocked. */
+   bool compatible_try = published && !g_strcmp0(published->driver, "sdrlist") &&
+      !g_strcmp0(driver, "kiwi") && published->description &&
+      (g_strrstr(published->description, "Web-888") || g_strrstr(published->description, "PhantomSDR"));
+   if (receiver_directory_entry_web_only(published) && !compatible_try) {
       return local_bridge_start_failed(driver, "Receiver is web-only (ext_api=0); API connections are not permitted");
    }
+   if (compatible_try)
+      Log(LOG_INFO, "local.bridge", "Operator requested Kiwi compatibility for SDR List station %s", url);
 
    if (rrclient_local_bridge_connected(url)) {
       return true;
