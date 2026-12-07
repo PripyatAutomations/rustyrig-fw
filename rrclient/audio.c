@@ -913,6 +913,11 @@ static char audio_local_sdr_route(const char *id) {
    char *saved = rrclient_database_setting_get(key);
    g_free(key);
    char route = saved && strlen(saved) == 1 && strchr("LRSM", saved[0]) ? saved[0] : (audio_graph_auto_plumb() ? 'S' : 'M');
+   /* The Kiwi bridge's A-Z routes are also used by the graph snapshot.
+    * Never report a default 'S' when the operator has explicitly muted
+    * that source, including after its decoder re-registers. */
+   if (id[10] >= 'A' && id[10] <= 'Z' && !id[11] && local_rx_routes[id[10] - 'A'])
+      route = local_rx_routes[id[10] - 'A'];
    g_free(saved);
    return route;
 }
@@ -3056,7 +3061,7 @@ size_t audio_rx_streams(struct rrclient_rx_stream *streams, size_t capacity) {
          snprintf(stream->room, sizeof(stream->room), "%s", "&local-sdr");
          snprintf(stream->uuid, sizeof(stream->uuid), "local.sdr.vfo_%c", (char)('a' + vfos[i] - 'A'));
          snprintf(stream->codec, sizeof(stream->codec), "%s", "pc16");
-         stream->output = local_rx_routes[vfos[i] - 'A'] ? local_rx_routes[vfos[i] - 'A'] : (audio_graph_auto_plumb() ? 'S' : 'M');
+         stream->output = audio_local_sdr_route(stream->id);
          stream->source_rate_hz = rrclient_local_bridge_stream_sample_rate(stream->id);
       }
       count++;
@@ -3147,18 +3152,20 @@ bool audio_set_rx_stream_route(const char *id, char output) {
    if (!strncmp(id, "local.sdr.", 10) && id[10] >= 'A' && id[10] <= 'Z' && !id[11]) {
       unsigned slot = (unsigned)(id[10] - 'A');
 
-      if (local_rx_routes[slot] != output) {
-         local_rx_routes[slot] = output;
-
-         rr_audio_engine_t *owner = audio_stream_engine(id);
-
-         if (owner) {
-            rr_audio_engine_route(owner, id, output);
-         }
-         audio_lv2_route_source(id, output);
-         event_emit("client.audio.route.changed", NULL, NULL);
-      }
-
+      /* A disconnected direct cable must remain disconnected when
+       * rrbridge's decoder or audio engine re-registers the stream.
+       * Previously the in-memory route was lost and auto-plumb silently
+       * restored Stereo playback. */
+      char *key = g_strdup_printf("audio.graph.local-sdr.%s.route", id);
+      const char value[2] = {output, 0};
+      const bool persisted = rrclient_database_setting_set(key, value);
+      g_free(key);
+      if (!persisted) return false;
+      rr_audio_engine_t *owner = audio_stream_engine(id);
+      if (owner && !rr_audio_engine_route(owner, id, output)) return false;
+      local_rx_routes[slot] = output;
+      audio_lv2_route_source(id, output);
+      event_emit("client.audio.route.changed", NULL, NULL);
       return true;
    }
 
