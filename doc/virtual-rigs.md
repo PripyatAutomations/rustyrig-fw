@@ -6,6 +6,14 @@
 
 ## Numbered endpoint ownership
 
+Creating a virtual-rig block immediately exports `~/dev/ttyCATN` and
+`~/dev/ttyGPSN` PTYs, even if their CAT/GPS graph pins are not yet bound.
+Unbound ports are deliberately isolated: they cannot follow the selected rig,
+issue PTT, or output the selected rig's NMEA. Repatching CAT/GPS updates the
+binding **without closing the PTY**, so an external application may keep the
+same serial file descriptor open. Removing the virtual-rig block closes its
+ports. Modem PTYs are still created only when serial modem wires exist.
+
 Local `ttyCATN`, `ttyGPSN` and `ttyMODEMN` names are reserved for virtual rigs. Direct `[serial]` mappings and `/sercom attach` cannot create these names; disconnect through the routing graph. Custom non-reserved serial names remain available. Numbered modem exports are created by directed serial graph wires. The unnumbered active-rig aliases remain unchanged.
 
 ## Virtual rig blocks
