@@ -1271,6 +1271,7 @@ static bool audio_dirty;
  * irreversible local operation. */
 #define AUDIO_HISTORY_MAX 48
 static GPtrArray *audio_history;
+static GtkWidget *audio_history_undo_button, *audio_history_redo_button;
 static guint audio_history_index;
 static gboolean audio_history_restoring;
 static gboolean audio_history_timer_started;
@@ -1279,6 +1280,20 @@ static gboolean audio_history_timer_started;
 static gboolean audio_live_apply_dispatch;
 static gint64 audio_live_last_edit_us;
 static void audio_save(GtkButton *button, gpointer unused);
+static void audio_history_refresh(void) {
+   gboolean graph_undo = audio_loaded && audio_editable && audio_history &&
+      audio_history->len && audio_history_index > 0;
+   gboolean graph_redo = audio_loaded && audio_editable && audio_history &&
+      audio_history_index + 1 < audio_history->len;
+   gboolean marks_undo = server_annotations_visible && server_marks &&
+      server_marks->undo->len > 0;
+   gboolean marks_redo = server_annotations_visible && server_marks &&
+      server_marks->redo->len > 0;
+   if (GTK_IS_WIDGET(audio_history_undo_button))
+      gtk_widget_set_sensitive(audio_history_undo_button, graph_undo || marks_undo);
+   if (GTK_IS_WIDGET(audio_history_redo_button))
+      gtk_widget_set_sensitive(audio_history_redo_button, graph_redo || marks_redo);
+}
 static void audio_history_reset(void) {
    if (!audio_history) audio_history = g_ptr_array_new_with_free_func(g_free);
    g_ptr_array_set_size(audio_history, 0);
@@ -1287,6 +1302,7 @@ static void audio_history_reset(void) {
       char *snapshot = rr_audio_route_document_format(audio_document);
       if (snapshot) g_ptr_array_add(audio_history, snapshot);
    }
+   audio_history_refresh();
 }
 static void audio_history_capture(void) {
    if (!audio_document || !audio_loaded || !audio_dirty || audio_history_restoring) return;
@@ -1313,6 +1329,7 @@ static void audio_history_capture(void) {
 static gboolean audio_history_tick(gpointer ignored) {
    (void)ignored;
    audio_history_capture();
+   audio_history_refresh();
    if (audio_live_apply_enabled && audio_dirty && audio_loaded && audio_editable &&
        !*audio_pending_kind && audio_live_last_edit_us &&
        g_get_monotonic_time() - audio_live_last_edit_us >= 1000000) {
@@ -1349,7 +1366,17 @@ static gboolean audio_history_step(gboolean redo) {
       gtk_label_set_text(GTK_LABEL(audio_status), redo ? "Redo staged; Apply Routing to save." : "Undo staged; Apply Routing to save.");
    audio_history_restoring = FALSE;
    audio_live_last_edit_us = g_get_monotonic_time();
+   audio_history_refresh();
    return TRUE;
+}
+static void audio_history_clicked(GtkButton *button, gpointer user) {
+   (void)user;
+   const gboolean redo = GTK_WIDGET(button) == audio_history_redo_button;
+   if (!(audio_editable && audio_loaded && audio_history_step(redo)) &&
+       server_annotations_visible && server_marks &&
+       rr_marks_history(server_marks, redo))
+      server_marks_save();
+   audio_history_refresh();
 }
 /* All server page metadata comes from the staged and validated server
  * routing document, not the client's local logic-page global. */
@@ -7229,6 +7256,14 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_widget_set_sensitive(audio_save_button, FALSE);
    /* Keep selector and actions in one wrapping, compact toolbar. */
    gtk_flow_box_insert(GTK_FLOW_BOX(toolbar), server_entry, -1);
+   rrui_gtk_patch_history_controls_t history_controls = rrui_gtk_patch_history_controls(
+      GTK_FLOW_BOX(toolbar), G_CALLBACK(audio_history_clicked),
+      G_CALLBACK(audio_history_clicked), NULL);
+   audio_history_undo_button = history_controls.undo;
+   audio_history_redo_button = history_controls.redo;
+   g_object_add_weak_pointer(G_OBJECT(history_controls.undo), (gpointer *)&audio_history_undo_button);
+   g_object_add_weak_pointer(G_OBJECT(history_controls.redo), (gpointer *)&audio_history_redo_button);
+   audio_history_refresh();
    audio_pages_combo = gtk_combo_box_text_new();
    gtk_widget_set_tooltip_text(audio_pages_combo, "Server routing page; all pages share one authorized live graph");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(audio_pages_combo), "1", "Page 1");
