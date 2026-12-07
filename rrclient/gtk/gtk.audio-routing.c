@@ -10492,7 +10492,7 @@ static void routing_compact_create(GtkButton *button, gpointer preferred_kind) {
    }
 }
 
-static gboolean graph_link_at(double x,double y,guint *link_index,gint *channel);
+static gboolean graph_link_at_ex(double x,double y,guint *link_index,gint *channel,gboolean include_fixed);
 /* Find a painted page-local trunk cable; the A/B transport itself has
  * no cross-page drawn cable. Shared spline sampling matches ordinary wires. */
 static const routing_trunk_wire_t *routing_trunk_wire_hover(double x,double y) {
@@ -10733,7 +10733,7 @@ static gboolean routing_graph_tooltip(GtkWidget *widget, gint px, gint py, gbool
    }
    guint wire_index=0;
    gint channel=0;
-   if (graph_link_at(x,y,&wire_index,&channel) &&
+   if (graph_link_at_ex(x,y,&wire_index,&channel,TRUE) &&
        wire_index<graph_snapshot->link_count) {
       const rr_ag_view_link_t *wire=&graph_snapshot->links[wire_index];
       if (wire->src<graph_snapshot->node_count && wire->dst<graph_snapshot->node_count) {
@@ -11179,7 +11179,7 @@ static const rr_gtk_graph_port_t *routing_typed_ports(const rr_ag_view_node_t *n
    }
    return NULL;
 }
-static gboolean graph_link_at(double x, double y, guint *link_index, gint *channel) {
+static gboolean graph_link_at_ex(double x, double y, guint *link_index, gint *channel, gboolean include_fixed) {
    if (!graph_snapshot) {
       return FALSE;
    }
@@ -11189,7 +11189,7 @@ static gboolean graph_link_at(double x, double y, guint *link_index, gint *chann
    for (guint i = 0; i < graph_snapshot->link_count; i++) {
       const rr_ag_view_link_t *link = &graph_snapshot->links[i];
 
-      if (!routing_link_disconnectable(link)) {
+      if (!include_fixed && !routing_link_disconnectable(link)) {
          continue;
       }
       const rr_ag_view_node_t *src = &graph_snapshot->nodes[link->src];
@@ -11283,6 +11283,9 @@ static gboolean graph_link_at(double x, double y, guint *link_index, gint *chann
    return found;
 }
 
+static gboolean graph_link_at(double x,double y,guint *link_index,gint *channel) {
+   return graph_link_at_ex(x,y,link_index,channel,FALSE);
+}
 static gboolean routing_disconnect_link(guint index, gint channel) {
    if (!graph_snapshot || index >= graph_snapshot->link_count) {
       return FALSE;
