@@ -75,7 +75,7 @@ static gboolean import_text(ImportRecord *rec, unsigned flag, const char *value,
    rec->seen |= flag;
    return TRUE;
 }
-bool rr_channel_preset_import(const char *filename, bool replace, char **error) {
+static bool import_json(const char *filename, bool replace, bool factory, char **error) {
    if (error) {
       *error = NULL;
    }
@@ -219,7 +219,8 @@ bool rr_channel_preset_import(const char *filename, bool replace, char **error) 
       g_array_append_val(items, rec->preset);
    }
    if (ok) {
-      ok = rr_channel_preset_replace_many((const rr_channel_preset_t *)items->data, items->len, replace);
+      ok = factory ? rr_channel_preset_seed_many((const rr_channel_preset_t *)items->data, items->len)
+                   : rr_channel_preset_replace_many((const rr_channel_preset_t *)items->data, items->len, replace);
    }
    if (!ok) {
       set_error(error, "Invalid channel record or database write failed; no records imported");
@@ -229,6 +230,9 @@ bool rr_channel_preset_import(const char *filename, bool replace, char **error) 
    g_ptr_array_unref(records);
    dict_free(d);
    return ok;
+}
+bool rr_channel_preset_import(const char *filename, bool replace, char **error) {
+   return import_json(filename, replace, false, error);
 }
 typedef struct {
    dict *d;
@@ -365,117 +369,38 @@ bool rr_channel_preset_apply(const rr_channel_preset_t *p, const char *room, con
    return rr_channel_preset_apply_profile(p, NULL, room, vfo);
 }
 
-/* Add only new OZ7IGY factory slots to an already-seeded client.db.
- * Never re-import the whole reference library on upgrade: that could
- * overwrite WWV/other groups edited by the operator.
- *
- * The canonical source remains config/radio.channels.json; no separate
- * hard-coded frequencies or second version of the channel table.
- */
-static bool seed_oz7igy_reference(void) {
-   char *done = rrclient_database_setting_get("channel.presets.oz7igy.2026");
-   bool seeded = done && !strcmp(done, "true");
-   g_free(done);
-   if (seeded) {
-      return true;
-   }
-
-   const char *paths[] = {"/usr/share/rustyrig/channels/radio.channels.json", "config/radio.channels.json"};
-   for (unsigned path = 0; path < G_N_ELEMENTS(paths); path++) {
-      gchar *data = NULL;
-      if (!g_file_get_contents(paths[path], &data, NULL, NULL)) {
-         continue;
-      }
-      dict *d = json2dict_escaped(data);
-      g_free(data);
-      if (!d) {
-         continue;
-      }
-      bool ok = true;
-      for (unsigned slot = 0; slot < 12 && ok; slot++) {
-         rr_channel_preset_t preset = {0}, existing = {0};
-         preset.slot = slot;
-         g_strlcpy(preset.group, "OZ7IGY", sizeof(preset.group));
-         char key[96];
-         g_snprintf(key, sizeof(key), "groups.OZ7IGY.%u.name", slot);
-         const char *name = dict_get(d, key, NULL);
-         g_snprintf(key, sizeof(key), "groups.OZ7IGY.%u.mode", slot);
-         const char *mode = dict_get(d, key, NULL);
-         g_snprintf(key, sizeof(key), "groups.OZ7IGY.%u.notes", slot);
-         const char *notes = dict_get(d, key, "");
-         if (!name || !mode || !notes || strlen(name) >= sizeof(preset.name) || strlen(mode) >= sizeof(preset.mode) || strlen(notes) >= sizeof(preset.notes)) {
-            ok = false;
-            break;
-         }
-         g_strlcpy(preset.name, name, sizeof(preset.name));
-         g_strlcpy(preset.mode, mode, sizeof(preset.mode));
-         g_strlcpy(preset.notes, notes, sizeof(preset.notes));
-         uint64_t freq = 0, width = 0, power = 0;
-         g_snprintf(key, sizeof(key), "groups.OZ7IGY.%u.freq", slot);
-         ok = numeric_field(d, key, &freq);
-         g_snprintf(key, sizeof(key), "groups.OZ7IGY.%u.bandwidth", slot);
-         ok = ok && numeric_field(d, key, &width);
-         g_snprintf(key, sizeof(key), "groups.OZ7IGY.%u.tx_power", slot);
-         ok = ok && numeric_field(d, key, &power);
-         if (!ok || width > UINT_MAX || power != 0) {
-            break;
-         }
-         preset.frequency_hz = freq;
-         preset.bandwidth_hz = (unsigned)width;
-         preset.tx_power = 0;
-         if (!rr_channel_preset_valid(&preset)) {
-            ok = false;
-            break;
-         }
-         /* User-modified entries are strictly preserved. */
-         if (!rr_channel_preset_load("OZ7IGY", slot, &existing)) {
-            ok = rr_channel_preset_save(&preset);
-         }
-      }
-      dict_free(d);
-      if (ok) {
-         return rrclient_database_setting_set("channel.presets.oz7igy.2026", "true");
-      }
-      /* A partial write is safe: retries skip all existing slots. */
-   }
-   return false;
-}
-
-static void count_preset(const rr_channel_preset_t *preset, void *data) {
-   (void)preset;
-   ++*(unsigned *)data;
-}
+/* The packaged JSON is an immutable template. Import it only when the
+ * content changes; checksum is recorded only after a successful SQL merge.
+ * No user-owned row is replaced, and the factory slot is not a dedup key. */
 bool rr_channel_preset_seed_defaults(void) {
-   char *done = rrclient_database_setting_get("channel.presets.seeded");
-   bool seeded = done && !strcmp(done, "true");
-   g_free(done);
-   if (seeded) {
-      return seed_oz7igy_reference();
-   }
-   unsigned count = 0;
-   rr_channel_preset_foreach(count_preset, &count);
-   if (count > 0) {
-      return rrclient_database_setting_set("channel.presets.seeded", "true") && seed_oz7igy_reference();
-   }
-   /* The installed copy is a reference library, not an operator-owned
-    * config file. Source checkouts can seed from config/ as well. */
-   const char *paths[] = {"/usr/share/rustyrig/channels/radio.channels.json", "config/radio.channels.json"};
+   const char *paths[] = {"/usr/share/rustyrig/channels/radio.channels.json",
+                          "config/radio.channels.json"};
+   const char *path = NULL;
+   gchar *contents = NULL;
+   gsize length = 0;
    for (unsigned i = 0; i < G_N_ELEMENTS(paths); i++) {
-      if (!g_file_test(paths[i], G_FILE_TEST_IS_REGULAR)) {
-         continue;
-      }
-      char *error = NULL;
-      bool ok = rr_channel_preset_import(paths[i], false, &error);
-      if (!ok) {
-         g_warning("Unable to load default channel memories %s: %s", paths[i], error ? error : "unknown error");
-      }
-      g_free(error);
-      if (ok) {
-         return rrclient_database_setting_set("channel.presets.seeded", "true");
+      if (g_file_get_contents(paths[i], &contents, &length, NULL)) {
+         path = paths[i];
+         break;
       }
    }
-   /* Retry on next startup if no reference asset is installed. */
-   return false;
+   if (!path) return false; /* Retry if the system template is missing. */
+   char *checksum = g_compute_checksum_for_data(G_CHECKSUM_SHA256,
+                                                (const guchar *)contents, length);
+   g_free(contents);
+   if (!checksum) return false;
+   char *previous = rrclient_database_setting_get("channel.presets.template.sha256");
+   bool unchanged = previous && !strcmp(previous, checksum);
+   g_free(previous);
+   if (unchanged) { g_free(checksum); return true; }
+   char *error = NULL;
+   bool ok = import_json(path, false, true, &error);
+   if (!ok) g_warning("Unable to update channel template %s: %s",
+                      path, error ? error : "unknown error");
+   g_free(error);
+   if (ok) ok = rrclient_database_setting_set("channel.presets.template.sha256", checksum);
+   g_free(checksum);
+   return ok;
 }
 
 /* The GTK frontend has its own thread: never mutate the global connection
