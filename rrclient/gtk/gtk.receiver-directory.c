@@ -294,6 +294,12 @@ static void directory_bulk_parent_closed(GtkTreeView *tree, GtkTreeIter *iter, G
 static size_t directory_connection_layout_count;
 static gboolean directory_update_rows_in_place(gboolean refilter, gboolean selected_changed);
 static char snapshot_status[512], snapshot_info[1024];
+
+static void directory_status_tooltip(GObject *object, GParamSpec *pspec, gpointer unused) {
+   (void)pspec;
+   (void)unused;
+   gtk_widget_set_tooltip_text(GTK_WIDGET(object), gtk_label_get_text(GTK_LABEL(object)));
+}
 static char snapshot_error[512], snapshot_source[1024];
 static gboolean snapshot_busy;
 static void directory_download_wait(void);
@@ -653,7 +659,10 @@ static void snapshot_received(const rr_event_message_t *message, void *unused) {
       if (!same_layout || !directory_update_rows_in_place(needs_refilter, selected_changed)) {
          populate();
       } else {
-         char *summary = g_strdup_printf("%s\n%s", snapshot_status, snapshot_info);
+         char *summary = g_strdup_printf("%s | %s", snapshot_status, snapshot_info);
+         for (char *p = summary; *p; ++p) {
+            if (*p == '\n' || *p == '\r') *p = ' ';
+         }
          gtk_label_set_text(GTK_LABEL(directory_status), receiver_failure ? receiver_failure : summary);
          gtk_widget_set_sensitive(refresh_button, !snapshot_busy);
          g_free(summary);
@@ -2113,7 +2122,10 @@ static void populate(void) {
    directory_restoring_expansion = FALSE;
    g_hash_table_destroy(expanded);
 
-   char *summary = g_strdup_printf("%s\n%s", snapshot_status, snapshot_info);
+   char *summary = g_strdup_printf("%s | %s", snapshot_status, snapshot_info);
+   for (char *p = summary; *p; ++p) {
+      if (*p == '\n' || *p == '\r') *p = ' ';
+   }
    gtk_label_set_text(GTK_LABEL(directory_status), receiver_failure ? receiver_failure : summary);
    g_free(summary);
    gtk_widget_set_sensitive(refresh_button, !snapshot_busy);
@@ -4152,7 +4164,8 @@ static gboolean directory_finish_show(gpointer unused) {
    download_spinner = gtk_spinner_new();
    GtkWidget *download_label = gtk_label_new("");
    gtk_label_set_xalign(GTK_LABEL(download_label), 0);
-   gtk_label_set_line_wrap(GTK_LABEL(download_label), TRUE);
+   gtk_label_set_single_line_mode(GTK_LABEL(download_label), TRUE);
+   gtk_label_set_ellipsize(GTK_LABEL(download_label), PANGO_ELLIPSIZE_END);
    gtk_box_pack_start(GTK_BOX(download_status), download_spinner, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(download_status), download_label, TRUE, TRUE, 0);
    g_object_set_data(G_OBJECT(download_status), "download-label", download_label);
@@ -4245,8 +4258,10 @@ static gboolean directory_finish_show(gpointer unused) {
    gtk_paned_set_position(GTK_PANED(panes), 280);
    directory_status = gtk_label_new("");
    rr_gtk_status_watch(directory_status,"gtk.receiver-directory",LOG_INFO);
-   gtk_label_set_line_wrap(GTK_LABEL(directory_status), TRUE);
+   gtk_label_set_single_line_mode(GTK_LABEL(directory_status), TRUE);
+   gtk_label_set_ellipsize(GTK_LABEL(directory_status), PANGO_ELLIPSIZE_END);
    gtk_label_set_max_width_chars(GTK_LABEL(directory_status), 110);
+   g_signal_connect(directory_status, "notify::label", G_CALLBACK(directory_status_tooltip), NULL);
    gtk_label_set_xalign(GTK_LABEL(directory_status), 0);
    gtk_box_pack_start(GTK_BOX(box), directory_status, FALSE, FALSE, 0);
    GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
