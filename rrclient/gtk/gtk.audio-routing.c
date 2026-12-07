@@ -12801,9 +12801,13 @@ static void routing_select_filtered(unsigned mode) {
    for (guint i = 0; i < blocks->len; i++) {
       const group_block_t *block = g_ptr_array_index(blocks, i);
       gboolean selected = routing_graph_is_selected(block->id);
-      gboolean include = mode == 0 || (mode == 2 && !selected) ||
-                         (mode == 3 && !routing_block_has_connection(block)) ||
-                         (mode == 4 && routing_block_is_inactive(block));
+      rrui_patch_select_item_t item = {
+         .visible = TRUE,
+         .selected = selected,
+         .connected = routing_block_has_connection(block),
+         .inactive = routing_block_is_inactive(block)
+      };
+      gboolean include = rrui_patch_select_match((rrui_patch_select_mode_t)mode, item);
       if (include) g_hash_table_add(newset, g_strdup(block->id));
    }
    routing_graph_clear_selection();
