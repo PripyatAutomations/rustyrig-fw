@@ -12807,7 +12807,7 @@ static gboolean group_motion(double x, double y, guint modifiers) {
    for (guint i = 0; i < group_blocks->len; i++) {
       group_block_t *b = g_ptr_array_index(group_blocks, i);
       double nx = b->x, ny = b->y;
-      gboolean changed = FALSE;
+      bool changed = false;
       if (!rrui_patch_group_position(group_controller, i, &nx, &ny, &changed))
          continue;
       if (routing_graph_is_selected(b->id)) {
