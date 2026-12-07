@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 // Admin security inventory and enrollment trust management.
 // Server signing keys and TLS certificates are never remotely manipulated.
 // SPDX-License-Identifier: GPL-2.0-only
@@ -111,6 +112,7 @@ GtkWidget *gtk_admin_security_page(void) {
    trust_remove = gtk_button_new_with_label("Remove Peering");
    gtk_widget_set_sensitive(trust_remove, FALSE);
    trust_status = gtk_label_new("");
+   rr_gtk_status_watch(trust_status,"gtk.admin.security",LOG_INFO);
    gtk_box_pack_start(GTK_BOX(toolbar), refresh, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(toolbar), trust_remove, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(toolbar), trust_status, FALSE, FALSE, 0);
