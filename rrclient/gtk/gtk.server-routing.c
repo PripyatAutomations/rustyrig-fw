@@ -2598,7 +2598,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
        * wired to this card. Never imply a sound card is live just because
        * ALSA/Pulse enumerated it. */
       gboolean rx_wired = FALSE, tx_wired = FALSE;
-      gboolean rx_ready = TRUE, tx_ready = TRUE;
+      gboolean rx_ready = TRUE, tx_ready = TRUE, rx_failed = FALSE, tx_failed = FALSE;
       for (guint e = 0; !is_virtual && audio_document && e < audio_document->capture_edge_count; e++) {
          const rr_audio_route_capture_edge_t *edge = &audio_document->capture_edges[e];
          if (edge->capture_index != i) continue;
@@ -2607,6 +2607,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
             const rr_server_audio_rig_view_t *rig = g_ptr_array_index(audio_rigs, k);
             if (!g_ascii_strcasecmp(rig->id, edge->rig_uuid)) {
                rx_ready &= !g_strcmp0(rig->capture_runtime, "ready");
+               rx_failed |= !g_strcmp0(rig->capture_runtime, "failed");
                break;
             }
          }
@@ -2619,6 +2620,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
             const rr_server_audio_rig_view_t *rig = g_ptr_array_index(audio_rigs, k);
             if (!g_ascii_strcasecmp(rig->id, edge->rig_uuid)) {
                tx_ready &= !g_strcmp0(rig->playback_runtime, "ready");
+               tx_failed |= !g_strcmp0(rig->playback_runtime, "failed");
                break;
             }
          }
@@ -2626,8 +2628,8 @@ static void server_audio_view_build(server_audio_view_t *v) {
       const gboolean offline = catalog_missing ||
          (!is_virtual && ((rx_wired && !rx_ready) || (tx_wired && !tx_ready) ||
                          (!rx_wired && !tx_wired)));
-      const char *rx_state = !card->channels ? "Off" : !rx_wired ? "Unwired" : rx_ready ? "Live" : "Opening / failed";
-      const char *tx_state = !speaker ? "Off" : !tx_wired ? "Unwired" : tx_ready ? "Live" : "Opening / failed";
+      const char *rx_state = !card->channels ? "Off" : !rx_wired ? "Unwired" : rx_ready ? "Live" : rx_failed ? "Failed (retrying)" : "Opening";
+      const char *tx_state = !speaker ? "Off" : !tx_wired ? "Unwired" : tx_ready ? "Live" : tx_failed ? "Failed (retrying)" : "Opening";
       v->ids[n] = is_virtual ? g_strdup_printf("virtual:rrserver-dsp%u", card->virtual_slot - 1u) :
          g_strdup_printf("soundcard:%s", card->name[0] ? card->name : speaker ? speaker->name : "unavailable");
       v->titles[n] = is_virtual ? g_strdup_printf("rrserver-dsp%u", card->virtual_slot - 1u) :
@@ -2661,7 +2663,8 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                           .subtitle = is_virtual ? (offline ? "Virtual Card · OFFLINE" : "Virtual Sound Card")
                                                     : catalog_missing ? "Sound Card · MISSING"
                                                     : !rx_wired && !tx_wired ? "Sound Card · UNWIRED"
-                                                    : offline ? "Sound Card · FAILED / OPENING"
+                                                    : rx_failed || tx_failed ? "Sound Card · FAILED"
+                                                    : offline ? "Sound Card · OPENING"
                                                               : "Sound Card · LIVE",
                                           /* Full driver URI and channel configuration belongs to tooltip;
                                            * drawing it under active pins makes the block illegible. */
