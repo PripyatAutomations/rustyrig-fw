@@ -875,7 +875,7 @@ static char *sdrlist_directory_url(void) {
    return rr_directory_source_url("sdrlist", "https://sdr-list.xyz/api/v1/receivers");
 }
 static char *sdrx_directory_url(void) {
-   return rr_directory_source_url("sdrx", "https://sdrx.io/stations.json");
+   return rr_directory_source_url("sdrx", ""); /* disabled unless explicitly re-enabled */
 }
 static char *ubersdr_directory_url(void) {
    return rr_directory_source_url("ubersdr", "https://instances.ubersdr.org/api/instances");
