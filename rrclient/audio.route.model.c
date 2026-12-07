@@ -2367,27 +2367,52 @@ bool rr_audio_route_document_parse(const char *text, rr_audio_route_document_t *
          const rr_audio_route_trunk_t *t = &staged->trunks[i];
          if (!*t->id || !audio_trunk_label_valid(t->label) ||
              !rr_audio_route_page_valid(staged, t->page[0]) || !rr_audio_route_page_valid(staged, t->page[1])) {
+            if (error && error_size)
+               g_snprintf(error, error_size, "Invalid PCM graph (trunk %u: invalid id, label or page)", i);
             ok = false;
+            break;
          }
          for (unsigned j = 0; j < i; j++) {
             if (!strcmp(t->id, staged->trunks[j].id)) {
+               if (error && error_size)
+                  g_snprintf(error, error_size, "Invalid PCM graph (trunk %u: duplicate id '%s')", i, t->id);
                ok = false;
+               break;
             }
          }
          for (unsigned k = 0; ok && k < t->circuits; k++) {
             const rr_audio_route_trunk_circuit_t *ch = &t->channel[k];
             if (ch->direction < 1 || ch->direction > 2 || ch->type < 1 || ch->type > 7) {
+               if (error && error_size)
+                  g_snprintf(error, error_size, "Invalid PCM graph (trunk %u circuit %u: invalid direction or signal type)", i, k);
                ok = false;
+               break;
             }
-            unsigned incoming = ch->direction == 1 ? 0u : 1u;
-            unsigned outgoing = 1u - incoming;
+            const unsigned incoming = ch->direction == 1 ? 0u : 1u;
+            const unsigned outgoing = 1u - incoming;
             /* Every physical cable terminates on its own page. The
              * unpainted peer link is the ONLY inter-page segment. */
-            if (ch->source[0] && rr_audio_route_page_of(staged, ch->source) != t->page[incoming]) {
-               ok = false;
+            if (ch->source[0]) {
+               const unsigned actual = rr_audio_route_page_of(staged, ch->source);
+               if (actual != t->page[incoming]) {
+                  if (error && error_size)
+                     g_snprintf(error, error_size,
+                                "Invalid PCM graph (trunk %u circuit %u: source '%s' on page %u, expected page %u)",
+                                i, k, ch->source, actual, t->page[incoming]);
+                  ok = false;
+                  break;
+               }
             }
-            if (ch->destination[0] && rr_audio_route_page_of(staged, ch->destination) != t->page[outgoing]) {
-               ok = false;
+            if (ch->destination[0]) {
+               const unsigned actual = rr_audio_route_page_of(staged, ch->destination);
+               if (actual != t->page[outgoing]) {
+                  if (error && error_size)
+                     g_snprintf(error, error_size,
+                                "Invalid PCM graph (trunk %u circuit %u: destination '%s' on page %u, expected page %u)",
+                                i, k, ch->destination, actual, t->page[outgoing]);
+                  ok = false;
+                  break;
+               }
             }
          }
       }
