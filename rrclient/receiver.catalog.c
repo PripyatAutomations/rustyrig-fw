@@ -122,6 +122,7 @@ static bool send_request(rrconn_t *connection, const char *command, guint page) 
       dict_add_uint(d, "directory.page", page);
    }
    bool sent = ws_send_dict(NULL, connection, d, WEBSOCKET_OP_TEXT);
+   Log(sent ? LOG_INFO : LOG_WARN, "receiver.catalog", "Directory request: provider=kiwi command=%s page=%u result=%s", command, page, sent ? "sent" : "send failed");
    dict_free(d);
 
    return sent;
@@ -179,6 +180,7 @@ rrconn_t *rrclient_receiver_catalog_connection(void) {
 
 bool rrclient_receiver_catalog_request(bool force) {
    rrconn_t *connection = rrclient_receiver_catalog_connection();
+   Log(LOG_INFO, "receiver.catalog", "Cluster directory request: forced=%s connection=%s", force ? "yes" : "no", connection ? "available" : "none");
 
    if (!connection || !connection->is_ws || !connection->authenticated) {
       return false;

@@ -121,6 +121,7 @@ static bool send_request(rrconn_t *connection, const char *command, guint page) 
       dict_add_uint(d, "directory.page", page);
    }
    bool sent = ws_send_dict(NULL, connection, d, WEBSOCKET_OP_TEXT);
+   Log(sent ? LOG_INFO : LOG_WARN, "receiver.catalog", "Directory request: provider=openwebrx command=%s page=%u result=%s", command, page, sent ? "sent" : "send failed");
    dict_free(d);
 
    return sent;

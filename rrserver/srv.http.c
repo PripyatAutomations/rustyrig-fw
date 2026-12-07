@@ -592,6 +592,12 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
 
    rr_server_io_t route = {.message = d};
    event_emit_binary(RR_SERVER_ROUTE_EVENT, cptr, &route, sizeof(route));
+   if (!strcmp(msg_type, "receiver-directory")) {
+      Log(route.handled ? LOG_INFO : LOG_WARN, "receiver.directory",
+          "Directory request received: provider=%.40s command=%.24s page=%u handled=%s result=%s",
+          dict_get(d, "directory.provider", "kiwi"), dict_get(d, "directory.cmd", ""),
+          (unsigned)dict_get_int(d, "directory.page", 0), route.handled ? "yes" : "no", route.result ? "yes" : "no");
+   }
 
    if (route.handled) {
       return route.result;

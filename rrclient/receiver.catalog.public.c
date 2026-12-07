@@ -101,6 +101,7 @@ static bool catalog_send_request(Catalog *c,rrconn_t *conn,const char *cmd,guint
    dict_add(d,"directory.request",c->token);
    if (!strcmp(cmd,"list")) dict_add_uint(d,"directory.page",page);
    bool sent=ws_send_dict(NULL,conn,d,WEBSOCKET_OP_TEXT);
+   Log(sent ? LOG_INFO : LOG_WARN,"receiver.catalog","Directory request: provider=%s command=%s page=%u result=%s",c->id,cmd,page,sent?"sent":"send failed");
    dict_free(d);
    return sent;
 }

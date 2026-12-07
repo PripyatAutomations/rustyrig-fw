@@ -2591,6 +2591,7 @@ bool receiver_directory_refresh_force(bool force) {
    ensure();
 
    if (job) {
+      if (force) Log(LOG_INFO, "receiver.directory", "Directory refresh skipped: provider=%s already fetching", job->provider);
       return false;
    }
    rrclient_receiver_catalog_init();
@@ -2617,6 +2618,17 @@ bool receiver_directory_refresh_force(bool force) {
    bool uber_due = uber_enabled && current >= provider_next_request("ubersdr", uber_url);
    bool sdrlist_due = sdrlist_enabled && current >= provider_next_request("sdrlist", sdrlist_url);
    bool sdrx_due = sdrx_enabled && current >= provider_next_request("sdrx", sdrx_url);
+   if (force) {
+      Log(LOG_INFO, "receiver.directory", "Standalone directory refresh: forced=yes; provider eligibility (disabled/invalid, due, or cached/rate-limited)");
+      Log(LOG_INFO, "receiver.directory", "Directory eligibility: kiwi=%s openwebrx=%s spyserver=%s fmdx=%s ubersdr=%s sdrlist=%s sdrx=%s",
+          !kiwi_enabled ? "disabled/invalid" : kiwi_due ? "due" : "not due",
+          !open_enabled ? "disabled/invalid" : open_due ? "due" : "not due",
+          !spy_enabled ? "disabled/invalid" : spy_due ? "due" : "not due",
+          !fmdx_enabled ? "disabled/invalid" : fmdx_due ? "due" : "not due",
+          !uber_enabled ? "disabled/invalid" : uber_due ? "due" : "not due",
+          !sdrlist_enabled ? "disabled/invalid" : sdrlist_due ? "due" : "not due",
+          !sdrx_enabled ? "disabled/invalid" : sdrx_due ? "due" : "not due");
+   }
    /* A Receiverbook test must never exceed one request per 24 hours,
     * including repeated Force Refresh clicks. */
    if (receiverbook_test_url(open_url) && !open_due) {
@@ -2670,7 +2682,10 @@ bool receiver_directory_refresh_force(bool force) {
    } else if (sdrx_due) {
       selected_provider = "sdrx"; url = sdrx_url;
    }
-   if (!url) return false;
+   if (!url) {
+      if (force) Log(LOG_INFO, "receiver.directory", "Directory refresh: no eligible upstream requests");
+      return false;
+   }
    const bool open_provider = !strcmp(selected_provider, "openwebrx");
    const bool spy_provider = !strcmp(selected_provider, "spyserver");
    const bool fmdx_provider = !strcmp(selected_provider, "fmdx");
