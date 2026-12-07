@@ -11546,12 +11546,9 @@ static gboolean routing_wire_context_menu(GdkEventButton *event, double x, doubl
 
 /* Select only complete rectangular objects: the inclusive bounds test deliberately excludes anything intersecting the marquee edge. */
 static gboolean routing_marquee_contains(double x, double y, double w, double h) {
-   const double left = MIN(graph_marquee_x0, graph_marquee_x1);
-   const double right = MAX(graph_marquee_x0, graph_marquee_x1);
-   const double top = MIN(graph_marquee_y0, graph_marquee_y1);
-   const double bottom = MAX(graph_marquee_y0, graph_marquee_y1);
-
-   return x >= left && y >= top && x + w <= right && y + h <= bottom;
+   return rrui_patch_marquee_contains(graph_marquee_x0, graph_marquee_y0,
+                                     graph_marquee_x1, graph_marquee_y1,
+                                     x, y, w, h);
 }
 
 static void routing_marquee_update(void) {
