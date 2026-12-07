@@ -1510,35 +1510,29 @@ static void routing_graph_clear_selection(void);
 static gboolean routing_marks_key(GtkWidget *w, GdkEventKey *e, gpointer unused) {
    (void)w;
    (void)unused;
-   if ((e->state & (GDK_CONTROL_MASK | GDK_SHIFT_MASK)) == (GDK_CONTROL_MASK | GDK_SHIFT_MASK) &&
-       (e->keyval == GDK_KEY_a || e->keyval == GDK_KEY_A)) {
+   const rrui_gtk_patch_key_action_t shortcut = rrui_gtk_patch_key_action(e);
+   if (shortcut == RRUI_GTK_PATCH_KEY_SELECT_ALL) {
       routing_select_all_blocks();
       return TRUE;
    }
-   if (e->keyval == GDK_KEY_Escape) {
+   if (shortcut == RRUI_GTK_PATCH_KEY_CANCEL) {
       routing_graph_clear_selection();
       graph_canvas_update_size();
       return TRUE;
    }
-   if (!routing_annotation_tools_visible || !routing_marks) {
-      return FALSE; /* Other graph shortcuts still work when annotations lock. */
-   }
-   gboolean ctrl = !!(e->state & GDK_CONTROL_MASK);
+   if (!routing_annotation_tools_visible || !routing_marks)
+      return FALSE;
    gboolean handled = FALSE;
-
-   if (ctrl && (e->keyval == GDK_KEY_z || e->keyval == GDK_KEY_Z)) {
-      handled = rr_marks_history(routing_marks, !!(e->state & GDK_SHIFT_MASK));
-   } else if (ctrl && e->keyval == GDK_KEY_y) {
-      handled = rr_marks_history(routing_marks, TRUE);
-   } else if ((e->keyval == GDK_KEY_Delete || e->keyval == GDK_KEY_BackSpace) && routing_marks->tool == RR_MARK_SELECT) {
+   if (shortcut == RRUI_GTK_PATCH_KEY_UNDO ||
+       shortcut == RRUI_GTK_PATCH_KEY_REDO)
+      handled = rr_marks_history(routing_marks,
+                                shortcut == RRUI_GTK_PATCH_KEY_REDO);
+   else if ((e->keyval == GDK_KEY_Delete || e->keyval == GDK_KEY_BackSpace) &&
+            routing_marks->tool == RR_MARK_SELECT) {
       handled = routing_delete_selected();
       handled = rr_marks_delete_selected(routing_marks) || handled;
    }
-
-   if (handled) {
-      routing_marks_save();
-   }
-
+   if (handled) routing_marks_save();
    return handled;
 }
 
@@ -15383,7 +15377,7 @@ void gtk_audio_graph_present(void) {
       g_signal_connect(graph_canvas, "key-press-event", G_CALLBACK(routing_marks_key), NULL);
       gtk_widget_set_size_request(graph_canvas, 1, 1);
       gtk_widget_set_has_tooltip(graph_canvas, TRUE);
-      gtk_widget_set_tooltip_text(tools, "Ctrl+A selects all blocks; drag any selected block to move the entire layout. "
+      gtk_widget_set_tooltip_text(tools, "Ctrl+Shift+A selects all blocks; drag any selected block to move the entire layout. "
                                          "Shift-drag selects enclosed blocks; Ctrl+Shift adds. Middle/Alt-drag pans; wheel zooms. "
                                          "Double-click trim resets to 0 dB.");
       g_signal_connect(graph_canvas, "query-tooltip", G_CALLBACK(routing_graph_tooltip), NULL);
