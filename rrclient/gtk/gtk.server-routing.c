@@ -3570,6 +3570,11 @@ static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
       return;
    }
    if (!audio_loaded || !audio_editable || !*audio_profile) {
+      if (audio_status)
+         gtk_label_set_text(GTK_LABEL(audio_status),
+                            !audio_loaded ? "Load SrvRouting with Refresh before creating or editing a rig."
+                            : !audio_editable ? "Rig creation requires owner or superadmin permission."
+                                              : "Select a connected rrserver and Refresh before creating a rig.");
       return;
    }
    if (!audio_persistent && !existing) {
