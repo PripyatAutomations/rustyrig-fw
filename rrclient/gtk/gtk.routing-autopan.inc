@@ -275,58 +275,11 @@ static void routing_view_navigation_settings_ui(GtkWidget *parent) {
    gtk_box_pack_start(GTK_BOX(parent),button,FALSE,FALSE,0);
 }
 static void routing_block_movement_settings_ui(GtkWidget *parent) {
-   GtkWidget *button=gtk_menu_button_new();
-   gtk_button_set_label(GTK_BUTTON(button),"Block Movement ▸");
-   gtk_widget_set_tooltip_text(button,
-      "Snap to grid, obstacle avoidance, shove mode and push resistance");
-   GtkWidget *popover=gtk_popover_new(button);
-   GtkWidget *box=gtk_box_new(GTK_ORIENTATION_VERTICAL,5);
-   gtk_container_set_border_width(GTK_CONTAINER(box),8);
-   GtkWidget *snap=gtk_check_button_new_with_label("Snap to grid");
-   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(snap),
-      graph_snap_enabled);
-   gtk_widget_set_tooltip_text(snap,
-      "20px grid; hold Shift while dragging for precise placement");
-   g_signal_connect(snap,"toggled",
-      G_CALLBACK(routing_snap_checkbox_toggled),NULL);
-   gtk_box_pack_start(GTK_BOX(box),snap,FALSE,FALSE,0);
-   GtkWidget *obstacle_row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
-   GtkWidget *obstacle_label=gtk_label_new("Block obstacles");
-   GtkWidget *obstacle_mode=gtk_combo_box_text_new();
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(obstacle_mode),
-      "glide","Glide past (gravity)");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(obstacle_mode),
-      "shove","Shove neighbors");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(obstacle_mode),
-      "hybrid","Avoid, then shove (default)");
-   gtk_combo_box_set_active_id(GTK_COMBO_BOX(obstacle_mode),
-      group_obstacle_mode==0?"glide":
-      group_obstacle_mode==1?"shove":"hybrid");
-   g_signal_connect(obstacle_mode,"changed",
-      G_CALLBACK(routing_obstacle_changed),NULL);
-   gtk_box_pack_start(GTK_BOX(obstacle_row),obstacle_label,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(obstacle_row),obstacle_mode,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(box),obstacle_row,FALSE,FALSE,3);
-   GtkWidget *pressure_row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
-   GtkWidget *pressure_label=gtk_label_new("Push resistance (px)");
-   GtkWidget *pressure=gtk_spin_button_new_with_range(8.,96.,4.);
-   gtk_spin_button_set_value(GTK_SPIN_BUTTON(pressure),
-      group_push_threshold);
-   g_signal_connect(pressure,"value-changed",
+   (void)rrui_gtk_patch_movement_settings(parent,graph_snap_enabled,
+      group_obstacle_mode,group_push_threshold,
+      G_CALLBACK(routing_snap_checkbox_toggled),
+      G_CALLBACK(routing_obstacle_changed),
       G_CALLBACK(routing_push_threshold_changed),NULL);
-   gtk_box_pack_start(GTK_BOX(pressure_row),pressure_label,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(pressure_row),pressure,FALSE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(box),pressure_row,FALSE,FALSE,3);
-   GtkWidget *help=gtk_label_new(
-      "Hybrid glides around obstacles before shoving under pressure.\n"
-      "Avoid never moves neighbors; Shove pushes after brief resistance.\n"
-      "Edge scrolling is controlled in View Navigation.");
-   gtk_label_set_xalign(GTK_LABEL(help),0.);
-   gtk_box_pack_start(GTK_BOX(box),help,FALSE,FALSE,3);
-   gtk_container_add(GTK_CONTAINER(popover),box);
-   gtk_widget_show_all(box); /* Nested popovers are separate GTK toplevels. */
-   gtk_menu_button_set_popover(GTK_MENU_BUTTON(button),popover);
-   gtk_box_pack_start(GTK_BOX(parent),button,FALSE,FALSE,0);
 }
 static void routing_autopan_settings_ui(GtkWidget *parent) {
    routing_autopan_load();
