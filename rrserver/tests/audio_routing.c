@@ -661,6 +661,9 @@ static void server_page_roundtrip(void) {
    unsigned trunk = 0;
    assert(rr_audio_route_trunk_add(doc, page, 120., 220., &trunk));
    assert(trunk == 0 && doc->trunk_count == 1);
+   assert(rr_audio_route_trunk_set_label(doc, trunk, "CAT control to rig"));
+   assert(!rr_audio_route_trunk_set_label(doc, trunk, "bad\nlabel"));
+   assert(!strcmp(doc->trunks[trunk].label, "CAT control to rig"));
    assert(doc->trunks[trunk].page[0] == page && doc->trunks[trunk].page[1] == page);
    assert(rr_audio_route_trunk_move(doc, trunk, 1, 1));
    assert(doc->trunks[trunk].page[0] == page && doc->trunks[trunk].page[1] == 1);
@@ -678,6 +681,7 @@ static void server_page_roundtrip(void) {
    assert(!strcmp(copy->pages[1].title, "DSP"));
    assert(rr_audio_route_page_of(copy, "radio.rx") == page);
    assert(copy->trunk_count == 1 && copy->trunks[0].page[0] == page && copy->trunks[0].page[1] == 1);
+   assert(!strcmp(copy->trunks[0].label, "CAT control to rig"));
    assert(copy->trunks[0].circuits == 1 && !strcmp(copy->trunks[0].channel[0].source, "radio.rx"));
    /* An imported page-crossing physical cable cannot bypass trunks. */
    copy->trunks[0].page[0] = 1;
