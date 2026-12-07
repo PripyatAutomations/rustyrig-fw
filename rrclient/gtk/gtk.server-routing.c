@@ -1003,6 +1003,17 @@ static gboolean audio_devices_result(const char *action, dict *row, const char *
       const gboolean alsa = row && !strcmp(dict_get(row, "alsa_loaded", "false"), "true");
       const guint inputs = audio_capture_devices ? audio_capture_devices->len : 0;
       const guint outputs = audio_playback_devices ? audio_playback_devices->len : 0;
+      guint alsa_devices = 0, pulse_devices = 0;
+      for (guint i = 0; audio_capture_devices && i < audio_capture_devices->len; i++) {
+         const server_pulse_device_t *d = g_ptr_array_index(audio_capture_devices, i);
+         if (!g_ascii_strcasecmp(d->backend, "alsa")) alsa_devices++;
+         else if (!g_ascii_strcasecmp(d->backend, "pulse")) pulse_devices++;
+      }
+      for (guint i = 0; audio_playback_devices && i < audio_playback_devices->len; i++) {
+         const server_pulse_device_t *d = g_ptr_array_index(audio_playback_devices, i);
+         if (!g_ascii_strcasecmp(d->backend, "alsa")) alsa_devices++;
+         else if (!g_ascii_strcasecmp(d->backend, "pulse")) pulse_devices++;
+      }
       gchar *status = NULL;
       if (!inputs && !outputs) {
          status = g_strdup_printf("%s%sServer audio backends: ALSA %s, Pulse/PipeWire %s. "
@@ -1013,13 +1024,15 @@ static gboolean audio_devices_result(const char *action, dict *row, const char *
                                   "If loading still fails, inspect the server audio.device/module logs.",
                                   *message ? message : "No server endpoints reported.", " ", alsa ? "loaded" : "NOT loaded", pulse ? "loaded" : "NOT loaded");
       } else if (*message) {
-         status = g_strdup_printf("%s (%u capture, %u playback; "
-                                  "ALSA %s, Pulse %s)",
-                                  message, inputs, outputs, alsa ? "loaded" : "missing", pulse ? "loaded" : "missing");
+         status = g_strdup_printf("%s (%u cached capture, %u cached playback; "
+                                  "ALSA %u listed/provider %s, Pulse/PipeWire %u listed/provider %s)",
+                                  message, inputs, outputs, alsa_devices, alsa ? "ready" : "unavailable",
+                                  pulse_devices, pulse ? "ready" : "unavailable");
       } else {
-         status = g_strdup_printf("%u server capture device(s), %u playback "
-                                  "device(s) discovered; ALSA %s, Pulse/PipeWire %s.",
-                                  inputs, outputs, alsa ? "loaded" : "missing", pulse ? "loaded" : "missing");
+         status = g_strdup_printf("%u cached server capture, %u cached playback; "
+                                  "ALSA: %u listed, provider %s; Pulse/PipeWire: %u listed, provider %s.",
+                                  inputs, outputs, alsa_devices, alsa ? "ready" : "unavailable",
+                                  pulse_devices, pulse ? "ready" : "unavailable");
       }
       audio_devices_picker_refresh(status);
       if (audio_status) {
