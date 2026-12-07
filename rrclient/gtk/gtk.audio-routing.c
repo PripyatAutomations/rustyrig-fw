@@ -963,6 +963,7 @@ static void routing_page_background_draw(cairo_t *cr) {
    g_free(value);
    g_free(key);
 }
+static void routing_logic_history_capture(void);
 static void routing_logic_page_edit(GtkButton *button, gpointer user) {
    const gboolean create = GPOINTER_TO_INT(user) != 0;
    const gint index = routing_logic_pages_combo ?
@@ -979,6 +980,9 @@ static void routing_logic_page_edit(GtkButton *button, gpointer user) {
    g_free(saved_color);
    g_free(color_key);
    if (accepted) {
+      /* One page mutation (including the optional batch of logic blocks)
+       * must become a single graph-history step. */
+      routing_logic_history_capture();
       uint32_t id = page.id;
       const gboolean deleting = result.delete_requested;
       gboolean ok = FALSE;
@@ -1031,6 +1035,7 @@ static void routing_logic_page_edit(GtkButton *button, gpointer user) {
          }
       }
       if (ok) {
+         routing_logic_history_capture();
          routing_page_view_save(rr_logic_canvas_get_page());
          if (deleting) {
             char *key = routing_page_background_key(page.id);
