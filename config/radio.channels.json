@@ -372,8 +372,8 @@
             "tx_power": 0
          },
          "13": {
-            "name": "3910 LSB Wasteland",
-            "freq": 3910000,
+            "name": "3810 LSB Wasteland",
+            "freq": 3810000,
             "bandwidth": "3000",
             "mode": "LSB",
             "tx_power": 0
