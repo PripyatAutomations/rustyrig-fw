@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 #include "gtk.tree-style.h"
 //
 
@@ -1100,6 +1101,7 @@ void gtk_server_picker_edit_network(GtkButton *button, gpointer data) {
    gtk_container_add(GTK_CONTAINER(scroll), list);
    gtk_box_pack_start(GTK_BOX(box), scroll, TRUE, TRUE, 0);
    GtkWidget *error = gtk_label_new("");
+   rr_gtk_status_watch(error,"gtk.serverpick",LOG_INFO);
    gtk_box_pack_start(GTK_BOX(box), error, FALSE, FALSE, 0);
 
    if (initial_index >= 0) {
