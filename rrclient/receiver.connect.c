@@ -855,7 +855,7 @@ static void receiver_snapshot_request(const rr_event_message_t *message, void *u
    rr_receiver_directory_snapshot_row_t *rows = (void *)(buffer + sizeof(*header));
 #define COPY_FIELD(name) g_strlcpy(dst->name, src->name ? src->name : "", sizeof(dst->name))
 
-   for (size_t i = 0; i < count; i++) {
+   for (size_t i = 0; i < catalog_count; i++) {
       const receiver_directory_entry_t *src = receiver_directory_receiver(i);
 
       if (!src) {
@@ -900,13 +900,15 @@ static void receiver_snapshot_request(const rr_event_message_t *message, void *u
       const char *url = g_ptr_array_index(extra, i);
       rr_receiver_directory_snapshot_row_t *dst = &rows[catalog_count + i];
       g_strlcpy(dst->url, url, sizeof(dst->url));
-      g_strlcpy(dst->name, url, sizeof(dst->name));
+      g_strlcpy(dst->name, "Active SDR (catalog entry missing)", sizeof(dst->name));
       g_strlcpy(dst->location, "Live receiver (not in current catalog)", sizeof(dst->location));
       g_strlcpy(dst->country, "Unknown", sizeof(dst->country));
       g_strlcpy(dst->driver, g_str_has_prefix(url, "openwebrx") ? "openwebrx" :
                        g_str_has_prefix(url, "spyserver") ? "spyserver" : "kiwi", sizeof(dst->driver));
       dst->manual = true;
    }
+   if (extra->len)
+      Log(LOG_INFO, "receiver.directory", "Preserving %u live receiver(s) missing from current catalog snapshot", extra->len);
    g_ptr_array_unref(extra);
    rr_event_message_t event = {.name = "client.ui.receiver.snapshot", .payload = buffer, .length = length};
    event_emit_message(&event);
