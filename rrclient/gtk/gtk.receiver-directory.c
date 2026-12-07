@@ -2158,8 +2158,7 @@ static void directory_download_wait(void) {
    if (!busy) {
       return;
    }
-   const char *url = snapshot_source;
-   char *message = g_strdup_printf("Please wait downloading directory from %s", url && *url ? url : "(unknown source)");
+   char *message = g_strdup(snapshot_status[0] ? snapshot_status : "Fetching SDR directory…");
    GtkWidget *label = g_object_get_data(G_OBJECT(download_status), "download-label");
    gtk_label_set_text(GTK_LABEL(label), message);
    gtk_spinner_start(GTK_SPINNER(download_spinner));
@@ -2178,11 +2177,7 @@ static void directory_download_finished(void) {
    const char *reason = snapshot_error;
 
    if (reason && *reason) {
-      const char *source = snapshot_source;
-      char *message = g_strdup_printf("Unable to download SDR Directory: %s\\nSource: %s\\n"
-                                      "Check receiver-directory.url in rrclient.cfg (or RRCLIENT_RECEIVER_DIRECTORY_URL), "
-                                      "the network and proxy settings. Cached receivers, if any, remain available.",
-                                      reason, source && *source ? source : "(not configured)");
+      char *message = g_strdup_printf("Directory refresh failed: %s. Cached receivers remain available.", reason);
       gtk_label_set_text(GTK_LABEL(directory_status), message);
       g_free(message);
    }
