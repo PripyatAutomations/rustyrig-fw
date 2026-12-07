@@ -361,7 +361,9 @@ never the Connected/Favorites/continent priority or the alphabetical order of
 countries. Expansion of continents and countries survives directory redraws.
 A connected or favorite receiver also appears under its continent/country. The connected section includes local Kiwi bridge
 attachments and **this client's own** receiver connections associated with an authenticated,
-currently online server profile, not only the selected connection. It does not
+currently online server profile, not only the selected connection. Connected
+rows bypass source and unavailable filters, and active connections missing
+from a changed catalog snapshot remain listed as generic live SDR entries. It does not
 show SDRs merely because another mesh user is operating them.
 
 The tree uses the existing directory cache for receiver metadata. Connected
