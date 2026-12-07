@@ -1447,7 +1447,14 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
    } else {
       /* The worker's physical key-up path is serialized by its shutdown.
        * Do not start a replacement while any talker is active. */
-      gboolean restarted = current_rig && !whos_talking() && rr_backend_reconfigure_rig_live(alias);
+      const rr_backend_t *old_backend = current_rig ? rr_server_rig_backend(current_rig) : NULL;
+      const char *old_type = old_backend && old_backend->type ? old_backend->type->name : NULL;
+      const gboolean same_hamlib = old_type && !strcmp(old_type, "hamlib") &&
+                                  !strcmp(type, "hamlib");
+      /* A model/endpoint/baud edit of an existing Hamlib rig needs only
+       * its isolated worker recreated, not a full backend/VFO teardown. */
+      gboolean restarted = current_rig && !whos_talking() &&
+         (same_hamlib ? rr_backend_restart_hamlib(alias) : rr_backend_reconfigure_rig_live(alias));
       /* Start a newly saved backend immediately on the server control
        * loop. A layout/provisioning failure must not prevent CAT startup:
        * physical RX/TX audio is still graph-controlled, and TX remains
