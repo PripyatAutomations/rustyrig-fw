@@ -56,7 +56,7 @@ typedef struct bridge_instance {
    char driver[32];
    char stream[64], resampler[64];
    unsigned slot;
-   bool online, pcm_started, ever_online, audio_ready;
+   bool online, pcm_started, ever_online, audio_ready, stopping;
    bool approximate_location;
    int32_t latitude_e7, longitude_e7;
    char location_grid[11];
@@ -1332,6 +1332,13 @@ static void bridge_stop(bridge_instance *b) {
    if (!b) {
       return;
    }
+   if (!b->stopping) {
+      Log(LOG_INFO, "local.bridge.lifecycle",
+          "%s driver=%s shutdown requested pid=%ld online=%s audio=%s",
+          b->stream,b->driver,(long)b->process.pid,b->online?"yes":"no",
+          b->audio_ready?"ready":"unavailable");
+      b->stopping=true;
+   }
    /* Preserve the outgoing receiver's last observed settings for this session. */
    kiwi_settings_capture(b);
 
@@ -1428,7 +1435,7 @@ void rrclient_local_bridge_disconnect(void) {
 static void local_child_exited(GPid pid, gint status, gpointer user) {
    bridge_instance *b = user;
 
-   if (b && b->pid == pid) {
+   if (b) {
       char detail[96];
 
       if (WIFEXITED(status)) {
@@ -1444,12 +1451,17 @@ static void local_child_exited(GPid pid, gint status, gpointer user) {
       } else {
          g_snprintf(detail, sizeof(detail), "wait status %d", status);
       }
-      Log(LOG_WARN, "local.bridge", "Local SDR process %ld terminated: %s", (long)pid, detail);
+      gboolean expected = b->stopping;
+      gboolean success = WIFEXITED(status) && WEXITSTATUS(status)==0;
+      Log(!expected && !success ? LOG_WARN : LOG_INFO, "local.bridge.lifecycle",
+          "%s driver=%s worker exited pid=%ld status=%s shutdown=%s result=%s",
+          b->stream,b->driver,(long)pid,detail,expected?"requested":"unexpected",
+          success?"success":expected?"terminated during shutdown":"failed");
       ui_print("&local-sdr", "%s: rrbridge terminated (%s)", b->stream, detail);
       /* A worker that never reached STATE=online generally died before the
        * first outbound connect (module, ABI, config or exec problem).
        * Preserve the child diagnostics and notify the directory UI. */
-      bool never_online = !b->ever_online;
+      bool never_online = !b->ever_online && !expected;
       bridge_diagnostic_drain(b);
       bridge_diagnostic_emit(b);
       bridge_stop(b);
@@ -2282,7 +2294,9 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
       rrclient_tui_local_sdr_open();
    }
    g_free(status);
-   Log(LOG_INFO, "local.bridge", "Started local %s bridge pid=%ld for %s", driver, (long)pid, url);
+   Log(LOG_INFO, "local.bridge.lifecycle",
+       "%s driver=%s launch succeeded pid=%ld endpoint=%s RX-source=%s; awaiting plugin handshake and stream",
+       b->stream,driver,(long)pid,url,b->audio_ready?"registered":"pending");
 
    return true;
 }
