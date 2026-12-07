@@ -1724,6 +1724,18 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
    return !source_ok || !sink_ok;
 }
 
+/* Hot-added rigs need the same PCM initialization as startup.
+ * Unlike a global device reload, this never interrupts other rigs. */
+bool rrserver_media_audio_start_rig(rr_server_rig_t *radio) {
+   if (!radio || !rig.rigs || g_atomic_int_get(&server_audio_stopping) || whos_talking())
+      return false;
+   const bool ok = !start_rig_audio(radio, NULL);
+   Log(ok ? LOG_INFO : LOG_WARN, "audio.device",
+       "Hot-added rig %s PCM startup %s", rr_rig_registry_alias(rig.rigs, radio),
+       ok ? "completed" : "failed");
+   return ok;
+}
+
 /* Device changes are infrequent and explicitly confirmed. Stop the
  * old fwdsp workers before constructing the new recipe; preserve all
  * 16k/HQ mixer graph state and do not touch PTT ownership. */
