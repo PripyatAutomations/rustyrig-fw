@@ -1244,6 +1244,76 @@ static void audio_drag_edge_scroll(GdkEventMotion *event) {
 
 static double audio_drag_x, audio_drag_y;
 static bool audio_dirty;
+/* Bounded graph snapshots make local edits undoable independently of the
+ * server's revisioned transaction log. A rejected PUT never becomes an
+ * irreversible local operation. */
+#define AUDIO_HISTORY_MAX 48
+static GPtrArray *audio_history;
+static guint audio_history_index;
+static gboolean audio_history_restoring;
+static gboolean audio_history_timer_started;
+static void audio_history_reset(void) {
+   if (!audio_history) audio_history = g_ptr_array_new_with_free_func(g_free);
+   g_ptr_array_set_size(audio_history, 0);
+   audio_history_index = 0;
+   if (audio_document) {
+      char *snapshot = rr_audio_route_document_format(audio_document);
+      if (snapshot) g_ptr_array_add(audio_history, snapshot);
+   }
+}
+static void audio_history_capture(void) {
+   if (!audio_document || !audio_loaded || !audio_dirty || audio_history_restoring) return;
+   char *snapshot = rr_audio_route_document_format(audio_document);
+   if (!snapshot) return;
+   if (!audio_history || !audio_history->len) {
+      audio_history_reset();
+      g_free(snapshot);
+      return;
+   }
+   if (!strcmp(g_ptr_array_index(audio_history, audio_history_index), snapshot)) {
+      g_free(snapshot);
+      return;
+   }
+   g_ptr_array_set_size(audio_history, audio_history_index + 1);
+   if (audio_history->len >= AUDIO_HISTORY_MAX) {
+      g_ptr_array_remove_index(audio_history, 0);
+      if (audio_history_index) audio_history_index--;
+   }
+   g_ptr_array_add(audio_history, snapshot);
+   audio_history_index = audio_history->len - 1;
+}
+static gboolean audio_history_tick(gpointer ignored) {
+   (void)ignored;
+   audio_history_capture();
+   return G_SOURCE_CONTINUE;
+}
+static gboolean audio_history_step(gboolean redo) {
+   audio_history_capture();
+   if (!audio_history || !audio_history->len) return FALSE;
+   if (redo) {
+      if (audio_history_index + 1 >= audio_history->len) return FALSE;
+      audio_history_index++;
+   } else {
+      if (!audio_history_index) return FALSE;
+      audio_history_index--;
+   }
+   rr_audio_route_document_t *restored = g_new0(rr_audio_route_document_t, 1);
+   if (!rr_audio_route_document_parse(g_ptr_array_index(audio_history, audio_history_index), restored, NULL, 0)) {
+      g_free(restored);
+      return FALSE;
+   }
+   audio_history_restoring = TRUE;
+   g_clear_pointer(&audio_document, g_free);
+   audio_document = restored;
+   audio_dirty = TRUE;
+   audio_page_fill(audio_active_page);
+   audio_size_canvas();
+   gtk_widget_queue_draw(audio_canvas);
+   if (audio_status)
+      gtk_label_set_text(GTK_LABEL(audio_status), redo ? "Redo staged; Apply Routing to save." : "Undo staged; Apply Routing to save.");
+   audio_history_restoring = FALSE;
+   return TRUE;
+}
 /* All server page metadata comes from the staged and validated server
  * routing document, not the client's local logic-page global. */
 static void audio_page_fill(unsigned wanted) {
@@ -5811,6 +5881,11 @@ static gboolean audio_canvas_key(GtkWidget *widget, GdkEventKey *event, gpointer
    if (!audio_loaded || !audio_rigs) {
       return FALSE;
    }
+   if ((event->state & GDK_CONTROL_MASK) &&
+       (event->keyval == GDK_KEY_z || event->keyval == GDK_KEY_Z || event->keyval == GDK_KEY_y || event->keyval == GDK_KEY_Y)) {
+      gboolean redo = (event->state & GDK_SHIFT_MASK) || event->keyval == GDK_KEY_y || event->keyval == GDK_KEY_Y;
+      return audio_history_step(redo);
+   }
    if ((event->state & (GDK_CONTROL_MASK | GDK_SHIFT_MASK)) == (GDK_CONTROL_MASK | GDK_SHIFT_MASK) &&
        (event->keyval == GDK_KEY_a || event->keyval == GDK_KEY_A)) {
       server_audio_view_t view;
@@ -6363,6 +6438,11 @@ static gboolean audio_result(dict *row, const char *profile) {
    audio_persistent = !g_strcmp0(dict_get(row, "persistent", "true"), "true");
    audio_loaded = TRUE;
    audio_dirty = FALSE;
+   audio_history_reset();
+   if (!audio_history_timer_started) {
+      audio_history_timer_started = TRUE;
+      g_timeout_add(250, audio_history_tick, NULL);
+   }
    gtk_widget_set_sensitive(audio_save_button, audio_editable);
    gchar *label = g_strdup_printf("Revision: %" G_GINT64_FORMAT, audio_revision);
    gtk_label_set_text(GTK_LABEL(audio_revision_label), label);
