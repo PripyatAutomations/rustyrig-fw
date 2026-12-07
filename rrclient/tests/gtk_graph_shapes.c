@@ -5,6 +5,7 @@
 #include <gtk/gtk.h>
 #include <rrclient/gtk/gtk.graph.h>
 #include <librustyui/gtk.patchbay.owner.h>
+#include <librustyui/gtk.patchbay.wire-info.h>
 
 static void check_shape(rr_gtk_graph_shape_t shape) {
    assert(rr_gtk_graph_shape_contains(shape, RR_GTK_GRAPH_NODE_W * .5, RR_GTK_GRAPH_NODE_H * .5));
@@ -116,6 +117,12 @@ static void check_rig_group_islands(void) {
    assert(parts[3] != parts[2]);
 }
 int main(void) {
+   assert(!strcmp(rrui_gtk_wire_type(3),"AUDIO"));
+   GString *wire_lines=g_string_new(NULL);
+   rrui_gtk_wire_line(wire_lines,10,"AUDIO","rx.mix","rx16.resample");
+   assert(strstr(wire_lines->str,"10  AUDIO")!=NULL);
+   assert(strstr(wire_lines->str,"rx.mix  /  rx16.resample")!=NULL);
+   g_string_free(wire_lines,TRUE);
    check_rig_group_islands();
    /* Rackbay dimensions and vertical mounting follow the same shared
     * layout contract in Routing and SrvRouting. */
