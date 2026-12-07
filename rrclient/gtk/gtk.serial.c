@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 // This is part of RustyRig: https://github.com/PripyatAutomations/rustyrig-fw
 // SPDX-License-Identifier: GPL-2.0-only
 // See doc/LICENSE for the full GNU General Public License version 2 text.
@@ -243,6 +244,7 @@ void gtk_serial_configure(GtkWindow *parent, const char *initial) {
    GtkWidget *remember = gtk_label_new("Changes remain in memory until /save.");
    gtk_grid_attach(GTK_GRID(grid), remember, 0, 6, 3, 1);
    GtkWidget *status = gtk_label_new("Disconnect an attached endpoint before editing. Files append received bytes only.");
+   rr_gtk_status_watch(status,"gtk.serial",LOG_INFO);
    gtk_grid_attach(GTK_GRID(grid), status, 0, 7, 3, 1);
    gtk_widget_show_all(dialog);
    int response;
