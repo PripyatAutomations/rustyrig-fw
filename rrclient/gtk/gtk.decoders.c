@@ -29,6 +29,7 @@
 static GtkWidget *decode_notebook;
 static void decoder_time_sync_clicked(GtkButton *button, gpointer data);
 static void decoder_system_sync_clicked(GtkButton *button, gpointer data);
+static void decoder_system_relinquish_clicked(GtkButton *button, gpointer data);
 static void decoder_system_sync_response(GObject *source, GAsyncResult *result, gpointer data);
 /* Decoded messages are not serial bytes. Keep this event-driven view separate from VTE so a noisy worker cannot overwrite or reflow an interactive PTY. */
 typedef struct {
@@ -54,7 +55,7 @@ typedef struct {
    decode_image_origin_t wefax_origin;
    GtkWidget *sstv_image;
    GtkWidget *time_clock, *time_station, *time_status, *time_detail;
-   GtkWidget *time_progress, *time_sync, *time_system_sync, *time_system_status;
+   GtkWidget *time_progress, *time_sync, *time_system_sync, *time_system_relinquish, *time_system_status;
    GSubprocess *time_authorizer;
    GDataInputStream *time_authorizer_output;
    GCancellable *time_authorizer_cancel;
@@ -253,6 +254,14 @@ static decode_tab_t *decode_tab_for(const rr_local_modem_decode_t *d) {
           "with no guaranteed upper bound. Affects the entire computer.");
       g_signal_connect(tab->time_system_sync, "clicked", G_CALLBACK(decoder_system_sync_clicked), tab);
       gtk_box_pack_start(GTK_BOX(body), tab->time_system_sync, FALSE, FALSE, 0);
+      tab->time_system_relinquish = gtk_button_new_with_label("Relinquish privileges");
+      gtk_widget_set_tooltip_text(tab->time_system_relinquish,
+          "Cancel the armed clock change and terminate RustyRig's privileged time helper. "
+          "Does not revoke authorizations granted to other applications.");
+      gtk_widget_set_sensitive(tab->time_system_relinquish, FALSE);
+      g_signal_connect(tab->time_system_relinquish, "clicked",
+                       G_CALLBACK(decoder_system_relinquish_clicked), tab);
+      gtk_box_pack_start(GTK_BOX(body), tab->time_system_relinquish, FALSE, FALSE, 0);
       tab->time_system_status = gtk_label_new(
           "OS clock unchanged. Remote SDR timing may be off by 100–5,000 ms or more; "
           "network buffering is uncalibrated.");
@@ -1416,11 +1425,38 @@ static void decoder_system_sync_response(GObject *source, GAsyncResult *result, 
    tab->time_authorized = FALSE;
    tab->time_setting = FALSE;
    gtk_widget_set_sensitive(tab->time_system_sync, TRUE);
+   gtk_widget_set_sensitive(tab->time_system_relinquish, FALSE);
    g_clear_object(&tab->time_authorizer_output);
    g_clear_object(&tab->time_authorizer_cancel);
    g_clear_object(&tab->time_authorizer);
    g_clear_error(&error);
    g_free(line);
+}
+
+/* The only elevated process belongs to this specific decoder tab.
+ * Revoke its ability to change the clock by terminating it immediately.
+ * The dedicated policy uses auth_admin (not auth_admin_keep), so no temporary
+ * authorization for this action is retained by our default policy. */
+static void decoder_system_relinquish_clicked(GtkButton *button, gpointer data) {
+   (void)button;
+   decode_tab_t *tab = data;
+   if (!tab || !tab->time_authorizer || !tab->time_system_status) return;
+   gboolean setting = tab->time_setting;
+   tab->time_authorized = FALSE;
+   tab->time_setting = FALSE;
+   if (tab->time_authorizer_cancel) g_cancellable_cancel(tab->time_authorizer_cancel);
+   g_subprocess_force_exit(tab->time_authorizer);
+   g_clear_object(&tab->time_authorizer_output);
+   g_clear_object(&tab->time_authorizer_cancel);
+   g_clear_object(&tab->time_authorizer);
+   gtk_widget_set_sensitive(tab->time_system_sync, TRUE);
+   gtk_widget_set_sensitive(tab->time_system_relinquish, FALSE);
+   gtk_label_set_text(GTK_LABEL(tab->time_system_status),
+       setting ? "Clock helper terminated; a previously submitted clock update may already have completed."
+               : "Clock sync disarmed; privileged clock helper terminated.");
+   Log(LOG_INFO, "gtk.decoders.time-system",
+       "Operator relinquished WWV system-clock helper; %s",
+       setting ? "clock update was already submitted" : "no clock update submitted");
 }
 
 static void decoder_system_sync_clicked(GtkButton *button, gpointer data) {
@@ -1453,6 +1489,7 @@ static void decoder_system_sync_clicked(GtkButton *button, gpointer data) {
       return;
    }
    gtk_widget_set_sensitive(GTK_WIDGET(button), FALSE);
+   gtk_widget_set_sensitive(tab->time_system_relinquish, TRUE);
    tab->time_authorizer_cancel = g_cancellable_new();
    tab->time_authorizer_output = g_data_input_stream_new(g_subprocess_get_stdout_pipe(tab->time_authorizer));
    gtk_label_set_text(GTK_LABEL(tab->time_system_status), "Requesting Polkit authorization now…");
