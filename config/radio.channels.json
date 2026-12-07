@@ -363,6 +363,20 @@
             "bandwidth": "3000",
             "mode": "USB",
             "tx_power": 1000
+         },
+         "12": {
+            "name": "3927 LSB Wasteland",
+            "freq": 3927000,
+            "bandwidth": "3000",
+            "mode": "LSB",
+            "tx_power": 0
+         },
+         "13": {
+            "name": "3910 LSB Wasteland",
+            "freq": 3910000,
+            "bandwidth": "3000",
+            "mode": "LSB",
+            "tx_power": 0
          }
       },
       "FREEBAND": {
