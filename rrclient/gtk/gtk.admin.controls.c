@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 // This is part of RustyRig: https://github.com/PripyatAutomations/rustyrig-fw
 // SPDX-License-Identifier: GPL-2.0-only
 // See doc/LICENSE for the full GNU General Public License version 2 text.
@@ -1001,6 +1002,7 @@ GtkWidget *gtk_admin_controls_page(void) {
    gtk_box_pack_start(GTK_BOX(box), admin_controls_bounded_row(filter_header), FALSE, FALSE, 0);
    g_signal_connect(control_filter, "changed", G_CALLBACK(admin_control_filter_changed), NULL);
    control_status = gtk_label_new("Select a connected server and Refresh.");
+   rr_gtk_status_watch(control_status,"gtk.admin.controls",LOG_INFO);
    control_combo = gtk_combo_box_text_new();
    control_scale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0, 100, 1);
    gtk_scale_set_digits(GTK_SCALE(control_scale), 0);
