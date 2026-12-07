@@ -1049,8 +1049,13 @@ int main(int argc, char **argv) {
       webcam_init();
    }
 
-   if (fwdsp_ready && !rrserver_media_audio_init()) {
-      Log(LOG_CRIT, "pcm.hub", "Rig audio hub initialization failed");
+   /* Native ALSA/Pulse graph workers do not depend on fwdsp. A headless
+    * server may have no fwdsp process but still need live PCM microphone
+    * capture, routing and playback. Keep fwdsp-dependent paths optional. */
+   if (!rrserver_media_audio_init()) {
+      Log(LOG_WARN, "pcm.hub",
+          "One or more server audio paths could not start; native capture/playback "
+          "and fwdsp failures are reported separately under routing/audio.device");
    }
    /* Application timers are transport independent. */
    g_timeout_add(1000, rr_timer_clock_cb, NULL);
