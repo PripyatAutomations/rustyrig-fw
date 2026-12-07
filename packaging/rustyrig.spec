@@ -90,6 +90,8 @@ install -Dpm0755 bin/rrbridge-rtl_tcp.so %{buildroot}/usr/lib/rustyrig/modules/r
 install -Dpm0755 bin/rrbridge-spyserver.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-spyserver.so
 install -Dpm0755 bin/rrbridge-fmdx.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-fmdx.so
 install -Dpm0755 bin/rrbridge-novasdr.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-novasdr.so
+/usr/lib/rustyrig/modules/rrbridge/rrbridge-ubersdr.so
+install -Dpm0755 bin/rrbridge-ubersdr.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-ubersdr.so
 install -Dpm0755 bin/rrserver %{buildroot}%{_bindir}/rrserver
 install -Dpm0755 bin/rrhashpass %{buildroot}/usr/lib/rustyrig/rrhashpass
 for module in bin/rrserver-gps*.so; do install -Dpm0755 "$module" "%{buildroot}/usr/lib/rustyrig/modules/rrserver/${module##*/}"; done
