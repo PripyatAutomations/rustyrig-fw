@@ -250,7 +250,7 @@ bool rr_directory_sources_save(const GPtrArray *items) {
       return false;
    }
    GKeyFile *key = g_key_file_new();
-   g_key_file_set_boolean(key, "catalog", "presets_v2", TRUE);
+   g_key_file_set_boolean(key, "catalog", "presets_v3", TRUE);
    GHashTable *ids = g_hash_table_new(g_str_hash, g_str_equal);
    bool valid = true;
    for (guint i = 0; i < items->len; i++) {
