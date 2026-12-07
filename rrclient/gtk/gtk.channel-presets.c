@@ -6,6 +6,7 @@
 #include "gtk.chat.h"
 #include "gtk.floating-panel.h"
 #include "gtk.core.h"
+#include "gtk.tree-style.h"
 #include <rrclient/channel.presets.h>
 #include <rrclient/vfo.h>
 #include <rrclient/vfo.snapshot.h>
@@ -19,7 +20,8 @@ enum { P_GROUP, P_SLOT, P_NAME, P_FREQ, P_MODE, P_WIDTH, P_POWER, P_NOTES, P_COU
 typedef struct {
    RRFloatPanel *panel;
    GtkWidget *window, *tree, *status, *group, *slot, *name, *freq, *mode, *width, *power, *notes, *room, *vfo, *server;
-   GtkListStore *store;
+   GtkTreeStore *store;
+   GHashTable *group_rows;
 } PresetUI;
 static PresetUI *active;
 static rrclient_vfo_snapshot_t memory_vfo_snapshot;
@@ -66,20 +68,60 @@ static void refresh_servers(PresetUI *ui) {
 static void tell(PresetUI *ui, const char *message) {
    gtk_label_set_text(GTK_LABEL(ui->status), message);
 }
+/* Group nodes carry no memory: only their children may be selected/applied. */
 static void row_append(const rr_channel_preset_t *p, void *user) {
    PresetUI *ui = user;
+   GtkTreeIter *parent = g_hash_table_lookup(ui->group_rows, p->group);
+   if (!parent) {
+      parent = g_new0(GtkTreeIter, 1);
+      gtk_tree_store_append(ui->store, parent, NULL);
+      gtk_tree_store_set(ui->store, parent, P_GROUP, p->group,
+                         P_NAME, p->group, P_SLOT, G_MAXUINT, -1);
+      g_hash_table_insert(ui->group_rows, g_strdup(p->group), parent);
+   }
    GtkTreeIter row;
-   gtk_list_store_append(ui->store, &row);
+   gtk_tree_store_append(ui->store, &row, parent);
    char freq[32], width[32], power[32];
    g_snprintf(freq, sizeof(freq), "%" G_GUINT64_FORMAT, (guint64)p->frequency_hz);
    g_snprintf(width, sizeof(width), "%u", p->bandwidth_hz);
    g_snprintf(power, sizeof(power), "%u", p->tx_power);
-   gtk_list_store_set(ui->store, &row, P_GROUP, p->group, P_SLOT, p->slot, P_NAME, p->name, P_FREQ, freq, P_MODE, p->mode, P_WIDTH, width, P_POWER, power,
-                      P_NOTES, p->notes, -1);
+   gtk_tree_store_set(ui->store, &row, P_GROUP, p->group, P_SLOT, p->slot,
+                      P_NAME, p->name, P_FREQ, freq, P_MODE, p->mode,
+                      P_WIDTH, width, P_POWER, power, P_NOTES, p->notes, -1);
+}
+static void remember_group_expansion(GtkTreeView *view, GtkTreePath *path,
+                                     gpointer data) {
+   (void)view;
+   GHashTable *expanded = data;
+   GtkTreeIter row;
+   GtkTreeModel *model = gtk_tree_view_get_model(GTK_TREE_VIEW(active->tree));
+   if (gtk_tree_model_get_iter(model, &row, path)) {
+      gchar *group = NULL;
+      gtk_tree_model_get(model, &row, P_GROUP, &group, -1);
+      if (group) g_hash_table_add(expanded, group);
+   }
 }
 static void refresh(PresetUI *ui) {
-   gtk_list_store_clear(ui->store);
+   GHashTable *expanded = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+   gboolean first = gtk_tree_model_iter_n_children(GTK_TREE_MODEL(ui->store), NULL) == 0;
+   gtk_tree_view_map_expanded_rows(GTK_TREE_VIEW(ui->tree), remember_group_expansion, expanded);
+   gtk_tree_store_clear(ui->store);
+   g_hash_table_remove_all(ui->group_rows);
    rr_channel_preset_foreach(row_append, ui);
+   GtkTreeModel *model = GTK_TREE_MODEL(ui->store);
+   GtkTreeIter row;
+   for (gboolean valid = gtk_tree_model_get_iter_first(model, &row); valid;
+        valid = gtk_tree_model_iter_next(model, &row)) {
+      gchar *group = NULL;
+      gtk_tree_model_get(model, &row, P_GROUP, &group, -1);
+      if (first || (group && g_hash_table_contains(expanded, group))) {
+         GtkTreePath *path = gtk_tree_model_get_path(model, &row);
+         gtk_tree_view_expand_row(GTK_TREE_VIEW(ui->tree), path, FALSE);
+         gtk_tree_path_free(path);
+      }
+      g_free(group);
+   }
+   g_hash_table_destroy(expanded);
 }
 static GtkWidget *field(GtkWidget *grid, int col, int row, const char *label) {
    GtkWidget *text = gtk_label_new(label);
@@ -99,6 +141,13 @@ static void select_changed(GtkTreeSelection *selection, gpointer user) {
    }
    gchar *values[7] = {0};
    guint slot = 0;
+   if (!gtk_tree_model_iter_parent(model, &(GtkTreeIter){0}, &row)) {
+      gchar *group = NULL;
+      gtk_tree_model_get(model, &row, P_GROUP, &group, -1);
+      if (group) gtk_entry_set_text(GTK_ENTRY(ui->group), group);
+      g_free(group);
+      return;
+   }
    gtk_tree_model_get(model, &row, P_GROUP, &values[0], P_SLOT, &slot, P_NAME, &values[1], P_FREQ, &values[2], P_MODE, &values[3], P_WIDTH, &values[4], P_POWER,
                       &values[5], P_NOTES, &values[6], -1);
    GtkWidget *entries[] = {ui->group, ui->name, ui->freq, ui->mode, ui->width, ui->power, ui->notes};
@@ -313,6 +362,7 @@ static void destroyed(GtkWidget *widget, gpointer user) {
    if (memory_vfo_token) event_off_token(memory_vfo_token);
    memory_vfo_token = 0;
    memory_vfo_known = FALSE;
+   g_hash_table_destroy(ui->group_rows);
    g_object_unref(ui->store);
    if (active == ui) {
       active = NULL;
@@ -366,13 +416,16 @@ void gtk_channel_presets_show(void) {
    GtkWidget *main = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
    gtk_container_set_border_width(GTK_CONTAINER(main), 6);
    gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(ui->panel)), main, TRUE, TRUE, 0);
+   ui->group_rows = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
    ui->store =
-      gtk_list_store_new(P_COUNT, G_TYPE_STRING, G_TYPE_UINT, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
+      gtk_tree_store_new(P_COUNT, G_TYPE_STRING, G_TYPE_UINT, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
    ui->tree = gtk_tree_view_new_with_model(GTK_TREE_MODEL(ui->store));
+   rr_gtk_tree_style(ui->tree);
    const char *labels[] = {"Group", "#", "Name", "Frequency (Hz)", "Mode", "Width (Hz)", "TX power", "Notes"};
    for (int col = 0; col < P_COUNT; col++) {
       GtkCellRenderer *cell = gtk_cell_renderer_text_new();
       GtkTreeViewColumn *column = gtk_tree_view_column_new_with_attributes(labels[col], cell, "text", col, NULL);
+      gtk_tree_view_column_set_cell_data_func(column, cell, rr_gtk_tree_stripe_cell, ui->tree, NULL);
       gtk_tree_view_column_set_resizable(column, TRUE);
       if (col == P_NAME) {
          gtk_tree_view_column_set_expand(column, TRUE);
