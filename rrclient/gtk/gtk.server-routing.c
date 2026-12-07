@@ -3740,7 +3740,11 @@ static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
    GtkWidget *grid = gtk_grid_new();
    gtk_grid_set_row_spacing(GTK_GRID(grid), 6);
    gtk_grid_set_column_spacing(GTK_GRID(grid), 8);
-   gtk_box_pack_start(GTK_BOX(area), grid, FALSE, FALSE, 6);
+   GtkWidget *scroller = gtk_scrolled_window_new(NULL, NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroller), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+   gtk_widget_set_size_request(scroller, 600, 430);
+   gtk_container_add(GTK_CONTAINER(scroller), grid);
+   gtk_box_pack_start(GTK_BOX(area), scroller, TRUE, TRUE, 6);
    GtkWidget *alias = backend_form_row(grid, 0, "Rig alias", gtk_entry_new());
    char new_alias[32] = "rig1";
    if (!existing) {
