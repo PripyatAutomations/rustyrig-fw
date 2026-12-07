@@ -251,7 +251,8 @@ void gtk_freq_entry_set_tune_callback(GtkFreqEntry *fe, GtkFreqTuneFunc fn, void
 }
 
 static char last_profile[128], last_action[64], last_tail[16384];
-static unsigned requests;
+static unsigned requests, status_subscriptions, status_unsubscriptions;
+static char last_status_rate[32];
 static gboolean selector_b_known = TRUE, selector_a_online = TRUE;
 static rrconn_t selector_a = {.is_ws = true, .authenticated = true};
 static rrconn_t selector_b = {.is_ws = true, .authenticated = true};
@@ -289,6 +290,12 @@ bool gtk_admin_command_event(GtkWidget *label, const char *profile, const char *
    g_strlcpy(last_profile, profile ? profile : "", sizeof(last_profile));
    g_strlcpy(last_action, action ? action : "", sizeof(last_action));
    g_strlcpy(last_tail, tail ? tail : "", sizeof(last_tail));
+   if (!g_strcmp0(action, "audio-routing-subscribe")) {
+      status_subscriptions++;
+      g_strlcpy(last_status_rate, tail ? tail : "", sizeof(last_status_rate));
+   } else if (!g_strcmp0(action, "audio-routing-unsubscribe")) {
+      status_unsubscriptions++;
+   }
    requests++;
    return true;
 }
@@ -723,7 +730,11 @@ int main(void) {
    while (gtk_events_pending()) {
       gtk_main_iteration();
    }
-   assert(requests == 1 && !strcmp(last_action, "audio-routing-get"));
+   assert(status_subscriptions == 1 && !strcmp(last_status_rate, "1"));
+   assert(requests == 2 && !strcmp(last_action, "audio-routing-get"));
+   /* The rest of the fixture counts graph requests, independently of
+    * the one initial mapped-tab telemetry subscription. */
+   requests = 1;
    audio_reply("node-b", "2", TRUE, FALSE, FALSE);
    assert(!audio_loaded);
    audio_reply("node-a", "3", TRUE, TRUE, FALSE);
@@ -1594,6 +1605,36 @@ int main(void) {
    assert(!strcmp(trunk_parsed->trunks[0].label, "Audio / CAT trunk"));
    g_free(saved_trunk);
    g_free(trunk_parsed);
+   /* Remote readback changes only the view. No graph revision, dirty
+    * bit or staged trunk wiring can be changed by a status packet. */
+   assert(audio_rigs && audio_rigs->len);
+   const gboolean draft_was_dirty = audio_dirty;
+   const gint64 revision_before_status = audio_revision;
+   dict *live_status = dict_new();
+   rr_server_audio_rig_view_t *live_rig = g_ptr_array_index(audio_rigs, 0);
+   dict_add(live_status, "id", live_rig->id);
+   dict_add(live_status, "capture_runtime", "ready");
+   dict_add(live_status, "playback_runtime", "opening");
+   assert(gtk_server_routing_result("server-audio-routing", "status-rig", live_status, audio_profile));
+   assert(!strcmp(live_rig->capture_runtime, "ready"));
+   assert(!strcmp(live_rig->playback_runtime, "opening"));
+   assert(audio_dirty == draft_was_dirty && audio_revision == revision_before_status);
+   dict_free(live_status);
+   /* The slider must update the active subscription, not request a
+    * routing snapshot; hiding the tab must send no subsequent updates. */
+   GtkWidget *rate = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, .1, 5., .1);
+   gtk_range_set_value(GTK_RANGE(rate), 2.5);
+   audio_status_rate_changed(GTK_RANGE(rate), NULL);
+   audio_status_rate_timer_cancel();
+   const unsigned subs_before_rate = status_subscriptions;
+   (void)audio_status_rate_send(NULL);
+   assert(status_subscriptions == subs_before_rate + 1 && !strcmp(last_status_rate, "2.5"));
+   gtk_widget_destroy(rate);
+   const unsigned before_close = status_unsubscriptions;
+   gtk_widget_hide(window);
+   assert(status_unsubscriptions == before_close + 1);
+   gtk_widget_show_all(window);
+   assert(status_subscriptions == subs_before_rate + 2);
    cairo_destroy(cr);
    cairo_surface_destroy(surface);
    gtk_widget_destroy(window);
