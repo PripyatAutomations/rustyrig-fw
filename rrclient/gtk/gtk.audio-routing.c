@@ -15436,8 +15436,8 @@ void gtk_audio_graph_present(void) {
       GtkWidget *load = gtk_button_new_with_label("Load");
       GtkWidget *save = gtk_button_new_with_label("Save");
       GtkWidget *remove = gtk_button_new_with_label("Remove");
-      GtkWidget *layout_export = gtk_button_new_with_label("Export Layout…");
-      GtkWidget *layout_import = gtk_button_new_with_label("Import Layout…");
+      GtkWidget *layout_export = gtk_button_new_with_label("Export Layout");
+      GtkWidget *layout_import = gtk_button_new_with_label("Import Layout");
       g_signal_connect(layout_export, "clicked", G_CALLBACK(routing_layout_export_file), NULL);
       g_signal_connect(layout_import, "clicked", G_CALLBACK(routing_layout_import_file), NULL);
       graph_profile_load_button = load;
@@ -15556,7 +15556,7 @@ void gtk_audio_graph_present(void) {
       gtk_widget_set_tooltip_text(autoplumb, "Automatically connect new sources; existing and manual patches are unaffected");
       g_signal_connect(autoplumb, "toggled", G_CALLBACK(routing_auto_plumb_changed), NULL);
       gtk_box_pack_start(GTK_BOX(settings_box), autoplumb, FALSE, FALSE, 0);
-      GtkWidget *clear_graph = gtk_button_new_with_label("Clear…");
+      GtkWidget *clear_graph = gtk_button_new_with_label("Clear");
       g_signal_connect(clear_graph, "clicked", G_CALLBACK(routing_clear_graph_clicked), NULL);
       gtk_box_pack_start(GTK_BOX(settings_box), clear_graph, FALSE, FALSE, 0);
 
@@ -15573,7 +15573,7 @@ void gtk_audio_graph_present(void) {
          g_signal_connect(check, "toggled", G_CALLBACK(routing_visibility_checkbox_toggled), GINT_TO_POINTER(idx + 1));
          gtk_box_pack_start(GTK_BOX(visibility_box), check, FALSE, FALSE, 0);
       }
-      GtkWidget *restore_hidden = gtk_button_new_with_label("Restore hidden controls…");
+      GtkWidget *restore_hidden = gtk_button_new_with_label("Restore hidden controls");
       g_signal_connect(restore_hidden, "clicked", G_CALLBACK(routing_compact_hidden_menu), NULL);
       gtk_box_pack_start(GTK_BOX(visibility_box), restore_hidden, FALSE, FALSE, 0);
       gtk_container_add(GTK_CONTAINER(visibility_popover), visibility_box);
