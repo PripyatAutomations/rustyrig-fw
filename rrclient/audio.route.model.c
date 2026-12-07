@@ -685,9 +685,9 @@ rr_audio_route_rig_t *rr_audio_route_document_ensure(rr_audio_route_document_t *
    rig->state = doc->defaults;
    return rig;
 }
-/* A new rig occupies a fresh organizational page in the global server
- * routing document. These are the same 15 stable slot names as the shared
- * SrvRouting editor; slots 1 and 13 are legacy hidden device connectors.
+/* A new rig joins the existing routing page by default; users may move
+ * its connected blocks to another page later. These are the same 15
+ * stable slot names as the SrvRouting editor; slots 1 and 13 are legacy hidden device connectors.
  * The initial *signal* routes come from the document defaults and remain
  * independent of every other rig. Physical soundcard ports are never
  * auto-connected merely because a backend was added. */
