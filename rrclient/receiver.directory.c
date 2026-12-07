@@ -1376,6 +1376,18 @@ static void ensure(void) {
    g_free(parent);
 }
 
+/* SDR List's ext_api=0 means "no confirmed native API", not an
+ * operator-published KiwiSDR API opt-out. Permit an explicit manual Kiwi
+ * override only for receiver families advertising optional Kiwi emulation.
+ * Explicit Kiwi ext_api=0 and all other published opt-outs stay forbidden. */
+static bool manual_kiwi_compatibility(const receiver_directory_entry_t *existing, const char *driver) {
+   return existing && existing->driver && !strcmp(existing->driver,"sdrlist") &&
+      driver && !strcmp(driver,"kiwi") && !existing->flagged && !existing->deleted &&
+      ((existing->description && (strstr(existing->description,"PhantomSDR") ||
+                                  strstr(existing->description,"Web-888"))) ||
+       (existing->name && (strstr(existing->name,"PhantomSDR") ||
+                           strstr(existing->name,"Web-888"))));
+}
 bool receiver_directory_learn(const char *endpoint, dict *fields) {
    ensure();
    char *url = canonical_url(endpoint);
@@ -1403,7 +1415,8 @@ bool receiver_directory_learn(const char *endpoint, dict *fields) {
       stamp = now;
    }
    bool manual = fields && !g_strcmp0(dict_get(fields, "manual", ""), "1");
-   if (manual && receiver_directory_entry_web_only(receiver_directory_find_url(url))) {
+   if (manual && receiver_directory_entry_web_only(receiver_directory_find_url(url)) &&
+       !manual_kiwi_compatibility(receiver_directory_find_url(url),driver)) {
       Log(LOG_WARN, "receiver.directory", "Refusing to overwrite web-only directory policy for %s", url);
       g_free(url);
       return false;
@@ -1503,7 +1516,7 @@ bool receiver_directory_add_manual(const rr_receiver_manual_add_t *request) {
    /* A catalog's web-only declaration is a hard policy. Manual Add may
     * create new entries but may not rewrite an existing opt-out as ext_api=1. */
    const receiver_directory_entry_t *existing = receiver_directory_find_url(url);
-   if (receiver_directory_entry_web_only(existing)) {
+   if (receiver_directory_entry_web_only(existing) && !manual_kiwi_compatibility(existing,driver)) {
       Log(LOG_WARN, "receiver.directory", "Refusing manual SDR add for web-only receiver %s", url);
       g_free(url);
       return false;
