@@ -652,7 +652,7 @@ bool receiver_directory_entry_web_only(const receiver_directory_entry_t *r) {
 }
 
 bool receiver_directory_entry_listed_available(const receiver_directory_entry_t *r) {
-   if (!r || !r->driver || r->flagged || r->offline || r->deleted ||
+   if (!r || !r->driver || receiver_directory_entry_web_only(r) || r->flagged || r->offline || r->deleted ||
        (r->local_state && strcmp(r->local_state, "unknown") && strcmp(r->local_state, "good"))) {
       return false;
    }
@@ -665,7 +665,7 @@ bool receiver_directory_entry_listed_available(const receiver_directory_entry_t 
        r->users_max > 0 && r->ext_api > 0 && r->ext_api < r->users_max) {
       return false;
    }
-   if (receiver_directory_entry_web_only(r) || !strcmp(r->driver, "spyserver")) {
+   if (!strcmp(r->driver, "spyserver")) {
       return true; /* Public metadata, including browser-only receivers. */
    }
    return receiver_directory_entry_accessible(r);
