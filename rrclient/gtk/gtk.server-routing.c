@@ -72,9 +72,12 @@ static gboolean audio_pending_timed_out(gpointer unused) {
    (void)unused;
    audio_pending_timer = 0;
    if (*audio_pending_kind && audio_status && !g_strcmp0(audio_profile, audio_pending_profile) &&
-       !g_strcmp0(selected(), audio_pending_profile))
+       !g_strcmp0(selected(), audio_pending_profile)) {
       gtk_label_set_text(GTK_LABEL(audio_status),
-          "No routing response from rrserver. Check connection/server logs; Refresh to see whether the change was saved.");
+         !g_strcmp0(audio_pending_kind, "backend")
+            ? "No rig/backend result from rrserver yet. Check server logs; Refresh to confirm the live rig catalog."
+            : "No graph-apply result from rrserver yet. The edit may have been saved; check server logs before retrying Apply.");
+   }
    audio_pending_kind[0] = 0;
    return G_SOURCE_REMOVE;
 }
@@ -91,7 +94,9 @@ static void audio_pending_start(const char *kind) {
    audio_pending_stop(NULL);
    g_strlcpy(audio_pending_profile, audio_profile, sizeof(audio_pending_profile));
    g_strlcpy(audio_pending_kind, kind, sizeof(audio_pending_kind));
-   audio_pending_timer = g_timeout_add_seconds(15, audio_pending_timed_out, NULL);
+   /* Live hardware/backend reloads may outlast the network round trip.
+    * This only affects feedback; the server remains authoritative. */
+   audio_pending_timer = g_timeout_add_seconds(45, audio_pending_timed_out, NULL);
 }
 static void server_marks_save(void) {
    if (!server_marks || !*audio_profile) {
@@ -6297,7 +6302,10 @@ static gboolean audio_result(dict *row, const char *profile) {
    audio_size_canvas();
    const gboolean saved = !g_strcmp0(dict_get(row, "saved", "false"), "true");
    const gboolean applied = !g_strcmp0(dict_get(row, "applied", "true"), "true");
-   if (saved)
+   /* A successful PUT returns a saved snapshot. Also clear a pending
+    * Apply when a newer authoritative revision arrives via subscription:
+    * another valid snapshot must not leave a stale timeout running. */
+   if (saved || (*audio_pending_kind && !strcmp(audio_pending_kind, "routing") && number > 0 && number != audio_revision))
       audio_pending_stop("routing");
    const char *warning = dict_get(row, "warning", "");
    gtk_label_set_text(GTK_LABEL(audio_status),
