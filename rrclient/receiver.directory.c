@@ -71,6 +71,7 @@ struct directory_job {
 static struct directory_job *job;
 static bool force_openwebrx_next, force_openwebrx_after_kiwi;
 static bool force_spyserver_next, force_spyserver_after_kiwi;
+static bool force_fmdx_next, force_ubersdr_next;
 
 static void changed(void) {
    event_emit("client.receiver-directory.changed", NULL, NULL);
@@ -836,6 +837,12 @@ static char *spyserver_directory_url(void) {
 static char *openwebrx_directory_url(void) {
    const char *url = g_getenv("RRCLIENT_OPENWEBRX_DIRECTORY_URL");
    return url && *url ? g_strdup(url) : rr_directory_source_url("openwebrx", cfg_get("receiver-directory.openwebrx-url"));
+}
+static char *fmdx_directory_url(void) {
+   return rr_directory_source_url("fmdx", "https://servers.fmdx.org/api/");
+}
+static char *ubersdr_directory_url(void) {
+   return rr_directory_source_url("ubersdr", "https://instances.ubersdr.org/api/instances");
 }
 static char *kiwi_directory_url(void) {
    const char *url = g_getenv("RRCLIENT_RECEIVER_DIRECTORY_URL");
@@ -2208,7 +2215,8 @@ static gboolean finish(gpointer unused) {
    }
    /* The OpenWebRX provider has a wholly separate cache and deadline. A
     * malformed/failed response cannot modify Kiwi rows or mark stale SDRs. */
-   if (job->provider && (!strcmp(job->provider, "openwebrx") || !strcmp(job->provider, "spyserver"))) {
+   if (job->provider && (!strcmp(job->provider, "openwebrx") || !strcmp(job->provider, "spyserver") ||
+                          !strcmp(job->provider, "fmdx") || !strcmp(job->provider, "ubersdr"))) {
       GPtrArray *incoming = job->parsed;
       job->parsed = NULL;
       if (incoming) {
@@ -2233,6 +2241,8 @@ static gboolean finish(gpointer unused) {
          force_spyserver_after_kiwi = false;
          force_spyserver_next = true;
          receiver_directory_refresh_force(true);
+      } else if (force_fmdx_next || force_ubersdr_next) {
+         receiver_directory_refresh_force(false);
       }
       return G_SOURCE_REMOVE;
    }
@@ -2297,6 +2307,8 @@ static gboolean finish(gpointer unused) {
       force_spyserver_after_kiwi = false;
       force_spyserver_next = true;
       receiver_directory_refresh_force(true);
+   } else if (force_fmdx_next || force_ubersdr_next) {
+      receiver_directory_refresh_force(false);
    }
    return G_SOURCE_REMOVE;
 }
