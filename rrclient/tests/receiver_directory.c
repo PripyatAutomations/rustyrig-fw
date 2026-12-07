@@ -510,6 +510,27 @@ int main(int argc, char **argv) {
    assert(!receiver_directory_add_manual(&manual));
    g_unlink(user_groups_file);
    g_free(user_groups_file);
+   /* SDR List is browser-first metadata. An explicit, operator-enabled Kiwi
+    * choice on PhantomSDR+ is allowed; a published Kiwi API opt-out is not. */
+   const char *phantom="{\"schema\":1,\"provider\":\"sdrlist\",\"receivers\":["
+      "{\"url\":\"http://phantom.invalid:8073/\",\"driver\":\"sdrlist\","
+      "\"description\":\"PhantomSDR-Plus\",\"name\":\"Phantom Test\",\"ext_api\":0}]}";
+   assert(receiver_directory_import_snapshot(phantom,strlen(phantom),"rrserver.sdrlist"));
+   const receiver_directory_entry_t *phantom_record=receiver_directory_find_url("http://phantom.invalid:8073/");
+   assert(phantom_record && receiver_directory_entry_web_only(phantom_record));
+   rr_receiver_manual_add_t compatible={0};
+   g_strlcpy(compatible.url,"http://phantom.invalid:8073/",sizeof(compatible.url));
+   g_strlcpy(compatible.driver,"kiwi",sizeof(compatible.driver));
+   g_strlcpy(compatible.user_group,"Phantom listeners",sizeof(compatible.user_group));
+   assert(receiver_directory_add_manual(&compatible));
+   phantom_record=receiver_directory_find_url(compatible.url);
+   assert(phantom_record && phantom_record->manual && !strcmp(phantom_record->driver,"kiwi"));
+   char *assigned=rr_receiver_user_group_of(compatible.url);
+   assert(assigned && !strcmp(assigned,"Phantom listeners"));
+   g_free(assigned);
+   assert(receiver_directory_import_snapshot(phantom,strlen(phantom),"rrserver.sdrlist"));
+   assert(receiver_directory_find_url(compatible.url)->manual);
+   assert(!receiver_directory_add_manual(&web_manual));
    char *preferences_file = test_preferences_path();
    g_unlink(preferences_file);
    g_free(preferences_file);
