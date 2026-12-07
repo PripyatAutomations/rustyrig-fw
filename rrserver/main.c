@@ -995,6 +995,9 @@ int main(int argc, char **argv) {
    if (!rrserver_receiver_openwebrx_init()) {
       Log(LOG_WARN, "receiver.openwebrx", "Server OpenWebRX catalog unavailable; Kiwi and radio operation continue");
    }
+   if (!rrserver_receiver_public_init()) {
+      Log(LOG_WARN, "receiver.public", "Public FM-DX/UberSDR/SDR List catalog cache unavailable; radio operation continues");
+   }
 
    /* Restore server-owned routing independently of fwdsp availability.
     * Authorized clients can inspect/reconfigure a headless server even if
@@ -1209,6 +1212,7 @@ int main(int argc, char **argv) {
    }
    host_cleanup();
 
+   rrserver_receiver_public_shutdown();
    rrserver_receiver_spyserver_shutdown();
    rrserver_receiver_openwebrx_shutdown();
    rrserver_receiver_directory_shutdown();
