@@ -49,7 +49,7 @@ static void audio_page_fill(unsigned wanted);
 static GtkWidget *audio_zoom_slider;
 static gboolean audio_snap_enabled;
 static gboolean server_auto_place_enabled = TRUE;
-static gboolean server_auto_route_enabled = FALSE;
+static gboolean server_auto_route_enabled = TRUE;
 static gboolean server_show_inactive_blocks = TRUE;
 #define SERVER_SHOW_INACTIVE_KEY "server.audio.show-inactive-blocks"
 #define SERVER_AUTO_PLACE_KEY "server.audio.auto-placement"
@@ -3226,9 +3226,9 @@ static void audio_card_configure(gint edit_index) {
                 * TX/playback/PTT wire merely because a card was added. */
                for (guint ri = 0; ri < audio_rigs->len; ri++) {
                   const rr_server_audio_rig_view_t *rig = g_ptr_array_index(audio_rigs, ri);
-                  if (!rig->has_rx) {
-                     continue;
-                  }
+                  /* A fresh rig frequently reports has_rx=false until
+                   * its first graph capture is wired. Never use that
+                   * derived state as a prerequisite for creating the wire. */
                   (void)audio_physical_capture_link(index, 0, ri, 0, TRUE);
                   if (card->channels > 1) {
                      (void)audio_physical_capture_link(index, 1, ri, 1, TRUE);
@@ -6935,7 +6935,9 @@ GtkWidget *gtk_server_routing_page(void) {
    server_auto_place_enabled = !place_saved || g_ascii_strcasecmp(place_saved, "false");
    g_free(place_saved);
    char *route_saved = rrclient_database_setting_get(SERVER_AUTO_ROUTE_KEY);
-   server_auto_route_enabled = route_saved && !g_ascii_strcasecmp(route_saved, "true");
+   /* RX-only capture autowiring is the safe default. A saved user
+    * preference (including false) always wins. TX stays disconnected. */
+   server_auto_route_enabled = !route_saved || !g_ascii_strcasecmp(route_saved, "true");
    g_free(route_saved);
    GtkWidget *autoplace = gtk_check_button_new_with_label("Auto-place new sound devices");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(autoplace), server_auto_place_enabled);
