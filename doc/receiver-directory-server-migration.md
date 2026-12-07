@@ -138,3 +138,36 @@ separate future mesh work and is not claimed by this stage.
 - Cover cache expiry across restart, bad JSON, incomplete snapshot, duplicate
   URL, source change, lost server link, no permission, and forced refresh in
   component tests before removing the existing client fetcher.
+
+## Unified public provider cache (December 2026)
+
+The global rrserver catalog now includes `fmdx`, `ubersdr`, and
+`sdrlist` alongside the existing Kiwi, OpenWebRX and SpyServer
+services. A single `rrserver/receiver.public.c` service handles all
+three new providers through one implementation with independent source
+identities, fetch deadlines and SQLite records in
+`$XDG_CACHE_HOME/rustyrig/server-public-sdrs.sqlite3`.
+
+The server performs bounded HTTPS metadata downloads in workers, normalizes
+public listings to the same versioned receiver schema as the client,
+persists last-good snapshots, and refreshes the upstream on its own
+24-hour schedule (one-hour retry after error). Receiver endpoints are
+never contacted by the catalog fetcher. Authenticated rrclients request
+per-provider chunks, verify the SHA-256 digest, and merge the snapshot
+into their normal local SQLite receiver records. The import advances
+the matching client's provider deadline, avoiding a redundant download
+immediately after receiving a server snapshot. A disconnected client
+can continue from its existing local cache and independently refresh
+when due.
+
+The supported shared providers are KiwiSDR, OpenWebRX/OpenWebRX+,
+SpyServer, FM-DX, UberSDR, and SDR List. Browser-only entries (including
+PhantomSDR+ installations without an explicitly enabled native endpoint)
+remain metadata-only. WebSDR/Web-888 are source presets, not additional
+native scraper/decoder implementations. All manual entries and their
+User SDRs folders remain client-owned; servers do not publish a user's
+private receiver entries or credentials to other listeners.
+
+The `refresh` command is still privileged, rate limited, and operates
+per provider. An opening Directory view uses snapshots; it is not a
+reason for each client to fetch every upstream feed.
