@@ -4002,11 +4002,13 @@ static void audio_canvas_menu_select(GtkMenuItem *item, gpointer unused) {
             break;
          }
       }
-      gboolean inactive = n->stale || n->failed;
-      wanted[i] = (mode == 0 && !n->hidden) ||
-                  (mode == 2 && !audio_selected_nodes[i] && !n->hidden) ||
-                  (mode == 3 && !connected && !n->hidden) ||
-                  (mode == 4 && inactive);
+      rrui_patch_select_item_t item = {
+         .visible = !n->hidden,
+         .selected = audio_selected_nodes[i],
+         .connected = connected,
+         .inactive = n->stale || n->failed
+      };
+      wanted[i] = rrui_patch_select_match((rrui_patch_select_mode_t)mode, item);
    }
    memcpy(audio_selected_nodes, wanted, sizeof(wanted));
    server_audio_view_clear(&view);
