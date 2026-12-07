@@ -2794,6 +2794,11 @@ static gboolean audio_draw(GtkWidget *widget, cairo_t *cr, gpointer user) {
    audio_page_background_draw(widget, cr);
    cairo_save(cr);
    cairo_scale(cr, audio_zoom, audio_zoom);
+   if (server_rackbay_view) {
+      const double width = gtk_widget_get_allocated_width(audio_canvas) / MAX(.01, audio_zoom);
+      const double height = gtk_widget_get_allocated_height(audio_canvas) / MAX(.01, audio_zoom);
+      rr_gtk_graph_rack_rails(cr, width, height, 0.);
+   }
    /* Rig ownership is a background grouping, never a signal cable.
     * The independently routed physical cards live outside this frame. */
    audio_rig_groups_draw(cr, graph, FALSE);
