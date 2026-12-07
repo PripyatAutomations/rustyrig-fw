@@ -16045,6 +16045,7 @@ void gtk_audio_routing_shutdown(void) {
    g_clear_pointer(&graph_rack_positions, g_hash_table_destroy);
 
    group_dragging = group_moved = FALSE;
+   g_clear_pointer(&group_controller, rrui_patch_group_free);
    g_clear_pointer(&group_blocks, g_ptr_array_unref);
    if (graph_selection) {
       g_hash_table_destroy(graph_selection);
