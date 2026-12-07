@@ -1824,7 +1824,11 @@ bool rr_audio_route_document_parse(const char *text, rr_audio_route_document_t *
                break;
             }
             static const char *const keys[] = {"id", "page0", "page1", "x0", "y0", "x1", "y1", "label"};
-            if (!document_group_keys(kf, group, keys, G_N_ELEMENTS(keys))) {
+            /* The label was added after v5 trunks shipped. Older saved
+             * trunks have seven keys; preserve them rather than rejecting
+             * the entire live graph on startup. */
+            const gboolean has_label = g_key_file_has_key(kf, group, "label", NULL);
+            if (!document_group_keys(kf, group, keys, has_label ? G_N_ELEMENTS(keys) : G_N_ELEMENTS(keys) - 1)) {
                ok = false;
                break;
             }
