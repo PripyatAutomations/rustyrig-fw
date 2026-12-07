@@ -3794,6 +3794,17 @@ static void receiver_backend_changed(GtkComboBox *combo, gpointer data) {
       backend->has_kiwi_auth ? "Kiwi-compatible backend: optional identifier and session password, if permitted by the station operator." :
       "Native receive-audio backend: decoded PCM is available for Routing, recording and DSP.");
 }
+static void receiver_type_changed(GtkComboBox *combo, gpointer data) {
+   RRManualBackendForm *form=data;
+   const char *kind=gtk_combo_box_get_active_id(combo);
+   const gboolean iq=kind && !strcmp(kind,"iq");
+   gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(form->backend));
+   for (unsigned i=0;i<G_N_ELEMENTS(receiver_backends);++i)
+      if (receiver_backends[i].is_iq==iq)
+         gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(form->backend),
+            receiver_backends[i].id,receiver_backends[i].label);
+   gtk_combo_box_set_active(GTK_COMBO_BOX(form->backend),0);
+}
 static void add_sdr_clicked(GtkButton *button, gpointer unused) {
    (void)unused;
    const char *compat_url = button ? g_object_get_data(G_OBJECT(button), "kiwi-compatible-url") : NULL;
@@ -3819,10 +3830,11 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
       gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(user_folder), g_ptr_array_index(user_folders, i));
    g_ptr_array_unref(user_folders);
    gtk_combo_box_set_active(GTK_COMBO_BOX(user_folder), 0);
+   GtkWidget *type = gtk_combo_box_text_new();
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(type),"audio","Demodulated receive audio");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(type),"iq","Raw network I/Q");
    GtkWidget *driver = gtk_combo_box_text_new();
-   for (unsigned i=0;i<G_N_ELEMENTS(receiver_backends);++i)
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver),receiver_backends[i].id,receiver_backends[i].label);
-   gtk_combo_box_set_active(GTK_COMBO_BOX(driver), 0);
+   /* Backend options are populated from the selected SDR type below. */
    gtk_entry_set_placeholder_text(GTK_ENTRY(profile_entry), "Optional SDR ID|profile ID");
    GtkWidget *proxy = gtk_combo_box_text_new();
    GtkWidget *server = gtk_combo_box_text_new();
@@ -3857,8 +3869,8 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
       gtk_combo_box_set_active(GTK_COMBO_BOX(server), 0);
    }
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(connect), TRUE);
-   GtkWidget *fields[] = {driver, url, name, user_folder, profile_entry, username, password, proxy, server, connect};
-   const char *labels[] = {"SDR backend", "Receiver URL", "Name", "User SDR group", "OpenWebRX profile", "Kiwi identifier", "Kiwi password", "Bridge", "rrserver proxy", ""};
+   GtkWidget *fields[] = {type, driver, url, name, user_folder, profile_entry, username, password, proxy, server, connect};
+   const char *labels[] = {"SDR type", "Available backend", "Receiver URL", "Name", "User SDR group", "OpenWebRX profile", "Kiwi identifier", "Kiwi password", "Bridge", "rrserver proxy", ""};
    for (unsigned i = 0; i < G_N_ELEMENTS(fields); i++) {
       if (*labels[i]) {
          GtkWidget *label = gtk_label_new(labels[i]);
@@ -3875,7 +3887,8 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
    RRManualBackendForm backend_form = {.backend=driver, .url=url, .profile=profile_entry,
       .username=username, .password=password, .info=notice};
    g_signal_connect(driver,"changed",G_CALLBACK(receiver_backend_changed),&backend_form);
-   receiver_backend_changed(GTK_COMBO_BOX(driver),&backend_form);
+   g_signal_connect(type,"changed",G_CALLBACK(receiver_type_changed),&backend_form);
+   gtk_combo_box_set_active(GTK_COMBO_BOX(type),0);
    if (compat_url) {
       gtk_label_set_text(GTK_LABEL(notice),
          "Kiwi-compatible access must be enabled by the receiver operator. "
@@ -3883,7 +3896,7 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
          "Confirm that external clients are permitted. This creates a separate Kiwi entry.");
    }
    gtk_label_set_xalign(GTK_LABEL(notice), 0.);
-   gtk_grid_attach(GTK_GRID(grid), notice, 0, 10, 2, 1);
+   gtk_grid_attach(GTK_GRID(grid), notice, 0, 11, 2, 1);
    gtk_widget_show_all(dialog);
    while (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
       rr_receiver_manual_add_t req = {0};
