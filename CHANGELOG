@@ -1,8 +1,17 @@
 rustyrig-fw (1.0.8) testing; urgency=medium
 
+  * Route client and server patchbay group movement through the same
+    RustyUI controller, including snap, obstruction resistance, bounded
+    movement, chained shoves and restoring displaced neighbors. Keep
+    local layout persistence and server-authorized graph edits separate.
+  * Share marquee containment and smooth Routing autopan mathematics with
+    RustyUI, removing duplicated geometry logic from the two GTK editors.
+  * Add a focused syntax-check workflow for the GTK Routing and SrvRouting
+    sources against the extracted RustyUI headers.
+
   * Prepare rustyrig-fw 1.0.8 release.
 
- -- Pripyat Automations <dangerousdevices@istabpeople.com>  Sun, 06 Dec 2026 08:42:21 -0500
+ -- Pripyat Automations <dangerousdevices@istabpeople.com>  Mon, 07 Dec 2026 02:10:16 -0500
 
 rustyrig-fw (1.0.7) testing; urgency=medium
 
