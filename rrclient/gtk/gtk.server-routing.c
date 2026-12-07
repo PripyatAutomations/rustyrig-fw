@@ -2750,38 +2750,145 @@ static void server_audio_view_build(server_audio_view_t *v) {
       if (!rrui_patch_block_visible(server_show_inactive_blocks, v->nodes[n].stale, v->nodes[n].failed))
          v->nodes[n].hidden = TRUE;
 }
-/* Automatically group only the 15 rig-owned nodes. Physical cards,
- * shared modems and trunk endpoints are independent graph resources.
- * Each page gets a frame around just its visible slice of the rig. */
-static gboolean audio_rig_group_frame(const server_audio_view_t *v, guint rig_index,
-                                       rrui_gtk_patch_owner_frame_t *frame) {
-   return audio_rigs && v && frame && rig_index < audio_rigs->len &&
-      (rig_index + 1u) * SB_COUNT <= v->count &&
-      rrui_gtk_patch_owner_bounds(&v->nodes[rig_index * SB_COUNT], SB_COUNT, frame);
+/* Associations are visual-only and keyed by server and stable node ID.
+ * They do not change PCM edges, physical device ownership, or PTT. */
+static GHashTable *rig_visual_cache;
+static char rig_visual_profile[128];
+static void rig_visual_ensure(void) {
+   if (rig_visual_cache && !strcmp(rig_visual_profile,audio_profile)) return;
+   g_clear_pointer(&rig_visual_cache,g_hash_table_destroy);
+   rig_visual_cache=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
+   g_strlcpy(rig_visual_profile,audio_profile,sizeof(rig_visual_profile));
 }
-static void audio_rig_groups_draw(cairo_t *cr, const server_audio_view_t *v, gboolean headers) {
-   for (guint i = 0; audio_rigs && i < audio_rigs->len; i++) {
+static char *rig_visual_key(const char *node) {
+   char *server=g_compute_checksum_for_string(G_CHECKSUM_SHA256,audio_profile,-1);
+   char *id=g_compute_checksum_for_string(G_CHECKSUM_SHA256,node,-1);
+   char *key=g_strdup_printf("server.audio.rig-visual.%s.%s",server,id);
+   g_free(server); g_free(id);
+   return key;
+}
+static const char *rig_visual_get(const char *node) {
+   if (!node || !*node || !*audio_profile) return NULL;
+   rig_visual_ensure();
+   const char *value=g_hash_table_lookup(rig_visual_cache,node);
+   if (!value) {
+      char *key=rig_visual_key(node);
+      char *saved=rrclient_database_setting_get(key);
+      g_hash_table_insert(rig_visual_cache,g_strdup(node),
+                          saved && *saved ? g_strdup(saved):g_strdup(""));
+      g_free(saved); g_free(key);
+      value=g_hash_table_lookup(rig_visual_cache,node);
+   }
+   return value && *value ? value : NULL;
+}
+static guint rig_visual_owner(const server_audio_view_t *v,guint node) {
+   if (!v || !audio_rigs || node>=v->count) return 0;
+   if (node<audio_rigs->len*SB_COUNT) return node/SB_COUNT+1;
+   const char *uuid=rig_visual_get(v->ids[node]);
+   for (guint i=0;uuid && i<audio_rigs->len;i++) {
+      const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,i);
+      if (!strcmp(uuid,rig->id)) return i+1;
+   }
+   return 0;
+}
+static void rig_visual_components(const server_audio_view_t *v,guint *owners,guint *parts) {
+   for (guint i=0;i<v->count;i++) owners[i]=rig_visual_owner(v,i);
+   rrui_gtk_patch_owner_components(v->nodes,owners,v->count,parts,48.);
+}
+static gboolean rig_visual_frame(const server_audio_view_t *v,
+    const guint *parts,guint root,rrui_gtk_patch_owner_frame_t *frame) {
+   rr_gtk_graph_node_t *selected=g_new0(rr_gtk_graph_node_t,v->count);
+   guint count=0;
+   for (guint i=0;i<v->count;i++)
+      if (parts[i]==root) selected[count++]=v->nodes[i];
+   gboolean ok=rrui_gtk_patch_owner_bounds(selected,count,frame);
+   g_free(selected);
+   return ok;
+}
+static void audio_rig_groups_draw(cairo_t *cr,const server_audio_view_t *v,gboolean headers) {
+   if (!audio_rigs || !v || !v->count) return;
+   guint *owners=g_new0(guint,v->count),*parts=g_new0(guint,v->count);
+   rig_visual_components(v,owners,parts);
+   for (guint n=0;n<v->count;n++) {
+      if (parts[n]!=n+1) continue;
+      guint rig_index=owners[n]-1;
+      if (rig_index>=audio_rigs->len) continue;
       rrui_gtk_patch_owner_frame_t frame;
-      if (!audio_rig_group_frame(v, i, &frame)) continue;
-      const rr_server_audio_rig_view_t *rig = g_ptr_array_index(audio_rigs, i);
-      gboolean selected = FALSE;
-      for (guint j = i * SB_COUNT; j < (i + 1u) * SB_COUNT &&
-                                            j < G_N_ELEMENTS(audio_selected_nodes); j++)
-         if (audio_selected_nodes[j] && !v->nodes[j].hidden) { selected = TRUE; break; }
-      gchar *title = rig->rig_name[0] && strcmp(rig->rig_name, rig->alias) ?
-         g_strdup_printf("%s · %s", rig->alias, rig->rig_name) : g_strdup(rig->alias);
-      rrui_gtk_patch_owner_draw(cr, &frame, rig->id, title, selected, headers);
+      if (!rig_visual_frame(v,parts,parts[n],&frame)) continue;
+      const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,rig_index);
+      gboolean selected=FALSE;
+      for (guint j=0;j<v->count && j<G_N_ELEMENTS(audio_selected_nodes);j++)
+         if (parts[j]==parts[n] && audio_selected_nodes[j]) {selected=TRUE;break;}
+      gchar *title=rig->rig_name[0] && strcmp(rig->rig_name,rig->alias)
+         ?g_strdup_printf("%s · %s",rig->alias,rig->rig_name):g_strdup(rig->alias);
+      rrui_gtk_patch_owner_draw(cr,&frame,rig->id,title,selected,headers);
       g_free(title);
    }
+   g_free(owners); g_free(parts);
 }
-static gint audio_rig_group_header_at(const server_audio_view_t *v, double x, double y) {
-   if (!audio_rigs || !v) return -1;
-   for (gint i = (gint)audio_rigs->len - 1; i >= 0; i--) {
+static gint audio_rig_group_header_at(const server_audio_view_t *v,
+                                      double x,double y,guint *root) {
+   if (!audio_rigs || !v || !v->count) return -1;
+   guint *owners=g_new0(guint,v->count),*parts=g_new0(guint,v->count);
+   rig_visual_components(v,owners,parts);
+   gint found=-1;
+   for (guint i=0;i<v->count;i++) {
+      if (parts[i]!=i+1) continue;
       rrui_gtk_patch_owner_frame_t frame;
-      if (audio_rig_group_frame(v, (guint)i, &frame) &&
-          rrui_gtk_patch_owner_header_hit(&frame, x, y)) return i;
+      if (rig_visual_frame(v,parts,parts[i],&frame) &&
+          rrui_gtk_patch_owner_header_hit(&frame,x,y)) {
+         found=(gint)owners[i]-1;
+         if (root) *root=parts[i];
+         break;
+      }
    }
-   return -1;
+   g_free(owners); g_free(parts);
+   return found;
+}
+static void rig_visual_assign(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   const char *node=g_object_get_data(G_OBJECT(item),"rig-node");
+   const char *uuid=g_object_get_data(G_OBJECT(item),"rig-uuid");
+   if (!node || !*node) return;
+   rig_visual_ensure();
+   char *key=rig_visual_key(node);
+   rrclient_database_setting_set(key,uuid?uuid:"");
+   g_free(key);
+   g_hash_table_replace(rig_visual_cache,g_strdup(node),g_strdup(uuid?uuid:""));
+   if (audio_canvas) gtk_widget_queue_draw(audio_canvas);
+}
+static void rig_visual_menu(GtkWidget *menu,const char *node) {
+   if (!menu || !node || !*node || !audio_rigs || !audio_rigs->len) return;
+   server_audio_view_t v;
+   server_audio_view_build(&v);
+   gboolean builtin=FALSE;
+   for (guint i=0;i<v.count;i++)
+      if (v.ids[i] && !strcmp(v.ids[i],node)) {
+         builtin=i<audio_rigs->len*SB_COUNT;
+         break;
+      }
+   server_audio_view_clear(&v);
+   GtkWidget *item=gtk_menu_item_new_with_label("Visual rig group");
+   GtkWidget *submenu=gtk_menu_new();
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(item),submenu);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
+   GtkWidget *none=gtk_menu_item_new_with_label("Ungroup");
+   gtk_widget_set_sensitive(none,!builtin);
+   g_object_set_data_full(G_OBJECT(none),"rig-node",g_strdup(node),g_free);
+   g_signal_connect(none,"activate",G_CALLBACK(rig_visual_assign),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(submenu),none);
+   const char *current=rig_visual_get(node);
+   for (guint i=0;i<audio_rigs->len;i++) {
+      const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,i);
+      gchar *label=g_strdup_printf("%s%s",current && !strcmp(current,rig->id)?"✓ ":"",rig->alias);
+      GtkWidget *choice=gtk_menu_item_new_with_label(label);
+      g_free(label);
+      gtk_widget_set_sensitive(choice,!builtin);
+      g_object_set_data_full(G_OBJECT(choice),"rig-node",g_strdup(node),g_free);
+      g_object_set_data_full(G_OBJECT(choice),"rig-uuid",g_strdup(rig->id),g_free);
+      g_signal_connect(choice,"activate",G_CALLBACK(rig_visual_assign),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(submenu),choice);
+   }
 }
 static gboolean audio_draw(GtkWidget *widget, cairo_t *cr, gpointer user) {
    (void)widget;
@@ -3651,8 +3758,9 @@ static void audio_page_move_action(GtkMenuItem *item, gpointer unused) {
    (void)audio_page_move_group(id, page);
 }
 static void audio_page_menu_append(GtkWidget *menu, const char *id) {
-   if (!menu || !id || !audio_document || audio_document->page_count < 2)
-      return;
+   if (!menu || !id) return;
+   rig_visual_menu(menu,id);
+   if (!audio_document || audio_document->page_count < 2) return;
    const size_t count = audio_document->page_count;
    rrui_gtk_patch_page_item_t *pages =
       g_new0(rrui_gtk_patch_page_item_t,count);
@@ -5452,8 +5560,9 @@ static gboolean audio_canvas_press(GtkWidget *widget, GdkEventButton *event, gpo
       audio_size_canvas();
    }
    if (!found) {
+      guint group_part = 0;
       const gint group_index = event->button == GDK_BUTTON_PRIMARY ?
-         audio_rig_group_header_at(&v, x, y) : -1;
+         audio_rig_group_header_at(&v, x, y, &group_part) : -1;
       if (group_index >= 0 && (event->type == GDK_BUTTON_PRESS || event->type == GDK_2BUTTON_PRESS)) {
          if (event->type == GDK_2BUTTON_PRESS) {
             const rr_server_audio_rig_view_t *rig = g_ptr_array_index(audio_rigs, (guint)group_index);
@@ -5463,9 +5572,12 @@ static gboolean audio_canvas_press(GtkWidget *widget, GdkEventButton *event, gpo
          }
          if (!(event->state & (GDK_SHIFT_MASK | GDK_CONTROL_MASK)))
             memset(audio_selected_nodes, 0, sizeof(audio_selected_nodes));
-         for (guint i = (guint)group_index * SB_COUNT; i < ((guint)group_index + 1u) * SB_COUNT; i++)
-            if (i < G_N_ELEMENTS(audio_selected_nodes) && !v.nodes[i].hidden)
-               audio_selected_nodes[i] = TRUE;
+         guint *owners=g_new0(guint,v.count),*parts=g_new0(guint,v.count);
+         rig_visual_components(&v,owners,parts);
+         for (guint i=0;i<v.count && i<G_N_ELEMENTS(audio_selected_nodes);i++)
+            if (parts[i]==group_part && !v.nodes[i].hidden)
+               audio_selected_nodes[i]=TRUE;
+         g_free(owners); g_free(parts);
          server_audio_view_clear(&v);
          gtk_widget_queue_draw(audio_canvas);
          return TRUE;
