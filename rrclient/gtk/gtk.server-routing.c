@@ -96,7 +96,7 @@ static void audio_pending_start(const char *kind) {
    g_strlcpy(audio_pending_kind, kind, sizeof(audio_pending_kind));
    /* Live hardware/backend reloads may outlast the network round trip.
     * This only affects feedback; the server remains authoritative. */
-   audio_pending_timer = g_timeout_add_seconds(45, audio_pending_timed_out, NULL);
+   audio_pending_timer = g_timeout_add_seconds(15, audio_pending_timed_out, NULL);
 }
 static void server_marks_save(void) {
    if (!server_marks || !*audio_profile) {
