@@ -1493,7 +1493,8 @@ static void routing_graph_clear_selection(void);
 static gboolean routing_marks_key(GtkWidget *w, GdkEventKey *e, gpointer unused) {
    (void)w;
    (void)unused;
-   if ((e->state & GDK_CONTROL_MASK) && (e->keyval == GDK_KEY_a || e->keyval == GDK_KEY_A)) {
+   if ((e->state & (GDK_CONTROL_MASK | GDK_SHIFT_MASK)) == (GDK_CONTROL_MASK | GDK_SHIFT_MASK) &&
+       (e->keyval == GDK_KEY_a || e->keyval == GDK_KEY_A)) {
       routing_select_all_blocks();
       return TRUE;
    }
