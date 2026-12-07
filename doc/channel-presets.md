@@ -13,6 +13,12 @@ Existing channel records and user edits are never overwritten by automatic
 template imports or package upgrades. Manual JSON import retains its
 separate checkbox-controlled matching-slot behavior.
 
+The packaged reference now also includes SSTV (14.230/14.233 MHz USB), FT8,
+FT4, CW QRP calling/activity centers, PSK31 and SSB calling/activity memories.
+These are receive-oriented tuning suggestions, not guaranteed clear channels;
+check band plans, privileges and propagation before transmitting. New entries
+exercise checksum-triggered imports without overwriting stored memories.
+
 Channel memories are **portable receiver presets**, not server-specific
 settings. Each channel contains a group, numeric slot, display name,
 frequency in Hz, mode, bandwidth in Hz, optional notes, and a stored
