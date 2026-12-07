@@ -7896,8 +7896,8 @@ static void routing_context_delete(GtkMenuItem *item, gpointer unused) {
  * reconnect through an explicit trunk instead. */
 static void routing_send_to_page(GtkMenuItem *item, gpointer unused) {
    (void)unused;
-   uint32_t destination = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item), "routing-destination-page"));
-   GPtrArray *ids = g_object_get_data(G_OBJECT(item), "routing-move-ids");
+   uint32_t destination = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item), "rrui-page"));
+   GPtrArray *ids = g_object_get_data(G_OBJECT(item), "rrui-page-selection");
    if (!destination || !ids || !ids->len) {
       return;
    }
@@ -8078,42 +8078,32 @@ static void routing_send_to_page_menu(GtkWidget *menu, const char *target) {
       GHashTableIter it;
       gpointer key;
       g_hash_table_iter_init(&it, graph_selection);
-      while (g_hash_table_iter_next(&it, &key, NULL)) {
+      while (g_hash_table_iter_next(&it, &key, NULL))
          g_ptr_array_add(ids, g_strdup(key));
-      }
    }
-   /* Right-clicking an unselected block acts on that block only. */
+   /* A right-clicked block outside the selection acts on itself. */
    if (target && *target && (!selection || !routing_graph_is_selected(target))) {
-      g_ptr_array_set_size(ids, 0);
-      g_ptr_array_add(ids, g_strdup(target));
+      g_ptr_array_set_size(ids,0);
+      g_ptr_array_add(ids,g_strdup(target));
    }
-   GtkWidget *move = gtk_menu_item_new_with_label("Send to Page");
-   GtkWidget *pages = gtk_menu_new();
-   for (size_t i = 0; i < rr_logic_page_count(); i++) {
-      rr_page_info_t page;
-      if (!rr_logic_page_at(i, &page)) {
-         continue;
-      }
-      char *title = page.name[0] ? g_strdup_printf("Page %u: %s", page.id, page.name) : g_strdup_printf("Page %u", page.id);
-      GtkWidget *choice = gtk_menu_item_new_with_label(title);
-      g_free(title);
-      gtk_widget_set_sensitive(choice, ids->len > 0 && page.id != rr_logic_canvas_get_page());
-      g_object_set_data(G_OBJECT(choice), "routing-destination-page", GUINT_TO_POINTER(page.id));
-      GPtrArray *copy = g_ptr_array_new_with_free_func(g_free);
-      for (guint j = 0; j < ids->len; j++) {
-         g_ptr_array_add(copy, g_strdup(g_ptr_array_index(ids, j)));
-      }
-      g_object_set_data_full(G_OBJECT(choice), "routing-move-ids", copy, (GDestroyNotify)g_ptr_array_unref);
-      if (page.description[0]) {
-         gtk_widget_set_tooltip_text(choice, page.description);
-      }
-      g_signal_connect(choice, "activate", G_CALLBACK(routing_send_to_page), NULL);
-      gtk_menu_shell_append(GTK_MENU_SHELL(pages), choice);
+   const size_t count = rr_logic_page_count();
+   rr_page_info_t *details = g_new0(rr_page_info_t,count);
+   rrui_gtk_patch_page_item_t *pages =
+      g_new0(rrui_gtk_patch_page_item_t,count);
+   size_t used = 0;
+   for (size_t i = 0; i < count; i++) {
+      if (!rr_logic_page_at(i,&details[i])) continue;
+      pages[used++] = (rrui_gtk_patch_page_item_t){
+         .id=details[i].id,.name=details[i].name,
+         .description=details[i].description
+      };
    }
+   rrui_gtk_patch_send_to_page_menu(menu,pages,used,
+      rr_logic_canvas_get_page(),NULL,ids,
+      G_CALLBACK(routing_send_to_page),NULL);
+   g_free(pages);
+   g_free(details);
    g_ptr_array_unref(ids);
-   gtk_widget_set_sensitive(move, rr_logic_page_count() > 1 && (target || (graph_selection && g_hash_table_size(graph_selection) > 0)));
-   gtk_menu_item_set_submenu(GTK_MENU_ITEM(move), pages);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu), move);
 }
 
 /* All wire actions capture stable IDs, never transient snapshot indexes.
