@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 // GTK main window construction, layout, fullscreen and confirmation dialogs.
 // Part of rustyrig-fw.
 // SPDX-License-Identifier: GPL-2.0-only
@@ -662,6 +663,7 @@ static void local_sdr_dialog(void) {
       status_text = g_strdup("Ready. RX audio source: local.sdr.0");
    }
    GtkWidget *status = gtk_label_new(status_text);
+   rr_gtk_status_watch(status,"gtk.local-sdr",LOG_INFO);
    gtk_label_set_xalign(GTK_LABEL(status), 0.);
    gtk_label_set_line_wrap(GTK_LABEL(status), TRUE);
    gtk_grid_attach(GTK_GRID(grid), status, 0, 5, 2, 1);
