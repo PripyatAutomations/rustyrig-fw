@@ -41,7 +41,7 @@ rr_directory_source_t *rr_directory_source_clone(const rr_directory_source_t *r)
    return copy;
 }
 static bool valid_provider(const char *s) {
-   const char *const allowed[] = {"auto", "kiwi", "openwebrx", "spyserver", "ubersdr", "fmdx", "sdrlist", "websdr", "phantomsdr", "novasdr", "web888", "sdrpp", "soapyremote", "rtl_tcp", "ka9q"};
+   const char *const allowed[] = {"auto", "kiwi", "openwebrx", "spyserver", "ubersdr", "fmdx", "sdrlist", "receiverbook", "websdr", "phantomsdr", "novasdr", "web888", "sdrpp", "soapyremote", "rtl_tcp", "ka9q"};
    for (unsigned i = 0; i < G_N_ELEMENTS(allowed); i++) {
       if (!g_strcmp0(s, allowed[i])) {
          return true;
@@ -186,7 +186,7 @@ GPtrArray *rr_directory_sources_load(void) {
       /* Catalog references without a verified machine-readable bulk API.
        * Keep disabled to avoid treating HTML as JSON or scraping operators. */
       g_ptr_array_add(items, preset("receiverbook", "Receiverbook VHF/UHF and HF reference (browser)",
-                                    "websdr", "https://www.receiverbook.de/", true, 19));
+                                    "receiverbook", "https://www.receiverbook.de/map?type=openwebrx", true, 19));
       g_ptr_array_add(items, preset("phantom-official", "PhantomSDR official receiver list (browser)",
                                     "phantomsdr", "https://phantomsdr.github.io/servers", true, 18));
       g_ptr_array_add(items, preset("phantom-community", "Community SDR List (browser)",
@@ -221,12 +221,12 @@ GPtrArray *rr_directory_sources_load(void) {
     * platform catalogs shipped. Add only the new presets once, preserving
     * all existing enable/disable, priority and URL choices. On subsequent
     * saves a schema marker ensures operator-deleted presets stay deleted. */
-   if (configured && !g_key_file_has_key(key, "catalog", "presets_v4", NULL)) {
+   if (configured && !g_key_file_has_key(key, "catalog", "presets_v5", NULL)) {
       struct { const char *id, *name, *provider, *url; gboolean enabled; int priority; } additions[] = {
          {"sdrlist", "SDR List (PhantomSDR+, NovaSDR, UberSDR, etc.)", "sdrlist", "https://sdr-list.xyz/api/v1/receivers", TRUE, 50},
          {"websdr", "Classic WebSDR directory (browser)", "websdr", "https://www.websdr.org/", TRUE, 30},
          {"web888", "Web-888 receiver directory (browser)", "web888", "https://www.rx-888.com/web/rx.html", TRUE, 20},
-         {"receiverbook", "Receiverbook VHF/UHF and HF reference (browser)", "websdr", "https://www.receiverbook.de/", TRUE, 19},
+         {"receiverbook", "Receiverbook VHF/UHF and HF reference (browser)", "receiverbook", "https://www.receiverbook.de/map?type=openwebrx", TRUE, 19},
          {"phantom-official", "PhantomSDR official receiver list (browser)", "phantomsdr", "https://phantomsdr.github.io/servers", TRUE, 18},
          {"phantom-community", "Community SDR List (browser)", "phantomsdr", "https://sdr.shbrg.nl/sdr/", TRUE, 17}
       };
@@ -239,6 +239,20 @@ GPtrArray *rr_directory_sources_load(void) {
          if (!present)
             g_ptr_array_add(items, preset(additions[a].id, additions[a].name, additions[a].provider,
                                           additions[a].url, additions[a].enabled, additions[a].priority));
+      }
+   }
+   /* Migrate our original Receiverbook browser preset only; preserve
+    * operator-modified providers and URLs. A supported machine-readable
+    * cache is now published by rrserver from the map's embedded JSON. */
+   for (guint i=0;i<items->len;++i) {
+      rr_directory_source_t *src=g_ptr_array_index(items,i);
+      if (!strcmp(src->id,"receiverbook") &&
+          !strcmp(src->provider,"websdr") &&
+          !strcmp(src->url,"https://www.receiverbook.de/")) {
+         g_free(src->provider);
+         src->provider=g_strdup("receiverbook");
+         g_free(src->url);
+         src->url=g_strdup("https://www.receiverbook.de/map?type=openwebrx");
       }
    }
    /* Temporary beta policy: enable all known directory presets, including
@@ -266,7 +280,7 @@ bool rr_directory_sources_save(const GPtrArray *items) {
       return false;
    }
    GKeyFile *key = g_key_file_new();
-   g_key_file_set_boolean(key, "catalog", "presets_v4", TRUE);
+   g_key_file_set_boolean(key, "catalog", "presets_v5", TRUE);
    GHashTable *ids = g_hash_table_new(g_str_hash, g_str_equal);
    bool valid = true;
    for (guint i = 0; i < items->len; i++) {
