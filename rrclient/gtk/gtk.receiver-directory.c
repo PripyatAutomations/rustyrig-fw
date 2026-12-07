@@ -2392,6 +2392,7 @@ static void directory_favorite_group_move(GtkMenuItem *item, gpointer unused) {
    }
 }
 static void add_sdr_clicked(GtkButton *button, gpointer unused);
+static void receiver_local_lifecycle(const char *url, const char *driver, gboolean disconnect);
 static void directory_menu_command(GtkMenuItem *item, gpointer user) {
    (void)item;
    const char *command = user;
