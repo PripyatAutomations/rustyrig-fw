@@ -128,7 +128,7 @@ static bool request_one(Catalog *c,rrconn_t *conn,bool force) {
    c->connection=conn;
    snprintf(c->token,sizeof(c->token),"%s-%u",c->id,++c->serial);
    if (force && !catalog_send_request(c,conn,"refresh",0)) {reset(c);return false;}
-   if (!send(c,conn,"list",0)) {reset(c);return false;}
+   if (!catalog_send_request(c,conn,"list",0)) {reset(c);return false;}
    arm(c);
    return true;
 }
