@@ -656,13 +656,23 @@ static void graph_port_tab_ex(cairo_t *cr, const rr_gtk_graph_port_t *p, double 
     * always represented by the colored backing. Ellipsize long names. */
    cairo_set_source_rgba(cr, .98, .99, 1., p->disabled ? .48 : .98);
    PangoLayout *layout = pango_cairo_create_layout(cr);
-   PangoFontDescription *font = pango_font_description_from_string("Sans Bold 8");
+   /* Larger, antialiased labels that actually use their colored sockets.
+    * Full-height ports can wrap to two lines; crowded 19px utility rows
+    * remain one line, so adjacent pins can never overlap. */
+   const gboolean wrap = h >= 30.;
+   PangoFontDescription *font = pango_font_description_from_string("Sans Bold 10");
    pango_layout_set_font_description(layout, font);
    pango_layout_set_width(layout, (int)(tab.label_width * PANGO_SCALE));
    pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
-   pango_layout_set_single_paragraph_mode(layout, TRUE);
+   pango_layout_set_single_paragraph_mode(layout, !wrap);
+   if (wrap) {
+      pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
+      pango_layout_set_height(layout, -2);
+   }
    pango_layout_set_text(layout, caption, -1);
-   cairo_move_to(cr, tab.label_x, tab.label_y);
+   int text_width = 0, text_height = 0;
+   pango_layout_get_pixel_size(layout, &text_width, &text_height);
+   cairo_move_to(cr, tab.label_x, y + MAX(1., (h - text_height) * .5));
    pango_cairo_show_layout(cr, layout);
    pango_font_description_free(font);
    g_object_unref(layout);
