@@ -595,8 +595,8 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
       bool numeric_api =
          api_type == VAL_INT || api_type == VAL_UINT || api_type == VAL_LONG || api_type == VAL_ULONG || api_type == VAL_LLONG || api_type == VAL_ULLONG;
       r->ext_api = numeric_api ? CLAMP(entry_integer(json, prefix, "ext_api", -1), -1, INT_MAX) : -1;
-      if ((!strcmp(r->driver, "spyserver") && !strcmp(provider, "spyserver")) || !strcmp(r->driver, "fmdx")) {
-         r->ext_api = 0; /* Public listings do not confer connect permission. */
+      if (!strcmp(r->driver, "spyserver") && !strcmp(provider, "spyserver")) {
+         r->ext_api = 0; /* Public SpyServer metadata does not grant receiver control. */
       }
       r->offline = entry_flag(json, prefix, "offline");
       r->flagged = entry_flag(json, prefix, "flagged");
