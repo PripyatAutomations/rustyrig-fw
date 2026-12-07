@@ -19,6 +19,7 @@
 #include <librustyui/patchbay.blocks.h>
 #include <librustyui/gtk.patchbay.page.h>
 #include <librustyui/gtk.patchbay.controls.h>
+#include <librustyui/gtk.patchbay.wire-info.h>
 #include <librustyscript/signal.gate.h>
 #include <librustyaxe/event-bus.h>
 #include <librustyaxe/config.h>
@@ -10491,6 +10492,38 @@ static void routing_compact_create(GtkButton *button, gpointer preferred_kind) {
    }
 }
 
+static gboolean graph_link_at(double x,double y,guint *link_index,gint *channel);
+static gchar *routing_trunk_hover_details(const char *id) {
+   if (!routing_trunk_graph || !id) return NULL;
+   rrui_trunk_block_t shape;
+   if (!rrui_trunk_block(routing_trunk_graph,id,&shape)) return NULL;
+   const char *label=rrs_patch_trunk_label(routing_trunk_graph,id);
+   GString *text=g_string_new(label && *label ? label : id);
+   g_string_append_printf(text,"\n%s · A: Page %u   Z: Page %u\n",
+                          id,shape.is_a?shape.page_id:shape.peer_page_id,
+                          shape.is_a?shape.peer_page_id:shape.page_id);
+   g_string_append(text,"Pin  Type       A endpoint  /  Z endpoint\n");
+   unsigned populated=0;
+   for (size_t pin=0;pin<shape.count;pin++) {
+      const rrui_trunk_pin_t *port=&shape.pins[pin];
+      if (port->spare) continue;
+      const char *a=NULL,*z=NULL;
+      unsigned type=port->type;
+      for (guint j=0;routing_trunk_wires && j<routing_trunk_wires->len;j++) {
+         const routing_trunk_wire_t *w=g_ptr_array_index(routing_trunk_wires,j);
+         if (strcmp(w->pin,port->id) || !routing_trunk_wire_exists(w)) continue;
+         const char *peer=rrs_patch_trunk_peer(routing_trunk_graph,id);
+         if (strcmp(w->trunk,id) && (!peer || strcmp(w->trunk,peer))) continue;
+         if (rrs_patch_trunk_is_a(routing_trunk_graph,w->trunk)) a=w->terminal;
+         else z=w->terminal;
+         if (!type) type=w->signal;
+      }
+      rrui_gtk_wire_line(text,(unsigned)pin+1,rrui_gtk_wire_type(type),a,z);
+      populated++;
+   }
+   if (!populated) g_string_append(text,"No assigned circuits\n");
+   return g_string_free(text,FALSE);
+}
 static gboolean routing_graph_tooltip(GtkWidget *widget, gint px, gint py, gboolean keyboard, GtkTooltip *tooltip, gpointer unused) {
    (void)widget;
    (void)unused;
@@ -10500,6 +10533,13 @@ static gboolean routing_graph_tooltip(GtkWidget *widget, gint px, gint py, gbool
    }
    const double x = (px - graph_offset_x) / graph_scale;
    const double y = (py - graph_offset_y) / graph_scale;
+   char trunk_id[64]={0};
+   if (routing_trunk_hit(x,y,trunk_id)) {
+      gchar *details=routing_trunk_hover_details(trunk_id);
+      if (details) rrui_gtk_wire_tooltip(tooltip,details);
+      g_free(details);
+      return TRUE;
+   }
 
    for (guint i = 0; i < routing_serial_count; i++) {
       const routing_serial_node_t *n = &routing_serial_nodes[i];
@@ -10636,6 +10676,24 @@ static gboolean routing_graph_tooltip(GtkWidget *widget, gint px, gint py, gbool
       return TRUE;
    }
 
+   guint wire_index=0;
+   gint channel=0;
+   if (graph_link_at(x,y,&wire_index,&channel) &&
+       wire_index<graph_snapshot->link_count) {
+      const rr_ag_view_link_t *wire=&graph_snapshot->links[wire_index];
+      if (wire->src<graph_snapshot->node_count && wire->dst<graph_snapshot->node_count) {
+         const char *type=wire->kind==RR_AG_CONTROL?"BOOL":
+                          wire->kind==RR_AG_NUMBER?"NUMBER":"AUDIO";
+         GString *details=g_string_new(NULL);
+         g_string_append_printf(details,"%s%s\nA: %s\nZ: %s",
+              type,wire->kind==RR_AG_NORMAL?(channel?" · R":" · L"):"",
+              graph_snapshot->nodes[wire->src].id,
+              graph_snapshot->nodes[wire->dst].id);
+         rrui_gtk_wire_tooltip(tooltip,details->str);
+         g_string_free(details,TRUE);
+         return TRUE;
+      }
+   }
    return FALSE;
 }
 
