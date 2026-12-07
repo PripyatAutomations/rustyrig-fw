@@ -36,6 +36,8 @@ typedef struct {
    bool started, stopping, online, audio_open, control_open, failed;
    unsigned attempts;
    uint64_t retry, deadline, last_audio, hz, wanted_hz, request, pcm_bytes;
+   uint64_t last_control;
+   bool reconnect_requested;
    int decoder_in, decoder_out;
    pid_t decoder_pid;
    uint8_t pending[FMDX_PENDING_MAX];
@@ -215,6 +217,7 @@ static void text_callback(rr_transport_t *t, enum rr_transport_event event,
    if (event == RR_TRANSPORT_EVENT_OPEN) {
       r->control_open = true;
    } else if (event == RR_TRANSPORT_EVENT_MESSAGE && size && size < 65536u) {
+      r->last_control = mono_us();
       char *body = malloc(size + 1);
       if (!body) return;
       memcpy(body, data, size); body[size] = 0;
@@ -303,15 +306,19 @@ static void fmdx_poll(void *instance) {
    if (!r || !r->started || r->stopping) return;
    uint64_t now = mono_us();
    if (!r->audio && r->attempts < FMDX_RETRY_MAX && now >= r->retry) {
-      /* The previous audio socket may have dropped while /text stayed alive. */
+      /* Every WebSocket session gets a fresh MP3 decoder. FFmpeg keeps
+       * inter-frame state; reusing it after a dropped stream can cause
+       * silence or broken frames indefinitely. */
       if (r->control) { close_ws(&r->control); r->control_open = false; }
-      if (r->decoder_pid > 0 && waitpid(r->decoder_pid, NULL, WNOHANG) != 0) {
-         decoder_stop(r);
-         if (!decoder_start(r)) {
-            mark_offline(r, "FM-DX MP3 decoder cannot restart");
-            return;
-         }
+      decoder_stop(r);
+      if (!decoder_start(r)) {
+         mark_offline(r, "FM-DX MP3 decoder cannot restart");
+         return;
       }
+      r->reconnect_requested = false;
+      r->online = false;
+      r->failed = false;
+      r->last_audio = 0;
       r->attempts++;
       r->audio_open = r->control_open = false;
       const char *proxy = setting(r, "proxy");
@@ -340,9 +347,25 @@ static void fmdx_poll(void *instance) {
    }
    pcm_poll(r);
    decoder_flush(r);
-   if (r->audio && !r->online && now > r->deadline) mark_offline(r, "FM-DX audio stream timeout");
-   if (r->online && r->last_audio && now - r->last_audio > UINT64_C(15000000))
-      mark_offline(r, "FM-DX PCM stream stalled");
+   /* A timeout must close the stale session, not merely update status:
+    * otherwise r->audio stays non-NULL and no reconnect can ever occur. */
+   if (r->audio && !r->online && now > r->deadline) {
+      mark_offline(r, "FM-DX audio stream timeout; reconnecting");
+      r->reconnect_requested = true;
+   }
+   if (r->online && r->last_audio && now - r->last_audio > UINT64_C(15000000)) {
+      mark_offline(r, "FM-DX PCM stream stalled; reconnecting");
+      r->reconnect_requested = true;
+   }
+   if (r->reconnect_requested) {
+      close_ws(&r->audio);
+      close_ws(&r->control);
+      r->audio_open = r->control_open = false;
+      r->retry = now + UINT64_C(3000000) * r->attempts;
+      r->reconnect_requested = false;
+   }
+   if (r->attempts >= FMDX_RETRY_MAX && !r->online && !r->audio)
+      mark_offline(r, "FM-DX connection retries exhausted; reconnect manually");
    if (r->request && now > r->deadline) {
       if (r->host.complete) r->host.complete(r->host.user, r->request, false);
       r->request = 0;
