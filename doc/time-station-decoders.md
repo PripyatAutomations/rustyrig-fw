@@ -73,8 +73,9 @@ radio propagation are **uncalibrated**: the result is only an
 approximate correction, potentially off by seconds, and should not
 replace an independent NTP/chrony sync. A user with a clock error
 larger than ±30 seconds receives an explanatory message, not a
-silently clamped correction. A future privileged, opt-in helper or
-chrony reference-clock input would be required for setting **OS** time.
+silently clamped correction. The separate **Sync system time** button provides an opt-in privileged
+one-shot OS clock step; a chrony reference-clock integration or calibrated
+capture timestamps would still be required for accurate synchronization.
 The GTK WWV/WWVH panel also has an explicit **Sync system time** action.
 It opens a Polkit authentication prompt immediately when clicked, using
 `pkexec /usr/libexec/rustyrig/rr-time-set-helper`. The privileged helper
@@ -115,9 +116,9 @@ and newly started local FT8 workers.
 
 This does **not** change the OS clock, monotonic timers, PCM acquisition,
 remote server timestamps, or historical decode rows already displayed.
-It affects the **local client** only. Server-side shared correction,
-capture-time timestamping, calibrated accurate WWV sync and OS-clock
-adjustments remain unimplemented. An incorrect offset will necessarily timestamp new
+It affects the **local client** only. Server-side shared correction, capture-time timestamping and calibrated
+accurate WWV sync remain unimplemented. GTK provides a separately authorized,
+approximate one-shot OS clock step described above. An incorrect offset will necessarily timestamp new
 decodes incorrectly; calibrate it before relying on the displayed times.
 
 ## Channel presets and tests
