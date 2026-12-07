@@ -1371,6 +1371,7 @@ static void audio_page_changed(GtkComboBox *combo, gpointer user) {
       return;
    }
    server_marks_save();
+   g_clear_pointer(&audio_group_controller, rrui_patch_group_free);
    audio_drag_node = audio_drag_source = audio_drag_target = -1;
    memset(audio_selected_nodes, 0, sizeof(audio_selected_nodes));
    audio_active_page = page;
