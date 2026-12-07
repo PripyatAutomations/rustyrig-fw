@@ -2657,7 +2657,8 @@ bool receiver_directory_import_snapshot(const char *data, size_t length, const c
    }
    dict *meta = json2dict(data);
    const char *provider = meta ? dict_get(meta, "provider", "kiwi") : "kiwi";
-   bool secondary = !strcmp(provider, "openwebrx") || !strcmp(provider, "spyserver");
+   bool secondary = !strcmp(provider, "openwebrx") || !strcmp(provider, "spyserver") ||
+                    !strcmp(provider, "fmdx") || !strcmp(provider, "ubersdr") || !strcmp(provider, "sdrlist");
    if (secondary) {
       /* Independent provider import: preserve Kiwi cache validators/deadline
        * and any unrelated manual/cluster receivers. */
@@ -2668,7 +2669,10 @@ bool receiver_directory_import_snapshot(const char *data, size_t length, const c
       restore_states();
       /* An imported catalog counts as fresh for the same provider; don't
        * immediately contact its upstream after a local import/restart. */
-      g_autofree char *feed = !strcmp(provider, "spyserver") ? spyserver_directory_url() : openwebrx_directory_url();
+      g_autofree char *feed = !strcmp(provider, "spyserver") ? spyserver_directory_url() :
+         !strcmp(provider, "openwebrx") ? openwebrx_directory_url() :
+         !strcmp(provider, "fmdx") ? fmdx_directory_url() :
+         !strcmp(provider, "ubersdr") ? ubersdr_directory_url() : sdrlist_directory_url();
       if (feed && *feed && directory_url_allowed(feed)) {
          provider_record_attempt(provider, feed, time(NULL) + DIRECTORY_INTERVAL);
          provider_record_success(provider, feed, data, length);
