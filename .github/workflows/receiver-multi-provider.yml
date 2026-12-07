@@ -112,7 +112,7 @@ jobs:
           cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0) -D'VERSION="CI"' rrclient/receiver.directory.c
       - name: Check experimental FM-DX receiver bridge module
         run: |
-          cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0) rrbridge/module.fmdx.c
+          cc -std=gnu11 -Wall -Wextra -Werror -Wwrite-strings -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0) rrbridge/module.fmdx.c
       - name: Test FM-DX decoder backpressure and PCM splitting
         run: |
           cc -std=gnu11 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0) rrbridge/tests/fmdx_audio.c -o /tmp/rr-fmdx-audio
