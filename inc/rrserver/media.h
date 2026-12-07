@@ -17,6 +17,9 @@ extern void rrserver_media_host_audio_poll(void);
 /* Rebuild physical Pulse/PipeWire workers after a validated device choice.
  * Must only be called by an authorized admin with no active talker. */
 extern bool rrserver_media_audio_reload_devices(void);
+/* Actual native physical endpoint state, not whether a worker was created.
+ * Returns false if the rig has no graph-owned card in this direction. */
+extern bool rrserver_media_audio_rig_device_ready(const char *rig_uuid, bool capture, bool *ready);
 /* Activate audio endpoints for one newly registered rig without stopping
  * unrelated rigs, hardware streams, or existing mixer clocks. */
 extern bool rrserver_media_audio_start_rig(struct rr_server_rig *radio);
