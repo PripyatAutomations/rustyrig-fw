@@ -27,6 +27,7 @@
 #include "gtk.wire-sag.h"
 #include "gtk.canvas-marks.h"
 #include <rrclient/database.h>
+#include <rrclient/rig.group.h>
 #include <rrclient/connman.h>
 #include <rrclient/rooms.h>
 #include <rrclient/control.graph.h>
@@ -2847,6 +2848,95 @@ static void server_audio_view_build(server_audio_view_t *v) {
  * They do not change PCM edges, physical device ownership, or PTT. */
 static GHashTable *rig_visual_cache;
 static char rig_visual_profile[128];
+static GHashTable *rig_group_info_cache;
+static char rig_group_info_profile[128];
+/* Cached by immutable UUID; painting must never query SQLite per frame.
+ * Visual metadata is local to a server profile and does not alter rigs. */
+static const rr_rig_group_info_t *rig_group_info(const rr_server_audio_rig_view_t *rig) {
+   if (!rig || !*audio_profile) return NULL;
+   if (!rig_group_info_cache || strcmp(rig_group_info_profile,audio_profile)) {
+      g_clear_pointer(&rig_group_info_cache,g_hash_table_destroy);
+      rig_group_info_cache=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
+      g_strlcpy(rig_group_info_profile,audio_profile,sizeof(rig_group_info_profile));
+   }
+   rr_rig_group_info_t *info=g_hash_table_lookup(rig_group_info_cache,rig->id);
+   if (!info) {
+      info=g_new0(rr_rig_group_info_t,1);
+      if (!rr_rig_group_load(audio_profile,rig->id,info)) {
+         char *normalized=rr_rig_group_normalize(rig->alias);
+         g_strlcpy(info->uuid,rig->id,sizeof(info->uuid));
+         g_strlcpy(info->name,normalized,sizeof(info->name));
+         char *label=rig->rig_name[0] && strcmp(rig->rig_name,rig->alias)
+            ?g_strdup_printf("%s · %s",rig->alias,rig->rig_name):g_strdup(rig->alias);
+         g_strlcpy(info->label,label,sizeof(info->label));
+         g_free(label);
+         g_free(normalized);
+      }
+      g_hash_table_insert(rig_group_info_cache,g_strdup(rig->id),info);
+   }
+   return info;
+}
+static void rig_group_properties(guint index) {
+   if (!audio_rigs || index>=audio_rigs->len) return;
+   const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,index);
+   const rr_rig_group_info_t *existing=rig_group_info(rig);
+   if (!existing) return;
+   rrui_gtk_patch_owner_properties_t edit={0};
+   if (!rrui_gtk_patch_owner_properties_dialog(audio_canvas,existing->name,
+                                               existing->label,existing->description,&edit))
+      return;
+   rr_rig_group_info_t updated={0};
+   g_strlcpy(updated.uuid,rig->id,sizeof(updated.uuid));
+   gchar *normalized=rr_rig_group_normalize(edit.name);
+   g_strlcpy(updated.name,normalized,sizeof(updated.name));
+   g_strlcpy(updated.label,edit.label?edit.label:"",sizeof(updated.label));
+   g_strlcpy(updated.description,edit.description?edit.description:"",sizeof(updated.description));
+   char problem[256]={0};
+   if (edit.description && strlen(edit.description)>=sizeof(updated.description))
+      g_strlcpy(problem,"Description exceeds 4095 bytes",sizeof(problem));
+   else if (edit.label && strlen(edit.label)>=sizeof(updated.label))
+      g_strlcpy(problem,"Label exceeds 255 bytes",sizeof(problem));
+   if (!*problem && rr_rig_group_save(audio_profile,&updated,problem,sizeof(problem))) {
+      rr_rig_group_info_t *cached=g_hash_table_lookup(rig_group_info_cache,rig->id);
+      if (cached) *cached=updated;
+      if (audio_canvas) gtk_widget_queue_draw(audio_canvas);
+      if (audio_status) {
+         char *notice=g_strdup_printf("Rig group '%s' saved (script name: %s).",
+                                       updated.label,updated.name);
+         audio_status_set(notice);
+         g_free(notice);
+      }
+      Log(LOG_INFO,"gtk.srvrouting.rig-group",
+          "Saved rig group profile=%s uuid=%s name=%s label=%s",
+          audio_profile,updated.uuid,updated.name,updated.label);
+   } else {
+      GtkWidget *warning=gtk_message_dialog_new(GTK_WINDOW(gtk_widget_get_toplevel(audio_canvas)),
+            GTK_DIALOG_MODAL,GTK_MESSAGE_ERROR,GTK_BUTTONS_CLOSE,
+            "Cannot save rig group properties");
+      gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(warning),"%s",
+            *problem?problem:"Unknown error");
+      gtk_dialog_run(GTK_DIALOG(warning));
+      gtk_widget_destroy(warning);
+      Log(LOG_WARN,"gtk.srvrouting.rig-group","Cannot save rig group: %s",problem);
+   }
+   g_free(normalized);
+   rrui_gtk_patch_owner_properties_clear(&edit);
+}
+static void rig_group_properties_menu(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   guint encoded=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"rig-group-index"));
+   if (encoded) rig_group_properties(encoded-1);
+}
+static void rig_group_context_menu(GdkEventButton *event,guint index) {
+   GtkWidget *menu=gtk_menu_new();
+   GtkWidget *properties=gtk_menu_item_new_with_label("Properties…");
+   g_object_set_data(G_OBJECT(properties),"rig-group-index",GUINT_TO_POINTER(index+1));
+   g_signal_connect(properties,"activate",G_CALLBACK(rig_group_properties_menu),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),properties);
+   g_signal_connect_swapped(menu,"selection-done",G_CALLBACK(gtk_widget_destroy),menu);
+   gtk_widget_show_all(menu);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
+}
 static void rig_visual_ensure(void) {
    if (rig_visual_cache && !strcmp(rig_visual_profile,audio_profile)) return;
    g_clear_pointer(&rig_visual_cache,g_hash_table_destroy);
@@ -2929,10 +3019,9 @@ static void audio_rig_groups_draw(cairo_t *cr,const server_audio_view_t *v,gbool
             selected=TRUE;
             break;
          }
-      gchar *title=rig->rig_name[0] && strcmp(rig->rig_name,rig->alias)
-         ?g_strdup_printf("%s · %s",rig->alias,rig->rig_name):g_strdup(rig->alias);
-      rrui_gtk_patch_owner_draw(cr,&frame,rig->id,title,selected,headers);
-      g_free(title);
+      const rr_rig_group_info_t *info=rig_group_info(rig);
+      rrui_gtk_patch_owner_draw_detail(cr,&frame,rig->id,
+          info?info->label:rig->alias,info?info->description:NULL,selected,headers);
    }
    g_free(components);
    g_free(owners);
