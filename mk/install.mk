@@ -1,7 +1,7 @@
 # Source installs deliberately target the files owned by Debian packages,
 # not /usr/local shadow copies. Paths are in mk/install-paths.mk.
 CONFIG_FILES = $(filter-out config/rrclient.callsign-lookup.cfg config/rrserver.callsign-lookup.cfg,$(wildcard config/*.cfg config/*.md)) config/ua-bans
-LOG_TOOLS = tools/rr-get-audit-log tools/rr-get-chat-log tools/rr-get-ptt-log
+LOG_TOOLS = tools/rr-get-audit-log tools/rr-get-chat-log tools/rr-get-ptt-log tools/rr-audio-preflight
 # Only libraries still owned by rustyrig-fw may be installed here.
 RUSTYRIG_OWNED_LIBS = $(libs)
 
