@@ -1407,17 +1407,16 @@ void rrserver_bridges_poll(void) {
       int status;
 
       if (b->process.pid > 0 && subproc_reap(&b->process, &status)) {
-         if (!b->idling && !b->terminal_failure) {
-            if (WIFSIGNALED(status)) {
-               Log(LOG_WARN, "bridge", "[%s] bridge subprocess terminated by signal %d (online=%s)", bridge_public_name(b), WTERMSIG(status),
-                   b->online ? "yes" : "no");
-            } else if (WIFEXITED(status)) {
-               Log(LOG_WARN, "bridge", "[%s] bridge subprocess exited with status %d (online=%s)", bridge_public_name(b), WEXITSTATUS(status),
-                   b->online ? "yes" : "no");
-            } else {
-               Log(LOG_WARN, "bridge", "[%s] bridge subprocess ended (wait status=%d)", bridge_public_name(b), status);
-            }
-         }
+         const bool clean = WIFEXITED(status) && WEXITSTATUS(status) == 0;
+         const bool requested = b->idling;
+         char detail[80];
+         if (WIFSIGNALED(status)) snprintf(detail, sizeof(detail), "signal %d", WTERMSIG(status));
+         else if (WIFEXITED(status)) snprintf(detail, sizeof(detail), "exit code %d", WEXITSTATUS(status));
+         else snprintf(detail, sizeof(detail), "wait status %d", status);
+         Log(clean || requested ? LOG_INFO : LOG_WARN, "bridge.lifecycle",
+             "[%s] driver=%s subprocess exit: %s requested=%s result=%s",
+             bridge_public_name(b), b->driver, detail,
+             requested ? "yes" : "no", clean ? "success" : requested ? "terminated" : "failure");
          disconnect(b);
          subproc_close(&b->process);
 
