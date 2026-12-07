@@ -7137,17 +7137,19 @@ gboolean gtk_server_routing_result(const char *table, const char *action, dict *
                                *warning ? warning :
                                new_rig && live ? "Rig activated with default RX/TX/PTT chain on the current graph page." :
                                live ? "Rig backend/type/VFO changes reloaded live; other rigs and graph preserved." :
-                               new_rig && graph_ready ? "Rig graph saved; live worker startup failed. Check server logs and retry." :
+                               new_rig && !live ? "Rig settings saved; backend startup failed. Check server logs." :
                                "Backend configuration saved but isolated live reload failed; rig remains halted for TX safety.");
          }
-         if (new_rig && graph_ready && !audio_dirty) {
-            /* Live Add Rig inserts the rig into rrserver's registry and
-             * stores the default graph in SQLite in one admin operation.
-             * Fetch the authoritative document/rig inventory, not a locally
-             * fabricated copy of the server's hardware configuration. */
+         if (new_rig && !audio_dirty) {
+            /* A running backend is authoritative independently of graph
+             * provisioning. Refresh the live rig catalog even when the
+             * server could not lay out its default patchbay blocks. */
             guint page = (guint)g_ascii_strtoull(dict_get(row, "page", "0"), NULL, 10);
-            if (page) audio_active_page = page;
+            if (graph_ready && page) audio_active_page = page;
             audio_fetch(NULL, NULL);
+            if (live && !graph_ready && audio_status)
+               gtk_label_set_text(GTK_LABEL(audio_status),
+                                  "Rig started; routing blocks are pending. Check server routing logs.");
          }
          return TRUE;
       }
