@@ -593,6 +593,9 @@ bool rr_backend_restart_hamlib(const char *alias) {
       Log(LOG_CRIT, "backend", "Rig %s: room/VFO map refresh failed; TX remains halted", alias);
       return false;
    }
+   const char *display_name = rr_rig_config_get(alias, "name");
+   if (display_name && *display_name && !rr_server_rig_set_name(radio, display_name))
+      Log(LOG_WARN, "backend", "Rig %s: display name update failed", alias);
    rr_rig_set_halted(radio, false);
    Log(LOG_AUDIT, "backend", "Rig %s: isolated Hamlib worker recreated from updated config; PTT lease reset", alias);
    return true;
