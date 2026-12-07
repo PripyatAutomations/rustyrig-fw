@@ -90,7 +90,7 @@ static bool decoder_start(fmdx_receiver *r) {
    posix_spawn_file_actions_adddup2(&actions, out[1], STDOUT_FILENO);
    posix_spawn_file_actions_addclose(&actions, in[1]);
    posix_spawn_file_actions_addclose(&actions, out[0]);
-   char *const args[] = {"ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin",
+   char *args[] = {"ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin",
       "-f", "mp3", "-i", "pipe:0", "-ac", "1", "-ar", "16000",
       "-f", "s16le", "pipe:1", NULL};
    pid_t pid = 0;
