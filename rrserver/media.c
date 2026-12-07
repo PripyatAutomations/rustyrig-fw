@@ -442,10 +442,13 @@ static bool shared_rx_start(void) {
       card->native = rr_audio_host_endpoint_new_named(backend, name, RR_AUDIO_HOST_CAPTURE, &format, dsp_name);
       const bool ok = card->native != NULL;
       if (!ok) {
-         Log(LOG_WARN, "routing", "Unable to start shared capture %s", card->device);
+         Log(LOG_WARN, "audio.device", "Shared capture %s: failed opening %s device '%s' at %u Hz / 2 channels",
+             card->device, backend, name ? name : "default", card->rate);
          shared_rx_stop();
          return false;
       }
+      Log(LOG_INFO, "audio.device", "Shared capture %s: initialized %s device '%s' at %u Hz / 2 channels",
+          card->device, backend, name ? name : "default", card->rate);
    }
    return true;
 }
@@ -906,13 +909,18 @@ static bool graph_sinks_start(void) {
       const rr_audio_host_pcm_format_t format = {.sample_rate = sink->rate, .channels = sink->channels};
       char dsp_name[32];
       g_snprintf(dsp_name, sizeof(dsp_name), "rrserver-card%u", i);
-      sink->native = rr_audio_host_endpoint_new_named(alsa ? "alsa" : "pulse", device, RR_AUDIO_HOST_PLAYBACK, &format, dsp_name);
+      const char *provider = alsa ? "alsa" : "pulse";
+      sink->native = rr_audio_host_endpoint_new_named(provider, device, RR_AUDIO_HOST_PLAYBACK, &format, dsp_name);
       if (!sink->native) {
-         Log(LOG_WARN, "routing", "Unable to start graph sound card %s", node->name);
+         Log(LOG_WARN, "audio.device",
+             "Graph playback %s: failed opening %s device '%s' at %u Hz / %u channels",
+             node->name, provider, device ? device : "default", sink->rate, sink->channels);
          graph_sink_stop(sink);
          ok = false;
          break;
       }
+      Log(LOG_INFO, "audio.device", "Graph playback %s: initialized %s device '%s' at %u Hz / %u channels",
+          node->name, provider, device ? device : "default", sink->rate, sink->channels);
       sink->thread = g_thread_new("rr-physical-pcm", graph_sink_clock, sink);
       g_ptr_array_add(fresh, sink);
    }
@@ -2181,6 +2189,9 @@ bool rrserver_media_audio_init(void) {
    }
    /* Host-local card profiles are restored before fwdsp devices exist.
     * Discovery alone never opens or shares capture streams. */
+   Log(LOG_INFO, "audio.device", "Initializing server PCM audio: alsa=%s pulse=%s",
+       rr_audio_host_available("alsa") ? "loaded" : "unavailable",
+       rr_audio_host_available("pulse") ? "loaded" : "unavailable");
    unsigned changed = 0, failed = 0;
    rr_audio_pulse_restore_profiles(rrserver_audio_card_profile_setting, &changed, &failed);
    if (changed || failed) {
