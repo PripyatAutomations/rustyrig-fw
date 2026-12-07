@@ -6170,15 +6170,31 @@ static gchar *audio_trunk_hover_details(unsigned index) {
    g_string_append_printf(text,"\n%s  ·  A: Page %u   Z: Page %u\n",
                           t->id,t->page[0],t->page[1]);
    g_string_append(text,"Pin  Type       A endpoint  /  Z endpoint\n");
+   server_audio_view_t view;
+   server_audio_view_build(&view);
    for (unsigned i=0;i<t->circuits;i++) {
       const rr_audio_route_trunk_circuit_t *ch=&t->channel[i];
       const char *type=rrui_gtk_wire_type(ch->type);
-      /* source/destination are signal direction, whereas A/Z are physical
-       * trunk ends; reverse only the displayed order for B>A circuits. */
+      /* Map physical trunk ends independently of signal direction. */
       const char *a=ch->direction==2?ch->destination:ch->source;
       const char *z=ch->direction==2?ch->source:ch->destination;
-      rrui_gtk_wire_line(text,i+1,type,a,z);
+      unsigned apin=ch->direction==2?ch->destination_pin:ch->source_pin;
+      unsigned zpin=ch->direction==2?ch->source_pin:ch->destination_pin;
+      const char *apname=NULL,*zpname=NULL;
+      for (guint n=0;n<view.count;n++) {
+         if (a && *a && view.ids[n] && !strcmp(a,view.ids[n]) &&
+             apin<view.nodes[n].port_count)
+            apname=view.nodes[n].ports[apin].name;
+         if (z && *z && view.ids[n] && !strcmp(z,view.ids[n]) &&
+             zpin<view.nodes[n].port_count)
+            zpname=view.nodes[n].ports[zpin].name;
+      }
+      gchar *an=apname && *apname?g_strdup_printf("%s:%s",a,apname):g_strdup(a?a:"");
+      gchar *zn=zpname && *zpname?g_strdup_printf("%s:%s",z,zpname):g_strdup(z?z:"");
+      rrui_gtk_wire_line(text,i+1,type,an,zn);
+      g_free(an); g_free(zn);
    }
+   server_audio_view_clear(&view);
    if (!t->circuits) g_string_append(text,"No assigned circuits\n");
    return g_string_free(text,FALSE);
 }
