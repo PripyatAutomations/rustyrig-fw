@@ -1297,8 +1297,7 @@ static gboolean audio_history_tick(gpointer ignored) {
    audio_history_capture();
    if (audio_live_apply_enabled && audio_dirty && audio_loaded && audio_editable &&
        !*audio_pending_kind && audio_live_last_edit_us &&
-       g_get_monotonic_time() - audio_live_last_edit_us >= 1000000 &&
-       audio_drag_node < 0 && audio_drag_source < 0 && audio_drag_target < 0) {
+       g_get_monotonic_time() - audio_live_last_edit_us >= 1000000) {
       audio_live_last_edit_us = 0; /* one attempt per edit; no retry storm */
       audio_live_apply_dispatch = TRUE;
       audio_save(NULL, NULL);
