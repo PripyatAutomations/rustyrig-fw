@@ -176,6 +176,17 @@ int main(int argc, char **argv) {
    const rr_channel_preset_t *wwv = find("BEACON", 0);
    assert(wwv && wwv->frequency_hz == 2500000 && wwv->bandwidth_hz == 12000);
    assert(!strcmp(wwv->mode, "AM"));
+   /* New factory memories exercise the changed-template import path. */
+   const rr_channel_preset_t *sstv = find("SSTV", 2);
+   assert(sstv && sstv->frequency_hz == 14230000 && !strcmp(sstv->mode, "USB"));
+   assert(sstv->bandwidth_hz == 2800 && sstv->tx_power == 0);
+   const rr_channel_preset_t *dsstv = find("SSTV", 3);
+   assert(dsstv && dsstv->frequency_hz == 14233000 && !strcmp(dsstv->mode, "USB"));
+   assert(find("FT8", 4) && find("FT8", 4)->frequency_hz == 14074000);
+   assert(find("FT4", 3) && find("FT4", 3)->frequency_hz == 14080000);
+   assert(find("CW QRP", 4) && find("CW QRP", 4)->frequency_hz == 14060000);
+   assert(find("SSB CALLING", 8) && find("SSB CALLING", 8)->frequency_hz == 50125000);
+
    /* Twelve official OZ7IGY beacons. freq is the USB dial, 800 Hz
     * below the nominal carrier, and notes retain the exact RF beacon.
     * These memories are receive-only even when a radio supports TX. */
@@ -217,6 +228,14 @@ int main(int argc, char **argv) {
    size_t after_seed = library_count;
    assert(rr_channel_preset_seed_defaults());
    assert(library_count == after_seed && factory_imports == 1);
+   /* Simulate an upgraded packaged JSON checksum. Reimport must not create
+    * slot-number duplicates or alter the user's edited WWV/OZ7IGY memories. */
+   g_free(template_checksum);
+   template_checksum = g_strdup("previous-package-checksum");
+   assert(rr_channel_preset_seed_defaults());
+   assert(factory_imports == 2 && library_count == after_seed);
+   assert(!strcmp(find("BEACON", 0)->name, "WWV user edit"));
+   assert(!strcmp(find("OZ7IGY", 0)->name, "My custom OZ7IGY memory"));
    size_t original_count = library_count;
    assert(rr_channel_preset_export(argv[1], &error));
    assert(!error);
