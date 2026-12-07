@@ -67,6 +67,7 @@ static void field(GtkGrid *grid, const char *title, GtkWidget *widget, int row) 
 }
 
 static void message(GtkWindow *parent, const char *text) {
+   Log(LOG_WARN, "gtk.serial", "%s", text ? text : "(no details)");
    GtkWidget *dialog = gtk_message_dialog_new(parent, GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, "%s", text);
    gtk_dialog_run(GTK_DIALOG(dialog));
    gtk_widget_destroy(dialog);
