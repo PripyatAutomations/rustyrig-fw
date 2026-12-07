@@ -118,8 +118,10 @@ int main(int argc, char **argv) {
    GPtrArray *uber_entries = parse(uber_catalog->str, uber_catalog->len);
    assert(uber_entries && uber_entries->len == 2);
    receiver_directory_entry_t *uber_entry = g_ptr_array_index(uber_entries, 0);
-   assert(!strcmp(uber_entry->driver, "ubersdr") && receiver_directory_entry_web_only(uber_entry));
-   assert(!receiver_directory_entry_accessible(uber_entry));
+   assert(!strcmp(uber_entry->driver, "ubersdr") && !receiver_directory_entry_web_only(uber_entry));
+   assert(receiver_directory_entry_accessible(uber_entry));
+   g_autofree char *uber_config = receiver_directory_bridge_config(uber_entry);
+   assert(uber_config && strstr(uber_config, "driver = ubersdr") && strstr(uber_config, "rx-modes = USB LSB AM SAM FM CWU CWL"));
    assert(((receiver_directory_entry_t *)g_ptr_array_index(uber_entries, 1))->offline);
    g_ptr_array_unref(uber_entries);
    g_string_free(uber_catalog, TRUE);
