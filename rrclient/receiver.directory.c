@@ -71,7 +71,7 @@ struct directory_job {
 static struct directory_job *job;
 static bool force_openwebrx_next, force_openwebrx_after_kiwi;
 static bool force_spyserver_next, force_spyserver_after_kiwi;
-static bool force_fmdx_next, force_ubersdr_next, force_sdrlist_next;
+static bool force_fmdx_next, force_ubersdr_next, force_sdrlist_next, force_sdrx_next;
 
 static void changed(void) {
    event_emit("client.receiver-directory.changed", NULL, NULL);
@@ -849,6 +849,9 @@ static char *fmdx_directory_url(void) {
 }
 static char *sdrlist_directory_url(void) {
    return rr_directory_source_url("sdrlist", "https://sdr-list.xyz/api/v1/receivers");
+}
+static char *sdrx_directory_url(void) {
+   return rr_directory_source_url("sdrx", "https://sdrx.io/stations.json");
 }
 static char *ubersdr_directory_url(void) {
    return rr_directory_source_url("ubersdr", "https://instances.ubersdr.org/api/instances");
@@ -2521,12 +2524,14 @@ bool receiver_directory_refresh_force(bool force) {
    g_autofree char *fmdx_url = fmdx_directory_url();
    g_autofree char *uber_url = ubersdr_directory_url();
    g_autofree char *sdrlist_url = sdrlist_directory_url();
+   g_autofree char *sdrx_url = sdrx_directory_url();
    bool kiwi_enabled = kiwi_url && *kiwi_url && directory_url_allowed(kiwi_url);
    bool open_enabled = open_url && *open_url && directory_url_allowed(open_url);
    bool spy_enabled = spy_url && *spy_url && directory_url_allowed(spy_url) && !g_strcmp0(rr_directory_source_detect(spy_url, NULL), "spyserver");
    bool fmdx_enabled = fmdx_url && *fmdx_url && directory_url_allowed(fmdx_url);
    bool uber_enabled = uber_url && *uber_url && directory_url_allowed(uber_url);
    bool sdrlist_enabled = sdrlist_url && *sdrlist_url && directory_url_allowed(sdrlist_url);
+   bool sdrx_enabled = sdrx_url && *sdrx_url && directory_url_allowed(sdrx_url);
    time_t current = time(NULL);
    bool kiwi_due = kiwi_enabled && current >= next_request;
    bool open_due = open_enabled && current >= provider_next_request("openwebrx", open_url);
@@ -2534,6 +2539,7 @@ bool receiver_directory_refresh_force(bool force) {
    bool fmdx_due = fmdx_enabled && current >= provider_next_request("fmdx", fmdx_url);
    bool uber_due = uber_enabled && current >= provider_next_request("ubersdr", uber_url);
    bool sdrlist_due = sdrlist_enabled && current >= provider_next_request("sdrlist", sdrlist_url);
+   bool sdrx_due = sdrx_enabled && current >= provider_next_request("sdrx", sdrx_url);
    /* A Receiverbook test must never exceed one request per 24 hours,
     * including repeated Force Refresh clicks. */
    if (receiverbook_test_url(open_url) && !open_due) {
@@ -2549,6 +2555,7 @@ bool receiver_directory_refresh_force(bool force) {
       force_fmdx_next |= fmdx_enabled && fmdx_due;
       force_ubersdr_next |= uber_enabled && uber_due;
       force_sdrlist_next |= sdrlist_enabled && sdrlist_due;
+      force_sdrx_next |= sdrx_enabled && sdrx_due;
    }
    const char *url = NULL, *selected_provider = NULL;
    if (force && kiwi_enabled) {
@@ -2568,6 +2575,9 @@ bool receiver_directory_refresh_force(bool force) {
    } else if (force_sdrlist_next && sdrlist_enabled) {
       selected_provider = "sdrlist"; url = sdrlist_url;
       force_sdrlist_next = false;
+   } else if (force_sdrx_next && sdrx_enabled) {
+      selected_provider = "sdrx"; url = sdrx_url;
+      force_sdrx_next = false;
    } else if (kiwi_due) {
       selected_provider = "kiwi"; url = kiwi_url;
    } else if (open_due && open_enabled) {
@@ -2580,6 +2590,8 @@ bool receiver_directory_refresh_force(bool force) {
       selected_provider = "ubersdr"; url = uber_url;
    } else if (sdrlist_due) {
       selected_provider = "sdrlist"; url = sdrlist_url;
+   } else if (sdrx_due) {
+      selected_provider = "sdrx"; url = sdrx_url;
    }
    if (!url) return false;
    const bool open_provider = !strcmp(selected_provider, "openwebrx");
@@ -2587,6 +2599,7 @@ bool receiver_directory_refresh_force(bool force) {
    const bool fmdx_provider = !strcmp(selected_provider, "fmdx");
    const bool uber_provider = !strcmp(selected_provider, "ubersdr");
    const bool sdrlist_provider = !strcmp(selected_provider, "sdrlist");
+   const bool sdrx_provider = !strcmp(selected_provider, "sdrx");
    if (!directory_url_allowed(url)) {
       g_strlcpy(status_text, "Invalid directory HTTPS URL; no request sent.", sizeof(status_text));
       changed();
@@ -2666,12 +2679,12 @@ bool receiver_directory_refresh_force(bool force) {
    job->delay = DIRECTORY_INTERVAL;
 
    /* Shift+Refresh explicitly downloads the complete JSON again rather than performing a conditional HTTP validation against the mirror. */
-   if (!open_provider && !spy_provider && !fmdx_provider && !uber_provider && !sdrlist_provider && !force && !g_strcmp0(source, url) && payload) {
+   if (!open_provider && !spy_provider && !fmdx_provider && !uber_provider && !sdrlist_provider && !sdrx_provider && !force && !g_strcmp0(source, url) && payload) {
       job->etag = g_strdup(etag);
       job->modified = g_strdup(modified);
    }
 
-   if (open_provider || spy_provider || fmdx_provider || uber_provider || sdrlist_provider) {
+   if (open_provider || spy_provider || fmdx_provider || uber_provider || sdrlist_provider || sdrx_provider) {
       if (!provider_record_attempt(job->provider, url, current + DIRECTORY_INTERVAL)) {
          g_free(job->url);
          g_free(job->provider);
@@ -2721,7 +2734,8 @@ bool receiver_directory_refresh_due(void) {
           (spy_url && *spy_url && directory_url_allowed(spy_url) && current >= provider_next_request("spyserver", spy_url)) ||
           (fmdx_url && *fmdx_url && directory_url_allowed(fmdx_url) && current >= provider_next_request("fmdx", fmdx_url)) ||
           (uber_url && *uber_url && directory_url_allowed(uber_url) && current >= provider_next_request("ubersdr", uber_url)) ||
-          (sdrlist_url && *sdrlist_url && directory_url_allowed(sdrlist_url) && current >= provider_next_request("sdrlist", sdrlist_url));
+          (sdrlist_url && *sdrlist_url && directory_url_allowed(sdrlist_url) && current >= provider_next_request("sdrlist", sdrlist_url)) ||
+          (sdrx_url && *sdrx_url && directory_url_allowed(sdrx_url) && current >= provider_next_request("sdrx", sdrx_url));
 }
 
 bool receiver_directory_refresh(void) {
@@ -2768,6 +2782,7 @@ bool receiver_directory_import_snapshot(const char *data, size_t length, const c
          !strcmp(provider, "fmdx") ? fmdx_directory_url() :
          !strcmp(provider, "ubersdr") ? ubersdr_directory_url() :
          !strcmp(provider, "sdrlist") ? sdrlist_directory_url() :
+         !strcmp(provider, "sdrx") ? sdrx_directory_url() :
          g_strdup("https://www.receiverbook.de/map?type=openwebrx");
       if (feed && *feed && directory_url_allowed(feed)) {
          provider_record_attempt(provider, feed, time(NULL) + DIRECTORY_INTERVAL);
