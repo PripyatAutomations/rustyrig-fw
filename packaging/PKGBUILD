@@ -121,6 +121,8 @@ package_rustyrig-rrbridge() {
    install -Dm755 bin/rrbridge-openwebrx.so "$pkgdir/usr/lib/rustyrig/modules/rrbridge/rrbridge-openwebrx.so"
    install -Dm755 bin/rrbridge-rtl_tcp.so "$pkgdir/usr/lib/rustyrig/modules/rrbridge/rrbridge-rtl_tcp.so"
    install -Dm755 bin/rrbridge-spyserver.so "$pkgdir/usr/lib/rustyrig/modules/rrbridge/rrbridge-spyserver.so"
+   install -Dm755 bin/rrbridge-fmdx.so "$pkgdir/usr/lib/rustyrig/modules/rrbridge/rrbridge-fmdx.so"
+   install -Dm755 bin/rrbridge-novasdr.so "$pkgdir/usr/lib/rustyrig/modules/rrbridge/rrbridge-novasdr.so"
 }
 
 package_rustyrig-modems() {
