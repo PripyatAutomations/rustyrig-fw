@@ -5860,14 +5860,22 @@ static gboolean audio_canvas_key(GtkWidget *widget, GdkEventKey *event, gpointer
       server_marks_save();
       return TRUE;
    }
-   if (!audio_loaded || !audio_rigs) return FALSE;
    if (shortcut == RRUI_GTK_PATCH_KEY_SELECT_ALL) {
-      server_audio_view_t view;
-      server_audio_view_build(&view);
-      for (guint n = 0; n < MIN(view.count,
-                                  G_N_ELEMENTS(audio_selected_nodes)); n++)
-         audio_selected_nodes[n] = !view.nodes[n].hidden;
-      server_audio_view_clear(&view);
+      memset(audio_selected_nodes,0,sizeof(audio_selected_nodes));
+      if (audio_loaded && audio_rigs) {
+         server_audio_view_t view;
+         server_audio_view_build(&view);
+         for (guint n = 0; n < MIN(view.count,
+                                     G_N_ELEMENTS(audio_selected_nodes)); n++)
+            audio_selected_nodes[n] = !view.nodes[n].hidden;
+         server_audio_view_clear(&view);
+      }
+      if (server_marks) {
+         for (guint i = 0; i < server_marks->items->len; i++) {
+            RRMark *mark = g_ptr_array_index(server_marks->items, i);
+            mark->selected = TRUE;
+         }
+      }
    } else if (shortcut == RRUI_GTK_PATCH_KEY_CANCEL) {
       g_clear_pointer(&audio_group_controller,rrui_patch_group_free);
       audio_drag_node = -1;
