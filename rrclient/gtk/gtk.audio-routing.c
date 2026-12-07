@@ -938,48 +938,28 @@ static void routing_page_background_draw(cairo_t *cr) {
    g_free(key);
 }
 static void routing_logic_page_edit(GtkButton *button, gpointer user) {
-   gboolean create = GPOINTER_TO_INT(user) != 0;
-   gint index = routing_logic_pages_combo ? gtk_combo_box_get_active(GTK_COMBO_BOX(routing_logic_pages_combo)) : -1;
-   rr_page_info_t page = {.id = 1};
-   if (!create && (index < 0 || !rr_logic_page_at(index, &page))) {
-      return;
-   }
-   GtkWidget *top = GTK_IS_WIDGET(button) ? gtk_widget_get_toplevel(GTK_WIDGET(button)) :
-                     GTK_IS_WIDGET(graph_canvas) ? gtk_widget_get_toplevel(graph_canvas) : NULL;
-   GtkWidget *dialog =
-      gtk_dialog_new_with_buttons(create ? "New Logic Page" : "Edit Logic Page", GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL,
-                                  GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "_Cancel", GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_ACCEPT, NULL);
-   GtkWidget *body = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
-   gtk_container_set_border_width(GTK_CONTAINER(body), 12);
-   GtkWidget *name = gtk_entry_new(), *description = gtk_entry_new();
-   gtk_entry_set_max_length(GTK_ENTRY(name), RR_PAGES_NAME_MAX - 1);
-   gtk_entry_set_max_length(GTK_ENTRY(description), RR_PAGES_DESC_MAX - 1);
-   gtk_entry_set_text(GTK_ENTRY(name), page.name);
-   gtk_entry_set_text(GTK_ENTRY(description), page.description);
-   gtk_entry_set_placeholder_text(GTK_ENTRY(name), "Optional page name");
-   gtk_entry_set_placeholder_text(GTK_ENTRY(description), "What does this page do?");
-   gtk_box_pack_start(GTK_BOX(body), gtk_label_new("Name"), FALSE, FALSE, 0);
-   gtk_box_pack_start(GTK_BOX(body), name, FALSE, FALSE, 0);
-   gtk_box_pack_start(GTK_BOX(body), gtk_label_new("Description"), FALSE, FALSE, 0);
-   gtk_box_pack_start(GTK_BOX(body), description, FALSE, FALSE, 0);
+   const gboolean create = GPOINTER_TO_INT(user) != 0;
+   const gint index = routing_logic_pages_combo ?
+      gtk_combo_box_get_active(GTK_COMBO_BOX(routing_logic_pages_combo)) : -1;
+   rr_page_info_t page = {.id=1};
+   if (!create && (index < 0 || !rr_logic_page_at(index,&page))) return;
+   GtkWidget *owner = GTK_IS_WIDGET(button) ? GTK_WIDGET(button) : graph_canvas;
    char *color_key = routing_page_background_key(page.id);
    char *saved_color = create ? NULL : rrclient_database_setting_get(color_key);
-   rrui_gtk_page_background_t background =
-       rrui_gtk_page_background_add(body, saved_color);
+   rrui_gtk_patch_page_edit_result_t result = {0};
+   const gboolean accepted = rrui_gtk_patch_page_edit_dialog(
+      owner,create,page.name,page.description,saved_color,
+      RR_PAGES_NAME_MAX-1,RR_PAGES_DESC_MAX-1,&result);
    g_free(saved_color);
    g_free(color_key);
-   gtk_widget_set_size_request(body, 420, -1);
-   gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), body);
-   gtk_widget_show_all(dialog);
-   if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
+   if (accepted) {
       uint32_t id = page.id;
-      gboolean ok = create ? rr_logic_page_add(gtk_entry_get_text(GTK_ENTRY(name)), gtk_entry_get_text(GTK_ENTRY(description)), &id)
-                           : rr_logic_page_update(id, gtk_entry_get_text(GTK_ENTRY(name)), gtk_entry_get_text(GTK_ENTRY(description)));
+      const gboolean ok = create ?
+         rr_logic_page_add(result.name,result.description,&id) :
+         rr_logic_page_update(id,result.name,result.description);
       if (ok) {
          char *key = routing_page_background_key(id);
-         char *stored_color = rrui_gtk_page_background_value(&background);
-         rrclient_database_setting_set(key, stored_color);
-         g_free(stored_color);
+         rrclient_database_setting_set(key,result.background);
          g_free(key);
          routing_page_view_save(rr_logic_canvas_get_page());
          routing_logic_page_fill(id);
@@ -993,7 +973,7 @@ static void routing_logic_page_edit(GtkButton *button, gpointer user) {
          graph_canvas_update_size();
       }
    }
-   gtk_widget_destroy(dialog);
+   rrui_gtk_patch_page_edit_result_clear(&result);
 }
 static void routing_snap_checkbox_toggled(GtkToggleButton *button, gpointer unused);
 static void routing_visibility_checkbox_toggled(GtkToggleButton *toggle, gpointer kind);
