@@ -2617,6 +2617,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
          guint n = existing + i * 2u + end;
          rrui_trunk_block_t shape = {0};
          g_strlcpy(shape.id, t->id, sizeof(shape.id));
+         g_strlcpy(shape.label, t->label, sizeof(shape.label));
          shape.is_a = end == 0;
          shape.page_id = t->page[end];
          shape.peer_page_id = t->page[1 - end];
@@ -2632,7 +2633,9 @@ static void server_audio_view_build(server_audio_view_t *v) {
             if (k >= t->circuits || !t->channel[k].direction) {
                p->spare = TRUE;
                p->direction = RRS_PATCH_UNBOUND;
-               p->x = shape.width * .5;
+               /* Spare ports are electrically neutral but must live on
+                * a physical edge, just like assigned connectors. */
+               p->x = end ? shape.width : 0.;
                strcpy(p->label, "SPARE");
             } else {
                const rr_audio_route_trunk_circuit_t *ch = &t->channel[k];
@@ -2647,6 +2650,8 @@ static void server_audio_view_build(server_audio_view_t *v) {
          v->ids[n] = g_strdup_printf("%s.%c", t->id, end ? 'B' : 'A');
          v->details[n] = g_strdup_printf("Paired trunk to Page %u", t->page[1 - end]);
          rr_gtk_graph_trunk_node(&shape, &v->nodes[n], &v->ports[n * 32u], 32u);
+         v->titles[n] = g_strdup(shape.label);
+         v->nodes[n].detail = v->titles[n];
          v->nodes[n].subtitle = v->details[n];
          /* Port labels are borrowed by the renderer. The shape snapshot
           * is stack-local, so the view must own its own string storage. */
@@ -5146,6 +5151,24 @@ static gboolean audio_trunk_disconnect(const server_audio_view_t *view, guint ed
    audio_size_canvas();
    return TRUE;
 }
+static void audio_trunk_properties(guint index) {
+   if (!audio_document || !audio_editable || index >= audio_document->trunk_count) return;
+   rr_audio_route_trunk_t *trunk = &audio_document->trunks[index];
+   char label[RRS_PATCH_TRUNK_LABEL_MAX];
+   GtkWidget *top = audio_canvas ? gtk_widget_get_toplevel(audio_canvas) : NULL;
+   GtkWindow *parent = GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL;
+   if (!rr_gtk_graph_trunk_label_edit(parent, trunk->label, label)) return;
+   if (strcmp(trunk->label, label) && rr_audio_route_trunk_set_label(audio_document, index, label)) {
+      audio_dirty = TRUE;
+      audio_size_canvas();
+      if (audio_status) gtk_label_set_text(GTK_LABEL(audio_status),
+         "Trunk pair label updated (staged). Apply Routing to save both ends.");
+   }
+}
+static void audio_trunk_properties_action(GtkMenuItem *item, gpointer unused) {
+   (void)unused;
+   audio_trunk_properties(GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item), "trunk-index")));
+}
 static void audio_trunk_menu_action(GtkMenuItem *item, gpointer unused) {
    (void)unused;
    if (!audio_document || !audio_editable) {
@@ -5198,6 +5221,10 @@ static void audio_trunk_menu(GdkEventButton *event, guint node) {
       return;
    }
    GtkWidget *menu = gtk_menu_new();
+   GtkWidget *edit = gtk_menu_item_new_with_label("Properties…");
+   g_object_set_data(G_OBJECT(edit), "trunk-index", GUINT_TO_POINTER(i));
+   g_signal_connect(edit, "activate", G_CALLBACK(audio_trunk_properties_action), NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu), edit);
    GtkWidget *pages = gtk_menu_item_new_with_label("Send to Page");
    GtkWidget *submenu = gtk_menu_new();
    for (unsigned p = 0; p < audio_document->page_count; p++) {
@@ -5369,6 +5396,12 @@ static gboolean audio_canvas_press(GtkWidget *widget, GdkEventButton *event, gpo
       return FALSE;
    }
    if (audio_document && hit.node >= audio_trunk_base()) {
+      if (!hit.on_port && event->button == GDK_BUTTON_PRIMARY && event->type == GDK_2BUTTON_PRESS) {
+         const guint index = (hit.node - audio_trunk_base()) / 2u;
+         server_audio_view_clear(&v);
+         audio_trunk_properties(index);
+         return TRUE;
+      }
       if (event->button == GDK_BUTTON_SECONDARY && !hit.on_port) {
          audio_trunk_menu(event, hit.node);
       } else if (event->button == GDK_BUTTON_PRIMARY && event->type == GDK_BUTTON_PRESS && audio_editable) {
