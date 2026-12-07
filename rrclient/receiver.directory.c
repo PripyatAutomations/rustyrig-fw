@@ -2342,44 +2342,46 @@ bool receiver_directory_refresh_force(bool force) {
    if (receiverbook_test_url(open_url) && !open_due) {
       open_enabled = false;
    }
-   bool open_requested = force_openwebrx_next || (!kiwi_due && open_due && !force);
-   force_openwebrx_next = false;
-   bool open_provider = open_enabled && (open_requested || !kiwi_enabled);
-   bool spy_requested = force_spyserver_next || (!kiwi_due && !open_due && spy_due && !force);
-   force_spyserver_next = false;
-   bool spy_provider = spy_enabled && (spy_requested || (!kiwi_enabled && !open_enabled));
-   if (spy_provider) {
-      open_provider = false;
+   /* Pick one provider at a time. Independent persisted deadlines keep a
+    * busy upstream from starving other directories. The explicit refresh
+    * queues one pass through the enabled feeds. */
+   if (force) {
+      force_openwebrx_next |= open_enabled;
+      force_spyserver_next |= spy_enabled;
+      force_fmdx_next |= fmdx_enabled;
+      force_ubersdr_next |= uber_enabled;
    }
-   /* Forced refreshes process existing native feeds first, then the two
-    * browser-only catalogs. Each one has an independent daily deadline. */
-   bool fmdx_provider = fmdx_enabled && !open_provider && !spy_provider &&
-      ((!force && (force_fmdx_next || (!kiwi_due && !open_due && !spy_due && fmdx_due))) ||
-       (force && !kiwi_enabled && !open_enabled && !spy_enabled));
-   bool uber_provider = uber_enabled && !fmdx_provider && !open_provider && !spy_provider &&
-      ((!force && (force_ubersdr_next || (!kiwi_due && !open_due && !spy_due && !fmdx_due && uber_due))) ||
-       (force && !kiwi_enabled && !open_enabled && !spy_enabled && !fmdx_enabled));
-   if (fmdx_provider) force_fmdx_next = false;
-   if (uber_provider) force_ubersdr_next = false;
-   const char *url = uber_provider ? uber_url : fmdx_provider ? fmdx_url : spy_provider ? spy_url : open_provider ? open_url : kiwi_url;
-   if (!kiwi_enabled && !open_enabled && !spy_enabled && !fmdx_enabled && !uber_enabled) {
-      g_snprintf(status_text, sizeof(status_text), "Showing %u cached SDRs. Configure independent HTTPS directory feeds.", receivers ? receivers->len : 0);
-      changed();
-      return false;
+   const char *url = NULL, *selected_provider = NULL;
+   if (force && kiwi_enabled) {
+      selected_provider = "kiwi"; url = kiwi_url;
+   } else if (force_openwebrx_next && open_enabled && (force || open_due)) {
+      selected_provider = "openwebrx"; url = open_url;
+      force_openwebrx_next = false;
+   } else if (force_spyserver_next && spy_enabled && (force || spy_due)) {
+      selected_provider = "spyserver"; url = spy_url;
+      force_spyserver_next = false;
+   } else if (force_fmdx_next && fmdx_enabled && (force || fmdx_due)) {
+      selected_provider = "fmdx"; url = fmdx_url;
+      force_fmdx_next = false;
+   } else if (force_ubersdr_next && uber_enabled && (force || uber_due)) {
+      selected_provider = "ubersdr"; url = uber_url;
+      force_ubersdr_next = false;
+   } else if (kiwi_due) {
+      selected_provider = "kiwi"; url = kiwi_url;
+   } else if (open_due && open_enabled) {
+      selected_provider = "openwebrx"; url = open_url;
+   } else if (spy_due) {
+      selected_provider = "spyserver"; url = spy_url;
+   } else if (fmdx_due) {
+      selected_provider = "fmdx"; url = fmdx_url;
+   } else if (uber_due) {
+      selected_provider = "ubersdr"; url = uber_url;
    }
-   if (!force && !kiwi_due && !open_due && !spy_due && !fmdx_due && !uber_due && !force_fmdx_next && !force_ubersdr_next) {
-      /* No HTTP requests at startup: the SQLite listing is authoritative
-       * until its provider-specific 24-hour attempt deadline expires. */
-      return false;
-   }
-   if (force && kiwi_enabled && open_enabled && !open_provider) {
-      force_openwebrx_after_kiwi = true;
-   }
-   if (force && spy_enabled && !spy_provider) {
-      force_spyserver_after_kiwi = true;
-   }
-   if (force && fmdx_enabled && !fmdx_provider) force_fmdx_next = true;
-   if (force && uber_enabled && !uber_provider) force_ubersdr_next = true;
+   if (!url) return false;
+   const bool open_provider = !strcmp(selected_provider, "openwebrx");
+   const bool spy_provider = !strcmp(selected_provider, "spyserver");
+   const bool fmdx_provider = !strcmp(selected_provider, "fmdx");
+   const bool uber_provider = !strcmp(selected_provider, "ubersdr");
    if (!directory_url_allowed(url)) {
       g_strlcpy(status_text, "Invalid directory HTTPS URL; no request sent.", sizeof(status_text));
       changed();
@@ -2399,7 +2401,7 @@ bool receiver_directory_refresh_force(bool force) {
    job = g_new0(struct directory_job, 1);
    job->started = current;
    job->url = g_strdup(url);
-   job->provider = g_strdup(uber_provider ? "ubersdr" : fmdx_provider ? "fmdx" : spy_provider ? "spyserver" : open_provider ? "openwebrx" : "kiwi");
+   job->provider = g_strdup(selected_provider);
    /* Host-scoped HTTP download proxy. No effect on WebSocket server links, RTP/media, or a different HTTP origin. */
    GUri *uri = g_uri_parse(url, G_URI_FLAGS_NONE, NULL);
    const char *host = uri ? g_uri_get_host(uri) : NULL;
@@ -2504,9 +2506,15 @@ bool receiver_directory_refresh_due(void) {
    }
    g_autofree char *kiwi_url = kiwi_directory_url();
    g_autofree char *open_url = openwebrx_directory_url();
+   g_autofree char *spy_url = spyserver_directory_url();
+   g_autofree char *fmdx_url = fmdx_directory_url();
+   g_autofree char *uber_url = ubersdr_directory_url();
    time_t current = time(NULL);
    return (kiwi_url && *kiwi_url && directory_url_allowed(kiwi_url) && current >= next_request) ||
-          (open_url && *open_url && directory_url_allowed(open_url) && current >= provider_next_request("openwebrx", open_url));
+          (open_url && *open_url && directory_url_allowed(open_url) && current >= provider_next_request("openwebrx", open_url)) ||
+          (spy_url && *spy_url && directory_url_allowed(spy_url) && current >= provider_next_request("spyserver", spy_url)) ||
+          (fmdx_url && *fmdx_url && directory_url_allowed(fmdx_url) && current >= provider_next_request("fmdx", fmdx_url)) ||
+          (uber_url && *uber_url && directory_url_allowed(uber_url) && current >= provider_next_request("ubersdr", uber_url));
 }
 
 bool receiver_directory_refresh(void) {
