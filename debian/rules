@@ -170,13 +170,13 @@ ifeq ($(RR_BUILD_CLIENT),yes)
 	# System ALSA PCM aliases bridge rrclient-vrigN through PipeWire-Pulse/Pulse.
 	install -Dm644 packaging/95-rrclient-vrig.conf debian/rustyrig-client/etc/alsa/conf.d/95-rrclient-vrig.conf
 	install -d debian/rustyrig-client/usr/share/rustyrig/scripts/client/autoload
-	install -m644 doc/examples/scripts/hf-conditions.rrs doc/examples/scripts/ascii-art.rrs doc/examples/scripts/vfo.rrs doc/examples/scripts/soundboard.rrs doc/examples/scripts/callsign-az.rrs doc/examples/scripts/wire-sag.rrs doc/examples/scripts/listener-routing.rrs debian/rustyrig-client/usr/share/rustyrig/scripts/client/autoload/
+	install -m644 rrscripts/hf-conditions.rrs rrscripts/ascii-art.rrs rrscripts/vfo.rrs rrscripts/soundboard.rrs rrscripts/callsign-az.rrs rrscripts/wire-sag.rrs rrscripts/listener-routing.rrs debian/rustyrig-client/usr/share/rustyrig/scripts/client/autoload/
 	install -d debian/rustyrig-client/usr/share/rustyrig/scripts/client/ui
-	install -m644 doc/examples/scripts/ui/*.rrs doc/examples/scripts/ui/default.theme debian/rustyrig-client/usr/share/rustyrig/scripts/client/ui/
+	install -m644 rrscripts/ui/*.rrs rrscripts/ui/default.theme debian/rustyrig-client/usr/share/rustyrig/scripts/client/ui/
 	install -d debian/rustyrig-client/usr/share/rustyrig/scripts/client/rackbay
-	install -m644 doc/examples/scripts/rackbay/*.rrs debian/rustyrig-client/usr/share/rustyrig/scripts/client/rackbay/
+	install -m644 rrscripts/rackbay/*.rrs debian/rustyrig-client/usr/share/rustyrig/scripts/client/rackbay/
 	install -d debian/rustyrig-client$(CONF_DIR)/scripts/client/ui
-	install -Dm644 doc/examples/scripts/ui/README.md debian/rustyrig-client$(CONF_DIR)/scripts/README.md
+	install -Dm644 rrscripts/ui/README.md debian/rustyrig-client$(CONF_DIR)/scripts/README.md
 	install -Dm755 bin/rrclient-gtk.so debian/rustyrig-client-gtk$(MODULEDIR)/rrclient/rrclient-gtk.so
 	$(MAKE) -C gmatrix -f debian/package.mk install DEB_DESTDIR=../debian/gmatrix
 	install -Dm644 packaging/rustyrig-client.desktop debian/rustyrig-client-gtk/usr/share/applications/rustyrig-client.desktop
