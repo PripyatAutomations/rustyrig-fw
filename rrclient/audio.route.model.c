@@ -708,9 +708,7 @@ bool rr_audio_route_document_provision_rig(rr_audio_route_document_t *doc, const
          return true;
       }
    }
-   if (doc->rig_count >= RR_AUDIO_ROUTE_MAX_RIGS ||
-       doc->page_count >= RR_AUDIO_ROUTE_MAX_PAGES ||
-       doc->page_block_count + RR_AUDIO_ROUTE_RIG_BLOCKS > RR_AUDIO_ROUTE_MAX_PAGE_BLOCKS)
+   if (doc->rig_count >= RR_AUDIO_ROUTE_MAX_RIGS || !doc->page_count)
       return false;
    static const struct { const char *name; double x, y; } slots[RR_AUDIO_ROUTE_RIG_BLOCKS] = {
       {"backend", 390., 290.},
@@ -734,11 +732,14 @@ bool rr_audio_route_document_provision_rig(rr_audio_route_document_t *doc, const
    rr_audio_route_document_t *candidate = g_memdup2(doc, sizeof(*doc));
    if (!candidate)
       return false;
-   char title[80];
-   g_snprintf(title, sizeof(title), "%s", alias);
-   unsigned page = 0;
-   bool ok = rr_audio_route_page_add(candidate, title, "RX / TX / PTT default chain", &page);
-   rr_audio_route_rig_t *rig = ok ? rr_audio_route_document_ensure(candidate, rig_uuid) : NULL;
+   /* A rig is a logical graph resource, not a page. Add it to the
+    * existing default page and let the operator move its connected chain
+    * to another page later if desired. Offset each new chain vertically
+    * so it doesn't obscure any existing rig. */
+   const unsigned page = candidate->pages[0].id;
+   const double offset_y = 850. * candidate->rig_count;
+   bool ok = true;
+   rr_audio_route_rig_t *rig = rr_audio_route_document_ensure(candidate, rig_uuid);
    ok = ok && rig != NULL;
    if (ok) {
       for (unsigned i = 0; i < RR_AUDIO_ROUTE_RIG_BLOCKS && ok; i++) {
@@ -746,7 +747,7 @@ bool rr_audio_route_document_provision_rig(rr_audio_route_document_t *doc, const
          int written = g_snprintf(block_id, sizeof(block_id), "%s.%s", alias, slots[i].name);
          rig->placed[i] = true;
          rig->x[i] = slots[i].x;
-         rig->y[i] = slots[i].y;
+         rig->y[i] = slots[i].y + offset_y;
          ok = written > 0 && written < (int)sizeof(block_id) && rr_audio_route_page_move(candidate, block_id, page);
       }
    }
