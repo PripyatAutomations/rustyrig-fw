@@ -28,6 +28,19 @@ int main(void) {
    assert(strstr(one,"\"driver\":\"novasdr\""));
    g_free(one);
 
+   const char *receiverbook_html=
+      "<html><script>var receivers = [{\"label\":\"Public Station\","
+      "\"receivers\":[{\"url\":\"https://owrx.example.invalid/\","
+      "\"type\":\"openwebrx\",\"label\":\"2m and 70cm\","
+      "\"version\":\"1.2.1\"}]}];</script></html>";
+   one=normalize(&sources[3],receiverbook_html);
+   assert(one && valid_snapshot(&sources[3],one));
+   assert(strstr(one,"\"provider\":\"receiverbook\""));
+   assert(strstr(one,"\"driver\":\"openwebrx\""));
+   assert(strstr(one,"https://owrx.example.invalid/"));
+   g_free(one);
+   assert(!normalize(&sources[3],"<html>Invalid Receiverbook page</html>"));
+   assert(!normalize(&sources[3],"<script>var receivers = [{\"url\":\"javascript:alert(1)\"}];</script>"));
    assert(!normalize(&sources[0],"{\"dataset\":[{\"status\":1,\"url\":\"javascript:alert(1)\"}]}"));
    puts("PASS: shared FM-DX, UberSDR, SDR List caching and safe normalization");
    return 0;
