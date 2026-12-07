@@ -28,6 +28,7 @@ on:
       - 'rrclient/receiver.directory.c'
       - 'rrbridge/module.fmdx.c'
       - 'rrbridge/module.novasdr.c'
+      - 'rrbridge/tests/novasdr_audio.c'
       - 'rrbridge/rules.mk'
       - 'rrclient/receiver.connect.c'
       - 'inc/rrclient/receiver.directory.h'
@@ -63,6 +64,7 @@ on:
       - 'rrclient/receiver.directory.c'
       - 'rrbridge/module.fmdx.c'
       - 'rrbridge/module.novasdr.c'
+      - 'rrbridge/tests/novasdr_audio.c'
       - 'rrbridge/rules.mk'
       - 'rrclient/receiver.connect.c'
       - 'inc/rrclient/receiver.directory.h'
@@ -112,6 +114,10 @@ jobs:
       - name: Check native NovaSDR audio bridge
         run: |
           cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0) rrbridge/module.novasdr.c
+      - name: Test NovaSDR ADPCM and audio packet parser
+        run: |
+          cc -std=gnu11 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0) rrbridge/tests/novasdr_audio.c -o /tmp/rr-novasdr-audio -ldl -lm
+          /tmp/rr-novasdr-audio
       - name: Verify source autodetect, profiles, and priority
         run: |
           cc -std=gnu11 -O2 -Wall -Wextra -Werror -Iinc $(pkg-config --cflags glib-2.0 gio-2.0) rrclient/directory.sources.edit.c rrclient/tests/directory_sources.c -o /tmp/rr-source-test $(pkg-config --libs glib-2.0 gio-2.0)
