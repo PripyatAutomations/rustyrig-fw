@@ -188,7 +188,7 @@ GPtrArray *rr_directory_sources_load(void) {
       /* Catalog references without a verified machine-readable bulk API.
        * Keep disabled to avoid treating HTML as JSON or scraping operators. */
       g_ptr_array_add(items, preset("sdrx", "SDRx.io experimental station list (24h cache)",
-                                    "sdrx", "https://sdrx.io/stations.json", true, 45));
+                                    "sdrx", "https://sdrx.io/stations.json", false, 45));
       g_ptr_array_add(items, preset("receiverbook", "Receiverbook online OpenWebRX catalog (cluster cached)",
                                     "receiverbook", "https://www.receiverbook.de/map?type=openwebrx", true, 19));
       g_ptr_array_add(items, preset("phantom-official", "PhantomSDR official receiver list (browser)",
@@ -228,7 +228,7 @@ GPtrArray *rr_directory_sources_load(void) {
    if (configured && !g_key_file_has_key(key, "catalog", "presets_v6", NULL)) {
       struct { const char *id, *name, *provider, *url; gboolean enabled; int priority; } additions[] = {
          {"sdrlist", "SDR List (PhantomSDR+, NovaSDR, UberSDR, etc.)", "sdrlist", "https://sdr-list.xyz/api/v1/receivers", TRUE, 50},
-         {"sdrx", "SDRx.io experimental station list (24h cache)", "sdrx", "https://sdrx.io/stations.json", TRUE, 45},
+         {"sdrx", "SDRx.io experimental station list (24h cache)", "sdrx", "https://sdrx.io/stations.json", FALSE, 45},
          {"websdr", "Classic WebSDR directory (browser)", "websdr", "https://www.websdr.org/", TRUE, 30},
          {"web888", "Web-888 receiver directory (browser)", "web888", "https://www.rx-888.com/web/rx.html", TRUE, 20},
          {"receiverbook", "Receiverbook VHF/UHF and HF reference (browser)", "receiverbook", "https://www.receiverbook.de/map?type=openwebrx", TRUE, 19},
@@ -245,6 +245,15 @@ GPtrArray *rr_directory_sources_load(void) {
             g_ptr_array_add(items, preset(additions[a].id, additions[a].name, additions[a].provider,
                                           additions[a].url, additions[a].enabled, additions[a].priority));
       }
+   }
+   /* Temporarily suspend the unresponsive Cloudflare-backed SDRx feed for
+    * existing profiles as well. Leave its URL and cached receivers intact so
+    * operators can re-enable the feed when its endpoint works again. */
+   for (guint i=0;i<items->len;++i) {
+      rr_directory_source_t *source=g_ptr_array_index(items,i);
+      if (!g_strcmp0(source->id,"sdrx") &&
+          !g_strcmp0(source->url,"https://sdrx.io/stations.json"))
+         source->enabled=false;
    }
    /* Migrate our original Receiverbook browser preset only; preserve
     * operator-modified providers and URLs. A supported machine-readable
