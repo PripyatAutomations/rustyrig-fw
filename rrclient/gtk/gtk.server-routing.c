@@ -2896,6 +2896,19 @@ static void rig_group_properties(guint index) {
       g_strlcpy(problem,"Description exceeds 4095 bytes",sizeof(problem));
    else if (edit.label && strlen(edit.label)>=sizeof(updated.label))
       g_strlcpy(problem,"Label exceeds 255 bytes",sizeof(problem));
+   /* Include unedited rig aliases in uniqueness, not just persisted rows.
+    * Scripts must never resolve a name ambiguously after another rig is edited. */
+   if (!*problem) {
+      for (guint i=0;i<audio_rigs->len;i++) {
+         if (i==index) continue;
+         const rr_server_audio_rig_view_t *other=g_ptr_array_index(audio_rigs,i);
+         const rr_rig_group_info_t *other_info=rig_group_info(other);
+         if (other_info && !strcmp(other_info->name,updated.name)) {
+            g_strlcpy(problem,"Another rig group already uses that script name",sizeof(problem));
+            break;
+         }
+      }
+   }
    if (!*problem && rr_rig_group_save(audio_profile,&updated,problem,sizeof(problem))) {
       rr_rig_group_info_t *cached=g_hash_table_lookup(rig_group_info_cache,rig->id);
       if (cached) *cached=updated;
