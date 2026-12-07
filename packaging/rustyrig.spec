@@ -88,9 +88,6 @@ install -Dpm0755 bin/rrbridge-kiwi.so %{buildroot}/usr/lib/rustyrig/modules/rrbr
 install -Dpm0755 bin/rrbridge-openwebrx.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-openwebrx.so
 install -Dpm0755 bin/rrbridge-rtl_tcp.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-rtl_tcp.so
 install -Dpm0755 bin/rrbridge-spyserver.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-spyserver.so
-/usr/lib/rustyrig/modules/rrbridge/rrbridge-fmdx.so
-/usr/lib/rustyrig/modules/rrbridge/rrbridge-novasdr.so
-/usr/lib/rustyrig/modules/rrbridge/rrbridge-fmdx.so
 install -Dpm0755 bin/rrbridge-fmdx.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-fmdx.so
 install -Dpm0755 bin/rrbridge-novasdr.so %{buildroot}/usr/lib/rustyrig/modules/rrbridge/rrbridge-novasdr.so
 install -Dpm0755 bin/rrserver %{buildroot}%{_bindir}/rrserver
@@ -155,6 +152,8 @@ getent passwd rustyrig-modems >/dev/null || useradd -r -g rustyrig-modems -d /va
 /usr/lib/rustyrig/modules/rrbridge/rrbridge-openwebrx.so
 /usr/lib/rustyrig/modules/rrbridge/rrbridge-rtl_tcp.so
 /usr/lib/rustyrig/modules/rrbridge/rrbridge-spyserver.so
+/usr/lib/rustyrig/modules/rrbridge/rrbridge-fmdx.so
+/usr/lib/rustyrig/modules/rrbridge/rrbridge-novasdr.so
 %files libs
 %{_libdir}/libfwdspmgr.so.0
 %files server
