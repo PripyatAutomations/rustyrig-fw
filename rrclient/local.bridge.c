@@ -64,6 +64,8 @@ typedef struct bridge_instance {
    unsigned rate;
    gint64 resampler_retry_at, audio_retry_at, iq_report_at, iq_notice_at;
    uint64_t iq_pcm_frames, iq_audio_failures;
+   uint64_t rx_pcm_frames, rx_pcm_delivered, rx_pcm_rejected;
+   gint64 rx_pcm_report_at;
    uint64_t pending, serial, frequency_hz, pending_hz;
    uint64_t traffic_rx, traffic_tx;
    uint64_t rf_rows_received, rf_rows_published;
@@ -1293,7 +1295,24 @@ static void local_pcm(const char *name, const void *pcm, size_t bytes, void *use
    bridge_instance *b = user;
 
    if (b && b->online && bytes && !(bytes % sizeof(int16_t))) {
-      audio_local_rx_push(b->stream, pcm, bytes / sizeof(int16_t));
+      b->rx_pcm_frames++;
+      if (audio_local_rx_push(b->stream, pcm, bytes / sizeof(int16_t))) {
+         b->rx_pcm_delivered++;
+      } else {
+         b->rx_pcm_rejected++;
+      }
+      gint64 now_us = g_get_monotonic_time();
+      if (!strcmp(b->driver, "ubersdr") &&
+          (!b->rx_pcm_report_at || now_us-b->rx_pcm_report_at>=10*G_USEC_PER_SEC)) {
+         Log(b->rx_pcm_rejected ? LOG_WARN : LOG_INFO,"local.bridge.audio",
+             "%s UberSDR PCM/10s: callbacks=%llu accepted=%llu rejected=%llu rx-source=%s rate=%u Hz; check Routing connections to playback",
+             b->stream,(unsigned long long)b->rx_pcm_frames,
+             (unsigned long long)b->rx_pcm_delivered,
+             (unsigned long long)b->rx_pcm_rejected,
+             b->audio_ready?"registered":"unavailable",b->rate);
+         b->rx_pcm_frames=b->rx_pcm_delivered=b->rx_pcm_rejected=0;
+         b->rx_pcm_report_at=now_us;
+      }
    }
 }
 
