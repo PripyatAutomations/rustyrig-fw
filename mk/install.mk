@@ -81,6 +81,7 @@ install-dev: install-libs
 
 install-assets:
 	install -Dm644 config/radio.channels.json "$(DESTDIR)$(PREFIX)/share/rustyrig/channels/radio.channels.json"
+	install -Dm644 packaging/org.rustyrig.set-system-time.policy "$(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.rustyrig.set-system-time.policy"
 	install -d "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/autoload"
 	install -m644 rrscripts/soundboard.rrs rrscripts/rack-keyboard.rrs rrscripts/callsign-az.rrs rrscripts/wire-sag.rrs rrscripts/listener-routing.rrs rrscripts/voltmeter.rrs rrscripts/annotation-editor.rrs "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/autoload/"
 	install -d "$(DESTDIR)$(UI_SCRIPT_DIR)"
