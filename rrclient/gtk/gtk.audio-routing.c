@@ -173,6 +173,7 @@ static void routing_trunks_save(void) {
       g_snprintf(group, sizeof(group), "trunk.%u", count++);
       g_key_file_set_string(file, group, "a", a->id);
       g_key_file_set_string(file, group, "b", b->id);
+      g_key_file_set_string(file, group, "label", rrs_patch_trunk_label(routing_trunk_graph, a->id));
       g_key_file_set_double(file, group, "ax", a->x);
       g_key_file_set_double(file, group, "ay", a->y);
       g_key_file_set_double(file, group, "bx", b->x);
@@ -239,6 +240,9 @@ static void routing_trunks_ensure(void) {
                }
             }
             if (rrs_patch_trunk_add(routing_trunk_graph, a, ax, ay, b, bx, by)) {
+               gchar *label = g_key_file_get_string(file, groups[i], "label", NULL);
+               if (label) (void)rrs_patch_trunk_set_label(routing_trunk_graph, a, label);
+               g_free(label);
                (void)rrs_patch_node_set_page(routing_trunk_graph, a, (uint32_t)ap);
                (void)rrs_patch_node_set_page(routing_trunk_graph, b, (uint32_t)bp);
             }
@@ -315,6 +319,24 @@ static gboolean routing_trunk_hit(double x, double y, char id[64]) {
    return FALSE;
 }
 
+static gboolean routing_trunk_properties(const char *id) {
+   routing_trunks_ensure();
+   const char *label = routing_trunk_graph ? rrs_patch_trunk_label(routing_trunk_graph, id) : NULL;
+   if (!label) return FALSE;
+   GtkWidget *top = graph_canvas ? gtk_widget_get_toplevel(graph_canvas) : NULL;
+   GtkWindow *parent = GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL;
+   char updated[RRS_PATCH_TRUNK_LABEL_MAX];
+   if (!rr_gtk_graph_trunk_label_edit(parent, label, updated)) return TRUE;
+   if (strcmp(label, updated) && rrs_patch_trunk_set_label(routing_trunk_graph, id, updated)) {
+      routing_trunks_save();
+      graph_canvas_update_size();
+   }
+   return TRUE;
+}
+static void routing_trunk_properties_action(GtkMenuItem *item, gpointer unused) {
+   (void)unused;
+   routing_trunk_properties(g_object_get_data(G_OBJECT(item), "trunk-id"));
+}
 static gboolean routing_trunk_pin_hit(double x, double y, char id[64], char pin[16]) {
    routing_trunks_ensure();
    if (!routing_trunk_graph) {
@@ -467,6 +489,10 @@ static gboolean routing_trunk_context(GdkEventButton *event, double x, double y)
       return FALSE;
    }
    GtkWidget *menu = gtk_menu_new();
+   GtkWidget *edit = gtk_menu_item_new_with_label("Properties…");
+   g_object_set_data_full(G_OBJECT(edit), "trunk-id", g_strdup(id), g_free);
+   g_signal_connect(edit, "activate", G_CALLBACK(routing_trunk_properties_action), NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu), edit);
    routing_send_to_page_menu(menu, id);
    GtkWidget *wires = gtk_menu_item_new_with_label("Disconnect Wires");
    GtkWidget *wire_submenu = gtk_menu_new();
@@ -13034,6 +13060,11 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
       return FALSE;
    }
 
+   if (event->type == GDK_2BUTTON_PRESS) {
+      char trunk_id[64];
+      if (routing_trunk_hit(gx, gy, trunk_id))
+         return routing_trunk_properties(trunk_id);
+   }
    if (event->type == GDK_BUTTON_PRESS) {
       if (routing_trunk_pin_hit(gx, gy, routing_trunk_wire_drag, routing_trunk_pin_drag)) {
          routing_trunk_wire_x = gx;
