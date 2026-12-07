@@ -225,6 +225,18 @@ enabled=false
             assert hot["live"] == "true" and hot["restart_required"] == "false", hot
             assert hot["media_ready"] == "true", hot
             assert hot["graph_ready"] == "true" and int(hot["page"]) > 1, hot
+            # Confirm the newly registered channels can be discovered over
+            # the real media protocol (not only the admin result booleans).
+            owner.send({"msg": {"type": "media"}, "media": {"cmd": "list"}})
+            rx = owner.until(lambda m:
+                m.get("media", {}).get("cmd") == "available"
+                and m["media"].get("rig-uuid") == hot["id"]
+                and str(m["media"].get("dir")) == "0")
+            tx = owner.until(lambda m:
+                m.get("media", {}).get("cmd") == "available"
+                and m["media"].get("rig-uuid") == hot["id"]
+                and str(m["media"].get("dir")) == "1")
+            assert rx["media"]["chan-uuid"] != tx["media"]["chan-uuid"]
             action(owner, "audio-routing-get")
             provisioned = result(owner, "server-audio-routing", "snapshot")
             assert hot["id"] in provisioned["data"], provisioned
