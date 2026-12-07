@@ -30,6 +30,9 @@ jobs:
             build-essential pkg-config libglib2.0-dev libgtk-3-dev libsqlite3-dev \
             libbsd-dev libssl-dev libcurl4-openssl-dev libasound2-dev \
             libpulse-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+      - name: Expose installed-header-compatible source paths
+        run: |
+          ln -s librustyaxe/rustyscript deps/librustyscript
       - name: Generate radio configuration
         run: |
           mkdir -p build
