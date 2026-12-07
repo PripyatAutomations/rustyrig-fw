@@ -5,6 +5,10 @@ on:
     paths:
       - 'rrserver/receiver.openwebrx.c'
       - 'rrserver/receiver.spyserver.c'
+      - 'rrserver/receiver.public.c'
+      - 'rrserver/tests/receiver_public.c'
+      - 'rrclient/receiver.catalog.public.c'
+      - 'rrclient/receiver.favorite-groups.c'
       - 'inc/rrserver/receiver.spyserver.h'
       - 'rrserver/directory.sources.edit.c'
       - 'rrserver/receiver.directory.c'
@@ -50,6 +54,10 @@ on:
     paths:
       - 'rrserver/receiver.openwebrx.c'
       - 'rrserver/receiver.spyserver.c'
+      - 'rrserver/receiver.public.c'
+      - 'rrserver/tests/receiver_public.c'
+      - 'rrclient/receiver.catalog.public.c'
+      - 'rrclient/receiver.favorite-groups.c'
       - 'inc/rrserver/receiver.spyserver.h'
       - 'rrserver/directory.sources.edit.c'
       - 'rrserver/receiver.directory.c'
@@ -104,6 +112,16 @@ jobs:
           cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) rrserver/receiver.openwebrx.c
           cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) rrserver/receiver.spyserver.c
           cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) rrserver/receiver.directory.c
+      - name: Check server-wide public SDR directory providers
+        run: |
+          cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) rrserver/receiver.public.c
+      - name: Test shared public directory normalization
+        run: |
+          cc -std=gnu11 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) rrserver/tests/receiver_public.c -o /tmp/rr-receiver-public $(pkg-config --libs glib-2.0 gio-2.0 sqlite3 libcurl)
+          /tmp/rr-receiver-public
+      - name: Check client public catalog transfer
+        run: |
+          cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) rrclient/receiver.catalog.public.c
       - name: Check client provider catalog sources
         run: |
           cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) rrclient/receiver.catalog.openwebrx.c
