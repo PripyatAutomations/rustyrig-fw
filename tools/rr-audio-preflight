@@ -14,16 +14,19 @@ if ($help) {
     exit 0;
 }
 my $source = shift @ARGV // '-';
+$max_errors = 0 if $max_errors < 0;
 die "Unexpected argument\n" if @ARGV;
-open my $fh, '<', $source or die "Cannot read $source: $!\n";
+my $fh;
+if ($source eq '-') { $fh = *STDIN; }
+else { open $fh, '<', $source or die "Cannot read $source: $!\n"; }
 my %state = (providers => {}, cards => {}, rig_pcm => {}, ptt => 0, pcm => 0, rx => 0,
              apply => 'unknown', reopened => 0);
 my @warnings;
 my $lines = 0;
 while (my $line = <$fh>) {
     ++$lines;
-    if ($line =~ /(?:ALSA|Pulse) host audio provider registered/i) {
-        $state{providers}{$1 // $&} = 1;
+    if ($line =~ /\b(ALSA|Pulse) host audio provider registered/i) {
+        $state{providers}{lc $1} = 1;
     }
     if ($line =~ /Native (alsa|pulse) (capture|playback) device '([^']+)' opened/) {
         $state{cards}{join(':', $1, $2, $3)} = 'open';
@@ -54,6 +57,7 @@ while (my $line = <$fh>) {
 close $fh;
 print "RustyRig audio preflight ($lines log lines; read-only)\n";
 print "  Routing graph:    $state{apply}\n";
+print "  Audio providers:  ", keys(%{$state{providers}}) ? join(", ", sort keys %{$state{providers}}) : "NOT CONFIRMED", "\n";
 print "  Capture PCM seen: ", $state{rx} ? "yes ($state{rx} first-buffer events)" : "NOT CONFIRMED", "\n";
 print "  Talker PCM seen:  ", $state{pcm} ? "yes ($state{pcm} sampled entries)" : "NOT CONFIRMED", "\n";
 print "  PTT session seen: ", $state{ptt} ? "yes ($state{ptt} sessions)" : "NOT CONFIRMED", "\n";
