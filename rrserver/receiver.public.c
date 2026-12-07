@@ -384,12 +384,12 @@ static void collect_finished(PublicSource *s) {
       char *hash=g_compute_checksum_for_string(G_CHECKSUM_SHA256,s->payload,-1);
       g_strlcpy(s->digest,hash?hash:"",sizeof(s->digest));g_free(hash);
       s->generation++;s->fetched=now;s->next=now+TTL;
-      Log(LOG_INFO,"receiver.public","Cached %s SDR catalog generation %llu",s->provider,(unsigned long long)s->generation);
+      Log(LOG_INFO,"receiver.public","Directory fetch succeeded: provider=%s HTTP=200 generation %llu",s->provider,(unsigned long long)s->generation);
    } else {
       g_free(new_json);
       s->next=now+(!strcmp(s->provider,"sdrx")?TTL:RETRY);
-      Log(LOG_WARN,"receiver.public","%s feed failed HTTP=%ld curl=%d; retaining last good cache",
-          s->provider,s->job.http,s->job.result);
+      Log(LOG_WARN,"receiver.public","Directory fetch failed: provider=%s HTTP=%ld curl=%d (%s) cache=%s%s",
+          s->provider,s->job.http,s->job.result,curl_easy_strerror(s->job.result),s->payload?"retained":"absent",s->job.result==CURLE_OK && s->job.http==200?" (invalid payload)":"");
    }
    save(s);
    g_clear_pointer(&s->job.url,g_free);
@@ -399,18 +399,19 @@ static void collect_finished(PublicSource *s) {
 static void start_fetch(PublicSource *s,bool force) {
    if (!db || s->job.thread || (!force && time(NULL)<s->next)) return;
    g_autofree char *url=rr_directory_source_url(s->provider,s->default_url);
-   if (!source_allowed(url)) { s->next=time(NULL)+RETRY;return; }
+   if (!source_allowed(url)) { Log(LOG_WARN,"receiver.public","Directory fetch skipped: provider=%s disabled/invalid URL",s->provider); s->next=time(NULL)+RETRY;return; }
    static gsize ready;
    if (g_once_init_enter(&ready)) {
       CURLcode rc=curl_global_init(CURL_GLOBAL_DEFAULT);
       g_once_init_leave(&ready,rc==CURLE_OK?1:2);
    }
-   if (ready!=1) return;
+   if (ready!=1) { Log(LOG_WARN,"receiver.public","Directory fetch failed: provider=%s libcurl initialization failed",s->provider); s->next=time(NULL)+RETRY;return; }
    s->job.url=g_strdup(url);
    s->job.http=0;s->job.result=CURLE_FAILED_INIT;
    g_atomic_int_set(&s->job.done,0);
+   Log(LOG_INFO,"receiver.public","Directory fetch start: provider=%s forced=%s",s->provider,force?"yes":"no");
    s->job.thread=g_thread_try_new("rr-public-sdr-catalog",fetch,s,NULL);
-   if (!s->job.thread) {g_clear_pointer(&s->job.url,g_free);s->next=time(NULL)+RETRY;}
+   if (!s->job.thread) {Log(LOG_WARN,"receiver.public","Directory fetch failed: provider=%s unable to start worker",s->provider);g_clear_pointer(&s->job.url,g_free);s->next=time(NULL)+RETRY;}
 }
 static void send_status(PublicSource *s,rrconn_t *client,const char *nonce,const char *cmd) {
    dict *d=dict_new();

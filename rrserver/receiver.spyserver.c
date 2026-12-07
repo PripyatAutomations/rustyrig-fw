@@ -352,14 +352,14 @@ static void complete_download(void) {
       published_at = publication_time(snapshot);
       generation++;
       make_digest();
-      Log(LOG_INFO, "receiver.spyserver", "SDR directory generation %llu: %zu bytes, upstream publication %lld seconds old", (unsigned long long)generation,
+      Log(LOG_INFO, "receiver.spyserver", "Directory fetch succeeded: provider=spyserver HTTP=200 generation %llu: %zu bytes, upstream publication %lld seconds old", (unsigned long long)generation,
           strlen(snapshot), (long long)publication_age(current));
    } else if (request.result == CURLE_OK && request.http_status == 304 && snapshot) {
       fetched_at = current; /* Revalidated cache, not newly published data. */
-      Log(LOG_INFO, "receiver.spyserver", "SDR directory HTTP 304: cached generation %llu revalidated, publication age %lld seconds",
+      Log(LOG_INFO, "receiver.spyserver", "Directory fetch succeeded: provider=spyserver HTTP=304: cached generation %llu revalidated, publication age %lld seconds",
           (unsigned long long)generation, (long long)publication_age(current));
-   } else if (request.result != CURLE_OK || request.http_status != 304) {
-      Log(LOG_WARN, "receiver.spyserver", "Server directory update failed: curl=%d HTTP=%ld (retaining snapshot)", (int)request.result, request.http_status);
+   } else {
+      Log(LOG_WARN, "receiver.spyserver", "Directory fetch failed: provider=spyserver curl=%d (%s) HTTP=%ld cache=%s%s", (int)request.result, curl_easy_strerror(request.result), request.http_status, snapshot ? "retained" : "absent", request.result == CURLE_OK && request.http_status == 200 ? " (invalid payload)" : "");
    }
    /* A successful 200 or 304 validation starts a fresh daily window. Failed downloads retain the old snapshot and retry after one hour. */
    bool verified = accepted || (request.result == CURLE_OK && request.http_status == 304 && snapshot);
@@ -426,6 +426,7 @@ static void start_fetch(bool forced) {
    request.http_status = 0;
    request.overflow = false;
    g_atomic_int_set(&request.done, 0);
+   Log(LOG_INFO, "receiver.spyserver", "Directory fetch start: provider=spyserver forced=%s", forced ? "yes" : "no");
    request.thread = g_thread_try_new("rr-directory-fetch", downloader, NULL, NULL);
 
    if (!request.thread) {

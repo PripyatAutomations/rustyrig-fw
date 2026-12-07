@@ -2457,6 +2457,11 @@ static gboolean finish(gpointer unused) {
    if (!g_atomic_int_get(&job->done)) {
       return G_SOURCE_CONTINUE;
    }
+   bool fetch_ok = job->parsed != NULL || (!strcmp(job->provider, "kiwi") && job->result == CURLE_OK && job->status == 304 && payload);
+   Log(fetch_ok ? LOG_INFO : LOG_WARN, "receiver.directory",
+       "Directory fetch %s: provider=%s HTTP=%ld curl=%d (%s)%s",
+       fetch_ok ? "succeeded" : "failed", job->provider, job->status, (int)job->result,
+       curl_easy_strerror(job->result), !fetch_ok && job->result == CURLE_OK && job->status == 200 ? " (invalid payload)" : "");
    /* The OpenWebRX provider has a wholly separate cache and deadline. A
     * malformed/failed response cannot modify Kiwi rows or mark stale SDRs. */
    if (job->provider && (!strcmp(job->provider, "openwebrx") || !strcmp(job->provider, "spyserver") ||
@@ -2749,6 +2754,7 @@ bool receiver_directory_refresh_force(bool force) {
       next_request = current + DIRECTORY_INTERVAL;
       cache_write();
    }
+   Log(LOG_INFO, "receiver.directory", "Directory fetch start: provider=%s proxy=%s", job->provider, job->proxy && *job->proxy ? "enabled" : "disabled");
    job->thread = g_thread_new("receiver-directory", fetch, job);
    GSource *source_timer = g_timeout_source_new(50);
    g_source_set_callback(source_timer, finish, NULL, NULL);
