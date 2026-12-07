@@ -906,6 +906,26 @@ static time_t provider_next_request(const char *provider, const char *url) {
    sqlite3_finalize(statement);
    return due;
 }
+/* Explicit Update may retry an uncached source, but never hammer it with
+ * repeated clicks. Receiverbook keeps its strict daily policy. */
+static bool provider_manual_retry_allowed(const char *provider) {
+   if (!strcmp(provider, "receiverbook")) return false;
+   if (!cache_db) return false;
+   sqlite3_stmt *stmt = NULL;
+   bool allowed = true;
+   if (sqlite3_prepare_v2(cache_db,
+       "SELECT last_attempt,last_success FROM directory_provider_cache WHERE provider=?",
+       -1, &stmt, NULL) == SQLITE_OK) {
+      sqlite3_bind_text(stmt, 1, provider, -1, SQLITE_TRANSIENT);
+      if (sqlite3_step(stmt) == SQLITE_ROW) {
+         time_t attempt = (time_t)sqlite3_column_int64(stmt, 0);
+         time_t success = (time_t)sqlite3_column_int64(stmt, 1);
+         allowed = !success && (!attempt || time(NULL) - attempt >= 60);
+      }
+   }
+   sqlite3_finalize(stmt);
+   return allowed;
+}
 static bool provider_record_attempt(const char *provider, const char *url, time_t next) {
    if (!cache_db) {
       return false;
@@ -2654,12 +2674,12 @@ bool receiver_directory_refresh_force(bool force) {
     * queues one pass through the enabled feeds. */
    if (force) {
       force_openwebrx_next |= open_enabled;
-      force_spyserver_next |= spy_enabled;
+      force_spyserver_next |= spy_enabled && (spy_due || provider_manual_retry_allowed("spyserver"));
       /* Public registries are rate limited even on repeated user refreshes. */
-      force_fmdx_next |= fmdx_enabled && fmdx_due;
-      force_ubersdr_next |= uber_enabled && uber_due;
-      force_sdrlist_next |= sdrlist_enabled && sdrlist_due;
-      force_sdrx_next |= sdrx_enabled && sdrx_due;
+      force_fmdx_next |= fmdx_enabled && (fmdx_due || provider_manual_retry_allowed("fmdx"));
+      force_ubersdr_next |= uber_enabled && (uber_due || provider_manual_retry_allowed("ubersdr"));
+      force_sdrlist_next |= sdrlist_enabled && (sdrlist_due || provider_manual_retry_allowed("sdrlist"));
+      force_sdrx_next |= sdrx_enabled && (sdrx_due || provider_manual_retry_allowed("sdrx"));
    }
    const char *url = NULL, *selected_provider = NULL;
    if (force && kiwi_enabled) {
