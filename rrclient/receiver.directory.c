@@ -74,6 +74,15 @@ static bool force_spyserver_next, force_spyserver_after_kiwi;
 static bool force_fmdx_next, force_ubersdr_next, force_sdrlist_next, force_sdrx_next;
 
 static void changed(void) {
+   /* Log source status transitions at the model layer too: TUI users and
+    * headless bug reports must not depend on an open GTK Directory tab. */
+   static char last_logged_status[sizeof(status_text)];
+   if (status_text[0] && strcmp(last_logged_status,status_text)) {
+      g_strlcpy(last_logged_status,status_text,sizeof(last_logged_status));
+      Log(strstr(status_text,"failed") || strstr(status_text,"Invalid") ||
+          strstr(status_text,"Unable") || strstr(status_text,"error") ?
+          LOG_WARN : LOG_INFO,"receiver.directory.status","%s",status_text);
+   }
    event_emit("client.receiver-directory.changed", NULL, NULL);
 }
 
