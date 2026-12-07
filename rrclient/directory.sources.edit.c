@@ -185,7 +185,7 @@ GPtrArray *rr_directory_sources_load(void) {
                                     "https://www.rx-888.com/web/rx.html", true, 20));
       /* Catalog references without a verified machine-readable bulk API.
        * Keep disabled to avoid treating HTML as JSON or scraping operators. */
-      g_ptr_array_add(items, preset("receiverbook", "Receiverbook VHF/UHF and HF reference (browser)",
+      g_ptr_array_add(items, preset("receiverbook", "Receiverbook online OpenWebRX catalog (cluster cached)",
                                     "receiverbook", "https://www.receiverbook.de/map?type=openwebrx", true, 19));
       g_ptr_array_add(items, preset("phantom-official", "PhantomSDR official receiver list (browser)",
                                     "phantomsdr", "https://phantomsdr.github.io/servers", true, 18));
