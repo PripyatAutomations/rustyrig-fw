@@ -46,6 +46,8 @@ void alert_dialog(GtkWindow *parent, AlertType kind, const char *msg) {
       kind = MSG_INFO;
    }
    AlertDialogStyle *def = &alert_dialog_styles[kind];
+   if (def->gtk_type == GTK_MESSAGE_ERROR || def->gtk_type == GTK_MESSAGE_WARNING)
+      Log(LOG_WARN, "gtk.alertdialog", "%s: %s", def->title ? def->title : "Alert", msg ? msg : "(no details)");
 
    GtkWidget *dialog = gtk_message_dialog_new(parent, GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, def->gtk_type, GTK_BUTTONS_OK, "%s", msg);
 
