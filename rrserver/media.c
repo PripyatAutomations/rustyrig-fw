@@ -870,6 +870,42 @@ static void graph_sinks_stop(void) {
    g_ptr_array_unref(old);
 }
 
+/* Report actual worker-open state to the remote SrvRouting rig inspector.
+ * A graph edge is configured but NOT ready until the native backend opens.
+ * Keep physical endpoint ownership on this side of the media boundary. */
+bool rrserver_media_audio_rig_device_ready(const char *uuid, bool capture, bool *ready) {
+   if (!uuid || !*uuid || !ready) return false;
+   bool found = false, all_ready = true;
+   if (capture) {
+      for (guint i = 0; graph_captures && i < graph_captures->len; i++) {
+         const rr_graph_capture_t *card = g_ptr_array_index(graph_captures, i);
+         for (guint n = 0; n < card->lanes->len; n++) {
+            const rr_graph_capture_lane_t *edge = g_ptr_array_index(card->lanes, n);
+            if (!g_ascii_strcasecmp(edge->rig_uuid, uuid)) {
+               found = true;
+               all_ready = all_ready && rr_audio_host_endpoint_ready(card->native);
+               break;
+            }
+         }
+      }
+   } else {
+      g_mutex_lock(&graph_sinks_lock);
+      for (guint i = 0; graph_sinks && i < graph_sinks->len; i++) {
+         const rr_graph_sink_t *sink = g_ptr_array_index(graph_sinks, i);
+         for (unsigned n = 0; n < sink->lane_count; n++) {
+            if (!g_ascii_strcasecmp(sink->lanes[n].rig_uuid, uuid)) {
+               found = true;
+               all_ready = all_ready && rr_audio_host_endpoint_ready(sink->native);
+               break;
+            }
+         }
+      }
+      g_mutex_unlock(&graph_sinks_lock);
+   }
+   *ready = found && all_ready;
+   return found;
+}
+
 static bool graph_sinks_start(void) {
    rr_audio_route_document_t *document = g_new0(rr_audio_route_document_t, 1);
    if (!rrserver_audio_routing_sink_snapshot(document)) {
