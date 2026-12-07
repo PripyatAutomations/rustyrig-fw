@@ -3885,6 +3885,7 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
                                      "rtl_tcp://host:1234 and spyserver://host:5555 use shared IQ decoding.\n"
                                      "Public SpyServer listing is metadata-only; add a receiver manually to connect.\n"
                                      "UberSDR supports native listen-only Opus via the public instances directory.");
+   rr_gtk_status_watch(notice,"gtk.receiver-add",LOG_INFO);
    RRManualBackendForm backend_form = {.backend=driver, .url=url, .profile=profile_entry,
       .username=username, .password=password, .info=notice};
    g_signal_connect(driver,"changed",G_CALLBACK(receiver_backend_changed),&backend_form);
@@ -4024,6 +4025,7 @@ static void directory_proxy_edit(GtkButton *button,gpointer unused) {
    gtk_label_set_xalign(GTK_LABEL(hint),0.);
    gtk_box_pack_start(GTK_BOX(area),hint,FALSE,FALSE,0);
    GtkWidget *notice=gtk_label_new("");
+   rr_gtk_status_watch(notice,"gtk.sdr-proxy",LOG_INFO);
    gtk_label_set_xalign(GTK_LABEL(notice),0.);
    gtk_box_pack_start(GTK_BOX(area),notice,FALSE,FALSE,0);
    gtk_widget_show_all(dialog);
