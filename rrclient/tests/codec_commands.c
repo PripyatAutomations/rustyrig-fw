@@ -541,7 +541,7 @@ int main(void) {
    description_station = dict_new();
    dict_add(description_rig, "object.alias", "rig0");
    dict_add(description_rig, "object.owner", "describe-station");
-   dict_add(description_station, "object.alias", "rplywv00");
+   dict_add(description_station, "object.alias", "testsite");
    known_chans[0] = (struct rr_client_media_chan){.uuid = "describe",
                                                   .name = "rig0.vfo_a.rx",
                                                   .rig_uuid = "describe-rig",
@@ -551,28 +551,28 @@ int main(void) {
                                                   .codec = "pc16",
                                                   .subscribed = true,
                                                   .joined = true,
-                                                  .room = "#rplywv00-rig0"};
+                                                  .room = "#testsite-rig0"};
    media_ready = true;
    char description[512];
    rrclient_media_description("describe", description, sizeof(description));
-   assert(strstr(description, "rplywv00.rig0.vfo-a.rx") && strstr(description, "codec=pc16") && strstr(description, "uuid=describe"));
+   assert(strstr(description, "testsite.rig0.vfo-a.rx") && strstr(description, "codec=pc16") && strstr(description, "uuid=describe"));
    snprintf(known_chans[0].rig_uuid, sizeof(known_chans[0].rig_uuid), "%s", "uncached-rig");
    rrclient_media_description("describe", description, sizeof(description));
-   assert(strstr(description, "rplywv00.rig0.vfo-a.rx"));
+   assert(strstr(description, "testsite.rig0.vfo-a.rx"));
    snprintf(known_chans[0].name, sizeof(known_chans[0].name), "%s", "rig0.gps.rx");
    rrclient_media_description("describe", description, sizeof(description));
-   assert(strstr(description, "rplywv00.rig0.gps.rx"));
+   assert(strstr(description, "testsite.rig0.gps.rx"));
    snprintf(known_chans[0].name, sizeof(known_chans[0].name), "%s", "rig0.vfo_a.rx");
    char *codec_request[] = {"rxcodec", "opuT", "describe"};
    active_window = "status";
-   expected_window = "#rplywv00-rig0";
+   expected_window = "#testsite-rig0";
    output[0] = 0;
    fail_send = false;
    assert(!cmd_rxcodec(3, codec_request));
-   assert(strstr(output, "Requested RX codec opuT") && strstr(output, "rplywv00.rig0.vfo-a.rx"));
+   assert(strstr(output, "Requested RX codec opuT") && strstr(output, "testsite.rig0.vfo-a.rx"));
    dict *fallback_notice = dict_new();
    dict_add(fallback_notice, "media.chan-uuid", "describe");
-   dict_add(fallback_notice, "media.room", "#rplywv00-rig0");
+   dict_add(fallback_notice, "media.room", "#testsite-rig0");
    dict_add(fallback_notice, "media.status", "unavailable: server supplied no RTP endpoint");
    dict_add(fallback_notice, "media.transport", "direct RTP");
    dict_add(fallback_notice, "media.fallback", "proxy RTP");
@@ -637,7 +637,7 @@ int main(void) {
    assert(!strcmp(slice, "sdr0.slice0") && frequency == 145800000 && center == 145700000 && !strcmp(mode, "NFM"));
    assert(rrclient_media_sdr_vfo("#sdr-bbccddee", slice, sizeof(slice), &frequency, &center, &mode));
    assert(!strcmp(slice, "sdr0.slice1") && frequency == 145900000 && !strcmp(mode, "AM"));
-   assert(!rrclient_media_sdr_vfo("#rplywv00-rig0", slice, sizeof(slice), NULL, NULL, NULL));
+   assert(!rrclient_media_sdr_vfo("#testsite-rig0", slice, sizeof(slice), NULL, NULL, NULL));
    known_chans[1].joined = false;
    assert(!rrclient_media_sdr_vfo("#sdr-aabbccdd", slice, sizeof(slice), NULL, NULL, NULL));
    puts("PASS: SDR per-room VFO readback isolation and joined-room scoping");
