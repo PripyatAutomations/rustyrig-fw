@@ -133,7 +133,7 @@ static bool request_one(Catalog *c,rrconn_t *conn,bool force) {
    return true;
 }
 bool rrclient_public_catalog_request(bool force) {
-   rrconn_t *conn=rrclient_active_connection();
+   rrconn_t *conn=rrclient_receiver_catalog_connection();
    if (!conn || !conn->is_ws || !conn->authenticated) return false;
    bool any=false;
    for (guint i=0;i<G_N_ELEMENTS(catalogs);++i)
