@@ -1576,6 +1576,7 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
    if (!user_branch && !rr_sdr_source_visible(r->driver, r->manual, directory_sources_mask)) return FALSE;
    if (!favorite_branch && !user_branch && !receiver_directory_entry_web_only(r) && show_unavailable &&
        !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(show_unavailable)) &&
+       !(show_unreachable_pref && rrclient_local_bridge_ui_failed(r->url)) &&
        !receiver_directory_entry_listed_available(r)) return FALSE;
    if (connected_only && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(connected_only)) && !directory_connected_local(r->url) &&
        !directory_connected_remote(r->url) && !directory_pending_local(r->url)) {
