@@ -410,6 +410,14 @@ const char *rr_server_rig_id(const rr_server_rig_t *rig) {
 const char *rr_server_rig_name(const rr_server_rig_t *rig) {
    return rig ? rig->name : NULL;
 }
+bool rr_server_rig_set_name(rr_server_rig_t *rig, const char *name) {
+   if (!rig || !name || !*name || strlen(name) > 120) return false;
+   char *copy = strdup(name);
+   if (!copy) return false;
+   free(rig->name);
+   rig->name = copy;
+   return true;
+}
 
 rr_server_vfo_t *rr_server_vfo_find_uuid(const rr_server_rig_t *rig, const char *uuid) {
    if (!rig || !uuid || !*uuid) {
