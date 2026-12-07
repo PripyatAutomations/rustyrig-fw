@@ -77,6 +77,7 @@ extern bool gui_init(void);
 typedef bool (*GtkTouchContextFunc)(GtkWidget *widget, double x, double y, guint32 time);
 extern char *gtk_zoom_css(const char *css);
 extern void gtk_ui_zoom_apply(void);
+extern void gtk_ui_zoom_widget_tree(GtkWidget *widget);
 extern void gtk_ui_zoom_recheck(void);
 extern void gtk_ui_zoom_attach(GtkWidget *window, GtkWidget *content);
 extern void gtk_ui_zoom_step(int direction);
