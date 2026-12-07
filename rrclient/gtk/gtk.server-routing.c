@@ -4295,7 +4295,7 @@ static void audio_canvas_menu_select(GtkMenuItem *item, gpointer unused) {
    server_audio_view_t view;
    server_audio_view_build(&view);
    /* Evaluate against the old selection, then apply once. */
-   gboolean wanted[AUDIO_SELECTION_CAPACITY] = {FALSE};
+   bool wanted[AUDIO_SELECTION_CAPACITY] = {false};
    for (guint i = 0; i < view.count && i < G_N_ELEMENTS(wanted); i++) {
       const rr_gtk_graph_node_t *n = &view.nodes[i];
       gboolean connected = FALSE;
