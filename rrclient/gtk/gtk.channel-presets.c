@@ -82,14 +82,11 @@ static void group_append(const char *name, void *user) {
 /* Group nodes carry no memory: only their children may be selected/applied. */
 static void row_append(const rr_channel_preset_t *p, void *user) {
    PresetUI *ui = user;
+   /* An orphan row is presented under Ungrouped without losing its
+    * stored identity; deletion itself reassigns ownership transactionally. */
    GtkTreeIter *parent = g_hash_table_lookup(ui->group_rows, p->group);
-   if (!parent) {
-      parent = g_new0(GtkTreeIter, 1);
-      gtk_tree_store_append(ui->store, parent, NULL);
-      gtk_tree_store_set(ui->store, parent, P_GROUP, p->group,
-                         P_NAME, p->group, P_SLOT, G_MAXUINT, -1);
-      g_hash_table_insert(ui->group_rows, g_strdup(p->group), parent);
-   }
+   if (!parent) parent = g_hash_table_lookup(ui->group_rows, "Ungrouped");
+   if (!parent) return;
    GtkTreeIter row;
    gtk_tree_store_append(ui->store, &row, parent);
    char freq[32], width[32], power[32];
@@ -118,6 +115,7 @@ static void refresh(PresetUI *ui) {
    gtk_tree_view_map_expanded_rows(GTK_TREE_VIEW(ui->tree), remember_group_expansion, expanded);
    gtk_tree_store_clear(ui->store);
    g_hash_table_remove_all(ui->group_rows);
+   group_append("Ungrouped", ui);
    rr_channel_group_foreach(group_append, ui);
    rr_channel_preset_foreach(row_append, ui);
    GtkTreeModel *model = GTK_TREE_MODEL(ui->store);
@@ -275,7 +273,11 @@ static void group_rename_clicked(GtkButton *button, gpointer user) {
    (void)button;
    PresetUI *ui = user;
    gchar *old_name = g_strdup(gtk_entry_get_text(GTK_ENTRY(ui->group)));
-   if (!*old_name) { tell(ui, "Select a group to rename."); g_free(old_name); return; }
+   if (!*old_name || !g_ascii_strcasecmp(old_name, "Ungrouped")) {
+      tell(ui, "Ungrouped is a permanent group and cannot be renamed.");
+      g_free(old_name);
+      return;
+   }
    gchar *new_name = group_prompt(ui, "Rename Channel Memory Group", old_name);
    if (new_name) {
       if (rr_channel_group_rename(old_name, new_name)) {
@@ -291,12 +293,16 @@ static void group_delete_clicked(GtkButton *button, gpointer user) {
    (void)button;
    PresetUI *ui = user;
    gchar *name = g_strdup(gtk_entry_get_text(GTK_ENTRY(ui->group)));
-   if (!*name) { tell(ui, "Select a group to delete."); g_free(name); return; }
+   if (!*name || !g_ascii_strcasecmp(name, "Ungrouped")) {
+      tell(ui, "Ungrouped is permanent and cannot be deleted.");
+      g_free(name);
+      return;
+   }
    GtkWidget *dialog = gtk_message_dialog_new(GTK_WINDOW(ui->window),
          GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, GTK_MESSAGE_WARNING,
-         GTK_BUTTONS_NONE, "Delete group '%s' and all of its channel memories?", name);
+         GTK_BUTTONS_NONE, "Delete group '%s' and move its memories to Ungrouped?", name);
    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
-         "This permanently deletes the group and its stored memories from client.db.");
+         "Memories are preserved. If an Ungrouped slot is occupied, another free slot is assigned.");
    gtk_dialog_add_buttons(GTK_DIALOG(dialog), "_Cancel", GTK_RESPONSE_CANCEL,
                           "_Delete Group", GTK_RESPONSE_ACCEPT, NULL);
    gboolean confirmed = gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT;
@@ -305,7 +311,7 @@ static void group_delete_clicked(GtkButton *button, gpointer user) {
       if (rr_channel_group_delete(name)) {
          refresh(ui);
          gtk_entry_set_text(GTK_ENTRY(ui->group), "");
-         tell(ui, "Group and its memories deleted.");
+         tell(ui, "Group deleted; its memories were moved to Ungrouped.");
       } else tell(ui, "Unable to delete group.");
    }
    g_free(name);
