@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 // SPDX-License-Identifier: GPL-2.0-only
 /* Operator-editable SDR directory source list. No network access on edit. */
 #include "gtk.directory-sources.h"
@@ -82,6 +83,7 @@ static gboolean edit_one(SourceUI *ui, rr_directory_source_t *s) {
    gtk_label_set_xalign(GTK_LABEL(note), 0);
    gtk_grid_attach(GTK_GRID(grid), note, 0, 6, 2, 1);
    GtkWidget *error = gtk_label_new("");
+   rr_gtk_status_watch(error,"gtk.directory-sources",LOG_INFO);
    gtk_label_set_xalign(GTK_LABEL(error), 0);
    gtk_grid_attach(GTK_GRID(grid), error, 0, 7, 2, 1);
    gtk_box_pack_start(GTK_BOX(box), grid, TRUE, TRUE, 0);
