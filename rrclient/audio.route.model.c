@@ -634,6 +634,18 @@ bool rr_audio_route_trunk_add(rr_audio_route_document_t *doc, unsigned page, dou
    doc->trunk_count++;
    return true;
 }
+static bool audio_trunk_label_valid(const char *label) {
+   if (!label || !g_utf8_validate(label, -1, NULL) || strlen(label) >= sizeof(((rr_audio_route_trunk_t *)0)->label))
+      return false;
+   for (const unsigned char *p = (const unsigned char *)label; *p; ++p)
+      if (*p < 32 || *p == 127) return false;
+   return true;
+}
+bool rr_audio_route_trunk_set_label(rr_audio_route_document_t *doc, unsigned index, const char *label) {
+   if (!doc || index >= doc->trunk_count || !audio_trunk_label_valid(label)) return false;
+   g_strlcpy(doc->trunks[index].label, label, sizeof(doc->trunks[index].label));
+   return true;
+}
 bool rr_audio_route_trunk_move(rr_audio_route_document_t *doc, unsigned index, unsigned end, unsigned page) {
    if (!doc || index >= doc->trunk_count || end > 1 || !rr_audio_route_page_valid(doc, page)) {
       return false;
@@ -1265,6 +1277,7 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
       char group[48];
       g_snprintf(group, sizeof(group), "trunk.%u", i);
       g_key_file_set_string(kf, group, "id", t->id);
+      g_key_file_set_string(kf, group, "label", t->label);
       for (unsigned end = 0; end < 2; end++) {
          char key[24];
          g_snprintf(key, sizeof(key), "page%u", end);
@@ -1662,24 +1675,27 @@ bool rr_audio_route_document_parse(const char *text, rr_audio_route_document_t *
                ok = false;
                break;
             }
-            static const char *const keys[] = {"id", "page0", "page1", "x0", "y0", "x1", "y1"};
-            if (!document_group_keys(kf, group, keys, 7)) {
+            static const char *const keys[] = {"id", "page0", "page1", "x0", "y0", "x1", "y1", "label"};
+            if (!document_group_keys(kf, group, keys, G_N_ELEMENTS(keys))) {
                ok = false;
                break;
             }
             gchar *id = g_key_file_get_string(kf, group, "id", &e);
+            gchar *label = g_key_file_has_key(kf, group, "label", NULL)
+                               ? g_key_file_get_string(kf, group, "label", &e) : NULL;
             gint page0 = e ? 0 : g_key_file_get_integer(kf, group, "page0", &e);
             gint page1 = e ? 0 : g_key_file_get_integer(kf, group, "page1", &e);
             double x0 = e ? 0 : g_key_file_get_double(kf, group, "x0", &e);
             double y0 = e ? 0 : g_key_file_get_double(kf, group, "y0", &e);
             double x1 = e ? 0 : g_key_file_get_double(kf, group, "x1", &e);
             double y1 = e ? 0 : g_key_file_get_double(kf, group, "y1", &e);
-            if (e || !id || !*id || strlen(id) >= 64 || page0 < 1 || page1 < 1 || !isfinite(x0) || !isfinite(x1) || !isfinite(y0) || !isfinite(y1) || x0 < 0 ||
+            if (e || !id || !*id || strlen(id) >= 64 || (label && !audio_trunk_label_valid(label)) || page0 < 1 || page1 < 1 || !isfinite(x0) || !isfinite(x1) || !isfinite(y0) || !isfinite(y1) || x0 < 0 ||
                 y0 < 0 || x1 < 0 || y1 < 0 || x0 > 100000 || y0 > 100000 || x1 > 100000 || y1 > 100000) {
                ok = false;
             } else {
                rr_audio_route_trunk_t *t = &staged->trunks[index];
                g_strlcpy(t->id, id, sizeof(t->id));
+               if (label) g_strlcpy(t->label, label, sizeof(t->label));
                t->page[0] = (unsigned)page0;
                t->page[1] = (unsigned)page1;
                t->x[0] = x0;
@@ -1688,6 +1704,7 @@ bool rr_audio_route_document_parse(const char *text, rr_audio_route_document_t *
                t->y[1] = y1;
                staged->trunk_count = MAX(staged->trunk_count, index + 1);
             }
+            g_free(label);
             g_free(id);
             g_clear_error(&e);
             continue;
@@ -2178,7 +2195,8 @@ bool rr_audio_route_document_parse(const char *text, rr_audio_route_document_t *
       }
       for (unsigned i = 0; ok && i < staged->trunk_count; i++) {
          const rr_audio_route_trunk_t *t = &staged->trunks[i];
-         if (!*t->id || !rr_audio_route_page_valid(staged, t->page[0]) || !rr_audio_route_page_valid(staged, t->page[1])) {
+         if (!*t->id || !audio_trunk_label_valid(t->label) ||
+             !rr_audio_route_page_valid(staged, t->page[0]) || !rr_audio_route_page_valid(staged, t->page[1])) {
             ok = false;
          }
          for (unsigned j = 0; j < i; j++) {
