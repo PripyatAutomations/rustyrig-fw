@@ -302,6 +302,8 @@ static void directory_status_tooltip(GObject *object, GParamSpec *pspec, gpointe
 }
 static char snapshot_error[512], snapshot_source[1024];
 static gboolean snapshot_busy;
+/* Disable repeated manual requests before the core has acknowledged the first. */
+static gboolean refresh_request_pending;
 static void directory_download_wait(void);
 static void directory_download_finished(void);
 static guint snapshot_timeout_source;
@@ -648,6 +650,7 @@ static void snapshot_received(const rr_event_message_t *message, void *unused) {
    g_strlcpy(snapshot_error, header.error, sizeof(snapshot_error));
    g_strlcpy(snapshot_source, header.source, sizeof(snapshot_source));
    snapshot_busy = header.busy != 0;
+   refresh_request_pending = FALSE; /* Core processed the refresh event before this snapshot. */
    snapshot_pending = FALSE;
 
    if (snapshot_timeout_source) {
@@ -664,7 +667,7 @@ static void snapshot_received(const rr_event_message_t *message, void *unused) {
             if (*p == '\n' || *p == '\r') *p = ' ';
          }
          gtk_label_set_text(GTK_LABEL(directory_status), receiver_failure ? receiver_failure : summary);
-         gtk_widget_set_sensitive(refresh_button, !snapshot_busy);
+         gtk_widget_set_sensitive(refresh_button, !snapshot_busy && !refresh_request_pending);
          g_free(summary);
       }
    }
@@ -2128,7 +2131,7 @@ static void populate(void) {
    }
    gtk_label_set_text(GTK_LABEL(directory_status), receiver_failure ? receiver_failure : summary);
    g_free(summary);
-   gtk_widget_set_sensitive(refresh_button, !snapshot_busy);
+   gtk_widget_set_sensitive(refresh_button, !snapshot_busy && !refresh_request_pending);
    /* Restore selected SDR through country/state/province descendants. */
    if (url) {
       directory_restore_selection(view, NULL, url);
@@ -2193,6 +2196,16 @@ static gboolean directory_start_refresh(gpointer force_request) {
 }
 
 static void directory_refresh_with_wait(gboolean force) {
+   if (force && (refresh_request_pending || snapshot_busy)) {
+      return;
+   }
+   if (force) {
+      refresh_request_pending = TRUE;
+      if (refresh_button) {
+         gtk_widget_set_sensitive(refresh_button, FALSE);
+         gtk_widget_set_tooltip_text(refresh_button, "Directory update in progress; button becomes available when finished");
+      }
+   }
    g_clear_pointer(&receiver_failure, g_free);
 
    /* Only show the download spinner once the cache policy actually starts an HTTP request. Reopening a cached directory must not impersonate a network
@@ -4511,6 +4524,7 @@ void gtk_receiver_directory_shutdown(void) {
       snapshot_timeout_source = 0;
    }
    snapshot_pending = snapshot_dirty = FALSE;
+   refresh_request_pending = snapshot_busy = FALSE;
    g_clear_pointer(&snapshot_rows, g_free);
    g_clear_pointer(&snapshot_entries, g_free);
    snapshot_count = 0;
