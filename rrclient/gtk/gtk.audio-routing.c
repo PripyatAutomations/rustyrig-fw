@@ -4862,6 +4862,8 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          if (sscanf(n->id, "proc.utility.%u", &slot) == 1 && rr_audio_utility_get(slot, &info)) {
             nodes[i].ports = routing_utility_ports(info.kind, slot, &nodes[i].port_count);
             if (info.kind == 'F') {
+               /* Square Beep Buster face: all six notch slots fit inside it. */
+               nodes[i].shape = RR_GTK_GRAPH_SHAPE_RECT;
                nodes[i].notch_status = TRUE;
                nodes[i].notch_active = info.notch_active;
                nodes[i].notch_center_hz = info.notch_hz;
