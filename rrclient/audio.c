@@ -7228,7 +7228,7 @@ bool audio_init(void) {
    }
    /* These are mixing buses, not an unconditional hardware route. Device
     * endpoints come from the complete selected capture/playback lists. */
-   Log(LOG_INFO, "audio", "Client PCM mixing buses ready: RX 16 kHz -> HQ %u Hz; TX 16 kHz. Physical devices and routes follow saved selections (not automatically wired).",
+   Log(LOG_INFO, "audio", "Client PCM mixing buses ready: RX 16 kHz -> HQ %u Hz; TX 16 kHz. Primary playback uses the legacy HQ sink; additional devices use their saved graph routes.",
        rr_audio_engine_sample_rate(hq_engine));
    {
       GPtrArray *choices = rr_audio_route_devices_collect(cfg_get("audio.capture-devices"), cfg_get("audio.playback-devices"),
