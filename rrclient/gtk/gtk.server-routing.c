@@ -6453,6 +6453,17 @@ static gchar *audio_edge_hover_details(const server_audio_view_t *v,guint i) {
       zn?zn:"?",zp&&zp->name?" / ":"",zp&&zp->name?zp->name:"");
    return g_string_free(text,FALSE);
 }
+static gboolean rig_group_set_tooltip(GtkTooltip *tip,guint index) {
+   if (!audio_rigs || index>=audio_rigs->len) return FALSE;
+   const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,index);
+   const rr_rig_group_info_t *info=rig_group_info(rig);
+   if (!info) return FALSE;
+   gchar *details=g_strdup_printf("Rig group: %s\nScript name: %s%s%s",
+      info->label,info->name,info->description[0]?"\n":"",info->description);
+   gtk_tooltip_set_text(tip,details);
+   g_free(details);
+   return TRUE;
+}
 /* The visible labels are compact; hover shows exact backend identities,
  * configuration and individual pin direction/type. No remote data is edited. */
 static gboolean audio_canvas_tooltip(GtkWidget *widget, gint px, gint py, gboolean keyboard, GtkTooltip *tip, gpointer user) {
@@ -6473,12 +6484,25 @@ static gboolean audio_canvas_tooltip(GtkWidget *widget, gint px, gint py, gboole
       return TRUE;
    }
    if (!found) {
+      const double x=px/audio_zoom, y=py/audio_zoom;
+      gint group=audio_rig_group_at(&graph,x,y,NULL,2);
+      if (group>=0) {
+         gboolean ok=rig_group_set_tooltip(tip,(guint)group);
+         server_audio_view_clear(&graph);
+         return ok;
+      }
       gint wire=audio_wire_hit_mode(&graph,px/audio_zoom,py/audio_zoom,TRUE);
       if (wire>=0) {
          gchar *details=audio_edge_hover_details(&graph,(guint)wire);
          gboolean ok=details!=NULL;
          if (details) rrui_gtk_wire_tooltip(tip,details);
          g_free(details);
+         server_audio_view_clear(&graph);
+         return ok;
+      }
+      group=audio_rig_group_at(&graph,x,y,NULL,0);
+      if (group>=0) {
+         gboolean ok=rig_group_set_tooltip(tip,(guint)group);
          server_audio_view_clear(&graph);
          return ok;
       }
