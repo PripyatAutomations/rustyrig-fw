@@ -6534,6 +6534,9 @@ static gboolean audio_result(dict *row, const char *profile) {
    if (saved || (*audio_pending_kind && !strcmp(audio_pending_kind, "routing") && number > previous_revision))
       audio_pending_stop("routing");
    const char *warning = dict_get(row, "warning", "");
+   if (saved && (!applied || *warning) && audio_live_apply_enabled &&
+       GTK_IS_TOGGLE_BUTTON(server_live_apply_toggle))
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(server_live_apply_toggle), FALSE);
    gtk_label_set_text(GTK_LABEL(audio_status),
                       saved && (!applied || *warning) ? (*warning ? warning : "Routing persisted but not active; see rrserver logs.")
                     : saved ? (audio_persistent ? "Server PCM graph applied and saved (SQLite)." : "Temporary server PCM graph applied.")
@@ -6787,6 +6790,10 @@ static const char *selected(void) {
 }
 static void server_changed(GtkComboBox *combo, gpointer user) {
    (void)user;
+   /* Live Apply is authorized for one selected remote server only. A
+    * target switch always requires explicit opt-in again. */
+   if (GTK_IS_TOGGLE_BUTTON(server_live_apply_toggle) && audio_live_apply_enabled)
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(server_live_apply_toggle), FALSE);
    audio_pending_stop(NULL);
    audio_view_subscription(NULL);
    loaded = FALSE;
