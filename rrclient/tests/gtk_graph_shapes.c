@@ -95,6 +95,22 @@ static void check_explicit_control_wires(void) {
    cairo_surface_destroy(surface);
 }
 int main(void) {
+   /* Rackbay dimensions and vertical mounting follow the same shared
+    * layout contract in Routing and SrvRouting. */
+   rr_gtk_graph_node_t regular = {.title = "Stereo Listener"};
+   rr_gtk_graph_node_t trunk = {.title = "Trunk", .trunk_rows = 3};
+   assert(rr_gtk_graph_node_height(&regular) == RR_GTK_GRAPH_COMPACT_H);
+   rr_gtk_graph_set_rackbay_style(TRUE);
+   assert(rr_gtk_graph_node_height(&regular) == 160.);
+   assert(fmod(rr_gtk_graph_node_height(&trunk), RRUI_GTK_RACK_UNIT_H) == 0.);
+   assert(rrui_gtk_rack_snap_y(95., 64.) == 104.);
+   cairo_surface_t *rack_surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 500, 500);
+   cairo_t *rack_cr = cairo_create(rack_surface);
+   rr_gtk_graph_rack_rails(rack_cr, 500., 500., 64.);
+   assert(cairo_status(rack_cr) == CAIRO_STATUS_SUCCESS);
+   cairo_destroy(rack_cr);
+   cairo_surface_destroy(rack_surface);
+   rr_gtk_graph_set_rackbay_style(FALSE);
    check_wire_face_occlusion();
    check_explicit_control_wires();
    check_hidden_nodes();
