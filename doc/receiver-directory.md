@@ -25,6 +25,37 @@ Passwords/session bypass are not yet supported by that dialog. Existing
 KiwiSDR operator opt-outs remain enforced. FM-DX uses its experimental
 MP3 receive decoder, which requires ffmpeg at runtime.
 
+## FM-DX and PhantomSDR-Plus (listener beta)
+
+**FM-DX Webserver:** Choose an online station from the FM-DX directory
+or add a manual `http(s)://host:port` endpoint with the **FM-DX**
+protocol. RustyRig receives the operator's WFM MP3 audio through the
+native `rrbridge-fmdx` module, decodes it with the optional runtime
+`ffmpeg`, and publishes 16 kHz mono PCM for Routing and DSP. Its
+`/text` connection provides frequency readback and tuning.
+A stalled audio connection now closes and retries with a fresh MP3
+decoder; this is useful after transient station disconnects and avoids
+retaining stale FFmpeg stream state. It remains an experimental beta.
+
+**PhantomSDR-Plus:** Recent versions can optionally expose KiwiSDR
+compatibility **on the station's own host and existing HTTP port**.
+It is disabled unless the station operator enables
+`[kiwi_emulation] enabled = true`. In the Directory, right-click
+a PhantomSDR+ entry from SDR List and choose **Connect using
+Kiwi-compatible audio + waterfall (if enabled)**. Or use **Add SDR**
+and choose **KiwiSDR / Web-888 / PhantomSDR+ (Kiwi protocol)**,
+supplying the same station URL. This uses RustyRig's existing Kiwi
+bridge for audio, RF waterfall, S-meter and retuning, without
+pretending that every PhantomSDR+ server permits it.
+
+**I/Q separation:** These paths are audio-demodulated receives, not
+I/Q sources. Keep raw network I/Q on a dedicated SDR-source pipeline
+with sample format, rate, frequency and independent DSP routing.
+The current `rrsdrbridge/` tree contains DDS-control code; it does
+not currently implement that network I/Q ingest path. Neither
+FM-DX nor Kiwi emulation should silently convert or mislabel I/Q
+streams as 16 kHz mono audio.
+
 ## Cluster/local SDR Connect semantics
 
 Local USB and cluster-managed RTL-SDR devices are **not** public Kiwi,
