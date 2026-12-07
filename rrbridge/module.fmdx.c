@@ -60,7 +60,8 @@ static void decoder_stop(fmdx_receiver *r) {
       int status = 0;
       if (waitpid(r->decoder_pid, &status, WNOHANG) == 0) {
          kill(r->decoder_pid, SIGTERM);
-         (void)waitpid(r->decoder_pid, &status, 0);
+         /* Never block the bridge event loop while a decoder exits. */
+         (void)waitpid(r->decoder_pid, &status, WNOHANG);
       }
       r->decoder_pid = 0;
    }
@@ -210,6 +211,9 @@ static bool fmdx_capabilities(void *instance, rrp_sdr_capabilities_t *out) {
 }
 static bool fmdx_start(void *instance) {
    fmdx_receiver *r = instance;
+   if (!r) return false;
+   /* A crashed optional decoder must report an error, not terminate rrbridge. */
+   signal(SIGPIPE, SIG_IGN);
    const char *host = setting(r, "host"), *port = setting(r, "port");
    const char *secure = setting(r, "secure"), *frequency = setting(r, "frequency");
    if (!host || !*host || strlen(host) > 253u ||
@@ -237,6 +241,15 @@ static void fmdx_poll(void *instance) {
    if (!r || !r->started || r->stopping) return;
    uint64_t now = mono_us();
    if (!r->audio && r->attempts < FMDX_RETRY_MAX && now >= r->retry) {
+      /* The previous audio socket may have dropped while /text stayed alive. */
+      if (r->control) { close_ws(&r->control); r->control_open = false; }
+      if (r->decoder_pid > 0 && waitpid(r->decoder_pid, NULL, WNOHANG) != 0) {
+         decoder_stop(r);
+         if (!decoder_start(r)) {
+            mark_offline(r, "FM-DX MP3 decoder cannot restart");
+            return;
+         }
+      }
       r->attempts++;
       r->audio_open = r->control_open = false;
       const char *proxy = setting(r, "proxy");
