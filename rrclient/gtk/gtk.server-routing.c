@@ -4709,14 +4709,12 @@ static void audio_marquee_update(void) {
    server_audio_view_t view;
    server_audio_view_build(&view);
    const guint fixed = MIN(view.count, G_N_ELEMENTS(audio_selected_nodes));
-   const double left = MIN(audio_marquee_x0, audio_marquee_x1);
-   const double right = MAX(audio_marquee_x0, audio_marquee_x1);
-   const double top = MIN(audio_marquee_y0, audio_marquee_y1);
-   const double bottom = MAX(audio_marquee_y0, audio_marquee_y1);
    for (guint i = 0; i < fixed && i < view.count; i++) {
       const rr_gtk_graph_node_t *node = &view.nodes[i];
-      const gboolean inside =
-         !node->hidden && node->x >= left && node->y >= top && node->x + RR_GTK_GRAPH_NODE_W <= right && node->y + RR_GTK_GRAPH_NODE_H <= bottom;
+      const gboolean inside = !node->hidden &&
+         rrui_patch_marquee_contains(audio_marquee_x0,audio_marquee_y0,
+              audio_marquee_x1,audio_marquee_y1,node->x,node->y,
+              RR_GTK_GRAPH_NODE_W,RR_GTK_GRAPH_NODE_H);
       audio_selected_nodes[i] = (audio_marquee_additive && audio_marquee_base[i]) || inside;
    }
    server_audio_view_clear(&view);
