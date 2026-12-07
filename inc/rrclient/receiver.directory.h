@@ -57,7 +57,7 @@ void receiver_directory_queue_learn(const char *url, dict *fields);
  * Credentials are intentionally not persisted in receiver metadata. */
 #define RR_RECEIVER_MANUAL_ADD_EVENT "client.receiver.manual.add"
 typedef struct {
-   char url[512], name[256], driver[32], profile[160], username[128], password[129], proxy_profile[128];
+   char url[512], name[256], driver[32], profile[160], username[128], password[129], proxy_profile[128], user_group[81];
    bool proxy, connect;
 } rr_receiver_manual_add_t;
 bool receiver_directory_add_manual(const rr_receiver_manual_add_t *request);
