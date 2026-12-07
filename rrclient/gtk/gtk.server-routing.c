@@ -274,6 +274,7 @@ typedef struct {
    bool pulse;
    char backend_type[64];
    char capture_device[256], playback_device[256], audio_source[256], audio_sink[256];
+   char capture_runtime[16], playback_runtime[16];
    char backend_device[256], backend_model[64], backend_baud[24];
    char backend_vfos[64];
    char rig_name[128], reconnect_interval[16], state_interval[16], hamlib_timeout[16];
@@ -701,6 +702,8 @@ static void audio_rig_update(dict *row) {
    g_strlcpy(view->audio_source, dict_get(row, "audio_source", ""), sizeof(view->audio_source));
    g_strlcpy(view->audio_sink, dict_get(row, "audio_sink", ""), sizeof(view->audio_sink));
    g_strlcpy(view->playback_device, dict_get(row, "playback_device", "default"), sizeof(view->playback_device));
+   g_strlcpy(view->capture_runtime, dict_get(row, "capture_runtime", "unknown"), sizeof(view->capture_runtime));
+   g_strlcpy(view->playback_runtime, dict_get(row, "playback_runtime", "unknown"), sizeof(view->playback_runtime));
    view->has_rx = !strcmp(dict_get(row, "rx_configured", "false"), "true");
    view->has_tx = !strcmp(dict_get(row, "tx_configured", "false"), "true");
    const char *rate = dict_get(row, "device_rate_hz", "0");
@@ -3994,6 +3997,17 @@ static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
                                           "until you explicitly wire them. Existing rigs keep running.");
    gtk_label_set_line_wrap(GTK_LABEL(notice), TRUE);
    gtk_box_pack_start(GTK_BOX(area), notice, FALSE, FALSE, 6);
+   if (existing) {
+      char live[512];
+      g_snprintf(live, sizeof(live),
+          "Physical sound-card status from rrserver (last Refresh): capture %s, playback %s. "
+          "Opening means the worker exists but the ALSA/Pulse device is not ready yet.",
+          existing->capture_runtime, existing->playback_runtime);
+      GtkWidget *health = gtk_label_new(live);
+      gtk_label_set_line_wrap(GTK_LABEL(health), TRUE);
+      gtk_label_set_xalign(GTK_LABEL(health), 0);
+      gtk_box_pack_start(GTK_BOX(area), health, FALSE, FALSE, 6);
+   }
    GtkWidget *grid = gtk_grid_new();
    gtk_grid_set_row_spacing(GTK_GRID(grid), 6);
    gtk_grid_set_column_spacing(GTK_GRID(grid), 8);
