@@ -1837,8 +1837,22 @@ bool rr_audio_route_document_parse(const char *text, rr_audio_route_document_t *
             double y0 = e ? 0 : g_key_file_get_double(kf, group, "y0", &e);
             double x1 = e ? 0 : g_key_file_get_double(kf, group, "x1", &e);
             double y1 = e ? 0 : g_key_file_get_double(kf, group, "y1", &e);
-            if (e || !id || !*id || strlen(id) >= 64 || (label && !audio_trunk_label_valid(label)) || page0 < 1 || page1 < 1 || !isfinite(x0) || !isfinite(x1) || !isfinite(y0) || !isfinite(y1) || x0 < 0 ||
-                y0 < 0 || x1 < 0 || y1 < 0 || x0 > 100000 || y0 > 100000 || x1 > 100000 || y1 > 100000) {
+            const char *reason = NULL;
+            if (e)
+               reason = e->message;
+            else if (!id || !*id || strlen(id) >= 64)
+               reason = "missing, empty or oversized trunk id";
+            else if (label && !audio_trunk_label_valid(label))
+               reason = "invalid trunk label (UTF-8, length or control characters)";
+            else if (page0 < 1 || page1 < 1)
+               reason = "invalid trunk page0/page1";
+            else if (!isfinite(x0) || !isfinite(y0) || !isfinite(x1) || !isfinite(y1) ||
+                     x0 < 0 || y0 < 0 || x1 < 0 || y1 < 0 ||
+                     x0 > 100000 || y0 > 100000 || x1 > 100000 || y1 > 100000)
+               reason = "invalid trunk x0/y0/x1/y1 coordinates";
+            if (reason) {
+               if (error && error_size)
+                  g_snprintf(error, error_size, "Invalid PCM graph (section: %s: %s)", group, reason);
                ok = false;
             } else {
                rr_audio_route_trunk_t *t = &staged->trunks[index];
