@@ -2151,10 +2151,27 @@ bool rr_channel_preset_replace_many(const rr_channel_preset_t *items, size_t cou
    if (sqlite3_exec(client_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK) {
       return false;
    }
-   bool ok = !replace || sqlite3_exec(client_db, "DELETE FROM channel_presets", NULL, NULL, NULL) == SQLITE_OK;
-   for (size_t i = 0; i < count && ok; i++) {
-      ok = channel_save_unlocked(&items[i]);
+   /* Import never deletes unrelated memories. Without replace, keep existing
+    * group/slot values; with replace, update only matching group/slot rows. */
+   bool ok = true;
+   sqlite3_stmt *insert = NULL;
+   if (!replace) {
+      ok = sqlite3_prepare_v2(client_db,
+                              "INSERT OR IGNORE INTO channel_presets(group_name,slot,name,frequency_hz,"
+                              "mode,bandwidth_hz,tx_power,notes) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
+                              -1, &insert, NULL) == SQLITE_OK;
    }
+   for (size_t i = 0; i < count && ok; i++) {
+      if (replace) {
+         ok = channel_save_unlocked(&items[i]);
+      } else {
+         sqlite3_reset(insert);
+         sqlite3_clear_bindings(insert);
+         channel_bind(insert, &items[i]);
+         ok = sqlite3_step(insert) == SQLITE_DONE;
+      }
+   }
+   sqlite3_finalize(insert);
    if (ok) {
       ok = sqlite3_exec(client_db, "COMMIT", NULL, NULL, NULL) == SQLITE_OK;
    }
