@@ -72,7 +72,8 @@ struct bridge_host {
    const char *name, *driver;
    bool failed;
    uint64_t pending;
-   bool metadata_online;
+   bool metadata_online, state_seen, shutdown_requested;
+   uint64_t online_transitions, offline_transitions;
    const rrp_sdr_driver_t *api;
    void *instance;
    rrp_bridge_ipc_message_t caps;
@@ -270,6 +271,19 @@ static bool capability_message(struct bridge_host *host, rrp_bridge_ipc_message_
 static void state(void *user, bool available, uint64_t hz, const char *mode) {
    struct bridge_host *host = user;
    rrp_bridge_ipc_message_t m;
+   /* Each plugin uses this callback, so the lifecycle is reported even
+    * when its own status strings are incomplete or missing. */
+   if (!host->state_seen || available != host->metadata_online) {
+      Log(LOG_INFO, "rrbridge.lifecycle", "driver=%s bridge=%s state=%s%s%s frequency=%llu mode=%s",
+          host->driver,host->name,available?"online":host->state_seen?"offline":"initializing",
+          available?" (receiver ready)":"",!available&&host->state_seen?" (connection lost)":"",
+          (unsigned long long)hz,mode?mode:"");
+      if (host->state_seen) {
+         if (available) host->online_transitions++;
+         else host->offline_transitions++;
+      }
+   }
+   host->state_seen=true;
 
    if (available) {
       if (!capability_message(host, &m)) {
@@ -380,11 +394,13 @@ int main(int argc, char **argv) {
    char module[128];
    snprintf(module, sizeof(module), "rrbridge-%s", driver_name);
 
+   Log(LOG_INFO, "rrbridge.lifecycle", "bridge=%s driver=%s loading module=%s path=%s",name,driver_name,module,directory);
    if (!rr_load_module(module)) {
       fprintf(stderr, "rrbridge: cannot load %s.so from %s (check installed module, dependencies and librrprotocol ABI)\n", module, directory);
       bridge_startup_error("could not load SDR driver module (check module package and librrprotocol ABI)");
       return EXIT_FAILURE;
    }
+   Log(LOG_INFO, "rrbridge.lifecycle", "bridge=%s driver=%s module load succeeded",name,driver_name);
    struct bridge_host host = {.name = name, .driver = driver_name};
    rrp_sdr_host_t callbacks = {
       .audio_pcm16 = audio, .iq = iq, .metadata = metadata, .status = status, .state = state, .complete = complete, .setting = setting, .user = &host};
@@ -405,6 +421,8 @@ int main(int argc, char **argv) {
       ok = driver->capabilities(instance, &caps);
    }
    if (!ok) {
+      Log(LOG_WARN, "rrbridge.lifecycle", "bridge=%s driver=%s initialization failed: driver=%s instance=%s capabilities=%s",
+          name,driver_name,driver?"registered":"missing",instance?"created":"missing",instance?"invalid":"not checked");
       bridge_startup_error("SDR driver registration, instance creation or capabilities failed");
    }
 
@@ -417,12 +435,15 @@ int main(int argc, char **argv) {
       message(&host, &hello, RRP_BRIDGE_IPC_HELLO);
       send_message(&host, &hello);
       bridge_flush_logs();
+      Log(LOG_INFO, "rrbridge.lifecycle", "bridge=%s driver=%s initialized; rx=%s rx_audio=%s rx_iq=%s; starting transport",
+          name,driver_name,caps.rx?"yes":"no",caps.rx_audio?"yes":"no",caps.rx_iq?"yes":"no");
       send_message(&host, &m);
       state(&host, false, 0, NULL);
       ok = !host.failed && driver->start(instance);
-
-      if (!ok) {
-         Log(LOG_WARN, "rrbridge", "Driver %s could not start [%s]; check bridge configuration", driver_name, name);
+      if (ok && !host.failed) {
+         Log(LOG_INFO, "rrbridge.lifecycle", "bridge=%s driver=%s start accepted; waiting for receiver readiness",name,driver_name);
+      } else {
+         Log(LOG_WARN, "rrbridge.lifecycle", "bridge=%s driver=%s start failed; inspect preceding driver diagnostics",name,driver_name);
       }
       uint64_t heartbeat = mono_us();
       while (ok && !host.failed) {
@@ -459,6 +480,8 @@ int main(int argc, char **argv) {
             host.stats_ipc_in++;
 
             if (command.type == RRP_BRIDGE_IPC_SHUTDOWN) {
+               host.shutdown_requested = true;
+               Log(LOG_INFO, "rrbridge.lifecycle", "bridge=%s driver=%s shutdown requested by supervisor",name,driver_name);
                goto finished;
             }
 
@@ -507,9 +530,24 @@ int main(int argc, char **argv) {
    }
 
 finished:
-
+   /* Log while the IPC channel and logger are still alive, before closing
+    * driver resources; the client can then distinguish clean disconnects
+    * from failed worker exits and transient upstream disconnections. */
+   if (!probe) {
+      Log(host.failed || !ok ? LOG_WARN : LOG_INFO,"rrbridge.lifecycle",
+          "bridge=%s driver=%s shutdown begin reason=%s online=%s transitions=online:%llu/offline:%llu pcm_frames=%llu errors=%llu",
+          name,driver_name,host.shutdown_requested?"requested":host.failed?"bridge error":!ok?"driver start/poll failure":"control channel closed",
+          host.metadata_online?"yes":"no",
+          (unsigned long long)host.online_transitions,(unsigned long long)host.offline_transitions,
+          (unsigned long long)host.stats_pcm_frames,(unsigned long long)host.stats_errors);
+   }
    if (instance) {
       driver->destroy(instance);
+   }
+   if (!probe) {
+      Log(host.failed || !ok ? LOG_WARN : LOG_INFO,"rrbridge.lifecycle",
+          "bridge=%s driver=%s shutdown complete result=%s",
+          name,driver_name,host.failed || !ok?"failed":"success");
    }
    rr_unload_module(module);
    cfg_fini();
