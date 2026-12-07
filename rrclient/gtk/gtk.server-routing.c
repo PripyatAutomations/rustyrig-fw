@@ -7218,8 +7218,15 @@ static gboolean control_preview_draw(GtkWidget *widget, cairo_t *cr, gpointer us
 static void set_status(const char *value) {
    if (status)
       gtk_label_set_text(GTK_LABEL(status), value ? value : "");
-   Log(LOG_INFO,"gtk.server-routing","ServerRouting [%s]: %s",
-       requested_profile[0]?requested_profile:"no server",value?value:"");
+   const char *message = value ? value : "";
+   gboolean problem = g_strrstr(message, "Invalid") || g_strrstr(message, "invalid") ||
+                      g_strrstr(message, "failed") || g_strrstr(message, "Failed") ||
+                      g_strrstr(message, "rejected") || g_strrstr(message, "Rejected") ||
+                      g_strrstr(message, "Unable") || g_strrstr(message, "Cannot") ||
+                      g_strrstr(message, "Could not") || g_strrstr(message, "error") ||
+                      g_strrstr(message, "Error");
+   Log(problem ? LOG_WARN : LOG_INFO, "gtk.server-routing", "ServerRouting [%s]: %s",
+       requested_profile[0] ? requested_profile : "no server", message);
 }
 static const char *selected(void) {
    GtkWidget *entry = gtk_bin_get_child(GTK_BIN(server_entry));
