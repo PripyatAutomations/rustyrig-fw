@@ -21,6 +21,8 @@ bool rr_vrig_present(unsigned slot);
 void rr_sercom_vrig_ptt_command(rrconn_t *connection, const char *room, bool raised);
 /* Core only: close numbered PTYs and erase saved serial connections. */
 bool rr_sercom_vrig_remove(unsigned slot);
+/* Core: materialize fail-closed CAT/GPS PTYs for an existing vRig block. */
+bool rr_sercom_vrig_ensure_ports(unsigned slot);
 #define RR_VRIG_BLOCK_REQUEST "client.routing.vrig.block.request"
 typedef struct {
    unsigned slot; /* RR_SERCOM_VRIG_MAX selects first free slot on creation */
