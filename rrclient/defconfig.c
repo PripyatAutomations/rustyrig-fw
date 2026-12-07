@@ -71,6 +71,7 @@ const int num_configs = sizeof(configs) / sizeof(configs[0]);
 const char *default_css = DEFAULT_CSS;
 
 defconfig_t defcfg[] = {
+   {"debug.db.show-sql", "false", "Developer diagnostic: log SQLite statements with all string literals masked as ********; bound parameters never shown (sensitive, default off)", DEFCONFIG_BOOL, NULL},
    {"security.scripting.path", "", "Script root; startup loads only *.rrs from its autoload/ subdirectory"},
    {"security.scripting.allow-unsafe-exec", "false", "Permit user scripts to spawn arbitrary binaries via exec or subproc (default off)", DEFCONFIG_BOOL, NULL},
    {"ui.status.collapse-buttons", "true", "GTK upper toolbar: true uses icon-only tool buttons; false shows labels when space allows", DEFCONFIG_BOOL, NULL},
