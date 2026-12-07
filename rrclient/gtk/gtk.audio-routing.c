@@ -17,6 +17,7 @@
 #include <librustyui/patchbay.style.h>
 #include <librustyui/patchbay.blocks.h>
 #include <librustyui/gtk.patchbay.page.h>
+#include <librustyui/gtk.patchbay.controls.h>
 #include <librustyscript/signal.gate.h>
 #include <librustyaxe/event-bus.h>
 #include <librustyaxe/config.h>
@@ -3700,78 +3701,36 @@ static void routing_graph_bounds(double *width, double *height) {
 /* Mouse wheel retains zoom, smooth touchpad scroll pans. Shift+wheel pans horizontally and Ctrl+wheel explicitly zooms on either device. */
 static gboolean routing_graph_scroll(GtkWidget *widget, GdkEventScroll *event, gpointer unused) {
    (void)unused;
-   double dx = 0., dy = 0.;
-
-   switch (event->direction) {
-      case GDK_SCROLL_UP: {
-         dy = -1.;
-         break;
-      }
-      case GDK_SCROLL_DOWN: {
-         dy = 1.;
-         break;
-      }
-      case GDK_SCROLL_LEFT: {
-         dx = -1.;
-         break;
-      }
-      case GDK_SCROLL_RIGHT: {
-         dx = 1.;
-         break;
-      }
-      case GDK_SCROLL_SMOOTH: {
-         dx = event->delta_x;
-         dy = event->delta_y;
-         break;
-      }
-      default: {
-         return FALSE;
-      }
-   }
-
-   if (!(event->state & GDK_CONTROL_MASK) && (event->direction == GDK_SCROLL_SMOOTH || (event->state & GDK_SHIFT_MASK) || dx)) {
-      if (event->state & GDK_SHIFT_MASK) {
-         graph_pan_x -= (dx + dy) * 48.;
-      } else {
-         graph_pan_x -= dx * 48.;
-         graph_pan_y -= dy * 48.;
-      }
+   const rrui_gtk_patch_scroll_t scroll = rrui_gtk_patch_scroll_parse(event);
+   if (scroll.mode == RRUI_GTK_PATCH_SCROLL_IGNORE) return FALSE;
+   if (scroll.mode == RRUI_GTK_PATCH_SCROLL_PAN) {
+      graph_pan_x -= scroll.dx * 48.;
+      graph_pan_y -= scroll.dy * 48.;
       routing_pan_clamp_left();
       graph_canvas_update_size();
-
       return TRUE;
    }
-   double step = -dy;
-
-   if (!step) {
-      step = -dx;
-   }
-
-   if (!step) {
-      return FALSE;
-   }
-   /* Preserve the graph point below the pointer while changing the zoom. */
-   double px = event->x, py = event->y;
-   double before_x = (px - graph_offset_x) / MAX(.01, graph_scale);
-   double before_y = (py - graph_offset_y) / MAX(.01, graph_scale);
-   graph_wheel_zoom = CLAMP(graph_wheel_zoom * pow(1.12, step), .10, 6.);
+   /* Preserve the graph point under the pointer while changing zoom. */
+   double before_x = (event->x - graph_offset_x) / MAX(.01, graph_scale);
+   double before_y = (event->y - graph_offset_y) / MAX(.01, graph_scale);
+   graph_wheel_zoom = rrui_gtk_patch_zoom_clamp(graph_wheel_zoom * scroll.factor);
    double w, h;
    routing_graph_bounds(&w, &h);
    double aw = MAX(1, gtk_widget_get_allocated_width(widget));
    double ah = MAX(1, gtk_widget_get_allocated_height(widget));
    double fit = MIN(aw / w, ah / h);
-   double next_scale = MAX(.01, MAX(.80 * gtk_ui_geometry_scale(), fit) * graph_zoom * graph_wheel_zoom);
-   graph_pan_x = px - before_x * next_scale;
-   graph_pan_y = py - before_y * next_scale;
+   double next_scale = MAX(.01, MAX(.80 * gtk_ui_geometry_scale(), fit) *
+                                 graph_zoom * graph_wheel_zoom);
+   graph_pan_x = event->x - before_x * next_scale;
+   graph_pan_y = event->y - before_y * next_scale;
    routing_pan_clamp_left();
    graph_canvas_update_size();
-
    return TRUE;
 }
 
 /* Wheel, touch, and popup share one zoom multiplier. */
 static void routing_zoom_set(double factor) {
-   graph_wheel_zoom = CLAMP(factor, .10, 6.);
+   graph_wheel_zoom = rrui_gtk_patch_zoom_clamp(factor);
 
    if (routing_zoom_slider && !routing_zoom_sync) {
       routing_zoom_sync = TRUE;
@@ -3781,10 +3740,10 @@ static void routing_zoom_set(double factor) {
    graph_canvas_update_size();
 }
 
-static void routing_zoom_step(GtkButton *button, gpointer unused) {
-   (void)unused;
-   int dir = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button), "zoom-dir"));
-   routing_zoom_set(graph_wheel_zoom * (dir > 0 ? 1.25 : 1. / 1.25));
+static void routing_zoom_step(GtkButton *button, gpointer direction) {
+   (void)button;
+   routing_zoom_set(rrui_gtk_patch_zoom_step(graph_wheel_zoom,
+                                             GPOINTER_TO_INT(direction)));
 }
 
 static void routing_zoom_slider_changed(GtkRange *range, gpointer unused) {
@@ -3802,89 +3761,7 @@ static void routing_zoom_reset_clicked(GtkButton *button, gpointer unused) {
    graph_pan_x = graph_pan_y = 0.;
 }
 
-/* Always-available legend: colors identify data types, never signal levels. */
-static void routing_colors_popup(GtkButton *button, gpointer unused) {
-   (void)unused;
-   GtkWidget *popover = g_object_get_data(G_OBJECT(button), "routing-colors-popover");
-
-   if (popover) {
-      gtk_popover_popup(GTK_POPOVER(popover));
-   }
-}
-
-/* Render the sample on the live patchbay canvas style, not a fixed
- * light/dark color. This follows GTK theme changes automatically. */
-static gboolean routing_color_sample_draw(GtkWidget *sample, cairo_t *cr, gpointer user) {
-   guint index = GPOINTER_TO_UINT(user);
-   static const char *colors[] = {"#57c7ed", "#bb7aff", "#f53333", "#f5a645", "#3dd661", "#101214", "#ffdf21"};
-   if (index >= G_N_ELEMENTS(colors)) {
-      return FALSE;
-   }
-   double w = gtk_widget_get_allocated_width(sample);
-   double h = gtk_widget_get_allocated_height(sample);
-   GtkStyleContext *style = gtk_widget_get_style_context(GTK_IS_WIDGET(graph_canvas) ? graph_canvas : sample);
-   gtk_render_background(style, cr, 0, 0, w, h);
-   GdkRGBA tint = {0};
-   if (!gdk_rgba_parse(&tint, colors[index])) {
-      return TRUE;
-   }
-   cairo_set_source_rgba(cr, tint.red, tint.green, tint.blue, 1.);
-   if (index == 5) {
-      /* The serial cable is black, so give it an outline on dark themes. */
-      GdkRGBA ink = {0};
-      gtk_style_context_get_color(style, GTK_STATE_FLAG_NORMAL, &ink);
-      cairo_set_source_rgba(cr, ink.red, ink.green, ink.blue, .65);
-      cairo_set_line_width(cr, 4.);
-      cairo_move_to(cr, 7, h / 2.);
-      cairo_line_to(cr, w - 7, h / 2.);
-      cairo_stroke(cr);
-      cairo_set_source_rgba(cr, tint.red, tint.green, tint.blue, 1.);
-   }
-   cairo_set_line_width(cr, 3.);
-   cairo_move_to(cr, 7, h / 2.);
-   cairo_line_to(cr, w - 7, h / 2.);
-   cairo_stroke(cr);
-   return TRUE;
-}
-static GtkWidget *routing_colors_legend(void) {
-   GtkWidget *grid = gtk_grid_new();
-   gtk_container_set_border_width(GTK_CONTAINER(grid), 14);
-   gtk_grid_set_row_spacing(GTK_GRID(grid), 9);
-   gtk_grid_set_column_spacing(GTK_GRID(grid), 12);
-   const char *names[] = {"Blue · mono / left-channel PCM",         "Purple · right-channel PCM",         "Red · PTT control signal",
-                          "Orange dashed · bypass / fallback",      "Green · effect / parameter control", "Black dashed · local CAT / GPS serial binding",
-                          "Yellow · COS (carrier or sync detected)"};
-
-   for (guint i = 0; i < G_N_ELEMENTS(names); i++) {
-      GtkWidget *sample = gtk_drawing_area_new();
-      gtk_widget_set_size_request(sample, 46, 22);
-      g_signal_connect(sample, "draw", G_CALLBACK(routing_color_sample_draw), GUINT_TO_POINTER(i));
-      gtk_widget_set_halign(sample, GTK_ALIGN_START);
-      GtkWidget *text = gtk_label_new(names[i]);
-      gtk_label_set_xalign(GTK_LABEL(text), 0.);
-      gtk_grid_attach(GTK_GRID(grid), sample, 0, i, 1, 1);
-      gtk_grid_attach(GTK_GRID(grid), text, 1, i, 1, 1);
-   }
-
-   GtkWidget *hint = gtk_label_new("Filled circle = output; hollow ring = input.\n"
-                                   "COS is a logical receive detector, not PTT or TX state.\n"
-                                   "AM/FM and synchronized modes expose COS only when detection is available.");
-   gtk_label_set_xalign(GTK_LABEL(hint), 0.);
-   gtk_label_set_line_wrap(GTK_LABEL(hint), TRUE);
-   gtk_grid_attach(GTK_GRID(grid), hint, 0, G_N_ELEMENTS(names), 2, 1);
-
-   return grid;
-}
-
-static void routing_zoom_popup(GtkButton *button, gpointer unused) {
-   (void)unused;
-   GtkWidget *popover = g_object_get_data(G_OBJECT(button), "zoom-popover");
-
-   if (popover) {
-      gtk_popover_popup(GTK_POPOVER(popover));
-   }
-}
-
+/* Pin-color legend and zoom popovers are shared RustyUI widgets. */
 static guint routing_watchdog_source;
 static gint64 snapshot_sent_at;
 static rr_event_token_t show_token, snapshot_token, graph_token, routes_token;
@@ -8747,40 +8624,8 @@ static void routing_arrange_action(GtkMenuItem *item, gpointer unused) {
    g_ptr_array_free(nodes,TRUE);
 }
 static void routing_arrange_menu(GtkWidget *menu) {
-   if (!graph_selection || g_hash_table_size(graph_selection)<2) return;
-   static const struct { const char *label; rrui_patch_arrange_action_t action; } align[] = {
-      {"Left",RRUI_PATCH_ALIGN_LEFT},{"Right",RRUI_PATCH_ALIGN_RIGHT},
-      {"Top",RRUI_PATCH_ALIGN_TOP},{"Bottom",RRUI_PATCH_ALIGN_BOTTOM},
-      {"Horizontal Centers",RRUI_PATCH_ALIGN_HCENTER},
-      {"Vertical Centers",RRUI_PATCH_ALIGN_VCENTER}
-   }, distribute[] = {
-      {"Horizontally",RRUI_PATCH_DISTRIBUTE_HORIZONTAL},
-      {"Vertically",RRUI_PATCH_DISTRIBUTE_VERTICAL}
-   }, arrange[] = {
-      {"Compact Horizontally",RRUI_PATCH_PACK_HORIZONTAL},
-      {"Compact Vertically",RRUI_PATCH_PACK_VERTICAL}
-   };
-   GtkWidget *parents[3], *subs[3];
-   const char *headings[]={"Align","Distribute","Arrange"};
-   for (guint j=0; j<3; ++j) {
-      parents[j]=gtk_menu_item_new_with_label(headings[j]);
-      subs[j]=gtk_menu_new();
-      gtk_menu_item_set_submenu(GTK_MENU_ITEM(parents[j]),subs[j]);
-      gtk_menu_shell_append(GTK_MENU_SHELL(menu),parents[j]);
-   }
-#define RR_ARRANGE_APPEND(SUB,LABEL,ACTION) do { \
-   GtkWidget *entry=gtk_menu_item_new_with_label((LABEL)); \
-   g_object_set_data(G_OBJECT(entry),"rr-arrange-action",GINT_TO_POINTER((ACTION))); \
-   g_signal_connect(entry,"activate",G_CALLBACK(routing_arrange_action),NULL); \
-   gtk_menu_shell_append(GTK_MENU_SHELL((SUB)),entry); \
-} while(0)
-   for (guint i=0; i<G_N_ELEMENTS(align); ++i)
-      RR_ARRANGE_APPEND(subs[0],align[i].label,align[i].action);
-   for (guint i=0; i<G_N_ELEMENTS(distribute); ++i)
-      RR_ARRANGE_APPEND(subs[1],distribute[i].label,distribute[i].action);
-   for (guint i=0; i<G_N_ELEMENTS(arrange); ++i)
-      RR_ARRANGE_APPEND(subs[2],arrange[i].label,arrange[i].action);
-#undef RR_ARRANGE_APPEND
+   if (!graph_selection || g_hash_table_size(graph_selection) < 2) return;
+   rrui_gtk_patch_arrange_menu(menu,G_CALLBACK(routing_arrange_action),NULL);
 }
 /* Selection filters operate on the full canvas block catalog below. */
 static void routing_select_filtered(unsigned mode);
@@ -15606,49 +15451,12 @@ void gtk_audio_graph_present(void) {
       gtk_container_add(GTK_CONTAINER(scroller), graph_canvas);
       gtk_box_pack_start(GTK_BOX(routing_page), scroller, TRUE, TRUE, 0);
       /* Bottom-right, immediately above the tab strip; finger-sized targets. */
-      GtkWidget *zoom_bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 3);
-      gtk_widget_set_halign(zoom_bar, GTK_ALIGN_END);
-      GtkWidget *colors_button = gtk_button_new_with_label("Pin colors");
-      gtk_widget_set_size_request(colors_button, 80, 30);
-      gtk_widget_set_tooltip_text(colors_button, "Show the routing pin and wire color legend, including COS");
-      GtkWidget *colors_popover = gtk_popover_new(colors_button);
-      GtkWidget *colors_grid = routing_colors_legend();
-      gtk_container_add(GTK_CONTAINER(colors_popover), colors_grid);
-      gtk_widget_show_all(colors_grid);
-      g_object_set_data(G_OBJECT(colors_button), "routing-colors-popover", colors_popover);
-      g_signal_connect(colors_button, "clicked", G_CALLBACK(routing_colors_popup), NULL);
-      gtk_box_pack_start(GTK_BOX(zoom_bar), colors_button, FALSE, FALSE, 0);
-      GtkWidget *zoom_out = gtk_button_new_from_icon_name("zoom-out-symbolic", GTK_ICON_SIZE_BUTTON);
-      GtkWidget *zoom_more = gtk_button_new_from_icon_name("zoom-in-symbolic", GTK_ICON_SIZE_BUTTON);
-      GtkWidget *zoom_popup_button = gtk_button_new_with_label("Zoom");
-      GtkWidget *zoom_reset = gtk_button_new_with_label("100%");
-      GtkWidget *zoom_buttons[] = {zoom_out, zoom_popup_button, zoom_more, zoom_reset};
-
-      for (guint i = 0; i < G_N_ELEMENTS(zoom_buttons); i++) {
-         gtk_widget_set_size_request(zoom_buttons[i], 40, 30);
-         gtk_box_pack_start(GTK_BOX(zoom_bar), zoom_buttons[i], FALSE, FALSE, 0);
-      }
-
-      g_object_set_data(G_OBJECT(zoom_out), "zoom-dir", GINT_TO_POINTER(-1));
-      g_object_set_data(G_OBJECT(zoom_more), "zoom-dir", GINT_TO_POINTER(1));
-      g_signal_connect(zoom_out, "clicked", G_CALLBACK(routing_zoom_step), NULL);
-      g_signal_connect(zoom_more, "clicked", G_CALLBACK(routing_zoom_step), NULL);
-      g_signal_connect(zoom_reset, "clicked", G_CALLBACK(routing_zoom_reset_clicked), NULL);
-      gtk_widget_set_tooltip_text(zoom_reset, "Reset zoom without moving blocks");
-      GtkWidget *popover = gtk_popover_new(zoom_popup_button);
-      GtkWidget *pop_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
-      gtk_container_set_border_width(GTK_CONTAINER(pop_box), 12);
-      routing_zoom_slider = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, .10, 6., .05);
-      gtk_widget_set_size_request(routing_zoom_slider, 230, 44);
-      gtk_scale_set_draw_value(GTK_SCALE(routing_zoom_slider), TRUE);
-      gtk_range_set_value(GTK_RANGE(routing_zoom_slider), graph_wheel_zoom);
-      gtk_box_pack_start(GTK_BOX(pop_box), routing_zoom_slider, FALSE, FALSE, 0);
-      gtk_container_add(GTK_CONTAINER(popover), pop_box);
-      g_signal_connect(routing_zoom_slider, "value-changed", G_CALLBACK(routing_zoom_slider_changed), NULL);
-      g_object_set_data(G_OBJECT(zoom_popup_button), "zoom-popover", popover);
-      g_signal_connect(zoom_popup_button, "clicked", G_CALLBACK(routing_zoom_popup), NULL);
-      gtk_box_pack_start(GTK_BOX(routing_page), zoom_bar, FALSE, FALSE, 0);
-      gtk_widget_show_all(pop_box);
+      rrui_gtk_patch_zoom_bar_t zoom = rrui_gtk_patch_zoom_bar_new(
+          graph_wheel_zoom, G_CALLBACK(routing_zoom_step),
+          G_CALLBACK(routing_zoom_reset_clicked),
+          G_CALLBACK(routing_zoom_slider_changed), NULL);
+       routing_zoom_slider = zoom.slider;
+       gtk_box_pack_start(GTK_BOX(routing_page),zoom.bar,FALSE,FALSE,0);
 
       gtk_widget_add_events(graph_canvas, GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK | GDK_POINTER_MOTION_MASK | GDK_ENTER_NOTIFY_MASK |
                                              GDK_LEAVE_NOTIFY_MASK | GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK | GDK_TOUCH_MASK);
