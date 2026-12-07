@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 // This is part of RustyRig: https://github.com/PripyatAutomations/rustyrig-fw
 // SPDX-License-Identifier: GPL-2.0-only
 // See doc/LICENSE for the full GNU General Public License version 2 text.
@@ -1505,6 +1506,7 @@ static void resource_create(void) {
 
    gtk_box_pack_start(GTK_BOX(box), actions, FALSE, FALSE, 0);
    browser->status = gtk_label_new("Refresh updates availability. Your connections and subscriptions update automatically.");
+   rr_gtk_status_watch(browser->status,"gtk.catalog",LOG_INFO);
    gtk_label_set_xalign(GTK_LABEL(browser->status), 0);
    gtk_label_set_line_wrap(GTK_LABEL(browser->status), TRUE);
    gtk_box_pack_start(GTK_BOX(box), browser->status, FALSE, FALSE, 0);
