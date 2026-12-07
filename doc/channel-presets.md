@@ -21,8 +21,10 @@ This opens the normal dockable RustyRig floating panel.
 
 - Select a memory to populate its fields. Choose group and slot to create
   or overwrite a channel, then use **Save** or **Delete**.
-- **Import JSON** offers **Merge** (update matching group/slot entries)
-  or **Replace** (replace the whole channel library). Invalid files never
+- **Import JSON** provides an unchecked-by-default **Replace existing memories**
+  checkbox. Unchecked, the import adds only missing group/slot entries and
+  preserves all existing memories. Checked, matching group/slot entries are
+  updated; unrelated memories are never deleted. Invalid files never
   partially alter the library.
 - **Export JSON** writes the same `groups → numbered slots` JSON structure
   used by `config/radio.channels.json`. The server format's bandwidth is
