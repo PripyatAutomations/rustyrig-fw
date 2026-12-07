@@ -1,5 +1,11 @@
 rustyrig-fw (1.0.8) testing; urgency=medium
 
+  * Add editable SrvRouting green rig-group Properties from the outline's
+    double-click and background right-click menu. Store independent
+    script-safe name, free-form display label, and description per server
+    profile and rig UUID; expose read-only RustyScript group lookups.
+    Render the description below the label and show full text on hover.
+
   * Draw SrvRouting rig ownership as grouped green spatial islands with
     a label inset at the top of each frame, sharing the visual primitives
     and hit-testing with librustyui. Keep red reserved for inactive nodes.
@@ -30,7 +36,7 @@ rustyrig-fw (1.0.8) testing; urgency=medium
 
   * Prepare rustyrig-fw 1.0.8 release.
 
- -- Pripyat Automations <dangerousdevices@istabpeople.com>  Mon, 07 Dec 2026 18:04:52 -0500
+ -- Pripyat Automations <dangerousdevices@istabpeople.com>  Mon, 07 Dec 2026 18:19:51 -0500
 
 rustyrig-fw (1.0.7) testing; urgency=medium
 
