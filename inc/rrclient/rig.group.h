@@ -2,6 +2,7 @@
 #ifndef RRCLIENT_RIG_GROUP_H
 #define RRCLIENT_RIG_GROUP_H
 #include <glib.h>
+#include <stddef.h>
 /* Visual rig-group properties are local to one server profile. The UUID
  * remains authoritative; script names are only aliases, never rig IDs. */
 typedef struct {
