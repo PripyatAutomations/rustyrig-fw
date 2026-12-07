@@ -7,6 +7,7 @@
 #include <librustyui/patchbay.style.h>
 #include <librustyui/gtk.patchbay.page.h>
 #include <librustyui/gtk.patchbay.owner.h>
+#include <librustyui/gtk.patchbay.wire-info.h>
 #include <librustyui/gtk.patchbay.controls.h>
 #include <librustyaxe/config.h>
 #include <librustyscript/signal.gate.h>
@@ -4585,7 +4586,7 @@ static gint audio_wire_hit(const server_audio_view_t *v, double x, double y) {
       }
       const rr_gtk_graph_node_t *from = &v->nodes[edge->from];
       const rr_gtk_graph_node_t *to = &v->nodes[edge->to];
-      if (from->hidden || to->hidden || edge->trunk_pair || edge->kind != RR_GTK_GRAPH_NORMAL) {
+      if (from->hidden || to->hidden || edge->trunk_pair) {
          continue;
       }
       const rr_gtk_graph_port_t *out = NULL, *in = NULL;
@@ -6141,6 +6142,64 @@ static gboolean audio_canvas_release(GtkWidget *widget, GdkEventButton *event, g
    }
    return handled;
 }
+/* Human-readable data comes from the authoritative staged document. */
+static const char *audio_wire_kind_name(const rr_gtk_graph_edge_t *edge,
+                                        const rr_gtk_graph_port_t *port) {
+   if (port) {
+      switch (port->signal) {
+      case RR_GTK_GRAPH_SIGNAL_AUDIO: return "AUDIO";
+      case RR_GTK_GRAPH_SIGNAL_NUMBER: return "NUMBER";
+      case RR_GTK_GRAPH_SIGNAL_BOOLEAN: return "BOOL";
+      case RR_GTK_GRAPH_SIGNAL_SERIAL: return "SERIAL";
+      case RR_GTK_GRAPH_SIGNAL_SPECTRUM: return "SPECTRUM";
+      case RR_GTK_GRAPH_SIGNAL_IQ: return "IQ";
+      case RR_GTK_GRAPH_SIGNAL_TEXT: return "TEXT";
+      }
+   }
+   return edge->kind==RR_GTK_GRAPH_COS?"COS":
+          edge->kind==RR_GTK_GRAPH_CONTROL?"BOOL":
+          edge->kind==RR_GTK_GRAPH_NUMBER?"NUMBER":"AUDIO";
+}
+static gchar *audio_trunk_hover_details(unsigned index) {
+   if (!audio_document || index>=audio_document->trunk_count) return NULL;
+   const rr_audio_route_trunk_t *t=&audio_document->trunks[index];
+   GString *text=g_string_new(t->label[0]?t->label:t->id);
+   g_string_append_printf(text,"\n%s  ·  A: Page %u   Z: Page %u\n",
+                          t->id,t->page[0],t->page[1]);
+   g_string_append(text,"Pin  Type       A endpoint  /  Z endpoint\n");
+   for (unsigned i=0;i<t->circuits;i++) {
+      const rr_audio_route_trunk_circuit_t *ch=&t->channel[i];
+      const char *type=rrui_gtk_wire_type(ch->type);
+      /* source/destination are signal direction, whereas A/Z are physical
+       * trunk ends; reverse only the displayed order for B>A circuits. */
+      const char *a=ch->direction==2?ch->destination:ch->source;
+      const char *z=ch->direction==2?ch->source:ch->destination;
+      rrui_gtk_wire_line(text,i+1,type,a,z);
+   }
+   if (!t->circuits) g_string_append(text,"No assigned circuits\n");
+   return g_string_free(text,FALSE);
+}
+static gchar *audio_edge_hover_details(const server_audio_view_t *v,guint i) {
+   if (!v || i>=v->edge_count) return NULL;
+   const rr_gtk_graph_edge_t *e=&v->edges[i];
+   if (e->from>=v->count || e->to>=v->count) return NULL;
+   guint base=audio_trunk_base();
+   if (e->from>=base || e->to>=base)
+      return audio_trunk_hover_details(((e->from>=base?e->from:e->to)-base)/2u);
+   const rr_gtk_graph_node_t *a=&v->nodes[e->from],*z=&v->nodes[e->to];
+   const rr_gtk_graph_port_t *ap=e->exact_ports && e->from_port<a->port_count?
+      &a->ports[e->from_port]:audio_wire_port(a,TRUE,e->src_pin==RR_GTK_GRAPH_PIN_RIGHT);
+   const rr_gtk_graph_port_t *zp=e->exact_ports && e->to_port<z->port_count?
+      &z->ports[e->to_port]:audio_wire_port(z,FALSE,e->dst_pin==RR_GTK_GRAPH_PIN_RIGHT);
+   const char *an=v->ids[e->from]?v->ids[e->from]:a->title;
+   const char *zn=v->ids[e->to]?v->ids[e->to]:z->title;
+   GString *text=g_string_new(NULL);
+   g_string_append_printf(text,"%s\nA: %s%s%s\nZ: %s%s%s",
+      audio_wire_kind_name(e,ap),an?an:"?",
+      ap&&ap->name?" / ":"",ap&&ap->name?ap->name:"",
+      zn?zn:"?",zp&&zp->name?" / ":"",zp&&zp->name?zp->name:"");
+   return g_string_free(text,FALSE);
+}
 /* The visible labels are compact; hover shows exact backend identities,
  * configuration and individual pin direction/type. No remote data is edited. */
 static gboolean audio_canvas_tooltip(GtkWidget *widget, gint px, gint py, gboolean keyboard, GtkTooltip *tip, gpointer user) {
@@ -6153,6 +6212,24 @@ static gboolean audio_canvas_tooltip(GtkWidget *widget, gint px, gint py, gboole
    server_audio_view_build(&graph);
    rr_gtk_graph_hit_t hit;
    gboolean found = rr_gtk_graph_hit(graph.nodes, graph.count, px / audio_zoom, py / audio_zoom, 11., &hit);
+   if (found && hit.node>=audio_trunk_base() && audio_document) {
+      gchar *details=audio_trunk_hover_details((hit.node-audio_trunk_base())/2u);
+      if (details) rrui_gtk_wire_tooltip(tip,details);
+      g_free(details);
+      server_audio_view_clear(&graph);
+      return TRUE;
+   }
+   if (!found) {
+      gint wire=audio_wire_hit(&graph,px/audio_zoom,py/audio_zoom);
+      if (wire>=0) {
+         gchar *details=audio_edge_hover_details(&graph,(guint)wire);
+         gboolean ok=details!=NULL;
+         if (details) rrui_gtk_wire_tooltip(tip,details);
+         g_free(details);
+         server_audio_view_clear(&graph);
+         return ok;
+      }
+   }
    if (found) {
       const rr_gtk_graph_node_t *node = &graph.nodes[hit.node];
       const char *pin_name = "", *direction = "", *signal = "";
