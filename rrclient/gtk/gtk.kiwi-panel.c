@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 // This is part of RustyRig: https://github.com/PripyatAutomations/rustyrig-fw
 // SPDX-License-Identifier: GPL-2.0-only
 // See doc/LICENSE for the full GNU General Public License version 2 text.
@@ -252,6 +253,7 @@ static void kiwi_panel_show(void) {
    rr_floating_panel_set_close_callback(kiwi_controls.panel, kiwi_panel_close, NULL);
    GtkWidget *body = rr_floating_panel_body(kiwi_controls.panel);
    kiwi_controls.status = gtk_label_new("Remote SDR disconnected");
+   rr_gtk_status_watch(kiwi_controls.status,"gtk.kiwi-panel",LOG_INFO);
    gtk_box_pack_start(GTK_BOX(body), kiwi_controls.status, FALSE, FALSE, 3);
    kiwi_controls.grid = gtk_grid_new();
    gtk_grid_set_row_spacing(GTK_GRID(kiwi_controls.grid), 4);
