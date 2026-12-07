@@ -677,6 +677,9 @@ static void server_page_roundtrip(void) {
    assert(snapshot);
    char error[256];
    assert(rr_audio_route_document_parse(snapshot, copy, error, sizeof(error)));
+   /* Cross-page trunks must pass both the editor parser and the real
+    * rrserver APPLY validator, without changing PCM execution. */
+   assert(rrserver_audio_routing_document_validate(snapshot, error, sizeof(error)));
    assert(copy->page_count == 2 && copy->next_page_id == 3);
    assert(!strcmp(copy->pages[1].title, "DSP"));
    assert(rr_audio_route_page_of(copy, "radio.rx") == page);
@@ -704,6 +707,7 @@ static void server_page_roundtrip(void) {
    assert(bad_trunk);
    rr_audio_route_document_t *invalid = g_new0(rr_audio_route_document_t, 1);
    assert(!rr_audio_route_document_parse(bad_trunk, invalid, error, sizeof(error)));
+   assert(strstr(error, "trunk 0 circuit 0") && strstr(error, "radio.rx"));
    g_free(invalid);
    g_free(bad_trunk);
    copy->trunks[0].page[0] = page;
