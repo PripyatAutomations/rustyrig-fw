@@ -1986,6 +1986,22 @@ static bool receiverbook_test_url(const char *url) {
    return !g_strcmp0(url, RECEIVERBOOK_TEST_URL);
 }
 
+/* json_escape() includes surrounding JSON quotes. The legacy registry
+ * formatters already supply those quotes around each %s placeholder.
+ * Remove just the wrapper, keeping the JSON-escaped inner bytes. */
+static char *directory_json_fragment(const char *value) {
+   char *quoted = json_escape(value);
+   if (!quoted) return NULL;
+   size_t len = strlen(quoted);
+   if (len < 2 || quoted[0] != '"' || quoted[len - 1] != '"') {
+      free(quoted);
+      return NULL;
+   }
+   memmove(quoted, quoted + 1, len - 2);
+   quoted[len - 2] = '\0';
+   return quoted;
+}
+
 static GString *receiverbook_normalize(const char *html) {
    GRegex *regex = g_regex_new("\\bvar\\s+receivers\\s*=\\s*(\\[.*?\\])\\s*;", G_REGEX_DOTALL, 0, NULL);
    GMatchInfo *match = NULL;
@@ -2033,10 +2049,10 @@ static GString *receiverbook_normalize(const char *html) {
          if (uri) {
             char *label = entry_field(data, rx, "label");
             char *version = entry_field(data, rx, "version");
-            char *u = json_escape(url);
-            char *n = json_escape(*label ? label : location);
-            char *l = json_escape(location);
-            char *v = json_escape(version);
+            char *u = directory_json_fragment(url);
+            char *n = directory_json_fragment(*label ? label : location);
+            char *l = directory_json_fragment(location);
+            char *v = directory_json_fragment(version);
             g_string_append_printf(out,
                                    "%s{\"url\":\"%s\",\"name\":\"%s\",\"loc\":\"%s\","
                                    "\"description\":\"Receiverbook (experimental): %s\","
@@ -2117,8 +2133,8 @@ static GString *web_directory_normalize(const char *body, const char *provider) 
       char *loc = entry_field(src, prefix, fmdx ? "city" : "location");
       char *country = entry_field(src, prefix, fmdx ? "countryName" : "country_code");
       char *description = entry_field(src, prefix, fmdx ? "tuner" : "callsign");
-      char *u = json_escape(url), *n = json_escape(*name ? name : (fmdx ? "FM-DX" : "UberSDR"));
-      char *l = json_escape(loc), *c = json_escape(country), *d = json_escape(description);
+      char *u = directory_json_fragment(url), *n = directory_json_fragment(*name ? name : (fmdx ? "FM-DX" : "UberSDR"));
+      char *l = directory_json_fragment(loc), *c = directory_json_fragment(country), *d = directory_json_fragment(description);
       if (u && n && l && c && d) {
          entry_key(key, prefix, "is_online");
          const bool online = fmdx || dict_get_type(src, key) == VAL_END || entry_flag(src, prefix, "is_online");
@@ -2203,7 +2219,7 @@ static GString *sdrx_normalize(const char *body) {
       if (!okay || strlen(url)>511) {g_free(url);continue;}
       char *name=entry_field(d,prefix,"name");
       if (!*name) {g_free(name);name=entry_field(d,prefix,"label");}
-      char *u=json_escape(url),*n=json_escape(*name?name:"SDRx receiver");
+      char *u=directory_json_fragment(url),*n=directory_json_fragment(*name?name:"SDRx receiver");
       if (u && n) {
          g_string_append_printf(out,"%s{\"url\":\"%s\",\"driver\":\"%s\","
              "\"name\":\"%s\",\"description\":\"SDRx.io public listing\","
@@ -2251,8 +2267,8 @@ static GString *sdrlist_normalize(const char *body) {
       char *grid = entry_field(src, prefix, "grid_locator");
       char *loc = *city && *country ? g_strdup_printf("%s, %s", city, country)
                                    : g_strdup(*city ? city : country);
-      char *u = json_escape(url), *n = json_escape(*name ? name : host);
-      char *d = json_escape(software), *l = json_escape(loc), *c = json_escape(country), *g = json_escape(grid);
+      char *u = directory_json_fragment(url), *n = directory_json_fragment(*name ? name : host);
+      char *d = directory_json_fragment(software), *l = directory_json_fragment(loc), *c = directory_json_fragment(country), *g = directory_json_fragment(grid);
       if (u && n && d && l && c && g) {
          /* NovaSDR has a public native audio protocol. Other families retain
           * browser-only status until their protocol is explicitly supported. */
@@ -2345,9 +2361,9 @@ static GString *spyserver_normalize(const char *input) {
          bool online = dict_get_type(src, key) == VAL_BOOL ? dict_get_bool(src, key, false) : false;
          entry_key(key, prefix, "fullControlAllowed");
          bool control = dict_get_type(src, key) == VAL_BOOL ? dict_get_bool(src, key, false) : false;
-         char *safe_name = json_escape(*name ? name : host);
-         char *safe_hw = json_escape(hw);
-         char *safe_ant = json_escape(antenna);
+         char *safe_name = directory_json_fragment(*name ? name : host);
+         char *safe_hw = directory_json_fragment(hw);
+         char *safe_ant = directory_json_fragment(antenna);
          g_string_append_printf(out,
                                 "%s{\"url\":\"spyserver://%s:%lld\",\"driver\":\"spyserver\","
                                 "\"name\":\"%s\",\"sdr_hw\":\"%s\",\"antenna\":\"%s\","
