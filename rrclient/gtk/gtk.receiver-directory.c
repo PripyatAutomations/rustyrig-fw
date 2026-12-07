@@ -2406,8 +2406,8 @@ static void directory_menu_command(GtkMenuItem *item, gpointer user) {
    } else if (!strcmp(command, "try-kiwi")) {
       const receiver_directory_entry_t *r = selected_receiver();
       if (r && r->url && r->driver && !strcmp(r->driver,"sdrlist") &&
-          r->description &&
-          (g_strrstr(r->description,"Web-888") || g_strrstr(r->description,"PhantomSDR"))) {
+          ((r->description && (g_strrstr(r->description,"Web-888") || g_strrstr(r->description,"PhantomSDR"))) ||
+           (r->name && g_strrstr(r->name,"PhantomSDR")))) {
          Log(LOG_INFO,"receiver.directory","Operator requested native Kiwi-compatible receive: %s",r->url);
          gtk_chat_room_add("&local-sdr");
          receiver_local_lifecycle(r->url,"kiwi",FALSE);
@@ -2646,8 +2646,9 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
    const char *actions[] = {"connect", "favorite", "copy-url", "refresh"};
    const gboolean kiwi_candidate = r->driver && r->url &&
       (!strcmp(r->driver, "ubersdr") ||
-       (!strcmp(r->driver, "sdrlist") && r->description &&
-        (g_strrstr(r->description, "Web-888") || g_strrstr(r->description, "PhantomSDR"))));
+       (!strcmp(r->driver, "sdrlist") &&
+        ((r->description && (g_strrstr(r->description, "Web-888") || g_strrstr(r->description, "PhantomSDR"))) ||
+         (r->name && g_strrstr(r->name, "PhantomSDR")))));
    if (kiwi_candidate) {
       GUri *uri = g_uri_parse(r->url, G_URI_FLAGS_NONE, NULL);
       const char *host = uri ? g_uri_get_host(uri) : NULL;
@@ -3676,7 +3677,7 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
    GtkWidget *username = gtk_entry_new(), *password = gtk_entry_new();
    GtkWidget *profile_entry = gtk_entry_new();
    GtkWidget *driver = gtk_combo_box_text_new();
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver), "kiwi", "KiwiSDR / Web-888 (Kiwi protocol)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver), "kiwi", "KiwiSDR / Web-888 / PhantomSDR+ (Kiwi protocol)");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver), "openwebrx", "OpenWebRX / OpenWebRX+");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver), "rtl_tcp", "rtl_tcp (network I/Q)");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver), "spyserver", "SpyServer (network I/Q, experimental)");
