@@ -12,6 +12,7 @@
 #include <rrserver/receiver.directory.h>
 #include <rrserver/receiver.openwebrx.h>
 #include <rrserver/receiver.spyserver.h>
+#include <rrserver/receiver.public.h>
 #include <rrserver/link.h>
 #include <librustyaxe/reactor.glib.h>
 #include <rrserver/mesh.native.listener.h>
