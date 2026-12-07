@@ -18,6 +18,8 @@ typedef void (*rr_channel_preset_visitor)(const rr_channel_preset_t *, void *);
 bool rr_channel_preset_save(const rr_channel_preset_t *preset);
 bool rr_channel_preset_load(const char *group, unsigned slot, rr_channel_preset_t *out);
 bool rr_channel_preset_delete(const char *group, unsigned slot);
+/* Atomic move across groups; retains source slot if free, else allocates a free destination slot. */
+bool rr_channel_preset_move(const char *group, unsigned slot, const char *destination_group, unsigned *new_slot);
 void rr_channel_preset_foreach(rr_channel_preset_visitor visitor, void *user);
 /* Persistent groups, including empty ones. Rename is atomic; delete moves
  * memories to permanent Ungrouped, allocating free destination slots. */
