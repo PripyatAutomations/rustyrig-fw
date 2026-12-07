@@ -31,7 +31,10 @@ This opens the normal dockable RustyRig floating panel.
 - **Copy from VFO** reads the active receiver/VFO frequency and mode, and
   numeric bandwidth when available, into a new unsaved memory in the chosen
   group (default `USER`). It finds a free slot, sets TX power metadata to 0,
-  and focuses the editable name. Existing memories are not overwritten.
+  and focuses the editable name. The values come from the GTK VFO snapshot
+  (rather than directly querying core state); unsupported width remains 0.
+  CAT signal-strength readback is not treated as transmitter power.
+  Existing memories are not overwritten.
 - **Import JSON** provides an unchecked-by-default **Replace existing memories**
   checkbox. Unchecked, the import adds only missing group/slot entries and
   preserves all existing memories. Checked, matching group/slot entries are
