@@ -1523,17 +1523,28 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
       const gboolean newly_added = current_rig == NULL;
       char *new_uuid = NULL;
       unsigned new_page = 0;
-      gboolean graph_ready = FALSE, live_added = FALSE, audio_ready = FALSE;
+      gboolean graph_ready = FALSE, live_added = FALSE, media_ready = FALSE, audio_ready = FALSE;
       if (newly_added) {
          const char *station = cfg_get("station.name");
          new_uuid = station && *station ? db_rig_uuid_get_or_create(masterdb, station, alias) : NULL;
-         /* CAT startup, graph provisioning, and PCM activation are separate:
-          * never restart unrelated rigs just to connect a hot-added one. */
+         /* Match startup: rig/VFO/room -> RX/TX media channels -> routing
+          * graph -> PCM. The media-channel step used to be missing from
+          * hot-add, leaving new rigs invisible to audio subscriptions. */
          live_added = rr_backend_add_rig_live(alias);
          if (live_added && new_uuid) {
-            graph_ready = admin_backend_graph_provision(alias, new_uuid, &new_page);
             rr_server_rig_t *added = rr_rig_registry_find_alias(rig.rigs, alias);
-            if (added)
+            if (added) {
+               media_ready = !rrserver_media_add_rig(added);
+               if (media_ready)
+                  (void)media_send_available_all(NULL);
+               else {
+                  /* Do not expose a keyable rig with incomplete media setup. */
+                  rr_rig_set_halted(added, true);
+                  Log(LOG_CRIT, "ws.media", "Hot-added rig %s: media channel setup failed; TX halted", alias);
+               }
+            }
+            graph_ready = admin_backend_graph_provision(alias, new_uuid, &new_page);
+            if (added && media_ready)
                audio_ready = rrserver_media_audio_start_rig(added);
          }
       }
@@ -1545,8 +1556,10 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
          dict_add_bool(reply, "new_rig", newly_added);
          dict_add_bool(reply, "graph_ready", graph_ready);
          dict_add_bool(reply, "live", active);
-         if (newly_added)
+         if (newly_added) {
+            dict_add_bool(reply, "media_ready", media_ready);
             dict_add_bool(reply, "audio_ready", audio_ready);
+         }
          if (new_uuid)
             dict_add(reply, "id", new_uuid);
          if (graph_ready)
@@ -1555,6 +1568,8 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
          dict_add(reply, "worker_restarted", restarted ? "true" : "false");
          if (newly_added && !live_added)
             dict_add(reply, "warning", "Rig settings saved, but live backend startup failed. Check backend logs; TX remains halted.");
+         else if (newly_added && !media_ready)
+            dict_add(reply, "warning", "Rig backend started, but RX/TX media channel setup failed; TX halted. Check ws.media logs.");
          else if (newly_added && !graph_ready)
             dict_add(reply, "warning",
                      audio_ready ? "Rig backend and PCM started, but its default routing graph was not activated. Refresh SrvRouting and inspect routing logs."
