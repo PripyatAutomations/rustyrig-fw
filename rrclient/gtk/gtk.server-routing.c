@@ -5838,54 +5838,43 @@ static gboolean audio_canvas_tooltip(GtkWidget *widget, gint px, gint py, gboole
 static gboolean audio_canvas_key(GtkWidget *widget, GdkEventKey *event, gpointer user) {
    (void)widget;
    (void)user;
-   /* A graph edit takes precedence over annotation history; once graph
-    * history is exhausted, let the annotation tool handle its own Undo. */
-   if (audio_loaded && (event->state & GDK_CONTROL_MASK) &&
-       (event->keyval == GDK_KEY_z || event->keyval == GDK_KEY_Z ||
-        event->keyval == GDK_KEY_y || event->keyval == GDK_KEY_Y)) {
-      const gboolean redo = (event->state & GDK_SHIFT_MASK) ||
-                            event->keyval == GDK_KEY_y || event->keyval == GDK_KEY_Y;
-      if (audio_history_step(redo)) return TRUE;
-   }
-   if (server_annotations_visible && server_marks) {
-      gboolean edit = FALSE;
-      if ((event->state & GDK_CONTROL_MASK) && (event->keyval == GDK_KEY_z || event->keyval == GDK_KEY_Z)) {
-         edit = rr_marks_history(server_marks, (event->state & GDK_SHIFT_MASK) != 0);
-      } else if ((event->state & GDK_CONTROL_MASK) && event->keyval == GDK_KEY_y) {
-         edit = rr_marks_history(server_marks, TRUE);
-      } else if ((event->keyval == GDK_KEY_Delete || event->keyval == GDK_KEY_BackSpace) && server_marks->tool == RR_MARK_SELECT) {
-         edit = rr_marks_delete_selected(server_marks);
-      }
-      if (edit) {
+   const rrui_gtk_patch_key_action_t shortcut =
+      rrui_gtk_patch_key_action(event);
+   if (shortcut == RRUI_GTK_PATCH_KEY_UNDO ||
+       shortcut == RRUI_GTK_PATCH_KEY_REDO) {
+      const gboolean redo = shortcut == RRUI_GTK_PATCH_KEY_REDO;
+      /* Graph history wins; annotation history is the fallback. */
+      if (audio_loaded && audio_history_step(redo)) return TRUE;
+      if (server_annotations_visible && server_marks &&
+          rr_marks_history(server_marks,redo)) {
          server_marks_save();
          return TRUE;
       }
-   }
-   if (!audio_loaded || !audio_rigs) {
       return FALSE;
    }
-   if ((event->state & GDK_CONTROL_MASK) &&
-       (event->keyval == GDK_KEY_z || event->keyval == GDK_KEY_Z || event->keyval == GDK_KEY_y || event->keyval == GDK_KEY_Y)) {
-      gboolean redo = (event->state & GDK_SHIFT_MASK) || event->keyval == GDK_KEY_y || event->keyval == GDK_KEY_Y;
-      return audio_history_step(redo);
+   if (server_annotations_visible && server_marks &&
+       (event->keyval == GDK_KEY_Delete ||
+        event->keyval == GDK_KEY_BackSpace) &&
+       server_marks->tool == RR_MARK_SELECT &&
+       rr_marks_delete_selected(server_marks)) {
+      server_marks_save();
+      return TRUE;
    }
-   if ((event->state & (GDK_CONTROL_MASK | GDK_SHIFT_MASK)) == (GDK_CONTROL_MASK | GDK_SHIFT_MASK) &&
-       (event->keyval == GDK_KEY_a || event->keyval == GDK_KEY_A)) {
+   if (!audio_loaded || !audio_rigs) return FALSE;
+   if (shortcut == RRUI_GTK_PATCH_KEY_SELECT_ALL) {
       server_audio_view_t view;
       server_audio_view_build(&view);
-      for (guint n = 0; n < MIN(view.count, G_N_ELEMENTS(audio_selected_nodes)); n++) {
+      for (guint n = 0; n < MIN(view.count,
+                                  G_N_ELEMENTS(audio_selected_nodes)); n++)
          audio_selected_nodes[n] = !view.nodes[n].hidden;
-      }
       server_audio_view_clear(&view);
-   } else if (event->keyval == GDK_KEY_Escape) {
-      g_clear_pointer(&audio_group_controller, rrui_patch_group_free);
+   } else if (shortcut == RRUI_GTK_PATCH_KEY_CANCEL) {
+      g_clear_pointer(&audio_group_controller,rrui_patch_group_free);
       audio_drag_node = -1;
       audio_wire_armed = FALSE;
       audio_drag_source = audio_drag_target = -1;
-      memset(audio_selected_nodes, 0, sizeof(audio_selected_nodes));
-   } else {
-      return FALSE;
-   }
+      memset(audio_selected_nodes,0,sizeof(audio_selected_nodes));
+   } else return FALSE;
    gtk_widget_queue_draw(audio_canvas);
    return TRUE;
 }
@@ -5903,6 +5892,14 @@ static void audio_zoom_reset(GtkButton *button, gpointer unused) {
    (void)button;
    (void)unused;
    gtk_range_set_value(GTK_RANGE(audio_zoom_slider), 1.);
+   if (audio_scroller) {
+      GtkAdjustment *h = gtk_scrolled_window_get_hadjustment(
+         GTK_SCROLLED_WINDOW(audio_scroller));
+      GtkAdjustment *v = gtk_scrolled_window_get_vadjustment(
+         GTK_SCROLLED_WINDOW(audio_scroller));
+      gtk_adjustment_set_value(h,gtk_adjustment_get_lower(h));
+      gtk_adjustment_set_value(v,gtk_adjustment_get_lower(v));
+   }
 }
 /* Use Routing's wheel semantics and preserve the graph point under the
  * mouse when the server canvas is resized by zoom. */
@@ -7030,7 +7027,7 @@ GtkWidget *gtk_server_routing_page(void) {
    g_signal_connect(reset_view, "clicked", G_CALLBACK(server_reset_view), NULL);
    gtk_box_pack_start(GTK_BOX(nav_box), reset_view, FALSE, FALSE, 0);
    GtkWidget *nav_help = gtk_label_new("Middle-drag or Alt+drag pans the server canvas.\n"
-                                       "Mouse wheel scrolls; Ctrl+wheel zooms.");
+                                       "Wheel zooms; Shift+wheel or smooth trackpad pans. Ctrl+wheel zooms.");
    gtk_label_set_xalign(GTK_LABEL(nav_help), 0.);
    gtk_box_pack_start(GTK_BOX(nav_box), nav_help, FALSE, FALSE, 0);
    gtk_container_add(GTK_CONTAINER(nav_popup), nav_box);
