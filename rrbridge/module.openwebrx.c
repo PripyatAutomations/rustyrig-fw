@@ -41,7 +41,7 @@ struct owrx_receiver {
    rr_transport_t *ws;
    char url[640], mode[16], wanted_mode[16], profile[160];
    bool started, handshake, configured, dsp_started, online, stopped, failed;
-   bool compressed_audio, compressed_fft, fft_enabled;
+   bool compressed_audio, compressed_fft, fft_enabled, terminal_reported;
    uint64_t center, span, hz, wanted_hz, request, deadline, retry;
    uint64_t traffic_rx, traffic_tx, last_rx, last_tx, reported;
    uint32_t rows;
@@ -636,6 +636,13 @@ static void owrx_poll(void *instance) {
          r->last_rx = r->last_tx = 0;
          r->retry = now + UINT64_C(2000000) * r->attempts;
       }
+   }
+   if (!r->ws && r->attempts >= OWRX_RETRY_MAX && !r->online && !r->terminal_reported) {
+      r->terminal_reported = true;
+      fail(r, "OpenWebRX connection retries exhausted");
+      if (r->host.metadata)
+         r->host.metadata(r->host.user, "connection.terminal",
+                          "OpenWebRX connection retries exhausted");
    }
    if (r->ws && !r->online && now > r->deadline) {
       fail(r, "OpenWebRX handshake/audio timeout");
