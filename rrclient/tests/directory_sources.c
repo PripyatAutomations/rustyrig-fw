@@ -10,8 +10,8 @@ int main(void) {
    char *path = g_build_filename(tmp, "sources.ini", NULL);
    g_setenv("RR_SDR_SOURCE_CONFIG_PATH", path, TRUE);
    GPtrArray *sources = rr_directory_sources_load();
-   assert(sources && sources->len == 3);
-   const rr_directory_source_t *spy = NULL, *owrx = NULL;
+   assert(sources && sources->len == 5);
+   const rr_directory_source_t *spy = NULL, *owrx = NULL, *uber = NULL, *fmdx = NULL;
    for (guint i = 0; i < sources->len; i++) {
       const rr_directory_source_t *src = g_ptr_array_index(sources, i);
       if (!g_strcmp0(src->id, "spyserver")) {
@@ -20,9 +20,13 @@ int main(void) {
       if (!g_strcmp0(src->id, "openwebrx")) {
          owrx = src;
       }
+      if (!g_strcmp0(src->id, "ubersdr")) uber = src;
+      if (!g_strcmp0(src->id, "fmdx")) fmdx = src;
    }
    assert(spy && spy->enabled && !strcmp(spy->url, "https://airspy.com/directory/status.json"));
    assert(owrx && !owrx->enabled && !*owrx->url);
+   assert(uber && uber->enabled && !strcmp(uber->url, "https://instances.ubersdr.org/api/instances"));
+   assert(fmdx && fmdx->enabled && !strcmp(fmdx->url, "https://servers.fmdx.org/api/"));
    assert(!strcmp(rr_directory_source_provider(spy), "spyserver"));
    char *url = rr_directory_source_url("kiwi", "https://fallback.invalid/kiwi.json");
    assert(!strcmp(url, "https://fallback.invalid/kiwi.json"));
