@@ -1797,18 +1797,50 @@ char *receiver_directory_info(void) {
    const char *published = directory_published_at();
    GDateTime *date = *published ? g_date_time_new_from_iso8601(published, NULL) : NULL;
    char *age = date ? g_strdup_printf("%lld minutes old", (long long)MAX(0, (now - g_date_time_to_unix(date)) / 60)) : g_strdup("age unknown");
-   char *info = g_strdup_printf("Refresh source: %s\nDirectory published: %s (%s)\n"
-                                "Next local mirror check: %s%s%s",
-                                source && *source ? source : "Local import / unconfigured", *published ? published : "Not supplied", age,
-                                next_request > time(NULL) ? "scheduled" : "due", last_fetch_error[0] ? "\nLast mirror error: " : "",
-                                last_fetch_error[0] ? last_fetch_error : "");
+   GString *info = g_string_new(NULL);
+   g_string_append_printf(info,"Kiwi/AetherSDR: %s (published %s, %s; next check %s)",
+      source && *source ? source : "not yet cached",
+      *published ? published : "unknown",age,
+      next_request > time(NULL) ? "scheduled" : "due");
+   /* The old status only showed the Kiwi source and made all other active
+    * catalogs invisible to listeners. Present every provider's cache state
+    * without initiating network I/O when the Directory opens. */
+   const char *const providers[] = {"openwebrx","spyserver","fmdx","ubersdr",
+                                     "sdrlist","receiverbook","sdrx"};
+   if (cache_db) {
+      sqlite3_stmt *query=NULL;
+      if (sqlite3_prepare_v2(cache_db,
+            "SELECT last_attempt,last_success,next_request FROM directory_provider_cache WHERE provider=?",
+            -1,&query,NULL)==SQLITE_OK) {
+         for (guint i=0;i<G_N_ELEMENTS(providers);++i) {
+            sqlite3_bind_text(query,1,providers[i],-1,SQLITE_STATIC);
+            if (sqlite3_step(query)==SQLITE_ROW) {
+               time_t attempted=(time_t)sqlite3_column_int64(query,0);
+               time_t received=(time_t)sqlite3_column_int64(query,1);
+               time_t next=(time_t)sqlite3_column_int64(query,2);
+               g_string_append_printf(info,"\n%s: %s%s; next %s",
+                  providers[i],received ? "cached" : attempted ? "attempted, no valid cache" : "not fetched",
+                  received ? " (last successful import)" : "",
+                  next>time(NULL)?"scheduled":"due");
+            } else {
+               g_string_append_printf(info,"\n%s: not fetched yet",providers[i]);
+            }
+            sqlite3_reset(query);
+            sqlite3_clear_bindings(query);
+         }
+      } else {
+         Log(LOG_WARN,"receiver.directory","Unable to read provider cache status: %s",sqlite3_errmsg(cache_db));
+      }
+      sqlite3_finalize(query);
+   }
+   if (last_fetch_error[0]) g_string_append_printf(info,"\nLast mirror error: %s",last_fetch_error);
 
    if (date) {
       g_date_time_unref(date);
    }
    g_free(age);
 
-   return info;
+   return g_string_free(info,FALSE);
 }
 
 static size_t receive_body(char *data, size_t size, size_t count, void *user) {
