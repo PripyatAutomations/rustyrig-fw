@@ -682,6 +682,18 @@ static void server_page_roundtrip(void) {
    assert(rr_audio_route_page_of(copy, "radio.rx") == page);
    assert(copy->trunk_count == 1 && copy->trunks[0].page[0] == page && copy->trunks[0].page[1] == 1);
    assert(!strcmp(copy->trunks[0].label, "CAT control to rig"));
+   /* Legacy v5 trunks predate editable labels. */
+   GKeyFile *legacy = g_key_file_new();
+   assert(g_key_file_load_from_data(legacy, snapshot, -1, G_KEY_FILE_NONE, NULL));
+   assert(g_key_file_remove_key(legacy, "trunk.0", "label", NULL));
+   char *legacy_text = g_key_file_to_data(legacy, NULL, NULL);
+   assert(legacy_text);
+   rr_audio_route_document_t *legacy_doc = g_new0(rr_audio_route_document_t, 1);
+   assert(rr_audio_route_document_parse(legacy_text, legacy_doc, error, sizeof(error)));
+   assert(legacy_doc->trunk_count == 1 && !legacy_doc->trunks[0].label[0]);
+   g_free(legacy_doc);
+   g_free(legacy_text);
+   g_key_file_unref(legacy);
    assert(!rr_audio_route_page_remove(copy, page, false));
    assert(!rr_audio_route_page_remove(copy, page, true)); /* other end is on Page 1 */
    assert(copy->page_count == 2 && copy->trunk_count == 1);
