@@ -862,7 +862,7 @@ static void open_preferences(void) {
  * prevents an OpenWebRX check from resetting the independent Kiwi deadline.
  * Persist the attempt BEFORE starting HTTP, including on failures/restarts. */
 static char *spyserver_directory_url(void) {
-   return rr_directory_source_url("spyserver", "");
+   return rr_directory_source_url("spyserver", "https://airspy.com/directory/status.json");
 }
 static char *openwebrx_directory_url(void) {
    const char *url = g_getenv("RRCLIENT_OPENWEBRX_DIRECTORY_URL");
