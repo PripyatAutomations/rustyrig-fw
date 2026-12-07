@@ -1448,9 +1448,10 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
       /* The worker's physical key-up path is serialized by its shutdown.
        * Do not start a replacement while any talker is active. */
       gboolean restarted = current_rig && !whos_talking() && rr_backend_reconfigure_rig_live(alias);
-      /* A NEW rig is provisioned now, with its own RX/TX graph page.
-       * Existing rig workers/types/VFOs are replaced in place, safely
-       * gated from TX, without changing the shared PCM graph. */
+      /* Start a newly saved backend immediately on the server control
+       * loop. A layout/provisioning failure must not prevent CAT startup:
+       * physical RX/TX audio is still graph-controlled, and TX remains
+       * explicitly opt-in under the existing rig safety checks. */
       const gboolean newly_added = current_rig == NULL;
       char *new_uuid = NULL;
       unsigned new_page = 0;
@@ -1458,9 +1459,12 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
       if (newly_added) {
          const char *station = cfg_get("station.name");
          new_uuid = station && *station ? db_rig_uuid_get_or_create(masterdb, station, alias) : NULL;
-         graph_ready = new_uuid && admin_backend_graph_provision(alias, new_uuid, &new_page);
-         if (graph_ready)
-            live_added = rr_backend_add_rig_live(alias);
+         /* The backend lifecycle is independent of how the operator
+          * arranges blocks on a page. Start only this rig, without global
+          * audio/worker restart, then provision its default routing. */
+         live_added = rr_backend_add_rig_live(alias);
+         if (live_added && new_uuid)
+            graph_ready = admin_backend_graph_provision(alias, new_uuid, &new_page);
       }
       const gboolean active = restarted || live_added;
       dict *reply = dict_new();
@@ -1476,17 +1480,17 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
             dict_add_uint(reply, "page", new_page);
          dict_add(reply, "restart_required", "false");
          dict_add(reply, "worker_restarted", restarted ? "true" : "false");
-         if (newly_added && !graph_ready)
-            dict_add(reply, "warning", "Backend saved, but default graph provisioning failed. Check routing logs; rig not activated.");
-         else if (newly_added && !live_added)
-            dict_add(reply, "warning", "Rig graph saved, but live worker initialization failed. Check backend logs before retrying; TX is not enabled.");
+         if (newly_added && !live_added)
+            dict_add(reply, "warning", "Rig settings saved, but live backend startup failed. Check backend logs; TX remains halted.");
+         else if (newly_added && !graph_ready)
+            dict_add(reply, "warning", "Rig started, but default routing blocks could not be provisioned. Refresh SrvRouting; check routing logs.");
          else if (!newly_added && !restarted)
             dict_add(reply, "warning", "Rig settings saved, but in-place backend/VFO reload failed; rig remains halted for TX safety. Review backend logs and retry.");
          rrserver_admin_send(client, "server-audio-routing", "backend-staged", reply);
          dict_free(reply);
       }
       char *audit = g_strdup_printf("rig=%s backend=%s %s", alias, type,
-                                    live_added ? "hot-added-with-default-graph" :
+                                    live_added ? (graph_ready ? "hot-added-with-default-graph" : "hot-added-routing-pending") :
                                     restarted ? "backend-worker-reloaded" : "live-reload-failed");
       free(new_uuid);
       if (audit) {
