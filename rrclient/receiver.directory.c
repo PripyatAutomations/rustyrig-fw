@@ -548,11 +548,11 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
       char driver_key[128];
       entry_key(driver_key, prefix, "driver");
       const char *driver = dict_get(json, driver_key, provider);
-      if (strcmp(driver, "kiwi") && strcmp(driver, "openwebrx") && strcmp(driver, "spyserver") && strcmp(driver, "rtl_tcp") && strcmp(driver, "fmdx") && strcmp(driver, "ubersdr") && strcmp(driver, "sdrlist")) {
+      if (strcmp(driver, "kiwi") && strcmp(driver, "openwebrx") && strcmp(driver, "spyserver") && strcmp(driver, "rtl_tcp") && strcmp(driver, "fmdx") && strcmp(driver, "ubersdr") && strcmp(driver, "sdrlist") && strcmp(driver, "novasdr")) {
          g_free(r);
          continue;
       }
-      r->driver = !strcmp(driver, "openwebrx") ? "openwebrx" : !strcmp(driver, "spyserver") ? "spyserver" : !strcmp(driver, "rtl_tcp") ? "rtl_tcp" : !strcmp(driver, "fmdx") ? "fmdx" : !strcmp(driver, "ubersdr") ? "ubersdr" : !strcmp(driver, "sdrlist") ? "sdrlist" : "kiwi";
+      r->driver = !strcmp(driver, "openwebrx") ? "openwebrx" : !strcmp(driver, "spyserver") ? "spyserver" : !strcmp(driver, "rtl_tcp") ? "rtl_tcp" : !strcmp(driver, "fmdx") ? "fmdx" : !strcmp(driver, "ubersdr") ? "ubersdr" : !strcmp(driver, "sdrlist") ? "sdrlist" : !strcmp(driver, "novasdr") ? "novasdr" : "kiwi";
       r->url = entry_field(json, prefix, "url");
       if (!strcmp(r->driver, "spyserver") || !strcmp(r->driver, "rtl_tcp")) {
          if ((!strcmp(r->driver, "spyserver") && !spyserver_url_valid(r->url)) || (!strcmp(r->driver, "rtl_tcp") && !rtl_tcp_url_valid(r->url))) {
@@ -673,7 +673,7 @@ bool receiver_directory_entry_listed_available(const receiver_directory_entry_t 
 
 bool receiver_directory_entry_can_retry(const receiver_directory_entry_t *r) {
    return r && !receiver_directory_entry_web_only(r) && r->driver &&
-          (!strcmp(r->driver, "kiwi") || !strcmp(r->driver, "openwebrx") || !strcmp(r->driver, "fmdx") ||
+          (!strcmp(r->driver, "kiwi") || !strcmp(r->driver, "openwebrx") || !strcmp(r->driver, "fmdx") || !strcmp(r->driver, "novasdr") ||
            ((!strcmp(r->driver, "rtl_tcp") || !strcmp(r->driver, "spyserver")) && r->manual)) &&
           r->ext_api > 0 && !r->flagged && !r->deleted && (!r->local_state || strcmp(r->local_state, "restricted"));
 }
@@ -696,6 +696,7 @@ char *receiver_directory_bridge_config(const receiver_directory_entry_t *r) {
    const char *scheme = g_uri_get_scheme(uri);
    bool kiwi = !strcmp(r->driver, "kiwi");
    bool fmdx = !strcmp(r->driver, "fmdx");
+   bool nova = !strcmp(r->driver, "novasdr");
    bool secure = !g_ascii_strcasecmp(scheme, "https");
 
    for (const char *p = host; *p; p++) {
@@ -725,7 +726,8 @@ char *receiver_directory_bridge_config(const receiver_directory_entry_t *r) {
                                   "profile = %s\nrig = receiver-selected\n"
                                   "%srx-modes = %s\nrx-audio = true\ntx-supported = false\n",
                                   r->driver, host, port, secure ? "true" : "false", profile, coverage,
-                                  fmdx           ? "WFM"
+                                  nova           ? "USB LSB AM FM SAM"
+                                  : fmdx      ? "WFM"
                                   : kiwi       ? "USB USN LSB LSN AM AMN AMW SAM SAL SAU SAS QAM CW CWN NBFM NNFM IQ"
                                   : (rtl || spy) ? "AM NFM FM USB LSB CW"
                                                  : "USB LSB AM NFM WFM CW");
@@ -1377,7 +1379,7 @@ bool receiver_directory_learn(const char *endpoint, dict *fields) {
    char *url = canonical_url(endpoint);
    const char *driver = fields ? dict_get(fields, "driver", "kiwi") : "kiwi";
 
-   if (strcmp(driver, "kiwi") && strcmp(driver, "openwebrx") && strcmp(driver, "rtl_tcp") && strcmp(driver, "spyserver") && strcmp(driver, "fmdx")) {
+   if (strcmp(driver, "kiwi") && strcmp(driver, "openwebrx") && strcmp(driver, "rtl_tcp") && strcmp(driver, "spyserver") && strcmp(driver, "fmdx") && strcmp(driver, "novasdr")) {
       g_free(url);
 
       return false;
@@ -1478,9 +1480,10 @@ bool receiver_directory_add_manual(const rr_receiver_manual_add_t *request) {
    bool rtl = !strcmp(driver, "rtl_tcp");
    bool spy = !strcmp(driver, "spyserver");
    bool fm = !strcmp(driver, "fmdx");
+   bool ns = !strcmp(driver, "novasdr");
    char *url = canonical_url(request->url);
-   if ((strcmp(driver, "kiwi") && !owrx && !rtl && !spy && !fm) || !url || strlen(url) > 511 || !*request->url ||
-       ((owrx || rtl || spy || fm) && (request->username[0] || request->password[0])) ||
+   if ((strcmp(driver, "kiwi") && !owrx && !rtl && !spy && !fm && !ns) || !url || strlen(url) > 511 || !*request->url ||
+       ((owrx || rtl || spy || fm || ns) && (request->username[0] || request->password[0])) ||
        (request->profile[0] &&
         (!owrx || strspn(request->profile, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.") != strlen(request->profile))) ||
        strlen(request->password) > 128 || strpbrk(request->password, " \r\n") || strpbrk(request->username, "\r\n") ||
@@ -2053,11 +2056,14 @@ static GString *sdrlist_normalize(const char *body) {
       char *u = json_escape(url), *n = json_escape(*name ? name : host);
       char *d = json_escape(software), *l = json_escape(loc), *c = json_escape(country), *g = json_escape(grid);
       if (u && n && d && l && c && g) {
+         /* NovaSDR has a public native audio protocol. Other families retain
+          * browser-only status until their protocol is explicitly supported. */
+         const bool native_nova = !g_ascii_strncasecmp(software, "NovaSDR", 7);
          g_string_append_printf(out,
-            "%s{\"url\":\"%s\",\"name\":\"%s\",\"driver\":\"sdrlist\","
+            "%s{\"url\":\"%s\",\"name\":\"%s\",\"driver\":\"%s\","
             "\"description\":\"%s\",\"loc\":\"%s\",\"country\":\"%s\",\"grid\":\"%s\","
-            "\"ext_api\":0,\"users\":%lld,\"users_max\":%lld}",
-            added ? "," : "", u, n, d, l, c, g,
+            "\"ext_api\":%d,\"users\":%lld,\"users_max\":%lld}",
+            added ? "," : "", u, n, native_nova ? "novasdr" : "sdrlist", d, l, c, g, native_nova ? 1 : 0,
             MAX(0, entry_integer(src, prefix, "users", 0)),
             MAX(0, entry_integer(src, prefix, "max_users", 0)));
          added++;
