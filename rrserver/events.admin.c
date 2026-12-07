@@ -1243,6 +1243,38 @@ static bool admin_backend_graph_provision(const char *alias, const char *uuid, u
    return ok;
 }
 
+/* Restore missing pages for rigs that were loaded from saved backend
+ * settings at startup. Preserve existing routing and never restart workers. */
+static bool admin_backend_graph_reconcile(rr_server_rig_t *radio, void *unused) {
+   (void)unused;
+   const char *alias = rr_rig_registry_alias(rig.rigs, radio);
+   const char *uuid = rr_server_rig_id(radio);
+   if (!alias || !uuid || !*uuid) return false;
+   char *snapshot = rrserver_audio_routing_snapshot();
+   rr_audio_route_document_t *doc = g_new0(rr_audio_route_document_t, 1);
+   bool valid = snapshot && doc && rr_audio_route_document_parse(snapshot, doc, NULL, 0);
+   bool present = false;
+   if (valid) {
+      for (unsigned i = 0; i < doc->rig_count; i++) {
+         if (!g_ascii_strcasecmp(doc->rigs[i].uuid, uuid)) {
+            present = true;
+            break;
+         }
+      }
+   }
+   g_free(snapshot);
+   g_free(doc);
+   if (!valid) {
+      Log(LOG_WARN, "routing", "Cannot inspect existing graph while reconciling rig %s", alias);
+   } else if (!present) {
+      unsigned page = 0;
+      if (admin_backend_graph_provision(alias, uuid, &page))
+         Log(LOG_INFO, "routing", "Restored missing SrvRouting page %u for running rig %s", page, alias);
+      else
+         Log(LOG_WARN, "routing", "Could not provision missing SrvRouting graph for running rig %s", alias);
+   }
+   return false;
+}
 /* Backend-stage errors use the same typed result channel as success.
  * Bare WebSocket errors alone never updated the SrvRouting GTK status and
  * left operators looking at "awaiting server response" indefinitely. */
@@ -2757,6 +2789,10 @@ static void admin_routing_config(rrconn_t *client, dict *request, const char *ac
       admin_routing_failed(client, audio, "Server Routing database unavailable");
       return;
    }
+   /* Reconcile before loading the revision: the returned snapshot and
+    * compare-and-swap version must include any newly provisioned page. */
+   if (audio && !write && rig.rigs && dynamic_config)
+      rr_rig_registry_foreach(rig.rigs, admin_backend_graph_reconcile, NULL);
    const char *initial = audio ? rrserver_audio_routing_default() : "[control]\nversion=2\ngates=0\nwires=0\nserial=0\n";
    sqlite3_stmt *stmt = NULL;
    gint64 revision = 0;
