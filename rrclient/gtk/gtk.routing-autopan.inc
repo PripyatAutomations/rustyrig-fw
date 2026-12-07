@@ -64,14 +64,6 @@ static gboolean routing_autopan_dragging(void) {
    return group_dragging || graph_node_drag>=0 ||
       (graph_marquee_active && routing_autopan.marquee);
 }
-static double routing_autopan_axis(double pos,double size,double zone) {
-   /* Nothing happens over the central area. Quadratic/cubic easing slows
-    * deliberate movement inside the edge band before accelerating outside. */
-   if(size<2.*zone+32.)return 0.;
-   if(pos<zone)return -CLAMP((zone-pos)/zone,0.,1.);
-   if(pos>size-zone)return CLAMP((pos-(size-zone))/zone,0.,1.);
-   return 0.;
-}
 static gboolean routing_autopan_tick(gpointer unused) {
    (void)unused;
    if(!graph_canvas || !gtk_widget_get_mapped(graph_canvas) ||
@@ -86,28 +78,15 @@ static gboolean routing_autopan_tick(gpointer unused) {
    double vw=gtk_widget_get_allocated_width(graph_canvas);
    double vh=gtk_widget_get_allocated_height(graph_canvas);
    double zone=routing_autopan.edge_px;
-   double ax=routing_autopan_axis(routing_autopan.pointer_x,vw,zone);
-   double ay=routing_autopan_axis(routing_autopan.pointer_y,vh,zone);
+   double ax=rrui_patch_autopan_axis(routing_autopan.pointer_x,vw,zone);
+   double ay=rrui_patch_autopan_axis(routing_autopan.pointer_y,vh,zone);
    double dt=routing_autopan.last_frame_us?
       CLAMP((now-routing_autopan.last_frame_us)/1000000.,.001,.05):.016;
    routing_autopan.last_frame_us=now;
-   double power=routing_autopan.resistance;
-   double target_x=copysign(pow(fabs(ax),power),ax)*
-      routing_autopan.speed_px_s;
-   double target_y=copysign(pow(fabs(ay),power),ay)*
-      routing_autopan.speed_px_s;
-   /* Diagonal travel respects the same configured overall speed limit. */
-   double magnitude=hypot(target_x,target_y);
-   if(magnitude>routing_autopan.speed_px_s) {
-      target_x*=routing_autopan.speed_px_s/magnitude;
-      target_y*=routing_autopan.speed_px_s/magnitude;
-   }
-   /* Ease both entering and leaving the edge. No frame-to-frame jumps. */
-   double alpha=1.-exp(-dt*10.);
-   routing_autopan.velocity_x+=(target_x-routing_autopan.velocity_x)*alpha;
-   routing_autopan.velocity_y+=(target_y-routing_autopan.velocity_y)*alpha;
-   if(fabs(routing_autopan.velocity_x)<.25)routing_autopan.velocity_x=0.;
-   if(fabs(routing_autopan.velocity_y)<.25)routing_autopan.velocity_y=0.;
+   rrui_patch_autopan_velocity(routing_autopan.pointer_x,
+      routing_autopan.pointer_y,vw,vh,zone,routing_autopan.speed_px_s,
+      routing_autopan.resistance,dt,
+      &routing_autopan.velocity_x,&routing_autopan.velocity_y);
    if(!ax && !ay && !routing_autopan.velocity_x && !routing_autopan.velocity_y)
       goto stop;
    double width=0.,height=0.;
@@ -166,8 +145,8 @@ static void routing_autopan_pointer(double x,double y,guint modifiers) {
    double vh=gtk_widget_get_allocated_height(graph_canvas);
    gboolean inside=x>=0. && y>=0. && x<=vw && y<=vh;
    gboolean near=inside &&
-      (routing_autopan_axis(x,vw,routing_autopan.edge_px)!=0. ||
-       routing_autopan_axis(y,vh,routing_autopan.edge_px)!=0.);
+      (rrui_patch_autopan_axis(x,vw,routing_autopan.edge_px)!=0. ||
+       rrui_patch_autopan_axis(y,vh,routing_autopan.edge_px)!=0.);
    gint64 now=g_get_monotonic_time();
    if(!near || !routing_autopan.inside)
       routing_autopan.entered_us=now;
