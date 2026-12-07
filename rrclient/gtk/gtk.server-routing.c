@@ -382,6 +382,7 @@ static void audio_sdr_setup_dialog(void) {
                                      "Each slice owns an independent 16 kHz RX mixer, codec and network "
                                      "transport. No physical rig or PTT connection is required.");
    gtk_label_set_line_wrap(GTK_LABEL(notice), TRUE);
+   rr_gtk_status_watch(notice,"gtk.srvrouting.slice",LOG_INFO);
    gtk_box_pack_start(GTK_BOX(box), notice, FALSE, FALSE, 8);
    /* The server still validates every field and USB identity. An empty
     * inventory is not proof the hardware is absent. */
@@ -4045,6 +4046,7 @@ static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
                                           "room, and an editable RX/TX/PTT chain on the existing routing page. Sound cards remain unconnected "
                                           "until you explicitly wire them. Existing rigs keep running.");
    gtk_label_set_line_wrap(GTK_LABEL(notice), TRUE);
+   rr_gtk_status_watch(notice,"gtk.srvrouting.backend",LOG_INFO);
    gtk_box_pack_start(GTK_BOX(area), notice, FALSE, FALSE, 6);
    if (existing) {
       char live[512];
