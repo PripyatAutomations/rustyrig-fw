@@ -55,7 +55,7 @@ static rrs_value_t *wire_stub(rrs_vm_t *vm, int argc, const rrs_value_t *const a
    return rrs_null();
 }
 static void example_smoke_test(void) {
-   FILE *file = fopen("doc/examples/scripts/wire-sag.rrs", "rb");
+   FILE *file = fopen("rrscripts/wire-sag.rrs", "rb");
    assert(file);
    assert(fseek(file, 0, SEEK_END) == 0);
    long length = ftell(file);
@@ -87,7 +87,7 @@ static void example_smoke_test(void) {
    rrs_vm_free(vm);
 }
 static void callsign_workbench_parse_test(void) {
-   FILE *file = fopen("doc/examples/scripts/callsign-az.rrs", "rb");
+   FILE *file = fopen("rrscripts/callsign-az.rrs", "rb");
    assert(file);
    assert(fseek(file, 0, SEEK_END) == 0);
    long length = ftell(file);
