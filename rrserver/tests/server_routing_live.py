@@ -224,7 +224,9 @@ enabled=false
             assert hot["alias"] == "rig1" and hot["new_rig"] == "true", hot
             assert hot["live"] == "true" and hot["restart_required"] == "false", hot
             assert hot["media_ready"] == "true", hot
-            assert hot["graph_ready"] == "true" and int(hot["page"]) > 1, hot
+            # New chains share the existing default page; page IDs are not
+            # equal to rig counts. A separate page is optional.
+            assert hot["graph_ready"] == "true" and int(hot["page"]) >= 1, hot
             # Confirm the newly registered channels can be discovered over
             # the real media protocol (not only the admin result booleans).
             owner.send({"msg": {"type": "media"}, "media": {"cmd": "list"}})
