@@ -165,8 +165,7 @@ static bool valid_snapshot(const PublicSource *s,const char *json) {
    if (!json || strlen(json)>MAX_BODY) return false;
    dict *d=json2dict(json);
    if (!d) return false;
-   bool valid=number(d,"","schema",0)==1; /* schema is top-level, checked below */
-   valid=dict_get_llong(d,"schema",0)==1 &&
+   bool valid=dict_get_llong(d,"schema",0)==1 &&
       !strcmp(dict_get(d,"provider",""),s->provider) &&
       strstr(json,"\"receivers\"")!=NULL;
    dict_free(d);
