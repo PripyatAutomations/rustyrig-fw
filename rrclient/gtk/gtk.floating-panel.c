@@ -2555,9 +2555,12 @@ static void panel_zoom_apply(RRFloatPanel *p, gint old_zoom, gint old_width, gin
 static void panel_zoom_changed(GtkRange *range, gpointer data) {
    RRFloatPanel *p = data;
    gint old_zoom = p->zoom;
-   gint width = gtk_widget_get_allocated_width(p->frame);
-   gint height = gtk_widget_get_allocated_height(p->frame);
+   gint width = -1, height = -1;
+   gtk_widget_get_size_request(p->frame, &width, &height);
+   if (width <= 1) width = gtk_widget_get_allocated_width(p->frame);
+   if (height <= 1) height = gtk_widget_get_allocated_height(p->frame);
    p->zoom = (gint)gtk_range_get_value(range);
+   if (p->zoom == old_zoom) return;
    panel_zoom_apply(p, old_zoom, width, height);
 }
 
@@ -3539,6 +3542,7 @@ RRFloatPanel *rr_floating_panel_new(GtkOverlay *overlay, GtkNotebook *tabs, cons
    gtk_overlay_add_overlay(overlay, p->scrim);
    gtk_widget_hide(p->scrim);
    p->frame = gtk_frame_new(NULL);
+   g_object_set_data(G_OBJECT(p->frame), "rr-live-panel-geometry", GINT_TO_POINTER(1));
    gtk_widget_set_no_show_all(p->frame, p->explicitly_hidden);
    /* Chat tab destruction may destroy a dock child before its panel owner. */
    g_object_add_weak_pointer(G_OBJECT(p->frame), (gpointer *)&p->frame);
