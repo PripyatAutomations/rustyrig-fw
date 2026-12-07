@@ -3684,6 +3684,7 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver), "spyserver", "SpyServer (network I/Q, experimental)");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver), "fmdx", "FM-DX Webserver (MP3 audio, experimental)");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver), "novasdr", "NovaSDR (Opus/ADPCM audio, experimental)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver), "ubersdr", "UberSDR (native Opus audio, experimental)");
    gtk_combo_box_set_active(GTK_COMBO_BOX(driver), 0);
    gtk_entry_set_placeholder_text(GTK_ENTRY(profile_entry), "Optional SDR ID|profile ID");
    GtkWidget *proxy = gtk_combo_box_text_new();
@@ -3732,7 +3733,8 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
    GtkWidget *notice = gtk_label_new("OpenWebRX uses the selected SDR profile; tuning stays inside its bandwidth.\n"
                                      "Kiwi credentials require a local bridge and are session-only.\n"
                                      "rtl_tcp://host:1234 and spyserver://host:5555 use shared IQ decoding.\n"
-                                     "Public SpyServer listing is metadata-only; add a receiver manually to connect.");
+                                     "Public SpyServer listing is metadata-only; add a receiver manually to connect.\n"
+                                     "UberSDR supports native listen-only Opus via the public instances directory.");
    if (compat_url) {
       gtk_label_set_text(GTK_LABEL(notice),
          "Kiwi-compatible access must be enabled by the receiver operator. "
@@ -3768,7 +3770,7 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
       }
       g_strlcpy(req.driver, driver_id ? driver_id : "kiwi", sizeof(req.driver));
       g_strlcpy(req.profile, requested_profile, sizeof(req.profile));
-      if ((!strcmp(req.driver, "openwebrx") || !strcmp(req.driver, "rtl_tcp") || !strcmp(req.driver, "spyserver") || !strcmp(req.driver, "fmdx") || !strcmp(req.driver, "novasdr")) &&
+      if ((!strcmp(req.driver, "openwebrx") || !strcmp(req.driver, "rtl_tcp") || !strcmp(req.driver, "spyserver") || !strcmp(req.driver, "fmdx") || !strcmp(req.driver, "novasdr") || !strcmp(req.driver, "ubersdr")) &&
           (*gtk_entry_get_text(GTK_ENTRY(username)) || *gtk_entry_get_text(GTK_ENTRY(password)))) {
          gtk_label_set_text(GTK_LABEL(notice), "This protocol does not use Kiwi credentials. Leave those fields blank.");
          continue;
