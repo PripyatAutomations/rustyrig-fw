@@ -1311,6 +1311,7 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
    gchar *tx = ok ? g_key_file_get_string(kf, "backend", "tx_enabled", NULL) : NULL;
    gchar *vfos = ok ? g_key_file_get_string(kf, "backend", "vfos", NULL) : NULL;
    const bool create_only = ok && g_key_file_get_boolean(kf, "backend", "create", NULL);
+   gchar *previous_vfos = NULL;
    const bool is_internal = type && !strcmp(type, "internal");
    const bool is_hamlib = type && (!strcmp(type, "hamlib") || !strcmp(type, "hamlib-legacy"));
    const bool is_yaesu = type && !strcmp(type, "yaesu");
@@ -1373,6 +1374,10 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
       admin_backend_stage_failed(client, "Rig alias already exists. Choose an unused name or configure the existing rig.");
       goto backend_done;
    }
+   /* Compare the old VFO topology before replacing its SQLite override.
+    * The isolated Hamlib restart preserves VFO objects only when the
+    * requested topology is unchanged. */
+   previous_vfos = current_rig ? g_strdup(rr_rig_config_get(alias, "vfos")) : NULL;
    /* File-managed deployments can still reconfigure an existing rig
     * temporarily in their in-memory settings DB. A newly created rig
     * needs the persistent registry entry for future reconnects. */
@@ -1450,7 +1455,8 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
       const rr_backend_t *old_backend = current_rig ? rr_server_rig_backend(current_rig) : NULL;
       const char *old_type = old_backend && old_backend->type ? old_backend->type->name : NULL;
       const gboolean same_hamlib = old_type && !strcmp(old_type, "hamlib") &&
-                                  !strcmp(type, "hamlib");
+                                  !strcmp(type, "hamlib") &&
+                                  previous_vfos && !strcmp(previous_vfos, vfos);
       /* A model/endpoint/baud edit of an existing Hamlib rig needs only
        * its isolated worker recreated, not a full backend/VFO teardown. */
       gboolean restarted = current_rig && !whos_talking() &&
@@ -1513,6 +1519,7 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
       }
    }
 backend_done:
+   g_free(previous_vfos);
    g_free(alias);
    g_free(type);
    g_free(device);
