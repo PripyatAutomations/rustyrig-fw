@@ -329,9 +329,16 @@ static void poll_receiver(void *instance) {
    }
    registration_poll(r);
    if (!r->registered || r->registration_denied) return;
-   if (!r->ws && r->attempts<UBER_RETRIES && now>=r->retry) {
+   /* Never wedge a receiver permanently after five transient audio stalls.
+    * Cap consecutive reconnect backoff instead; a stable stream resets it. */
+   if (!r->ws && now>=r->retry) {
       close_decoder(r);r->metadata=false;r->rate=0;r->channels=0;
-      r->attempts++;r->failed=false;r->online=false;r->last_audio=0;
+      if (r->attempts<UBER_RETRIES) r->attempts++;
+      r->failed=false;r->online=false;r->last_audio=0;
+      char message[160];
+      snprintf(message,sizeof(message),"UberSDR opening Opus WebSocket (attempt %u, max backoff %us)",
+          r->attempts, 3u << (UBER_RETRIES-1));
+      status(r,message);
       r->connection_started=now; r->last_report=0;
       const char *proxy=setting(r,"proxy");
       rr_wss_client_options_proxy_t options={.secure={.user_agent="RustyRig/rrbridge-ubersdr"},.proxy_url=proxy};
@@ -339,13 +346,13 @@ static void poll_receiver(void *instance) {
          rr_transport_wss_connect_proxy(r->url,&options,ws_event,r) :
          rr_transport_wss_connect(r->url,(const rr_wss_client_options_t *)&options,ws_event,r);
       r->deadline=now+UINT64_C(15000000);
-      if (!r->ws) r->retry=now+UINT64_C(3000000)*r->attempts;
+      if (!r->ws) r->retry=now+UINT64_C(3000000)*(UINT64_C(1)<<(r->attempts-1));
    }
    if (r->ws) {
       rr_transport_poll(r->ws,0);
       if (rr_transport_state(r->ws)==RR_TRANSPORT_CLOSED) {
          rr_transport_wss_release(r->ws);r->ws=NULL;
-         r->retry=now+UINT64_C(3000000)*r->attempts;
+         r->retry=now+UINT64_C(3000000)*(UINT64_C(1)<<(r->attempts-1));
       }
    }
    if (r->ws && !r->online && now>r->deadline) {
@@ -356,6 +363,10 @@ static void poll_receiver(void *instance) {
           (unsigned long long)r->audio_packets,r->attempts,UBER_RETRIES);
       fail(r,message);
       rr_transport_close(r->ws);
+   }
+   if (r->online && r->last_audio && now-r->last_audio<UINT64_C(15000000) &&
+       now-r->connection_started>UINT64_C(60000000)) {
+      r->attempts=0; /* Healthy minute of audio: subsequent drop starts at short retry. */
    }
    if (r->online && r->last_audio && now-r->last_audio>UINT64_C(15000000)) {
       char message[248];
