@@ -75,7 +75,26 @@ replace an independent NTP/chrony sync. A user with a clock error
 larger than ±30 seconds receives an explanatory message, not a
 silently clamped correction. A future privileged, opt-in helper or
 chrony reference-clock input would be required for setting **OS** time.
-No radio-time event modifies the OS clock.
+The GTK WWV/WWVH panel also has an explicit **Sync system time** action.
+It opens a Polkit authentication prompt immediately when clicked, using
+`pkexec /usr/libexec/rustyrig/rr-time-set-helper`. The privileged helper
+waits up to four minutes for the next trustworthy, consistent two-frame
+time observation with a recent PCM marker, then performs one OS clock step
+and exits. The user must authorize again for another step. No daemon or
+unprompted system time adjustment is enabled.
+
+**Warning:** A remote SDR can introduce approximately **100–5,000 ms
+or more** of buffering/network delay; there is no reliable maximum.
+WWV propagation, audio processing and software scheduling add further
+uncalibrated error. The UI explicitly warns before privilege escalation.
+This is approximate clock correction, **not an NTP/chrony replacement**.
+Local RF/capture-time calibration would be needed for precision timing.
+The operator can cancel the prompt or close the decoder tab to abort.
+If `pkexec` or a graphical Polkit authentication agent is absent, the
+request fails without altering system time.
+
+Radio-time events alone never modify the OS clock; only this explicit
+operator-authorized one-shot action can do so.
 
 ## Client-wide UTC correction and FT8 scheduling
 
