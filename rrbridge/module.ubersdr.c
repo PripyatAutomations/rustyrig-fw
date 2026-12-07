@@ -346,13 +346,13 @@ static void poll_receiver(void *instance) {
          rr_transport_wss_connect_proxy(r->url,&options,ws_event,r) :
          rr_transport_wss_connect(r->url,(const rr_wss_client_options_t *)&options,ws_event,r);
       r->deadline=now+UINT64_C(15000000);
-      if (!r->ws) r->retry=now+UINT64_C(3000000)*(UINT64_C(1)<<(r->attempts-1));
+      if (!r->ws) r->retry=now+UINT64_C(3000000)*(UINT64_C(1)<<(r->attempts ? r->attempts-1 : 0));
    }
    if (r->ws) {
       rr_transport_poll(r->ws,0);
       if (rr_transport_state(r->ws)==RR_TRANSPORT_CLOSED) {
          rr_transport_wss_release(r->ws);r->ws=NULL;
-         r->retry=now+UINT64_C(3000000)*(UINT64_C(1)<<(r->attempts-1));
+         r->retry=now+UINT64_C(3000000)*(UINT64_C(1)<<(r->attempts ? r->attempts-1 : 0));
       }
    }
    if (r->ws && !r->online && now>r->deadline) {
