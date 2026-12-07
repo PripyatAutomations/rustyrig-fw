@@ -1388,17 +1388,36 @@ static void decode_snapshot_received(const rr_event_message_t *message, void *un
 }
 
 
+/* Every async read pins its process identity; a canceled read must never
+ * consume responses or change controls for a later sync using this tab. */
+typedef struct {
+   decode_tab_t *tab;
+   GSubprocess *process;
+} decoder_system_read_t;
+static void decoder_system_sync_read(decode_tab_t *tab) {
+   decoder_system_read_t *context=g_new0(decoder_system_read_t,1);
+   context->tab=tab;
+   context->process=g_object_ref(tab->time_authorizer);
+   g_data_input_stream_read_line_async(tab->time_authorizer_output,G_PRIORITY_DEFAULT,
+                                        tab->time_authorizer_cancel,decoder_system_sync_response,context);
+}
+static void decoder_system_read_free(decoder_system_read_t *context) {
+   g_object_unref(context->process);
+   g_free(context);
+}
 /* pkexec prompts immediately on click; after READY the helper remains
  * blocked until a fresh radio decode is available. No shell is involved. */
 static void decoder_system_sync_response(GObject *source, GAsyncResult *result, gpointer data) {
-   decode_tab_t *tab = data;
+   decoder_system_read_t *context=data;
+   decode_tab_t *tab=context->tab;
    GError *error = NULL;
    gsize length = 0;
    char *line = g_data_input_stream_read_line_finish(G_DATA_INPUT_STREAM(source), result, &length, &error);
-   if (!tab->time_system_status || !tab->time_authorizer ||
+   if (!tab->time_system_status || tab->time_authorizer != context->process ||
        !tab->time_authorizer_cancel || g_cancellable_is_cancelled(tab->time_authorizer_cancel)) {
       g_clear_error(&error);
       g_free(line);
+      decoder_system_read_free(context);
       return;
    }
    if (line && !strcmp(line, "READY") && !tab->time_setting) {
@@ -1406,9 +1425,9 @@ static void decoder_system_sync_response(GObject *source, GAsyncResult *result, 
       gtk_label_set_text(GTK_LABEL(tab->time_system_status),
           "Authorized. Waiting for next consistent WWV UTC frame and fresh second marker.");
       Log(LOG_INFO, "gtk.decoders.time-system", "WWV clock helper authorized; waiting for fresh time decode");
-      g_data_input_stream_read_line_async(tab->time_authorizer_output, G_PRIORITY_DEFAULT,
-                                           tab->time_authorizer_cancel, decoder_system_sync_response, tab);
+      decoder_system_sync_read(tab);
       g_free(line);
+      decoder_system_read_free(context);
       return;
    }
    if (line && !strcmp(line, "OK")) {
@@ -1431,6 +1450,7 @@ static void decoder_system_sync_response(GObject *source, GAsyncResult *result, 
    g_clear_object(&tab->time_authorizer);
    g_clear_error(&error);
    g_free(line);
+   decoder_system_read_free(context);
 }
 
 /* The only elevated process belongs to this specific decoder tab.
@@ -1494,8 +1514,7 @@ static void decoder_system_sync_clicked(GtkButton *button, gpointer data) {
    tab->time_authorizer_output = g_data_input_stream_new(g_subprocess_get_stdout_pipe(tab->time_authorizer));
    gtk_label_set_text(GTK_LABEL(tab->time_system_status), "Requesting Polkit authorization now…");
    Log(LOG_INFO, "gtk.decoders.time-system", "Operator requested one-shot WWV system clock sync");
-   g_data_input_stream_read_line_async(tab->time_authorizer_output, G_PRIORITY_DEFAULT,
-                                        tab->time_authorizer_cancel, decoder_system_sync_response, tab);
+   decoder_system_sync_read(tab);
 }
 
 /* Explicit operator adjustment; unverified radio ticks never set this value. */
