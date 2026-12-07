@@ -559,6 +559,8 @@ static void block_received(const rr_event_message_t *message, void *unused) {
       }
       d->channels=2;
       d->enabled = true;
+      if (!rr_sercom_vrig_ensure_ports(slot))
+         Log(LOG_WARN, "vrig.audio", "vrig%u created but CAT/GPS PTY export is incomplete", slot);
       reconcile(d);
    } else {
       if (!rr_vrig_present(slot)) {
