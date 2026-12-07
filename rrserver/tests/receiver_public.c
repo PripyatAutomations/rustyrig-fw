@@ -41,6 +41,16 @@ int main(void) {
    g_free(one);
    assert(!normalize(&sources[3],"<html>Invalid Receiverbook page</html>"));
    assert(!normalize(&sources[3],"<script>var receivers = [{\"url\":\"javascript:alert(1)\"}];</script>"));
+   const char *sdrx="[{\"host\":\"iq.example.invalid\",\"port\":5555,"
+      "\"protocol\":\"spyserver\",\"name\":\"Remote VHF I/Q\"},"
+      "{\"url\":\"https://web.example.invalid/\",\"protocol\":\"openwebrx\","
+      "\"name\":\"VHF receiver\"}]";
+   one=normalize(&sources[4],sdrx);
+   assert(one && valid_snapshot(&sources[4],one));
+   assert(strstr(one,"\"driver\":\"spyserver\"") && strstr(one,"\"ext_api\":0"));
+   assert(strstr(one,"\"driver\":\"openwebrx\""));
+   g_free(one);
+   assert(!normalize(&sources[4],"<html>SDRx unavailable</html>"));
    assert(!normalize(&sources[0],"{\"dataset\":[{\"status\":1,\"url\":\"javascript:alert(1)\"}]}"));
    puts("PASS: shared FM-DX, UberSDR, SDR List caching and safe normalization");
    return 0;
