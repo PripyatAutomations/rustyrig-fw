@@ -2,7 +2,7 @@
 # rr_transport client. No Mongoose transport exists in this bridge.
 ifneq ($(OS),DARWIN)
 ifeq (${PLATFORM},posix)
-rrbridge_modules := bin/rrbridge-kiwi.so bin/rrbridge-openwebrx.so bin/rrbridge-rtl_tcp.so bin/rrbridge-spyserver.so bin/rrbridge-fmdx.so
+rrbridge_modules := bin/rrbridge-kiwi.so bin/rrbridge-openwebrx.so bin/rrbridge-rtl_tcp.so bin/rrbridge-spyserver.so bin/rrbridge-fmdx.so bin/rrbridge-novasdr.so
 bins += ${rrbridge_modules}
 extra_clean += ${BUILD_DIR}/rrbridge/module.kiwi.o ${rrbridge_modules}
 ${BUILD_DIR}/rrbridge/module.kiwi.o: rrbridge/module.kiwi.c ${BUILD_HEADERS} ${OBJECT_ORDER_ONLY}
@@ -36,6 +36,14 @@ ${BUILD_DIR}/rrbridge/module.fmdx.o: rrbridge/module.fmdx.c ${BUILD_HEADERS} ${O
 bin/rrbridge-fmdx.so: ${BUILD_DIR}/rrbridge/module.fmdx.o ${librrprotocol} ${librustyaxe}
 	@mkdir -p bin
 	@${CC} ${LIB_LDFLAGS} -o $@ $< -lrrprotocol -lrustyaxe ${MEDIA_LDFLAGS}
+# NovaSDR native Opus/ADPCM WebSocket receive bridge. Opus loads at runtime.
+extra_clean += ${BUILD_DIR}/rrbridge/module.novasdr.o
+${BUILD_DIR}/rrbridge/module.novasdr.o: rrbridge/module.novasdr.c ${BUILD_HEADERS} ${OBJECT_ORDER_ONLY}
+	@mkdir -p $(dir $@)
+	@${CC} ${MEDIA_CFLAGS} -fPIC -c -o $@ $<
+bin/rrbridge-novasdr.so: ${BUILD_DIR}/rrbridge/module.novasdr.o ${librrprotocol} ${librustyaxe}
+	@mkdir -p bin
+	@${CC} ${LIB_LDFLAGS} -o $@ $< -lrrprotocol -lrustyaxe -lm -ldl ${MEDIA_LDFLAGS}
 # Native SpyServer v2 complex IQ and on-demand RF waterfall.
 extra_clean += ${BUILD_DIR}/rrbridge/module.spyserver.o
 ${BUILD_DIR}/rrbridge/module.spyserver.o: rrbridge/module.spyserver.c ${BUILD_HEADERS} ${OBJECT_ORDER_ONLY}
