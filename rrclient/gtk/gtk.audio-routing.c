@@ -11,6 +11,7 @@
 #include <rrclient/connman.h>
 #include <librustyaxe/json.h>
 #include <librustyui/patchbay.h>
+#include <librustyui/patchbay.group.h>
 #include <librustyui/patchbay.menu.h>
 #include <librustyui/patchbay.arrange.h>
 #include <librustyui/patchbay.style.h>
@@ -12679,17 +12680,12 @@ typedef struct {
    gboolean pushed;
 } group_block_t;
 static GPtrArray *group_blocks;
-static double group_press_x, group_press_y, group_anchor_x, group_anchor_y;
+static rrui_patch_group_t *group_controller;
 static double group_last_dx, group_last_dy;
 static gboolean group_dragging, group_moved;
-/* 0 = avoid, 1 = shove, 2 = avoid then shove under sustained pressure. */
+/* Movement and collision behavior now belong to the common RustyUI core. */
 static guint group_obstacle_mode;
-static int group_glide_side;
-static double group_push_pressure, group_push_target_x, group_push_target_y;
 static double group_push_threshold = 28.;
-static gboolean group_push_latched;
-static gint64 group_blocked_since_us;
-#define PATCHBAY_HYBRID_PUSH_DELAY_US (500 * G_TIME_SPAN_MILLISECOND)
 static void group_block_free(gpointer data) {
    group_block_t *b = data;
    g_free(b->id);
@@ -12912,20 +12908,26 @@ static gboolean group_begin(double x, double y, guint modifiers) {
       return FALSE;
    }
    routing_shared_selection_click(hit->id, 0);
-   group_press_x = x;
-   group_press_y = y;
-   group_anchor_x = hit->x;
-   group_anchor_y = hit->y;
+   rrui_patch_box_t *boxes = g_new0(rrui_patch_box_t, list->len);
+   guint anchor = 0;
+   for (guint i = 0; i < list->len; i++) {
+      const group_block_t *b = g_ptr_array_index(list, i);
+      boxes[i] = (rrui_patch_box_t){.x=b->x,.y=b->y,.w=b->w,.h=b->h,
+                                    .selected=routing_graph_is_selected(b->id)};
+      if (b == hit) anchor = i;
+   }
+   g_clear_pointer(&group_controller, rrui_patch_group_free);
+   group_controller = rrui_patch_group_begin(boxes, list->len, anchor, x, y);
+   g_free(boxes);
+   if (!group_controller) {
+      g_ptr_array_unref(list);
+      return FALSE;
+   }
    g_clear_pointer(&group_blocks, g_ptr_array_unref);
    group_blocks = list;
    group_dragging = TRUE;
    group_moved = FALSE;
    group_last_dx = group_last_dy = 0.;
-   group_glide_side = 0;
-   group_push_pressure = 0.;
-   group_push_target_x = group_push_target_y = 0.;
-   group_push_latched = FALSE;
-   group_blocked_since_us = 0;
    graph_canvas_update_size();
    return TRUE;
 }
@@ -12992,208 +12994,46 @@ static void group_move_block(const group_block_t *b, double x, double y, gboolea
       }
    }
 }
-/* Positions of selected blocks stay rigid. Unselected blocks may move
- * only in shove mode; no routing graph, selection or wiring is modified. */
-static gboolean group_offset_clear(double dx, double dy) {
-   for (guint i = 0; i < group_blocks->len; i++) {
-      const group_block_t *b = g_ptr_array_index(group_blocks, i);
-      if (!routing_graph_is_selected(b->id)) {
-         continue;
-      }
-      for (guint j = 0; j < group_blocks->len; j++) {
-         const group_block_t *o = g_ptr_array_index(group_blocks, j);
-         if (routing_graph_is_selected(o->id)) {
-            continue;
-         }
-         if (routing_rect_overlap(b->x + dx, b->y + dy, b->w, b->h, o->x, o->y, o->w, o->h) &&
-             !routing_rect_overlap(b->x, b->y, b->w, b->h, o->x, o->y, o->w, o->h)) {
-            return FALSE;
-         }
-      }
-   }
-   return TRUE;
-}
-/* Use the shared geometric transaction for both graph editors. An entire
- * selected group moves rigidly; unselected blocks propagate out of the
- * way. A failed chain leaves every position untouched. */
-static gboolean group_shove_offset(double dx, double dy) {
-   if (!group_blocks || !group_blocks->len) {
-      return FALSE;
-   }
-   const guint n = group_blocks->len;
-   rr_gtk_graph_shove_box_t *boxes = g_new0(rr_gtk_graph_shove_box_t, n);
-   for (guint i = 0; i < n; i++) {
-      const group_block_t *b = g_ptr_array_index(group_blocks, i);
-      boxes[i] = (rr_gtk_graph_shove_box_t){.x = b->x + (routing_graph_is_selected(b->id) ? group_last_dx : 0.),
-                                            .y = b->y + (routing_graph_is_selected(b->id) ? group_last_dy : 0.),
-                                            .w = b->w,
-                                            .h = b->h,
-                                            .selected = routing_graph_is_selected(b->id)};
-   }
-   /* The signed incremental displacement preserves the shove direction
-    * while the candidate selected positions use their drag origin. */
-   const gboolean ok = rr_gtk_graph_shove(boxes, n, dx - group_last_dx, dy - group_last_dy, 0., 100000., 100000.);
-   if (ok) {
-      for (guint i = 0; i < n; i++) {
-         group_block_t *b = g_ptr_array_index(group_blocks, i);
-         if (routing_graph_is_selected(b->id)) {
-            continue;
-         }
-         if (b->x == boxes[i].x && b->y == boxes[i].y) {
-            continue;
-         }
-         b->x = boxes[i].x;
-         b->y = boxes[i].y;
-         b->pushed = TRUE;
-         group_move_block(b, b->x, b->y, FALSE);
-      }
-   }
-   g_free(boxes);
-   return ok;
-}
+/* All Routing movement uses the host-neutral RustyUI group controller.
+ * Graph mutations and position persistence stay in the RustyRig adapter. */
 static gboolean group_motion(double x, double y, guint modifiers) {
-   if (!group_dragging) {
-      return FALSE;
-   }
-   if (!group_moved && hypot(x - group_press_x, y - group_press_y) <= 3.) {
-      return TRUE;
-   }
-   double dx = x - group_press_x, dy = y - group_press_y;
-   if (graph_snap_enabled && !(modifiers & GDK_SHIFT_MASK)) {
-      dx = routing_snap_coordinate(group_anchor_x + dx) - group_anchor_x;
-      dy = routing_snap_coordinate(group_anchor_y + dy) - group_anchor_y;
-   }
-   double minx = -G_MAXDOUBLE, miny = -G_MAXDOUBLE, maxx = G_MAXDOUBLE, maxy = G_MAXDOUBLE;
+   if (!group_dragging || !group_controller || !group_blocks) return FALSE;
+   rrui_patch_group_policy_t policy = {
+      .grid = GRAPH_SNAP_STEP,
+      .snap_origin = GRAPH_LAYOUT_MARGIN,
+      .snap = graph_snap_enabled,
+      .zoom = graph_scale,
+      .limit_x = 100000.,
+      .limit_y = 100000.,
+      .max_step_px = 24.,
+      .obstacles = (rrui_patch_obstacle_t)group_obstacle_mode,
+      .push_threshold = group_push_threshold,
+      .hybrid_delay_us = 500 * G_TIME_SPAN_MILLISECOND
+   };
+   if (!rrui_patch_group_motion(group_controller, x, y,
+           (modifiers & GDK_SHIFT_MASK) != 0,
+           g_get_monotonic_time(), &policy)) return TRUE;
+   group_moved = rrui_patch_group_moved(group_controller);
+   gboolean anchored = FALSE;
    for (guint i = 0; i < group_blocks->len; i++) {
       group_block_t *b = g_ptr_array_index(group_blocks, i);
+      double nx = b->x, ny = b->y;
+      gboolean changed = FALSE;
+      if (!rrui_patch_group_position(group_controller, i, &nx, &ny, &changed))
+         continue;
       if (routing_graph_is_selected(b->id)) {
-         minx = MAX(minx, -b->x);
-         miny = MAX(miny, -b->y);
-         maxx = MIN(maxx, 100000. - b->x);
-         maxy = MIN(maxy, 100000. - b->y);
-      }
-   }
-   dx = CLAMP(dx, minx, maxx);
-   dy = CLAMP(dy, miny, maxy);
-   /* Never teleport across an obstacle. Follow the pointer in bounded
-    * increments; the chosen policy either glides around neighbors or pushes
-    * them. The sticky glide side prevents alternating around a block when
-    * the mouse crosses its center line. */
-   const double step = 24. / MAX(.5, graph_scale);
-   double target_dx = dx, target_dy = dy;
-   dx = group_last_dx + CLAMP(target_dx - group_last_dx, -step, step);
-   dy = group_last_dy + CLAMP(target_dy - group_last_dy, -step, step);
-   gboolean shoved = FALSE;
-   if (!group_offset_clear(dx, dy)) {
-      if (!group_blocked_since_us) {
-         group_blocked_since_us = g_get_monotonic_time();
-      }
-      const double sx = dx - group_last_dx, sy = dy - group_last_dy;
-      /* Pressure accumulates only when pushing farther INTO the blocked
-       * direction, not while moving sideways or retreating. */
-      const double tx = target_dx - group_push_target_x;
-      const double ty = target_dy - group_push_target_y;
-      const double forward = MAX(0., (fabs(sx) >= fabs(sy) ? (tx * sx / (fabs(sx) + .001)) : (ty * sy / (fabs(sy) + .001))));
-      group_push_target_x = target_dx;
-      group_push_target_y = target_dy;
-      if (group_obstacle_mode != 0) {
-         group_push_pressure += MIN(8., forward);
-      }
-      if (group_obstacle_mode == 1 || (group_obstacle_mode == 2 && group_push_pressure >= group_push_threshold &&
-                                       g_get_monotonic_time() - group_blocked_since_us >= PATCHBAY_HYBRID_PUSH_DELAY_US)) {
-         if (group_obstacle_mode == 1) {
-            group_push_latched = group_push_pressure >= 12.;
-         } else {
-            group_push_latched = TRUE;
-         }
-         if (!group_push_latched || !(shoved = group_shove_offset(dx, dy))) {
-            /* A blocked shove never teleports through an obstacle. */
-            dx = group_last_dx;
-            dy = group_last_dy;
+         group_move_block(b, nx, ny, FALSE);
+         if (!anchored) {
+            group_last_dx = nx - b->x;
+            group_last_dy = ny - b->y;
+            anchored = TRUE;
          }
       } else {
-         /* Prefer sliding along a face; if the pointer aims straight
-          * through the obstacle, acquire a single stable detour side. */
-         if (fabs(sx) > .5 && group_offset_clear(dx, group_last_dy)) {
-            dy = group_last_dy;
-         } else if (fabs(sy) > .5 && (!group_glide_side || sy * group_glide_side >= 0.) && group_offset_clear(group_last_dx, dy)) {
-            dx = group_last_dx;
-         } else {
-            int side = group_glide_side;
-            if (!side) {
-               side = (target_dy - group_last_dy < 0.) ? -1 : 1;
-               group_glide_side = side;
-            }
-            double nudge = MIN(step, MAX(8., fabs(sx) + fabs(sy)));
-            if (group_offset_clear(group_last_dx, group_last_dy + side * nudge)) {
-               dx = group_last_dx;
-               dy = group_last_dy + side * nudge;
-            } else if (group_offset_clear(group_last_dx + side * nudge, group_last_dy)) {
-               dx = group_last_dx + side * nudge;
-               dy = group_last_dy;
-            } else if (group_offset_clear(group_last_dx, group_last_dy - side * nudge)) {
-               dx = group_last_dx;
-               dy = group_last_dy - side * nudge;
-               group_glide_side = -side;
-            } else {
-               dx = group_last_dx;
-               dy = group_last_dy;
-            }
-         }
-      }
-   } else {
-      group_push_pressure = 0.;
-      group_push_latched = FALSE;
-      group_blocked_since_us = 0;
-      group_push_target_x = target_dx;
-      group_push_target_y = target_dy;
-      if (fabs(target_dy - dy) < step && fabs(target_dx - dx) < step) {
-         group_glide_side = 0; /* Return to cursor after clearance. */
-      }
-   }
-   /* Shove may also be needed for a candidate reached without the initial
-    * collision check (e.g. concurrent layout changes). Never move selected
-    * blocks into an unresolved overlap. */
-   if (!shoved && !group_offset_clear(dx, dy)) {
-      dx = group_last_dx;
-      dy = group_last_dy;
-   }
-   dx = CLAMP(dx, minx, maxx);
-   dy = CLAMP(dy, miny, maxy);
-   group_last_dx = dx;
-   group_last_dy = dy;
-   group_moved = TRUE;
-   for (guint i = 0; i < group_blocks->len; i++) {
-      group_block_t *b = g_ptr_array_index(group_blocks, i);
-      if (routing_graph_is_selected(b->id)) {
-         group_move_block(b, b->x + dx, b->y + dy, FALSE);
-      }
-   }
-   /* Elastic shove: restore neighbors whenever their original space is free. */
-   for (guint i = 0; i < group_blocks->len; i++) {
-      group_block_t *block = g_ptr_array_index(group_blocks, i);
-      if (!block->pushed || routing_graph_is_selected(block->id)) {
-         continue;
-      }
-      gboolean clear = TRUE;
-      for (guint j = 0; j < group_blocks->len; j++) {
-         if (i == j) {
-            continue;
-         }
-         const group_block_t *other = g_ptr_array_index(group_blocks, j);
-         gboolean selected = routing_graph_is_selected(other->id);
-         double ox = other->x + (selected ? dx : 0.);
-         double oy = other->y + (selected ? dy : 0.);
-         if (routing_rect_overlap(block->origin_x, block->origin_y, block->w, block->h, ox, oy, other->w, other->h)) {
-            clear = FALSE;
-            break;
-         }
-      }
-      if (clear) {
-         block->x = block->origin_x;
-         block->y = block->origin_y;
-         block->pushed = FALSE;
-         group_move_block(block, block->x, block->y, FALSE);
+         if (nx != b->x || ny != b->y)
+            group_move_block(b, nx, ny, FALSE);
+         b->x = nx;
+         b->y = ny;
+         b->pushed = changed;
       }
    }
    graph_canvas_update_size();
@@ -13221,6 +13061,7 @@ static gboolean group_release(void) {
    }
    group_dragging = group_moved = FALSE;
    g_clear_pointer(&group_blocks, g_ptr_array_unref);
+   g_clear_pointer(&group_controller, rrui_patch_group_free);
    graph_canvas_update_size();
    return TRUE;
 }
