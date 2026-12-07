@@ -312,7 +312,7 @@ static bool bridge_ui_urls_reconnecting[26];
  * A single driver invocation makes its own bounded reconnect attempts before
  * declaring terminal failure; do not penalize individual transient retries. */
 #define RR_SDR_UNREACHABLE_US (G_GINT64_CONSTANT(3600) * G_USEC_PER_SEC)
-static GHashTable *bridge_failed_urls; /* URL -> gint64* wall-clock expiry */
+static GHashTable *bridge_failed_urls; /* URL -> gint64* monotonic expiry */
 static void bridge_failure_set(const char *url, bool failed) {
    if (!url || !*url) return;
    g_mutex_lock(&bridge_ui_lock);
