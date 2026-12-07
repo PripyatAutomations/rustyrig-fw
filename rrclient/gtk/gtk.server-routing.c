@@ -5772,7 +5772,9 @@ static gboolean audio_canvas_press(GtkWidget *widget, GdkEventButton *event, gpo
       return TRUE;
    }
    if (!audio_loaded) {
-      if (event->button == GDK_BUTTON_SECONDARY && event->type == GDK_BUTTON_PRESS) {
+      if ((event->button == GDK_BUTTON_SECONDARY && event->type == GDK_BUTTON_PRESS) ||
+          (event->button == GDK_BUTTON_PRIMARY && event->type == GDK_2BUTTON_PRESS &&
+           !(event->state & (GDK_SHIFT_MASK|GDK_CONTROL_MASK|GDK_MOD1_MASK)))) {
          audio_add_canvas_menu(event);
          return TRUE;
       }
@@ -5833,6 +5835,16 @@ static gboolean audio_canvas_press(GtkWidget *widget, GdkEventButton *event, gpo
       audio_size_canvas();
    }
    if (!found) {
+      /* Double-click on the green group background edits that group;
+       * genuinely blank canvas opens the existing right-click menu. */
+      if (event->button == GDK_BUTTON_PRIMARY && event->type == GDK_2BUTTON_PRESS &&
+          !(event->state & (GDK_SHIFT_MASK|GDK_CONTROL_MASK|GDK_MOD1_MASK))) {
+         const gint group_index=audio_rig_group_at(&v,x,y,NULL,0);
+         server_audio_view_clear(&v);
+         if (group_index>=0) rig_group_properties((guint)group_index);
+         else audio_add_canvas_menu(event);
+         return TRUE;
+      }
       if (event->button == GDK_BUTTON_SECONDARY && event->type == GDK_BUTTON_PRESS) {
          const gint group_index=audio_rig_group_at(&v,x,y,NULL,0);
          if (group_index>=0) {
