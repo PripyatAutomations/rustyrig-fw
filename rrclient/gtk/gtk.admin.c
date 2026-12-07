@@ -1929,7 +1929,7 @@ GtkWidget *init_admin_tab(void) {
       const int user_order[] = {1, 0, 3, 4, 5, 6, 2, 7, 9};
       const char *user_titles[] = {"Enabled", "Name", "Email", "MaxClones", "Pass Set", "Pass Exp", "Privileges", "Chg Req", "Full Rig Access"};
       const int room_order[] = {0, 3, 2, 4, 5, 1};
-      const char *room_titles[] = {"Name", "Topic", "Deleted", "HasVFO", "VFOs", "UUID"};
+      const char *room_titles[] = {"Name", "Topic", "Banned", "HasVFO", "VFOs", "UUID"};
       const int ptt_order[] = {0, 9, 1, 2, 3, 4, 5, 6, 7, 8};
       const char *ptt_titles[] = {"ID", "Server", "Start", "User", "VFO", "Frequency", "Mode", "TxLen", "Stop Reason", "Recording"};
       const char *quota_titles[] = {"name", "TX Min", "TX Used", "BWRemain", "BWTxUsed", "BWRxUsed"};
