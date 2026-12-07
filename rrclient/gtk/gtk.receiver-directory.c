@@ -3665,6 +3665,7 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver), "rtl_tcp", "rtl_tcp (network I/Q)");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver), "spyserver", "SpyServer (network I/Q, experimental)");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver), "fmdx", "FM-DX Webserver (MP3 audio, experimental)");
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver), "novasdr", "NovaSDR (Opus/ADPCM audio, experimental)");
    gtk_combo_box_set_active(GTK_COMBO_BOX(driver), 0);
    gtk_entry_set_placeholder_text(GTK_ENTRY(profile_entry), "Optional SDR ID|profile ID");
    GtkWidget *proxy = gtk_combo_box_text_new();
@@ -3749,7 +3750,7 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
       }
       g_strlcpy(req.driver, driver_id ? driver_id : "kiwi", sizeof(req.driver));
       g_strlcpy(req.profile, requested_profile, sizeof(req.profile));
-      if ((!strcmp(req.driver, "openwebrx") || !strcmp(req.driver, "rtl_tcp") || !strcmp(req.driver, "spyserver") || !strcmp(req.driver, "fmdx")) &&
+      if ((!strcmp(req.driver, "openwebrx") || !strcmp(req.driver, "rtl_tcp") || !strcmp(req.driver, "spyserver") || !strcmp(req.driver, "fmdx") || !strcmp(req.driver, "novasdr")) &&
           (*gtk_entry_get_text(GTK_ENTRY(username)) || *gtk_entry_get_text(GTK_ENTRY(password)))) {
          gtk_label_set_text(GTK_LABEL(notice), "This protocol does not use Kiwi credentials. Leave those fields blank.");
          continue;
