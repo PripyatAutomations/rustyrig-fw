@@ -24,7 +24,8 @@ bool rr_channel_preset_export(const char *file, char **error);
 bool rr_channel_preset_valid(const rr_channel_preset_t *preset);
 /* Import packaged default channel memories exactly once, without replacing user data. */
 bool rr_channel_preset_seed_defaults(void);
-/* Atomic insert/update or replacement for importing files. */
+/* Atomic JSON import: add missing slots; replace=true also updates matching slots.
+ * Unrelated SQLite memories are never deleted. */
 bool rr_channel_preset_replace_many(const rr_channel_preset_t *items, size_t count, bool replace);
 
 /* RX-only tune request; TX power is stored metadata and never applied
