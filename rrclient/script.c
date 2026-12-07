@@ -1187,7 +1187,7 @@ static rrs_value_t *native_server_audio(rrs_vm_t *vm, int argc, const rrs_value_
  * identity. Read-only and per server profile; editing these annotations
  * never grants PTT authority or changes the server graph. */
 static rrs_value_t *script_rig_group_record(const rr_rig_group_info_t *info) {
-   rrs_value_t *value=rrs_dict();
+   rrs_value_t *value=rrs_dictionary();
    if (!value) return NULL;
    native_utility_dict_put(value,"uuid",rrs_string(info->uuid));
    native_utility_dict_put(value,"name",rrs_string(info->name));
