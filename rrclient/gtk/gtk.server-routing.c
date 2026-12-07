@@ -5759,8 +5759,9 @@ static gboolean audio_canvas_motion(GtkWidget *widget, GdkEventMotion *event, gp
       }
       if (audio_group_controller) {
          const rrui_patch_group_policy_t policy = {
-            .grid=server_rackbay_view ? RRUI_GTK_RACK_UNIT_H : 20.,
-             .snap_origin=server_rackbay_view ? 0. : 0.,
+            .grid=20., .snap_origin=0.,
+             .grid_y=server_rackbay_view ? RRUI_GTK_RACK_UNIT_H : 0.,
+             .snap_origin_y=0.,
              .snap=server_rackbay_view || audio_snap_enabled, .zoom=audio_zoom,
             .limit_x=audio_drag_limit_x+RR_GTK_GRAPH_NODE_W,
             .limit_y=audio_drag_limit_y+RR_GTK_GRAPH_NODE_H,
