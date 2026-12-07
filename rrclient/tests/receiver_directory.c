@@ -92,6 +92,17 @@ int main(int argc, char **argv) {
       assert(!parse(invalid[i], strlen(invalid[i])));
    }
 
+   const char *sdrx_json="[{\"host\":\"iq.example.invalid\",\"port\":5555,"
+      "\"protocol\":\"spyserver\",\"name\":\"VHF I/Q\"},"
+      "{\"url\":\"https://web.example.invalid/\",\"protocol\":\"openwebrx\","
+      "\"name\":\"VHF listening\"}]";
+   GString *sdrx_catalog=sdrx_normalize(sdrx_json);
+   assert(sdrx_catalog && strstr(sdrx_catalog->str,"\"provider\":\"sdrx\""));
+   assert(strstr(sdrx_catalog->str,"\"driver\":\"spyserver\""));
+   assert(strstr(sdrx_catalog->str,"\"driver\":\"openwebrx\""));
+   assert(receiver_directory_import_snapshot(sdrx_catalog->str,sdrx_catalog->len,"rrserver.sdrx"));
+   g_string_free(sdrx_catalog,TRUE);
+   assert(!sdrx_normalize("<html>invalid</html>"));
    const char *fmdx_api = "{\"dataset\":[{\"status\":1,\"url\":\"https://fm.example.invalid/\","
       "\"name\":\"FM Test\",\"city\":\"Somewhere\",\"countryName\":\"Testland\",\"tuner\":\"TEF\"},"
       "{\"status\":2,\"url\":\"https://inactive.example.invalid/\",\"name\":\"Offline\"}]}";
