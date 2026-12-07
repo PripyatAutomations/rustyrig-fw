@@ -310,6 +310,40 @@ static void group_delete_clicked(GtkButton *button, gpointer user) {
    }
    g_free(name);
 }
+static gboolean group_tree_context(GtkWidget *tree, GdkEventButton *event, gpointer user) {
+   if (!event || event->button != GDK_BUTTON_SECONDARY ||
+       event->type != GDK_BUTTON_PRESS) return FALSE;
+   PresetUI *ui = user;
+   GtkTreePath *path = NULL;
+   if (!gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(tree), (gint)event->x,
+                                      (gint)event->y, &path, NULL, NULL, NULL))
+      return FALSE;
+   GtkTreeIter row, parent;
+   GtkTreeModel *model = gtk_tree_view_get_model(GTK_TREE_VIEW(tree));
+   if (!gtk_tree_model_get_iter(model, &row, path)) {
+      gtk_tree_path_free(path);
+      return FALSE;
+   }
+   gboolean group_row = !gtk_tree_model_iter_parent(model, &parent, &row);
+   gtk_tree_selection_select_path(gtk_tree_view_get_selection(GTK_TREE_VIEW(tree)), path);
+   gtk_tree_path_free(path);
+   if (!group_row) return FALSE;
+   GtkWidget *menu = gtk_menu_new();
+   const struct { const char *label; GCallback callback; } actions[] = {
+      {"New Group", G_CALLBACK(group_create_clicked)},
+      {"Rename Group", G_CALLBACK(group_rename_clicked)},
+      {"Delete Group", G_CALLBACK(group_delete_clicked)}
+   };
+   for (guint i = 0; i < G_N_ELEMENTS(actions); i++) {
+      GtkWidget *item = gtk_menu_item_new_with_label(actions[i].label);
+      g_signal_connect(item, "activate", actions[i].callback, ui);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+   }
+   g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
+   gtk_widget_show_all(menu);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
+   return TRUE;
+}
 static void copy_from_vfo_clicked(GtkButton *button, gpointer user) {
    (void)button;
    PresetUI *ui = user;
@@ -525,6 +559,7 @@ void gtk_channel_presets_show(void) {
    gtk_container_add(GTK_CONTAINER(scroll), ui->tree);
    gtk_box_pack_start(GTK_BOX(main), scroll, TRUE, TRUE, 0);
    g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(ui->tree)), "changed", G_CALLBACK(select_changed), ui);
+   g_signal_connect(ui->tree, "button-press-event", G_CALLBACK(group_tree_context), ui);
    GtkWidget *fields = gtk_grid_new();
    gtk_grid_set_row_spacing(GTK_GRID(fields), 4);
    gtk_grid_set_column_spacing(GTK_GRID(fields), 8);
