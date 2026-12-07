@@ -155,8 +155,9 @@ static void refresh(PresetUI *ui) {
 }
 /* Drag only leaf memories. Dropping onto a group heading or a child
  * of that group moves the selected memory, not the group itself. */
+static char memory_drag_mime[] = "application/x-rustyrig-channel-memory";
 static GtkTargetEntry memory_drag_targets[] = {
-   {"application/x-rustyrig-channel-memory", GTK_TARGET_SAME_WIDGET, 0}
+   {memory_drag_mime, GTK_TARGET_SAME_WIDGET, 0}
 };
 static void memory_drag_end(GtkWidget *widget, GdkDragContext *context, gpointer user) {
    (void)widget; (void)context;
