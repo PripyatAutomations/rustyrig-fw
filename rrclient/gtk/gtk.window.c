@@ -1134,6 +1134,8 @@ bool gui_init(void) {
    gtk_box_pack_start(GTK_BOX(toolbar_right), quit_button, FALSE, FALSE, 0);
    main_toolbar_tool(rr_main_toolbar, "Admin", "admin", "admin", "Admin: Administer the server/cluster");
    main_toolbar_tool(rr_main_toolbar, "Config", "settings", "config", "Config: Edit client configuration");
+   extern GtkWidget *gtk_debug_menu_button_new(void);
+   gtk_box_pack_start(GTK_BOX(rr_main_toolbar), gtk_debug_menu_button_new(), FALSE, FALSE, 0);
 
    // Shared serial console page, with top-aligned endpoint subtabs.
    extern GtkWidget *init_terminal_tab(void);
