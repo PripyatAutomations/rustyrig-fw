@@ -28,6 +28,11 @@ void rr_gtk_graph_draw_highlight(cairo_t *cr, const rr_gtk_graph_node_t *nodes, 
 void rr_gtk_routing_wire_sag_set(double sag) {
    graph_wire_sag = sag;
 }
+/* Shared renderer accepts appearance settings without reading host cfg. */
+void rr_gtk_graph_set_appearance(const char *style, const char *detail) {
+   (void)style;
+   (void)detail;
+}
 void rr_gtk_graph_set_wire_sag(double sag) {
    graph_wire_sag = sag;
 }
