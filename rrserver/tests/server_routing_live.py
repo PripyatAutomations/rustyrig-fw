@@ -181,10 +181,33 @@ enabled=false
             # Exercise the real Add Rig GTK path through the top-level
             # admin dispatcher. Previously it silently fell through to
             # the generic table command and never returned backend-staged.
+            # Unknown-to-the-dialog rig settings must survive a backend edit.
+            with sqlite3.connect(database) as db:
+                db.execute("INSERT OR REPLACE INTO server_rig_backend_settings(alias,key,value)"
+                           " VALUES(?,?,?)", ("rig0", "audio.rx.per-vfo", "true"))
             action(owner, "rig-backend-stage",
-                   "[backend]\nalias=rig0\ntype=internal\nvfos=A\ntx_enabled=false\n")
+                   "[backend]\nalias=rig0\ntype=internal\nvfos=A\ntx_enabled=false\n"
+                   "name=Updated test rig\nreconnect_interval=45\nstate_interval=12\n"
+                   "hamlib_timeout=350\nrx_independent=true\naudio_per_vfo=false\n"
+                   "audio_backend=alsa\naudio_rate=44100\naudio_mode=generated\n")
             staged = result(owner, "server-audio-routing", "backend-staged")
             assert staged["alias"] == "rig0" and staged["type"] == "internal", staged
+            with sqlite3.connect(database) as db:
+                saved_fields = dict(db.execute(
+                    "SELECT key,value FROM server_rig_backend_settings WHERE alias='rig0'"))
+            for key, value in {
+                    "name": "Updated test rig", "reconnect-interval": "45",
+                    "state-interval": "12", "hamlib.timeout-ms": "350",
+                    "rx-independent-tuning": "true", "audio.per-vfo": "false",
+                    "audio.device-backend": "alsa", "audio.rate": "44100",
+                    "audio.pipeline-mode": "generated", "audio.rx.per-vfo": "true"}.items():
+                assert saved_fields.get(key) == value, (key, saved_fields)
+            action(owner, "audio-routing-get")
+            refreshed = result(owner, "server-audio-routing", "snapshot")
+            refreshed_rig = result(owner, "server-audio-routing", "rig")
+            assert refreshed_rig["rig_name"] == "Updated test rig", refreshed_rig
+            assert refreshed_rig["audio_backend"] == "alsa", refreshed_rig
+            assert refreshed_rig["reconnect_interval"] == "45", refreshed_rig
             # A refused staging request must send a typed failure so GTK
             # can replace 'awaiting server response' with a reason.
             action(owner, "rig-backend-stage",
