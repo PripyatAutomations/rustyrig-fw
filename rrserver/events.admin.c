@@ -2674,6 +2674,22 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio, void *userdata)
    dict_add(item, "backend_baud", backend_baud);
    dict_add(item, "backend_vfos", backend_vfos);
    dict_add(item, "backend_tx_enabled", backend_hamlib && rr_rig_config_get_bool(alias, "hamlib.tx-enabled", false) ? "true" : "false");
+   dict_add(item, "rig_name", rr_rig_config_get(alias, "name") ? rr_rig_config_get(alias, "name") : alias);
+   char numeric[32];
+   g_snprintf(numeric, sizeof(numeric), "%d", rr_rig_config_get_int(alias, "reconnect-interval", 30));
+   dict_add(item, "reconnect_interval", numeric);
+   g_snprintf(numeric, sizeof(numeric), "%d", rr_rig_config_get_int(alias, "state-interval", 15));
+   dict_add(item, "state_interval", numeric);
+   g_snprintf(numeric, sizeof(numeric), "%d", rr_rig_config_get_int(alias, "hamlib.timeout-ms", cfg_get_int("backend.hamlib-timeout-ms", 250)));
+   dict_add(item, "hamlib_timeout", numeric);
+   g_snprintf(numeric, sizeof(numeric), "%d", rr_rig_config_get_int(alias, "audio.rate", cfg_get_int("audio.device-rate", 48000)));
+   dict_add(item, "audio_rate", numeric);
+   const char *audio_backend = rr_rig_config_get(alias, "audio.device-backend");
+   dict_add(item, "audio_backend", audio_backend ? audio_backend : (cfg_get("audio.device-backend") ? cfg_get("audio.device-backend") : "pulse"));
+   const char *audio_mode = rr_rig_config_get(alias, "audio.pipeline-mode");
+   dict_add(item, "audio_mode", audio_mode ? audio_mode : (cfg_get("audio.pipeline-mode") ? cfg_get("audio.pipeline-mode") : "generated"));
+   dict_add(item, "rx_independent", rr_rig_config_get_bool(alias, "rx-independent-tuning", false) ? "true" : "false");
+   dict_add(item, "audio_per_vfo", rr_rig_config_get_bool(alias, "audio.per-vfo", false) ? "true" : "false");
    /* Report the effective device associations so all client renderers
     * agree on which backend owns which physical capture/playback source. */
    char graph_capture[256], graph_playback[256];
