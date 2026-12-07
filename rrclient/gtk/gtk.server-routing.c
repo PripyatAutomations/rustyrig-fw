@@ -1341,27 +1341,20 @@ static gboolean audio_history_step(gboolean redo) {
 /* All server page metadata comes from the staged and validated server
  * routing document, not the client's local logic-page global. */
 static void audio_page_fill(unsigned wanted) {
-   if (!audio_pages_combo || !audio_document) {
-      return;
-   }
+   if (!audio_pages_combo || !audio_document) return;
    audio_page_refilling = TRUE;
-   gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(audio_pages_combo));
-   gint selected = 0;
-   for (unsigned i = 0; i < audio_document->page_count; i++) {
+   const size_t count = audio_document->page_count;
+   rrui_gtk_patch_page_item_t *items =
+      g_new0(rrui_gtk_patch_page_item_t, count);
+   for (size_t i = 0; i < count; i++) {
       const rr_audio_route_page_t *p = &audio_document->pages[i];
-      char id[24];
-      g_snprintf(id, sizeof(id), "%u", p->id);
-      char *label = *p->title ? g_strdup_printf("Page %u — %s", p->id, p->title) : g_strdup_printf("Page %u", p->id);
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(audio_pages_combo), id, label);
-      g_free(label);
-      if (p->id == wanted) {
-         selected = (gint)i;
-      }
+      items[i] = (rrui_gtk_patch_page_item_t){
+         .id=p->id, .name=p->title, .description=NULL
+      };
    }
-   gtk_combo_box_set_active(GTK_COMBO_BOX(audio_pages_combo), selected);
-   if (audio_document->page_count) {
-      audio_active_page = audio_document->pages[selected].id;
-   }
+   audio_active_page = rrui_gtk_patch_pages_fill(
+      GTK_COMBO_BOX_TEXT(audio_pages_combo), items, count, wanted);
+   g_free(items);
    audio_page_refilling = FALSE;
 }
 static void audio_page_changed(GtkComboBox *combo, gpointer user) {
