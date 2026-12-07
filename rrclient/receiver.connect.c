@@ -792,13 +792,21 @@ static void receiver_refresh_request(const rr_event_message_t *message, void *un
       return;
    }
 
-   /* UI refresh is always local and side-effect-free. The periodic
-    * maintenance worker already prefers the verified rrserver catalog when
-    * available, then falls back to the persisted standalone SQLite cache.
-    * Only an explicit Force Refresh may request upstream network data. */
+   /* An explicit update asks the connected server first. A non-forced
+    * open checks standalone feeds only when their persisted deadline is due.
+    * This is asynchronous, preserves the cached rows and never probes SDRs. */
    if (force) {
+      Log(LOG_INFO, "receiver.directory", "Directory update requested by UI");
       if (!rrclient_receiver_catalog_request(true)) {
+         Log(LOG_INFO, "receiver.directory", "No authenticated catalog server; refreshing standalone sources");
          receiver_directory_refresh_force(true);
+      }
+   } else if (!rrclient_receiver_catalog_connection()) {
+      if (receiver_directory_refresh_due()) {
+         Log(LOG_INFO, "receiver.directory", "Offline directory opened: checking due standalone providers");
+         receiver_directory_refresh_force(false);
+      } else {
+         Log(LOG_INFO, "receiver.directory", "Offline directory opened: all enabled sources cached, deferred or currently fetching");
       }
    }
    receiver_snapshot_request(NULL, NULL);
