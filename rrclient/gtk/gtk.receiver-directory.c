@@ -2774,7 +2774,7 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
    g_signal_connect(connect, "activate", G_CALLBACK(directory_menu_command), (gpointer)"connect");
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), connect);
    if (r->url && (g_str_has_prefix(r->url, "http://") || g_str_has_prefix(r->url, "https://"))) {
-      GtkWidget *web = gtk_menu_item_new_with_label("Open in Web Browser (compare playback)");
+      GtkWidget *web = gtk_menu_item_new_with_label("Open in Browser");
       gtk_widget_set_tooltip_text(web, "Open this same SDR's web interface to compare its audio with RustyRig.");
       g_signal_connect(web, "activate", G_CALLBACK(directory_menu_command), (gpointer)"open-browser");
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), web);
