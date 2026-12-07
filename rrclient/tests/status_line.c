@@ -316,7 +316,7 @@ int main(void) {
    rrclient_rooms_set_available("#nycvny37 #nycvny37-rig0 #hamradio");
    rrclient_rooms_context_swap(&first);
    assert(!rrclient_room_available_iter(0));
-   rrclient_rooms_set_available("#rplywv00 #rplywv00-rig0 #ordinary-chat");
+   rrclient_rooms_set_available("#testsite #testsite-rig0 #ordinary-chat");
    rrclient_rooms_context_swap(&second);
    rrclient_rooms_context_swap(&first);
    assert(!strcmp(rrclient_room_available_iter(0), "#nycvny37"));
@@ -324,7 +324,7 @@ int main(void) {
    assert(!rrclient_room_available_iter(3));
    rrclient_rooms_context_swap(&first);
    rrclient_rooms_context_swap(&second);
-   assert(!strcmp(rrclient_room_available_iter(0), "#rplywv00"));
+   assert(!strcmp(rrclient_room_available_iter(0), "#testsite"));
    assert(!strcmp(rrclient_room_available_iter(2), "#ordinary-chat"));
    assert(!rrclient_room_available_iter(3));
    rrclient_rooms_clear();
