@@ -2845,16 +2845,37 @@ static gint audio_rig_group_header_at(const server_audio_view_t *v,
    g_free(owners); g_free(parts);
    return found;
 }
+static void rig_visual_store(const char *node,const char *uuid) {
+   if (!node || !*node) return;
+   char *key=rig_visual_key(node);
+   rrclient_database_setting_set(key,uuid?uuid:"");
+   g_free(key);
+   g_hash_table_replace(rig_visual_cache,g_strdup(node),g_strdup(uuid?uuid:""));
+}
 static void rig_visual_assign(GtkMenuItem *item,gpointer unused) {
    (void)unused;
    const char *node=g_object_get_data(G_OBJECT(item),"rig-node");
    const char *uuid=g_object_get_data(G_OBJECT(item),"rig-uuid");
    if (!node || !*node) return;
    rig_visual_ensure();
-   char *key=rig_visual_key(node);
-   rrclient_database_setting_set(key,uuid?uuid:"");
-   g_free(key);
-   g_hash_table_replace(rig_visual_cache,g_strdup(node),g_strdup(uuid?uuid:""));
+   server_audio_view_t view;
+   server_audio_view_build(&view);
+   guint target=view.count;
+   for (guint i=0;i<view.count;i++)
+      if (view.ids[i] && !strcmp(view.ids[i],node)) {target=i;break;}
+   const gboolean selected=target<G_N_ELEMENTS(audio_selected_nodes) &&
+                              audio_selected_nodes[target];
+   guint changed=0;
+   for (guint i=0;i<view.count;i++) {
+      if (i<(audio_rigs?audio_rigs->len:0)*SB_COUNT) continue;
+      if (i==target || (selected && i<G_N_ELEMENTS(audio_selected_nodes) &&
+                        audio_selected_nodes[i])) {
+         rig_visual_store(view.ids[i],uuid);
+         changed++;
+      }
+   }
+   if (!changed && target==view.count) rig_visual_store(node,uuid);
+   server_audio_view_clear(&view);
    if (audio_canvas) gtk_widget_queue_draw(audio_canvas);
 }
 static void rig_visual_menu(GtkWidget *menu,const char *node) {
