@@ -2675,7 +2675,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                                                       : RR_GTK_GRAPH_IO_SOURCE,
                                           .fwdsp = FALSE,
                                           .stale = offline,
-                                          .failed = catalog_missing || (!is_virtual && ((rx_wired && !rx_ready) || (tx_wired && !tx_ready))),
+                                          .failed = catalog_missing || (!is_virtual && (rx_failed || tx_failed)),
                                           .ports = pins,
                                           .port_count = ins + card->channels};
    }
