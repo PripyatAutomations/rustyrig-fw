@@ -640,12 +640,24 @@ void rrserver_media_host_audio_poll(void) {
    for (guint i = 0; graph_captures && i < graph_captures->len; i++) {
       rr_graph_capture_t *card = g_ptr_array_index(graph_captures, i);
       if (card->native) {
+         const bool ready = rr_audio_host_endpoint_ready(card->native);
+         if (ready != card->observed_ready) {
+            Log(ready ? LOG_INFO : LOG_WARN, "audio.device", "SrvRouting capture %s physical device %s",
+                card->name, ready ? "ready" : "disconnected; retrying");
+            card->observed_ready = ready;
+         }
          rr_audio_host_endpoint_drain(card->native, graph_capture_pcm, card, 8);
       }
    }
    for (guint i = 0; shared_rx_cards && i < shared_rx_cards->len; i++) {
       shared_rx_card_t *card = g_ptr_array_index(shared_rx_cards, i);
       if (card->native) {
+         const bool ready = rr_audio_host_endpoint_ready(card->native);
+         if (ready != card->observed_ready) {
+            Log(ready ? LOG_INFO : LOG_WARN, "audio.device", "Shared capture %s physical device %s",
+                card->device, ready ? "ready" : "disconnected; retrying");
+            card->observed_ready = ready;
+         }
          rr_audio_host_endpoint_drain(card->native, native_shared_rx_pcm, card, 8);
       }
    }
@@ -688,6 +700,14 @@ static gpointer graph_sink_clock(gpointer data) {
          next = now + 20000;
       }
       g_mutex_lock(&sink->lock);
+      if (sink->native) {
+         const bool ready = rr_audio_host_endpoint_ready(sink->native);
+         if (ready != sink->observed_ready) {
+            Log(ready ? LOG_INFO : LOG_WARN, "audio.device", "SrvRouting playback worker %s physical device %s",
+                sink->worker, ready ? "ready" : "disconnected; retrying");
+            sink->observed_ready = ready;
+         }
+      }
       if (sink->stopping) {
          g_mutex_unlock(&sink->lock);
          break;
