@@ -74,7 +74,7 @@ struct bridge_host {
    uint64_t pending;
    bool metadata_online, state_seen, shutdown_requested;
    uint64_t online_transitions, offline_transitions;
-   uint64_t media_ready_since, first_media_us;
+   uint64_t media_ready_since, media_start_since, first_media_us;
    bool pcm_flowing, iq_flowing, media_timeout_reported;
    const rrp_sdr_driver_t *api;
    void *instance;
@@ -472,7 +472,8 @@ int main(int argc, char **argv) {
       state(&host, false, 0, NULL);
       ok = !host.failed && driver->start(instance);
       if (ok && !host.failed) {
-         Log(LOG_INFO, "rrbridge.lifecycle", "bridge=%s driver=%s start accepted; waiting for receiver readiness",name,driver_name);
+         host.media_start_since=mono_us();
+         Log(LOG_INFO, "rrbridge.lifecycle", "bridge=%s driver=%s start accepted; waiting for receiver readiness and RX media",name,driver_name);
       } else {
          Log(LOG_WARN, "rrbridge.lifecycle", "bridge=%s driver=%s start failed; inspect preceding driver diagnostics",name,driver_name);
       }
@@ -545,6 +546,18 @@ int main(int argc, char **argv) {
 
          driver->poll(instance);
          uint64_t current = mono_us();
+         /* A few drivers signal online only AFTER their first audio frame.
+          * Also cover a stalled startup which never reaches online at all. */
+         if (!host.metadata_online && host.media_start_since &&
+             !host.media_timeout_reported &&
+             current - host.media_start_since >= UINT64_C(20000000) &&
+             (host.caps.flags & (RRP_BRIDGE_RX_AUDIO | RRP_BRIDGE_RX_IQ)) &&
+             !host.pcm_flowing && !host.iq_flowing) {
+            host.media_timeout_reported=true;
+            Log(LOG_WARN,"rrbridge.audio",
+                "driver=%s bridge=%s no RX PCM/IQ flow 20s after plugin start (receiver not online); check connection/authentication and prior driver messages",
+                host.driver,host.name);
+         }
          /* A connected control channel is not evidence of a functioning RX
           * stream. Emit one warning per online interval, never every poll. */
          if (host.metadata_online && host.media_ready_since &&
