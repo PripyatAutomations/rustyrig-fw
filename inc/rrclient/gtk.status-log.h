@@ -17,15 +17,15 @@ static void rr_gtk_status_label_changed(GObject *object, GParamSpec *property, g
    g_object_set_data_full(object,"rr-status-last",g_strdup(message),g_free);
    const char *domain=g_object_get_data(object,"rr-status-domain");
    int priority=GPOINTER_TO_INT(g_object_get_data(object,"rr-status-priority"));
-   if (priority==LOG_CRAZY || priority==LOG_BLITZKREIG) {
-      Log((logpriority_t)priority,domain?domain:"gtk.status","%s",message);
-      return;
-   }
+   /* Errors remain visible at WARN even when emitted from a high-rate
+    * status widget. Normal telemetry retains its configured verbosity. */
    if (g_strrstr(message,"failed") || g_strrstr(message,"Failed") ||
        g_strrstr(message,"error") || g_strrstr(message,"Error") ||
        g_strrstr(message,"Unable") || g_strrstr(message,"Invalid") ||
        g_strrstr(message,"denied") || g_strrstr(message,"Denied") ||
-       g_strrstr(message,"unavailable") || g_strrstr(message,"timeout"))
+       g_strrstr(message,"unavailable") || g_strrstr(message,"timeout") ||
+       g_strrstr(message,"timed out") || g_strrstr(message,"Cannot") ||
+       g_strrstr(message,"Could not"))
       priority=LOG_WARN;
    Log((logpriority_t)(priority?priority:LOG_INFO),domain?domain:"gtk.status","%s",message);
 }
