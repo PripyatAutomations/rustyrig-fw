@@ -5811,7 +5811,8 @@ static gboolean audio_canvas_key(GtkWidget *widget, GdkEventKey *event, gpointer
    if (!audio_loaded || !audio_rigs) {
       return FALSE;
    }
-   if ((event->state & GDK_CONTROL_MASK) && (event->keyval == GDK_KEY_a || event->keyval == GDK_KEY_A)) {
+   if ((event->state & (GDK_CONTROL_MASK | GDK_SHIFT_MASK)) == (GDK_CONTROL_MASK | GDK_SHIFT_MASK) &&
+       (event->keyval == GDK_KEY_a || event->keyval == GDK_KEY_A)) {
       server_audio_view_t view;
       server_audio_view_build(&view);
       for (guint n = 0; n < MIN(view.count, G_N_ELEMENTS(audio_selected_nodes)); n++) {
