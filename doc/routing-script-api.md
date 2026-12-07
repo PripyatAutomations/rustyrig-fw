@@ -82,6 +82,34 @@ ordered transaction/acknowledgment IDs, secret scrubbing, and permission
 revalidation on playback. PTT state must **not** be implicitly keyed
 by replaying a saved graph.
 
+## SrvRouting rig-group names
+
+The green SrvRouting rig ownership frames have three client-local properties:
+a **name** (normalized automatically to `[a-z_][a-z0-9_]*`), a
+**display label**, and a free-form **description**. Open **Properties…**
+from the green background's context menu or double-click its border or
+title strip. The label and description appear together at the top of each
+green frame. Long descriptions are visually abbreviated, but remain
+complete in Properties and the scripting API.
+
+A group name is unique within the selected server profile and is **not**
+the physical rig's alias or UUID. Visual group metadata is stored locally,
+keyed by server profile and stable rig UUID. It changes no server-owned
+graph edges, CAT settings, or PTT privileges.
+
+Read-only RustyScript lookups for groups configured in Properties:
+
+```c
+routing.server.rig_group.list("station_profile");
+routing.server.rig_group.get("station_profile", "main_rx");
+```
+
+`list` returns an array of dictionaries and `get` returns a dictionary
+(or `null` when absent). Each has `name`, `label`, `description`,
+and the underlying `uuid`. Other applications can safely use the
+normalized name without parsing the display text. These are **client-local**
+visual names, not global server aliases.
+
 ## Remote server audio graph from client RustyScript
 
 The client script API now supports:
