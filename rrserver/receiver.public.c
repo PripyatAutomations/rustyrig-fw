@@ -226,13 +226,14 @@ static char *normalize(PublicSource *s,const char *raw) {
    char *wrapped=list ? g_strdup_printf("{\"items\":%s}",raw) : g_strdup(raw);
    dict *d=json2dict(wrapped);
    g_free(wrapped);
-   if (!d) return NULL;
+   if (!d) { Log(LOG_WARN, "receiver.public", "Directory normalization failed: provider=%s invalid JSON", s->provider); return NULL; }
    const char *root=list ? "items" : fm ? "dataset" : "instances";
    char first[128]; g_snprintf(first,sizeof(first),"%s[0].%s",root,list?"hostname":fm?"url":"host");
    if (dict_get_type(d,first)==VAL_END && !list && !fm) {
       g_snprintf(first,sizeof(first),"%s[0].public_url",root);
    }
    if (dict_get_type(d,first)==VAL_END) {
+      Log(LOG_WARN, "receiver.public", "Directory normalization failed: provider=%s missing expected field %s (empty or changed upstream schema)", s->provider, first);
       dict_free(d);
       return NULL; /* Empty, malformed or unexpected feeds retain last good cache. */
    }
@@ -294,7 +295,7 @@ static char *normalize(PublicSource *s,const char *raw) {
    }
    dict_free(d);
    g_string_append(out,"]}");
-   if (!added || out->len>MAX_BODY) { g_string_free(out,TRUE);return NULL; }
+   if (!added || out->len>MAX_BODY) { Log(LOG_WARN, "receiver.public", "Directory normalization failed: provider=%s accepted=%u bytes=%zu", s->provider, added, out->len); g_string_free(out,TRUE);return NULL; }
    return g_string_free(out,FALSE);
 }
 static bool valid_snapshot(const PublicSource *s,const char *json) {
@@ -358,6 +359,9 @@ static gpointer fetch(gpointer user) {
 #endif
       s->job.result=curl_easy_perform(curl);
       curl_easy_getinfo(curl,CURLINFO_RESPONSE_CODE,&s->job.http);
+      char *content_type = NULL;
+      curl_easy_getinfo(curl,CURLINFO_CONTENT_TYPE,&content_type);
+      Log(LOG_INFO,"receiver.public","Directory HTTP response: provider=%s HTTP=%ld bytes=%zu content-type=%.100s",s->provider,s->job.http,s->job.size,content_type?content_type:"(none)");
       curl_easy_cleanup(curl);
    } else s->job.result=CURLE_FAILED_INIT;
    if (s->job.result==CURLE_OK && s->job.http==200 && s->job.bytes) {

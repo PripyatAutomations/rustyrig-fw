@@ -122,6 +122,7 @@ static void save_snapshot(void) {
 
 static bool body_valid(const char *data, size_t len) {
    if (!data || len < 20 || len > DIR_MAX_BODY || memchr(data, 0, len) || !g_utf8_validate(data, len, NULL)) {
+      Log(LOG_WARN, "receiver.spyserver", "Directory schema rejected: invalid size, encoding or embedded NUL (bytes=%zu)", len);
       return false;
    }
    const char *start = data;
@@ -130,14 +131,17 @@ static bool body_valid(const char *data, size_t len) {
    }
 
    if (*start != '{') {
+      Log(LOG_WARN, "receiver.spyserver", "Directory schema rejected: expected JSON object");
       return false;
    }
    dict *json = json2dict(data);
 
    if (!json) {
+      Log(LOG_WARN, "receiver.spyserver", "Directory schema rejected: JSON parser failed");
       return false;
    }
    bool valid = dict_get_llong(json, "schema", -1) == 1 && !strcmp(dict_get(json, "provider", ""), "spyserver") && strstr(data, "\"receivers\"") != NULL;
+   if (!valid) Log(LOG_WARN, "receiver.spyserver", "Directory schema rejected: expected schema=1, matching provider and receivers array (schema=%lld, receivers key=%s)", (long long)dict_get_llong(json, "schema", -1), strstr(data, "\"receivers\"") ? "present" : "absent");
    const char *key;
    dict_value_t value;
    val_type_t type;
@@ -151,6 +155,7 @@ static bool body_valid(const char *data, size_t len) {
       unsigned long n = strtoul(digits, &end, 10);
 
       if (end == digits || *end != ']' || (end[1] != '.' && end[1] != '[' && end[1] != '\0') || n >= 10000) {
+         Log(LOG_WARN, "receiver.spyserver", "Directory schema rejected: malformed receiver index or row limit exceeded");
          valid = false;
          break;
       }
@@ -215,6 +220,9 @@ static gpointer downloader(gpointer unused) {
       curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
       request.result = curl_easy_perform(curl);
       curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &request.http_status);
+      char *content_type = NULL;
+      curl_easy_getinfo(curl, CURLINFO_CONTENT_TYPE, &content_type);
+      Log(LOG_INFO, "receiver.spyserver", "Directory HTTP response: HTTP=%ld bytes=%zu content-type=%.100s", request.http_status, request.length, content_type ? content_type : "(none)");
       curl_slist_free_all(headers);
       curl_easy_cleanup(curl);
    } else {
@@ -230,13 +238,16 @@ static gpointer downloader(gpointer unused) {
  * identities, cap output, and retain existing snapshots on a bad response. */
 static char *spyserver_normalize(const char *data) {
    if (!data || strlen(data) > DIR_MAX_BODY) {
+      Log(LOG_WARN, "receiver.spyserver", "SpyServer normalization failed: absent or oversized payload");
       return NULL;
    }
    dict *src = json2dict(data);
    if (!src) {
+      Log(LOG_WARN, "receiver.spyserver", "SpyServer normalization failed: invalid JSON");
       return NULL;
    }
    if (!strstr(data, "\"servers\"") || dict_get_type(src, "servers[0].streamingHost") == VAL_END) {
+      Log(LOG_WARN, "receiver.spyserver", "SpyServer normalization failed: missing servers[0].streamingHost (empty feed or changed schema)");
       dict_free(src);
       return NULL;
    }
@@ -316,6 +327,7 @@ static char *spyserver_normalize(const char *data) {
    dict_free(src);
    g_string_append(out, "]}");
    if (!count || out->len > DIR_MAX_BODY) {
+      Log(LOG_WARN, "receiver.spyserver", "SpyServer normalization failed: accepted=%u bytes=%zu (check streamingHost and streamingPort) ", count, out->len);
       g_string_free(out, TRUE);
       return NULL;
    }

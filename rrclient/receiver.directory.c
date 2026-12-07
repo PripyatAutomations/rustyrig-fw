@@ -519,6 +519,7 @@ static bool rtl_tcp_url_valid(const char *url) {
 
 static GPtrArray *parse_kiwi(const char *data, size_t length) {
    if (!data || !length || length > DIRECTORY_MAX_BODY || memchr(data, 0, length)) {
+      Log(LOG_WARN, "receiver.directory", "Directory schema rejected: absent, empty, oversized or embedded-NUL payload (bytes=%zu)", length);
       return NULL;
    }
    const char *begin = data;
@@ -527,23 +528,26 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
    }
 
    if (*begin != '{') {
+      Log(LOG_WARN, "receiver.directory", "Directory schema rejected: expected JSON object");
       return NULL;
    }
    dict *json = json2dict(data);
 
    if (!json) {
+      Log(LOG_WARN, "receiver.directory", "Directory schema rejected: JSON parser failed");
       return NULL;
    }
 
    const char *provider = dict_get(json, "provider", "kiwi");
    if (integer(json, "schema", -1) != 1 || (strcmp(provider, "kiwi") && strcmp(provider, "openwebrx") && strcmp(provider, "spyserver") && strcmp(provider, "fmdx") && strcmp(provider, "ubersdr") && strcmp(provider, "sdrlist") && strcmp(provider, "receiverbook") && strcmp(provider, "sdrx")) ||
        !strstr(data, "\"receivers\"")) {
+      Log(LOG_WARN, "receiver.directory", "Directory schema rejected: expected schema=1, supported provider and receivers array (schema=%lld, receivers key=%s)", (long long)integer(json, "schema", -1), strstr(data, "\"receivers\"") ? "present" : "absent");
       dict_free(json);
 
       return NULL;
    }
    GPtrArray *list = g_ptr_array_new_with_free_func(receiver_free);
-   size_t count = 0;
+   size_t count = 0, bad_driver = 0, bad_url = 0, web_only = 0;
 
    for (; count < DIRECTORY_MAX_ROWS; count++) {
       char prefix[64], urlkey[128];
@@ -558,6 +562,7 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
       entry_key(driver_key, prefix, "driver");
       const char *driver = dict_get(json, driver_key, provider);
       if (strcmp(driver, "kiwi") && strcmp(driver, "openwebrx") && strcmp(driver, "spyserver") && strcmp(driver, "rtl_tcp") && strcmp(driver, "fmdx") && strcmp(driver, "ubersdr") && strcmp(driver, "sdrlist") && strcmp(driver, "novasdr") && strcmp(driver, "ubersdr")) {
+         bad_driver++;
          g_free(r);
          continue;
       }
@@ -565,6 +570,7 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
       r->url = entry_field(json, prefix, "url");
       if (!strcmp(r->driver, "spyserver") || !strcmp(r->driver, "rtl_tcp")) {
          if ((!strcmp(r->driver, "spyserver") && !spyserver_url_valid(r->url)) || (!strcmp(r->driver, "rtl_tcp") && !rtl_tcp_url_valid(r->url))) {
+            bad_url++;
             g_free(r->url);
             g_free(r);
             continue;
@@ -572,6 +578,7 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
       } else {
          GUri *uri = http_uri(r->url);
          if (!uri) {
+            bad_url++;
             g_free(r->url);
             g_free(r);
             continue;
@@ -632,6 +639,7 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
       }
       infer_country(r, description);
       r->description = description;
+      if (r->ext_api == 0) web_only++;
       g_ptr_array_add(list, r);
    }
 
@@ -640,12 +648,14 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
       entry_key(extra, "receivers[10000]", "url");
 
       if (dict_get_type(json, extra) != VAL_END) {
+         Log(LOG_WARN, "receiver.directory", "Directory schema rejected: receiver row limit exceeded");
          g_ptr_array_free(list, TRUE);
          dict_free(json);
 
          return NULL;
       }
    }
+   Log(LOG_INFO, "receiver.directory", "Directory parsed: provider=%s rows=%zu accepted=%u unsupported-driver=%zu invalid-url=%zu web-only=%zu", provider, count, list->len, bad_driver, bad_url, web_only);
    dict_free(json);
 
    return list;
@@ -1956,6 +1966,7 @@ static GString *receiverbook_normalize(const char *html) {
       g_regex_unref(regex);
    }
    if (!array) {
+      Log(LOG_WARN, "receiver.directory", "Receiverbook normalization failed: expected embedded var receivers array not found");
       return NULL;
    }
    char *wrapped = g_strdup_printf("{\"sites\":%s}", array);
@@ -1963,6 +1974,7 @@ static GString *receiverbook_normalize(const char *html) {
    dict *data = json2dict(wrapped);
    g_free(wrapped);
    if (!data) {
+      Log(LOG_WARN, "receiver.directory", "Receiverbook normalization failed: embedded receiver array is not valid JSON");
       return NULL;
    }
    GString *out = g_string_new("{\"schema\":1,\"provider\":\"openwebrx\",\"receivers\":[");
@@ -2025,12 +2037,13 @@ static GString *web_directory_normalize(const char *body, const char *provider) 
        (strcmp(provider, "fmdx") && strcmp(provider, "ubersdr")))
       return NULL;
    dict *src = json2dict(body);
-   if (!src) return NULL;
+   if (!src) { Log(LOG_WARN, "receiver.directory", "Directory normalization failed: provider=%s invalid JSON", provider); return NULL; }
    const bool fmdx = !strcmp(provider, "fmdx");
    const char *root = fmdx ? "dataset" : "instances";
    /* Reject unrelated/error JSON rather than treating it as an empty
     * directory and marking all previously cached stations deleted. */
    if (dict_get_type(src, root) == VAL_END) {
+      Log(LOG_WARN, "receiver.directory", "Directory normalization failed: provider=%s missing expected root %s", provider, root);
       dict_free(src);
       return NULL;
    }
@@ -2106,7 +2119,7 @@ static GString *sdrx_normalize(const char *body) {
    char *wrapped=*p=='[' ? g_strdup_printf("{\"stations\":%s}",p) : g_strdup(p);
    dict *d=json2dict(wrapped);
    g_free(wrapped);
-   if (!d) return NULL;
+   if (!d) { Log(LOG_WARN, "receiver.directory", "SDRx normalization failed: invalid JSON"); return NULL; }
    if (dict_get_type(d,"stations[0].url")==VAL_END &&
        dict_get_type(d,"stations[0].host")==VAL_END &&
        dict_get_type(d,"stations[0].hostname")==VAL_END) {
@@ -2177,11 +2190,11 @@ static GString *sdrlist_normalize(const char *body) {
    if (!body || strlen(body) > DIRECTORY_MAX_BODY) return NULL;
    const char *p = body;
    while (g_ascii_isspace(*p)) p++;
-   if (*p != '[') return NULL;
+   if (*p != '[') { Log(LOG_WARN, "receiver.directory", "SDR List normalization failed: expected top-level array"); return NULL; }
    char *wrapped = g_strdup_printf("{\"items\":%s}", p);
    dict *src = json2dict(wrapped);
    g_free(wrapped);
-   if (!src) return NULL;
+   if (!src) { Log(LOG_WARN, "receiver.directory", "SDR List normalization failed: invalid JSON"); return NULL; }
    GString *out = g_string_new("{\"schema\":1,\"provider\":\"sdrlist\",\"receivers\":[");
    guint added = 0;
    for (guint i = 0; i < DIRECTORY_MAX_ROWS; i++) {
@@ -2239,13 +2252,16 @@ static GString *sdrlist_normalize(const char *body) {
  * Conversion is bounded and skips malformed endpoints individually. */
 static GString *spyserver_normalize(const char *input) {
    if (!input || strlen(input) > DIRECTORY_MAX_BODY) {
+      Log(LOG_WARN, "receiver.directory", "SpyServer normalization failed: absent or oversized payload");
       return NULL;
    }
    dict *src = json2dict(input);
    if (!src) {
+      Log(LOG_WARN, "receiver.directory", "SpyServer normalization failed: invalid JSON");
       return NULL;
    }
    if (!strstr(input, "\"servers\"") || dict_get_type(src, "servers[0].streamingHost") == VAL_END) {
+      Log(LOG_WARN, "receiver.directory", "SpyServer normalization failed: missing servers[0].streamingHost (empty feed or changed schema)");
       dict_free(src);
       return NULL;
    }
@@ -2328,6 +2344,7 @@ static GString *spyserver_normalize(const char *input) {
    dict_free(src);
    g_string_append(out, "]}");
    if (!added || out->len > DIRECTORY_MAX_BODY) {
+      Log(LOG_WARN, "receiver.directory", "SpyServer normalization failed: accepted=%u bytes=%zu (check streamingHost and streamingPort) ", added, out->len);
       g_string_free(out, TRUE);
       return NULL;
    }
@@ -2382,6 +2399,9 @@ static gpointer fetch(gpointer user) {
       curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
       j->result = curl_easy_perform(curl);
       curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &j->status);
+      char *content_type = NULL;
+      curl_easy_getinfo(curl, CURLINFO_CONTENT_TYPE, &content_type);
+      Log(LOG_INFO, "receiver.directory", "Directory HTTP response: provider=%s HTTP=%ld bytes=%zu content-type=%.100s", j->provider, j->status, j->body->len, content_type ? content_type : "(none)");
       curl_slist_free_all(headers);
       curl_easy_cleanup(curl);
    }
@@ -2423,6 +2443,8 @@ static gpointer fetch(gpointer user) {
       const char *provider = root ? dict_get(root, "provider", "kiwi") : NULL;
       if (provider && !g_strcmp0(provider, j->provider)) {
          j->parsed = parse(j->body->str, j->body->len);
+      } else {
+         Log(LOG_WARN, "receiver.directory", "Directory provider validation failed: expected=%s JSON=%s provider-match=no", j->provider, root ? "parsed" : "invalid");
       }
       if (root) {
          dict_free(root);
