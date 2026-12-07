@@ -17,9 +17,9 @@ int main(void) {
       assert(!rr_server_url_parse(invalid[i], &url));
    }
    char profile[64];
-   assert(rrclient_server_profile_name("server:rplywv00.server.url", profile, sizeof(profile)));
-   assert(!strcmp(profile, "rplywv00"));
-   assert(!rrclient_server_profile_name("server:rplywv00.server.pass", profile, sizeof(profile)));
-   assert(!rrclient_server_profile_name("server:rplywv00.server.url", profile, 4));
+   assert(rrclient_server_profile_name("server:testsite.server.url", profile, sizeof(profile)));
+   assert(!strcmp(profile, "testsite"));
+   assert(!rrclient_server_profile_name("server:testsite.server.pass", profile, sizeof(profile)));
+   assert(!rrclient_server_profile_name("server:testsite.server.url", profile, 4));
    puts("PASS: shared client URL schemes, IPv6, port validation and profile-key parsing");
 }
