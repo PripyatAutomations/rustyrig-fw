@@ -11800,14 +11800,12 @@ static void routing_touch_long_pressed(GtkGestureLongPress *gesture, gdouble x, 
                       routing_lv2_context_menu((GdkEventButton *)event, gx, gy) || routing_modem_context_menu((GdkEventButton *)event, gx, gy) ||
                       routing_compact_graph_menu((GdkEventButton *)event, gx, gy) || routing_common_block_menu((GdkEventButton *)event, gx, gy) ||
                       routing_wire_context_menu((GdkEventButton *)event, gx, gy) || routing_serial_wire_menu((GdkEventButton *)event, gx, gy);
-
+   if (!handled && event)
+      handled = routing_canvas_add_menu((GdkEventButton *)event, gx, gy);
    if (event) {
       gdk_event_free(event);
    }
-
-   if (!handled) {
-      return;
-   }
+   if (!handled) return;
    /* Cancel the emulated mouse gesture so lifting the finger cannot disconnect a cable, reposition a block, or change an audio level. */
    graph_touch_long_pressed = TRUE;
    graph_drag_source = graph_drag_channel = -1;
@@ -15806,7 +15804,7 @@ void gtk_audio_graph_present(void) {
       gtk_widget_add_events(graph_canvas, GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK | GDK_POINTER_MOTION_MASK | GDK_ENTER_NOTIFY_MASK |
                                              GDK_LEAVE_NOTIFY_MASK | GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK | GDK_TOUCH_MASK);
       GtkGesture *long_press = gtk_gesture_long_press_new(graph_canvas);
-      gtk_gesture_single_set_touch_only(GTK_GESTURE_SINGLE(long_press), TRUE);
+      gtk_gesture_single_set_touch_only(GTK_GESTURE_SINGLE(long_press), FALSE);
       g_signal_connect(long_press, "pressed", G_CALLBACK(routing_touch_long_pressed), NULL);
       g_object_set_data_full(G_OBJECT(graph_canvas), "rr-touch-long-press", long_press, g_object_unref);
       g_signal_connect(graph_canvas, "scroll-event", G_CALLBACK(routing_graph_scroll), NULL);
