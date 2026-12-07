@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 // This is part of RustyRig: https://github.com/PripyatAutomations/rustyrig-fw
 // SPDX-License-Identifier: GPL-2.0-only
 // See doc/LICENSE for the full GNU General Public License version 2 text.
@@ -267,6 +268,7 @@ static void terminal_toolbar(terminal_session_t *session) {
       g_signal_connect(apply, "clicked", G_CALLBACK(terminal_settings_apply), session);
       gtk_box_pack_start(GTK_BOX(bar), apply, FALSE, FALSE, 0);
       session->config_status = gtk_label_new("Ready");
+      rr_gtk_status_watch(session->config_status,"gtk.terminal",LOG_INFO);
       gtk_box_pack_start(GTK_BOX(bar), session->config_status, FALSE, FALSE, 0);
 
       if (!strcmp(service, "local.raw")) {
@@ -280,6 +282,7 @@ static void terminal_toolbar(terminal_session_t *session) {
       gtk_box_pack_start(GTK_BOX(bar), session->endpoint_label, FALSE, FALSE, 0);
    }
    session->connection_status = gtk_label_new("CONNECTED");
+   rr_gtk_status_watch(session->connection_status,"gtk.terminal",LOG_CRAZY);
    gtk_box_pack_end(GTK_BOX(bar), session->connection_status, FALSE, FALSE, 8);
    rr_sercom_info_t info;
 
