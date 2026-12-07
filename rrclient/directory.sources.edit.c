@@ -183,6 +183,14 @@ GPtrArray *rr_directory_sources_load(void) {
                                     "https://www.websdr.org/", false, 30));
       g_ptr_array_add(items, preset("web888", "Web-888 receiver directory (browser)", "web888",
                                     "https://www.rx-888.com/web/rx.html", false, 20));
+      /* Catalog references without a verified machine-readable bulk API.
+       * Keep disabled to avoid treating HTML as JSON or scraping operators. */
+      g_ptr_array_add(items, preset("receiverbook", "Receiverbook VHF/UHF and HF reference (browser)",
+                                    "websdr", "https://www.receiverbook.de/", false, 19));
+      g_ptr_array_add(items, preset("phantom-official", "PhantomSDR official receiver list (browser)",
+                                    "phantomsdr", "https://phantomsdr.github.io/servers", false, 18));
+      g_ptr_array_add(items, preset("phantom-community", "Community SDR List (browser)",
+                                    "phantomsdr", "https://sdr.shbrg.nl/sdr/", false, 17));
    } else {
       gsize count = 0;
       char **groups = g_key_file_get_groups(key, &count);
@@ -213,11 +221,14 @@ GPtrArray *rr_directory_sources_load(void) {
     * platform catalogs shipped. Add only the new presets once, preserving
     * all existing enable/disable, priority and URL choices. On subsequent
     * saves a schema marker ensures operator-deleted presets stay deleted. */
-   if (configured && !g_key_file_has_key(key, "catalog", "presets_v2", NULL)) {
+   if (configured && !g_key_file_has_key(key, "catalog", "presets_v3", NULL)) {
       struct { const char *id, *name, *provider, *url; gboolean enabled; int priority; } additions[] = {
          {"sdrlist", "SDR List (PhantomSDR+, NovaSDR, UberSDR, etc.)", "sdrlist", "https://sdr-list.xyz/api/v1/receivers", TRUE, 50},
          {"websdr", "Classic WebSDR directory (browser)", "websdr", "https://www.websdr.org/", FALSE, 30},
-         {"web888", "Web-888 receiver directory (browser)", "web888", "https://www.rx-888.com/web/rx.html", FALSE, 20}
+         {"web888", "Web-888 receiver directory (browser)", "web888", "https://www.rx-888.com/web/rx.html", FALSE, 20},
+         {"receiverbook", "Receiverbook VHF/UHF and HF reference (browser)", "websdr", "https://www.receiverbook.de/", FALSE, 19},
+         {"phantom-official", "PhantomSDR official receiver list (browser)", "phantomsdr", "https://phantomsdr.github.io/servers", FALSE, 18},
+         {"phantom-community", "Community SDR List (browser)", "phantomsdr", "https://sdr.shbrg.nl/sdr/", FALSE, 17}
       };
       for (guint a = 0; a < G_N_ELEMENTS(additions) && items->len < SOURCE_MAX; ++a) {
          gboolean present = FALSE;
