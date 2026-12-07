@@ -510,7 +510,7 @@ static gboolean board_pad_press(GtkWidget *widget, GdkEventButton *event, gpoint
       panel->held_button = widget;
       panel->hold_active = FALSE;
       panel->suppress_click = FALSE;
-      panel->hold_timer = g_timeout_add(1300, board_hold_timeout, panel);
+      panel->hold_timer = g_timeout_add(1000, board_hold_timeout, panel);
    }
    return FALSE;
 }
@@ -711,7 +711,7 @@ GtkWidget *gtk_soundboard_widget_new(unsigned slot) {
    g_signal_connect(panel->route, "changed", G_CALLBACK(board_route_changed), panel);
    gtk_box_pack_start(GTK_BOX(route_row), panel->route, FALSE, FALSE, 0);
    GtkWidget *note = gtk_label_new("Right-click pad: assign audio. Shift-right-click: pad color.\n"
-                                   "Hold pad 1.3 seconds to play only while held.");
+                                   "Hold pad 1 second to play only while held.");
    gtk_label_set_xalign(GTK_LABEL(note), 0.);
    gtk_box_pack_start(GTK_BOX(options), note, FALSE, FALSE, 0);
    GtkWidget *remove = gtk_button_new_with_label("Remove board…");
