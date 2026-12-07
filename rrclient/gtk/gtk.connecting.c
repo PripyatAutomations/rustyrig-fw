@@ -476,9 +476,15 @@ void rr_connect_dialog_set_status(GtkWidget *canvas, const char *message) {
    RRConnect *s = g_object_get_data(G_OBJECT(canvas), "rr-connect-state");
 
    if (s) {
-      g_free(s->status);
-      s->status = g_strdup(message);
-      gtk_widget_queue_draw(s->canvas);
+      const char *new_status=message?message:"";
+      if (g_strcmp0(s->status,new_status)) {
+         Log(strstr(new_status,"failed") || strstr(new_status,"Unable") ||
+             strstr(new_status,"Error") ? LOG_WARN : LOG_INFO,
+             "gtk.connecting","%s",new_status);
+         g_free(s->status);
+         s->status=g_strdup(new_status);
+         gtk_widget_queue_draw(s->canvas);
+      }
    }
 }
 
