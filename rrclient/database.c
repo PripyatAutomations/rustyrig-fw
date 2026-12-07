@@ -2293,24 +2293,85 @@ bool rr_channel_group_rename(const char *old_name, const char *new_name) {
    if(!ok) sqlite3_exec(client_db,"ROLLBACK",NULL,NULL,NULL);
    return ok;
 }
+/* Ungrouped is a permanent destination; deleting a group moves its memories,
+ * allocating free destination slots to avoid overwriting existing entries.
+ * All changes succeed together or roll back together. */
 bool rr_channel_group_delete(const char *name) {
-   if (!client_db || backup_imported || !channel_group_valid(name)) return false;
-   if (sqlite3_exec(client_db,"BEGIN IMMEDIATE",NULL,NULL,NULL) != SQLITE_OK) return false;
-   sqlite3_stmt *q=NULL;
-   bool ok=sqlite3_prepare_v2(client_db,"DELETE FROM channel_presets WHERE group_name=?1",-1,&q,NULL)==SQLITE_OK;
-   if(ok) { sqlite3_bind_text(q,1,name,-1,SQLITE_TRANSIENT); ok=sqlite3_step(q)==SQLITE_DONE; }
-   sqlite3_finalize(q); q=NULL;
-   if(ok) {
-      ok=sqlite3_prepare_v2(client_db,"DELETE FROM channel_preset_groups WHERE name=?1",-1,&q,NULL)==SQLITE_OK;
-      if(ok) { sqlite3_bind_text(q,1,name,-1,SQLITE_TRANSIENT); ok=sqlite3_step(q)==SQLITE_DONE; }
+   if (!client_db || backup_imported || !channel_group_valid(name) ||
+       !g_ascii_strcasecmp(name, "Ungrouped")) return false;
+   if (sqlite3_exec(client_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK) return false;
+   sqlite3_stmt *q = NULL;
+   gboolean *used = g_new0(gboolean, 100000);
+   bool ok = sqlite3_prepare_v2(client_db,
+       "INSERT OR IGNORE INTO channel_preset_groups(name) VALUES('Ungrouped')",
+       -1, &q, NULL) == SQLITE_OK;
+   if (ok) ok = sqlite3_step(q) == SQLITE_DONE;
+   sqlite3_finalize(q); q = NULL;
+   if (ok) ok = sqlite3_prepare_v2(client_db,
+       "SELECT slot FROM channel_presets WHERE group_name='Ungrouped'",
+       -1, &q, NULL) == SQLITE_OK;
+   if (ok) {
+      int rc;
+      while ((rc = sqlite3_step(q)) == SQLITE_ROW) {
+         int slot = sqlite3_column_int(q, 0);
+         if (slot >= 0 && slot < 100000) used[slot] = TRUE;
+      }
+      ok = rc == SQLITE_DONE;
+   }
+   sqlite3_finalize(q); q = NULL;
+   if (ok) ok = sqlite3_prepare_v2(client_db,
+       "SELECT slot FROM channel_presets WHERE group_name=?1 ORDER BY slot",
+       -1, &q, NULL) == SQLITE_OK;
+   GArray *slots = g_array_new(FALSE, FALSE, sizeof(int));
+   if (ok) {
+      sqlite3_bind_text(q, 1, name, -1, SQLITE_TRANSIENT);
+      int rc;
+      while ((rc = sqlite3_step(q)) == SQLITE_ROW) {
+         int slot = sqlite3_column_int(q, 0);
+         g_array_append_val(slots, slot);
+      }
+      ok = rc == SQLITE_DONE;
+   }
+   sqlite3_finalize(q); q = NULL;
+   if (ok) ok = sqlite3_prepare_v2(client_db,
+       "UPDATE channel_presets SET group_name='Ungrouped', slot=?1 "
+       "WHERE group_name=?2 AND slot=?3", -1, &q, NULL) == SQLITE_OK;
+   unsigned next = 0;
+   for (guint i = 0; i < slots->len && ok; i++) {
+      int old_slot = g_array_index(slots, int, i);
+      int dest = old_slot;
+      if (dest < 0 || dest >= 100000 || used[dest]) {
+         while (next < 100000 && used[next]) next++;
+         if (next == 100000) { ok = false; break; }
+         dest = (int)next;
+      }
+      used[dest] = TRUE;
+      sqlite3_reset(q);
+      sqlite3_clear_bindings(q);
+      sqlite3_bind_int(q, 1, dest);
+      sqlite3_bind_text(q, 2, name, -1, SQLITE_TRANSIENT);
+      sqlite3_bind_int(q, 3, old_slot);
+      ok = sqlite3_step(q) == SQLITE_DONE && sqlite3_changes(client_db) == 1;
+   }
+   sqlite3_finalize(q); q = NULL;
+   g_array_unref(slots);
+   g_free(used);
+   if (ok) {
+      ok = sqlite3_prepare_v2(client_db,
+           "DELETE FROM channel_preset_groups WHERE name=?1",
+           -1, &q, NULL) == SQLITE_OK;
+      if (ok) {
+         sqlite3_bind_text(q, 1, name, -1, SQLITE_TRANSIENT);
+         ok = sqlite3_step(q) == SQLITE_DONE;
+      }
       sqlite3_finalize(q);
    }
-   if(ok) ok=sqlite3_exec(client_db,"COMMIT",NULL,NULL,NULL)==SQLITE_OK;
-   if(!ok) sqlite3_exec(client_db,"ROLLBACK",NULL,NULL,NULL);
+   if (ok) ok = sqlite3_exec(client_db, "COMMIT", NULL, NULL, NULL) == SQLITE_OK;
+   if (!ok) sqlite3_exec(client_db, "ROLLBACK", NULL, NULL, NULL);
    return ok;
 }
 
- /* Import all records atomically, including replacement of the prior library. */
+/* Import all records atomically, including replacement of the prior library. */
 bool rr_channel_preset_replace_many(const rr_channel_preset_t *items, size_t count, bool replace) {
    if (!client_db || backup_imported || (!items && count) || count > 10000) {
       return false;
