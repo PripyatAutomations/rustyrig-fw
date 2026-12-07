@@ -158,6 +158,9 @@ static const char *kiwi_valid_mode(const char *mode) {
    return NULL;
 }
 static const char *bridge_plugin_initial_mode(const char *driver) {
+   if (!strcmp(driver, "novasdr")) {
+      return "USB";
+   }
    if (!strcmp(driver, "fmdx")) {
       return "WFM";
    }
@@ -177,6 +180,9 @@ static const char *bridge_plugin_initial_mode(const char *driver) {
 }
 #define KIWI_FIRST_FREQUENCY_HZ UINT64_C(7100000)
 static uint64_t bridge_plugin_initial_frequency(const char *driver) {
+   if (!g_strcmp0(driver, "novasdr")) {
+      return 0; /* Receiver advertises its own initial frequency. */
+   }
    if (!g_strcmp0(driver, "fmdx")) {
       return UINT64_C(100000000);
    }
@@ -2012,7 +2018,7 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
          g_free(b);
          return local_bridge_start_failed(driver,"SDR connection proxy is missing or invalid; direct connection blocked");
       }
-      if (strcmp(driver,"kiwi") && strcmp(driver,"openwebrx") && strcmp(driver,"fmdx")) {
+      if (strcmp(driver,"kiwi") && strcmp(driver,"openwebrx") && strcmp(driver,"fmdx") && strcmp(driver,"novasdr")) {
          g_free(proxy_url);
          g_free(proxy_name);
          g_free(text);
