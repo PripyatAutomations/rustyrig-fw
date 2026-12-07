@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // GTK decode output and callsign highlighting (separate from serial terminal).
 #include <gtk/gtk.h>
+#include <gio/gio.h>
 #include "gtk.profile.h"
 #include <librustyaxe/core.h>
 #include <math.h>
@@ -27,6 +28,8 @@
 
 static GtkWidget *decode_notebook;
 static void decoder_time_sync_clicked(GtkButton *button, gpointer data);
+static void decoder_system_sync_clicked(GtkButton *button, gpointer data);
+static void decoder_system_sync_response(GObject *source, GAsyncResult *result, gpointer data);
 /* Decoded messages are not serial bytes. Keep this event-driven view separate from VTE so a noisy worker cannot overwrite or reflow an interactive PTY. */
 typedef struct {
    char source[64], mode[32], grid[16], site[64], receiver_url[512];
@@ -51,7 +54,11 @@ typedef struct {
    decode_image_origin_t wefax_origin;
    GtkWidget *sstv_image;
    GtkWidget *time_clock, *time_station, *time_status, *time_detail;
-   GtkWidget *time_progress, *time_sync;
+   GtkWidget *time_progress, *time_sync, *time_system_sync, *time_system_status;
+   GSubprocess *time_authorizer;
+   GDataInputStream *time_authorizer_output;
+   GCancellable *time_authorizer_cancel;
+   gboolean time_authorized, time_setting;
    guint64 time_anchor_sample;
    guint time_sample_rate;
    int time_year, time_day, time_hour, time_minute;
@@ -133,6 +140,11 @@ static void decode_tab_closed(GtkWidget *page, gpointer user) {
    g_clear_object(&tab->sstv_pix);
    g_clear_object(&tab->sstv_full);
    g_clear_object(&tab->hell_pix);
+   if (tab->time_authorizer_cancel) g_cancellable_cancel(tab->time_authorizer_cancel);
+   if (tab->time_authorizer) g_subprocess_force_exit(tab->time_authorizer);
+   g_clear_object(&tab->time_authorizer_output);
+   g_clear_object(&tab->time_authorizer_cancel);
+   g_clear_object(&tab->time_authorizer);
    memset(tab, 0, sizeof(*tab));
 }
 
@@ -233,6 +245,18 @@ static decode_tab_t *decode_tab_for(const rr_local_modem_decode_t *d) {
                                                   "uncalibrated; never changes OS time. Limited to +/-30 seconds.");
       g_signal_connect(tab->time_sync, "clicked", G_CALLBACK(decoder_time_sync_clicked), tab);
       gtk_box_pack_start(GTK_BOX(body), tab->time_sync, FALSE, FALSE, 0);
+      tab->time_system_sync = gtk_button_new_with_label("Sync system time");
+      gtk_widget_set_tooltip_text(tab->time_system_sync,
+          "Authorize with Polkit on click. The next consistent WWV/WWVH time decode "
+          "and fresh second marker triggers a one-shot system-clock step. "
+          "RF propagation/SDR buffering are uncalibrated. Affects the entire computer.");
+      g_signal_connect(tab->time_system_sync, "clicked", G_CALLBACK(decoder_system_sync_clicked), tab);
+      gtk_box_pack_start(GTK_BOX(body), tab->time_system_sync, FALSE, FALSE, 0);
+      tab->time_system_status = gtk_label_new("OS clock unchanged. Requires explicit authorization.");
+      gtk_label_set_xalign(GTK_LABEL(tab->time_system_status), 0.);
+      gtk_label_set_line_wrap(GTK_LABEL(tab->time_system_status), TRUE);
+      rr_gtk_status_watch(tab->time_system_status, "gtk.decoders.time-system", LOG_INFO);
+      gtk_box_pack_start(GTK_BOX(body), tab->time_system_status, FALSE, FALSE, 0);
       gtk_box_pack_start(GTK_BOX(tab->page), frame, FALSE, FALSE, 4);
    }
    tab->scroll = gtk_scrolled_window_new(NULL, NULL);
