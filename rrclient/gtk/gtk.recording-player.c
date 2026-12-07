@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 // This is part of RustyRig: https://github.com/PripyatAutomations/rustyrig-fw
 // SPDX-License-Identifier: GPL-2.0-only
 // See doc/LICENSE for the full GNU General Public License version 2 text.
@@ -552,6 +553,7 @@ void gtk_recording_player_show(const char *path) {
    g_signal_connect(delete_btn, "clicked", G_CALLBACK(delete_clicked), NULL);
    gtk_box_pack_end(GTK_BOX(controls), delete_btn, FALSE, FALSE, 0);
    player.status = gtk_label_new("Analyzing waveform…");
+   rr_gtk_status_watch(player.status,"gtk.recording-player",LOG_INFO);
    gtk_label_set_xalign(GTK_LABEL(player.status), 0);
    gtk_box_pack_start(GTK_BOX(body), player.status, FALSE, FALSE, 0);
    g_signal_connect(rr_floating_panel_widget(player.panel), "destroy", G_CALLBACK(destroyed), NULL);
