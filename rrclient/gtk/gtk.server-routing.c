@@ -1338,6 +1338,8 @@ static gboolean audio_history_tick(gpointer ignored) {
    return G_SOURCE_CONTINUE;
 }
 static gboolean audio_history_step(gboolean redo) {
+   /* Never roll a staged revision while a server Apply is unresolved. */
+   if (*audio_pending_kind) return FALSE;
    audio_history_capture();
    const char *candidate = audio_history_ready ?
       rrui_patch_history_candidate(&audio_history, redo) : NULL;
@@ -6663,6 +6665,10 @@ static gboolean audio_result(dict *row, const char *profile) {
          return TRUE;
       }
    }
+   /* An authoritative graph refresh invalidates frozen drag indices. */
+   server_audio_motion_clear();
+   g_clear_pointer(&audio_group_controller, rrui_patch_group_free);
+   audio_drag_node = -1;
    g_clear_pointer(&audio_document, g_free);
    audio_document = document;
    audio_page_fill(audio_active_page);
