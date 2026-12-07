@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 #include <rrclient/config.layers.h>
 #include "gtk.toolbar-icons.h"
 //
@@ -955,10 +956,12 @@ void gui_file_editor_open(const char *filepath) {
    editor_syntax_init(ctx);
    if (ctx->syntax_rrs) {
       ctx->syntax_status = gtk_label_new("Checking RustyScript structure…");
+      rr_gtk_status_watch(ctx->syntax_status,"gtk.file-editor",LOG_CRAZY);
       gtk_label_set_xalign(GTK_LABEL(ctx->syntax_status), 0);
       gtk_label_set_selectable(GTK_LABEL(ctx->syntax_status), TRUE);
       gtk_box_pack_start(GTK_BOX(vbox), ctx->syntax_status, FALSE, FALSE, 2);
       ctx->signature_status = gtk_label_new("");
+      rr_gtk_status_watch(ctx->signature_status,"gtk.file-editor",LOG_CRAZY);
       gtk_label_set_xalign(GTK_LABEL(ctx->signature_status), 0);
       gtk_label_set_selectable(GTK_LABEL(ctx->signature_status), TRUE);
       gtk_box_pack_start(GTK_BOX(vbox), ctx->signature_status, FALSE, FALSE, 2);
@@ -1078,6 +1081,7 @@ void gui_file_editor_open(const char *filepath) {
    g_signal_connect(btn_discard, "clicked", G_CALLBACK(on_discard_clicked), ctx);
    if (ctx->syntax_rrs || ctx->syntax_cfg) {
       ctx->action_status = gtk_label_new("");
+      rr_gtk_status_watch(ctx->action_status,"gtk.file-editor",LOG_INFO);
       gtk_label_set_xalign(GTK_LABEL(ctx->action_status), 0);
       gtk_label_set_selectable(GTK_LABEL(ctx->action_status), TRUE);
       gtk_label_set_ellipsize(GTK_LABEL(ctx->action_status), PANGO_ELLIPSIZE_END);
@@ -2769,6 +2773,7 @@ static GtkWidget *client_audio_setup_panel(void) {
       gtk_box_pack_start(GTK_BOX(rates), rate_widgets[i], FALSE, FALSE, 0);
    }
    ui->status = gtk_label_new("");
+   rr_gtk_status_watch(ui->status,"gtk.file-editor",LOG_INFO);
    ui->result_token = event_on_message_domain_token(RRCLIENT_AUDIO_DEVICES_RESULT, client_audio_applied, ui, "gtk");
    gtk_label_set_xalign(GTK_LABEL(ui->status), 0);
    gtk_label_set_line_wrap(GTK_LABEL(ui->status), TRUE);
@@ -3370,6 +3375,7 @@ static GtkWidget *window_state_editor_page(void) {
    gtk_container_add(GTK_CONTAINER(scroll), tree);
    gtk_box_pack_start(GTK_BOX(box), scroll, TRUE, TRUE, 0);
    ui->status = gtk_label_new("");
+   rr_gtk_status_watch(ui->status,"gtk.file-editor",LOG_INFO);
    gtk_label_set_xalign(GTK_LABEL(ui->status), 0);
    gtk_box_pack_start(GTK_BOX(box), ui->status, FALSE, FALSE, 4);
    g_signal_connect(ui->regex_entry, "changed", G_CALLBACK(window_editor_refresh), ui);
