@@ -4763,47 +4763,9 @@ static gint soundboard_trigger_hit(double x, double y) {
  * existence doesn't imply ownership of any block, socket or connection. */
 static void routing_rackbay_rails(cairo_t *cr, guint ignored) {
    (void)ignored;
-   /* Exactly the same growing bounds used by pan, fit and drag. */
-   double extent_width = 0.;
-   guint rows = 0;
-   routing_rackbay_extent(&extent_width, NULL, &rows);
-   const double width = MAX(0., extent_width - GRAPH_LAYOUT_MARGIN - 12.);
-   double clip_x1, clip_y1, clip_x2, clip_y2;
-   cairo_clip_extents(cr, &clip_x1, &clip_y1, &clip_x2, &clip_y2);
-   cairo_save(cr);
-   for (guint row = 0; row < rows; row++) {
-      double y = RACKBAY_START_Y + row * RACKBAY_PITCH_Y;
-      if (y + (5. * RRUI_GTK_RACK_UNIT_H) + 20. < clip_y1 || y - 20. > clip_y2) {
-         continue;
-      }
-      /* A recess behind every rail pair makes unoccupied slots readable. */
-      cairo_set_source_rgba(cr, .055, .070, .085, .62);
-      cairo_rectangle(cr, 12., y - 5., width, (5. * RRUI_GTK_RACK_UNIT_H) + 16.);
-      cairo_fill(cr);
-      for (guint bar = 0; bar < 2; bar++) {
-         double rail = y + (bar ? (5. * RRUI_GTK_RACK_UNIT_H) + 6. : -17.);
-         cairo_pattern_t *metal = cairo_pattern_create_linear(0, rail, 0, rail + 12.);
-         cairo_pattern_add_color_stop_rgb(metal, 0., .075, .10, .13);
-         cairo_pattern_add_color_stop_rgb(metal, .35, .23, .28, .33);
-         cairo_pattern_add_color_stop_rgb(metal, 1., .07, .10, .13);
-         cairo_rectangle(cr, 12., rail, width, 12.);
-         cairo_set_source(cr, metal);
-         cairo_fill(cr);
-         cairo_pattern_destroy(metal);
-         cairo_set_source_rgba(cr, .75, .81, .84, .22);
-         cairo_rectangle(cr, 12., rail, width, 1.);
-         cairo_fill(cr);
-         for (double x = RACKBAY_START_X - 19.; x < width + 12.; x += RACKBAY_PITCH_X) {
-            if (x < clip_x1 - 10. || x > clip_x2 + 10.) {
-               continue;
-            }
-            cairo_arc(cr, x, rail + 6., 2.3, 0., G_PI * 2.);
-            cairo_set_source_rgba(cr, .86, .89, .9, .5);
-            cairo_fill(cr);
-         }
-      }
-   }
-   cairo_restore(cr);
+   double width = 0., height = 0.;
+   routing_rackbay_extent(&width, &height, NULL);
+   rr_gtk_graph_rack_rails(cr, width, height, RACKBAY_START_Y);
 }
 static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unused) {
    gint64 draw_started = rr_gtk_profile_enabled() ? g_get_monotonic_time() : 0;
