@@ -548,7 +548,7 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
       char driver_key[128];
       entry_key(driver_key, prefix, "driver");
       const char *driver = dict_get(json, driver_key, provider);
-      if (strcmp(driver, "kiwi") && strcmp(driver, "openwebrx") && strcmp(driver, "spyserver") && strcmp(driver, "rtl_tcp") && strcmp(driver, "fmdx") && strcmp(driver, "ubersdr") && strcmp(driver, "sdrlist") && strcmp(driver, "novasdr")) {
+      if (strcmp(driver, "kiwi") && strcmp(driver, "openwebrx") && strcmp(driver, "spyserver") && strcmp(driver, "rtl_tcp") && strcmp(driver, "fmdx") && strcmp(driver, "ubersdr") && strcmp(driver, "sdrlist") && strcmp(driver, "novasdr") && strcmp(driver, "ubersdr")) {
          g_free(r);
          continue;
       }
@@ -595,7 +595,7 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
       bool numeric_api =
          api_type == VAL_INT || api_type == VAL_UINT || api_type == VAL_LONG || api_type == VAL_ULONG || api_type == VAL_LLONG || api_type == VAL_ULLONG;
       r->ext_api = numeric_api ? CLAMP(entry_integer(json, prefix, "ext_api", -1), -1, INT_MAX) : -1;
-      if ((!strcmp(r->driver, "spyserver") && !strcmp(provider, "spyserver")) || !strcmp(r->driver, "fmdx") || !strcmp(r->driver, "ubersdr")) {
+      if ((!strcmp(r->driver, "spyserver") && !strcmp(provider, "spyserver")) || !strcmp(r->driver, "fmdx")) {
          r->ext_api = 0; /* Public listings do not confer connect permission. */
       }
       r->offline = entry_flag(json, prefix, "offline");
@@ -673,7 +673,7 @@ bool receiver_directory_entry_listed_available(const receiver_directory_entry_t 
 
 bool receiver_directory_entry_can_retry(const receiver_directory_entry_t *r) {
    return r && !receiver_directory_entry_web_only(r) && r->driver &&
-          (!strcmp(r->driver, "kiwi") || !strcmp(r->driver, "openwebrx") || !strcmp(r->driver, "fmdx") || !strcmp(r->driver, "novasdr") ||
+          (!strcmp(r->driver, "kiwi") || !strcmp(r->driver, "openwebrx") || !strcmp(r->driver, "fmdx") || !strcmp(r->driver, "novasdr") || !strcmp(r->driver, "ubersdr") ||
            ((!strcmp(r->driver, "rtl_tcp") || !strcmp(r->driver, "spyserver")) && r->manual)) &&
           r->ext_api > 0 && !r->flagged && !r->deleted && (!r->local_state || strcmp(r->local_state, "restricted"));
 }
@@ -697,6 +697,7 @@ char *receiver_directory_bridge_config(const receiver_directory_entry_t *r) {
    bool kiwi = !strcmp(r->driver, "kiwi");
    bool fmdx = !strcmp(r->driver, "fmdx");
    bool nova = !strcmp(r->driver, "novasdr");
+   bool uber = !strcmp(r->driver, "ubersdr");
    bool secure = !g_ascii_strcasecmp(scheme, "https");
 
    for (const char *p = host; *p; p++) {
@@ -726,7 +727,8 @@ char *receiver_directory_bridge_config(const receiver_directory_entry_t *r) {
                                   "profile = %s\nrig = receiver-selected\n"
                                   "%srx-modes = %s\nrx-audio = true\ntx-supported = false\n",
                                   r->driver, host, port, secure ? "true" : "false", profile, coverage,
-                                  nova           ? "USB LSB AM FM SAM"
+                                  uber           ? "USB LSB AM SAM FM CWU CWL"
+                                  : nova           ? "USB LSB AM FM SAM"
                                   : fmdx      ? "WFM"
                                   : kiwi       ? "USB USN LSB LSN AM AMN AMW SAM SAL SAU SAS QAM CW CWN NBFM NNFM IQ"
                                   : (rtl || spy) ? "AM NFM FM USB LSB CW"
@@ -1481,9 +1483,10 @@ bool receiver_directory_add_manual(const rr_receiver_manual_add_t *request) {
    bool spy = !strcmp(driver, "spyserver");
    bool fm = !strcmp(driver, "fmdx");
    bool ns = !strcmp(driver, "novasdr");
+   bool uber = !strcmp(driver, "ubersdr");
    char *url = canonical_url(request->url);
-   if ((strcmp(driver, "kiwi") && !owrx && !rtl && !spy && !fm && !ns) || !url || strlen(url) > 511 || !*request->url ||
-       ((owrx || rtl || spy || fm || ns) && (request->username[0] || request->password[0])) ||
+   if ((strcmp(driver, "kiwi") && !owrx && !rtl && !spy && !fm && !ns && !uber) || !url || strlen(url) > 511 || !*request->url ||
+       ((owrx || rtl || spy || fm || ns || uber) && (request->username[0] || request->password[0])) ||
        (request->profile[0] &&
         (!owrx || strspn(request->profile, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.") != strlen(request->profile))) ||
        strlen(request->password) > 128 || strpbrk(request->password, " \r\n") || strpbrk(request->username, "\r\n") ||
@@ -2002,7 +2005,7 @@ static GString *web_directory_normalize(const char *body, const char *provider) 
              "%s{\"url\":\"%s\",\"name\":\"%s\",\"loc\":\"%s\","
              "\"country\":\"%s\",\"driver\":\"%s\",\"description\":\"%s\","
              "\"ext_api\":%d,\"offline\":%s}",
-             count ? "," : "", u, n, l, c, provider, d, fmdx ? 1 : 0, online ? "false" : "true");
+             count ? "," : "", u, n, l, c, provider, d, 1, online ? "false" : "true");
          count++;
       }
       g_free(u); g_free(n); g_free(l); g_free(c); g_free(d);
@@ -2016,7 +2019,7 @@ static GString *web_directory_normalize(const char *body, const char *provider) 
       return NULL;
    }
    Log(LOG_INFO, "receiver.directory", "Normalized %u public %s entries (%s)", count, provider,
-       fmdx ? "experimental native MP3 receive" : "browser-only");
+       fmdx ? "experimental native MP3 receive" : "native Opus receive");
    return out;
 }
 
