@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 // This is part of RustyRig: https://github.com/PripyatAutomations/rustyrig-fw
 // SPDX-License-Identifier: GPL-2.0-only
 // See doc/LICENSE for the full GNU General Public License version 2 text.
@@ -195,6 +196,7 @@ static void gtk_manage_certificates(GtkWidget *unused, gpointer unused_data) {
    gtk_box_pack_start(GTK_BOX(area), list, TRUE, TRUE, 6);
    g_signal_connect(list, "button-press-event", G_CALLBACK(identity_list_menu), dlg);
    GtkWidget *status = gtk_label_new("");
+   rr_gtk_status_watch(status,"gtk.identity",LOG_INFO);
    gtk_label_set_xalign(GTK_LABEL(status), 0);
    gtk_box_pack_start(GTK_BOX(area), status, FALSE, FALSE, 8);
    /* Keep the controls usable at tablet/half-screen widths. */
