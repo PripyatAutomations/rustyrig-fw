@@ -599,6 +599,10 @@ its receivers in Ungrouped. Existing Favorites and their independent
 folder memberships remain untouched.
 
 User SDRs and folder assignments persist locally across restarts and
-upstream catalog refreshes. The public source policy remains
-authoritative: a manual receiver cannot override a published API opt-out,
-and native bridge eligibility never permits transmitting.
+upstream catalog refreshes. The public source policy remains authoritative: a manual receiver cannot
+override a published KiwiSDR API opt-out, and native bridge eligibility
+never permits transmitting. SDR List's browser-first `ext_api=0` is
+metadata about an unconfirmed protocol, not a station's published
+operator opt-out. An explicit Kiwi-compatible connection to a
+PhantomSDR+/Web-888 station may be saved as a manual receiver only when
+the operator has enabled the optional compatibility endpoint.
