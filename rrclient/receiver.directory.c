@@ -526,7 +526,7 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
    }
 
    const char *provider = dict_get(json, "provider", "kiwi");
-   if (integer(json, "schema", -1) != 1 || (strcmp(provider, "kiwi") && strcmp(provider, "openwebrx") && strcmp(provider, "spyserver")) ||
+   if (integer(json, "schema", -1) != 1 || (strcmp(provider, "kiwi") && strcmp(provider, "openwebrx") && strcmp(provider, "spyserver") && strcmp(provider, "fmdx") && strcmp(provider, "ubersdr")) ||
        !strstr(data, "\"receivers\"")) {
       dict_free(json);
 
@@ -547,11 +547,11 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
       char driver_key[128];
       entry_key(driver_key, prefix, "driver");
       const char *driver = dict_get(json, driver_key, provider);
-      if (strcmp(driver, "kiwi") && strcmp(driver, "openwebrx") && strcmp(driver, "spyserver") && strcmp(driver, "rtl_tcp")) {
+      if (strcmp(driver, "kiwi") && strcmp(driver, "openwebrx") && strcmp(driver, "spyserver") && strcmp(driver, "rtl_tcp") && strcmp(driver, "fmdx") && strcmp(driver, "ubersdr")) {
          g_free(r);
          continue;
       }
-      r->driver = !strcmp(driver, "openwebrx") ? "openwebrx" : !strcmp(driver, "spyserver") ? "spyserver" : !strcmp(driver, "rtl_tcp") ? "rtl_tcp" : "kiwi";
+      r->driver = !strcmp(driver, "openwebrx") ? "openwebrx" : !strcmp(driver, "spyserver") ? "spyserver" : !strcmp(driver, "rtl_tcp") ? "rtl_tcp" : !strcmp(driver, "fmdx") ? "fmdx" : !strcmp(driver, "ubersdr") ? "ubersdr" : "kiwi";
       r->url = entry_field(json, prefix, "url");
       if (!strcmp(r->driver, "spyserver") || !strcmp(r->driver, "rtl_tcp")) {
          if ((!strcmp(r->driver, "spyserver") && !spyserver_url_valid(r->url)) || (!strcmp(r->driver, "rtl_tcp") && !rtl_tcp_url_valid(r->url))) {
@@ -594,7 +594,7 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
       bool numeric_api =
          api_type == VAL_INT || api_type == VAL_UINT || api_type == VAL_LONG || api_type == VAL_ULONG || api_type == VAL_LLONG || api_type == VAL_ULLONG;
       r->ext_api = numeric_api ? CLAMP(entry_integer(json, prefix, "ext_api", -1), -1, INT_MAX) : -1;
-      if (!strcmp(r->driver, "spyserver") && !strcmp(provider, "spyserver")) {
+      if ((!strcmp(r->driver, "spyserver") && !strcmp(provider, "spyserver")) || !strcmp(r->driver, "fmdx") || !strcmp(r->driver, "ubersdr")) {
          r->ext_api = 0; /* Public listings do not confer connect permission. */
       }
       r->offline = entry_flag(json, prefix, "offline");
@@ -651,7 +651,7 @@ bool receiver_directory_entry_web_only(const receiver_directory_entry_t *r) {
 }
 
 bool receiver_directory_entry_listed_available(const receiver_directory_entry_t *r) {
-   if (!r || !r->driver || receiver_directory_entry_web_only(r) || r->flagged || r->offline || r->deleted ||
+   if (!r || !r->driver || r->flagged || r->offline || r->deleted ||
        (r->local_state && strcmp(r->local_state, "unknown") && strcmp(r->local_state, "good"))) {
       return false;
    }
@@ -664,8 +664,8 @@ bool receiver_directory_entry_listed_available(const receiver_directory_entry_t 
        r->users_max > 0 && r->ext_api > 0 && r->ext_api < r->users_max) {
       return false;
    }
-   if (!strcmp(r->driver, "spyserver")) {
-      return true; /* Public metadata. */
+   if (receiver_directory_entry_web_only(r) || !strcmp(r->driver, "spyserver")) {
+      return true; /* Public metadata, including browser-only receivers. */
    }
    return receiver_directory_entry_accessible(r);
 }
