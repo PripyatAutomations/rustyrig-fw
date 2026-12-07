@@ -56,8 +56,11 @@ bool rrclient_local_bridge_ui_connected(const char *url);
  * This is cancellable, not a successful Connected state. */
 bool rrclient_local_bridge_ui_connecting(const char *url);
 bool rrclient_local_bridge_ui_reconnecting(const char *url);
-/* Terminally failed local connection; clears on next explicit retry. */
+/* An SDR whose plugin exhausted retries is unreachable until the one-hour
+ * cooldown expires. These queries are thread-safe for GTK's snapshot view. */
 bool rrclient_local_bridge_ui_failed(const char *url);
+int64_t rrclient_local_bridge_ui_unreachable_until(const char *url); /* Unix microseconds */
+bool rrclient_local_bridge_ui_expire_failures(void);
 #define RRCLIENT_LOCAL_BRIDGE_WATERFALL_REQUEST "client.local-bridge.waterfall.request"
 typedef struct {
    bool enabled;
