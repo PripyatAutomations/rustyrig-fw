@@ -751,7 +751,7 @@ FT8 decoder supplies sync score, **not SNR**; no dB estimate is fabricated.
 
 ## IRC artwork archiver example
 
-The example `doc/examples/scripts/ascii-art.rrs` demonstrates ordinary user
+The example `rrscripts/ascii-art.rrs` demonstrates ordinary user
 automation, with all capture, burst-grouping, filenames, and playback logic
 implemented **in RustyScript**, not hardwired into the client.
 
@@ -970,7 +970,7 @@ script("/west-east", "Move panel between west and east", {
 
 Local RustyScript slash commands can run while the client is offline; normal built-in command precedence and restrictions still apply.
 
-A ready-to-load demonstration is included at `doc/examples/scripts/panel-layout.rrs`.
+A ready-to-load demonstration is included at `rrscripts/panel-layout.rrs`.
 Copy it to your client scripts root or `autoload/` and invoke
 `/spectrum-east`, `/spectrum-main`, or `/vfo-west` after loading it.
 
@@ -1046,7 +1046,7 @@ a script cancels and joins its outstanding workers. WebSockets are not yet expos
 
 ### SDR manager example
 
-Install `doc/examples/scripts/sdr.rrs` under the script root, then
+Install `rrscripts/sdr.rrs` under the script root, then
 `/script load sdr.rrs`. The script implements `/sdr`, `/sdr open Hz MODE`,
 `/sdr Hz MODE`, `/sdr favorites`, `/sdr list`, and `/sdr close URL-or-room`.
 The list and close operations are scoped to the selected RustyRig server.
