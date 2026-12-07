@@ -2122,6 +2122,82 @@ bool rr_channel_preset_delete(const char *group, unsigned slot) {
    sqlite3_finalize(q);
    return ok;
 }
+/* Move a single stored memory, never replacing a destination row. SQLite
+ * holds the entire operation in one transaction so both group and slot
+ * remain unchanged on failure, including a full destination group. */
+static bool channel_group_valid(const char *name);
+bool rr_channel_preset_move(const char *group, unsigned slot,
+                            const char *destination_group, unsigned *new_slot) {
+   if (!client_db || backup_imported || !group || !*group ||
+       !channel_group_valid(destination_group) || slot > 99999 ||
+       !g_ascii_strcasecmp(group, destination_group)) return false;
+   if (sqlite3_exec(client_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK)
+      return false;
+   sqlite3_stmt *q = NULL;
+   bool ok = sqlite3_prepare_v2(client_db,
+      "SELECT 1 FROM channel_presets WHERE group_name=?1 AND slot=?2",
+      -1, &q, NULL) == SQLITE_OK;
+   if (ok) {
+      sqlite3_bind_text(q, 1, group, -1, SQLITE_TRANSIENT);
+      sqlite3_bind_int(q, 2, (int)slot);
+      ok = sqlite3_step(q) == SQLITE_ROW;
+   }
+   sqlite3_finalize(q); q = NULL;
+   /* The destination must already exist, except for built-in Ungrouped. */
+   if (ok && g_ascii_strcasecmp(destination_group, "Ungrouped")) {
+      ok = sqlite3_prepare_v2(client_db,
+         "SELECT 1 FROM channel_preset_groups WHERE name=?1 UNION "
+         "SELECT 1 FROM channel_presets WHERE group_name=?1 LIMIT 1",
+         -1, &q, NULL) == SQLITE_OK;
+      if (ok) {
+         sqlite3_bind_text(q, 1, destination_group, -1, SQLITE_TRANSIENT);
+         ok = sqlite3_step(q) == SQLITE_ROW;
+      }
+      sqlite3_finalize(q); q = NULL;
+   }
+   gboolean *used = g_new0(gboolean, 100000);
+   if (ok) {
+      ok = sqlite3_prepare_v2(client_db,
+         "SELECT slot FROM channel_presets WHERE group_name=?1",
+         -1, &q, NULL) == SQLITE_OK;
+      if (ok) {
+         sqlite3_bind_text(q, 1, destination_group, -1, SQLITE_TRANSIENT);
+         int rc;
+         while ((rc = sqlite3_step(q)) == SQLITE_ROW) {
+            int occupied = sqlite3_column_int(q, 0);
+            if (occupied >= 0 && occupied < 100000) used[occupied] = TRUE;
+         }
+         ok = rc == SQLITE_DONE;
+      }
+      sqlite3_finalize(q); q = NULL;
+   }
+   unsigned destination_slot = slot;
+   if (ok && used[destination_slot]) {
+      destination_slot = 0;
+      while (destination_slot < 100000 && used[destination_slot])
+         destination_slot++;
+      if (destination_slot == 100000) ok = false;
+   }
+   g_free(used);
+   if (ok) {
+      ok = sqlite3_prepare_v2(client_db,
+         "UPDATE channel_presets SET group_name=?1, slot=?2 "
+         "WHERE group_name=?3 AND slot=?4", -1, &q, NULL) == SQLITE_OK;
+      if (ok) {
+         sqlite3_bind_text(q, 1, destination_group, -1, SQLITE_TRANSIENT);
+         sqlite3_bind_int(q, 2, (int)destination_slot);
+         sqlite3_bind_text(q, 3, group, -1, SQLITE_TRANSIENT);
+         sqlite3_bind_int(q, 4, (int)slot);
+         ok = sqlite3_step(q) == SQLITE_DONE &&
+              sqlite3_changes(client_db) == 1;
+      }
+      sqlite3_finalize(q);
+   }
+   if (ok) ok = sqlite3_exec(client_db, "COMMIT", NULL, NULL, NULL) == SQLITE_OK;
+   if (!ok) sqlite3_exec(client_db, "ROLLBACK", NULL, NULL, NULL);
+   if (ok && new_slot) *new_slot = destination_slot;
+   return ok;
+}
 void rr_channel_preset_foreach(rr_channel_preset_visitor visitor, void *user) {
    if (!client_db || !visitor) {
       return;
