@@ -527,7 +527,7 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
    }
 
    const char *provider = dict_get(json, "provider", "kiwi");
-   if (integer(json, "schema", -1) != 1 || (strcmp(provider, "kiwi") && strcmp(provider, "openwebrx") && strcmp(provider, "spyserver") && strcmp(provider, "fmdx") && strcmp(provider, "ubersdr") && strcmp(provider, "sdrlist") && strcmp(provider, "receiverbook")) ||
+   if (integer(json, "schema", -1) != 1 || (strcmp(provider, "kiwi") && strcmp(provider, "openwebrx") && strcmp(provider, "spyserver") && strcmp(provider, "fmdx") && strcmp(provider, "ubersdr") && strcmp(provider, "sdrlist") && strcmp(provider, "receiverbook") && strcmp(provider, "sdrx")) ||
        !strstr(data, "\"receivers\"")) {
       dict_free(json);
 
@@ -2053,6 +2053,78 @@ static GString *web_directory_normalize(const char *body, const char *provider) 
    return out;
 }
 
+/* Standalone rrclient uses the same strict, metadata-only SDRx policy
+ * as rrserver. Cache last-good data, don't probe listed stations. */
+static GString *sdrx_normalize(const char *body) {
+   if (!body || strlen(body)>DIRECTORY_MAX_BODY) return NULL;
+   const char *p=body;
+   while (g_ascii_isspace(*p)) ++p;
+   char *wrapped=*p=='[' ? g_strdup_printf("{\"stations\":%s}",p) : g_strdup(p);
+   dict *d=json2dict(wrapped);
+   g_free(wrapped);
+   if (!d) return NULL;
+   if (dict_get_type(d,"stations[0].url")==VAL_END &&
+       dict_get_type(d,"stations[0].host")==VAL_END &&
+       dict_get_type(d,"stations[0].hostname")==VAL_END) {
+      dict_free(d);return NULL;
+   }
+   GString *out=g_string_new("{\"schema\":1,\"provider\":\"sdrx\",\"receivers\":[");
+   unsigned added=0;
+   for (unsigned i=0;i<DIRECTORY_MAX_ROWS && out->len<DIRECTORY_MAX_BODY;++i) {
+      char prefix[64],key[128];
+      g_snprintf(prefix,sizeof(prefix),"stations[%u]",i);
+      entry_key(key,prefix,"url");
+      if (dict_get_type(d,key)==VAL_END) {
+         entry_key(key,prefix,"host");
+         if (dict_get_type(d,key)==VAL_END) {
+            entry_key(key,prefix,"hostname");
+            if (dict_get_type(d,key)==VAL_END) break;
+         }
+      }
+      char *protocol=entry_field(d,prefix,"protocol");
+      if (!*protocol) {g_free(protocol);protocol=entry_field(d,prefix,"type");}
+      const char *driver=NULL;
+      if (!g_ascii_strcasecmp(protocol,"rtl_tcp") || !g_ascii_strcasecmp(protocol,"rtl-tcp"))
+         driver="rtl_tcp";
+      else if (!g_ascii_strcasecmp(protocol,"spyserver")) driver="spyserver";
+      else if (!g_ascii_strcasecmp(protocol,"openwebrx")) driver="openwebrx";
+      g_free(protocol);
+      if (!driver) continue;
+      char *url=entry_field(d,prefix,"url");
+      if (!*url) {
+         char *host=entry_field(d,prefix,"host");
+         if (!*host) {g_free(host);host=entry_field(d,prefix,"hostname");}
+         long long port=entry_integer(d,prefix,"port",0);
+         if (port<1 || port>65535 || strlen(host)>253 ||
+             strspn(host,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")!=strlen(host)) {
+            g_free(host);g_free(url);continue;
+         }
+         g_free(url);
+         url=g_strdup_printf("%s://%s:%lld",
+            !strcmp(driver,"rtl_tcp")?"rtl_tcp":!strcmp(driver,"spyserver")?"spyserver":"http",host,port);
+         g_free(host);
+      }
+      gboolean native=!strcmp(driver,"rtl_tcp") || !strcmp(driver,"spyserver");
+      gboolean okay=native ? g_str_has_prefix(url,!strcmp(driver,"rtl_tcp")?"rtl_tcp://":"spyserver://")
+                            : http_uri(url)!=NULL;
+      if (!okay || strlen(url)>511) {g_free(url);continue;}
+      char *name=entry_field(d,prefix,"name");
+      if (!*name) {g_free(name);name=entry_field(d,prefix,"label");}
+      char *u=json_escape(url),*n=json_escape(*name?name:"SDRx receiver");
+      if (u && n) {
+         g_string_append_printf(out,"%s{\"url\":\"%s\",\"driver\":\"%s\","
+             "\"name\":\"%s\",\"description\":\"SDRx.io public listing\","
+             "\"ext_api\":%d}",added?",":"",u,driver,n,native?0:1);
+         ++added;
+      }
+      g_free(u);g_free(n);g_free(name);g_free(url);
+   }
+   dict_free(d);
+   g_string_append(out,"]}");
+   if (!added || out->len>DIRECTORY_MAX_BODY) {g_string_free(out,TRUE);return NULL;}
+   return out;
+}
+
 /* sdr-list.xyz publishes a top-level JSON array. Wrap it only for
  * json2dict's existing field access; never query individual SDR hosts. */
 static GString *sdrlist_normalize(const char *body) {
@@ -2269,6 +2341,10 @@ static gpointer fetch(gpointer user) {
    }
 
    if (j->result == CURLE_OK && j->status == 200) {
+      if (!strcmp(j->provider, "sdrx")) {
+         GString *normalized=sdrx_normalize(j->body->str);
+         if (normalized) {g_string_free(j->body,TRUE);j->body=normalized;}
+      }
       if (!strcmp(j->provider, "sdrlist")) {
          GString *normalized = sdrlist_normalize(j->body->str);
          if (normalized) {
@@ -2338,7 +2414,7 @@ static gboolean finish(gpointer unused) {
    /* The OpenWebRX provider has a wholly separate cache and deadline. A
     * malformed/failed response cannot modify Kiwi rows or mark stale SDRs. */
    if (job->provider && (!strcmp(job->provider, "openwebrx") || !strcmp(job->provider, "spyserver") ||
-                          !strcmp(job->provider, "fmdx") || !strcmp(job->provider, "ubersdr") || !strcmp(job->provider, "sdrlist"))) {
+                          !strcmp(job->provider, "fmdx") || !strcmp(job->provider, "ubersdr") || !strcmp(job->provider, "sdrlist") || !strcmp(job->provider, "sdrx"))) {
       GPtrArray *incoming = job->parsed;
       job->parsed = NULL;
       if (incoming) {
@@ -2676,7 +2752,7 @@ bool receiver_directory_import_snapshot(const char *data, size_t length, const c
    dict *meta = json2dict(data);
    const char *provider = meta ? dict_get(meta, "provider", "kiwi") : "kiwi";
    bool secondary = !strcmp(provider, "openwebrx") || !strcmp(provider, "spyserver") ||
-                    !strcmp(provider, "fmdx") || !strcmp(provider, "ubersdr") || !strcmp(provider, "sdrlist") || !strcmp(provider, "receiverbook");
+                    !strcmp(provider, "fmdx") || !strcmp(provider, "ubersdr") || !strcmp(provider, "sdrlist") || !strcmp(provider, "receiverbook") || !strcmp(provider, "sdrx");
    if (secondary) {
       /* Independent provider import: preserve Kiwi cache validators/deadline
        * and any unrelated manual/cluster receivers. */
