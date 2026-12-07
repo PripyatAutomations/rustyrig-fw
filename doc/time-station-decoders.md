@@ -81,7 +81,12 @@ It opens a Polkit authentication prompt immediately when clicked, using
 `pkexec /usr/libexec/rustyrig/rr-time-set-helper`. The privileged helper
 waits up to four minutes for the next trustworthy, consistent two-frame
 time observation with a recent PCM marker, then performs one OS clock step
-and exits. The user must authorize again for another step. No daemon or
+and exits. A dedicated `org.rustyrig.set-system-time` Polkit action
+authorizes only `/usr/libexec/rustyrig/rr-time-set-helper`, using
+`auth_admin` rather than `auth_admin_keep` so the standard policy does not
+cache authorization for later operations. The main client is never launched
+as root, and the helper accepts only a single validated UTC timestamp.
+The user must authorize again for another step. No daemon or
 unprompted system time adjustment is enabled.
 
 **Warning:** A remote SDR can introduce approximately **100–5,000 ms
@@ -90,7 +95,12 @@ WWV propagation, audio processing and software scheduling add further
 uncalibrated error. The UI explicitly warns before privilege escalation.
 This is approximate clock correction, **not an NTP/chrony replacement**.
 Local RF/capture-time calibration would be needed for precision timing.
-The operator can cancel the prompt or close the decoder tab to abort.
+The **Relinquish privileges** button cancels an armed sync, stops the
+privileged helper, and prevents it from performing any further clock
+changes. Closing the decoder tab also cancels the helper. If the timestamp
+was already sent, the OS clock may already have changed. This control
+does not revoke unrelated applications' PolicyKit approvals or override
+custom administrator policies that explicitly retain authorizations.
 If `pkexec` or a graphical Polkit authentication agent is absent, the
 request fails without altering system time.
 
