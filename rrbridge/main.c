@@ -219,7 +219,13 @@ static void status(void *user, const char *text) {
    if (!strncmp(text, wf_stats, sizeof(wf_stats) - 1)) {
       return;
    }
-   Log(LOG_INFO, "rrbridge", "%s", text);
+   /* These are failures affecting real RX usability, not routine online
+    * messages. Send warning severity through the supervised IPC logger. */
+   bool bad = strstr(text, "stalled") || strstr(text, "timeout") ||
+              strstr(text, "failed") || strstr(text, "denied") ||
+              strstr(text, "disconnected") || strstr(text, "unsupported") ||
+              strstr(text, "invalid") || strstr(text, "requires libopus");
+   Log(bad ? LOG_WARN : LOG_INFO, "rrbridge", "%s", text);
    /* The logger callback forwards this event with all other diagnostics. */
 }
 
