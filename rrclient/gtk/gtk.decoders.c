@@ -1340,6 +1340,76 @@ static void decode_snapshot_received(const rr_event_message_t *message, void *un
    }
 }
 
+
+/* pkexec prompts immediately on click; after READY the helper remains
+ * blocked until a fresh radio decode is available. No shell is involved. */
+static void decoder_system_sync_response(GObject *source, GAsyncResult *result, gpointer data) {
+   decode_tab_t *tab = data;
+   GError *error = NULL;
+   gsize length = 0;
+   char *line = g_data_input_stream_read_line_finish(G_DATA_INPUT_STREAM(source), result, &length, &error);
+   if (!tab->time_system_status || !tab->time_authorizer ||
+       !tab->time_authorizer_cancel || g_cancellable_is_cancelled(tab->time_authorizer_cancel)) {
+      g_clear_error(&error);
+      g_free(line);
+      return;
+   }
+   if (line && !strcmp(line, "READY") && !tab->time_setting) {
+      tab->time_authorized = TRUE;
+      gtk_label_set_text(GTK_LABEL(tab->time_system_status),
+          "Authorized. Waiting for next consistent WWV UTC frame and fresh second marker.");
+      Log(LOG_INFO, "gtk.decoders.time-system", "WWV clock helper authorized; waiting for fresh time decode");
+      g_data_input_stream_read_line_async(tab->time_authorizer_output, G_PRIORITY_DEFAULT,
+                                           tab->time_authorizer_cancel, decoder_system_sync_response, tab);
+      g_free(line);
+      return;
+   }
+   if (line && !strcmp(line, "OK")) {
+      gtk_label_set_text(GTK_LABEL(tab->time_system_status),
+          "System clock set from WWV estimate (RF/SDR delay uncalibrated).");
+      Log(LOG_INFO, "gtk.decoders.time-system", "System clock update succeeded");
+   } else {
+      char *status = g_strdup_printf("System clock unchanged: %s",
+          line ? line : error ? error->message : "authorization denied or helper exited");
+      gtk_label_set_text(GTK_LABEL(tab->time_system_status), status);
+      Log(LOG_WARN, "gtk.decoders.time-system", "%s", status);
+      g_free(status);
+   }
+   tab->time_authorized = FALSE;
+   tab->time_setting = FALSE;
+   gtk_widget_set_sensitive(tab->time_system_sync, TRUE);
+   g_clear_object(&tab->time_authorizer_output);
+   g_clear_object(&tab->time_authorizer_cancel);
+   g_clear_object(&tab->time_authorizer);
+   g_clear_error(&error);
+   g_free(line);
+}
+
+static void decoder_system_sync_clicked(GtkButton *button, gpointer data) {
+   decode_tab_t *tab = data;
+   if (!tab || !tab->time_system_status || tab->time_authorizer) return;
+   GError *error = NULL;
+   tab->time_authorizer = g_subprocess_new(
+       G_SUBPROCESS_FLAGS_STDIN_PIPE | G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE,
+       &error, "/usr/bin/pkexec", "/usr/libexec/rustyrig/rr-time-set-helper", NULL);
+   if (!tab->time_authorizer) {
+      char *status = g_strdup_printf("Clock authorization unavailable: %s",
+                                    error ? error->message : "pkexec not installed");
+      gtk_label_set_text(GTK_LABEL(tab->time_system_status), status);
+      Log(LOG_WARN, "gtk.decoders.time-system", "%s", status);
+      g_free(status);
+      g_clear_error(&error);
+      return;
+   }
+   gtk_widget_set_sensitive(GTK_WIDGET(button), FALSE);
+   tab->time_authorizer_cancel = g_cancellable_new();
+   tab->time_authorizer_output = g_data_input_stream_new(g_subprocess_get_stdout_pipe(tab->time_authorizer));
+   gtk_label_set_text(GTK_LABEL(tab->time_system_status), "Requesting Polkit authorization now…");
+   Log(LOG_INFO, "gtk.decoders.time-system", "Operator requested one-shot WWV system clock sync");
+   g_data_input_stream_read_line_async(tab->time_authorizer_output, G_PRIORITY_DEFAULT,
+                                        tab->time_authorizer_cancel, decoder_system_sync_response, tab);
+}
+
 /* Explicit operator adjustment; unverified radio ticks never set this value. */
 static void decoder_time_offset_apply(int offset_ms) {
    rr_local_modem_request_t request = {.action = RR_LOCAL_MODEM_SET_TIME_OFFSET};
