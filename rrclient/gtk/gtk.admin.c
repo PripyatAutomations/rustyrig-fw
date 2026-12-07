@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 // This is part of RustyRig: https://github.com/PripyatAutomations/rustyrig-fw
 // SPDX-License-Identifier: GPL-2.0-only
 // See doc/LICENSE for the full GNU General Public License version 2 text.
@@ -1770,6 +1771,7 @@ GtkWidget *init_admin_tab(void) {
       GtkWidget *refresh = gtk_button_new_with_label("Refresh");
       table->older = gtk_button_new_with_label("Load older / more");
       table->status = gtk_label_new("Select a server and Refresh");
+      rr_gtk_status_watch(table->status,"gtk.admin",LOG_INFO);
       GtkWidget *filter = gtk_search_entry_new();
       gtk_entry_set_placeholder_text(GTK_ENTRY(filter), "Filter rows");
       gtk_entry_set_width_chars(GTK_ENTRY(filter), 22);
