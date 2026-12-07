@@ -249,10 +249,13 @@ static decode_tab_t *decode_tab_for(const rr_local_modem_decode_t *d) {
       gtk_widget_set_tooltip_text(tab->time_system_sync,
           "Authorize with Polkit on click. The next consistent WWV/WWVH time decode "
           "and fresh second marker triggers a one-shot system-clock step. "
-          "RF propagation/SDR buffering are uncalibrated. Affects the entire computer.");
+          "Remote SDR buffering may introduce 100-5000 ms or more of error, "
+          "with no guaranteed upper bound. Affects the entire computer.");
       g_signal_connect(tab->time_system_sync, "clicked", G_CALLBACK(decoder_system_sync_clicked), tab);
       gtk_box_pack_start(GTK_BOX(body), tab->time_system_sync, FALSE, FALSE, 0);
-      tab->time_system_status = gtk_label_new("OS clock unchanged. Requires explicit authorization.");
+      tab->time_system_status = gtk_label_new(
+          "OS clock unchanged. Remote SDR timing may be off by 100–5,000 ms or more; "
+          "network buffering is uncalibrated.");
       gtk_label_set_xalign(GTK_LABEL(tab->time_system_status), 0.);
       gtk_label_set_line_wrap(GTK_LABEL(tab->time_system_status), TRUE);
       rr_gtk_status_watch(tab->time_system_status, "gtk.decoders.time-system", LOG_INFO);
@@ -1423,6 +1426,19 @@ static void decoder_system_sync_response(GObject *source, GAsyncResult *result, 
 static void decoder_system_sync_clicked(GtkButton *button, gpointer data) {
    decode_tab_t *tab = data;
    if (!tab || !tab->time_system_status || tab->time_authorizer) return;
+   GtkWidget *confirm = gtk_message_dialog_new(NULL, GTK_DIALOG_MODAL,
+       GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE, "Set system time from WWV/WWVH?");
+   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(confirm),
+       "Remote SDR buffering and network latency can cause 100–5,000 ms or "
+       "MORE of clock error, with no reliable upper bound. This is not "
+       "precision time synchronization.\n\n"
+       "Authorizing now allows one automatic OS clock change on the next "
+       "consistent radio-time decode. The whole computer will be affected.");
+   gtk_dialog_add_buttons(GTK_DIALOG(confirm), "_Cancel", GTK_RESPONSE_CANCEL,
+                          "_Authorize and arm", GTK_RESPONSE_ACCEPT, NULL);
+   gint response = gtk_dialog_run(GTK_DIALOG(confirm));
+   gtk_widget_destroy(confirm);
+   if (response != GTK_RESPONSE_ACCEPT) return;
    GError *error = NULL;
    tab->time_authorizer = g_subprocess_new(
        G_SUBPROCESS_FLAGS_STDIN_PIPE | G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE,
