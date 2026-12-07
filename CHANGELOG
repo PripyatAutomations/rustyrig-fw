@@ -1,5 +1,9 @@
 rustyrig-fw (1.0.8) testing; urgency=medium
 
+  * Draw SrvRouting rig ownership as grouped green spatial islands with
+    a label inset at the top of each frame, sharing the visual primitives
+    and hit-testing with librustyui. Keep red reserved for inactive nodes.
+
   * Move the one-shot WWV system clock setter to a tiny standalone
     systime-helper/ component with its own auditable build and threat model.
     Before reading stdin, drop root and all groups to UID/GID 65534, retaining
