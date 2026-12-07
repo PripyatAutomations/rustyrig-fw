@@ -162,8 +162,23 @@ static void arm(void) {
    g_source_unref(timeout);
 }
 
+rrconn_t *rrclient_receiver_catalog_connection(void) {
+   rrconn_t *preferred=rrclient_active_connection();
+   if (preferred && preferred->is_ws && preferred->authenticated &&
+       rrclient_connection_state(rrclient_connection_name(preferred))==1)
+      return preferred;
+   for (unsigned i=0;;++i) {
+      const char *name=rrclient_connection_iter(i);
+      if (!name) break;
+      rrconn_t *candidate=rrclient_connection_find(name);
+      if (candidate && candidate->is_ws && candidate->authenticated &&
+          rrclient_connection_state(name)==1) return candidate;
+   }
+   return NULL;
+}
+
 bool rrclient_receiver_catalog_request(bool force) {
-   rrconn_t *connection = rrclient_active_connection();
+   rrconn_t *connection = rrclient_receiver_catalog_connection();
 
    if (!connection || !connection->is_ws || !connection->authenticated) {
       return false;
