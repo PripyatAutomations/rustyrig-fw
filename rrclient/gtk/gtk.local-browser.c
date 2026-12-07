@@ -4,7 +4,7 @@
 #include <glib/gstdio.h>
 #include <string.h>
 
-enum { COL_PATH, COL_STATE, COL_COUNT };
+enum { COL_PATH, COL_STATE, COL_SIZE, COL_SIZE_BYTES, COL_COUNT };
 typedef struct {
    char *root, *suffix;
    GtkWidget *view, *message, *search;
@@ -19,6 +19,8 @@ typedef struct {
    gpointer selection_user;
    void (*provider)(GPtrArray *, gpointer);
    gpointer provider_user;
+   gint64 (*size_bytes)(const char *, gpointer);
+   gpointer size_user;
 } local_browser_t;
 
 static local_browser_t *browser_data(GtkWidget *widget) {
@@ -157,7 +159,13 @@ void rr_local_browser_refresh(GtkWidget *widget) {
       const char *name = g_ptr_array_index(files, i);
       GtkTreeIter iter;
       gtk_list_store_append(b->store, &iter);
-      gtk_list_store_set(b->store, &iter, COL_PATH, name, COL_STATE, b->state ? b->state(name, b->user) : "", -1);
+      gint64 bytes = b->size_bytes ? b->size_bytes(name, b->size_user) : -1;
+      char size[32] = "";
+      if (bytes >= 0)
+         g_snprintf(size, sizeof(size), "%.1f", (double)bytes / 1024.0);
+      gtk_list_store_set(b->store, &iter, COL_PATH, name,
+                         COL_STATE, b->state ? b->state(name, b->user) : "",
+                         COL_SIZE, size, COL_SIZE_BYTES, bytes, -1);
       if (selected && !strcmp(selected, name)) {
          GtkTreeIter visible;
          if (gtk_tree_model_filter_convert_child_iter_to_iter(b->filter, &visible, &iter)) {
@@ -168,6 +176,26 @@ void rr_local_browser_refresh(GtkWidget *widget) {
    g_ptr_array_unref(files);
    g_free(selected);
    refresh_buttons(widget);
+}
+
+static gint size_compare(GtkTreeModel *model, GtkTreeIter *a, GtkTreeIter *b, gpointer data) {
+   (void)data;
+   gint64 left = -1, right = -1;
+   gtk_tree_model_get(model, a, COL_SIZE_BYTES, &left, -1);
+   gtk_tree_model_get(model, b, COL_SIZE_BYTES, &right, -1);
+   return (left > right) - (left < right);
+}
+void rr_local_browser_set_size_provider(GtkWidget *widget,
+                                        gint64 (*size_bytes)(const char *, gpointer),
+                                        gpointer user) {
+   local_browser_t *b = browser_data(widget);
+   if (!b) return;
+   b->size_bytes = size_bytes;
+   b->size_user = user;
+   GtkTreeView *view = GTK_TREE_VIEW(b->view);
+   GtkTreeViewColumn *column = gtk_tree_view_get_column(view, 2);
+   if (column) gtk_tree_view_column_set_visible(column, size_bytes != NULL);
+   rr_local_browser_refresh(widget);
 }
 
 void rr_local_browser_set_provider(GtkWidget *widget, void (*provider)(GPtrArray *, gpointer), gpointer user) {
@@ -252,7 +280,8 @@ GtkWidget *rr_local_browser_new(const char *directory, const char *suffix, const
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_EXTERNAL, GTK_POLICY_AUTOMATIC);
    gtk_widget_set_hexpand(scroll, TRUE);
    gtk_widget_set_vexpand(scroll, TRUE);
-   b->store = gtk_list_store_new(COL_COUNT, G_TYPE_STRING, G_TYPE_STRING);
+   b->store = gtk_list_store_new(COL_COUNT, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_INT64);
+   gtk_tree_sortable_set_sort_func(GTK_TREE_SORTABLE(b->store), COL_SIZE_BYTES, size_compare, NULL, NULL);
    b->search = gtk_search_entry_new();
    gtk_entry_set_placeholder_text(GTK_ENTRY(b->search), "Filter filenames");
    b->filter = GTK_TREE_MODEL_FILTER(gtk_tree_model_filter_new(GTK_TREE_MODEL(b->store), NULL));
@@ -266,6 +295,12 @@ GtkWidget *rr_local_browser_new(const char *directory, const char *suffix, const
    gtk_tree_view_insert_column_with_attributes(GTK_TREE_VIEW(b->view), -1, "File", cell, "text", COL_PATH, NULL);
    cell = gtk_cell_renderer_text_new();
    gtk_tree_view_insert_column_with_attributes(GTK_TREE_VIEW(b->view), -1, "Status", cell, "text", COL_STATE, NULL);
+   cell = gtk_cell_renderer_text_new();
+   g_object_set(cell, "xalign", 1.0f, NULL);
+   GtkTreeViewColumn *size_column = gtk_tree_view_column_new_with_attributes("Size (KB)", cell, "text", COL_SIZE, NULL);
+   gtk_tree_view_column_set_sort_column_id(size_column, COL_SIZE_BYTES);
+   gtk_tree_view_column_set_visible(size_column, FALSE);
+   gtk_tree_view_append_column(GTK_TREE_VIEW(b->view), size_column);
    gtk_tree_view_column_set_expand(gtk_tree_view_get_column(GTK_TREE_VIEW(b->view), 0), TRUE);
    gtk_container_add(GTK_CONTAINER(scroll), b->view);
    GtkWidget *list = gtk_box_new(GTK_ORIENTATION_VERTICAL, 3);
