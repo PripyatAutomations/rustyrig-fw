@@ -16,6 +16,9 @@ extern void rrserver_media_host_audio_poll(void);
 /* Rebuild physical Pulse/PipeWire workers after a validated device choice.
  * Must only be called by an authorized admin with no active talker. */
 extern bool rrserver_media_audio_reload_devices(void);
+/* Activate audio endpoints for one newly registered rig without stopping
+ * unrelated rigs, hardware streams, or existing mixer clocks. */
+extern bool rrserver_media_audio_start_rig(struct rr_server_rig *radio);
 extern void rrserver_media_audio_shutdown(void);
 struct rr_server_rig;
 /* Register/remove mixer host lifetime independently of DSP worker names.
