@@ -3753,6 +3753,47 @@ static gboolean directory_populate_idle(gpointer unused) {
    return G_SOURCE_REMOVE;
 }
 
+/* Keep manual endpoint choices tied to the actual native rrbridge drivers.
+ * No browser-only or metadata-only "SDR type" can be accidentally saved
+ * as a demodulating backend. */
+typedef struct {
+   const char *id, *label, *sample;
+   gboolean is_iq, has_profile, has_kiwi_auth;
+} RRManualBackend;
+static const RRManualBackend receiver_backends[] = {
+   {"kiwi", "KiwiSDR / Web-888 / PhantomSDR+ compatibility", "http://receiver.example:8073", FALSE, FALSE, TRUE},
+   {"openwebrx", "OpenWebRX / OpenWebRX+", "https://receiver.example:8073", FALSE, TRUE, FALSE},
+   {"fmdx", "FM-DX Webserver (MP3)", "https://fm.example:8080", FALSE, FALSE, FALSE},
+   {"novasdr", "NovaSDR (Opus/ADPCM)", "https://nova.example:8080", FALSE, FALSE, FALSE},
+   {"ubersdr", "UberSDR (Opus)", "https://uber.example", FALSE, FALSE, FALSE},
+   {"rtl_tcp", "rtl_tcp (I/Q)", "rtl_tcp://receiver.example:1234", TRUE, FALSE, FALSE},
+   {"spyserver", "SpyServer (I/Q)", "spyserver://receiver.example:5555", TRUE, FALSE, FALSE}
+};
+typedef struct {
+   GtkWidget *backend, *url, *profile, *username, *password, *info;
+} RRManualBackendForm;
+static void receiver_backend_changed(GtkComboBox *combo, gpointer data) {
+   RRManualBackendForm *form=data;
+   const char *selected=gtk_combo_box_get_active_id(combo);
+   const RRManualBackend *backend=NULL;
+   for (unsigned i=0;i<G_N_ELEMENTS(receiver_backends);++i)
+      if (!g_strcmp0(receiver_backends[i].id,selected)) { backend=&receiver_backends[i];break; }
+   if (!backend) return;
+   gtk_entry_set_placeholder_text(GTK_ENTRY(form->url),backend->sample);
+   gtk_widget_set_sensitive(form->profile,backend->has_profile);
+   gtk_widget_set_sensitive(form->username,backend->has_kiwi_auth);
+   gtk_widget_set_sensitive(form->password,backend->has_kiwi_auth);
+   if (!backend->has_profile) gtk_entry_set_text(GTK_ENTRY(form->profile),"");
+   if (!backend->has_kiwi_auth) {
+      gtk_entry_set_text(GTK_ENTRY(form->username),"");
+      gtk_entry_set_text(GTK_ENTRY(form->password),"");
+   }
+   gtk_label_set_text(GTK_LABEL(form->info),backend->is_iq ?
+      "I/Q backend: receiver samples enter the SDR DSP pipeline. Receiver availability and rate depend on the server." :
+      backend->has_profile ? "OpenWebRX: select the receiver profile for the station. This is RX-only." :
+      backend->has_kiwi_auth ? "Kiwi-compatible backend: optional identifier and session password, if permitted by the station operator." :
+      "Native receive-audio backend: decoded PCM is available for Routing, recording and DSP.");
+}
 static void add_sdr_clicked(GtkButton *button, gpointer unused) {
    (void)unused;
    const char *compat_url = button ? g_object_get_data(G_OBJECT(button), "kiwi-compatible-url") : NULL;
@@ -3779,13 +3820,8 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
    g_ptr_array_unref(user_folders);
    gtk_combo_box_set_active(GTK_COMBO_BOX(user_folder), 0);
    GtkWidget *driver = gtk_combo_box_text_new();
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver), "kiwi", "KiwiSDR / Web-888 / PhantomSDR+ (Kiwi protocol)");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver), "openwebrx", "OpenWebRX / OpenWebRX+");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver), "rtl_tcp", "rtl_tcp (network I/Q)");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver), "spyserver", "SpyServer (network I/Q, experimental)");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver), "fmdx", "FM-DX Webserver (MP3 audio, experimental)");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver), "novasdr", "NovaSDR (Opus/ADPCM audio, experimental)");
-   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver), "ubersdr", "UberSDR (native Opus audio, experimental)");
+   for (unsigned i=0;i<G_N_ELEMENTS(receiver_backends);++i)
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver),receiver_backends[i].id,receiver_backends[i].label);
    gtk_combo_box_set_active(GTK_COMBO_BOX(driver), 0);
    gtk_entry_set_placeholder_text(GTK_ENTRY(profile_entry), "Optional SDR ID|profile ID");
    GtkWidget *proxy = gtk_combo_box_text_new();
@@ -3822,7 +3858,7 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
    }
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(connect), TRUE);
    GtkWidget *fields[] = {driver, url, name, user_folder, profile_entry, username, password, proxy, server, connect};
-   const char *labels[] = {"SDR protocol", "Receiver URL", "Name", "User SDR group", "OpenWebRX profile", "Kiwi identifier", "Kiwi password", "Bridge", "rrserver proxy", ""};
+   const char *labels[] = {"SDR backend", "Receiver URL", "Name", "User SDR group", "OpenWebRX profile", "Kiwi identifier", "Kiwi password", "Bridge", "rrserver proxy", ""};
    for (unsigned i = 0; i < G_N_ELEMENTS(fields); i++) {
       if (*labels[i]) {
          GtkWidget *label = gtk_label_new(labels[i]);
@@ -3836,6 +3872,10 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
                                      "rtl_tcp://host:1234 and spyserver://host:5555 use shared IQ decoding.\n"
                                      "Public SpyServer listing is metadata-only; add a receiver manually to connect.\n"
                                      "UberSDR supports native listen-only Opus via the public instances directory.");
+   RRManualBackendForm backend_form = {.backend=driver, .url=url, .profile=profile_entry,
+      .username=username, .password=password, .info=notice};
+   g_signal_connect(driver,"changed",G_CALLBACK(receiver_backend_changed),&backend_form);
+   receiver_backend_changed(GTK_COMBO_BOX(driver),&backend_form);
    if (compat_url) {
       gtk_label_set_text(GTK_LABEL(notice),
          "Kiwi-compatible access must be enabled by the receiver operator. "
