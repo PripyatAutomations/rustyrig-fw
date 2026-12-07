@@ -1478,6 +1478,11 @@ bool receiver_directory_add_manual(const rr_receiver_manual_add_t *request) {
        !memchr(request->user_group, 0, sizeof(request->user_group))) {
       return false;
    }
+   /* Subgroup names are operator preferences, not untrusted INI syntax. */
+   if (!g_utf8_validate(request->user_group,-1,NULL) || strlen(request->user_group)>80)
+      return false;
+   for (const unsigned char *p=(const unsigned char *)request->user_group; *p; ++p)
+      if (*p<32 || *p==127) return false;
    const char *driver = request->driver[0] ? request->driver : "kiwi";
    bool owrx = !strcmp(driver, "openwebrx");
    bool rtl = !strcmp(driver, "rtl_tcp");
