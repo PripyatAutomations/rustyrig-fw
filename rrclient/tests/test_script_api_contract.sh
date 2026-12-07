@@ -32,7 +32,7 @@ if missing:
 # The language parser performs authoritative checking; this guard provides
 # a fast actionable error for packaged scripts before the C runtime is built.
 legacy = []
-for path in sorted((root / "doc/examples/scripts").rglob("*.rrs")):
+for path in sorted((root / "rrscripts").rglob("*.rrs")):
     source = path.read_text()
     if re.search(r'script\s*\(\s*"/[^"]+"\s*,\s*\{', source):
         legacy.append(str(path))
