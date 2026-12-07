@@ -1714,7 +1714,11 @@ static gboolean poll_local(gpointer unused) {
          }
       } else if (m.type == RRP_BRIDGE_IPC_LOG) {
          if (memchr(m.metadata_value, 0, sizeof(m.metadata_value))) {
-            Log(LOG_INFO, "local.bridge", "%s: %s", b->stream, m.metadata_value);
+            /* Preserve the child's original severity in the combined log. */
+            const char *line = m.metadata_value;
+            logpriority_t level = strstr(line, "@crit]") || strstr(line, "@error]") ? LOG_CRIT :
+                                  strstr(line, "@warn]") ? LOG_WARN : LOG_INFO;
+            Log(level, "local.bridge", "%s: %s", b->stream, line);
          }
       }
    }
