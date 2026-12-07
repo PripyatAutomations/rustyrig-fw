@@ -1544,7 +1544,6 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
    if (connected_branch)
       return directory_connected_local(r->url) || directory_connected_remote(r->url) ||
              directory_pending_local(r->url);
-   if (receiver_directory_entry_web_only(r)) return FALSE;
    if (!rr_sdr_source_visible(r->driver, r->manual, directory_sources_mask)) return FALSE;
    if (!favorite_branch && show_unavailable &&
        !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(show_unavailable)) &&
@@ -2382,6 +2381,16 @@ static void directory_menu_command(GtkMenuItem *item, gpointer user) {
       favorite_clicked(NULL, NULL);
    } else if (!strcmp(command, "copy-url")) {
       copy_clicked(NULL, NULL);
+   } else if (!strcmp(command, "open-browser")) {
+      const receiver_directory_entry_t *r = selected_receiver();
+      if (r && r->url && (g_str_has_prefix(r->url, "https://") || g_str_has_prefix(r->url, "http://"))) {
+         GError *error = NULL;
+         if (!gtk_show_uri_on_window(GTK_WINDOW(main_window), r->url, GDK_CURRENT_TIME, &error)) {
+            Log(LOG_WARN, "receiver.directory", "Unable to open receiver URL %s: %s", r->url,
+                error ? error->message : "unknown error");
+            g_clear_error(&error);
+         }
+      }
    } else if (!strcmp(command, "sequential")) {
       directory_failover_start(FALSE, FALSE);
    } else if (!strcmp(command, "random")) {
@@ -2601,6 +2610,11 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
                                                                                                                 : "Connect",
                            r->favorite ? "Remove from favorites" : "Add to favorites", "Copy URL", "Refresh list"};
    const char *actions[] = {"connect", "favorite", "copy-url", "refresh"};
+   if (r->url && (g_str_has_prefix(r->url, "http://") || g_str_has_prefix(r->url, "https://"))) {
+      GtkWidget *web = gtk_menu_item_new_with_label("Open in Browser");
+      g_signal_connect(web, "activate", G_CALLBACK(directory_menu_command), (gpointer)"open-browser");
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu), web);
+   }
 
    for (unsigned i = 0; i < G_N_ELEMENTS(labels); i++) {
       GtkWidget *item = gtk_menu_item_new_with_label(labels[i]);
