@@ -113,6 +113,22 @@ static char *receiverbook_json(const char *html) {
    }
    return NULL;
 }
+/* json_escape() includes surrounding JSON quotes. The legacy registry
+ * formatters already supply those quotes around each %s placeholder.
+ * Remove just the wrapper, keeping the JSON-escaped inner bytes. */
+static char *directory_json_fragment(const char *value) {
+   char *quoted = json_escape(value);
+   if (!quoted) return NULL;
+   size_t len = strlen(quoted);
+   if (len < 2 || quoted[0] != '"' || quoted[len - 1] != '"') {
+      free(quoted);
+      return NULL;
+   }
+   memmove(quoted, quoted + 1, len - 2);
+   quoted[len - 2] = '\0';
+   return quoted;
+}
+
 static char *normalize_receiverbook(const char *html) {
    char *json=receiverbook_json(html);
    if (!json) return NULL;
@@ -141,7 +157,7 @@ static char *normalize_receiverbook(const char *html) {
          const char *label=field(d,prefix,"label",station);
          const char *version=field(d,prefix,"version","");
          if (strlen(label)>512 || strlen(version)>128) continue;
-         char *u=json_escape(url),*n=json_escape(label),*v=json_escape(version);
+         char *u=directory_json_fragment(url),*n=directory_json_fragment(label),*v=directory_json_fragment(version);
          if (u && n && v) {
             g_string_append_printf(out,
                "%s{\"url\":\"%s\",\"driver\":\"openwebrx\","
@@ -202,7 +218,7 @@ static char *normalize_sdrx(const char *raw) {
       }
       const char *name=field(d,prefix,"name",field(d,prefix,"label","SDRx receiver"));
       if (strlen(name)>512) {g_free(constructed);continue;}
-      char *u=json_escape(url),*n=json_escape(name);
+      char *u=directory_json_fragment(url),*n=directory_json_fragment(name);
       if (u && n) {
          g_string_append_printf(out,
             "%s{\"url\":\"%s\",\"driver\":\"%s\",\"name\":\"%s\","
@@ -275,8 +291,8 @@ static char *normalize(PublicSource *s,const char *raw) {
       if (strlen(name)>512 || strlen(loc)>512 || strlen(country)>128 || strlen(desc)>512 || strlen(grid)>64) {
          g_free(constructed); continue;
       }
-      char *u=json_escape(url),*n=json_escape(name),*l=json_escape(loc),
-           *c=json_escape(country),*v=json_escape(desc),*g=json_escape(grid);
+      char *u=directory_json_fragment(url),*n=directory_json_fragment(name),*l=directory_json_fragment(loc),
+           *c=directory_json_fragment(country),*v=directory_json_fragment(desc),*g=directory_json_fragment(grid);
       if (u && n && l && c && v && g) {
          bool native_nova=list && !g_ascii_strncasecmp(desc,"NovaSDR",7);
          const char *driver=list?(native_nova?"novasdr":"sdrlist"):s->provider;
