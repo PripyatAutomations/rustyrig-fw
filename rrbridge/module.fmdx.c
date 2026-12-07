@@ -37,7 +37,7 @@ typedef struct {
    unsigned attempts;
    uint64_t retry, deadline, last_audio, hz, wanted_hz, request, pcm_bytes;
    uint64_t last_control;
-   bool reconnect_requested;
+   bool reconnect_requested, terminal_reported;
    int decoder_in, decoder_out;
    pid_t decoder_pid;
    uint8_t pending[FMDX_PENDING_MAX];
@@ -374,8 +374,13 @@ static void fmdx_poll(void *instance) {
       r->retry = now + UINT64_C(3000000) * r->attempts;
       r->reconnect_requested = false;
    }
-   if (r->attempts >= FMDX_RETRY_MAX && !r->online && !r->audio)
+   if (r->attempts >= FMDX_RETRY_MAX && !r->online && !r->audio && !r->terminal_reported) {
+      r->terminal_reported = true;
       mark_offline(r, "FM-DX connection retries exhausted; reconnect manually");
+      if (r->host.metadata)
+         r->host.metadata(r->host.user, "connection.terminal",
+                          "FM-DX connection failed after 4 attempts");
+   }
    if (r->request && now > r->deadline) {
       if (r->host.complete) r->host.complete(r->host.user, r->request, false);
       r->request = 0;
