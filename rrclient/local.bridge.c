@@ -158,6 +158,9 @@ static const char *kiwi_valid_mode(const char *mode) {
    return NULL;
 }
 static const char *bridge_plugin_initial_mode(const char *driver) {
+   if (!strcmp(driver, "fmdx")) {
+      return "WFM";
+   }
    if (!strcmp(driver, "rtl_tcp")) {
       return "NFM";
    }
@@ -174,6 +177,9 @@ static const char *bridge_plugin_initial_mode(const char *driver) {
 }
 #define KIWI_FIRST_FREQUENCY_HZ UINT64_C(7100000)
 static uint64_t bridge_plugin_initial_frequency(const char *driver) {
+   if (!g_strcmp0(driver, "fmdx")) {
+      return UINT64_C(100000000);
+   }
    if (!g_strcmp0(driver, "rtl_tcp")) {
       return UINT64_C(100000000);
    }
@@ -2006,7 +2012,7 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
          g_free(b);
          return local_bridge_start_failed(driver,"SDR connection proxy is missing or invalid; direct connection blocked");
       }
-      if (strcmp(driver,"kiwi") && strcmp(driver,"openwebrx")) {
+      if (strcmp(driver,"kiwi") && strcmp(driver,"openwebrx") && strcmp(driver,"fmdx")) {
          g_free(proxy_url);
          g_free(proxy_name);
          g_free(text);
