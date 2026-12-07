@@ -2413,7 +2413,7 @@ static void directory_menu_command(GtkMenuItem *item, gpointer user) {
          receiver_local_lifecycle(r->url,"kiwi",FALSE);
          if (directory_status)
             gtk_label_set_text(GTK_LABEL(directory_status),
-               "Trying Kiwi-compatible audio. This optional protocol may not be enabled on the station.");
+               "Attempting optional Kiwi-compatible audio + waterfall on the existing port. The operator must enable this service.");
       }
    } else if (!strcmp(command, "open-browser")) {
       const receiver_directory_entry_t *r = selected_receiver();
@@ -2652,7 +2652,7 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
       GUri *uri = g_uri_parse(r->url, G_URI_FLAGS_NONE, NULL);
       const char *host = uri ? g_uri_get_host(uri) : NULL;
       if (host && *host && !strcmp(r->driver,"sdrlist")) {
-         GtkWidget *try_kiwi=gtk_menu_item_new_with_label("Try Native Kiwi Audio (experimental)");
+         GtkWidget *try_kiwi=gtk_menu_item_new_with_label("Connect using Kiwi-compatible audio + waterfall (if enabled)");
          g_signal_connect(try_kiwi,"activate",G_CALLBACK(directory_menu_command),(gpointer)"try-kiwi");
          gtk_menu_shell_append(GTK_MENU_SHELL(menu),try_kiwi);
       }
@@ -2661,10 +2661,8 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
           * Do not assume it is enabled, or connect without operator action. */
          /* Web-888 and PhantomSDR Kiwi emulation normally uses the public
           * receiver's own port; UberSDR exposes it on the optional 8073 port. */
-         char *target = !strcmp(r->driver, "ubersdr")
-            ? g_strdup_printf("http://%s:8073", host)
-            : g_strdup(r->url);
-         GtkWidget *compat = gtk_menu_item_new_with_label("Add Kiwi-compatible connection…");
+         char *target = g_strdup(r->url);
+         GtkWidget *compat = gtk_menu_item_new_with_label("Add Kiwi-compatible connection (operator-enabled)…");
          g_object_set_data_full(G_OBJECT(compat), "kiwi-compatible-url", target, g_free);
          g_object_set_data_full(G_OBJECT(compat), "kiwi-compatible-name",
                                 g_strdup(r->name ? r->name : "SDR"), g_free);
@@ -3738,7 +3736,7 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
    if (compat_url) {
       gtk_label_set_text(GTK_LABEL(notice),
          "Kiwi-compatible access must be enabled by the receiver operator. "
-         "Web-888 and PhantomSDR generally use the site's own port; UberSDR may use TCP 8073. "
+         "PhantomSDR-Plus uses the site's own port; UberSDR may require a separate operator-enabled port. "
          "Confirm that external clients are permitted. This creates a separate Kiwi entry.");
    }
    gtk_label_set_xalign(GTK_LABEL(notice), 0.);
