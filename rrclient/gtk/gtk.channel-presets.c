@@ -76,7 +76,7 @@ static void group_append(const char *name, void *user) {
    GtkTreeIter *parent = g_new0(GtkTreeIter, 1);
    gtk_tree_store_append(ui->store, parent, NULL);
    gtk_tree_store_set(ui->store, parent, P_GROUP, name,
-                      P_NAME, name, P_SLOT, G_MAXUINT, -1);
+                      P_NAME, "", P_SLOT, G_MAXUINT, -1);
    g_hash_table_insert(ui->group_rows, g_strdup(name), parent);
 }
 /* Group nodes carry no memory: only their children may be selected/applied. */
