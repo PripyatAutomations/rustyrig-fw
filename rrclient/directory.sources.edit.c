@@ -169,10 +169,9 @@ GPtrArray *rr_directory_sources_load(void) {
       g_ptr_array_add(items, preset("kiwi", "KiwiSDR", "kiwi", "https://cdn.aethersdr.com/kiwi.json", true, 100));
       g_ptr_array_add(items, preset("openwebrx", "OpenWebRX", "openwebrx", "", false, 90));
       g_ptr_array_add(items, preset("spyserver", "Airspy SpyServer", "auto", "https://airspy.com/directory/status.json", true, 80));
-      /* Discovery profiles only. No server import adapter or native bridge
-       * is installed for these providers yet. */
-      g_ptr_array_add(items, preset("ubersdr", "UberSDR Directory", "ubersdr", "https://instances.ubersdr.org/", false, 70));
-      g_ptr_array_add(items, preset("fmdx", "FM-DX Webservers", "fmdx", "https://servers.fmdx.org/api", false, 60));
+      /* Browser-only public sources, refreshed with per-provider daily caching. */
+      g_ptr_array_add(items, preset("ubersdr", "UberSDR Directory", "ubersdr", "https://instances.ubersdr.org/api/instances", true, 70));
+      g_ptr_array_add(items, preset("fmdx", "FM-DX Webservers", "fmdx", "https://servers.fmdx.org/api/", true, 60));
    } else {
       gsize count = 0;
       char **groups = g_key_file_get_groups(key, &count);
