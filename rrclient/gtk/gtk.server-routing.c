@@ -3,6 +3,7 @@
 #include <librustyui/patchbay.menu.h>
 #include <librustyui/patchbay.arrange.h>
 #include <librustyui/patchbay.style.h>
+#include <librustyui/gtk.patchbay.page.h>
 #include <librustyscript/signal.gate.h>
 #include "gtk.toolbar-icons.h"
 /* Server-owned graph configuration editor. Uses the same validated neutral
@@ -1396,15 +1397,9 @@ static char *audio_page_background_key(unsigned page) {
 static void audio_page_background_draw(GtkWidget *canvas, cairo_t *cr) {
    char *key = audio_page_background_key(audio_active_page);
    char *saved = rrclient_database_setting_get(key);
-   GdkRGBA color;
-   if (saved && *saved && strcmp(saved, "auto") && gdk_rgba_parse(&color, saved)) {
-      cairo_save(cr);
-      cairo_set_source_rgba(cr, color.red, color.green, color.blue, color.alpha);
-      cairo_rectangle(cr, 0, 0, gtk_widget_get_allocated_width(canvas),
-                              gtk_widget_get_allocated_height(canvas));
-      cairo_fill(cr);
-      cairo_restore(cr);
-   }
+   rrui_gtk_page_background_paint(cr, saved,
+       gtk_widget_get_allocated_width(canvas),
+       gtk_widget_get_allocated_height(canvas));
    g_free(saved);
    g_free(key);
 }
@@ -1435,19 +1430,10 @@ static void audio_page_edit(GtkButton *button, gpointer user) {
    gtk_entry_set_placeholder_text(GTK_ENTRY(description), "Description");
    gtk_box_pack_start(GTK_BOX(box), name, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(box), description, FALSE, FALSE, 0);
-   GtkWidget *auto_bg = gtk_check_button_new_with_label("Automatic background (follow theme)");
-   GtkWidget *color_button = gtk_color_button_new();
-   gtk_color_chooser_set_use_alpha(GTK_COLOR_CHOOSER(color_button), FALSE);
    char *color_key = audio_page_background_key(audio_active_page);
    char *saved_color = create ? NULL : rrclient_database_setting_get(color_key);
-   GdkRGBA background = {.red = .16, .green = .17, .blue = .19, .alpha = 1.};
-   gboolean custom = saved_color && gdk_rgba_parse(&background, saved_color);
-   gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(color_button), &background);
-   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(auto_bg), !custom);
-   g_object_bind_property(auto_bg, "active", color_button, "sensitive",
-                          G_BINDING_SYNC_CREATE | G_BINDING_INVERT_BOOLEAN);
-   gtk_box_pack_start(GTK_BOX(box), auto_bg, FALSE, FALSE, 0);
-   gtk_box_pack_start(GTK_BOX(box), color_button, FALSE, FALSE, 0);
+   rrui_gtk_page_background_t background =
+      rrui_gtk_page_background_add(box, saved_color);
    g_free(saved_color);
    g_free(color_key);
    gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), box);
@@ -1458,10 +1444,7 @@ static void audio_page_edit(GtkButton *button, gpointer user) {
                            : rr_audio_route_page_update(audio_document, id, gtk_entry_get_text(GTK_ENTRY(name)), gtk_entry_get_text(GTK_ENTRY(description)));
       if (ok) {
          char *key = audio_page_background_key(id);
-         GdkRGBA color;
-         gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(color_button), &color);
-         char *value = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(auto_bg))
-                      ? g_strdup("auto") : gdk_rgba_to_string(&color);
+         char *value = rrui_gtk_page_background_value(&background);
          rrclient_database_setting_set(key, value);
          g_free(value);
          g_free(key);
