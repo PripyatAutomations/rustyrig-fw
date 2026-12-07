@@ -1455,16 +1455,19 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
       const gboolean newly_added = current_rig == NULL;
       char *new_uuid = NULL;
       unsigned new_page = 0;
-      gboolean graph_ready = FALSE, live_added = FALSE;
+      gboolean graph_ready = FALSE, live_added = FALSE, audio_ready = FALSE;
       if (newly_added) {
          const char *station = cfg_get("station.name");
          new_uuid = station && *station ? db_rig_uuid_get_or_create(masterdb, station, alias) : NULL;
-         /* The backend lifecycle is independent of how the operator
-          * arranges blocks on a page. Start only this rig, without global
-          * audio/worker restart, then provision its default routing. */
+         /* CAT startup, graph provisioning, and PCM activation are separate:
+          * never restart unrelated rigs just to connect a hot-added one. */
          live_added = rr_backend_add_rig_live(alias);
-         if (live_added && new_uuid)
+         if (live_added && new_uuid) {
             graph_ready = admin_backend_graph_provision(alias, new_uuid, &new_page);
+            rr_server_rig_t *added = rr_rig_registry_find_alias(rig.rigs, alias);
+            if (added)
+               audio_ready = rrserver_media_audio_start_rig(added);
+         }
       }
       const gboolean active = restarted || live_added;
       dict *reply = dict_new();
@@ -1474,6 +1477,8 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
          dict_add_bool(reply, "new_rig", newly_added);
          dict_add_bool(reply, "graph_ready", graph_ready);
          dict_add_bool(reply, "live", active);
+         if (newly_added)
+            dict_add_bool(reply, "audio_ready", audio_ready);
          if (new_uuid)
             dict_add(reply, "id", new_uuid);
          if (graph_ready)
@@ -1482,8 +1487,10 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
          dict_add(reply, "worker_restarted", restarted ? "true" : "false");
          if (newly_added && !live_added)
             dict_add(reply, "warning", "Rig settings saved, but live backend startup failed. Check backend logs; TX remains halted.");
+         else if (newly_added && !audio_ready)
+            dict_add(reply, "warning", "Rig backend started, but its PCM endpoints failed to start. Check audio.device logs and sound card wiring.");
          else if (newly_added && !graph_ready)
-            dict_add(reply, "warning", "Rig started, but default routing blocks could not be provisioned. Refresh SrvRouting; check routing logs.");
+            dict_add(reply, "warning", "Rig backend and PCM started, but default routing blocks could not be provisioned. Refresh SrvRouting.");
          else if (!newly_added && !restarted)
             dict_add(reply, "warning", "Rig settings saved, but in-place backend/VFO reload failed; rig remains halted for TX safety. Review backend logs and retry.");
          rrserver_admin_send(client, "server-audio-routing", "backend-staged", reply);
