@@ -2240,10 +2240,8 @@ static gboolean finish(gpointer unused) {
       if (force_spyserver_after_kiwi) {
          force_spyserver_after_kiwi = false;
          force_spyserver_next = true;
-         receiver_directory_refresh_force(true);
-      } else if (force_fmdx_next || force_ubersdr_next) {
-         receiver_directory_refresh_force(false);
       }
+      receiver_directory_refresh_force(false);
       return G_SOURCE_REMOVE;
    }
    GPtrArray *list = job->parsed;
@@ -2302,14 +2300,12 @@ static gboolean finish(gpointer unused) {
    if (force_openwebrx_after_kiwi) {
       force_openwebrx_after_kiwi = false;
       force_openwebrx_next = true;
-      receiver_directory_refresh_force(true);
-   } else if (force_spyserver_after_kiwi) {
+   }
+   if (force_spyserver_after_kiwi) {
       force_spyserver_after_kiwi = false;
       force_spyserver_next = true;
-      receiver_directory_refresh_force(true);
-   } else if (force_fmdx_next || force_ubersdr_next) {
-      receiver_directory_refresh_force(false);
    }
+   receiver_directory_refresh_force(false);
    return G_SOURCE_REMOVE;
 }
 
@@ -2354,16 +2350,16 @@ bool receiver_directory_refresh_force(bool force) {
    const char *url = NULL, *selected_provider = NULL;
    if (force && kiwi_enabled) {
       selected_provider = "kiwi"; url = kiwi_url;
-   } else if (force_openwebrx_next && open_enabled && (force || open_due)) {
+   } else if (force_openwebrx_next && open_enabled) {
       selected_provider = "openwebrx"; url = open_url;
       force_openwebrx_next = false;
-   } else if (force_spyserver_next && spy_enabled && (force || spy_due)) {
+   } else if (force_spyserver_next && spy_enabled) {
       selected_provider = "spyserver"; url = spy_url;
       force_spyserver_next = false;
-   } else if (force_fmdx_next && fmdx_enabled && (force || fmdx_due)) {
+   } else if (force_fmdx_next && fmdx_enabled) {
       selected_provider = "fmdx"; url = fmdx_url;
       force_fmdx_next = false;
-   } else if (force_ubersdr_next && uber_enabled && (force || uber_due)) {
+   } else if (force_ubersdr_next && uber_enabled) {
       selected_provider = "ubersdr"; url = uber_url;
       force_ubersdr_next = false;
    } else if (kiwi_due) {
