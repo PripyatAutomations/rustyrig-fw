@@ -2092,8 +2092,18 @@ static GString *web_directory_normalize(const char *body, const char *provider) 
    const char *root = fmdx ? "dataset" : "instances";
    /* Reject unrelated/error JSON rather than treating it as an empty
     * directory and marking all previously cached stations deleted. */
-   if (dict_get_type(src, root) == VAL_END) {
-      Log(LOG_WARN, "receiver.directory", "Directory normalization failed: provider=%s missing expected root %s", provider, root);
+   /* json2dict flattens object/array members: there is deliberately no
+    * entry for the container itself (e.g. "dataset" or "instances").
+    * Probe a concrete row field instead of rejecting every valid feed. */
+   char first[128];
+   g_snprintf(first, sizeof(first), "%s[0].%s", root, fmdx ? "url" : "host");
+   bool first_present = dict_get_type(src, first) != VAL_END;
+   if (!fmdx && !first_present) {
+      g_snprintf(first, sizeof(first), "%s[0].public_url", root);
+      first_present = dict_get_type(src, first) != VAL_END;
+   }
+   if (!first_present) {
+      Log(LOG_WARN, "receiver.directory", "Directory normalization failed: provider=%s missing expected first receiver field %s (empty or changed schema)", provider, first);
       dict_free(src);
       return NULL;
    }
@@ -2151,7 +2161,8 @@ static GString *web_directory_normalize(const char *body, const char *provider) 
    }
    dict_free(src);
    g_string_append(out, "]}");
-   if (out->len > DIRECTORY_MAX_BODY) {
+   if (!count || out->len > DIRECTORY_MAX_BODY) {
+      Log(LOG_WARN, "receiver.directory", "Directory normalization failed: provider=%s accepted=%u bytes=%zu", provider, count, out->len);
       g_string_free(out, TRUE);
       return NULL;
    }
