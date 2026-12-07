@@ -3137,6 +3137,35 @@ static void admin_routing_config(rrconn_t *client, dict *request, const char *ac
 
 #endif /* USE_SQLITE */
 
+#ifdef USE_SQLITE
+/* Runtime-only readback: neither serializes nor applies a PCM graph.
+ * This is intentionally much cheaper than audio-routing-get at 5 Hz. */
+typedef struct {
+   rrconn_t *client;
+   const char *token;
+   unsigned count;
+} rr_server_live_status_t;
+static bool rr_server_audio_rig_live_status(rr_server_rig_t *radio, void *userdata) {
+   rr_server_live_status_t *ctx = userdata;
+   const char *id = rr_server_rig_id(radio);
+   if (!id || !*id || ++ctx->count > RR_AUDIO_ROUTE_MAX_RIGS)
+      return true;
+   bool capture_ready = false, capture_failed = false;
+   bool playback_ready = false, playback_failed = false;
+   const bool capture_present = rrserver_media_audio_rig_device_ready(id, true, &capture_ready, &capture_failed);
+   const bool playback_present = rrserver_media_audio_rig_device_ready(id, false, &playback_ready, &playback_failed);
+   dict *row = dict_new();
+   if (!row) return true;
+   dict_add(row, "token", ctx->token);
+   dict_add(row, "id", id);
+   dict_add(row, "capture_runtime", !capture_present ? "unwired" : capture_ready ? "ready" : capture_failed ? "failed" : "opening");
+   dict_add(row, "playback_runtime", !playback_present ? "unwired" : playback_ready ? "ready" : playback_failed ? "failed" : "opening");
+   const bool sent = rrserver_admin_send(ctx->client, "server-audio-routing", "status-rig", row);
+   dict_free(row);
+   return !sent;
+}
+#endif
+
 static void rrserver_handle_admin_cmd(const char *event, const char *data, rrconn_t *client, void *user) {
    (void)event;
    (void)user;
@@ -3151,6 +3180,23 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       return;
    }
    const char *action = dict_get(request, "talk.action", "");
+   if (!strcmp(action, "audio-routing-status")) {
+      /* Authenticated read-only polling. A response is correlated with
+       * the exact editor/profile request; no graph data or PTT state mutates. */
+      const char *token = dict_get(request, "talk.target", "");
+      if (strlen(token) <= 40 && rig.rigs) {
+         rr_server_live_status_t status = {.client = client, .token = token};
+         rr_rig_registry_foreach(rig.rigs, rr_server_audio_rig_live_status, &status);
+         dict *end = dict_new();
+         if (end) {
+            dict_add(end, "token", token);
+            rrserver_admin_send(client, "server-audio-routing", "status-end", end);
+            dict_free(end);
+         }
+      }
+      dict_free(request);
+      return;
+   }
    /* A graph editor explicitly subscribes only while its tab is mapped.
     * Authentication was checked above; subscriptions do not authorize edits
     * or transmit audio. */
