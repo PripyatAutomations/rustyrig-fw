@@ -3439,6 +3439,7 @@ static void audio_card_configure(gint edit_index) {
    audio_picker_source_handler = g_signal_connect(source, "changed", G_CALLBACK(audio_picker_chosen), source_uri);
    audio_picker_speaker_handler = g_signal_connect(speaker, "changed", G_CALLBACK(audio_picker_chosen), speaker_uri);
    GtkWidget *inventory_note = gtk_label_new("Server devices: scanning…");
+   rr_gtk_status_watch(inventory_note,"gtk.srvrouting.devices",LOG_INFO);
    gtk_label_set_xalign(GTK_LABEL(inventory_note), 0.);
    gtk_label_set_ellipsize(GTK_LABEL(inventory_note), PANGO_ELLIPSIZE_END);
    gtk_widget_set_tooltip_text(inventory_note,
@@ -7980,6 +7981,7 @@ GtkWidget *gtk_server_pipelines_page(void) {
    gtk_box_pack_start(GTK_BOX(page), note, FALSE, FALSE, 4);
    GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
    pipeline_text = gtk_label_new("Choose a server, then Refresh Workers");
+   rr_gtk_status_watch(pipeline_text,"gtk.server-pipelines.inventory",LOG_CRAZY);
    gtk_label_set_selectable(GTK_LABEL(pipeline_text), TRUE);
    gtk_label_set_xalign(GTK_LABEL(pipeline_text), 0.);
    gtk_label_set_yalign(GTK_LABEL(pipeline_text), 0.);
