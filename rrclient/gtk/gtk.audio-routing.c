@@ -8756,7 +8756,7 @@ static void routing_context_page_properties(GtkMenuItem *item, gpointer unused) 
    routing_logic_page_edit(NULL, NULL);
 }
 static void routing_context_add_view_actions(GtkWidget *menu) {
-   GtkWidget *zoom = routing_add_category(menu, "Zoom");
+   GtkWidget *zoom = rr_gtk_graph_menu_category(menu, "Zoom");
    static const unsigned factors[] = {50, 75, 100, 125, 150, 200};
    for (guint i = 0; i < G_N_ELEMENTS(factors); i++) {
       gchar *label = g_strdup_printf("%u%%", factors[i]);
@@ -8766,7 +8766,7 @@ static void routing_context_add_view_actions(GtkWidget *menu) {
       g_signal_connect(item, "activate", G_CALLBACK(routing_context_zoom), NULL);
       gtk_menu_shell_append(GTK_MENU_SHELL(zoom), item);
    }
-   GtkWidget *select = routing_add_category(menu, "Select");
+   GtkWidget *select = rr_gtk_graph_menu_category(menu, "Select");
    static const char *choices[] = {"All", "None", "Invert", "Disconnected", "Inactive"};
    for (guint i = 0; i < G_N_ELEMENTS(choices); i++) {
       GtkWidget *item = gtk_menu_item_new_with_label(choices[i]);
