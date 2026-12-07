@@ -339,6 +339,20 @@ void rrserver_hardware_watch_poll(void) {
    const uint64_t revision_before = rr_audio_host_inventory_revision();
    const gboolean changed = rr_audio_host_inventory_poll();
    const uint64_t revision_after = rr_audio_host_inventory_revision();
+   /* A backend may have been refused while an inventory worker was active.
+    * Retry only after that worker has completed, then rescan to populate the
+    * newly registered provider. This also recovers optional modules installed
+    * while rrserver is running without needing a process restart. */
+   if (revision_after != revision_before &&
+       (!rr_audio_host_available("alsa") || !rr_audio_host_available("pulse"))) {
+      const bool had_alsa = rr_audio_host_available("alsa");
+      const bool had_pulse = rr_audio_host_available("pulse");
+      (void)rrserver_hardware_audio_load_backends();
+      if ((!had_alsa && rr_audio_host_available("alsa")) ||
+          (!had_pulse && rr_audio_host_available("pulse"))) {
+         (void)rrserver_hardware_audio_refresh();
+      }
+   }
    if (changed || (audio_refresh_notify && revision_after != revision_before)) {
       audio_refresh_notify = FALSE;
       hardware_notify("audio");
