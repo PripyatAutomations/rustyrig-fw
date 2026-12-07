@@ -91,7 +91,9 @@ supported. JSON parsing and serialization use `librustyaxe`'s opt-in `json2dict_
 
 Channel application is **RX control only**. For remote rigs, the client
 sends the existing room-scoped frequency/mode/width CAT commands. The
-local SDR uses its native tuner. A connected remote SDR uses the existing
+local SDR uses its native tuner and receives frequency/mode only, never an
+automatic passband-width command; the saved bandwidth remains available for
+manual adjustment when supported. A connected remote SDR uses the existing
 remote SDR VFO API, which currently accepts only its supported modes and
 tuning range; unsupported presets fail rather than forcing a fallback.
 No preset implicitly selects a transmit destination.
