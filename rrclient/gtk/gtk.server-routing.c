@@ -3562,9 +3562,8 @@ static GtkWidget *backend_form_row(GtkWidget *grid, int n, const char *label, Gt
    return widget;
 }
 static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
-   /* A new backend creates an independent page and bumps the server graph
-    * revision. Don't silently discard an unrelated unsaved draft when the
-    * authoritative graph and rig catalog are re-fetched after hot-add. */
+   /* New backends extend the graph on its existing page and bump the
+    * server revision. Preserve staged changes until explicitly applied. */
    if (!existing && audio_dirty) {
       if (audio_status)
          gtk_label_set_text(GTK_LABEL(audio_status), "Apply Routing before adding a rig so your staged cables are preserved.");
@@ -3586,7 +3585,7 @@ static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
    GtkWidget *notice = gtk_label_new(existing ? "This server reloads only the selected rig's backend worker, type, and VFOs. "
                                           "Existing audio connections and other rigs keep running; TX stays disabled until the replacement is ready."
                                         : "A new rig is created on the selected server immediately, including its backend, VFOs, "
-                                          "room, and editable default RX/TX/PTT graph page. Physical sound cards remain unconnected "
+                                          "room, and an editable RX/TX/PTT chain on the existing routing page. Sound cards remain unconnected "
                                           "until you explicitly wire them. Existing rigs keep running.");
    gtk_label_set_line_wrap(GTK_LABEL(notice), TRUE);
    gtk_box_pack_start(GTK_BOX(area), notice, FALSE, FALSE, 6);
@@ -3595,7 +3594,19 @@ static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
    gtk_grid_set_column_spacing(GTK_GRID(grid), 8);
    gtk_box_pack_start(GTK_BOX(area), grid, FALSE, FALSE, 6);
    GtkWidget *alias = backend_form_row(grid, 0, "Rig alias", gtk_entry_new());
-   gtk_entry_set_text(GTK_ENTRY(alias), existing ? existing->alias : "rig1");
+   char new_alias[32] = "rig1";
+   if (!existing) {
+      for (unsigned serial = 1; serial < 1000; serial++) {
+         g_snprintf(new_alias, sizeof(new_alias), "rig%u", serial);
+         gboolean used = FALSE;
+         for (guint i = 0; audio_rigs && i < audio_rigs->len; i++) {
+            const rr_server_audio_rig_view_t *rig = g_ptr_array_index(audio_rigs, i);
+            if (!g_strcmp0(rig->alias, new_alias)) { used = TRUE; break; }
+         }
+         if (!used) break;
+      }
+   }
+   gtk_entry_set_text(GTK_ENTRY(alias), existing ? existing->alias : new_alias);
    gtk_widget_set_sensitive(alias, !existing);
    server_backend_form_t form = {0};
    form.type = backend_form_row(grid, 1, "Backend", gtk_combo_box_text_new());
@@ -3638,6 +3649,7 @@ static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
       }
       GKeyFile *kf = g_key_file_new();
       g_key_file_set_string(kf, "backend", "alias", rig_alias);
+      g_key_file_set_boolean(kf, "backend", "create", existing == NULL);
       g_key_file_set_string(kf, "backend", "type", kind);
       g_key_file_set_string(kf, "backend", "device", device);
       g_key_file_set_string(kf, "backend", "model", model);
@@ -7118,7 +7130,7 @@ gboolean gtk_server_routing_result(const char *table, const char *action, dict *
          if (audio_status) {
             gtk_label_set_text(GTK_LABEL(audio_status),
                                *warning ? warning :
-                               new_rig && live ? "Rig activated with default RX/TX/PTT chain; opening its page…" :
+                               new_rig && live ? "Rig activated with default RX/TX/PTT chain on the current graph page." :
                                live ? "Rig backend/type/VFO changes reloaded live; other rigs and graph preserved." :
                                new_rig && graph_ready ? "Rig graph saved; live worker startup failed. Check server logs and retry." :
                                "Backend configuration saved but isolated live reload failed; rig remains halted for TX safety.");
@@ -7129,8 +7141,7 @@ gboolean gtk_server_routing_result(const char *table, const char *action, dict *
              * Fetch the authoritative document/rig inventory, not a locally
              * fabricated copy of the server's hardware configuration. */
             guint page = (guint)g_ascii_strtoull(dict_get(row, "page", "0"), NULL, 10);
-            if (page)
-               audio_active_page = page;
+            if (page) audio_active_page = page;
             audio_fetch(NULL, NULL);
          }
          return TRUE;
