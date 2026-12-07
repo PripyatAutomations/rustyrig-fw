@@ -71,6 +71,7 @@ gboolean rr_gtk_graph_trunk_node(const rrui_trunk_block_t *trunk, rr_gtk_graph_n
    node->x = trunk->x;
    node->y = trunk->y;
    node->title = trunk->is_a ? "Trunk A" : "Trunk B";
+   node->detail = trunk->label;
    node->ports = ports;
    node->port_count = (guint)trunk->count;
    node->trunk_rows = (guint)trunk->count;
@@ -81,6 +82,13 @@ gboolean rr_gtk_graph_trunk_node(const rrui_trunk_block_t *trunk, rr_gtk_graph_n
                                        .y = trunk->pins[i].y,
                                        .unbound = trunk->pins[i].spare};
    }
+   return TRUE;
+}
+gboolean rr_gtk_graph_trunk_label_edit(GtkWindow *parent, const char *current,
+                                       char output[RRS_PATCH_TRUNK_LABEL_MAX]) {
+   (void)parent;
+   (void)current;
+   g_strlcpy(output, "Audio / CAT trunk", RRS_PATCH_TRUNK_LABEL_MAX);
    return TRUE;
 }
 void rr_gtk_graph_draw(cairo_t *cr, const rr_gtk_graph_node_t *nodes, guint node_count, const rr_gtk_graph_edge_t *edges, guint edge_count) {
@@ -1528,6 +1536,8 @@ int main(void) {
    unsigned page2 = 0, trunk_index = 0;
    assert(rr_audio_route_page_add(audio_document, "DSP", "", &page2));
    assert(rr_audio_route_trunk_add(audio_document, 1, 300., 300., &trunk_index));
+   audio_trunk_properties(trunk_index);
+   assert(!strcmp(audio_document->trunks[trunk_index].label, "Audio / CAT trunk"));
    assert(rr_audio_route_trunk_move(audio_document, trunk_index, 1, page2));
    server_audio_view_t tv;
    server_audio_view_build(&tv);
@@ -1549,6 +1559,10 @@ int main(void) {
    assert(rr_audio_route_page_move(audio_document, tv.ids[dst_node], page2));
    guint a_node = audio_trunk_base() + trunk_index * 2u;
    guint b_node = a_node + 1;
+   assert(!strcmp(tv.nodes[a_node].detail, "Audio / CAT trunk"));
+   assert(!strcmp(tv.nodes[b_node].detail, "Audio / CAT trunk"));
+   assert(tv.nodes[a_node].ports[0].x == 0.);
+   assert(tv.nodes[b_node].ports[0].x == RR_GTK_GRAPH_NODE_W);
    assert(audio_trunk_attach(&tv, a_node, 0, src_node, src_pin));
    assert(audio_document->trunks[trunk_index].circuits == 1);
    assert(audio_document->trunks[trunk_index].channel[0].direction == 1);
@@ -1577,6 +1591,7 @@ int main(void) {
    assert(trunk_parsed->trunk_count == 1);
    assert(trunk_parsed->trunks[0].page[0] == 1);
    assert(trunk_parsed->trunks[0].page[1] == page2);
+   assert(!strcmp(trunk_parsed->trunks[0].label, "Audio / CAT trunk"));
    g_free(saved_trunk);
    g_free(trunk_parsed);
    cairo_destroy(cr);
