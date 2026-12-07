@@ -11787,6 +11787,7 @@ static void routing_marquee_draw(cairo_t *cr) {
    cairo_restore(cr);
 }
 
+static gboolean routing_canvas_add_menu(GdkEventButton *event, double x, double y);
 static void routing_touch_long_pressed(GtkGestureLongPress *gesture, gdouble x, gdouble y, gpointer unused) {
    (void)gesture;
    (void)unused;
