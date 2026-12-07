@@ -12953,11 +12953,11 @@ static gboolean group_motion(double x, double y, guint modifiers) {
    rrui_patch_group_policy_t policy = {
       .grid = GRAPH_SNAP_STEP,
       .snap_origin = GRAPH_LAYOUT_MARGIN,
-      .snap = graph_snap_enabled,
+      .snap = routing_rackbay_view || graph_snap_enabled,
       .zoom = graph_scale,
       .limit_x = 100000.,
       .limit_y = 100000.,
-      .max_step_px = 24.,
+      .max_step_px = 1000000. /* pointer-locked even when zoomed out */,
       .obstacles = (rrui_patch_obstacle_t)group_obstacle_mode,
       .push_threshold = group_push_threshold,
       .hybrid_delay_us = 500 * G_TIME_SPAN_MILLISECOND,
