@@ -160,7 +160,12 @@ static bool open_decoder(uber *r) {
    return true;
 }
 static void fail(uber *r,const char *reason) {
-   if (!r->failed) status(r,reason);
+   if (!r->failed) {
+      status(r,reason);
+      /* Private bridge IPC metadata: tell the directory UI why this
+       * receiver is reconnecting, without touching the public catalog. */
+      if (r->host.metadata) r->host.metadata(r->host.user,"connection.failure",reason);
+   }
    r->failed=true;
    if (r->online && r->host.state) r->host.state(r->host.user,false,0,NULL);
    r->online=false;
