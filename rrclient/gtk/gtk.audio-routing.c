@@ -2994,7 +2994,10 @@ static void routing_serial_draw(cairo_t *cr) {
       cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
 
       if (n->virtual) {
-         g_snprintf(label, sizeof(label), "Virtual Rig · %s virtual audio", rr_vrig_audio_channels(n->slot) == 1 ? "Mono" : "Stereo");
+         g_snprintf(label, sizeof(label), "Virtual Rig · %s audio · %s",
+                    rr_vrig_audio_channels(n->slot) == 1 ? "Mono" : "Stereo",
+                    !rr_vrig_audio_enabled(n->slot) ? "OFF" :
+                    rr_vrig_audio_ready(n->slot) ? "READY" : "WAITING");
       } else {
          g_strlcpy(label, n->modem ? "Modem serial interface" : "Remote rig controls", sizeof(label));
       }
