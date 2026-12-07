@@ -3769,6 +3769,15 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
    GtkWidget *url = gtk_entry_new(), *name = gtk_entry_new();
    GtkWidget *username = gtk_entry_new(), *password = gtk_entry_new();
    GtkWidget *profile_entry = gtk_entry_new();
+   GtkWidget *user_folder = gtk_combo_box_text_new_with_entry();
+   GtkWidget *folder_entry = gtk_bin_get_child(GTK_BIN(user_folder));
+   gtk_entry_set_placeholder_text(GTK_ENTRY(folder_entry), "Ungrouped, existing or new subgroup");
+   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(user_folder), "");
+   GPtrArray *user_folders = rr_receiver_user_groups();
+   for (guint i = 0; i < user_folders->len; ++i)
+      gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(user_folder), g_ptr_array_index(user_folders, i));
+   g_ptr_array_unref(user_folders);
+   gtk_combo_box_set_active(GTK_COMBO_BOX(user_folder), 0);
    GtkWidget *driver = gtk_combo_box_text_new();
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver), "kiwi", "KiwiSDR / Web-888 / PhantomSDR+ (Kiwi protocol)");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(driver), "openwebrx", "OpenWebRX / OpenWebRX+");
@@ -3812,8 +3821,8 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
       gtk_combo_box_set_active(GTK_COMBO_BOX(server), 0);
    }
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(connect), TRUE);
-   GtkWidget *fields[] = {driver, url, name, profile_entry, username, password, proxy, server, connect};
-   const char *labels[] = {"SDR protocol", "Receiver URL", "Name", "OpenWebRX profile", "Kiwi identifier", "Kiwi password", "Bridge", "rrserver proxy", ""};
+   GtkWidget *fields[] = {driver, url, name, user_folder, profile_entry, username, password, proxy, server, connect};
+   const char *labels[] = {"SDR protocol", "Receiver URL", "Name", "User SDR group", "OpenWebRX profile", "Kiwi identifier", "Kiwi password", "Bridge", "rrserver proxy", ""};
    for (unsigned i = 0; i < G_N_ELEMENTS(fields); i++) {
       if (*labels[i]) {
          GtkWidget *label = gtk_label_new(labels[i]);
@@ -3834,7 +3843,7 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
          "Confirm that external clients are permitted. This creates a separate Kiwi entry.");
    }
    gtk_label_set_xalign(GTK_LABEL(notice), 0.);
-   gtk_grid_attach(GTK_GRID(grid), notice, 0, 9, 2, 1);
+   gtk_grid_attach(GTK_GRID(grid), notice, 0, 10, 2, 1);
    gtk_widget_show_all(dialog);
    while (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
       rr_receiver_manual_add_t req = {0};
@@ -3880,6 +3889,12 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
       if (profile) {
          g_strlcpy(req.proxy_profile, profile, sizeof(req.proxy_profile));
       }
+      const char *folder = gtk_entry_get_text(GTK_ENTRY(folder_entry));
+      if (strlen(folder) >= sizeof(req.user_group)) {
+         gtk_label_set_text(GTK_LABEL(notice), "User SDR group name must be 80 bytes or fewer.");
+         continue;
+      }
+      g_strlcpy(req.user_group, folder, sizeof(req.user_group));
       req.connect = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(connect));
       if (req.proxy && (!profile || rrclient_connection_state(profile) != 1)) {
          gtk_label_set_text(GTK_LABEL(notice), "Choose an authenticated online rrserver proxy.");
@@ -3898,7 +3913,7 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
       }
       event_emit_message(&(rr_event_message_t){.name = RR_RECEIVER_MANUAL_ADD_EVENT, .payload = &req, .length = sizeof(req)});
       memset(&req, 0, sizeof(req));
-      gtk_label_set_text(GTK_LABEL(directory_status), "SDR add request submitted.");
+      gtk_label_set_text(GTK_LABEL(directory_status), "Adding SDR to User SDRs; receiver and subgroup will be saved locally.");
       break;
    }
    gtk_widget_destroy(dialog);
