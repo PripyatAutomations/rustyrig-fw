@@ -12807,7 +12807,9 @@ static gboolean group_motion(double x, double y, guint modifiers) {
       .max_step_px = 24.,
       .obstacles = (rrui_patch_obstacle_t)group_obstacle_mode,
       .push_threshold = group_push_threshold,
-      .hybrid_delay_us = 500 * G_TIME_SPAN_MILLISECOND
+      .hybrid_delay_us = 500 * G_TIME_SPAN_MILLISECOND,
+      .jump_over = (modifiers & (GDK_SHIFT_MASK | GDK_CONTROL_MASK)) != 0,
+      .jump_speed_px_s = 900.
    };
    if (!rrui_patch_group_motion(group_controller, x, y,
            (modifiers & GDK_SHIFT_MASK) != 0,
