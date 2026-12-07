@@ -13,6 +13,7 @@
 #include <rrclient/logic.model.h>
 #include <rrclient/sercom.h>
 #include <rrclient/vrig.audio.h>
+#include <rrclient/rig.group.h>
 #include <rrclient/local.modem.h>
 #include <rrclient/receiver.connect.h>
 #include <rrclient/receiver.directory.h>
