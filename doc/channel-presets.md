@@ -42,6 +42,12 @@ This opens the resizable floating RustyRig editor; its Always on Top preference\
   Slot collisions are resolved by assigning free channel numbers, preserving
   every memory. Ungrouped also displays memories lacking a recognized group,
   and cannot itself be renamed or deleted.
+- Drag a channel-memory row onto another group heading (or a memory within
+  that group) to move it. The operation is atomic and preserves frequency,
+  mode, bandwidth, notes and other metadata. Its slot number is retained if
+  available, otherwise an unused destination slot is assigned. Ungrouped is
+  also a valid drop destination; dragging group headings themselves does not
+  change the group structure.
 - **Copy from VFO** reads the active receiver/VFO frequency and mode, and
   numeric bandwidth when available, into a new unsaved memory in the chosen
   group (default `USER`). It finds a free slot, sets TX power metadata to 0,
