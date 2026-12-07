@@ -5720,6 +5720,31 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
          node->pcm_output = node->type == RR_AG_SOURCE && !g_str_has_prefix(node->id, "osc.") && !g_str_has_prefix(node->id, "control.") &&
                             strcmp(node->id, "legacy.speaker") && (audio_stream_engine(node->id) != NULL || g_str_has_prefix(node->id, "rig."));
 
+         /* Runtime PCM readiness belongs to the actual RustyAxe worker,
+          * not the inventory or the graph configuration. Publish it in the
+          * shared audio graph so both the patchbay and rackbay can color
+          * inactive physical blocks consistently. No probing on GTK draw. */
+         if (!strcmp(node->id, "local.src.dsp0") || !strcmp(node->id, "local.src.dsp0.hq")) {
+            const rr_audio_host_endpoint_t *ep = !strcmp(node->id, "local.src.dsp0.hq") && primary_native_hq
+                                                ? primary_native_hq : primary_native_capture;
+            node->health = ep ? (rr_audio_host_endpoint_ready(ep) ? RR_AG_HEALTHY : RR_AG_STARTING)
+                              : RR_AG_STOPPED;
+         } else if (!strcmp(node->id, "sink.client.dsp0") && primary_native_playback) {
+            node->health = rr_audio_host_endpoint_ready(primary_native_playback) ? RR_AG_HEALTHY : RR_AG_STARTING;
+         } else {
+            for (unsigned e = 0; e < extra_audio_count; ++e) {
+               rr_client_extra_audio_t *ep = &extra_audio[e];
+               char hq_id[128];
+               g_snprintf(hq_id, sizeof(hq_id), "%s.hq", ep->id);
+               if (strcmp(node->id, ep->id) && strcmp(node->id, hq_id)) continue;
+               const rr_audio_host_endpoint_t *device =
+                  !strcmp(node->id, hq_id) && ep->native_hq ? ep->native_hq : ep->native_endpoint;
+               node->health = device ? (rr_audio_host_endpoint_ready(device) ? RR_AG_HEALTHY : RR_AG_STARTING)
+                                     : ep->started ? RR_AG_HEALTHY : RR_AG_STOPPED;
+               break;
+            }
+         }
+
          if (g_str_has_prefix(node->id, "osc.")) {
             node->pcm_output = TRUE;
          }
