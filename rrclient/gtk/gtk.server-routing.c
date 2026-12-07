@@ -250,6 +250,9 @@ typedef struct {
    char capture_device[256], playback_device[256], audio_source[256], audio_sink[256];
    char backend_device[256], backend_model[64], backend_baud[24];
    char backend_vfos[64];
+   char rig_name[128], reconnect_interval[16], state_interval[16], hamlib_timeout[16];
+   char audio_rate[16], audio_backend[16], audio_mode[24];
+   gboolean rx_independent, audio_per_vfo;
    gboolean backend_tx_enabled;
 } rr_server_audio_rig_view_t;
 static GPtrArray *audio_rigs;
@@ -657,6 +660,15 @@ static void audio_rig_update(dict *row) {
    g_strlcpy(view->backend_baud, dict_get(row, "backend_baud", "38400"), sizeof(view->backend_baud));
    g_strlcpy(view->backend_vfos, dict_get(row, "backend_vfos", "A B"), sizeof(view->backend_vfos));
    view->backend_tx_enabled = !strcmp(dict_get(row, "backend_tx_enabled", "false"), "true");
+   g_strlcpy(view->rig_name, dict_get(row, "rig_name", alias), sizeof(view->rig_name));
+   g_strlcpy(view->reconnect_interval, dict_get(row, "reconnect_interval", "30"), sizeof(view->reconnect_interval));
+   g_strlcpy(view->state_interval, dict_get(row, "state_interval", "15"), sizeof(view->state_interval));
+   g_strlcpy(view->hamlib_timeout, dict_get(row, "hamlib_timeout", "250"), sizeof(view->hamlib_timeout));
+   g_strlcpy(view->audio_rate, dict_get(row, "audio_rate", "48000"), sizeof(view->audio_rate));
+   g_strlcpy(view->audio_backend, dict_get(row, "audio_backend", "pulse"), sizeof(view->audio_backend));
+   g_strlcpy(view->audio_mode, dict_get(row, "audio_mode", "generated"), sizeof(view->audio_mode));
+   view->rx_independent = !strcmp(dict_get(row, "rx_independent", "false"), "true");
+   view->audio_per_vfo = !strcmp(dict_get(row, "audio_per_vfo", "false"), "true");
    g_strlcpy(view->capture_device, dict_get(row, "capture_device", "default"), sizeof(view->capture_device));
    g_strlcpy(view->audio_source, dict_get(row, "audio_source", ""), sizeof(view->audio_source));
    g_strlcpy(view->audio_sink, dict_get(row, "audio_sink", ""), sizeof(view->audio_sink));
