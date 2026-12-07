@@ -994,6 +994,10 @@ int main(int argc, char **argv) {
    /* Restore server-owned routing independently of fwdsp availability.
     * Authorized clients can inspect/reconfigure a headless server even if
     * no capture device or DSP worker is available yet. */
+   /* Register the native host audio providers before creating/restoring
+    * graph endpoints or starting asynchronous device discovery. Otherwise
+    * an inventory scan can reject module registration as busy. */
+   (void)rrserver_hardware_audio_load_backends();
    rrserver_media_audio_routing_init();
    if (!rrserver_sdr_local_init()) {
       Log(LOG_WARN, "sdr.local", "Local SDR supervisor unavailable; USB receiver configuration disabled");
