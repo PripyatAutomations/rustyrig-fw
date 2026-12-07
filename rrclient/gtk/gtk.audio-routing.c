@@ -12048,7 +12048,7 @@ static gboolean routing_utility_dialog(char kind, unsigned existing) {
    const char *name = kind == 'G'   ? "Noise Gate"
                       : kind == 'S' ? "Squelch + CNG"
                       : kind == 'L' ? "Limiter"
-                      : kind == 'F' ? "Auto-notch / CW Filter"
+                      : kind == 'F' ? "Beep Buster"
                       : kind == 'V' ? "Speech Detector"
                       : kind == 'N' ? "CNG"
                       : kind == 'C' ? "CNG"
@@ -12534,7 +12534,7 @@ static GtkWidget *routing_add_menu_items(void) {
    routing_add_subitem(processors, "Squelch + CNG…", "utility:S");
    routing_add_subitem(processors, "Speech Detector…", "utility:V");
    routing_add_subitem(processors, "Limiter / Clipper…", "utility:L");
-   routing_add_subitem(processors, "Auto-notch / CW Filter (mono)…", "utility:F");
+   routing_add_subitem(processors, "Beep Buster (mono)…", "utility:F");
    GtkWidget *audio_routing = routing_add_category(menu, "Routing");
    routing_add_subitem(audio_routing, "Trunk pair", "trunk");
    routing_add_subitem(audio_routing, "Mono Mixer…", "utility:M");
