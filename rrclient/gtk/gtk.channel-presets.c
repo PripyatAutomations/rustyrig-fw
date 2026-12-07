@@ -68,6 +68,16 @@ static void refresh_servers(PresetUI *ui) {
 static void tell(PresetUI *ui, const char *message) {
    gtk_label_set_text(GTK_LABEL(ui->status), message);
 }
+/* Include user-created empty groups as visible expandable headings. */
+static void group_append(const char *name, void *user) {
+   PresetUI *ui = user;
+   if (!name || !*name || g_hash_table_contains(ui->group_rows, name)) return;
+   GtkTreeIter *parent = g_new0(GtkTreeIter, 1);
+   gtk_tree_store_append(ui->store, parent, NULL);
+   gtk_tree_store_set(ui->store, parent, P_GROUP, name,
+                      P_NAME, name, P_SLOT, G_MAXUINT, -1);
+   g_hash_table_insert(ui->group_rows, g_strdup(name), parent);
+}
 /* Group nodes carry no memory: only their children may be selected/applied. */
 static void row_append(const rr_channel_preset_t *p, void *user) {
    PresetUI *ui = user;
@@ -107,6 +117,7 @@ static void refresh(PresetUI *ui) {
    gtk_tree_view_map_expanded_rows(GTK_TREE_VIEW(ui->tree), remember_group_expansion, expanded);
    gtk_tree_store_clear(ui->store);
    g_hash_table_remove_all(ui->group_rows);
+   rr_channel_group_foreach(group_append, ui);
    rr_channel_preset_foreach(row_append, ui);
    GtkTreeModel *model = GTK_TREE_MODEL(ui->store);
    GtkTreeIter row;
@@ -221,6 +232,79 @@ static void mark_channel_slot(const rr_channel_preset_t *preset, void *user) {
    ChannelSlots *slots = user;
    if (!g_ascii_strcasecmp(slots->group, preset->group) && preset->slot < G_N_ELEMENTS(slots->used))
       slots->used[preset->slot] = TRUE;
+}
+/* Group management uses the same tree selection and plain-text prompts as
+ * the other RustyRig group editors. Database operations are transactional. */
+static gchar *group_prompt(PresetUI *ui, const char *title, const char *original) {
+   GtkWidget *dialog = gtk_dialog_new_with_buttons(title, GTK_WINDOW(ui->window),
+            GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "_Cancel",
+            GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_ACCEPT, NULL);
+   GtkWidget *entry = gtk_entry_new();
+   gtk_entry_set_max_length(GTK_ENTRY(entry), 63);
+   gtk_entry_set_text(GTK_ENTRY(entry), original ? original : "");
+   gtk_container_set_border_width(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), 12);
+   gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dialog))),
+                      entry, FALSE, FALSE, 0);
+   gtk_widget_show_all(gtk_dialog_get_content_area(GTK_DIALOG(dialog)));
+   gtk_widget_grab_focus(entry);
+   gchar *result = NULL;
+   if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
+      const char *value = gtk_entry_get_text(GTK_ENTRY(entry));
+      if (value && *value) result = g_strdup(value);
+   }
+   gtk_widget_destroy(dialog);
+   return result;
+}
+static void group_create_clicked(GtkButton *button, gpointer user) {
+   (void)button;
+   PresetUI *ui = user;
+   gchar *name = group_prompt(ui, "New Channel Memory Group", "");
+   if (!name) return;
+   if (rr_channel_group_create(name)) {
+      refresh(ui);
+      gtk_entry_set_text(GTK_ENTRY(ui->group), name);
+      tell(ui, "Group created.");
+   } else tell(ui, "Unable to create group (check for an existing name).");
+   g_free(name);
+}
+static void group_rename_clicked(GtkButton *button, gpointer user) {
+   (void)button;
+   PresetUI *ui = user;
+   gchar *old_name = g_strdup(gtk_entry_get_text(GTK_ENTRY(ui->group)));
+   if (!*old_name) { tell(ui, "Select a group to rename."); g_free(old_name); return; }
+   gchar *new_name = group_prompt(ui, "Rename Channel Memory Group", old_name);
+   if (new_name) {
+      if (rr_channel_group_rename(old_name, new_name)) {
+         refresh(ui);
+         gtk_entry_set_text(GTK_ENTRY(ui->group), new_name);
+         tell(ui, "Group renamed, including its memories.");
+      } else tell(ui, "Unable to rename group (new name may already exist).");
+      g_free(new_name);
+   }
+   g_free(old_name);
+}
+static void group_delete_clicked(GtkButton *button, gpointer user) {
+   (void)button;
+   PresetUI *ui = user;
+   gchar *name = g_strdup(gtk_entry_get_text(GTK_ENTRY(ui->group)));
+   if (!*name) { tell(ui, "Select a group to delete."); g_free(name); return; }
+   GtkWidget *dialog = gtk_message_dialog_new(GTK_WINDOW(ui->window),
+         GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, GTK_MESSAGE_WARNING,
+         GTK_BUTTONS_NONE, "Delete group '%s' and all of its channel memories?", name);
+   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+         "This permanently deletes the group and its stored memories from client.db.");
+   gtk_dialog_add_buttons(GTK_DIALOG(dialog), "_Cancel", GTK_RESPONSE_CANCEL,
+                          "_Delete Group", GTK_RESPONSE_ACCEPT, NULL);
+   gboolean confirmed = gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT;
+   gtk_widget_destroy(dialog);
+   if (confirmed) {
+      if (rr_channel_group_delete(name)) {
+         refresh(ui);
+         gtk_entry_set_text(GTK_ENTRY(ui->group), "");
+         tell(ui, "Group and its memories deleted.");
+      } else tell(ui, "Unable to delete group.");
+   }
+   g_free(name);
 }
 static void copy_from_vfo_clicked(GtkButton *button, gpointer user) {
    (void)button;
@@ -475,6 +559,11 @@ void gtk_channel_presets_show(void) {
    g_signal_connect(current, "clicked", G_CALLBACK(use_current_clicked), ui);
    gtk_box_pack_start(GTK_BOX(target), current, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(main), target, FALSE, FALSE, 0);
+   GtkWidget *groups_buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+   action(groups_buttons, "New Group", G_CALLBACK(group_create_clicked), ui);
+   action(groups_buttons, "Rename Group", G_CALLBACK(group_rename_clicked), ui);
+   action(groups_buttons, "Delete Group", G_CALLBACK(group_delete_clicked), ui);
+   gtk_box_pack_start(GTK_BOX(main), groups_buttons, FALSE, FALSE, 0);
    GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
    action(buttons, "Copy from VFO", G_CALLBACK(copy_from_vfo_clicked), ui);
    action(buttons, "Save", G_CALLBACK(save_clicked), ui);
