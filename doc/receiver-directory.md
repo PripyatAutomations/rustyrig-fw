@@ -580,3 +580,25 @@ The SOCKS selectors are:
 
 **Edit Proxies…** uses the existing client-wide named proxy database (also available in server connection settings); the two selections persist in `client.db` separately. An existing local receiver session keeps its current path until disconnected and reconnected. Server-side rrbridge connections, SpyServer, RTL-TCP and cluster/local hardware are not tunneled through the client's SOCKS proxy selection; use Direct or the appropriate independently managed server/receiver settings for those.
 
+
+## User SDRs and personal subgroups
+
+**Add SDR** accepts every supported native receiver driver: KiwiSDR
+(including operator-enabled PhantomSDR+ emulation), OpenWebRX,
+SpyServer, rtl_tcp, FM-DX, NovaSDR and UberSDR. Enter an endpoint,
+a display name and an optional **User SDR group**. The group entry
+accepts an existing group or a new name, creating the latter as part
+of adding the receiver.
+
+Manual entries appear in **User SDRs → Ungrouped** or **User SDRs →
+your subgroup** rather than cluttering the geographic public directory.
+Right-click the User SDRs root to create groups or add receivers;
+right-click a group to delete it; right-click a manual receiver to
+move it into a different User SDR subgroup. Deleting a group leaves
+its receivers in Ungrouped. Existing Favorites and their independent
+folder memberships remain untouched.
+
+User SDRs and folder assignments persist locally across restarts and
+upstream catalog refreshes. The public source policy remains
+authoritative: a manual receiver cannot override a published API opt-out,
+and native bridge eligibility never permits transmitting.
