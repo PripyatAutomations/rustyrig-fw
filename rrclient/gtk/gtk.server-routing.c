@@ -5637,7 +5637,9 @@ static gboolean audio_canvas_motion(GtkWidget *widget, GdkEventMotion *event, gp
             .max_step_px=16. * audio_zoom,
             .obstacles=(rrui_patch_obstacle_t)audio_obstacle_mode,
             .push_threshold=audio_push_threshold,
-            .hybrid_delay_us=500 * G_TIME_SPAN_MILLISECOND
+            .hybrid_delay_us=500 * G_TIME_SPAN_MILLISECOND,
+            .jump_over=(event->state & (GDK_SHIFT_MASK | GDK_CONTROL_MASK)) != 0,
+            .jump_speed_px_s=900.
          };
          if (!rrui_patch_group_motion(audio_group_controller,x,y,
                  (event->state&GDK_SHIFT_MASK)!=0,
