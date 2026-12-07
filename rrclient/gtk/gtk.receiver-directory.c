@@ -2495,6 +2495,9 @@ static void directory_menu_command(GtkMenuItem *item, gpointer user) {
    } else if (!strcmp(command, "open-browser")) {
       const receiver_directory_entry_t *r = selected_receiver();
       if (r && r->url && (g_str_has_prefix(r->url, "https://") || g_str_has_prefix(r->url, "http://"))) {
+         Log(LOG_INFO, "receiver.directory",
+             "Operator opening web browser for receiver comparison: driver=%s receiver=%s url=%s (browser audio is independent of RustyRig bridge)",
+             r->driver ? r->driver : "unknown", r->name ? r->name : "unnamed", r->url);
          GError *error = NULL;
          if (!gtk_show_uri_on_window(GTK_WINDOW(main_window), r->url, GDK_CURRENT_TIME, &error)) {
             Log(LOG_WARN, "receiver.directory", "Unable to open receiver URL %s: %s", r->url,
@@ -2761,16 +2764,23 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
       }
       if (uri) g_uri_unref(uri);
    }
+   /* Connection is the primary action. Offer the actual receiver's web
+    * interface immediately below it for side-by-side bridge troubleshooting. */
+   GtkWidget *connect = gtk_menu_item_new_with_label(labels[0]);
+   gtk_widget_set_sensitive(connect, receiver_directory_entry_accessible(r) ||
+                            rrclient_receiver_is_connected(r->url) ||
+                            rrclient_local_bridge_ui_connected(r->url) ||
+                            rrclient_local_bridge_ui_connecting(r->url));
+   g_signal_connect(connect, "activate", G_CALLBACK(directory_menu_command), (gpointer)"connect");
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu), connect);
    if (r->url && (g_str_has_prefix(r->url, "http://") || g_str_has_prefix(r->url, "https://"))) {
-      GtkWidget *web = gtk_menu_item_new_with_label("Open in Browser");
+      GtkWidget *web = gtk_menu_item_new_with_label("Open in Web Browser (compare playback)");
+      gtk_widget_set_tooltip_text(web, "Open this same SDR's web interface to compare its audio with RustyRig.");
       g_signal_connect(web, "activate", G_CALLBACK(directory_menu_command), (gpointer)"open-browser");
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), web);
    }
-
-   for (unsigned i = 0; i < G_N_ELEMENTS(labels); i++) {
+   for (unsigned i = 1; i < G_N_ELEMENTS(labels); i++) {
       GtkWidget *item = gtk_menu_item_new_with_label(labels[i]);
-      gtk_widget_set_sensitive(item, i != 0 || receiver_directory_entry_accessible(r) || rrclient_receiver_is_connected(r->url) ||
-                                        rrclient_local_bridge_ui_connected(r->url));
       g_signal_connect(item, "activate", G_CALLBACK(directory_menu_command), (gpointer)actions[i]);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
    }
