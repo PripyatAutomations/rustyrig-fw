@@ -2590,9 +2590,44 @@ static void server_audio_view_build(server_audio_view_t *v) {
       const guint n = base + sdrs * 3u + i;
       rr_gtk_graph_port_t *pins = &v->ports[n * 32u];
       const gboolean is_virtual = card->virtual_slot > 0;
-      const gboolean offline = is_virtual ? (audio_devices_ready && !audio_server_pulse_loaded) :
+      const gboolean catalog_missing = is_virtual ? (audio_devices_ready && !audio_server_pulse_loaded) :
          ((card->channels && !audio_card_endpoint_in_inventory(card->name, TRUE)) ||
-         (speaker && !audio_card_endpoint_in_inventory(speaker->name, FALSE)));
+          (speaker && !audio_card_endpoint_in_inventory(speaker->name, FALSE)));
+      /* Inventory presence only means a device was discovered. The actual
+       * native PCM worker reports ready/opening independently for every rig
+       * wired to this card. Never imply a sound card is live just because
+       * ALSA/Pulse enumerated it. */
+      gboolean rx_wired = FALSE, tx_wired = FALSE;
+      gboolean rx_ready = TRUE, tx_ready = TRUE;
+      for (guint e = 0; !is_virtual && audio_document && e < audio_document->capture_edge_count; e++) {
+         const rr_audio_route_capture_edge_t *edge = &audio_document->capture_edges[e];
+         if (edge->capture_index != i) continue;
+         rx_wired = TRUE;
+         for (guint k = 0; k < rigs; k++) {
+            const rr_server_audio_rig_view_t *rig = g_ptr_array_index(audio_rigs, k);
+            if (!g_ascii_strcasecmp(rig->id, edge->rig_uuid)) {
+               rx_ready &= !g_strcmp0(rig->capture_runtime, "ready");
+               break;
+            }
+         }
+      }
+      for (guint e = 0; !is_virtual && speaker && audio_document && e < audio_document->sink_edge_count; e++) {
+         const rr_audio_route_sink_edge_t *edge = &audio_document->sink_edges[e];
+         if (edge->sink_index != card->sink_ref - 1u) continue;
+         tx_wired = TRUE;
+         for (guint k = 0; k < rigs; k++) {
+            const rr_server_audio_rig_view_t *rig = g_ptr_array_index(audio_rigs, k);
+            if (!g_ascii_strcasecmp(rig->id, edge->rig_uuid)) {
+               tx_ready &= !g_strcmp0(rig->playback_runtime, "ready");
+               break;
+            }
+         }
+      }
+      const gboolean offline = catalog_missing ||
+         (!is_virtual && ((rx_wired && !rx_ready) || (tx_wired && !tx_ready) ||
+                         (!rx_wired && !tx_wired)));
+      const char *rx_state = !card->channels ? "Off" : !rx_wired ? "Unwired" : rx_ready ? "Live" : "Opening / failed";
+      const char *tx_state = !speaker ? "Off" : !tx_wired ? "Unwired" : tx_ready ? "Live" : "Opening / failed";
       v->ids[n] = is_virtual ? g_strdup_printf("virtual:rrserver-dsp%u", card->virtual_slot - 1u) :
          g_strdup_printf("soundcard:%s", card->name[0] ? card->name : speaker ? speaker->name : "unavailable");
       v->titles[n] = is_virtual ? g_strdup_printf("rrserver-dsp%u", card->virtual_slot - 1u) :
@@ -2601,10 +2636,10 @@ static void server_audio_view_build(server_audio_view_t *v) {
          g_strdup_printf("%sExternal apps play to rrserver-dsp%u-tx; record from rrserver-dsp%u-rx · 48 kHz stereo",
                          offline ? "Offline (Pulse provider unavailable) · " : "",
                          card->virtual_slot - 1u, card->virtual_slot - 1u) :
-         g_strdup_printf("%sMic %s (%u ch) · Speaker %s (%u ch) · RustyAxe",
-                         offline ? "Offline (saved wiring retained) · " : "",
-                         card->name[0] ? card->name : "off", card->channels,
-                         speaker ? speaker->name : "off", ins);
+         g_strdup_printf("%sCapture %s: %s (%u ch) · Playback %s: %s (%u ch) · RustyAxe",
+                         catalog_missing ? "Device missing from inventory · " : "",
+                         rx_state, card->name[0] ? card->name : "off", card->channels,
+                         tx_state, speaker ? speaker->name : "off", ins);
       for (guint ch = 0; ch < ins; ch++) {
          const unsigned speaker_label = speaker->channels == 4 && ch >= 2 ? ch + 2 : ch;
          pins[ch] =
@@ -2634,6 +2669,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                                                       : RR_GTK_GRAPH_IO_SOURCE,
                                           .fwdsp = FALSE,
                                           .stale = offline,
+                                          .failed = catalog_missing || (!is_virtual && ((rx_wired && !rx_ready) || (tx_wired && !tx_ready))),
                                           .ports = pins,
                                           .port_count = ins + card->channels};
    }
