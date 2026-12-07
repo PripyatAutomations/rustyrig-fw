@@ -56,7 +56,7 @@ static void invoke(rrs_vm_t *vm, rrscript_binding_kind_t context, const char *na
    }
 }
 int main(void) {
-   FILE *fp = fopen("doc/examples/scripts/listener-routing.rrs", "rb");
+   FILE *fp = fopen("rrscripts/listener-routing.rrs", "rb");
    assert(fp);
    assert(!fseek(fp, 0, SEEK_END));
    long n = ftell(fp);
@@ -90,7 +90,7 @@ int main(void) {
    /* Every autoload script must at least parse in the real VM. The
     * wire-sag command previously omitted a closing parenthesis, which
     * was only detected when the next event declaration was parsed. */
-   fp = fopen("doc/examples/scripts/wire-sag.rrs", "rb");
+   fp = fopen("rrscripts/wire-sag.rrs", "rb");
    assert(fp);
    assert(!fseek(fp, 0, SEEK_END));
    n = ftell(fp);
