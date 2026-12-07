@@ -905,6 +905,7 @@ bool audio_graph_auto_plumb(void) {
 }
 /* Standalone USB SDR slices have independent persisted listening routes,
  * just like streamed receiver sources. Never affect the hardware RF center. */
+static char local_rx_routes[26]; /* zero means default Stereo */
 static char audio_local_sdr_route(const char *id) {
    if (!id || !g_str_has_prefix(id, "local.sdr.")) {
       return 'M';
@@ -1474,7 +1475,7 @@ void audio_recording_events_init(void) {
    event_on_domain_token("client.recordings.playback-decoded", audio_recording_decoded_core, NULL, "core");
 }
 
-static char local_rx_routes[26]; /* zero means default Stereo */
+
 static int rx_channel_volume[2] = {100, 100};
 
 static uint64_t mixer_next_us;
