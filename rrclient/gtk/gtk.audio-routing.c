@@ -790,12 +790,18 @@ static gboolean routing_pcm_node_visible(const rr_ag_view_node_t *node) {
          }
       }
    }
-   if (!rrui_patch_block_visible(routing_show_inactive_blocks, stale, node->health == RR_AG_FAILED))
+   /* Selected physical devices must remain visible even if their backend
+    * failed to open. The node's failed appearance helps diagnose the card. */
+   gboolean physical_device = !strcmp(node->id, "local.src.dsp0") ||
+                              !strcmp(node->id, "sink.client.dsp0") ||
+                              g_str_has_prefix(node->id, "src.client.") ||
+                              g_str_has_prefix(node->id, "sink.client.");
+   if (!rrui_patch_block_visible(routing_show_inactive_blocks, stale, node->health == RR_AG_FAILED && !physical_device))
       return FALSE;
    /* "None" is not an audio device. Keep disconnected but selected cards
     * visible; hide only the implicit legacy ports when their direction is
     * explicitly disabled. */
-   if (!strcmp(node->id, "src.client.dsp0") &&
+   if (!strcmp(node->id, "local.src.dsp0") &&
        (!g_strcmp0(cfg_get("audio.capture-device"), "none") ||
         (!g_strcmp0(cfg_get("audio.capture-device"), "default") && (!cfg_get("audio.capture-devices") || !*cfg_get("audio.capture-devices"))))) {
       return FALSE;
