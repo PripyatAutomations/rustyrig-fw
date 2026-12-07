@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 #include "gtk.toolbar-icons.h"
 #include <rrclient/gtk/gtk.audio-routing.h>
 #include "gtk.chat-context.h"
@@ -2585,6 +2586,7 @@ static void estop_request_event(const char *event, const char *action, rrconn_t 
       gtk_box_pack_start(GTK_BOX(container), button, FALSE, FALSE, 0);
       g_signal_connect(button, "clicked", G_CALLBACK(estop_pressed), NULL);
       estop_status = gtk_label_new("Ready — not halted");
+      rr_gtk_status_watch(estop_status,"gtk.estop",LOG_INFO);
       gtk_box_pack_start(GTK_BOX(container), estop_status, FALSE, FALSE, 0);
       GtkCssProvider *css = gtk_css_provider_new();
       gtk_css_provider_load_from_data(css,
@@ -3164,6 +3166,7 @@ bool chat_init(void) {
    }
    GtkWidget *network_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
    status_server_label = gtk_label_new("No server");
+   rr_gtk_status_watch(status_server_label,"gtk.status.server",LOG_CRAZY);
    gtk_label_set_ellipsize(GTK_LABEL(status_server_label), PANGO_ELLIPSIZE_MIDDLE);
    gtk_label_set_max_width_chars(GTK_LABEL(status_server_label), 12);
    gtk_label_set_width_chars(GTK_LABEL(status_server_label), 0);
@@ -3171,6 +3174,7 @@ bool chat_init(void) {
     * visible window by the server name. */
    gtk_box_pack_start(GTK_BOX(rr_main_toolbar), status_server_label, FALSE, FALSE, 2);
    status_network_label = gtk_label_new("RX —  TX —");
+   rr_gtk_status_watch(status_network_label,"gtk.status.network",LOG_BLITZKREIG);
    gtk_widget_set_tooltip_text(
       status_network_label,
       "RX/TX kb/s: selected server IRC/WebSocket plus local KiwiSDR audio/waterfall socket traffic. Parenthesized values show RTP separately.");
