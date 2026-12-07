@@ -1,0 +1,47 @@
+name: Shared patchbay GTK integration
+
+on:
+  push:
+    paths:
+      - 'rrclient/gtk/gtk.audio-routing.c'
+      - 'rrclient/gtk/gtk.server-routing.c'
+      - 'rrclient/gtk/gtk.routing-autopan.inc'
+      - '.github/workflows/patchbay-extraction-smoke.yml'
+  workflow_dispatch:
+
+jobs:
+  syntax:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: PripyatAutomations/librustyaxe
+          ref: rustyui-shared-gestures-20261207
+          path: deps/librustyaxe
+      - uses: actions/checkout@v4
+        with:
+          repository: PripyatAutomations/librrprotocol
+          path: deps/librrprotocol
+      - name: Install syntax-check headers
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libglib2.0-dev libgtk-3-dev libsqlite3-dev \
+            libbsd-dev libssl-dev libcurl4-openssl-dev libasound2-dev \
+            libpulse-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+      - name: Generate radio configuration
+        run: |
+          mkdir -p build
+          python3 tools/gen-build-config.py radio --mongoose false --output build/build_config.h
+      - name: Check Routing and SrvRouting against RustyUI
+        shell: bash
+        run: |
+          set -euxo pipefail
+          for src in rrclient/gtk/gtk.audio-routing.c rrclient/gtk/gtk.server-routing.c; do
+            cc -std=gnu2x -Wall -Wextra -Wno-unused-parameter \
+              -Wno-missing-field-initializers -fsyntax-only \
+              -I. -Iinc -Ideps -Ideps/librustyaxe -Ideps/librrprotocol -Ibuild \
+              $(pkg-config --cflags gtk+-3.0 glib-2.0 gio-2.0 sqlite3 gstreamer-1.0 gstreamer-audio-1.0) \
+              "$src"
+          done
