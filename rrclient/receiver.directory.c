@@ -1381,7 +1381,7 @@ bool receiver_directory_learn(const char *endpoint, dict *fields) {
    char *url = canonical_url(endpoint);
    const char *driver = fields ? dict_get(fields, "driver", "kiwi") : "kiwi";
 
-   if (strcmp(driver, "kiwi") && strcmp(driver, "openwebrx") && strcmp(driver, "rtl_tcp") && strcmp(driver, "spyserver") && strcmp(driver, "fmdx") && strcmp(driver, "novasdr")) {
+   if (strcmp(driver, "kiwi") && strcmp(driver, "openwebrx") && strcmp(driver, "rtl_tcp") && strcmp(driver, "spyserver") && strcmp(driver, "fmdx") && strcmp(driver, "novasdr") && strcmp(driver, "ubersdr")) {
       g_free(url);
 
       return false;
@@ -1474,7 +1474,8 @@ bool receiver_directory_add_manual(const rr_receiver_manual_add_t *request) {
    if (!request || !memchr(request->url, 0, sizeof(request->url)) || !memchr(request->name, 0, sizeof(request->name)) ||
        !memchr(request->driver, 0, sizeof(request->driver)) || !memchr(request->profile, 0, sizeof(request->profile)) ||
        !memchr(request->username, 0, sizeof(request->username)) || !memchr(request->password, 0, sizeof(request->password)) ||
-       !memchr(request->proxy_profile, 0, sizeof(request->proxy_profile))) {
+       !memchr(request->proxy_profile, 0, sizeof(request->proxy_profile)) ||
+       !memchr(request->user_group, 0, sizeof(request->user_group))) {
       return false;
    }
    const char *driver = request->driver[0] ? request->driver : "kiwi";
@@ -1518,8 +1519,15 @@ bool receiver_directory_add_manual(const rr_receiver_manual_add_t *request) {
    dict_add(fields, "ext_api", "1");
    bool ok = receiver_directory_learn(url, fields);
    dict_free(fields);
-   if (ok) {
-      ok = receiver_directory_set_favorite(url, true);
+   if (ok && request->user_group[0]) {
+      GPtrArray *groups = rr_receiver_user_groups();
+      gboolean found = FALSE;
+      for (guint i = 0; i < groups->len; ++i)
+         if (!strcmp(g_ptr_array_index(groups, i), request->user_group)) { found = TRUE; break; }
+      g_ptr_array_unref(groups);
+      if (found || rr_receiver_user_group_create(request->user_group))
+         ok = rr_receiver_user_group_assign(url, request->user_group);
+      else ok = false;
    }
    if (ok) {
       if (!manual_passwords) {
