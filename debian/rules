@@ -105,7 +105,7 @@ override_dh_auto_build:
 	@echo "Optional modules enabled: $(ENABLED_OPTIONAL_MODULES); skipped: $(DISABLED_OPTIONAL_MODULES)"
 	# Binary destinations are shared; force outputs to match their profile even
 	# when packaging follows a prior developer build of a different profile.
-	rm -f bin/rrhashpass bin/rrserver bin/rrhashpass bin/rrserver-gps-nmea.so bin/rrserver-gpsd.so bin/rrserver-hamlib.so bin/rrhamlib bin/rr-dds-si5351 bin/fwdsp bin/rrbridge bin/rrbridge-kiwi.so bin/rrbridge-openwebrx.so bin/rrbridge-rtl_tcp.so bin/rrbridge-spyserver.so bin/rrbridge-fmdx.so bin/rrbridge-rtlsdr.so bin/rrsdr libfwdspmgr.so
+	rm -f bin/rrhashpass bin/rrserver bin/rrhashpass bin/rrserver-gps-nmea.so bin/rrserver-gpsd.so bin/rrserver-hamlib.so bin/rrhamlib bin/rr-dds-si5351 bin/fwdsp bin/rrbridge bin/rrbridge-kiwi.so bin/rrbridge-openwebrx.so bin/rrbridge-rtl_tcp.so bin/rrbridge-spyserver.so bin/rrbridge-fmdx.so bin/rrbridge-novasdr.so bin/rrbridge-rtlsdr.so bin/rrsdr libfwdspmgr.so
 	# Compile server-side binaries and shared helpers with their own profile.
 	$(MAKE) -j$(DEB_BUILD_JOBS) PROFILE=$(PROFILE) $(if $(filter no,$(RR_BUILD_SERVER)),BUILD_RRSERVER=false WITH_HAMLIB=no,) $(DEB_TRANSPORT_FLAGS) $(DEB_GPIO_FLAGS) $(DEB_RTL_FLAGS) $(DEB_HOST_AUDIO_FLAGS) WITH_MODEMS=$(WITH_MODEMS) WITH_SSTV=$(WITH_SSTV) $(if $(filter yes,$(RR_BUILD_SERVER)),$(OPTIONAL_MAKE_FLAGS),)
 ifeq ($(RR_BUILD_CLIENT),yes)
@@ -134,6 +134,7 @@ endif
 	install -Dm755 bin/rrbridge-rtl_tcp.so debian/rustyrig-rrbridge$(MODULEDIR)/rrbridge/rrbridge-rtl_tcp.so
 	install -Dm755 bin/rrbridge-spyserver.so debian/rustyrig-rrbridge$(MODULEDIR)/rrbridge/rrbridge-spyserver.so
 	install -Dm755 bin/rrbridge-fmdx.so debian/rustyrig-rrbridge$(MODULEDIR)/rrbridge/rrbridge-fmdx.so
+	install -Dm755 bin/rrbridge-novasdr.so debian/rustyrig-rrbridge$(MODULEDIR)/rrbridge/rrbridge-novasdr.so
 ifeq ($(USE_RTLSDR),true)
 	install -Dm755 bin/rrsdr debian/rustyrig-rrbridge$(LIBEXECDIR)/rrsdr
 	install -Dm644 packaging/60-rustyrig-rtl-sdr.rules debian/rustyrig-rrbridge/usr/lib/udev/rules.d/60-rustyrig-rtl-sdr.rules
