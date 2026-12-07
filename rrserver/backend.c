@@ -533,8 +533,9 @@ bool rr_backend_reconfigure_rig_live(const char *alias) {
       return false;
    }
    if (rr_configure_vfos(radio, alias) ||
+       rrserver_rig_room_add(radio) ||
        rr_backend_worker_start(replacement, rr_backend_publish_worker)) {
-      Log(LOG_CRIT, "backend", "Rig %s: replacement VFO/worker initialization failed; TX stays halted", alias);
+      Log(LOG_CRIT, "backend", "Rig %s: replacement VFO/room/worker initialization failed; TX stays halted", alias);
       rr_backend_instance_free(replacement);
       return false;
    }
@@ -581,6 +582,12 @@ bool rr_backend_restart_hamlib(const char *alias) {
          backend->type->api->destroy(backend);
       }
       Log(LOG_CRIT, "backend", "Rig %s: Hamlib worker restart failed; TX remains halted", alias);
+      return false;
+   }
+   /* Independent RX tuning and room VFO masks are also per-rig options.
+    * Refresh their live room ownership when the backend settings change. */
+   if (rrserver_rig_room_add(radio)) {
+      Log(LOG_CRIT, "backend", "Rig %s: room/VFO map refresh failed; TX remains halted", alias);
       return false;
    }
    rr_rig_set_halted(radio, false);
