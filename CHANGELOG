@@ -1,5 +1,10 @@
 rustyrig-fw (1.0.8) testing; urgency=medium
 
+  * Open the normal canvas context menu from an unmodified blank-area
+    double-click in both Routing and SrvRouting patchbay/rackbay views.
+    Preserve wire and block double-click gestures and the green rig-group
+    Properties dialog, avoiding accidental routing edits.
+
   * Add editable SrvRouting green rig-group Properties from the outline's
     double-click and background right-click menu. Store independent
     script-safe name, free-form display label, and description per server
