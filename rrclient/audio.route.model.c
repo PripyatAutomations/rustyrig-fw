@@ -1743,6 +1743,8 @@ bool rr_audio_route_document_parse(const char *text, rr_audio_route_document_t *
    GKeyFile *kf = g_key_file_new();
    GError *e = NULL;
    bool ok = false;
+   char failed_group[96] = "";
+   const char *failure_phase = "header or syntax";
    if (!g_key_file_load_from_data(kf, text, -1, G_KEY_FILE_NONE, &e)) {
       g_clear_error(&e);
       goto done;
@@ -1765,6 +1767,8 @@ bool rr_audio_route_document_parse(const char *text, rr_audio_route_document_t *
       }
       for (gsize i = 0; ok && i < count; i++) {
          const char *group = groups[i];
+         g_strlcpy(failed_group, group, sizeof(failed_group));
+         failure_phase = "section";
          if (!strcmp(group, "audio-routing")) {
             continue;
          }
@@ -2314,6 +2318,10 @@ bool rr_audio_route_document_parse(const char *text, rr_audio_route_document_t *
          }
       }
       g_strfreev(groups);
+      if (ok) {
+         failure_phase = "cross-reference or page/cable validation";
+         failed_group[0] = 0;
+      }
       if (ok && g_key_file_has_key(kf, "audio-routing", "next-page-id", NULL)) {
          gint next = g_key_file_get_integer(kf, "audio-routing", "next-page-id", &e);
          if (e || next < 2) {
@@ -2501,7 +2509,8 @@ bool rr_audio_route_document_parse(const char *text, rr_audio_route_document_t *
    g_free(staged);
 done:
    if (!ok && error && error_size && !error[0]) {
-      g_strlcpy(error, "Invalid PCM graph, physical sound-card node, cable, gain, endpoint or UUID", error_size);
+      g_snprintf(error, error_size, "Invalid PCM graph (%s%s%s)",
+         failure_phase, failed_group[0] ? ": " : "", failed_group);
    }
    g_key_file_unref(kf);
    return ok;
