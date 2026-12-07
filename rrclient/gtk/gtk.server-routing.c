@@ -785,6 +785,7 @@ typedef struct {
 } server_audio_view_t;
 static server_audio_view_t audio_motion_view;
 static gboolean audio_motion_view_valid;
+static void server_audio_motion_clear(void);
 typedef struct {
    char name[256], description[256];
    char card_index[256], channel_map[256], backend[16], uri[288];
