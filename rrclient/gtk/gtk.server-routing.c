@@ -1258,6 +1258,7 @@ static gboolean audio_history_timer_started;
 /* Deliberately opt-in: automatic live PUTs may reopen hardware endpoints.
  * Each PUT remains revision-checked and server-authorized. */
 static gboolean audio_live_apply_enabled;
+static GtkWidget *server_live_apply_toggle;
 static gboolean audio_live_apply_dispatch;
 static gint64 audio_live_last_edit_us;
 static void audio_save(GtkButton *button, gpointer unused);
@@ -6505,7 +6506,14 @@ static gboolean audio_result(dict *row, const char *profile) {
    audio_persistent = !g_strcmp0(dict_get(row, "persistent", "true"), "true");
    audio_loaded = TRUE;
    audio_dirty = FALSE;
-   audio_history_reset();
+   /* Preserve Undo/Redo across acknowledged live commits. If a different
+    * administrator supplied a new snapshot, start a fresh history instead
+    * of silently merging incompatible timelines. */
+   char *current_history_text = rr_audio_route_document_format(audio_document);
+   const gboolean same_history = current_history_text && audio_history && audio_history->len &&
+      !strcmp(g_ptr_array_index(audio_history, audio_history_index), current_history_text);
+   g_free(current_history_text);
+   if (!same_history) audio_history_reset();
    if (!audio_history_timer_started) {
       audio_history_timer_started = TRUE;
       g_timeout_add(250, audio_history_tick, NULL);
@@ -7116,6 +7124,7 @@ GtkWidget *gtk_server_routing_page(void) {
    g_signal_connect(autoroute, "toggled", G_CALLBACK(server_auto_route_changed), NULL);
    gtk_box_pack_start(GTK_BOX(settings_body), autoroute, FALSE, FALSE, 0);
    GtkWidget *live_apply = gtk_check_button_new_with_label("Live Apply changes (Undo/Redo supported)");
+   server_live_apply_toggle = live_apply;
    gtk_widget_set_tooltip_text(live_apply,
        "Opt-in: debounce graph edits then automatically apply a version-checked server revision. "
        "May briefly reopen physical audio devices. Disabled on server rejection.");
@@ -7323,6 +7332,8 @@ gboolean gtk_server_routing_result(const char *table, const char *action, dict *
           (!g_strcmp0(action, "backend-failed") || !g_strcmp0(action, "rejected"))) {
          const gboolean backend = !g_strcmp0(action, "backend-failed");
          audio_pending_stop(backend ? "backend" : "routing");
+         if (!backend && audio_live_apply_enabled && GTK_IS_TOGGLE_BUTTON(server_live_apply_toggle))
+            gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(server_live_apply_toggle), FALSE);
          const char *reason = dict_get(row, "message", "Server rejected the request");
          gchar *message = g_strdup_printf("%s: %s", backend ? "Add Rig rejected" : "Apply Routing rejected", reason);
          if (audio_status)
