@@ -968,7 +968,10 @@ static bool handle(struct bridge_child *b, const rrp_bridge_ipc_message_t *m) {
 
    if (m->type == RRP_BRIDGE_IPC_LOG) {
       /* Forward child diagnostics through the host logger, including during capability negotiation and while the receiver is shutting down. */
-      Log(LOG_INFO, "rrbridge", "[%s] %s", bridge_public_name(b), m->metadata_value);
+      const char *line = m->metadata_value;
+      logpriority_t level = strstr(line, "@crit]") || strstr(line, "@error]") ? LOG_CRIT :
+                            strstr(line, "@warn]") ? LOG_WARN : LOG_INFO;
+      Log(level, "rrbridge", "[%s] %s", bridge_public_name(b), line);
 
       /* Keep the actual final connection stage for the operator. A successful HTTP 307 redirect is not itself a failure; the downstream Kiwi WebSocket can
        * subsequently time out during authentication. */
