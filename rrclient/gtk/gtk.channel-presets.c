@@ -149,6 +149,63 @@ static void delete_clicked(GtkButton *button, gpointer user) {
       tell(ui, "Unable to delete preset.");
    }
 }
+typedef struct {
+   const char *group;
+   gboolean used[100000];
+} ChannelSlots;
+static void mark_channel_slot(const rr_channel_preset_t *preset, void *user) {
+   ChannelSlots *slots = user;
+   if (!g_ascii_strcasecmp(slots->group, preset->group) && preset->slot < G_N_ELEMENTS(slots->used))
+      slots->used[preset->slot] = TRUE;
+}
+static void copy_from_vfo_clicked(GtkButton *button, gpointer user) {
+   (void)button;
+   PresetUI *ui = user;
+   const char active_vfo = vfo_state_get_active();
+   char vfo[2] = {active_vfo, 0};
+   const char *freq_text = vfo_state_get(vfo, "cat.state.freq", NULL);
+   const char *mode = vfo_state_get(vfo, "cat.state.mode", NULL);
+   guint64 frequency;
+   if (!number(freq_text, 99999999999ULL, &frequency) || !frequency || !mode || !*mode) {
+      tell(ui, "No current VFO frequency/mode available; select a receiver first.");
+      return;
+   }
+   const char *existing_group = gtk_entry_get_text(GTK_ENTRY(ui->group));
+   char *group = g_strdup(existing_group && *existing_group ? existing_group : "USER");
+   ChannelSlots *slots = g_new0(ChannelSlots, 1);
+   slots->group = group;
+   rr_channel_preset_foreach(mark_channel_slot, slots);
+   unsigned slot = 0;
+   while (slot < G_N_ELEMENTS(slots->used) && slots->used[slot]) slot++;
+   g_free(slots);
+   if (slot == 100000) {
+      tell(ui, "No free channel slots in this group.");
+      g_free(group);
+      return;
+   }
+   /* This is an unsaved new memory, not an update to the selected row. */
+   gtk_tree_selection_unselect_all(gtk_tree_view_get_selection(GTK_TREE_VIEW(ui->tree)));
+   gtk_entry_set_text(GTK_ENTRY(ui->group), group);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(ui->slot), slot);
+   char value[64];
+   g_snprintf(value, sizeof(value), "%" G_GUINT64_FORMAT, frequency);
+   gtk_entry_set_text(GTK_ENTRY(ui->freq), value);
+   gtk_entry_set_text(GTK_ENTRY(ui->mode), mode);
+   /* Width is optional metadata; nonnumeric rig width labels are not Hz. */
+   const char *width = vfo_state_get(vfo, "cat.state.width", NULL);
+   guint64 width_hz = 0;
+   if (!number(width, 10000000, &width_hz)) width_hz = 0;
+   g_snprintf(value, sizeof(value), "%" G_GUINT64_FORMAT, width_hz);
+   gtk_entry_set_text(GTK_ENTRY(ui->width), value);
+   gtk_entry_set_text(GTK_ENTRY(ui->power), "0");
+   gtk_entry_set_text(GTK_ENTRY(ui->notes), "");
+   g_snprintf(value, sizeof(value), "%" G_GUINT64_FORMAT " Hz %s", frequency, mode);
+   gtk_entry_set_text(GTK_ENTRY(ui->name), value);
+   gtk_widget_grab_focus(ui->name);
+   gtk_editable_select_region(GTK_EDITABLE(ui->name), 0, -1);
+   tell(ui, "Copied active VFO into a new unsaved memory. Edit its name and click Save.");
+   g_free(group);
+}
 static void use_current_clicked(GtkButton *button, gpointer user) {
    (void)button;
    PresetUI *ui = user;
@@ -337,6 +394,7 @@ void gtk_channel_presets_show(void) {
    gtk_box_pack_start(GTK_BOX(target), current, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(main), target, FALSE, FALSE, 0);
    GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+   action(buttons, "Copy from VFO", G_CALLBACK(copy_from_vfo_clicked), ui);
    action(buttons, "Save", G_CALLBACK(save_clicked), ui);
    action(buttons, "Delete", G_CALLBACK(delete_clicked), ui);
    GtkWidget *import = action(buttons, "Import JSON", G_CALLBACK(import_export), ui);
