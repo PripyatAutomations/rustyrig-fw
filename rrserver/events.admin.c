@@ -1508,10 +1508,12 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
          dict_add(reply, "worker_restarted", restarted ? "true" : "false");
          if (newly_added && !live_added)
             dict_add(reply, "warning", "Rig settings saved, but live backend startup failed. Check backend logs; TX remains halted.");
-         else if (newly_added && !audio_ready)
-            dict_add(reply, "warning", "Rig backend started, but its PCM endpoints failed to start. Check audio.device logs and sound card wiring.");
          else if (newly_added && !graph_ready)
-            dict_add(reply, "warning", "Rig backend and PCM started, but default routing blocks could not be provisioned. Refresh SrvRouting.");
+            dict_add(reply, "warning",
+                     audio_ready ? "Rig backend and PCM started, but its default routing graph was not activated. Refresh SrvRouting and inspect routing logs."
+                                 : "Rig backend started, but routing graph provisioning and PCM startup failed. Check routing and audio.device logs.");
+         else if (newly_added && !audio_ready)
+            dict_add(reply, "warning", "Rig backend and default routing graph are ready, but its PCM endpoints failed to start. Check audio.device logs.");
          else if (!newly_added && !restarted)
             dict_add(reply, "warning", "Rig settings saved, but in-place backend/VFO reload failed; rig remains halted for TX safety. Review backend logs and retry.");
          rrserver_admin_send(client, "server-audio-routing", "backend-staged", reply);
