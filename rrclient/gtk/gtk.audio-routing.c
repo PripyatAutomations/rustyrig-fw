@@ -4800,6 +4800,10 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
       return FALSE;
    }
    const rr_audio_graph_snapshot_t *g = graph_snapshot;
+   /* Appearance policy is a host preference, not a RustyUI config lookup.
+    * Reapply on each redraw so live theme changes work without restarting. */
+   rr_gtk_graph_set_appearance(cfg ? cfg_get("ui.gtk.patchbay.block-style") : NULL,
+                               cfg ? cfg_get("ui.gtk.patchbay.block-decoration") : NULL);
 
    if (g->node_count > RR_AUDIO_GRAPH_MAX_NODES || g->link_count > RR_AUDIO_GRAPH_MAX_LINKS) {
       return FALSE;
