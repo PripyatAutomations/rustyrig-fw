@@ -2122,26 +2122,25 @@ static void vrig_bind_request(const rr_event_message_t *message, void *unused) {
    goto done;
 rollback:
    for (unsigned j = 0; j < 2; j++) {
-      if (!changed[j]) {
-         continue;
-      }
-      if (binding(names[j])) {
-         serial_disconnect(names[j]);
-      }
+      if (!changed[j]) continue;
+      serial_binding_t *b = binding(names[j]);
+      if (!b) continue;
+      /* Restore the previous routing in place. Closing a PTY here would
+       * invalidate an external application's open CAT/GPS descriptor. */
       if (owned[j]) {
-         char full[96];
-         g_snprintf(full, sizeof(full), "%s.%s@%u", rigs[j], j ? "gps-out" : "cat", j ? 4800 : 38400);
-         if (serial_attach(names[j], full, NULL, profiles[j])) {
-            serial_binding_t *b = binding(names[j]);
-            if (b) {
-               g_strlcpy(b->profile, profiles[j], sizeof(b->profile));
-            }
-         } else {
-            Log(LOG_WARN, "serial", "vrig%u rollback: %s unavailable (fail closed)", req->slot, names[j]);
-         }
+         g_snprintf(b->service, sizeof(b->service), "%s.%s",
+                    rigs[j], j ? "gps-out" : "cat");
+         g_strlcpy(b->profile, profiles[j], sizeof(b->profile));
+      } else {
+         g_strlcpy(b->service, j ? "vrig.gps-out" : "rig.cat", sizeof(b->service));
+         g_strlcpy(b->profile, "vrig-unbound", sizeof(b->profile));
       }
+      b->radio[0] = '\0';
+      b->focus_room[0] = '\0';
+      if (owned[j]) (void)service_radio(b->service, b->radio, sizeof(b->radio));
    }
    (void)rr_sercom_vrig_ensure_ports(req->slot);
+   gps_outputs_changed();
 done:
    for (unsigned j = 0; j < 2; j++) {
       g_free(profiles[j]);
