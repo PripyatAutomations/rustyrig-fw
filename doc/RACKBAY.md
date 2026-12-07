@@ -114,7 +114,7 @@ voltages. CV and audio conversion is explicit: full-scale normalized PCM
 ±1 maps to ±5 V, while 0 dBFS is 10 V by Rack convention.
 
 A first two-octave virtual piano now lives **entirely in RustyScript** at
-`doc/examples/scripts/rack-keyboard.rrs`, installed as an autoload client
+`rrscripts/rack-keyboard.rrs`, installed as an autoload client
 script. Open via `/piano`. Click its focusable input then use QWERTY
 and ZXCVB rows. Mouse-held note buttons, octave ±, repeats, all-notes-off,
 focus-loss and script-unload cleanup are script logic. The generic GTK
@@ -177,7 +177,7 @@ one green numeric input in GTK and TUI PatchBay. Add it from
 Controls → Voltmeter (0–10 V), then connect a live numeric VALUE output.
 The block's connection survives script reloads and client restarts.
 The face remains entirely script-defined: the autoloaded
-`doc/examples/scripts/voltmeter.rrs` reads `routing.voltmeter.get(1)`
+`rrscripts/voltmeter.rrs` reads `routing.voltmeter.get(1)`
 and updates a customizable `ui.add(...,"voltmeter",...)` display.
 Disconnected/invalid data show `-- V`; readings outside 0–10 V show
 LOW/HIGH rather than silently clipping. Other faces can format the same
