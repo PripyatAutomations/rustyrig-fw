@@ -5887,6 +5887,15 @@ static gboolean audio_canvas_tooltip(GtkWidget *widget, gint px, gint py, gboole
 static gboolean audio_canvas_key(GtkWidget *widget, GdkEventKey *event, gpointer user) {
    (void)widget;
    (void)user;
+   /* A graph edit takes precedence over annotation history; once graph
+    * history is exhausted, let the annotation tool handle its own Undo. */
+   if (audio_loaded && (event->state & GDK_CONTROL_MASK) &&
+       (event->keyval == GDK_KEY_z || event->keyval == GDK_KEY_Z ||
+        event->keyval == GDK_KEY_y || event->keyval == GDK_KEY_Y)) {
+      const gboolean redo = (event->state & GDK_SHIFT_MASK) ||
+                            event->keyval == GDK_KEY_y || event->keyval == GDK_KEY_Y;
+      if (audio_history_step(redo)) return TRUE;
+   }
    if (server_annotations_visible && server_marks) {
       gboolean edit = FALSE;
       if ((event->state & GDK_CONTROL_MASK) && (event->keyval == GDK_KEY_z || event->keyval == GDK_KEY_Z)) {
