@@ -1050,6 +1050,10 @@ gboolean rr_logic_page_move(const char *node, uint32_t page) {
 }
 gboolean rr_logic_page_remove(uint32_t id) {
    rr_logic_model_init();
+   /* Never silently migrate live controls to Page 1. The page must
+    * already be empty; destructive removals require explicit confirmation
+    * at the editor and are performed before this metadata operation. */
+   if (!rr_pages_page_empty(logic_pages, id)) return FALSE;
    char *data = rr_pages_export(logic_pages);
    if (!data) {
       return FALSE;
