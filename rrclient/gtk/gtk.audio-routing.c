@@ -10493,6 +10493,54 @@ static void routing_compact_create(GtkButton *button, gpointer preferred_kind) {
 }
 
 static gboolean graph_link_at(double x,double y,guint *link_index,gint *channel);
+/* Find a painted page-local trunk cable; the A/B transport itself has
+ * no cross-page drawn cable. Shared spline sampling matches ordinary wires. */
+static const routing_trunk_wire_t *routing_trunk_wire_hover(double x,double y) {
+   if (!routing_trunk_graph || !routing_trunk_wires || !graph_snapshot) return NULL;
+   const routing_trunk_wire_t *best_wire=NULL;
+   double best=12. / MAX(.5,graph_scale);
+   for (guint i=0;i<routing_trunk_wires->len;i++) {
+      const routing_trunk_wire_t *w=g_ptr_array_index(routing_trunk_wires,i);
+      if (!routing_trunk_wire_exists(w)) continue;
+      const rrs_patch_node_t *t=rrs_patch_node_find(routing_trunk_graph,w->trunk);
+      if (!t || t->page_id!=rr_logic_canvas_get_page()) continue;
+      rrui_trunk_block_t shape;
+      if (!rrui_trunk_block(routing_trunk_graph,w->trunk,&shape)) continue;
+      unsigned index=(unsigned)g_ascii_strtoull(w->pin+1,NULL,10);
+      if (!index || index>shape.count) continue;
+      const rrui_trunk_pin_t *p=&shape.pins[index-1];
+      double tx=shape.x+p->x,ty=shape.y+p->y;
+      gboolean located=FALSE;
+      double hx=0.,hy=0.;
+      for (guint j=0;j<graph_snapshot->node_count;j++) {
+         const rr_ag_view_node_t *n=&graph_snapshot->nodes[j];
+         if (strcmp(n->id,w->terminal) || !routing_pcm_node_visible(n)) continue;
+         hx=routing_node_x(n)+(w->output?RR_GTK_GRAPH_NODE_W:0.);
+         hy=routing_node_y(n)+(w->channel?RR_GTK_GRAPH_PIN_R_Y:RR_GTK_GRAPH_PIN_L_Y);
+         located=TRUE;
+         break;
+      }
+      if (!located && w->signal==RR_SIGNAL_SERIAL)
+         for (guint j=0;j<routing_serial_count;j++)
+            if (!strcmp(routing_serial_nodes[j].id,w->terminal) &&
+                routing_block_on_page(w->terminal)) {
+               hx=routing_serial_nodes[j].x+w->offset_x;
+               hy=routing_serial_nodes[j].y+w->offset_y;
+               located=TRUE;
+               break;
+            }
+      if (!located) continue;
+      const double x0=w->output?hx:tx,y0=w->output?hy:ty;
+      const double x1=w->output?tx:hx,y1=w->output?ty:hy;
+      for (unsigned j=0;j<=64;j++) {
+         double sx,sy;
+         rr_patchbay_wire_point(x0,y0,x1,y1,rr_gtk_graph_wire_sag(),(double)j/64.,&sx,&sy);
+         double d=hypot(x-sx,y-sy);
+         if (d<best) {best=d;best_wire=w;}
+      }
+   }
+   return best_wire;
+}
 static gchar *routing_trunk_hover_details(const char *id) {
    if (!routing_trunk_graph || !id) return NULL;
    rrui_trunk_block_t shape;
@@ -10676,6 +10724,13 @@ static gboolean routing_graph_tooltip(GtkWidget *widget, gint px, gint py, gbool
       return TRUE;
    }
 
+   const routing_trunk_wire_t *trunk_wire=routing_trunk_wire_hover(x,y);
+   if (trunk_wire) {
+      gchar *details=routing_trunk_hover_details(trunk_wire->trunk);
+      if (details) rrui_gtk_wire_tooltip(tooltip,details);
+      g_free(details);
+      return TRUE;
+   }
    guint wire_index=0;
    gint channel=0;
    if (graph_link_at(x,y,&wire_index,&channel) &&
