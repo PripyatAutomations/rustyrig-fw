@@ -41,7 +41,7 @@ rr_directory_source_t *rr_directory_source_clone(const rr_directory_source_t *r)
    return copy;
 }
 static bool valid_provider(const char *s) {
-   const char *const allowed[] = {"auto", "kiwi", "openwebrx", "spyserver", "ubersdr", "fmdx", "web888", "sdrpp", "soapyremote", "rtl_tcp", "ka9q"};
+   const char *const allowed[] = {"auto", "kiwi", "openwebrx", "spyserver", "ubersdr", "fmdx", "sdrlist", "websdr", "phantomsdr", "novasdr", "web888", "sdrpp", "soapyremote", "rtl_tcp", "ka9q"};
    for (unsigned i = 0; i < G_N_ELEMENTS(allowed); i++) {
       if (!g_strcmp0(s, allowed[i])) {
          return true;
@@ -72,6 +72,7 @@ const char *rr_directory_source_detect(const char *url, const char *body) {
             }
             if (!strncmp(start, "\"ubersdr\"", 9)) return "ubersdr";
             if (!strncmp(start, "\"fmdx\"", 6)) return "fmdx";
+            if (!strncmp(start, "\"sdrlist\"", 9)) return "sdrlist";
          }
       }
    }
@@ -87,6 +88,8 @@ const char *rr_directory_source_detect(const char *url, const char *body) {
    if (host && (!g_ascii_strcasecmp(host, "kiwisdr.com") || g_str_has_suffix(host, ".kiwisdr.com") || !g_ascii_strcasecmp(host, "aethersdr.com") ||
                 g_str_has_suffix(host, ".aethersdr.com"))) {
       found = "kiwi";
+   } else if (host && !g_ascii_strcasecmp(host, "sdr-list.xyz") && path && !strcmp(path, "/api/v1/receivers")) {
+      found = "sdrlist";
    } else if (host && !g_ascii_strcasecmp(host, "instances.ubersdr.org")) {
       found = "ubersdr";
    } else if (host && !g_ascii_strcasecmp(host, "servers.fmdx.org")) {
@@ -172,6 +175,13 @@ GPtrArray *rr_directory_sources_load(void) {
       /* Browser-only public sources, refreshed with per-provider daily caching. */
       g_ptr_array_add(items, preset("ubersdr", "UberSDR Directory", "ubersdr", "https://instances.ubersdr.org/api/instances", true, 70));
       g_ptr_array_add(items, preset("fmdx", "FM-DX Webservers", "fmdx", "https://servers.fmdx.org/api/", true, 60));
+      g_ptr_array_add(items, preset("sdrlist", "SDR List (PhantomSDR+, NovaSDR, UberSDR, etc.)",
+                                    "sdrlist", "https://sdr-list.xyz/api/v1/receivers", true, 50));
+      /* Browser reference URLs, not verified machine-readable feeds. */
+      g_ptr_array_add(items, preset("websdr", "Classic WebSDR directory (browser)", "websdr",
+                                    "https://www.websdr.org/", false, 30));
+      g_ptr_array_add(items, preset("web888", "Web-888 receiver directory (browser)", "web888",
+                                    "https://www.rx-888.com/web/rx.html", false, 20));
    } else {
       gsize count = 0;
       char **groups = g_key_file_get_groups(key, &count);
