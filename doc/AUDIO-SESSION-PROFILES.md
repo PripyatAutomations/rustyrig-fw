@@ -584,4 +584,4 @@ a wire.
 - [Existing LV2 worker design](audio-processors.md)
 - [Reusable GUI architecture and ID/event protocol](LIBRUSTYGUI-TODO.md)
 - [Existing RustyScript UI API](RUSTYSCRIPT-UI.md)
-- [Existing panel placement script](examples/scripts/panel-layout.rrs)
+- [Existing panel placement script](../rrscripts/panel-layout.rrs)
