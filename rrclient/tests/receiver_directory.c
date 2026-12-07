@@ -410,15 +410,21 @@ int main(int argc, char **argv) {
       assert(receiver_directory_count() == 1);
       assert(strstr(receiver_directory_status(), "failed"));
    }
+   char *user_groups_file = g_strconcat(database, ".user-groups.ini", NULL);
+   g_setenv("RR_SDR_FAVORITES_PATH", user_groups_file, TRUE);
    rr_receiver_manual_add_t manual = {0};
    g_strlcpy(manual.url, "http://manual.invalid:8073/", sizeof(manual.url));
    g_strlcpy(manual.name, "Manual test Kiwi", sizeof(manual.name));
+   g_strlcpy(manual.user_group, "Listening stations", sizeof(manual.user_group));
    g_strlcpy(manual.password, "test-secret", sizeof(manual.password));
    assert(receiver_directory_add_manual(&manual));
    const receiver_directory_entry_t *added = receiver_directory_find_url(manual.url);
    assert(added && receiver_directory_entry_accessible(added));
    assert(!strcmp(added->name, "Manual test Kiwi"));
-   assert(added->favorite);
+   assert(added->manual && !added->favorite);
+   char *user_group_name = rr_receiver_user_group_of(manual.url);
+   assert(user_group_name && !strcmp(user_group_name, "Listening stations"));
+   g_free(user_group_name);
    /* Neither catalog replacement nor the aging purge may discard manual
     * entries or favorites that the new mirror omits. */
    const char *empty_catalog = "{\"schema\":1,\"provider\":\"kiwi\",\"receivers\":[]}";
@@ -427,14 +433,14 @@ int main(int argc, char **argv) {
    assert(favorite && receiver_directory_set_favorite(favorite->url, true));
    assert(receiver_directory_import_snapshot(empty_catalog, strlen(empty_catalog), "rrserver"));
    added = receiver_directory_find_url(manual.url);
-   assert(added && !added->deleted && added->favorite && !added->missing_upstream);
+   assert(added && !added->deleted && added->manual && !added->missing_upstream);
    favorite = receiver_directory_find_url("http://allowed.invalid:8073/");
    assert(favorite && !favorite->deleted && favorite->favorite && favorite->missing_upstream);
    const char *another_catalog = "{\"schema\":1,\"provider\":\"kiwi\",\"fetched_at\":\"different\",\"receivers\":[]}";
    assert(receiver_directory_import_snapshot(another_catalog, strlen(another_catalog), "rrserver"));
    added = receiver_directory_find_url(manual.url);
    favorite = receiver_directory_find_url("http://allowed.invalid:8073/");
-   assert(added && !added->deleted && added->favorite);
+   assert(added && !added->deleted && added->manual);
    assert(favorite && !favorite->deleted && favorite->favorite && favorite->missing_upstream);
    assert(receiver_directory_import_snapshot(fixture, strlen(fixture), "rrserver"));
    favorite = receiver_directory_find_url("http://allowed.invalid:8073/");
@@ -494,7 +500,7 @@ int main(int argc, char **argv) {
                                "\"url\":\"http://manual.invalid:8073/\",\"ext_api\":0}]}";
    assert(receiver_directory_import_snapshot(late_web_only, strlen(late_web_only), "rrserver"));
    const receiver_directory_entry_t *late = receiver_directory_find_url(manual.url);
-   assert(late && late->manual && late->favorite && !strcmp(late->name, "Manual test Kiwi"));
+   assert(late && late->manual && !late->favorite && !strcmp(late->name, "Manual test Kiwi"));
    assert(receiver_directory_entry_web_only(late));
    assert(!receiver_directory_entry_can_retry(late));
    assert(!receiver_directory_entry_listed_available(late));
@@ -502,6 +508,8 @@ int main(int argc, char **argv) {
    late = receiver_directory_find_url(manual.url);
    assert(late && receiver_directory_entry_web_only(late));
    assert(!receiver_directory_add_manual(&manual));
+   g_unlink(user_groups_file);
+   g_free(user_groups_file);
    char *preferences_file = test_preferences_path();
    g_unlink(preferences_file);
    g_free(preferences_file);
