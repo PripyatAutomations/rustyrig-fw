@@ -79,6 +79,16 @@ int main(int argc, char **argv) {
    database = temporary_db;
    event_init();
    assert(DIRECTORY_INTERVAL == 24 * 3600);
+   /* Regression: json_escape returns a complete quoted JSON literal, but
+    * public feed normalizers embed fragments inside their own quotes. */
+   char *escaped = directory_json_fragment("SDR \"quoted\" \\ path");
+   assert(escaped);
+   gchar *quoted_json = g_strdup_printf("{\"value\":\"%s\"}", escaped);
+   dict *decoded = json2dict(quoted_json);
+   assert(decoded && !strcmp(dict_get(decoded, "value", ""), "SDR \"quoted\" \\ path"));
+   dict_free(decoded);
+   g_free(quoted_json);
+   free(escaped);
    assert(!directory_url_allowed("https://kiwisdr.com/public/"));
    assert(!directory_url_allowed("https://files.kiwisdr.com/public/"));
    assert(!directory_url_allowed("http://some-mirror.invalid/list"));
