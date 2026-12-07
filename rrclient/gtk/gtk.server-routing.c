@@ -1255,6 +1255,12 @@ static GPtrArray *audio_history;
 static guint audio_history_index;
 static gboolean audio_history_restoring;
 static gboolean audio_history_timer_started;
+/* Deliberately opt-in: automatic live PUTs may reopen hardware endpoints.
+ * Each PUT remains revision-checked and server-authorized. */
+static gboolean audio_live_apply_enabled;
+static gboolean audio_live_apply_dispatch;
+static gint64 audio_live_last_edit_us;
+static void audio_save(GtkButton *button, gpointer unused);
 static void audio_history_reset(void) {
    if (!audio_history) audio_history = g_ptr_array_new_with_free_func(g_free);
    g_ptr_array_set_size(audio_history, 0);
@@ -1284,10 +1290,20 @@ static void audio_history_capture(void) {
    }
    g_ptr_array_add(audio_history, snapshot);
    audio_history_index = audio_history->len - 1;
+   audio_live_last_edit_us = g_get_monotonic_time();
 }
 static gboolean audio_history_tick(gpointer ignored) {
    (void)ignored;
    audio_history_capture();
+   if (audio_live_apply_enabled && audio_dirty && audio_loaded && audio_editable &&
+       !*audio_pending_kind && audio_live_last_edit_us &&
+       g_get_monotonic_time() - audio_live_last_edit_us >= 1000000 &&
+       audio_drag_node < 0 && audio_drag_source < 0 && audio_drag_target < 0) {
+      audio_live_last_edit_us = 0; /* one attempt per edit; no retry storm */
+      audio_live_apply_dispatch = TRUE;
+      audio_save(NULL, NULL);
+      audio_live_apply_dispatch = FALSE;
+   }
    return G_SOURCE_CONTINUE;
 }
 static gboolean audio_history_step(gboolean redo) {
@@ -1315,6 +1331,7 @@ static gboolean audio_history_step(gboolean redo) {
    if (audio_status)
       gtk_label_set_text(GTK_LABEL(audio_status), redo ? "Redo staged; Apply Routing to save." : "Undo staged; Apply Routing to save.");
    audio_history_restoring = FALSE;
+   audio_live_last_edit_us = g_get_monotonic_time();
    return TRUE;
 }
 /* All server page metadata comes from the staged and validated server
@@ -6390,7 +6407,7 @@ static void audio_save(GtkButton *button, gpointer unused) {
                                  .required_role = "owner or superadmin",
                                  .confirmation = "APPLY",
                                  .severity = RRUI_CONFIRM_PRIVILEGED};
-   if (rr_gtk_confirm_operation(NULL, &prompt)) {
+   if (audio_live_apply_dispatch || rr_gtk_confirm_operation(NULL, &prompt)) {
       char revision[32];
       g_snprintf(revision, sizeof(revision), "%" G_GINT64_FORMAT, audio_revision);
       if (gtk_admin_command_event(audio_status, audio_profile, "audio-routing-put", graph, revision, NULL)) {
