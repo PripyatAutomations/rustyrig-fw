@@ -12553,6 +12553,13 @@ static void routing_select_all_blocks(void) {
       routing_graph_select(block->id, TRUE);
    }
    g_ptr_array_unref(blocks);
+   routing_marks_ensure();
+   if (routing_marks) {
+      for (guint i = 0; i < routing_marks->items->len; i++) {
+         RRMark *mark = g_ptr_array_index(routing_marks->items, i);
+         mark->selected = TRUE;
+      }
+   }
    graph_canvas_update_size();
 }
 static gboolean routing_block_has_connection(const group_block_t *block) {
