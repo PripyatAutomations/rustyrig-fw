@@ -4794,10 +4794,25 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    rr_gtk_graph_edge_t edges[RR_AUDIO_GRAPH_MAX_LINKS * 2] = {{0}};
    char format_details[RR_AUDIO_GRAPH_MAX_NODES][96] = {{0}};
    char lv2_subtitles[RR_AUDIO_GRAPH_MAX_NODES][52] = {{0}};
+   /* The graph keeps stable endpoint IDs for persisted wires/locations.
+    * Display the checked physical devices as numbered local DSP blocks,
+    * regardless of whether their sound card is currently available. */
+   char local_dsp_titles[RR_AUDIO_GRAPH_MAX_NODES][64] = {{0}};
+   unsigned secondary_dsp = 0;
 
    for (guint i = 0; i < g->node_count; i++) {
       const rr_ag_view_node_t *n = &g->nodes[i];
       gboolean source = n->type == RR_AG_SOURCE;
+      if (!strcmp(n->id, "local.src.dsp0") && g_strcmp0(cfg_get("audio.capture-device"), "none")) {
+         g_strlcpy(local_dsp_titles[i], "local.dsp0.capture", sizeof(local_dsp_titles[i]));
+      } else if (!strcmp(n->id, "sink.client.dsp0") && g_strcmp0(cfg_get("audio.playback-device"), "none")) {
+         g_strlcpy(local_dsp_titles[i], "local.dsp0.playback", sizeof(local_dsp_titles[i]));
+      } else if ((g_str_has_prefix(n->id, "src.client.") || g_str_has_prefix(n->id, "sink.client.")) &&
+                 strcmp(n->id, "sink.client.dsp0")) {
+         /* Number secondary devices in their saved selection order. */
+         g_snprintf(local_dsp_titles[i], sizeof(local_dsp_titles[i]), "local.dsp%u.%s",
+                    ++secondary_dsp, source ? "capture" : "playback");
+      }
       const char *route = n->route == 'L' ? "L" : n->route == 'R' ? "R" : n->route == 'M' ? "Muted" : "Stereo";
       char input[20], output[20];
       routing_rate_label(n->rate_hz, input, sizeof(input));
@@ -4833,7 +4848,8 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          (rr_gtk_graph_node_t){.x = routing_node_x(n),
                                .y = routing_node_y(n),
                                /* The stable routing path is the bold headline. Receiver/device description occupies the regular-weight line beneath it. */
-                               .title = g_str_has_prefix(n->id, "proc.utility.") && n->rig[0] ? n->rig : n->id,
+                               .title = local_dsp_titles[i][0] ? local_dsp_titles[i]
+                                        : g_str_has_prefix(n->id, "proc.utility.") && n->rig[0] ? n->rig : n->id,
                                .hidden = !routing_pcm_node_visible(n),
                                .ports_only = routing_modem_slot_id(n->id) && g_str_has_suffix(n->id, ".tx"),
                                .subtitle = g_str_has_prefix(n->id, "proc.utility.")    ? n->id
