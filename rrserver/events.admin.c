@@ -2883,6 +2883,10 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio, void *userdata)
  * failed Apply never silently replaces the user's staged graph. */
 static void admin_routing_failed(rrconn_t *client, bool audio, const char *reason) {
    if (audio) {
+      /* A remote client's status line is not available in a bug report.
+       * Record the same rejection on rrserver, without dumping graph data. */
+      Log(LOG_WARN, "routing", "SrvRouting rejected for %s: %s",
+          client->chatname, reason ? reason : "Unknown routing error");
       dict *row = dict_new();
       if (row) {
          dict_add(row, "message", reason ? reason : "Unknown routing error");
