@@ -2812,12 +2812,15 @@ static guint rig_visual_owner(const server_audio_view_t *v,guint node) {
    const char *id=v->ids[node];
    if (!id) return 0;
    const char *uuid=rig_visual_get(id);
+   /* Explicit Ungroup must suppress the rig-prefix default. */
+   gboolean overridden=rig_visual_cache &&
+                       g_hash_table_contains(rig_visual_cache,id);
+   if (overridden && !uuid) return 0;
    for (guint i=0;uuid && i<audio_rigs->len;i++) {
       const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,i);
       if (!strcmp(uuid,rig->id)) return i+1;
    }
-   /* An explicit stored association (including an empty/un-grouped
-    * override) takes precedence over name-based defaults. */
+   if (overridden) return 0; /* stale/deleted rig UUID; do not reassign */
    for (guint i=0;i<audio_rigs->len;i++) {
       const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,i);
       size_t length=strlen(rig->alias);
@@ -2916,6 +2919,20 @@ static void rig_visual_menu(GtkWidget *menu,const char *node) {
    g_signal_connect(none,"activate",G_CALLBACK(rig_visual_assign),NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(submenu),none);
    const char *current=rig_visual_get(node);
+   if (!current) {
+      server_audio_view_t graph;
+      server_audio_view_build(&graph);
+      for (guint i=0;i<graph.count;i++)
+         if (graph.ids[i] && !strcmp(graph.ids[i],node)) {
+            guint owner=rig_visual_owner(&graph,i);
+            if (owner && owner<=audio_rigs->len) {
+               const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,owner-1);
+               current=rig->id;
+            }
+            break;
+         }
+      server_audio_view_clear(&graph);
+   }
    for (guint i=0;i<audio_rigs->len;i++) {
       const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,i);
       gchar *label=g_strdup_printf("%s%s",current && !strcmp(current,rig->id)?"✓ ":"",rig->alias);
