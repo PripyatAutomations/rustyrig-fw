@@ -2301,37 +2301,32 @@ static void panel_drag_position(RRFloatPanel *p, double x_root, double y_root) {
 }
 
 /* GtkOverlay paints children in overlay order. Raise the selected panel rather than merely presenting the containing desktop window. */
+/* A pinned floating panel remains above ordinary panels. Pinned panels may
+ * raise above one another on activation; modal scrims/dialogs always win. */
 static void panel_raise(RRFloatPanel *p) {
-   if (!p || !p->overlay || !p->frame) {
-      return;
-   }
-
-   if (!p->modal && gtk_widget_get_parent(p->frame) == GTK_WIDGET(p->overlay)) {
+   if (!p || !p->overlay || !p->frame) return;
+   if (!p->modal && gtk_widget_get_parent(p->frame) == GTK_WIDGET(p->overlay))
       gtk_overlay_reorder_overlay(p->overlay, p->frame, -1);
-   }
 
    for (GList *it = floating_panels; it; it = it->next) {
       RRFloatPanel *q = it->data;
-
-      if (q != p && q->pinned && !q->minimized && !q->modal && q->overlay == p->overlay && gtk_widget_get_parent(q->frame) == GTK_WIDGET(q->overlay) &&
-          gtk_widget_get_visible(q->frame)) {
+      if (q != p && q->pinned && !q->minimized && !q->modal &&
+          q->overlay == p->overlay &&
+          gtk_widget_get_parent(q->frame) == GTK_WIDGET(q->overlay) &&
+          gtk_widget_get_visible(q->frame))
          gtk_overlay_reorder_overlay(q->overlay, q->frame, -1);
-      }
    }
-
-   /* Explicit activation wins over nonmodal peers, including pinned ones.
-    * Pinning still influences the ordering of inactive panels. */
-   if (!p->modal && gtk_widget_get_parent(p->frame) == GTK_WIDGET(p->overlay)) {
+   if (p->pinned && !p->modal &&
+       gtk_widget_get_parent(p->frame) == GTK_WIDGET(p->overlay))
       gtk_overlay_reorder_overlay(p->overlay, p->frame, -1);
-   }
 
    for (GList *it = floating_panels; it; it = it->next) {
       RRFloatPanel *q = it->data;
-
-      if (q->modal && q->overlay == p->overlay && gtk_widget_get_parent(q->frame) == GTK_WIDGET(q->overlay) && gtk_widget_get_visible(q->frame)) {
-         if (q->scrim && gtk_widget_get_visible(q->scrim)) {
+      if (q->modal && q->overlay == p->overlay &&
+          gtk_widget_get_parent(q->frame) == GTK_WIDGET(q->overlay) &&
+          gtk_widget_get_visible(q->frame)) {
+         if (q->scrim && gtk_widget_get_visible(q->scrim))
             gtk_overlay_reorder_overlay(q->overlay, q->scrim, -1);
-         }
          gtk_overlay_reorder_overlay(q->overlay, q->frame, -1);
       }
    }
@@ -4393,6 +4388,12 @@ void rr_floating_panel_destroy(RRFloatPanel *p) {
    g_free(p->chat_server);
    g_free(p->id);
    g_free(p);
+}
+
+void rr_floating_panel_default_pinned(RRFloatPanel *p, gboolean pinned) {
+   /* Existing saved user preference (including false) always takes priority. */
+   if (!p || p->loaded_state) return;
+   rr_floating_panel_set_pinned(p, pinned);
 }
 
 void rr_floating_panel_set_pinned(RRFloatPanel *p, gboolean pinned) {
