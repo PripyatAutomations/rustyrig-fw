@@ -7192,10 +7192,6 @@ GtkWidget *gtk_server_routing_page(void) {
    char *rack_saved = rrclient_database_setting_get("server.audio.rackbay-view");
    server_rackbay_view = rack_saved && !strcmp(rack_saved, "true");
    g_free(rack_saved);
-   GtkWidget *rack_view = gtk_toggle_button_new_with_label("Rackbay");
-   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(rack_view), server_rackbay_view);
-   gtk_widget_set_tooltip_text(rack_view, "Use the same Rackbay faceplate style as Routing; server wiring is unchanged");
-   g_signal_connect(rack_view, "toggled", G_CALLBACK(server_rackbay_changed), NULL);
    GtkWidget *auto_button = gtk_button_new_with_label("AUTO");
    gtk_widget_set_tooltip_text(auto_button, "Arrange connected blocks left-to-right, with clear space for wires; Apply to save.");
    GtkWidget *settings = gtk_menu_button_new();
@@ -7204,6 +7200,11 @@ GtkWidget *gtk_server_routing_page(void) {
    GtkWidget *settings_popover = gtk_popover_new(settings);
    GtkWidget *settings_body = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
    gtk_container_set_border_width(GTK_CONTAINER(settings_body), 8);
+   GtkWidget *rack_check = gtk_check_button_new_with_label("Rackbay view?");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(rack_check), server_rackbay_view);
+   gtk_widget_set_tooltip_text(rack_check, "Rackbay faceplates; server wiring is unchanged");
+   g_signal_connect(rack_check, "toggled", G_CALLBACK(server_rackbay_changed), NULL);
+   gtk_box_pack_start(GTK_BOX(settings_body), rack_check, FALSE, FALSE, 0);
    audio_obstacle_settings_load();
    char *edge_setting = rrclient_database_setting_get("ui.patchbay.panning.enabled");
    audio_edge_scroll_enabled = !edge_setting || strcmp(edge_setting, "0");
@@ -7333,7 +7334,7 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_flow_box_insert(GTK_FLOW_BOX(toolbar), add_page, -1);
    gtk_flow_box_insert(GTK_FLOW_BOX(toolbar), edit_page, -1);
    server_annotation_tools = toolbar;
-   GtkWidget *graph_actions[] = {auto_button, settings,     rack_view,    add_button,        refresh, scan_sdr,
+   GtkWidget *graph_actions[] = {auto_button, settings,     add_button,        refresh, scan_sdr,
                                  status_sdr,  export_graph, import_graph, audio_save_button, advanced};
    for (guint i = 0; i < G_N_ELEMENTS(graph_actions); i++) {
       gtk_flow_box_insert(GTK_FLOW_BOX(toolbar), graph_actions[i], -1);
