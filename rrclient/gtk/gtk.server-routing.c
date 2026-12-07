@@ -3026,8 +3026,10 @@ static void audio_rig_groups_draw(cairo_t *cr,const server_audio_view_t *v,gbool
    g_free(components);
    g_free(owners);
 }
-static gint audio_rig_group_header_at(const server_audio_view_t *v,
-                                      double x,double y,guint *owner_out) {
+/* 0=green background, 1=inset label, 2=outline or label.
+ * Callers ignore group hits when a block or port has been hit. */
+static gint audio_rig_group_at(const server_audio_view_t *v,
+                                double x,double y,guint *owner_out,guint mode) {
    if (!audio_rigs || !v || !v->count) return -1;
    gint hit=-1;
    guint *owners=g_new(guint,v->count);
@@ -3038,7 +3040,9 @@ static gint audio_rig_group_header_at(const server_audio_view_t *v,
       rrui_gtk_patch_owner_frame_t frame;
       if (rrui_gtk_patch_owner_component_bounds(
              v->nodes,components,v->count,components[n],&frame) &&
-          rrui_gtk_patch_owner_header_hit(&frame,x,y)) {
+          (mode==1 ? rrui_gtk_patch_owner_header_hit(&frame,x,y) :
+           mode==2 ? rrui_gtk_patch_owner_border_hit(&frame,x,y) :
+                     rrui_gtk_patch_owner_background_hit(&frame,x,y))) {
          hit=(gint)owners[n]-1;
          if (owner_out) *owner_out=owners[n];
          break;
@@ -5770,6 +5774,14 @@ static gboolean audio_canvas_press(GtkWidget *widget, GdkEventButton *event, gpo
    if (event->type == GDK_2BUTTON_PRESS && event->button == GDK_BUTTON_PRIMARY) {
       rr_gtk_graph_hit_t block_hit;
       if (!rr_gtk_graph_hit(v.nodes, v.count, x, y, 13., &block_hit)) {
+         /* Treat the green outline as the group's editable surface, even
+          * if a signal cable happens to cross it. */
+         const gint group_index=audio_rig_group_at(&v,x,y,NULL,2);
+         if (group_index>=0) {
+            server_audio_view_clear(&v);
+            rig_group_properties((guint)group_index);
+            return TRUE;
+         }
          const gint cable = audio_wire_hit(&v, x, y);
          if (cable >= 0) {
             gboolean removed = audio_trunk_disconnect(&v, (guint)cable);
@@ -5808,14 +5820,21 @@ static gboolean audio_canvas_press(GtkWidget *widget, GdkEventButton *event, gpo
       audio_size_canvas();
    }
    if (!found) {
+      if (event->button == GDK_BUTTON_SECONDARY && event->type == GDK_BUTTON_PRESS) {
+         const gint group_index=audio_rig_group_at(&v,x,y,NULL,0);
+         if (group_index>=0) {
+            server_audio_view_clear(&v);
+            rig_group_context_menu(event,(guint)group_index);
+            return TRUE;
+         }
+      }
       guint group_part = 0;
       const gint group_index = event->button == GDK_BUTTON_PRIMARY ?
-         audio_rig_group_header_at(&v, x, y, &group_part) : -1;
+         audio_rig_group_at(&v, x, y, &group_part, 1) : -1;
       if (group_index >= 0 && (event->type == GDK_BUTTON_PRESS || event->type == GDK_2BUTTON_PRESS)) {
          if (event->type == GDK_2BUTTON_PRESS) {
-            const rr_server_audio_rig_view_t *rig = g_ptr_array_index(audio_rigs, (guint)group_index);
             server_audio_view_clear(&v);
-            audio_backend_dialog(rig);
+            rig_group_properties((guint)group_index);
             return TRUE;
          }
          if (!(event->state & (GDK_SHIFT_MASK | GDK_CONTROL_MASK)))
