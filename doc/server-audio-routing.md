@@ -1,5 +1,22 @@
 # Server-owned routing
 
+## Visual rig groups and Properties
+
+SrvRouting's green ownership frames use the reusable RustyUI renderer and
+are intentionally separate from the rig backend and signal wiring.
+Right-click a green background to open **Properties…**, or double-click
+the frame border/inset heading. The editor offers a normalized lowercase
+`name` for RustyScript, a free-form displayed `label`, and a free-form
+`description`, shown underneath the label. Nearby rig blocks share a
+frame, while separate spatial islands still identify the same owner.
+
+These visual annotations are stored **locally** for the selected server
+profile and immutable rig UUID. Saving them does not require applying the
+server routing graph and does not mutate rig identity, permissions, or
+PCM/PTT routes. The name is unique within that profile. See
+[`routing.server.rig_group.list/get`](routing-script-api.md) for
+read-only scripting access.
+
 ## Rig audio ownership and legacy migration
 
 With persistent SQLite configuration (`core.dynamic-config=true`), a fresh
