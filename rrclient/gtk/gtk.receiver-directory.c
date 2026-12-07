@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 // This is part of RustyRig: https://github.com/PripyatAutomations/rustyrig-fw
 // SPDX-License-Identifier: GPL-2.0-only
 // See doc/LICENSE for the full GNU General Public License version 2 text.
@@ -4241,6 +4242,7 @@ static gboolean directory_finish_show(gpointer unused) {
    gtk_paned_pack2(GTK_PANED(panes), scroll, TRUE, FALSE);
    gtk_paned_set_position(GTK_PANED(panes), 280);
    directory_status = gtk_label_new("");
+   rr_gtk_status_watch(directory_status,"gtk.receiver-directory",LOG_INFO);
    gtk_label_set_line_wrap(GTK_LABEL(directory_status), TRUE);
    gtk_label_set_max_width_chars(GTK_LABEL(directory_status), 110);
    gtk_label_set_xalign(GTK_LABEL(directory_status), 0);
