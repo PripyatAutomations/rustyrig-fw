@@ -940,18 +940,21 @@ int main(int argc, char **argv) {
       exit(EXIT_FAILURE);
    }
 
+   Log(LOG_INFO, "core", "Initializing rig backends and bridge resources");
    if (!rrserver_bridges_prepare() || rr_backend_init()) {
       Log(LOG_CRIT, "core", "*** Failed init backend ***");
       set_fault(FAULT_BACKEND_ERR);
       exit(EXIT_FAILURE);
    }
 
+   Log(LOG_INFO, "core", "Rig backends initialized; configuring rig rooms");
    if (rrserver_rig_rooms_init()) {
       Log(LOG_CRIT, "core", "Unable to configure rig rooms");
       exit(EXIT_FAILURE);
    }
 
    // Provision the media channels (RX/TX audio per exposed VFO)
+   Log(LOG_INFO, "core", "Rig rooms initialized; provisioning RX/TX media channels");
    if (rrserver_media_init()) {
       Log(LOG_CRIT, "core", "Unable to provision rig media");
       exit(EXIT_FAILURE);
@@ -959,6 +962,7 @@ int main(int argc, char **argv) {
 
 #ifdef USE_CAT
 
+   Log(LOG_INFO, "core", "Rig media provisioned; initializing CAT control");
    if (rr_cat_init()) {
       Log(LOG_CRIT, "core", "*** Fatal error CAT ***");
       set_fault(FAULT_CAT_ERROR);
@@ -968,6 +972,7 @@ int main(int argc, char **argv) {
 
    //   rr_au_init();
    //   dds_init();
+   Log(LOG_INFO, "core", "Initializing DSP worker manager");
    bool fwdsp_ready = !fwdsp_init();
 
    if (!fwdsp_ready) {
