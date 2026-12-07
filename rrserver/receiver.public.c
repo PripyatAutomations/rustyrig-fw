@@ -41,7 +41,8 @@ typedef struct {
 static PublicSource sources[] = {
    {.provider="fmdx", .default_url="https://servers.fmdx.org/api/"},
    {.provider="ubersdr", .default_url="https://instances.ubersdr.org/api/instances"},
-   {.provider="sdrlist", .default_url="https://sdr-list.xyz/api/v1/receivers"}
+   {.provider="sdrlist", .default_url="https://sdr-list.xyz/api/v1/receivers"},
+   {.provider="receiverbook", .default_url="https://www.receiverbook.de/map?type=openwebrx"}
 };
 static sqlite3 *db;
 static char *cache_path;
@@ -84,8 +85,80 @@ static bool present(dict *d,const char *prefix,const char *name) {
    g_snprintf(key,sizeof(key),"%s.%s",prefix,name);
    return dict_get_type(d,key)!=VAL_END;
 }
+/* Receiverbook's open-source map.ejs embeds a single JSON array of the
+ * online entries. One daily map request retrieves the whole list without
+ * crawling pages or contacting any receiver. Reject unexpected HTML safely.
+ * See github.com/jketterl/receiverbook/views/map.ejs. */
+static char *receiverbook_json(const char *html) {
+   const char *mark=strstr(html,"var receivers = ");
+   if (!mark) return NULL;
+   const char *p=mark+strlen("var receivers = ");
+   while (g_ascii_isspace(*p)) ++p;
+   if (*p!='[') return NULL;
+   const char *start=p;
+   unsigned depth=0;
+   bool quoted=false,escape=false;
+   for (;*p;++p) {
+      if (quoted) {
+         if (escape) escape=false;
+         else if (*p=='\\') escape=true;
+         else if (*p=='"') quoted=false;
+      } else if (*p=='"') quoted=true;
+      else if (*p=='[' || *p=='{') ++depth;
+      else if (*p==']' || *p=='}') {
+         if (!depth) return NULL;
+         if (--depth==0) return g_strdup_printf("{\"items\":%.*s}",(int)(p+1-start),start);
+      }
+   }
+   return NULL;
+}
+static char *normalize_receiverbook(const char *html) {
+   char *json=receiverbook_json(html);
+   if (!json) return NULL;
+   dict *d=json2dict(json);
+   g_free(json);
+   if (!d || !present(d,"items[0]","url") &&
+       !present(d,"items[0].receivers[0]","url")) {
+      if (d) dict_free(d);
+      return NULL;
+   }
+   GString *out=g_string_new("{\"schema\":1,\"provider\":\"receiverbook\",\"receivers\":[");
+   unsigned added=0;
+   for (unsigned i=0;i<10000 && out->len<MAX_BODY;++i) {
+      char base[48];
+      g_snprintf(base,sizeof(base),"items[%u]",i);
+      if (!present(d,base,"url") && !present(d,base,"receivers[0].url")) break;
+      bool grouped=present(d,base,"receivers[0].url");
+      const char *station=field(d,base,"label","OpenWebRX");
+      for (unsigned j=0;j<(grouped?128u:1u);++j) {
+         char prefix[96];
+         if (grouped) g_snprintf(prefix,sizeof(prefix),"%s.receivers[%u]",base,j);
+         else g_strlcpy(prefix,base,sizeof(prefix));
+         if (!present(d,prefix,"url")) break;
+         const char *url=field(d,prefix,"url","");
+         if (!receiver_url(url)) continue;
+         const char *label=field(d,prefix,"label",station);
+         const char *version=field(d,prefix,"version","");
+         if (strlen(label)>512 || strlen(version)>128) continue;
+         char *u=json_escape(url),*n=json_escape(label),*v=json_escape(version);
+         if (u && n && v) {
+            g_string_append_printf(out,
+               "%s{\"url\":\"%s\",\"driver\":\"openwebrx\","
+               "\"name\":\"%s\",\"description\":\"OpenWebRX %s\","
+               "\"ext_api\":1,\"offline\":false}",added?",":"",u,n,v);
+            ++added;
+         }
+         free(u);free(n);free(v);
+      }
+   }
+   dict_free(d);
+   g_string_append(out,"]}");
+   if (!added || out->len>MAX_BODY) {g_string_free(out,TRUE);return NULL;}
+   return g_string_free(out,FALSE);
+}
 static char *normalize(PublicSource *s,const char *raw) {
    if (!raw || strlen(raw)>MAX_BODY) return NULL;
+   if (!strcmp(s->provider,"receiverbook")) return normalize_receiverbook(raw);
    bool list=!strcmp(s->provider,"sdrlist");
    bool fm=!strcmp(s->provider,"fmdx");
    char *wrapped=list ? g_strdup_printf("{\"items\":%s}",raw) : g_strdup(raw);
