@@ -125,6 +125,26 @@ int main(int argc, char **argv) {
    g_string_free(uber_catalog, TRUE);
    puts("PASS: FM-DX native and UberSDR browser-only directory adapters");
 
+   const char *sdrlist_api = "[{\"name\":\"HF Nova\",\"hostname\":\"nova.example.invalid\","
+      "\"port\":8073,\"software\":\"NovaSDR\",\"location_city\":\"Example City\","
+      "\"location_country\":\"Example Country\",\"grid_locator\":\"FN20\","
+      "\"users\":2,\"max_users\":10},"
+      "{\"name\":\"No hostname\",\"software\":\"PhantomSDR+\"}]";
+   GString *sdrlist_catalog = sdrlist_normalize(sdrlist_api);
+   assert(sdrlist_catalog);
+   GPtrArray *sdrlist_entries = parse(sdrlist_catalog->str, sdrlist_catalog->len);
+   assert(sdrlist_entries && sdrlist_entries->len == 1);
+   receiver_directory_entry_t *new_sdr = g_ptr_array_index(sdrlist_entries, 0);
+   assert(!strcmp(new_sdr->driver, "sdrlist"));
+   assert(receiver_directory_entry_web_only(new_sdr));
+   assert(!receiver_directory_entry_accessible(new_sdr));
+   assert(!strcmp(new_sdr->url, "http://nova.example.invalid:8073"));
+   assert(new_sdr->users == 2 && new_sdr->users_max == 10);
+   g_ptr_array_unref(sdrlist_entries);
+   g_string_free(sdrlist_catalog, TRUE);
+   assert(!sdrlist_normalize("{\"error\":\"denied\"}"));
+   puts("PASS: SDR List API normalization, host validation and browser-only policy");
+
    GPtrArray *list = parse(fixture, strlen(fixture));
    assert(list && list->len == 6);
    receiver_directory_entry_t *first = g_ptr_array_index(list, 0);
