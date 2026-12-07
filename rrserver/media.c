@@ -534,9 +534,12 @@ static bool graph_capture_start(void) {
          }
       }
       if (!count) {
-         continue; /* A saved but unwired card remains closed. */
+         Log(LOG_INFO, "routing", "Capture %s: saved but not connected to any rig RX input (worker intentionally inactive)", node->name);
+         continue;
       }
       if (!server_audio_use_engine) {
+         Log(LOG_WARN, "routing", "Capture %s has %u RX edge(s), but audio.routing.use-engine is disabled",
+             node->name, count);
          ok = false;
          break;
       }
@@ -588,10 +591,22 @@ static bool graph_capture_start(void) {
          const rr_audio_host_pcm_format_t fmt = {.sample_rate = card->rate, .channels = card->channels};
          char dsp_name[32];
          g_snprintf(dsp_name, sizeof(dsp_name), "rrserver-card%u", i);
-         card->native = rr_audio_host_endpoint_new_named(alsa ? "alsa" : "pulse", device, RR_AUDIO_HOST_CAPTURE, &fmt, dsp_name);
+         const char *provider = alsa ? "alsa" : "pulse";
+         if (!rr_audio_host_available(provider)) {
+            Log(LOG_WARN, "audio.device",
+                "Capture %s: %s provider not registered (cached inventory does not mean it is loaded); "
+                "check librustyaxe audio module load and rrserver runtime user", card->name, provider);
+         }
+         card->native = rr_audio_host_endpoint_new_named(provider, device, RR_AUDIO_HOST_CAPTURE, &fmt, dsp_name);
          if (!card->native) {
-            Log(LOG_WARN, "routing", "Capture %s: no native backend", card->name);
+            Log(LOG_WARN, "routing",
+                "Capture %s: failed opening %s device '%s' at %u Hz / %u channel(s) with %u RX edge(s); "
+                "check server audio session, permissions, format, and exclusive-device contention",
+                card->name, provider, device ? device : "default", card->rate, card->channels, count);
             ok = false;
+         } else {
+            Log(LOG_INFO, "routing", "Capture %s: opened %s device '%s', %u Hz / %u channel(s), %u RX edge(s)",
+                card->name, provider, device ? device : "default", card->rate, card->channels, count);
          }
       }
       g_ptr_array_add(fresh, card); /* also clean up partially wired cards */
@@ -1848,6 +1863,10 @@ bool rrserver_media_audio_reload_devices(void) {
    const bool captures_ok = shared_rx_start();
    const bool graph_caps_ok = graph_capture_start();
    const bool sinks_ok = graph_sinks_start();
+   Log((virtual_ok && rigs_ok && captures_ok && graph_caps_ok && sinks_ok) ? LOG_INFO : LOG_WARN,
+       "audio.device", "Server audio device reload: virtual=%s rig_pcm=%s shared_capture=%s graph_mics=%s graph_speakers=%s",
+       virtual_ok ? "ready" : "failed", rigs_ok ? "ready" : "failed",
+       captures_ok ? "ready" : "failed", graph_caps_ok ? "ready" : "failed", sinks_ok ? "ready" : "failed");
    return virtual_ok && rigs_ok && captures_ok && graph_caps_ok && sinks_ok;
 }
 /* First-boot import: each configured rig gets its own page and graph
@@ -2172,6 +2191,10 @@ bool rrserver_media_audio_init(void) {
    const bool captures_ok = shared_rx_start();
    const bool graph_caps_ok = graph_capture_start();
    const bool sinks_ok = graph_sinks_start();
+   Log((virtual_ok && rigs_ok && captures_ok && graph_caps_ok && sinks_ok) ? LOG_INFO : LOG_WARN,
+       "audio.device", "Server audio startup: virtual=%s rig_pcm=%s shared_capture=%s graph_mics=%s graph_speakers=%s",
+       virtual_ok ? "ready" : "failed", rigs_ok ? "ready" : "failed",
+       captures_ok ? "ready" : "failed", graph_caps_ok ? "ready" : "failed", sinks_ok ? "ready" : "failed");
    return virtual_ok && rigs_ok && captures_ok && graph_caps_ok && sinks_ok;
 }
 
