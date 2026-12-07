@@ -70,6 +70,27 @@ int main(void) {
    bad.url = "http://127.0.0.1:8888/list.json";
    assert(rr_directory_source_validate(&bad));
    g_ptr_array_unref(readback);
+   /* Simulate an existing user's pre-v2 source file. Newly shipped
+    * presets appear once, without resetting a custom source/priority. */
+   GKeyFile *legacy = g_key_file_new();
+   assert(g_key_file_load_from_file(legacy, path, G_KEY_FILE_NONE, NULL));
+   g_key_file_remove_key(legacy, "catalog", "presets_v2", NULL);
+   g_key_file_remove_group(legacy, "source:sdrlist", NULL);
+   g_key_file_remove_group(legacy, "source:websdr", NULL);
+   g_key_file_remove_group(legacy, "source:web888", NULL);
+   gsize legacy_len = 0;
+   char *legacy_data = g_key_file_to_data(legacy, &legacy_len, NULL);
+   assert(g_file_set_contents(path, legacy_data, (gssize)legacy_len, NULL));
+   g_free(legacy_data);
+   g_key_file_unref(legacy);
+   GPtrArray *migrated = rr_directory_sources_load();
+   assert(migrated && migrated->len == sources->len);
+   assert(!strcmp(rr_directory_source_provider(g_ptr_array_index(migrated, 0)), "kiwi"));
+   assert(rr_directory_sources_save(migrated));
+   GPtrArray *saved = rr_directory_sources_load();
+   assert(saved && saved->len == migrated->len);
+   g_ptr_array_unref(saved);
+   g_ptr_array_unref(migrated);
    g_ptr_array_unref(sources);
    assert(g_unlink(path) == 0);
    assert(g_rmdir(tmp) == 0);
