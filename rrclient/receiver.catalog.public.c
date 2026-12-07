@@ -23,7 +23,7 @@ typedef struct {
    guint64 generation;
    char token[65], digest[65];
 } Catalog;
-static Catalog catalogs[]={{.id="fmdx"},{.id="ubersdr"},{.id="sdrlist"}};
+static Catalog catalogs[]={{.id="fmdx"},{.id="ubersdr"},{.id="sdrlist"},{.id="receiverbook"}};
 static rr_event_token_t token;
 
 typedef struct {
