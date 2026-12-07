@@ -68,6 +68,7 @@ static char audio_profile[128];
  * "awaiting response" on screen forever. */
 static char audio_pending_kind[24], audio_pending_profile[128];
 static guint audio_pending_timer;
+static char *audio_pending_snapshot;
 static gboolean audio_pending_timed_out(gpointer unused) {
    (void)unused;
    audio_pending_timer = 0;
@@ -79,6 +80,7 @@ static gboolean audio_pending_timed_out(gpointer unused) {
             : "No graph-apply result from rrserver yet. The edit may have been saved; check server logs before retrying Apply.");
    }
    audio_pending_kind[0] = 0;
+   g_clear_pointer(&audio_pending_snapshot, g_free);
    return G_SOURCE_REMOVE;
 }
 static void audio_pending_stop(const char *kind) {
@@ -89,6 +91,7 @@ static void audio_pending_stop(const char *kind) {
       audio_pending_timer = 0;
    }
    audio_pending_kind[0] = 0;
+   g_clear_pointer(&audio_pending_snapshot, g_free);
 }
 static void audio_pending_start(const char *kind) {
    audio_pending_stop(NULL);
@@ -6391,7 +6394,9 @@ static void audio_save(GtkButton *button, gpointer unused) {
       char revision[32];
       g_snprintf(revision, sizeof(revision), "%" G_GINT64_FORMAT, audio_revision);
       if (gtk_admin_command_event(audio_status, audio_profile, "audio-routing-put", graph, revision, NULL)) {
+         audio_history_capture();
          audio_pending_start("routing");
+         audio_pending_snapshot = g_strdup(graph);
          gtk_label_set_text(GTK_LABEL(audio_status), "Applying versioned PCM connections to the live server…");
       }
    }
@@ -6423,6 +6428,26 @@ static gboolean audio_result(dict *row, const char *profile) {
          g_free(document);
          audio_size_canvas();
          gtk_label_set_text(GTK_LABEL(audio_status), "SDR blocks updating; unsaved routing edits preserved.");
+         return TRUE;
+      }
+   }
+   /* An Apply acknowledgement is not permission to overwrite edits
+    * made after the request was sent. Keep the newer draft, but accept
+    * the authoritative revision so its next CAS save can proceed. */
+   const gboolean saved_reply = !g_strcmp0(dict_get(row, "saved", "false"), "true");
+   if (saved_reply && audio_pending_snapshot && audio_dirty && audio_document) {
+      char *current = rr_audio_route_document_format(audio_document);
+      const gboolean newer = current && strcmp(current, audio_pending_snapshot);
+      g_free(current);
+      if (newer) {
+         g_free(document);
+         audio_revision = number;
+         audio_pending_stop("routing");
+         gchar *revision_label = g_strdup_printf("Revision: %" G_GINT64_FORMAT, audio_revision);
+         gtk_label_set_text(GTK_LABEL(audio_revision_label), revision_label);
+         g_free(revision_label);
+         gtk_label_set_text(GTK_LABEL(audio_status),
+                            "Server applied earlier revision; newer local edits preserved. Apply again to send them.");
          return TRUE;
       }
    }
