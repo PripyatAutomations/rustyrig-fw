@@ -51,6 +51,7 @@ static struct media_record_log_state media_record_logs[MAX_MEDIA_CHANNELS];
 
 static time_t rig_rx_write_warned[MAX_MEDIA_CHANNELS];
 static time_t rig_tx_write_warned[MAX_MEDIA_CHANNELS];
+static time_t rig_tx_pcm_seen[MAX_MEDIA_CHANNELS];
 
 static bool media_always_record(const struct rr_mediachan *channel) {
    uint32_t mask = channel->vfo == RR_BINFRAME_VFO_NA ? ws_room_vfo_mask(channel->room) : channel->vfo < 26 ? UINT32_C(1) << channel->vfo : 0;
@@ -262,6 +263,7 @@ typedef struct {
    rr_audio_host_endpoint_t *native_rx, *native_tx;
    GMutex sink_lock;
    int sink_fd;
+   gint64 tx_submit_warned_us;
 } rr_server_audio_host_t;
 /* A physical sound-card node owns ONE fwdsp playback worker and one
  * native-rate clock, regardless of how many rigs feed its speaker pins.
@@ -281,6 +283,7 @@ typedef struct {
    rr_pipeline_backend_t backend;
    GPtrArray *lanes;
    rr_audio_host_endpoint_t *native;
+   bool observed_ready;
 } shared_rx_card_t;
 static GPtrArray *shared_rx_cards;
 /* Independent graph capture cards are unrelated to per-rig hardware
@@ -294,6 +297,7 @@ typedef struct {
    unsigned rate, channels;
    GPtrArray *lanes; /* rr_graph_capture_lane_t */
    rr_audio_host_endpoint_t *native;
+   bool observed_ready, first_pcm_logged;
 } rr_graph_capture_t;
 static GPtrArray *graph_captures;
 static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *);
@@ -447,7 +451,7 @@ static bool shared_rx_start(void) {
          shared_rx_stop();
          return false;
       }
-      Log(LOG_INFO, "audio.device", "Shared capture %s: initialized %s device '%s' at %u Hz / 2 channels",
+      Log(LOG_INFO, "audio.device", "Shared capture %s: %s worker created for '%s' at %u Hz / 2 channels; physical open pending",
           card->device, backend, name ? name : "default", card->rate);
    }
    return true;
@@ -459,6 +463,11 @@ static void graph_capture_pcm(const int16_t *pcm, size_t frames, void *userdata)
    rr_graph_capture_t *capture = userdata;
    if (!capture || !pcm || !frames || frames > 4096 || g_atomic_int_get(&server_audio_stopping)) {
       return;
+   }
+   if (!capture->first_pcm_logged) {
+      capture->first_pcm_logged = true;
+      Log(LOG_INFO, "audio.device", "SrvRouting capture %s: first %zu PCM frames from physical card; %u rig lane(s)",
+          capture->name, frames, capture->lanes->len);
    }
    int16_t *mono = g_new(int16_t, frames);
    g_mutex_lock(&server_audio_lock);
@@ -608,7 +617,7 @@ static bool graph_capture_start(void) {
                 card->name, provider, device ? device : "default", card->rate, card->channels, count);
             ok = false;
          } else {
-            Log(LOG_INFO, "routing", "Capture %s: opened %s device '%s', %u Hz / %u channel(s), %u RX edge(s)",
+            Log(LOG_INFO, "routing", "Capture %s: queued %s device '%s' open at %u Hz / %u channel(s), %u RX edge(s); awaiting physical readiness",
                 card->name, provider, device ? device : "default", card->rate, card->channels, count);
          }
       }
@@ -657,6 +666,7 @@ typedef struct {
    rr_audio_host_endpoint_t *native;
    char worker[80];
    rr_graph_sink_lane_t *lanes;
+   bool observed_ready;
 } rr_graph_sink_t;
 static GMutex graph_sinks_lock;
 static GPtrArray *graph_sinks;
@@ -923,7 +933,7 @@ static bool graph_sinks_start(void) {
          ok = false;
          break;
       }
-      Log(LOG_INFO, "audio.device", "Graph playback %s: initialized %s device '%s' at %u Hz / %u channels",
+      Log(LOG_INFO, "audio.device", "Graph playback %s: %s worker created for '%s' at %u Hz / %u channels; physical open pending",
           node->name, provider, device ? device : "default", sink->rate, sink->channels);
       sink->thread = g_thread_new("rr-physical-pcm", graph_sink_clock, sink);
       g_ptr_array_add(fresh, sink);
@@ -1170,9 +1180,17 @@ static void server_audio_tx_hq_output(const int16_t *stereo, size_t frames, void
       }
       device_pcm = interleaved;
    }
-   if (host->native_tx) {
-      (void)rr_audio_host_endpoint_submit(host->native_tx, device_pcm, frames);
-   } else if (host->sink_fd >= 0 && !fwdsp_pcm_write_fd(host->sink_fd, device_pcm, frames * channels * sizeof(int16_t))) {
+   if (host->native_tx && !rr_audio_host_endpoint_submit(host->native_tx, device_pcm, frames)) {
+      gint64 now = g_get_monotonic_time();
+      if (!host->tx_submit_warned_us || now - host->tx_submit_warned_us >= 5000000) {
+         host->tx_submit_warned_us = now;
+         Log(LOG_WARN, "audio.device", "Rig %s: native TX device refused %zu PCM frames (%u Hz, %zu channels)",
+             rr_rig_registry_alias(rig.rigs, host->radio), frames, host->hq_rate, channels);
+      }
+   } else if (host->sink_fd >= 0 && !host->native_tx &&
+              !fwdsp_pcm_write_fd(host->sink_fd, device_pcm, frames * channels * sizeof(int16_t))) {
+      Log(LOG_WARN, "audio.device", "Rig %s: legacy TX device write failed; closing PCM endpoint",
+          rr_rig_registry_alias(rig.rigs, host->radio));
       close(host->sink_fd);
       host->sink_fd = -1;
    }
