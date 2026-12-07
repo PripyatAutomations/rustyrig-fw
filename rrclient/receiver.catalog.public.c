@@ -11,6 +11,7 @@
 #include <rrclient/ui.h>
 #include <rrclient/receiver.directory.h>
 #include <rrclient/receiver.catalog.public.h>
+#include <rrclient/receiver.catalog.h>
 #include <rrclient/rrclient.h>
 
 #define MAX_BYTES (8u * 1024u * 1024u)
