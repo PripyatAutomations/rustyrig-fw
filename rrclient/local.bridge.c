@@ -307,6 +307,36 @@ static char bridge_ui_urls[26][1024];
 static bool bridge_ui_urls_live[26];
 static bool bridge_ui_urls_connecting[26];
 static bool bridge_ui_urls_reconnecting[26];
+/* Terminal failures survive worker teardown, but clear on explicit retry.
+ * Protected by the existing published-state mutex for GTK consumers. */
+static GHashTable *bridge_failed_urls;
+static void bridge_failure_set(const char *url, bool failed) {
+   if (!url || !*url) return;
+   g_mutex_lock(&bridge_ui_lock);
+   if (failed) {
+      if (!bridge_failed_urls)
+         bridge_failed_urls=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+      g_hash_table_add(bridge_failed_urls,g_strdup(url));
+   } else if (bridge_failed_urls) {
+      g_hash_table_remove(bridge_failed_urls,url);
+   }
+   g_mutex_unlock(&bridge_ui_lock);
+}
+bool rrclient_local_bridge_ui_failed(const char *url) {
+   if (!url || !*url) return false;
+   g_mutex_lock(&bridge_ui_lock);
+   bool failed=bridge_failed_urls && g_hash_table_contains(bridge_failed_urls,url);
+   g_mutex_unlock(&bridge_ui_lock);
+   return failed;
+}
+static void bridge_terminal_failure(bridge_instance *b,const char *reason) {
+   if (!b || b->stopping) return;
+   Log(LOG_WARN,"local.bridge.lifecycle",
+       "%s driver=%s FAILED url=%s: %s; clearing pending/Connected SDRs",
+       b->stream,b->driver,b->url?b->url:"(unknown)",reason?reason:"connection retries exhausted");
+   bridge_failure_set(b->url,true);
+}
+
 
 static void bridge_publish_ui(void) {
    rr_local_bridge_ui_state_t state = {0};
@@ -348,7 +378,7 @@ static void bridge_publish_ui(void) {
       }
       /* A spawned/retrying worker is not a connected receiver. */
       bridge_ui_urls_live[i] = b && b->online && b->pid > 0 && b->url;
-      bridge_ui_urls_connecting[i] = b && !b->online && b->pid > 0 && b->url;
+      bridge_ui_urls_connecting[i] = b && !b->online && !b->stopping && b->pid > 0 && b->url;
       bridge_ui_urls_reconnecting[i] = bridge_ui_urls_connecting[i] && b->ever_online;
       bridge_ui_urls[i][0] = 0;
 
@@ -1462,6 +1492,7 @@ static void local_child_exited(GPid pid, gint status, gpointer user) {
        * first outbound connect (module, ABI, config or exec problem).
        * Preserve the child diagnostics and notify the directory UI. */
       bool never_online = !b->ever_online && !expected;
+      if (!expected) bridge_terminal_failure(b,detail);
       bridge_diagnostic_drain(b);
       bridge_diagnostic_emit(b);
       bridge_stop(b);
@@ -1555,6 +1586,7 @@ static gboolean poll_local(gpointer unused) {
       char *notice = g_strdup_printf("%s: connection timed out after 30 seconds%s%s", b->stream, b->connection_error[0] ? ": " : "",
                                      b->connection_error[0] ? b->connection_error : "No receiver response");
       Log(LOG_WARN, "local.bridge", "%s", notice);
+      bridge_terminal_failure(b,notice);
       bridge_stop(b);
       event_emit("client.receiver-directory.failed", NULL, notice);
       ui_print("&local-sdr", "%s", notice);
@@ -1644,6 +1676,7 @@ static gboolean poll_local(gpointer unused) {
          b->online = m.available != 0;
 
          if (b->online) {
+            bridge_failure_set(b->url,false);
             b->ever_online = true;
             b->frequency_hz = m.frequency_hz;
             g_strlcpy(b->mode, m.mode, sizeof(b->mode));
@@ -1707,6 +1740,7 @@ static gboolean poll_local(gpointer unused) {
                char *notice = g_strdup_printf("%s: %s%s%s", b->stream, b->connection_error[0] ? b->connection_error : m.metadata_value,
                                               b->connection_error[0] ? " (stopped after 3 failed attempts)" : "", "");
                Log(LOG_WARN, "local.bridge", "%s", notice);
+               bridge_terminal_failure(b,notice);
                bridge_stop(b);
                event_emit("client.receiver-directory.failed", NULL, notice);
                ui_print("&local-sdr", "%s", notice);
@@ -2256,6 +2290,7 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    b->pid = pid;
    b->connect_started_us = g_get_monotonic_time();
    b->url = g_strdup(url);
+   bridge_failure_set(url,false); /* Operator explicitly retried. */
    /* Resolve only valid directory locators. No fabricated position for a receiver whose directory entry has no grid square. */
    const receiver_directory_entry_t *directory = receiver_directory_find_url(url);
    rr_location_t location;
