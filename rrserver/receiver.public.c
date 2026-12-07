@@ -135,24 +135,25 @@ static char *normalize(PublicSource *s,const char *raw) {
       const char *loc=field(d,prefix,list?"location_city":fm?"city":"location","");
       const char *country=field(d,prefix,list?"location_country":fm?"countryName":"country_code","");
       const char *desc=field(d,prefix,list?"software":fm?"tuner":"callsign","");
-      if (strlen(name)>512 || strlen(loc)>512 || strlen(country)>128 || strlen(desc)>512) {
+      const char *grid=list?field(d,prefix,"grid_locator",""):"";
+      if (strlen(name)>512 || strlen(loc)>512 || strlen(country)>128 || strlen(desc)>512 || strlen(grid)>64) {
          g_free(constructed); continue;
       }
       char *u=json_escape(url),*n=json_escape(name),*l=json_escape(loc),
-           *c=json_escape(country),*v=json_escape(desc);
-      if (u && n && l && c && v) {
+           *c=json_escape(country),*v=json_escape(desc),*g=json_escape(grid);
+      if (u && n && l && c && v && g) {
          bool native_nova=list && !g_ascii_strncasecmp(desc,"NovaSDR",7);
          const char *driver=list?(native_nova?"novasdr":"sdrlist"):s->provider;
          const char *offline=(!fm && !list && !strcmp(field(d,prefix,"is_online","true"),"false"))?"true":"false";
          g_string_append_printf(out,
             "%s{\"url\":\"%s\",\"name\":\"%s\",\"driver\":\"%s\","
-            "\"loc\":\"%s\",\"country\":\"%s\",\"description\":\"%s\","
+            "\"loc\":\"%s\",\"country\":\"%s\",\"description\":\"%s\",\"grid\":\"%s\","
             "\"ext_api\":%d,\"offline\":%s,\"users\":%lld,\"users_max\":%lld}",
-            added?",":"",u,n,driver,l,c,v,list?(native_nova?1:0):1,offline,
+            added?",":"",u,n,driver,l,c,v,g,list?(native_nova?1:0):1,offline,
             MAX(0,number(d,prefix,"users",0)),MAX(0,number(d,prefix,"max_users",0)));
          added++;
       }
-      free(u);free(n);free(l);free(c);free(v);
+      free(u);free(n);free(l);free(c);free(v);free(g);
       g_free(constructed);
       if (out->len>MAX_BODY) break;
    }
