@@ -7191,14 +7191,18 @@ gboolean gtk_server_routing_result(const char *table, const char *action, dict *
                                new_rig && !live ? "Rig settings saved; backend startup failed. Check server logs." :
                                "Backend configuration saved but isolated live reload failed; rig remains halted for TX safety.");
          }
-         if (new_rig && !audio_dirty) {
+         if (!audio_dirty) {
+            /* Refresh the authoritative rig inventory after BOTH new and
+             * existing backend edits. Otherwise an edited Hamlib model
+             * appears to revert because the dialog reuses stale rows.
+             * The graph is preserved while the inventory catches up. */
             /* A running backend is authoritative independently of graph
              * provisioning. Refresh the live rig catalog even when the
              * server could not lay out its default patchbay blocks. */
             guint page = (guint)g_ascii_strtoull(dict_get(row, "page", "0"), NULL, 10);
-            if (graph_ready && page) audio_active_page = page;
+            if (new_rig && graph_ready && page) audio_active_page = page;
             audio_fetch(NULL, NULL);
-            if (live && !graph_ready && audio_status)
+            if (new_rig && live && !graph_ready && audio_status)
                gtk_label_set_text(GTK_LABEL(audio_status),
                                   "Rig started; routing blocks are pending. Check server routing logs.");
          }
