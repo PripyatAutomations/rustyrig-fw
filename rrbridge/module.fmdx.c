@@ -90,9 +90,13 @@ static bool decoder_start(fmdx_receiver *r) {
    posix_spawn_file_actions_adddup2(&actions, out[1], STDOUT_FILENO);
    posix_spawn_file_actions_addclose(&actions, in[1]);
    posix_spawn_file_actions_addclose(&actions, out[0]);
-   char *args[] = {"ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin",
-      "-f", "mp3", "-i", "pipe:0", "-ac", "1", "-ar", "16000",
-      "-f", "s16le", "pipe:1", NULL};
+   /* posix_spawnp takes mutable argv pointers. Keep the argument text
+    * writable instead of discarding string-literal const qualifiers. */
+   char words[][16] = {"ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin",
+      "-f", "mp3", "-i", "pipe:0", "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1"};
+   char *args[G_N_ELEMENTS(words) + 1u];
+   for (size_t i = 0; i < G_N_ELEMENTS(words); i++) args[i] = words[i];
+   args[G_N_ELEMENTS(words)] = NULL;
    pid_t pid = 0;
    int result = posix_spawnp(&pid, "ffmpeg", &actions, NULL, args, environ);
    posix_spawn_file_actions_destroy(&actions);
