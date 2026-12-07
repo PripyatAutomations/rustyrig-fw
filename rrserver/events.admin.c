@@ -2982,43 +2982,61 @@ static void admin_routing_config(rrconn_t *client, dict *request, const char *ac
             ok = FALSE;
          }
          sqlite3_finalize(put);
-         if (ok) {
-            ok = sqlite3_exec(configdb, "COMMIT", NULL, NULL, NULL) == SQLITE_OK;
+         /* Stage runtime activation before committing the revision. A failed
+          * physical reload must leave the previous persistent graph intact.
+          * Save a live snapshot separately: the running graph may contain
+          * migrated nodes not yet represented by the older DB text. */
+         char *previous_live = ok && audio ? rrserver_audio_routing_snapshot() : NULL;
+         bool applied_new = false;
+         if (ok && audio) {
+            const gint64 apply_start = g_get_monotonic_time();
+            applied_new = rrserver_audio_routing_apply(data);
+            runtime_ok = applied_new;
+            Log(runtime_ok ? LOG_INFO : LOG_WARN, "routing",
+                "SrvRouting staged graph apply duration=%" G_GINT64_FORMAT "ms success=%d",
+                (g_get_monotonic_time() - apply_start) / 1000, runtime_ok);
+            if (runtime_ok && device_change) {
+               const gint64 reload_start = g_get_monotonic_time();
+               runtime_ok = rrserver_media_audio_reload_devices();
+               Log(runtime_ok ? LOG_INFO : LOG_WARN, "routing",
+                   "SrvRouting staged device reload duration=%" G_GINT64_FORMAT "ms success=%d",
+                   (g_get_monotonic_time() - reload_start) / 1000, runtime_ok);
+            }
          }
-         if (!ok) {
+         const bool committed = ok && runtime_ok &&
+            sqlite3_exec(configdb, "COMMIT", NULL, NULL, NULL) == SQLITE_OK;
+         if (!committed) {
             sqlite3_exec(configdb, "ROLLBACK", NULL, NULL, NULL);
-            admin_routing_failed(client, audio, "Server Routing save failed or revision conflict");
+            if (audio && applied_new) {
+               const char *previous = previous_live ? previous_live : existing;
+               const bool restored = rrserver_audio_routing_apply(previous);
+               const bool restored_pcm = !device_change || (restored && rrserver_media_audio_reload_devices());
+               Log(restored && restored_pcm ? LOG_INFO : LOG_CRIT, "routing",
+                   "SrvRouting staged change rejected: previous live graph restore=%s PCM restore=%s; SQLite graph unchanged",
+                   restored ? "ok" : "failed", restored_pcm ? "ok" : "failed");
+            }
+            admin_routing_failed(client, audio,
+                 !ok ? "Server Routing save failed or revision conflict" :
+                 !runtime_ok ? "SrvRouting live activation failed; previous graph restored, no changes saved (see routing/audio.device log)" :
+                 "SrvRouting SQLite commit failed; previous graph restored");
          } else {
             saved = TRUE;
             revision++;
             g_free(existing);
             existing = g_strdup(data);
             if (audio) {
-               const gint64 apply_start = g_get_monotonic_time();
-               runtime_ok = rrserver_audio_routing_apply(existing);
-               Log(LOG_INFO, "routing", "SrvRouting graph apply duration=%" G_GINT64_FORMAT "ms success=%d",
-                   (g_get_monotonic_time() - apply_start) / 1000, runtime_ok);
-               if (!runtime_ok) {
-                  Log(LOG_WARN, "routing", "PCM graph revision %" G_GINT64_FORMAT " persisted but runtime graph could not be activated", revision);
-               }
-               if (runtime_ok && device_change) {
-                  const gint64 reload_start = g_get_monotonic_time();
-                  const bool reloaded = rrserver_media_audio_reload_devices();
-                  Log(LOG_INFO, "routing", "SrvRouting audio device reload duration=%" G_GINT64_FORMAT "ms success=%d",
-                      (g_get_monotonic_time() - reload_start) / 1000, reloaded);
-                  if (!reloaded) {
-                     runtime_ok = FALSE;
-                     Log(LOG_WARN, "routing", "PCM graph saved, but server sound card endpoints failed to restart");
-                  }
-               }
                db_add_audit_event(masterdb, client->chatname, "routing.audio.saved",
                                   "per-rig RX capture, codec and authorized talker playback graph applied; no PTT activation");
-               Log(LOG_AUDIT, "routing", "Server PCM graph revision %" G_GINT64_FORMAT " applied by %s", revision, client->chatname);
+               Log(LOG_AUDIT, "routing", "Server PCM graph revision %" G_GINT64_FORMAT " activated and saved by %s",
+                   revision, client->chatname);
             } else {
-               db_add_audit_event(masterdb, client->chatname, "routing.graph.saved", "default graph configuration; no TX activation");
-               Log(LOG_AUDIT, "routing", "Server Routing revision %" G_GINT64_FORMAT " saved by %s (inert configuration)", revision, client->chatname);
+               db_add_audit_event(masterdb, client->chatname, "routing.graph.saved",
+                                  "default graph configuration; no TX activation");
+               Log(LOG_AUDIT, "routing", "Server Routing revision %" G_GINT64_FORMAT " saved by %s (inert configuration)",
+                   revision, client->chatname);
             }
          }
+         g_free(previous_live);
       }
       g_free(validation_error);
    }
