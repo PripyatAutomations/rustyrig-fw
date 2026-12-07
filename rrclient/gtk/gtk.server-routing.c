@@ -285,6 +285,19 @@ typedef struct {
    gboolean backend_tx_enabled;
 } rr_server_audio_rig_view_t;
 static GPtrArray *audio_rigs;
+/* Live status is never written to the v5 graph or undo history. The server
+ * pushes only changed runtime values while SrvRouting is mapped. */
+#define SERVER_STATUS_HZ_KEY "server.audio.runtime-status-hz"
+static double audio_status_hz = 1.;
+static GtkWidget *audio_status_rate_note;
+static guint audio_status_rate_timer;
+static guint8 audio_runtime_led(const char *runtime) {
+   if (!g_strcmp0(runtime, "ready")) return 1;
+   if (!g_strcmp0(runtime, "opening")) return 2;
+   if (!g_strcmp0(runtime, "failed")) return 3;
+   if (!g_strcmp0(runtime, "unwired")) return 4;
+   return 0;
+}
 /* The inventory comes from the selected server's rrsdr process, not from
  * GTK's local host. Keep serials as opaque USB identities. */
 typedef struct {
@@ -2291,6 +2304,12 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                        .io = spec->io,
                                        .shape = RR_GTK_GRAPH_SHAPE_RECT,
                                        .fwdsp = slot == SB_NET_RX || slot == SB_NET_TX,
+                                       /* The two legacy rig-owned endpoints are hidden.
+                                        * Display live readiness only where it is observed. */
+                                       .runtime_led = (slot == SB_CAPTURE && pink_generator)
+                                                       ? audio_runtime_led(rig->capture_runtime)
+                                                       : (slot == SB_PLAYBACK && named_sink)
+                                                       ? audio_runtime_led(rig->playback_runtime) : 0,
                                        /* Hide obsolete rig-owned hardware devices; keep their slot
                                         * indices reserved for backward-compatible v5 graph layouts. */
                                        .hidden = (slot == SB_CAPTURE && !pink_generator) || (slot == SB_PLAYBACK && !named_sink),
@@ -2701,6 +2720,9 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                           .fwdsp = FALSE,
                                           .stale = offline,
                                           .failed = catalog_missing || (!is_virtual && (rx_failed || tx_failed)),
+                                          .runtime_led = catalog_missing || (!is_virtual && (rx_failed || tx_failed)) ? 3 :
+                                                         !rx_wired && !tx_wired ? 4 :
+                                                         offline ? 2 : 1,
                                           .ports = pins,
                                           .port_count = ins + card->channels};
    }
@@ -6851,15 +6873,82 @@ static void audio_auto_layout(GtkButton *button, gpointer unused) {
 /* The remote graph is owned by rrserver, but its device invalidations
  * must not be pushed when the SrvRouting page is not visible. */
 static char audio_subscribed_profile[128];
+static void audio_status_rate_timer_cancel(void) {
+   if (audio_status_rate_timer) {
+      g_source_remove(audio_status_rate_timer);
+      audio_status_rate_timer = 0;
+   }
+}
 static void audio_view_subscription(const char *profile) {
    if (!g_strcmp0(profile, audio_subscribed_profile))
       return;
+   audio_status_rate_timer_cancel();
    if (*audio_subscribed_profile)
       (void)gtk_admin_command_event(NULL, audio_subscribed_profile, "audio-routing-unsubscribe", "", NULL, NULL);
    audio_subscribed_profile[0] = 0;
-   if (profile && *profile &&
-       gtk_admin_command_event(NULL, profile, "audio-routing-subscribe", "", NULL, NULL))
-      g_strlcpy(audio_subscribed_profile, profile, sizeof(audio_subscribed_profile));
+   if (profile && *profile) {
+      char rate[G_ASCII_DTOSTR_BUF_SIZE];
+      g_ascii_dtostr(rate, sizeof(rate), audio_status_hz);
+      if (gtk_admin_command_event(NULL, profile, "audio-routing-subscribe", rate, NULL, NULL))
+         g_strlcpy(audio_subscribed_profile, profile, sizeof(audio_subscribed_profile));
+   }
+}
+static gboolean audio_status_rate_send(gpointer user) {
+   (void)user;
+   audio_status_rate_timer = 0;
+   if (!*audio_subscribed_profile || !audio_canvas || !gtk_widget_get_mapped(audio_canvas) ||
+       g_strcmp0(selected(), audio_subscribed_profile))
+      return G_SOURCE_REMOVE;
+   char rate[G_ASCII_DTOSTR_BUF_SIZE];
+   g_ascii_dtostr(rate, sizeof(rate), audio_status_hz);
+   (void)gtk_admin_command_event(NULL, audio_subscribed_profile, "audio-routing-subscribe", rate, NULL, NULL);
+   return G_SOURCE_REMOVE;
+}
+static void audio_status_rate_changed(GtkRange *range, gpointer user) {
+   (void)user;
+   audio_status_hz = CLAMP(gtk_range_get_value(range), .1, 5.);
+   char rate[G_ASCII_DTOSTR_BUF_SIZE];
+   g_ascii_dtostr(rate, sizeof(rate), audio_status_hz);
+   rrclient_database_setting_set(SERVER_STATUS_HZ_KEY, rate);
+   if (GTK_IS_LABEL(audio_status_rate_note)) {
+      char label[96];
+      g_snprintf(label, sizeof(label), "Live status: %.1f Hz (%.1f s), only while tab is open",
+                 audio_status_hz, 1. / audio_status_hz);
+      gtk_label_set_text(GTK_LABEL(audio_status_rate_note), label);
+   }
+   /* Don't send a subscribe command for every mouse-motion event. Only
+    * one compact rate change after the slider settles, and never hidden. */
+   audio_status_rate_timer_cancel();
+   if (*audio_subscribed_profile)
+      audio_status_rate_timer = g_timeout_add(300, audio_status_rate_send, NULL);
+}
+static gboolean audio_status_runtime_result(const char *action, dict *row, const char *profile) {
+   if (!row || !audio_rigs || !audio_canvas || !gtk_widget_get_mapped(audio_canvas) ||
+       !audio_loaded || !*audio_subscribed_profile ||
+       g_strcmp0(profile, audio_subscribed_profile) ||
+       g_strcmp0(profile, audio_profile) || g_strcmp0(selected(), audio_profile))
+      return TRUE;
+   const char *id = dict_get(row, "id", "");
+   const char *rx = dict_get(row, "capture_runtime", "");
+   const char *tx = dict_get(row, "playback_runtime", "");
+   if (g_strcmp0(action, "status-rig") || !*id || strlen(id) >= 64 ||
+       (strcmp(rx, "ready") && strcmp(rx, "opening") && strcmp(rx, "failed") && strcmp(rx, "unwired")) ||
+       (strcmp(tx, "ready") && strcmp(tx, "opening") && strcmp(tx, "failed") && strcmp(tx, "unwired")))
+      return TRUE;
+   for (guint i = 0; i < audio_rigs->len; i++) {
+      rr_server_audio_rig_view_t *rig = g_ptr_array_index(audio_rigs, i);
+      if (strcmp(rig->id, id)) continue;
+      if (strcmp(rig->capture_runtime, rx) || strcmp(rig->playback_runtime, tx)) {
+         Log(LOG_INFO, "gtk.server-routing",
+             "SrvRouting [%s] rig %s live state changed: capture=%s playback=%s",
+             audio_profile, rig->alias, rx, tx);
+         g_strlcpy(rig->capture_runtime, rx, sizeof(rig->capture_runtime));
+         g_strlcpy(rig->playback_runtime, tx, sizeof(rig->playback_runtime));
+         gtk_widget_queue_draw(audio_canvas);
+      }
+      break;
+   }
+   return TRUE;
 }
 static void audio_fetch(GtkButton *button, gpointer unused) {
    (void)button;
@@ -7860,6 +7949,33 @@ GtkWidget *gtk_server_routing_page(void) {
                                                "highlighted automatically. Groups use Wires > Highlight.");
    server_auto_highlight_handler = g_signal_connect(auto_highlight, "toggled", G_CALLBACK(server_auto_highlight_changed), NULL);
    gtk_box_pack_start(GTK_BOX(settings_body), auto_highlight, FALSE, FALSE, 0);
+   /* Restore the slider before connecting its change signal: one subscribe
+    * message on tab-open, one unsubscribe on tab-close, no client polling. */
+   char *status_saved = rrclient_database_setting_get(SERVER_STATUS_HZ_KEY);
+   if (status_saved && *status_saved) {
+      char *end = NULL;
+      double rate = g_ascii_strtod(status_saved, &end);
+      if (end && !*end && isfinite(rate))
+         audio_status_hz = CLAMP(rate, .1, 5.);
+   }
+   g_free(status_saved);
+   GtkWidget *status_rate_label = gtk_label_new("Live block status refresh (0.1–5 Hz)");
+   gtk_label_set_xalign(GTK_LABEL(status_rate_label), 0.);
+   gtk_box_pack_start(GTK_BOX(settings_body), status_rate_label, FALSE, FALSE, 0);
+   GtkWidget *status_rate_slider = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, .1, 5., .1);
+   gtk_scale_set_digits(GTK_SCALE(status_rate_slider), 1);
+   gtk_scale_add_mark(GTK_SCALE(status_rate_slider), .1, GTK_POS_BOTTOM, "10 s");
+   gtk_scale_add_mark(GTK_SCALE(status_rate_slider), 1., GTK_POS_BOTTOM, "1 Hz");
+   gtk_scale_add_mark(GTK_SCALE(status_rate_slider), 5., GTK_POS_BOTTOM, "5 Hz");
+   gtk_range_set_value(GTK_RANGE(status_rate_slider), audio_status_hz);
+   gtk_widget_set_size_request(status_rate_slider, 220, -1);
+   gtk_widget_set_tooltip_text(status_rate_slider,
+       "Server pushes only changed runtime state while this tab is open; does not reload or change the PCM graph.");
+   g_signal_connect(status_rate_slider, "value-changed", G_CALLBACK(audio_status_rate_changed), NULL);
+   gtk_box_pack_start(GTK_BOX(settings_body), status_rate_slider, FALSE, FALSE, 0);
+   audio_status_rate_note = gtk_label_new("Only while SrvRouting is open");
+   gtk_label_set_xalign(GTK_LABEL(audio_status_rate_note), 0.);
+   gtk_box_pack_start(GTK_BOX(settings_body), audio_status_rate_note, FALSE, FALSE, 0);
    GtkWidget *inactive_check = gtk_check_button_new_with_label(RRUI_PATCH_SHOW_INACTIVE_LABEL);
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(inactive_check), server_show_inactive_blocks);
    gtk_widget_set_tooltip_text(inactive_check, RRUI_PATCH_SHOW_INACTIVE_HELP);
@@ -8019,6 +8135,8 @@ gboolean gtk_server_routing_result(const char *table, const char *action, dict *
       return TRUE;
    }
    if (!g_strcmp0(table, "server-audio-routing")) {
+      if (!g_strcmp0(action, "status-rig"))
+         return audio_status_runtime_result(action, row, profile);
       if (!g_strcmp0(action, "snapshot")) {
          return audio_result(row, profile);
       }
