@@ -2391,6 +2391,7 @@ static void directory_favorite_group_move(GtkMenuItem *item, gpointer unused) {
       populate();
    }
 }
+static void add_sdr_clicked(GtkButton *button, gpointer unused);
 static void directory_menu_command(GtkMenuItem *item, gpointer user) {
    (void)item;
    const char *command = user;
@@ -2630,6 +2631,24 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
                                                                                                                 : "Connect",
                            r->favorite ? "Remove from favorites" : "Add to favorites", "Copy URL", "Refresh list"};
    const char *actions[] = {"connect", "favorite", "copy-url", "refresh"};
+   if (r->driver && !strcmp(r->driver, "ubersdr") && r->url) {
+      GUri *uri = g_uri_parse(r->url, G_URI_FLAGS_NONE, NULL);
+      const char *host = uri ? g_uri_get_host(uri) : NULL;
+      if (host && *host) {
+         /* UberSDR's optional Kiwi emulation is a separate endpoint.
+          * Do not assume it is enabled, or connect without operator action. */
+         char *target = strchr(host, ':')
+            ? g_strdup_printf("http://[%s]:8073", host)
+            : g_strdup_printf("http://%s:8073", host);
+         GtkWidget *compat = gtk_menu_item_new_with_label("Add Kiwi-compatible connection…");
+         g_object_set_data_full(G_OBJECT(compat), "kiwi-compatible-url", target, g_free);
+         g_object_set_data_full(G_OBJECT(compat), "kiwi-compatible-name",
+                                g_strdup(r->name ? r->name : "UberSDR"), g_free);
+         g_signal_connect(compat, "activate", G_CALLBACK(add_sdr_clicked), NULL);
+         gtk_menu_shell_append(GTK_MENU_SHELL(menu), compat);
+      }
+      if (uri) g_uri_unref(uri);
+   }
    if (r->url && (g_str_has_prefix(r->url, "http://") || g_str_has_prefix(r->url, "https://"))) {
       GtkWidget *web = gtk_menu_item_new_with_label("Open in Browser");
       g_signal_connect(web, "activate", G_CALLBACK(directory_menu_command), (gpointer)"open-browser");
@@ -3619,8 +3638,9 @@ static gboolean directory_populate_idle(gpointer unused) {
 }
 
 static void add_sdr_clicked(GtkButton *button, gpointer unused) {
-   (void)button;
    (void)unused;
+   const char *compat_url = button ? g_object_get_data(G_OBJECT(button), "kiwi-compatible-url") : NULL;
+   const char *compat_name = button ? g_object_get_data(G_OBJECT(button), "kiwi-compatible-name") : NULL;
    GtkWidget *parent = directory_page ? gtk_widget_get_toplevel(directory_page) : main_window;
    GtkWidget *dialog =
       gtk_dialog_new_with_buttons("Add SDR", GTK_IS_WINDOW(parent) ? GTK_WINDOW(parent) : NULL, GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "_Cancel",
@@ -3644,6 +3664,12 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
    GtkWidget *server = gtk_combo_box_text_new();
    GtkWidget *connect = gtk_check_button_new_with_label("Connect after adding");
    gtk_entry_set_placeholder_text(GTK_ENTRY(url), "http://receiver.example:8073");
+   if (compat_url) gtk_entry_set_text(GTK_ENTRY(url), compat_url);
+   if (compat_name) {
+      char *label = g_strdup_printf("%s (Kiwi-compatible)", compat_name);
+      gtk_entry_set_text(GTK_ENTRY(name), label);
+      g_free(label);
+   }
    gtk_entry_set_placeholder_text(GTK_ENTRY(name), "Optional receiver name");
    gtk_entry_set_placeholder_text(GTK_ENTRY(username), "Optional display/identifier");
    gtk_entry_set_visibility(GTK_ENTRY(password), FALSE);
@@ -3681,6 +3707,12 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
                                      "Kiwi credentials require a local bridge and are session-only.\n"
                                      "rtl_tcp://host:1234 and spyserver://host:5555 use shared IQ decoding.\n"
                                      "Public SpyServer listing is metadata-only; add a receiver manually to connect.");
+   if (compat_url) {
+      gtk_label_set_text(GTK_LABEL(notice),
+         "UberSDR Kiwi compatibility is optional (typically TCP 8073). "
+         "Confirm this instance enables it, and edit the address if necessary. "
+         "This saves a separate Kiwi entry; the original UberSDR listing remains browser-only.");
+   }
    gtk_label_set_xalign(GTK_LABEL(notice), 0.);
    gtk_grid_attach(GTK_GRID(grid), notice, 0, 9, 2, 1);
    gtk_widget_show_all(dialog);
