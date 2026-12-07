@@ -10555,18 +10555,25 @@ static gchar *routing_trunk_hover_details(const char *id) {
    for (size_t pin=0;pin<shape.count;pin++) {
       const rrui_trunk_pin_t *port=&shape.pins[pin];
       if (port->spare) continue;
-      const char *a=NULL,*z=NULL;
+      const char *a=NULL,*z=NULL,*a_pin=NULL,*z_pin=NULL;
       unsigned type=port->type;
       for (guint j=0;routing_trunk_wires && j<routing_trunk_wires->len;j++) {
          const routing_trunk_wire_t *w=g_ptr_array_index(routing_trunk_wires,j);
          if (strcmp(w->pin,port->id) || !routing_trunk_wire_exists(w)) continue;
          const char *peer=rrs_patch_trunk_peer(routing_trunk_graph,id);
          if (strcmp(w->trunk,id) && (!peer || strcmp(w->trunk,peer))) continue;
-         if (rrs_patch_trunk_is_a(routing_trunk_graph,w->trunk)) a=w->terminal;
-         else z=w->terminal;
+         if (rrs_patch_trunk_is_a(routing_trunk_graph,w->trunk)) {
+            a=w->terminal; a_pin=w->terminal_pin;
+         } else {
+            z=w->terminal; z_pin=w->terminal_pin;
+         }
          if (!type) type=w->signal;
       }
-      rrui_gtk_wire_line(text,(unsigned)pin+1,rrui_gtk_wire_type(type),a,z);
+      gchar *a_name=a && a_pin && *a_pin ? g_strdup_printf("%s:%s",a,a_pin) : g_strdup(a?a:"");
+      gchar *z_name=z && z_pin && *z_pin ? g_strdup_printf("%s:%s",z,z_pin) : g_strdup(z?z:"");
+      rrui_gtk_wire_line(text,(unsigned)pin+1,rrui_gtk_wire_type(type),a_name,z_name);
+      g_free(a_name);
+      g_free(z_name);
       populated++;
    }
    if (!populated) g_string_append(text,"No assigned circuits\n");
