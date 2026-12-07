@@ -74,6 +74,8 @@ struct bridge_host {
    uint64_t pending;
    bool metadata_online, state_seen, shutdown_requested;
    uint64_t online_transitions, offline_transitions;
+   uint64_t media_ready_since, first_media_us;
+   bool pcm_flowing, iq_flowing, media_timeout_reported;
    const rrp_sdr_driver_t *api;
    void *instance;
    rrp_bridge_ipc_message_t caps;
@@ -156,6 +158,15 @@ static void audio(void *user, const int16_t *samples, size_t count, unsigned rat
    } else {
       host->stats_pcm_frames++;
       host->stats_pcm_bytes += count * sizeof(*samples);
+      if (!host->pcm_flowing && count) {
+         host->pcm_flowing=true;
+         host->first_media_us=mono_us();
+         Log(LOG_INFO,"rrbridge.audio",
+             "driver=%s bridge=%s PCM audio flow started rate=%u Hz samples=%zu first-frame-after-ready=%llums",
+             host->driver,host->name,rate,count,
+             (unsigned long long)(host->media_ready_since && host->first_media_us>=host->media_ready_since
+                 ? (host->first_media_us-host->media_ready_since)/1000 : 0));
+      }
    }
 }
 
@@ -172,6 +183,12 @@ static void iq(void *user, const void *samples, size_t complex_count, uint32_t r
    } else {
       host->iq_frames++;
       host->iq_samples += complex_count;
+      if (!host->iq_flowing && complex_count) {
+         host->iq_flowing=true;
+         Log(LOG_INFO,"rrbridge.audio",
+             "driver=%s bridge=%s IQ sample flow started rate=%u Hz complex_samples=%zu (audio requires downstream demodulation)",
+             host->driver,host->name,rate,complex_count);
+      }
    }
 }
 
@@ -308,6 +325,17 @@ static void state(void *user, bool available, uint64_t hz, const char *mode) {
       metadata(host, "driver", host->driver);
       metadata(host, "low_hz", low);
       metadata(host, "high_hz", high);
+   }
+   if (available && !host->metadata_online) {
+      host->media_ready_since=mono_us();
+      host->media_timeout_reported=false;
+      /* Some drivers deliver a first PCM frame before signaling online.
+       * Preserve that success; no timeout should be reported for such a stream. */
+   } else if (!available && host->metadata_online) {
+      host->media_ready_since=0;
+      host->pcm_flowing=false;
+      host->iq_flowing=false;
+      host->media_timeout_reported=false;
    }
    host->metadata_online = available;
    message(host, &m, RRP_BRIDGE_IPC_STATE);
@@ -517,7 +545,23 @@ int main(int argc, char **argv) {
 
          driver->poll(instance);
          uint64_t current = mono_us();
-
+         /* A connected control channel is not evidence of a functioning RX
+          * stream. Emit one warning per online interval, never every poll. */
+         if (host.metadata_online && host.media_ready_since &&
+             !host.media_timeout_reported &&
+             current - host.media_ready_since >= UINT64_C(15000000) &&
+             ((host.caps.flags & RRP_BRIDGE_RX_AUDIO && !host.pcm_flowing) ||
+              (!(host.caps.flags & RRP_BRIDGE_RX_AUDIO) &&
+               (host.caps.flags & RRP_BRIDGE_RX_IQ) && !host.iq_flowing))) {
+            host.media_timeout_reported=true;
+            Log(LOG_WARN,"rrbridge.audio",
+                "driver=%s bridge=%s receiver online for 15s but no %s frames delivered (PCM=%llu IQ=%llu errors=%llu); inspect upstream transport and local routing",
+                host.driver,host.name,
+                host.caps.flags & RRP_BRIDGE_RX_AUDIO ? "PCM audio" : "IQ",
+                (unsigned long long)host.stats_pcm_frames,
+                (unsigned long long)host.iq_frames,
+                (unsigned long long)host.stats_errors);
+         }
          if (current - heartbeat >= 1000000) {
             /* Private supervisor counters: never exported as receiver catalog metadata. No per-packet logging or additional threads. */
             char counters[192];
