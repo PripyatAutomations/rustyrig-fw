@@ -307,27 +307,57 @@ static char bridge_ui_urls[26][1024];
 static bool bridge_ui_urls_live[26];
 static bool bridge_ui_urls_connecting[26];
 static bool bridge_ui_urls_reconnecting[26];
-/* Terminal failures survive worker teardown, but clear on explicit retry.
- * Protected by the existing published-state mutex for GTK consumers. */
-static GHashTable *bridge_failed_urls;
+/* Cooldown is keyed by the canonical receiver URL, independent of the
+ * worker slot. GTK only reads copies under the published-state mutex.
+ * A single driver invocation makes its own bounded reconnect attempts before
+ * declaring terminal failure; do not penalize individual transient retries. */
+#define RR_SDR_UNREACHABLE_US (G_GINT64_CONSTANT(3600) * G_USEC_PER_SEC)
+static GHashTable *bridge_failed_urls; /* URL -> gint64* wall-clock expiry */
 static void bridge_failure_set(const char *url, bool failed) {
    if (!url || !*url) return;
    g_mutex_lock(&bridge_ui_lock);
    if (failed) {
       if (!bridge_failed_urls)
-         bridge_failed_urls=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
-      g_hash_table_add(bridge_failed_urls,g_strdup(url));
+         bridge_failed_urls=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
+      gint64 *expiry=g_new(gint64,1);
+      *expiry=g_get_real_time()+RR_SDR_UNREACHABLE_US;
+      g_hash_table_replace(bridge_failed_urls,g_strdup(url),expiry);
    } else if (bridge_failed_urls) {
       g_hash_table_remove(bridge_failed_urls,url);
    }
    g_mutex_unlock(&bridge_ui_lock);
 }
-bool rrclient_local_bridge_ui_failed(const char *url) {
-   if (!url || !*url) return false;
+gint64 rrclient_local_bridge_ui_unreachable_until(const char *url) {
+   if (!url || !*url) return 0;
+   gint64 expiry=0;
    g_mutex_lock(&bridge_ui_lock);
-   bool failed=bridge_failed_urls && g_hash_table_contains(bridge_failed_urls,url);
+   gint64 *value=bridge_failed_urls ? g_hash_table_lookup(bridge_failed_urls,url) : NULL;
+   if (value && *value>g_get_real_time()) expiry=*value;
    g_mutex_unlock(&bridge_ui_lock);
-   return failed;
+   return expiry;
+}
+bool rrclient_local_bridge_ui_failed(const char *url) {
+   return rrclient_local_bridge_ui_unreachable_until(url)!=0;
+}
+/* Called by the Directory's low-frequency GUI refresh to retire cooldowns.
+ * The authoritative state remains keyed to URL and never lives in a row. */
+bool rrclient_local_bridge_ui_expire_failures(void) {
+   bool changed=false;
+   g_mutex_lock(&bridge_ui_lock);
+   if (bridge_failed_urls) {
+      GHashTableIter iter;
+      gpointer key,value;
+      gint64 now=g_get_real_time();
+      g_hash_table_iter_init(&iter,bridge_failed_urls);
+      while (g_hash_table_iter_next(&iter,&key,&value)) {
+         if (*(gint64 *)value<=now) {
+            g_hash_table_iter_remove(&iter);
+            changed=true;
+         }
+      }
+   }
+   g_mutex_unlock(&bridge_ui_lock);
+   return changed;
 }
 static void bridge_terminal_failure(bridge_instance *b,const char *reason) {
    if (!b || b->stopping) return;
@@ -335,6 +365,9 @@ static void bridge_terminal_failure(bridge_instance *b,const char *reason) {
        "%s driver=%s FAILED url=%s: %s; clearing pending/Connected SDRs",
        b->stream,b->driver,b->url?b->url:"(unknown)",reason?reason:"connection retries exhausted");
    bridge_failure_set(b->url,true);
+   Log(LOG_WARN,"local.bridge.lifecycle",
+       "%s unreachable for 3600 seconds; retry permitted after cooldown expires",
+       b->url?b->url:"(unknown)");
 }
 
 
@@ -1951,6 +1984,14 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    if (!url || !*url) {
       return local_bridge_start_failed(driver, "Missing SDR URL");
    }
+   gint64 cooldown=rrclient_local_bridge_ui_unreachable_until(url);
+   if (cooldown) {
+      gint64 remaining=(cooldown-g_get_real_time()+G_USEC_PER_SEC-1)/G_USEC_PER_SEC;
+      Log(LOG_WARN,"local.bridge.lifecycle",
+          "driver=%s endpoint=%s UNREACHABLE; connection suppressed for %lld more seconds",
+          driver,url,(long long)MAX((gint64)1,remaining));
+      return false;
+   }
 
    /* Enforce published API opt-out even for direct /sdr commands,
     * local connections and manually supplied receiver URLs. */
@@ -2291,7 +2332,7 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    b->pid = pid;
    b->connect_started_us = g_get_monotonic_time();
    b->url = g_strdup(url);
-   bridge_failure_set(url,false); /* Operator explicitly retried. */
+   bridge_failure_set(url,false); /* Expired cooldown is safe to clear. */
    /* Resolve only valid directory locators. No fabricated position for a receiver whose directory entry has no grid square. */
    const receiver_directory_entry_t *directory = receiver_directory_find_url(url);
    rr_location_t location;
