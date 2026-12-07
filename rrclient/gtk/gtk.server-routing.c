@@ -4638,41 +4638,29 @@ static void audio_append_wire_actions(GtkWidget *menu, guint node) {
    server_audio_view_t view;
    server_audio_view_build(&view);
    gboolean can_disconnect = FALSE;
-   guint count = audio_wire_menu_count(ids, &view, &can_disconnect);
+   guint links = audio_wire_menu_count(ids, &view, &can_disconnect);
    server_audio_view_clear(&view);
-   rrui_patch_menu_state_t policy = {
-      .selected_blocks = ids->len, .adjacent_links = count, .editable = audio_editable, .all_clonable = FALSE, .autorouter_available = FALSE};
-   GtkWidget *parent = gtk_menu_item_new_with_label("Wires");
-   GtkWidget *sub = gtk_menu_new();
-   GtkWidget *automatic = gtk_menu_item_new_with_label("Auto-Connect");
-   gtk_widget_set_sensitive(automatic, rrui_patch_menu_enabled(RRUI_PATCH_WIRE_AUTOCONNECT, policy));
-   gtk_widget_set_tooltip_text(automatic, "Disabled until a safe auto-router exists.");
-   gtk_menu_shell_append(GTK_MENU_SHELL(sub), automatic);
-   GtkWidget *disconnect = gtk_menu_item_new_with_label("Disconnect All");
-   gtk_widget_set_sensitive(disconnect, can_disconnect);
-   g_object_set_data_full(G_OBJECT(disconnect), "rr-server-wire-ids", g_ptr_array_ref(ids), (GDestroyNotify)g_ptr_array_unref);
-   g_signal_connect(disconnect, "activate", G_CALLBACK(audio_wire_menu_disconnect_all), NULL);
-   gtk_menu_shell_append(GTK_MENU_SHELL(sub), disconnect);
-   GtkWidget *highlight = gtk_check_menu_item_new_with_label("Highlight");
-   gtk_widget_set_sensitive(highlight, rrui_patch_menu_enabled(RRUI_PATCH_WIRE_HIGHLIGHT, policy));
-   gboolean active = ids->len > 0 && server_wire_highlights;
-   for (guint i = 0; active && i < ids->len; i++) {
-      if (!g_hash_table_contains(server_wire_highlights, g_ptr_array_index(ids, i))) {
-         active = FALSE;
-      }
+   gboolean highlighted = ids->len > 0 && server_wire_highlights;
+   for (guint i = 0; highlighted && i < ids->len; i++) {
+      if (!g_hash_table_contains(server_wire_highlights,
+                                 g_ptr_array_index(ids,i))) highlighted = FALSE;
    }
-   gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(highlight), active);
-   g_object_set_data_full(G_OBJECT(highlight), "rr-server-wire-ids", g_ptr_array_ref(ids), (GDestroyNotify)g_ptr_array_unref);
-   g_signal_connect(highlight, "toggled", G_CALLBACK(audio_wire_menu_highlight), NULL);
-   gtk_menu_shell_append(GTK_MENU_SHELL(sub), highlight);
-   gtk_menu_item_set_submenu(GTK_MENU_ITEM(parent), sub);
-   gtk_widget_set_sensitive(parent, ids->len > 0);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu), parent);
-   GtkWidget *duplicate = gtk_menu_item_new_with_label(ids->len == 1 ? "Duplicate Block" : "Duplicate Selected Blocks");
-   gtk_widget_set_sensitive(duplicate, FALSE);
-   gtk_widget_set_tooltip_text(duplicate, "Server-owned hardware, SDR and transport nodes cannot be duplicated "
-                                          "without a server-side instance factory.");
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu), duplicate);
+   rrui_patch_menu_state_t policy = {
+      .selected_blocks=ids->len, .adjacent_links=links,
+      .editable=audio_editable, .autorouter_available=FALSE,
+      .all_clonable=FALSE
+   };
+   rrui_gtk_patch_wire_items_t ui = rrui_gtk_patch_wires_menu(
+      menu,policy,can_disconnect,highlighted,
+      G_CALLBACK(audio_wire_menu_disconnect_all),
+      G_CALLBACK(audio_wire_menu_highlight),NULL,NULL);
+   g_object_set_data_full(G_OBJECT(ui.disconnect),"rr-server-wire-ids",
+       g_ptr_array_ref(ids),(GDestroyNotify)g_ptr_array_unref);
+   g_object_set_data_full(G_OBJECT(ui.highlight),"rr-server-wire-ids",
+       g_ptr_array_ref(ids),(GDestroyNotify)g_ptr_array_unref);
+   gtk_widget_set_tooltip_text(ui.duplicate,
+      "Server-owned hardware, SDR and transport nodes cannot be duplicated "
+      "without a server-side instance factory.");
    g_ptr_array_unref(ids);
 }
 static void audio_marquee_update(void) {
