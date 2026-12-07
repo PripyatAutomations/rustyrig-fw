@@ -2901,41 +2901,63 @@ static guint rig_visual_owner(const server_audio_view_t *v,guint node) {
    }
    return 0;
 }
-/* Keep membership visibly marked without stretching a giant frame
- * over unrelated cards scattered around the canvas. */
+/* One visible green box per spatial island of the same rig. Distant
+ * blocks are not enclosed in a huge rectangle spanning unrelated racks.
+ * Ownership is unchanged; only this graphical presentation is grouped. */
+static void rig_visual_partition(const server_audio_view_t *v,
+                                 guint *owners, guint *components) {
+   for (guint n=0;n<v->count;n++)
+      owners[n]=rig_visual_owner(v,n);
+   rrui_gtk_patch_owner_components(v->nodes,owners,v->count,components,48.);
+}
 static void audio_rig_groups_draw(cairo_t *cr,const server_audio_view_t *v,gboolean headers) {
-   if (!audio_rigs || !v) return;
+   if (!audio_rigs || !v || !v->count) return;
+   guint *owners=g_new(guint,v->count);
+   guint *components=g_new(guint,v->count);
+   rig_visual_partition(v,owners,components);
    for (guint n=0;n<v->count;n++) {
-      if (v->nodes[n].hidden) continue;
-      guint owner=rig_visual_owner(v,n);
-      if (!owner || owner>audio_rigs->len) continue;
-      guint rig_index=owner-1;
-      gboolean header=n==rig_index*SB_COUNT+SB_RIG;
-      if (headers!=header) continue;
+      if (!owners[n] || components[n]!=n+1) continue; /* one frame/island */
+      guint rig_index=owners[n]-1;
+      if (rig_index>=audio_rigs->len) continue;
       rrui_gtk_patch_owner_frame_t frame;
-      if (!rrui_gtk_patch_owner_bounds(&v->nodes[n],1,&frame)) continue;
+      if (!rrui_gtk_patch_owner_component_bounds(
+             v->nodes,components,v->count,components[n],&frame)) continue;
       const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,rig_index);
-      gboolean selected=n<G_N_ELEMENTS(audio_selected_nodes) && audio_selected_nodes[n];
+      gboolean selected=FALSE;
+      for (guint i=0;i<v->count && i<G_N_ELEMENTS(audio_selected_nodes);i++)
+         if (components[i]==components[n] && audio_selected_nodes[i]) {
+            selected=TRUE;
+            break;
+         }
       gchar *title=rig->rig_name[0] && strcmp(rig->rig_name,rig->alias)
          ?g_strdup_printf("%s · %s",rig->alias,rig->rig_name):g_strdup(rig->alias);
       rrui_gtk_patch_owner_draw(cr,&frame,rig->id,title,selected,headers);
       g_free(title);
    }
+   g_free(components);
+   g_free(owners);
 }
 static gint audio_rig_group_header_at(const server_audio_view_t *v,
                                       double x,double y,guint *owner_out) {
-   if (!audio_rigs || !v) return -1;
-   for (guint i=0;i<audio_rigs->len;i++) {
-      guint n=i*SB_COUNT+SB_RIG;
-      if (n>=v->count || v->nodes[n].hidden) continue;
+   if (!audio_rigs || !v || !v->count) return -1;
+   gint hit=-1;
+   guint *owners=g_new(guint,v->count);
+   guint *components=g_new(guint,v->count);
+   rig_visual_partition(v,owners,components);
+   for (guint n=0;n<v->count;n++) {
+      if (!owners[n] || components[n]!=n+1) continue;
       rrui_gtk_patch_owner_frame_t frame;
-      if (rrui_gtk_patch_owner_bounds(&v->nodes[n],1,&frame) &&
+      if (rrui_gtk_patch_owner_component_bounds(
+             v->nodes,components,v->count,components[n],&frame) &&
           rrui_gtk_patch_owner_header_hit(&frame,x,y)) {
-         if (owner_out) *owner_out=i+1;
-         return (gint)i;
+         hit=(gint)owners[n]-1;
+         if (owner_out) *owner_out=owners[n];
+         break;
       }
    }
-   return -1;
+   g_free(components);
+   g_free(owners);
+   return hit;
 }
 static void rig_visual_store(const char *node,const char *uuid) {
    if (!node || !*node) return;
