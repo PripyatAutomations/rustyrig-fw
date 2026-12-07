@@ -237,6 +237,21 @@ static gpointer downloader(gpointer unused) {
 /* Legacy Receiverbook opt-in import. This is a single 24-hour server-side
  * fetch, never a client scraper or per-receiver probe. No JavaScript runs. */
 #define RECEIVERBOOK_URL "https://www.receiverbook.de/map?type=openwebrx"
+/* json_escape() returns a quoted JSON literal; these builders already
+ * include quotes in their format strings, so retain only its escaped data. */
+static char *directory_json_fragment(const char *value) {
+   char *quoted = json_escape(value);
+   if (!quoted) return NULL;
+   size_t len = strlen(quoted);
+   if (len < 2 || quoted[0] != '"' || quoted[len - 1] != '"') {
+      free(quoted);
+      return NULL;
+   }
+   memmove(quoted, quoted + 1, len - 2);
+   quoted[len - 2] = '\0';
+   return quoted;
+}
+
 static char *receiverbook_normalize(const char *html) {
    GRegex *regex = g_regex_new("\\bvar\\s+receivers\\s*=\\s*(\\[.*?\\])\\s*;", G_REGEX_DOTALL, 0, NULL);
    GMatchInfo *match = NULL;
@@ -289,7 +304,7 @@ static char *receiverbook_normalize(const char *html) {
             const char *name = dict_get(site, key, loc);
             g_snprintf(key, sizeof(key), "%s.version", rx);
             const char *version = dict_get(site, key, "");
-            char *u = json_escape(url), *n = json_escape(name), *l = json_escape(loc), *v = json_escape(version);
+            char *u = directory_json_fragment(url), *n = directory_json_fragment(name), *l = directory_json_fragment(loc), *v = directory_json_fragment(version);
             if (u && n && l && v) {
                g_string_append_printf(out,
                                       "%s{\"url\":\"%s\",\"name\":\"%s\",\"loc\":\"%s\","
