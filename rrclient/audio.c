@@ -5766,7 +5766,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                }
                if (state.kind == 'F') {
                   g_snprintf(node->rig, sizeof(node->rig), "Auto-notch / CW Filter\n%.0f dB · %s",
-                             state.reduction_db, state.notch_hz > 0.f ? "TRACKING" : "BYPASS");
+                             state.reduction_db, state.reduction_db <= 0.f ? "BYPASS" : state.notch_count ? "TRACKING" : "IDLE");
                }
                if (state.kind == 'V') {
                   /* Show a meaningful qualitative state on the block.
