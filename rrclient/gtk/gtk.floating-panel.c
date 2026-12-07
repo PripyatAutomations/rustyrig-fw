@@ -2806,6 +2806,25 @@ static void panel_close(GtkButton *button, gpointer data) {
    }
 }
 
+/* Floating panels must push past their normal hard bounds before a dock
+ * can claim them. Use unclamped drag coordinates, not the pointer's
+ * proximity to a dock: a title can be grabbed anywhere along its width.
+ * The frame stays clamped while the pointer travels through the resistance. */
+#define DOCK_PUSH_DISTANCE 40
+static gint panel_drag_dock_target(RRFloatPanel *p, RRChatDocks *d, gint root_x, gint root_y) {
+   if (!d || p->dock_disabled) return -1;
+   if (p->dock_edge >= 0) return panel_dock_hit(d, root_x, root_y);
+   gint edge = panel_dock_hit(d, root_x, root_y);
+   if (edge < 0) return -1;
+   int x0, y0, x1, y1;
+   panel_hard_bounds(p, gtk_widget_get_allocated_width(p->frame),
+                     gtk_widget_get_allocated_height(p->frame), &x0, &y0, &x1, &y1);
+   int x = p->start_x + (int)(root_x - p->drag_x);
+   int y = p->start_y + (int)(root_y - p->drag_y);
+   int push[] = {x0 - x, x - x1, y0 - y, y - y1};
+   return push[edge] >= DOCK_PUSH_DISTANCE ? edge : -1;
+}
+
 /* GTK margin changes invalidate overlay layout. Process only the latest pointer sample once per frame rather than relayout on every motion event. */
 static gboolean panel_drag_tick(GtkWidget *widget, GdkFrameClock *clock, gpointer data) {
    (void)widget;
@@ -2821,7 +2840,7 @@ static gboolean panel_drag_tick(GtkWidget *widget, GdkFrameClock *clock, gpointe
       panel_drag_position(p, p->drag_pending_x, p->drag_pending_y);
 
       if (active_chat_docks && !p->modal && !p->floating_only) {
-         gint edge = p->dock_disabled ? -1 : panel_dock_hit(active_chat_docks, (gint)p->drag_pending_x, (gint)p->drag_pending_y);
+         gint edge = panel_drag_dock_target(p, active_chat_docks, (gint)p->drag_pending_x, (gint)p->drag_pending_y);
          panel_dock_glow(active_chat_docks, TRUE, edge);
       }
    }
@@ -3053,7 +3072,7 @@ static gboolean drag_release(GtkWidget *widget, GdkEventButton *event, gpointer 
    p->dock_disabled = (event->state & (GDK_MOD1_MASK | GDK_SHIFT_MASK)) != 0;
    panel_drag_position(p, event->x_root, event->y_root);
    gint edge = active_chat_docks && !p->modal && !p->floating_only && !p->dock_disabled
-                  ? panel_dock_hit(active_chat_docks, (gint)event->x_root, (gint)event->y_root)
+                  ? panel_drag_dock_target(p, active_chat_docks, (gint)event->x_root, (gint)event->y_root)
                   : -1;
 
    if (!p->dock_disabled && p->dock_edge >= 0 && active_chat_docks &&
