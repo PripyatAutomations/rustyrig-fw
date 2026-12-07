@@ -59,7 +59,7 @@ static gboolean edit_one(SourceUI *ui, rr_directory_source_t *s) {
       gtk_grid_attach(GTK_GRID(grid), fields[i], 1, i, 1, 1);
    }
    GtkWidget *type = gtk_combo_box_text_new();
-   const char *types[] = {"auto", "kiwi", "openwebrx", "spyserver", "sdrpp", "soapyremote", "rtl_tcp", "ka9q"};
+   const char *types[] = {"auto", "kiwi", "openwebrx", "spyserver", "ubersdr", "fmdx", "sdrlist", "websdr", "web888", "phantomsdr", "novasdr", "sdrpp", "soapyremote", "rtl_tcp", "ka9q"};
    unsigned current = 0;
    for (unsigned i = 0; i < G_N_ELEMENTS(types); i++) {
       gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(type), types[i]);
@@ -75,9 +75,9 @@ static gboolean edit_one(SourceUI *ui, rr_directory_source_t *s) {
    GtkWidget *enabled = gtk_check_button_new_with_label("Enabled");
    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(enabled), s->enabled);
    gtk_grid_attach(GTK_GRID(grid), enabled, 0, 5, 2, 1);
-   GtkWidget *note = gtk_label_new("Auto-detect recognizes known supported directory feeds. SpyServer's "
-                                   "public HTML listing is not yet a machine-readable catalog. "
-                                   "Connected clients prefer the server's verified cached catalog.");
+   GtkWidget *note = gtk_label_new("Native catalog feeds include KiwiSDR, SpyServer, FM-DX, UberSDR and SDR List. "
+                                    "Classic WebSDR and Web-888 are browser reference directories, not JSON feeds. "
+                                    "Connected clients prefer the server's verified cached catalog.");
    gtk_label_set_line_wrap(GTK_LABEL(note), TRUE);
    gtk_label_set_xalign(GTK_LABEL(note), 0);
    gtk_grid_attach(GTK_GRID(grid), note, 0, 6, 2, 1);
@@ -140,6 +140,15 @@ static void source_change(GtkButton *button, gpointer data) {
       }
    } else if (index < 0) {
       return;
+   } else if (!strcmp(action, "open")) {
+      const rr_directory_source_t *src = g_ptr_array_index(ui->items, (guint)index);
+      if (src->url && (g_str_has_prefix(src->url, "https://") || g_str_has_prefix(src->url, "http://"))) {
+         GError *error = NULL;
+         if (!gtk_show_uri_on_window(GTK_WINDOW(ui->dialog), src->url, GDK_CURRENT_TIME, &error)) {
+            g_warning("Unable to open SDR directory %s: %s", src->url, error ? error->message : "unknown error");
+            g_clear_error(&error);
+         }
+      }
    } else if (!strcmp(action, "edit")) {
       edit_one(ui, g_ptr_array_index(ui->items, (guint)index));
    } else if (!strcmp(action, "remove")) {
@@ -180,8 +189,8 @@ void rr_gtk_directory_sources_edit(GtkWindow *parent) {
    gtk_container_add(GTK_CONTAINER(scroll), ui.tree);
    gtk_box_pack_start(GTK_BOX(box), scroll, TRUE, TRUE, 3);
    GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
-   const char *labels[] = {"Add…", "Edit…", "Remove", "Move Up", "Move Down"};
-   const char *names[] = {"add", "edit", "remove", "up", "down"};
+   const char *labels[] = {"Add…", "Edit…", "Open Website", "Remove", "Move Up", "Move Down"};
+   const char *names[] = {"add", "edit", "open", "remove", "up", "down"};
    for (unsigned i = 0; i < G_N_ELEMENTS(labels); i++) {
       GtkWidget *button = gtk_button_new_with_label(labels[i]);
       g_object_set_data(G_OBJECT(button), "action", (gpointer)names[i]);
