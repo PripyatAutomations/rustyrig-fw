@@ -1,0 +1,80 @@
+#!/usr/bin/env perl
+# SPDX-License-Identifier: GPL-2.0-only
+# Read-only server audio/QSO readiness check. No RF/PTT operations.
+use strict;
+use warnings;
+use Getopt::Long qw(GetOptions);
+my ($help, $max_errors) = (0, 8);
+GetOptions('help|h' => \$help, 'warnings=i' => \$max_errors)
+    or die "Usage: rr-audio-preflight [--warnings N] [rrserver.log|-]\n";
+if ($help) {
+    print "Usage: rr-audio-preflight [--warnings N] [rrserver.log|-]\n";
+    print "  Diagnose PCM setup, real device opens, RX samples, talker audio and PTT from rrserver logs.\n";
+    print "  Read only; does not connect to a rig, alter routing, or key PTT.\n";
+    exit 0;
+}
+my $source = shift @ARGV // '-';
+die "Unexpected argument\n" if @ARGV;
+open my $fh, '<', $source or die "Cannot read $source: $!\n";
+my %state = (providers => {}, cards => {}, rig_pcm => {}, ptt => 0, pcm => 0, rx => 0,
+             apply => 'unknown', reopened => 0);
+my @warnings;
+my $lines = 0;
+while (my $line = <$fh>) {
+    ++$lines;
+    if ($line =~ /(?:ALSA|Pulse) host audio provider registered/i) {
+        $state{providers}{$1 // $&} = 1;
+    }
+    if ($line =~ /Native (alsa|pulse) (capture|playback) device '([^']+)' opened/) {
+        $state{cards}{join(':', $1, $2, $3)} = 'open';
+    } elsif ($line =~ /Native (alsa|pulse) (capture|playback) device '([^']+)' open failed/) {
+        $state{cards}{join(':', $1, $2, $3)} = 'failed/open retry';
+    } elsif ($line =~ /Native (alsa|pulse) (capture|playback) device '([^']+)' disconnected/) {
+        $state{cards}{join(':', $1, $2, $3)} = 'disconnected/retrying';
+    }
+    if ($line =~ /SrvRouting (capture|playback worker) (.+?) physical device (ready|disconnected)/) {
+        $state{cards}{join(':', 'srv', $1, $2)} = $3 eq 'ready' ? 'open' : 'disconnected/retrying';
+    }
+    ++$state{rx} if $line =~ /first \d+ PCM frames from physical card/;
+    if ($line =~ /Rig ([^:]+): accepted authenticated talker PCM .*playback=([a-z]+)/) {
+        $state{rig_pcm}{$1} = $2;
+        ++$state{pcm};
+    }
+    $state{ptt}++ if $line =~ /\bTX started ptt_session=/;
+    $state{apply} = 'activated' if $line =~ /Server PCM graph revision \d+ activated and saved/;
+    $state{apply} = 'rejected/restored' if $line =~ /SrvRouting staged change rejected/;
+    ++$state{reopened} if $line =~ /Server audio device reload: virtual=/;
+    if ($line =~ /<(?:audio\.device|pcm\.hub|routing|ptt)\@(?:warn|crit)>/i ||
+        $line =~ /Native (?:alsa|pulse) .* (?:open failed|transfer failed)/) {
+        chomp $line;
+        push @warnings, $line;
+        shift @warnings while @warnings > $max_errors;
+    }
+}
+close $fh;
+print "RustyRig audio preflight ($lines log lines; read-only)\n";
+print "  Routing graph:    $state{apply}\n";
+print "  Capture PCM seen: ", $state{rx} ? "yes ($state{rx} first-buffer events)" : "NOT CONFIRMED", "\n";
+print "  Talker PCM seen:  ", $state{pcm} ? "yes ($state{pcm} sampled entries)" : "NOT CONFIRMED", "\n";
+print "  PTT session seen: ", $state{ptt} ? "yes ($state{ptt} sessions)" : "NOT CONFIRMED", "\n";
+print "  Device reloads:   $state{reopened}\n";
+print "  Physical devices:\n";
+if (%{$state{cards}}) {
+    for my $card (sort keys %{$state{cards}}) {
+        print "    $card: $state{cards}{$card}\n";
+    }
+} else {
+    print "    No actual ALSA/Pulse opens observed; verify provider module and physical-card logs.\n";
+}
+if (%{$state{rig_pcm}}) {
+    print "  Talker paths:\n";
+    for my $rig (sort keys %{$state{rig_pcm}}) {
+        print "    $rig: playback $state{rig_pcm}{$rig}\n";
+    }
+}
+if (@warnings) {
+    print "  Recent audio/routing/PTT warnings:\n";
+    print "    $_\n" for @warnings;
+}
+print "\nA missing event is inconclusive if the log began after startup or no PTT test was attempted.\n";
+print "For a first QSO, confirm capture PCM, an open playback device, authorized talker PCM, and PTT key-up/key-down in sequence.\n";
