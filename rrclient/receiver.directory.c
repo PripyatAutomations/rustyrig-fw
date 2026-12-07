@@ -2478,7 +2478,14 @@ static gboolean finish(gpointer unused) {
          last_fetch_error[0] = 0;
          g_snprintf(status_text, sizeof(status_text), "%s directory updated; %u cached receivers across providers.", job->provider, receivers->len);
       } else {
-         g_snprintf(last_fetch_error, sizeof(last_fetch_error), "%s directory fetch/validation failed (HTTP %ld)", job->provider, job->status);
+         const char *reason = job->result != CURLE_OK ? curl_easy_strerror(job->result)
+                              : job->status == 200 ? "Invalid or unsupported directory payload"
+                              : "Unexpected HTTP response";
+         GUri *origin = g_uri_parse(job->url, G_URI_FLAGS_NONE, NULL);
+         const char *host = origin ? g_uri_get_host(origin) : NULL;
+         g_snprintf(last_fetch_error, sizeof(last_fetch_error), "%s directory: %s (HTTP %ld; host=%s)",
+                    job->provider, reason, job->status, host ? host : "unknown");
+         if (origin) g_uri_unref(origin);
          g_snprintf(status_text, sizeof(status_text), "%s refresh failed; retaining %u cached SDRs.", job->provider, receivers->len);
       }
       job_free();
@@ -2519,7 +2526,7 @@ static gboolean finish(gpointer unused) {
                            : job->status == 200    ? "Invalid or unsupported directory JSON"
                            : job->status == 304    ? "Server returned Not Modified, but there is no cached directory"
                                                    : "Unexpected HTTP response";
-      g_snprintf(last_fetch_error, sizeof(last_fetch_error), "%s (HTTP %ld)", reason, job->status);
+      g_snprintf(last_fetch_error, sizeof(last_fetch_error), "%s directory: %s (HTTP %ld)", job->provider, reason, job->status);
       g_snprintf(status_text, sizeof(status_text), "Directory refresh failed: %s. Keeping %u cached receivers.", last_fetch_error, receivers->len);
    }
 
@@ -2759,7 +2766,7 @@ bool receiver_directory_refresh_force(bool force) {
    GSource *source_timer = g_timeout_source_new(50);
    g_source_set_callback(source_timer, finish, NULL, NULL);
    completion_source = directory_attach_source(source_timer);
-   g_strlcpy(status_text, "Fetching directory metadata from the configured mirror…", sizeof(status_text));
+   g_snprintf(status_text, sizeof(status_text), "Fetching %s directory…", job->provider);
    changed();
 
    return true;
