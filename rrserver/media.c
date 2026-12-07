@@ -1568,6 +1568,14 @@ static void server_codec_rx_pcm(rr_server_rig_t *radio, struct rr_mediachan *cha
    const bool codec = rr_audio_route_matrix_connected(&plan, RR_AUDIO_ROUTE_SOURCE_TRANSPORT, RR_AUDIO_ROUTE_SINK_TRANSPORT);
    const char *sink = play ? rig_endpoint(radio, true, endpoint, sizeof(endpoint)) : NULL;
    size_t slot = channel - media_channels;
+   const time_t now = time(NULL);
+   if (!rig_tx_pcm_seen[slot] || now < rig_tx_pcm_seen[slot] || now - rig_tx_pcm_seen[slot] >= 60) {
+      rig_tx_pcm_seen[slot] = now;
+      Log(LOG_INFO, "pcm.hub", "Rig %s: accepted authenticated talker PCM (%zu samples, playback=%s, serial=%s, codec=%s)",
+          rr_rig_registry_alias(rig.rigs, radio), len / sizeof(int16_t),
+          play ? "wired" : "disconnected", serial ? "wired" : "disconnected",
+          codec ? "wired" : "disconnected");
+   }
    bool sent = false;
    bool native = false;
    bool graph_output = false;
