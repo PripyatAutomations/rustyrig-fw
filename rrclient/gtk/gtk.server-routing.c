@@ -2804,69 +2804,63 @@ static const char *rig_visual_get(const char *node) {
    }
    return value && *value ? value : NULL;
 }
+/* Only built-in rig children, explicit membership, or an exact
+ * '<rig alias>.' prefix belong to that rig. Never infer from graph wires. */
 static guint rig_visual_owner(const server_audio_view_t *v,guint node) {
    if (!v || !audio_rigs || node>=v->count) return 0;
    if (node<audio_rigs->len*SB_COUNT) return node/SB_COUNT+1;
-   const char *uuid=rig_visual_get(v->ids[node]);
+   const char *id=v->ids[node];
+   if (!id) return 0;
+   const char *uuid=rig_visual_get(id);
    for (guint i=0;uuid && i<audio_rigs->len;i++) {
       const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,i);
       if (!strcmp(uuid,rig->id)) return i+1;
    }
+   /* An explicit stored association (including an empty/un-grouped
+    * override) takes precedence over name-based defaults. */
+   for (guint i=0;i<audio_rigs->len;i++) {
+      const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,i);
+      size_t length=strlen(rig->alias);
+      if (length && !strncmp(id,rig->alias,length) && id[length]=='.')
+         return i+1;
+   }
    return 0;
 }
-static void rig_visual_components(const server_audio_view_t *v,guint *owners,guint *parts) {
-   for (guint i=0;i<v->count;i++) owners[i]=rig_visual_owner(v,i);
-   rrui_gtk_patch_owner_components(v->nodes,owners,v->count,parts,48.);
-}
-static gboolean rig_visual_frame(const server_audio_view_t *v,
-    const guint *parts,guint root,rrui_gtk_patch_owner_frame_t *frame) {
-   rr_gtk_graph_node_t *selected=g_new0(rr_gtk_graph_node_t,v->count);
-   guint count=0;
-   for (guint i=0;i<v->count;i++)
-      if (parts[i]==root) selected[count++]=v->nodes[i];
-   gboolean ok=rrui_gtk_patch_owner_bounds(selected,count,frame);
-   g_free(selected);
-   return ok;
-}
+/* Keep membership visibly marked without stretching a giant frame
+ * over unrelated cards scattered around the canvas. */
 static void audio_rig_groups_draw(cairo_t *cr,const server_audio_view_t *v,gboolean headers) {
-   if (!audio_rigs || !v || !v->count) return;
-   guint *owners=g_new0(guint,v->count),*parts=g_new0(guint,v->count);
-   rig_visual_components(v,owners,parts);
+   if (!audio_rigs || !v) return;
    for (guint n=0;n<v->count;n++) {
-      if (parts[n]!=n+1) continue;
-      guint rig_index=owners[n]-1;
-      if (rig_index>=audio_rigs->len) continue;
+      if (v->nodes[n].hidden) continue;
+      guint owner=rig_visual_owner(v,n);
+      if (!owner || owner>audio_rigs->len) continue;
+      guint rig_index=owner-1;
+      gboolean header=n==rig_index*SB_COUNT+SB_RIG;
+      if (headers!=header) continue;
       rrui_gtk_patch_owner_frame_t frame;
-      if (!rig_visual_frame(v,parts,parts[n],&frame)) continue;
+      if (!rrui_gtk_patch_owner_bounds(&v->nodes[n],1,&frame)) continue;
       const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,rig_index);
-      gboolean selected=FALSE;
-      for (guint j=0;j<v->count && j<G_N_ELEMENTS(audio_selected_nodes);j++)
-         if (parts[j]==parts[n] && audio_selected_nodes[j]) {selected=TRUE;break;}
+      gboolean selected=n<G_N_ELEMENTS(audio_selected_nodes) && audio_selected_nodes[n];
       gchar *title=rig->rig_name[0] && strcmp(rig->rig_name,rig->alias)
          ?g_strdup_printf("%s · %s",rig->alias,rig->rig_name):g_strdup(rig->alias);
       rrui_gtk_patch_owner_draw(cr,&frame,rig->id,title,selected,headers);
       g_free(title);
    }
-   g_free(owners); g_free(parts);
 }
 static gint audio_rig_group_header_at(const server_audio_view_t *v,
-                                      double x,double y,guint *root) {
-   if (!audio_rigs || !v || !v->count) return -1;
-   guint *owners=g_new0(guint,v->count),*parts=g_new0(guint,v->count);
-   rig_visual_components(v,owners,parts);
-   gint found=-1;
-   for (guint i=0;i<v->count;i++) {
-      if (parts[i]!=i+1) continue;
+                                      double x,double y,guint *owner_out) {
+   if (!audio_rigs || !v) return -1;
+   for (guint i=0;i<audio_rigs->len;i++) {
+      guint n=i*SB_COUNT+SB_RIG;
+      if (n>=v->count || v->nodes[n].hidden) continue;
       rrui_gtk_patch_owner_frame_t frame;
-      if (rig_visual_frame(v,parts,parts[i],&frame) &&
+      if (rrui_gtk_patch_owner_bounds(&v->nodes[n],1,&frame) &&
           rrui_gtk_patch_owner_header_hit(&frame,x,y)) {
-         found=(gint)owners[i]-1;
-         if (root) *root=parts[i];
-         break;
+         if (owner_out) *owner_out=i+1;
+         return (gint)i;
       }
    }
-   g_free(owners); g_free(parts);
-   return found;
+   return -1;
 }
 static void rig_visual_store(const char *node,const char *uuid) {
    if (!node || !*node) return;
@@ -2912,7 +2906,7 @@ static void rig_visual_menu(GtkWidget *menu,const char *node) {
          break;
       }
    server_audio_view_clear(&v);
-   GtkWidget *item=gtk_menu_item_new_with_label("Visual rig group");
+   GtkWidget *item=gtk_menu_item_new_with_label("Add to rig group");
    GtkWidget *submenu=gtk_menu_new();
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(item),submenu);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
@@ -5624,12 +5618,9 @@ static gboolean audio_canvas_press(GtkWidget *widget, GdkEventButton *event, gpo
          }
          if (!(event->state & (GDK_SHIFT_MASK | GDK_CONTROL_MASK)))
             memset(audio_selected_nodes, 0, sizeof(audio_selected_nodes));
-         guint *owners=g_new0(guint,v.count),*parts=g_new0(guint,v.count);
-         rig_visual_components(&v,owners,parts);
          for (guint i=0;i<v.count && i<G_N_ELEMENTS(audio_selected_nodes);i++)
-            if (parts[i]==group_part && !v.nodes[i].hidden)
+            if (rig_visual_owner(&v,i)==group_part && !v.nodes[i].hidden)
                audio_selected_nodes[i]=TRUE;
-         g_free(owners); g_free(parts);
          server_audio_view_clear(&v);
          gtk_widget_queue_draw(audio_canvas);
          return TRUE;
