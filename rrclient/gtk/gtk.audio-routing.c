@@ -862,27 +862,25 @@ static void routing_graph_clear_selection(void);
 static GtkWidget *routing_logic_pages_combo;
 static gboolean routing_logic_pages_filling;
 static void routing_logic_page_fill(uint32_t select_id) {
-   if (!GTK_IS_COMBO_BOX_TEXT(routing_logic_pages_combo)) {
-      return;
-   }
+   if (!GTK_IS_COMBO_BOX_TEXT(routing_logic_pages_combo)) return;
    routing_logic_pages_filling = TRUE;
-   gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(routing_logic_pages_combo));
-   gint selection = 0;
-   for (size_t i = 0; i < rr_logic_page_count(); i++) {
-      rr_page_info_t page;
-      if (!rr_logic_page_at(i, &page)) {
-         continue;
-      }
-      char *name = page.name[0] ? g_strdup_printf("Page %u: %s", page.id, page.name) : g_strdup_printf("Page %u", page.id);
-      char *label = page.description[0] ? g_strdup_printf("%s — %.60s", name, page.description) : g_strdup(name);
-      gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(routing_logic_pages_combo), label);
-      if (page.id == select_id) {
-         selection = (gint)i;
-      }
-      g_free(name);
-      g_free(label);
+   const size_t total = rr_logic_page_count();
+   rr_page_info_t *pages = g_new0(rr_page_info_t, total);
+   rrui_gtk_patch_page_item_t *items =
+      g_new0(rrui_gtk_patch_page_item_t, total);
+   size_t used = 0;
+   for (size_t i = 0; i < total; i++) {
+      if (!rr_logic_page_at(i, &pages[i])) continue;
+      items[used++] = (rrui_gtk_patch_page_item_t) {
+         .id = pages[i].id,
+         .name = pages[i].name,
+         .description = pages[i].description
+      };
    }
-   gtk_combo_box_set_active(GTK_COMBO_BOX(routing_logic_pages_combo), selection);
+   rrui_gtk_patch_pages_fill(GTK_COMBO_BOX_TEXT(routing_logic_pages_combo),
+                             items, used, select_id);
+   g_free(items);
+   g_free(pages);
    routing_logic_pages_filling = FALSE;
 }
 static void routing_logic_page_changed(GtkComboBox *combo, gpointer unused) {
@@ -890,11 +888,18 @@ static void routing_logic_page_changed(GtkComboBox *combo, gpointer unused) {
    if (routing_logic_pages_filling) {
       return;
    }
-   gint selected = gtk_combo_box_get_active(combo);
+   const gchar *selected_id = gtk_combo_box_get_active_id(combo);
+   if (!selected_id) return;
+   const uint32_t wanted = (uint32_t)g_ascii_strtoull(selected_id, NULL, 10);
    rr_page_info_t page;
-   if (selected < 0 || !rr_logic_page_at((size_t)selected, &page)) {
-      return;
+   gboolean found = FALSE;
+   for (size_t i = 0; i < rr_logic_page_count(); i++) {
+      if (rr_logic_page_at(i, &page) && page.id == wanted) {
+         found = TRUE;
+         break;
+      }
    }
+   if (!found) return;
    if (page.id == rr_logic_canvas_get_page()) {
       return;
    }
