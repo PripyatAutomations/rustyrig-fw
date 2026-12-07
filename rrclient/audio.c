@@ -5727,10 +5727,10 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
          if (!strcmp(node->id, "local.src.dsp0") || !strcmp(node->id, "local.src.dsp0.hq")) {
             const rr_audio_host_endpoint_t *ep = !strcmp(node->id, "local.src.dsp0.hq") && primary_native_hq
                                                 ? primary_native_hq : primary_native_capture;
-            if (ep) node->health = rr_audio_host_endpoint_ready(ep) ? RR_AG_HEALTHY : RR_AG_STARTING;
+            if (ep) node->health = rr_audio_host_endpoint_ready(ep) ? RR_AG_HEALTHY : rr_audio_host_endpoint_failed(ep) ? RR_AG_FAILED : RR_AG_STARTING;
             /* No native endpoint: preserve the fwdsp/legacy graph state. */
          } else if (!strcmp(node->id, "sink.client.dsp0") && primary_native_playback) {
-            node->health = rr_audio_host_endpoint_ready(primary_native_playback) ? RR_AG_HEALTHY : RR_AG_STARTING;
+            node->health = rr_audio_host_endpoint_ready(primary_native_playback) ? RR_AG_HEALTHY : rr_audio_host_endpoint_failed(primary_native_playback) ? RR_AG_FAILED : RR_AG_STARTING;
          } else {
             for (unsigned e = 0; e < extra_audio_count; ++e) {
                rr_client_extra_audio_t *ep = &extra_audio[e];
@@ -5739,7 +5739,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                if (strcmp(node->id, ep->id) && strcmp(node->id, hq_id)) continue;
                const rr_audio_host_endpoint_t *device =
                   !strcmp(node->id, hq_id) && ep->native_hq ? ep->native_hq : ep->native_endpoint;
-               node->health = device ? (rr_audio_host_endpoint_ready(device) ? RR_AG_HEALTHY : RR_AG_STARTING)
+               node->health = device ? (rr_audio_host_endpoint_ready(device) ? RR_AG_HEALTHY : rr_audio_host_endpoint_failed(device) ? RR_AG_FAILED : RR_AG_STARTING)
                                      : ep->started ? RR_AG_HEALTHY : RR_AG_STOPPED;
                break;
             }
