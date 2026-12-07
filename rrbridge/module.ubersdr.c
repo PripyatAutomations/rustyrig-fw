@@ -1,0 +1,288 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* UberSDR receive-only WebSocket bridge. Protocol v4 Opus frames.
+ * See madpsy/ka9q_ubersdr clients/ubersdr-audio/pcm_v4_header.go.
+ * No transmitted audio, IQ, browser runtime, or external audio player. */
+#include <librrprotocol/bridge.sdr.h>
+#include <librustyaxe/core.h>
+#include <librustyaxe/module.h>
+#include <librustyaxe/transport.wss.h>
+#include <librustyaxe/transport.h>
+#include <librustyaxe/json.h>
+#include <glib.h>
+#include <stdint.h>
+#include <inttypes.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
+#include <strings.h>
+#include <stdbool.h>
+#include <dlfcn.h>
+
+#define UBER_RETRIES 5
+#define UBER_MAX_FRAME (64u * 1024u)
+typedef struct {
+   rrp_sdr_host_t host;
+   rr_transport_t *ws;
+   char url[1024], mode[16];
+   uint64_t frequency, wanted, request, deadline, retry, last_audio, last_ts;
+   unsigned attempts, rate, channels;
+   bool started, stopping, online, metadata, failed;
+   void *opus_lib, *opus;
+   void *(*opus_create)(int,int,int *);
+   int (*opus_decode)(void *, const unsigned char *, int, short *, int, int);
+   void (*opus_destroy)(void *);
+} uber;
+static uint16_t le16(const uint8_t *p) { return (uint16_t)p[0] | ((uint16_t)p[1]<<8); }
+static uint64_t le64(const uint8_t *p) {
+   uint64_t n=0;
+   for (unsigned i=0;i<8;i++) n |= (uint64_t)p[i] << (8*i);
+   return n;
+}
+static bool uvar(const uint8_t *data,size_t len,size_t *off,uint64_t *out) {
+   uint64_t v=0;
+   for (unsigned i=0;i<10;i++) {
+      if (*off>=len) return false;
+      unsigned char b=data[(*off)++];
+      if (i==9 && b>1) return false;
+      v |= (uint64_t)(b&127) << (i*7);
+      if (!(b&128)) { *out=v; return true; }
+   }
+   return false;
+}
+static bool valid_rate(unsigned rate) {
+   return rate==8000 || rate==12000 || rate==16000 || rate==24000 || rate==48000;
+}
+static bool valid_mode(const char *mode) {
+   return mode && (!strcasecmp(mode,"USB") || !strcasecmp(mode,"LSB") ||
+      !strcasecmp(mode,"AM") || !strcasecmp(mode,"SAM") ||
+      !strcasecmp(mode,"FM") || !strcasecmp(mode,"CWU") || !strcasecmp(mode,"CWL"));
+}
+static const char *setting(uber *r,const char *key) {
+   return r->host.setting ? r->host.setting(r->host.user,key) : NULL;
+}
+static void status(uber *r,const char *message) {
+   if (r->host.status) r->host.status(r->host.user,message);
+}
+static void close_decoder(uber *r) {
+   if (r->opus && r->opus_destroy) r->opus_destroy(r->opus);
+   r->opus=NULL;
+   if (r->opus_lib) dlclose(r->opus_lib);
+   r->opus_lib=NULL;
+   r->opus_create=NULL; r->opus_decode=NULL; r->opus_destroy=NULL;
+}
+static bool open_decoder(uber *r) {
+   if (r->opus) return true;
+   r->opus_lib=dlopen("libopus.so.0",RTLD_NOW|RTLD_LOCAL);
+   if (!r->opus_lib) { status(r,"UberSDR requires libopus0 for audio decoding"); return false; }
+   *(void **)(&r->opus_create)=dlsym(r->opus_lib,"opus_decoder_create");
+   *(void **)(&r->opus_decode)=dlsym(r->opus_lib,"opus_decode");
+   *(void **)(&r->opus_destroy)=dlsym(r->opus_lib,"opus_decoder_destroy");
+   if (!r->opus_create || !r->opus_decode || !r->opus_destroy) { close_decoder(r); return false; }
+   int err=-1;
+   r->opus=r->opus_create((int)r->rate,(int)r->channels,&err);
+   if (!r->opus || err) { close_decoder(r); return false; }
+   return true;
+}
+static void fail(uber *r,const char *reason) {
+   if (!r->failed) status(r,reason);
+   r->failed=true;
+   if (r->online && r->host.state) r->host.state(r->host.user,false,0,NULL);
+   r->online=false;
+   if (r->request && r->host.complete) r->host.complete(r->host.user,r->request,false);
+   r->request=0;
+}
+/* UberSDR v4 Opus header is delta encoded:
+ * flags, absolute timestamp/zigzag delta, optional rate+channels, quality, Opus. */
+static bool opus_frame(uber *r,const uint8_t *data,size_t len) {
+   if (len<3 || len>UBER_MAX_FRAME || data[0]>3) return false;
+   unsigned flags=data[0];
+   size_t off=1;
+   if (flags&2) {
+      if (len-off<8) return false;
+      r->last_ts=le64(data+off);
+      off+=8;
+   } else {
+      uint64_t delta=0;
+      if (!r->metadata || !uvar(data,len,&off,&delta)) return false;
+      /* Go's signed varint uses the low bit for sign. Timestamp unused by PCM. */
+      int64_t signed_delta=(int64_t)(delta>>1) ^ -(int64_t)(delta&1);
+      r->last_ts=(uint64_t)((int64_t)r->last_ts+signed_delta);
+   }
+   if (flags&2) {
+      uint64_t rate=0;
+      if (!uvar(data,len,&off,&rate) || off>=len || !valid_rate((unsigned)rate) || (data[off]!=1 && data[off]!=2)) return false;
+      unsigned channels=data[off++];
+      if (r->rate!=rate || r->channels!=channels) close_decoder(r);
+      r->rate=(unsigned)rate;r->channels=channels;r->metadata=true;
+   }
+   if (flags&1) {
+      if (len-off<4) return false;
+      off+=4;
+   }
+   if (!r->metadata || off>=len || !open_decoder(r)) return false;
+   int16_t pcm[5760*2];
+   int frames=r->opus_decode(r->opus,data+off,(int)(len-off),pcm,5760,0);
+   if (frames<=0 || frames>5760) return false;
+   /* The RustyRig bridge host currently accepts mono PCM. UberSDR's
+    * normal demodulation is mono; reject IQ/stereo here, never misinterpret
+    * interleaved stereo samples as a doubled mono stream. */
+   if (r->channels!=1) return false;
+   if (r->host.audio_pcm16) r->host.audio_pcm16(r->host.user,pcm,(size_t)frames,r->rate);
+   r->last_audio=mono_us();
+   if (!r->online) {
+      r->online=true;r->failed=false;
+      if (r->host.state) r->host.state(r->host.user,true,r->frequency,*r->mode?r->mode:"USB");
+      status(r,"UberSDR online (native Opus receive audio)");
+   }
+   if (r->request) {
+      if (r->host.complete) r->host.complete(r->host.user,r->request,true);
+      r->request=0;
+   }
+   return true;
+}
+static void ws_event(rr_transport_t *t,enum rr_transport_event event,
+                     rr_transport_channel_t *channel,const uint8_t *data,size_t len,void *opaque) {
+   (void)t;(void)channel;
+   uber *r=opaque;
+   if (event==RR_TRANSPORT_EVENT_BINARY_MESSAGE && data) {
+      if (len>=4 && !memcmp(data,"PCM4",4)) {
+         fail(r,"UberSDR switched to lossless IQ/PCM; use USB/LSB/AM/FM/CW Opus mode");
+      } else if (!opus_frame(r,data,len)) {
+         fail(r,"UberSDR audio frame invalid or unsupported");
+      }
+   } else if (event==RR_TRANSPORT_EVENT_MESSAGE && data && len && len<=16384) {
+      char *json=g_strndup((const char *)data,len);
+      dict *d=json2dict(json);
+      if (d) {
+         const char *type=dict_get(d,"type","");
+         if (!strcmp(type,"error")) {
+            const char *why=dict_get(d,"error","UberSDR rejected operation");
+            fail(r,why);
+         } else if (!strcmp(type,"status")) {
+            int64_t hz=dict_get_llong(d,"frequency",0);
+            if (hz>0) r->frequency=(uint64_t)hz;
+         }
+         dict_free(d);
+      }
+      g_free(json);
+   } else if ((event==RR_TRANSPORT_EVENT_CLOSE || event==RR_TRANSPORT_EVENT_ERROR) && !r->stopping) {
+      fail(r,"UberSDR WebSocket disconnected");
+   }
+}
+static void *create(const rrp_sdr_host_t *host) {
+   uber *r=host ? calloc(1,sizeof(*r)) : NULL;
+   if (r) r->host=*host;
+   return r;
+}
+static void destroy(void *instance) {
+   uber *r=instance;
+   if (!r) return;
+   r->stopping=true;
+   if (r->ws) {
+      rr_transport_close(r->ws);
+      rr_transport_poll(r->ws,0);
+      if (rr_transport_state(r->ws)==RR_TRANSPORT_CLOSED) rr_transport_wss_release(r->ws);
+   }
+   close_decoder(r);
+   free(r);
+}
+static bool capabilities(void *instance,rrp_sdr_capabilities_t *out) {
+   if (!instance || !out) return false;
+   *out=(rrp_sdr_capabilities_t){.rx=true,.rx_audio=true,.rx_waterfall=false,
+      .rx_min_hz=10000,.rx_max_hz=60000000,.rx_modes="USB LSB AM SAM FM CWU CWL"};
+   return true;
+}
+static bool start(void *instance) {
+   uber *r=instance;
+   if (!r) return false;
+   const char *host=setting(r,"host"),*port=setting(r,"port"),*secure=setting(r,"secure");
+   const char *frequency=setting(r,"frequency"),*mode=setting(r,"mode");
+   if (!host || !*host || strlen(host)>253 ||
+       strspn(host,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")!=strlen(host)) return false;
+   char *end=NULL;
+   unsigned long p=port && *port ? strtoul(port,&end,10) : 0;
+   if (port && *port && (end==port || *end || !p || p>65535)) return false;
+   bool tls=secure && (!strcmp(secure,"1") || !strcasecmp(secure,"true"));
+   if (!p) p=tls?443:80;
+   if (frequency && *frequency) {
+      r->frequency=strtoull(frequency,&end,10);
+      if (end==frequency || *end || r->frequency<10000 || r->frequency>60000000) return false;
+   } else r->frequency=7100000;
+   snprintf(r->mode,sizeof(r->mode),"%s",valid_mode(mode)?mode:"USB");
+   char *session=g_uuid_string_random();
+   char *encoded=g_uri_escape_string(session,NULL,FALSE);
+   int n=snprintf(r->url,sizeof(r->url),
+      "%s://%s:%lu/ws?frequency=%" PRIu64 "&mode=%s&format=opus&version=4&user_session_id=%s&bandwidthLow=%d&bandwidthHigh=%d",
+      tls?"wss":"ws",host,p,r->frequency,r->mode,encoded,
+      !strcasecmp(r->mode,"LSB") ? -2700 : !strcasecmp(r->mode,"AM") || !strcasecmp(r->mode,"SAM") || !strcasecmp(r->mode,"FM") ? -4000 : 0,
+      !strcasecmp(r->mode,"CWU") || !strcasecmp(r->mode,"CWL") ? 600 : !strcasecmp(r->mode,"AM") || !strcasecmp(r->mode,"SAM") || !strcasecmp(r->mode,"FM") ? 4000 : 2700);
+   g_free(encoded);g_free(session);
+   if (n<0 || (size_t)n>=sizeof(r->url)) return false;
+   r->started=true;
+   return true;
+}
+static void poll_receiver(void *instance) {
+   uber *r=instance;
+   if (!r || !r->started || r->stopping) return;
+   uint64_t now=mono_us();
+   if (!r->ws && r->attempts<UBER_RETRIES && now>=r->retry) {
+      close_decoder(r);r->metadata=false;r->rate=0;r->channels=0;
+      r->attempts++;r->failed=false;r->online=false;r->last_audio=0;
+      const char *proxy=setting(r,"proxy");
+      rr_wss_client_options_proxy_t options={.secure={.user_agent="RustyRig/rrbridge-ubersdr"},.proxy_url=proxy};
+      r->ws=proxy && *proxy ?
+         rr_transport_wss_connect_proxy(r->url,&options,ws_event,r) :
+         rr_transport_wss_connect(r->url,(const rr_wss_client_options_t *)&options,ws_event,r);
+      r->deadline=now+UINT64_C(15000000);
+      if (!r->ws) r->retry=now+UINT64_C(3000000)*r->attempts;
+   }
+   if (r->ws) {
+      rr_transport_poll(r->ws,0);
+      if (rr_transport_state(r->ws)==RR_TRANSPORT_CLOSED) {
+         rr_transport_wss_release(r->ws);r->ws=NULL;
+         r->retry=now+UINT64_C(3000000)*r->attempts;
+      }
+   }
+   if (r->ws && !r->online && now>r->deadline) {
+      fail(r,"UberSDR connection/audio timeout");
+      rr_transport_close(r->ws);
+   }
+   if (r->online && r->last_audio && now-r->last_audio>UINT64_C(15000000)) {
+      fail(r,"UberSDR audio stream stalled");
+      if (r->ws) rr_transport_close(r->ws);
+   }
+   if (r->request && now>r->deadline) {
+      if (r->host.complete) r->host.complete(r->host.user,r->request,false);
+      r->request=0;
+   }
+}
+static bool tune_command(void *instance,uint64_t hz,const char *mode,char *command,size_t size) {
+   if (!instance || !command || !size || !valid_mode(mode) || hz<10000 || hz>60000000) return false;
+   int n=snprintf(command,size,"UberSDR tune %" PRIu64 " %s",hz,mode);
+   return n>0 && (size_t)n<size;
+}
+static bool set_receiver(void *instance,uint64_t request,uint64_t hz,const char *mode) {
+   uber *r=instance;
+   if (!r || !r->online || r->request || !request || !valid_mode(mode) ||
+       hz<10000 || hz>60000000 || !r->ws) return false;
+   char message[240];
+   int lo=!strcasecmp(mode,"LSB") ? -2700 : !strcasecmp(mode,"AM") || !strcasecmp(mode,"SAM") || !strcasecmp(mode,"FM") ? -4000 : 0;
+   int hi=!strcasecmp(mode,"CWU") || !strcasecmp(mode,"CWL") ? 600 :
+      !strcasecmp(mode,"AM") || !strcasecmp(mode,"SAM") || !strcasecmp(mode,"FM") ? 4000 : 2700;
+   int n=snprintf(message,sizeof(message),
+      "{\"type\":\"tune\",\"frequency\":%" PRIu64 ",\"mode\":\"%s\",\"bandwidthLow\":%d,\"bandwidthHigh\":%d}",hz,mode,lo,hi);
+   if (n<0 || (size_t)n>=sizeof(message) ||
+       rr_transport_send_message(r->ws,message,(size_t)n)!=RR_TRANSPORT_OK) return false;
+   r->frequency=hz;
+   snprintf(r->mode,sizeof(r->mode),"%s",mode);
+   r->request=request;r->deadline=mono_us()+UINT64_C(8000000);
+   return true;
+}
+static const rrp_sdr_driver_t driver={
+   .abi_version=RRP_SDR_ABI_VERSION,.name="ubersdr",.create=create,.destroy=destroy,
+   .capabilities=capabilities,.start=start,.poll=poll_receiver,
+   .set_receiver=set_receiver,.tune=tune_command
+};
+rr_module_event_t modexports[]={{0}};
+bool rr_module_init(void) {return rrp_sdr_register(&driver);}
+void rr_module_shutdown(void) {rrp_sdr_unregister(&driver);}
