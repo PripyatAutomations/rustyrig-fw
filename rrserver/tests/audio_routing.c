@@ -72,8 +72,8 @@ static void new_rig_default_chain_test(void) {
    rr_audio_route_document_init(doc);
    unsigned page1 = 0, page2 = 0;
    assert(rr_audio_route_document_provision_rig(doc, a, "rig1", &page1));
-   assert(page1 == 2 && doc->rig_count == 1 && doc->page_count == 2);
-   assert(doc->page_block_count == RR_AUDIO_ROUTE_RIG_BLOCKS);
+   assert(page1 == 1 && doc->rig_count == 1 && doc->page_count == 1);
+   assert(doc->page_block_count == 0); /* Page 1 is the implicit default. */
    assert(doc->rigs[0].state.ptt_control_enabled);
    assert(doc->rigs[0].state.capture_to_rx && doc->rigs[0].state.remote_rx);
    assert(doc->rigs[0].state.tx_playback && doc->rigs[0].state.serial_rx);
@@ -84,12 +84,13 @@ static void new_rig_default_chain_test(void) {
    assert(doc->rigs[0].x[0] > doc->rigs[0].x[14]); /* short, direct PTT control cable */
    double backend_x = doc->rigs[0].x[0];
    assert(rr_audio_route_document_provision_rig(doc, a, "rig1", &page2));
-   assert(page2 == page1 && doc->rig_count == 1 && doc->page_count == 2);
+   assert(page2 == page1 && doc->rig_count == 1 && doc->page_count == 1);
    assert(!rr_audio_route_document_provision_rig(doc, b, "illegal!alias", NULL));
-   assert(doc->rig_count == 1 && doc->page_count == 2);
+   assert(doc->rig_count == 1 && doc->page_count == 1);
    assert(rr_audio_route_document_provision_rig(doc, b, "rig2", &page2));
-   assert(page2 == 3 && doc->rig_count == 2 && doc->page_count == 3);
+   assert(page2 == 1 && doc->rig_count == 2 && doc->page_count == 1);
    assert(doc->rigs[0].x[0] == backend_x);
+   assert(doc->rigs[1].y[0] > doc->rigs[0].y[0]);
    assert(rr_audio_route_page_of(doc, "rig2.control.ptt") == page2);
    assert(rr_audio_route_page_of(doc, "rig1.control.ptt") == page1);
    g_strlcpy(doc->rigs[0].source_endpoint,"src.pink",sizeof(doc->rigs[0].source_endpoint));
@@ -100,7 +101,7 @@ static void new_rig_default_chain_test(void) {
    char *snapshot = rr_audio_route_document_format(doc);
    assert(snapshot);
    assert(rr_audio_route_document_parse(snapshot, parsed, NULL, 0));
-   assert(parsed->rig_count == 2 && parsed->page_count == 3);
+   assert(parsed->rig_count == 2 && parsed->page_count == 1);
    assert(!strcmp(parsed->rigs[0].source_endpoint,"src.pink"));
    assert(!strcmp(parsed->rigs[0].sink_endpoint,"sink.null"));
    assert(!strcmp(parsed->rigs[1].source_endpoint,"none"));
