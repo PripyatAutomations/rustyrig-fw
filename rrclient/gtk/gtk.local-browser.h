@@ -17,6 +17,11 @@ GtkWidget *rr_local_browser_new(const char *directory, const char *suffix, const
                                 const char *(*status)(const char *, gpointer), gpointer user);
 /* Optional logical file provider. Append owned relative path strings to files. */
 void rr_local_browser_set_provider(GtkWidget *browser, void (*provider)(GPtrArray *files, gpointer user), gpointer user);
+/* Optional per-file byte-size resolver. Returns -1 when unavailable.
+ * Adds a Size (KB) column without changing other browser consumers. */
+void rr_local_browser_set_size_provider(GtkWidget *browser,
+                                         gint64 (*size_bytes)(const char *relative, gpointer user),
+                                         gpointer user);
 void rr_local_browser_refresh(GtkWidget *browser);
 char *rr_local_browser_selected(GtkWidget *browser);
 void rr_local_browser_message(GtkWidget *browser, const char *message);
