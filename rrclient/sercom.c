@@ -2061,22 +2061,26 @@ static void vrig_bind_request(const rr_event_message_t *message, void *unused) {
       if (!disconnect && b && !strcmp(b->service, services[j]) && !strcmp(b->profile, req->profile)) {
          continue;
       }
-      if (b) {
-         serial_disconnect(names[j]);
-      }
       changed[j] = true;
-      if (disconnect) {
+      if (b) {
+         /* Never tear down a live PTY merely because the user repatches
+          * CAT/GPS. External programs retain the same open slave fd. */
+         g_strlcpy(b->service, disconnect ? (j ? "vrig.gps-out" : "rig.cat")
+                                          : services[j], sizeof(b->service));
+         g_strlcpy(b->profile, disconnect ? "vrig-unbound" : req->profile,
+                   sizeof(b->profile));
+         b->radio[0] = '\0';
+         b->focus_room[0] = '\0';
+         if (!disconnect)
+            (void)service_radio(b->service, b->radio, sizeof(b->radio));
          continue;
       }
+      if (disconnect) continue;
       char full[96];
       g_snprintf(full, sizeof(full), "%s@%u", services[j], j ? 4800 : 38400);
       if (!serial_attach(names[j], full, NULL, req->profile)) {
          g_snprintf(result.detail, sizeof(result.detail), "Could not attach %s (PTY/config error)", names[j]);
          goto rollback;
-      }
-      b = binding(names[j]);
-      if (b) {
-         g_strlcpy(b->profile, req->profile, sizeof(b->profile));
       }
    }
    for (unsigned j = 0; j < 2; j++) {
@@ -2103,6 +2107,7 @@ static void vrig_bind_request(const rr_event_message_t *message, void *unused) {
       g_snprintf(key, sizeof(key), "serial.vrig.%u.rig", req->slot);
       rrclient_database_setting_set(key, req->rig);
    }
+   gps_outputs_changed();
    /* A disconnected pin remains a usable local PTY but fails closed. */
    if (disconnect && !rr_sercom_vrig_ensure_ports(req->slot)) {
       g_strlcpy(result.detail, "Binding removed, but virtual PTY could not be restored", sizeof(result.detail));
