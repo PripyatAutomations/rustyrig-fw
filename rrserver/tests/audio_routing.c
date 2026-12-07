@@ -682,6 +682,9 @@ static void server_page_roundtrip(void) {
    assert(rr_audio_route_page_of(copy, "radio.rx") == page);
    assert(copy->trunk_count == 1 && copy->trunks[0].page[0] == page && copy->trunks[0].page[1] == 1);
    assert(!strcmp(copy->trunks[0].label, "CAT control to rig"));
+   assert(!rr_audio_route_page_remove(copy, page, false));
+   assert(!rr_audio_route_page_remove(copy, page, true)); /* other end is on Page 1 */
+   assert(copy->page_count == 2 && copy->trunk_count == 1);
    assert(copy->trunks[0].circuits == 1 && !strcmp(copy->trunks[0].channel[0].source, "radio.rx"));
    /* An imported page-crossing physical cable cannot bypass trunks. */
    copy->trunks[0].page[0] = 1;
@@ -697,9 +700,32 @@ static void server_page_roundtrip(void) {
    g_free(snapshot);
    assert(rr_audio_route_page_move(copy, "radio.rx", 1));
    assert(rr_audio_route_page_of(copy, "radio.rx") == 1);
+   assert(rr_audio_route_page_remove(copy, page, false));
+   assert(copy->page_count == 1);
+   unsigned second_page = 0;
+   assert(rr_audio_route_page_add(copy, "Delete test", "", &second_page));
+   assert(rr_audio_route_page_move(copy, "rig0.backend", second_page));
+   assert(!rr_audio_route_page_remove(copy, second_page, true)); /* protected rig */
+   assert(copy->page_count == 2);
    assert(!rr_audio_route_page_add(copy, "bad\nname", "", &page));
    g_free(copy);
    g_free(doc);
+
+   rr_audio_route_document_t *cards = g_new0(rr_audio_route_document_t, 1);
+   rr_audio_route_document_init(cards);
+   unsigned removable_page=0, virtual_slot=0, capture_index=0;
+   assert(rr_audio_route_page_add(cards, "Temporary hardware", "", &removable_page));
+   assert(rr_audio_route_document_add_virtual_sound(cards, "rrserver",
+                                                      &virtual_slot, &capture_index));
+   char card_id[128];
+   g_snprintf(card_id, sizeof(card_id), "virtual:rrserver-dsp%u",
+              cards->captures[capture_index].virtual_slot - 1u);
+   assert(rr_audio_route_page_move(cards, card_id, removable_page));
+   assert(!rr_audio_route_page_remove(cards, removable_page, false));
+   assert(cards->capture_count == 1);
+   assert(rr_audio_route_page_remove(cards, removable_page, true));
+   assert(cards->page_count == 1 && cards->capture_count == 0 && cards->sink_count == 0);
+   g_free(cards);
 }
 int main(void) {
    virtual_sound_devices_test();
