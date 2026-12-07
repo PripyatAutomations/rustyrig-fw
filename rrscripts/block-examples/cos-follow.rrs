@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Signal-only scripted block: COS to courtesy-hold control.
+// Each instance has its own VM and sees only its own pin events.
+// This does not carry audio, IQ, PTT authority or actual PCM data.
+event script.init {
+    block.input("cos", "bool")
+    block.output("active", "bool")
+}
+
+event block.pin {
+    if (event.pin == "cos") {
+        block.set("active", event.value)
+    }
+}
