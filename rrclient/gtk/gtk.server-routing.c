@@ -6015,6 +6015,32 @@ static void server_auto_place_changed(GtkToggleButton *button, gpointer unused) 
    server_auto_place_enabled = gtk_toggle_button_get_active(button);
    rrclient_database_setting_set(SERVER_AUTO_PLACE_KEY, server_auto_place_enabled ? "true" : "false");
 }
+static void server_live_apply_changed(GtkToggleButton *toggle, gpointer unused) {
+   (void)unused;
+   const gboolean enabled = gtk_toggle_button_get_active(toggle);
+   if (enabled) {
+      rrui_confirm_spec_t prompt = {
+         .title = "Enable live server patchbay edits",
+         .summary = "Apply and persist each SrvRouting edit automatically after a short pause",
+         .impact = "Hardware capture/playback changes may reopen sound devices and briefly interrupt audio. "
+                   "All changes remain revision-checked and authorized by rrserver; TX/PTT safety checks remain active. "
+                   "Undo/Redo creates a new server revision rather than changing another administrator's history.",
+         .target = audio_profile,
+         .required_role = "owner or superadmin",
+         .confirmation = "LIVE",
+         .severity = RRUI_CONFIRM_PRIVILEGED
+      };
+      if (!audio_loaded || !audio_editable || !rr_gtk_confirm_operation(NULL, &prompt)) {
+         gtk_toggle_button_set_active(toggle, FALSE);
+         return;
+      }
+   }
+   audio_live_apply_enabled = enabled;
+   audio_live_last_edit_us = enabled && audio_dirty ? g_get_monotonic_time() : 0;
+   if (audio_status) gtk_label_set_text(GTK_LABEL(audio_status),
+       enabled ? "Live Apply enabled. Edits are debounced, revision-checked, and saved automatically."
+               : "Live Apply disabled. Changes remain staged until Apply Routing.");
+}
 static void server_auto_route_changed(GtkToggleButton *button, gpointer unused) {
    (void)unused;
    server_auto_route_enabled = gtk_toggle_button_get_active(button);
@@ -7089,6 +7115,13 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_widget_set_tooltip_text(autoroute, "Optional RX-only wiring; never auto-connect TX or PTT.");
    g_signal_connect(autoroute, "toggled", G_CALLBACK(server_auto_route_changed), NULL);
    gtk_box_pack_start(GTK_BOX(settings_body), autoroute, FALSE, FALSE, 0);
+   GtkWidget *live_apply = gtk_check_button_new_with_label("Live Apply changes (Undo/Redo supported)");
+   gtk_widget_set_tooltip_text(live_apply,
+       "Opt-in: debounce graph edits then automatically apply a version-checked server revision. "
+       "May briefly reopen physical audio devices. Disabled on server rejection.");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(live_apply), audio_live_apply_enabled);
+   g_signal_connect(live_apply, "toggled", G_CALLBACK(server_live_apply_changed), NULL);
+   gtk_box_pack_start(GTK_BOX(settings_body), live_apply, FALSE, FALSE, 0);
    server_auto_highlight_enabled = rr_gtk_routing_auto_highlight_get();
    GtkWidget *auto_highlight = gtk_check_button_new_with_label("Highlight cables of selected block");
    server_auto_highlight_check = auto_highlight;
