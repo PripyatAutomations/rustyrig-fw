@@ -208,7 +208,7 @@ static void metadata(void *user, const char *key, const char *value) {
 }
 
 static void status(void *user, const char *text) {
-   (void)user;
+   struct bridge_host *host = user;
    now = time(NULL);
 
    if (!text || !*text) {
@@ -226,7 +226,10 @@ static void status(void *user, const char *text) {
               strstr(text, "failed") || strstr(text, "denied") ||
               strstr(text, "disconnected") || strstr(text, "unsupported") ||
               strstr(text, "invalid") || strstr(text, "requires libopus");
-   Log(bad ? LOG_WARN : LOG_INFO, "rrbridge", "%s", text);
+   Log(bad ? LOG_WARN : LOG_INFO, "rrbridge",
+       "driver=%s bridge=%s %s",
+       host && host->driver ? host->driver : "unknown",
+       host && host->name ? host->name : "unknown", text);
    /* The logger callback forwards this event with all other diagnostics. */
 }
 
