@@ -23,6 +23,8 @@ typedef struct {
    GtkWidget *window, *tree, *status, *group, *slot, *name, *freq, *mode, *width, *power, *notes, *room, *vfo, *server;
    GtkTreeStore *store;
    GHashTable *group_rows;
+   char *drag_group;
+   unsigned drag_slot;
 } PresetUI;
 static PresetUI *active;
 static rrclient_vfo_snapshot_t memory_vfo_snapshot;
@@ -132,6 +134,131 @@ static void refresh(PresetUI *ui) {
       g_free(group);
    }
    g_hash_table_destroy(expanded);
+}
+/* Drag only leaf memories. Dropping onto a group heading or a child
+ * of that group moves the selected memory, not the group itself. */
+static GtkTargetEntry memory_drag_targets[] = {
+   {"application/x-rustyrig-channel-memory", GTK_TARGET_SAME_WIDGET, 0}
+};
+static void memory_drag_end(GtkWidget *widget, GdkDragContext *context, gpointer user) {
+   (void)widget; (void)context;
+   PresetUI *ui = user;
+   g_clear_pointer(&ui->drag_group, g_free);
+}
+static void memory_drag_begin(GtkWidget *widget, GdkDragContext *context, gpointer user) {
+   (void)widget; (void)context;
+   PresetUI *ui = user;
+   g_clear_pointer(&ui->drag_group, g_free);
+   GtkTreeModel *model = NULL;
+   GtkTreeIter row, parent;
+   if (!gtk_tree_selection_get_selected(
+           gtk_tree_view_get_selection(GTK_TREE_VIEW(ui->tree)), &model, &row) ||
+       !gtk_tree_model_iter_parent(model, &parent, &row))
+      return;
+   gtk_tree_model_get(model, &row, P_GROUP, &ui->drag_group,
+                      P_SLOT, &ui->drag_slot, -1);
+}
+static void memory_drag_data_get(GtkWidget *widget, GdkDragContext *context,
+                                 GtkSelectionData *data, guint info, guint time,
+                                 gpointer user) {
+   (void)widget; (void)context; (void)info; (void)time;
+   PresetUI *ui = user;
+   if (!ui->drag_group) return;
+   static const char payload[] = "channel-memory";
+   gtk_selection_data_set(data, gtk_selection_data_get_target(data), 8,
+                          (const guchar *)payload, sizeof(payload)-1);
+}
+static char *memory_drop_group(PresetUI *ui, gint x, gint y, GtkTreePath **highlight) {
+   GtkTreePath *path = NULL;
+   GtkTreeViewDropPosition position;
+   if (!gtk_tree_view_get_dest_row_at_pos(GTK_TREE_VIEW(ui->tree), x, y,
+                                           &path, &position))
+      return NULL;
+   GtkTreeModel *model = gtk_tree_view_get_model(GTK_TREE_VIEW(ui->tree));
+   GtkTreeIter row, parent;
+   if (!gtk_tree_model_get_iter(model, &row, path)) {
+      gtk_tree_path_free(path);
+      return NULL;
+   }
+   if (gtk_tree_model_iter_parent(model, &parent, &row)) {
+      gtk_tree_path_free(path);
+      path = gtk_tree_model_get_path(model, &parent);
+      row = parent;
+   }
+   char *group = NULL;
+   gtk_tree_model_get(model, &row, P_GROUP, &group, -1);
+   if (!group || !*group || !ui->drag_group ||
+       !g_ascii_strcasecmp(group, ui->drag_group)) {
+      g_free(group);
+      gtk_tree_path_free(path);
+      return NULL;
+   }
+   if (highlight) *highlight = path;
+   else gtk_tree_path_free(path);
+   return group;
+}
+static gboolean memory_drag_motion(GtkWidget *widget, GdkDragContext *context,
+                                   gint x, gint y, guint time, gpointer user) {
+   (void)widget;
+   PresetUI *ui = user;
+   GtkTreePath *path = NULL;
+   char *group = memory_drop_group(ui, x, y, &path);
+   gtk_tree_view_set_drag_dest_row(GTK_TREE_VIEW(ui->tree), path,
+                                   GTK_TREE_VIEW_DROP_INTO_OR_BEFORE);
+   if (path) gtk_tree_path_free(path);
+   gdk_drag_status(context, group ? GDK_ACTION_MOVE : 0, time);
+   g_free(group);
+   return TRUE;
+}
+static void memory_select_moved(PresetUI *ui, const char *group, unsigned slot) {
+   GtkTreeModel *model = GTK_TREE_MODEL(ui->store);
+   GtkTreeIter *parent = g_hash_table_lookup(ui->group_rows, group);
+   if (!parent) return;
+   GtkTreePath *group_path = gtk_tree_model_get_path(model, parent);
+   gtk_tree_view_expand_row(GTK_TREE_VIEW(ui->tree), group_path, FALSE);
+   gtk_tree_path_free(group_path);
+   GtkTreeIter row;
+   for (gboolean valid = gtk_tree_model_iter_children(model, &row, parent);
+        valid; valid = gtk_tree_model_iter_next(model, &row)) {
+      guint candidate = G_MAXUINT;
+      gtk_tree_model_get(model, &row, P_SLOT, &candidate, -1);
+      if (candidate != slot) continue;
+      GtkTreePath *path = gtk_tree_model_get_path(model, &row);
+      gtk_tree_selection_select_path(
+         gtk_tree_view_get_selection(GTK_TREE_VIEW(ui->tree)), path);
+      gtk_tree_view_scroll_to_cell(GTK_TREE_VIEW(ui->tree), path,
+                                   NULL, FALSE, 0., 0.);
+      gtk_tree_path_free(path);
+      return;
+   }
+}
+static void memory_drag_received(GtkWidget *widget, GdkDragContext *context,
+                                 gint x, gint y, GtkSelectionData *data,
+                                 guint info, guint time, gpointer user) {
+   (void)widget; (void)info;
+   PresetUI *ui = user;
+   static const char payload[] = "channel-memory";
+   gboolean expected = data && gtk_selection_data_get_length(data) ==
+                       sizeof(payload)-1 &&
+                       !memcmp(gtk_selection_data_get_data(data),
+                               payload, sizeof(payload)-1);
+   char *group = expected ? memory_drop_group(ui, x, y, NULL) : NULL;
+   gboolean ok = FALSE;
+   if (group) {
+      unsigned slot = 0;
+      ok = rr_channel_preset_move(ui->drag_group, ui->drag_slot, group, &slot);
+      if (ok) {
+         refresh(ui);
+         memory_select_moved(ui, group, slot);
+         tell(ui, slot == ui->drag_slot ?
+              "Memory moved to selected group." :
+              "Memory moved to selected group (free slot assigned).");
+      } else {
+         tell(ui, "Unable to move memory; the destination may be full.");
+      }
+   }
+   gtk_drag_finish(context, ok, FALSE, time);
+   g_free(group);
 }
 static GtkWidget *field(GtkWidget *grid, int col, int row, const char *label) {
    GtkWidget *text = gtk_label_new(label);
@@ -490,6 +617,7 @@ static void destroyed(GtkWidget *widget, gpointer user) {
    if (memory_vfo_token) event_off_token(memory_vfo_token);
    memory_vfo_token = 0;
    memory_vfo_known = FALSE;
+   g_clear_pointer(&ui->drag_group, g_free);
    g_hash_table_destroy(ui->group_rows);
    g_object_unref(ui->store);
    if (active == ui) {
@@ -566,6 +694,17 @@ void gtk_channel_presets_show(void) {
    gtk_box_pack_start(GTK_BOX(main), scroll, TRUE, TRUE, 0);
    g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(ui->tree)), "changed", G_CALLBACK(select_changed), ui);
    g_signal_connect(ui->tree, "button-press-event", G_CALLBACK(group_tree_context), ui);
+   gtk_drag_source_set(ui->tree, GDK_BUTTON1_MASK,
+                       memory_drag_targets, G_N_ELEMENTS(memory_drag_targets),
+                       GDK_ACTION_MOVE);
+   gtk_drag_dest_set(ui->tree, GTK_DEST_DEFAULT_DROP,
+                     memory_drag_targets, G_N_ELEMENTS(memory_drag_targets),
+                     GDK_ACTION_MOVE);
+   g_signal_connect(ui->tree, "drag-begin", G_CALLBACK(memory_drag_begin), ui);
+   g_signal_connect(ui->tree, "drag-end", G_CALLBACK(memory_drag_end), ui);
+   g_signal_connect(ui->tree, "drag-data-get", G_CALLBACK(memory_drag_data_get), ui);
+   g_signal_connect(ui->tree, "drag-motion", G_CALLBACK(memory_drag_motion), ui);
+   g_signal_connect(ui->tree, "drag-data-received", G_CALLBACK(memory_drag_received), ui);
    GtkWidget *fields = gtk_grid_new();
    gtk_grid_set_row_spacing(GTK_GRID(fields), 4);
    gtk_grid_set_column_spacing(GTK_GRID(fields), 8);
