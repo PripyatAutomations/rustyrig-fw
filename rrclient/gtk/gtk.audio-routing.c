@@ -14,6 +14,7 @@
 #include <librustyui/patchbay.menu.h>
 #include <librustyui/patchbay.arrange.h>
 #include <librustyui/patchbay.style.h>
+#include <librustyui/patchbay.blocks.h>
 #include <librustyui/gtk.patchbay.page.h>
 #include <librustyscript/signal.gate.h>
 #include <librustyaxe/event-bus.h>
@@ -12611,23 +12612,19 @@ static GtkWidget *routing_add_menu_items(void) {
    /* Timer blocks are global control graph sources; keep the palette visible
     * at the Add root instead of burying them in generic widgets. */
    GtkWidget *timers = routing_add_category(menu, "Timers");
-   routing_add_subitem(timers, "Duration…", "timer:duration");
-   routing_add_subitem(timers, "Delayed Trigger…", "timer:delay");
-   routing_add_subitem(timers, "Repeating Trigger…", "timer:repeat");
-   routing_add_subitem(timers, "Time of Day…", "timer:daily");
-   routing_add_subitem(timers, "Solar Timer (OUT / DUSK / DAWN)…", "timer:solar");
-
    GtkWidget *logic = routing_add_category(menu, "Logic");
    GtkWidget *gates = routing_add_category(logic, "Gates");
-   for (unsigned g = 0; g <= RR_GATE_XNOR; g++) {
-      const char *name = rr_gate_kind_name((rr_gate_kind_t)g);
-      gchar *action = g_strconcat("gate:", name, NULL);
-      routing_add_subitem(gates, name, action);
-      g_free(action);
-   }
    GtkWidget *constant = routing_add_category(logic, "Constants");
-   routing_add_subitem(constant, "TRUE", "true");
-   routing_add_subitem(constant, "FALSE", "false");
+   /* A single RustyUI catalog supplies every application's standard
+    * control-block appearance, descriptions and stable action IDs. */
+   for (size_t i = 0; i < rrui_patch_builtin_count(); i++) {
+      const rrui_patch_block_spec_t *spec = rrui_patch_builtin_at(i);
+      if (!spec) continue;
+      GtkWidget *target = spec->group == RRUI_PATCH_BLOCK_TIMERS ? timers
+                        : spec->group == RRUI_PATCH_BLOCK_GATES ? gates : constant;
+      GtkWidget *item = routing_add_subitem(target, spec->label, spec->id);
+      gtk_widget_set_tooltip_text(item, spec->description);
+   }
    GtkWidget *indicator = routing_add_category(menu, "Indicators");
    routing_add_subitem(indicator, "ON AIR", "onair");
    routing_add_subitem(indicator, "Text Indicator…", "text-indicator");
