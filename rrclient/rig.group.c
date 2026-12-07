@@ -15,7 +15,7 @@ char *rr_rig_group_normalize(const char *text) {
          if (separator && out->len && out->len<62) g_string_append_c(out,'_');
          separator=FALSE;
          if (out->len<63) g_string_append_c(out,(char)c);
-      } else if (c=='_' || c=='.' || !g_ascii_isalnum(c)) {
+      } else {
          separator=TRUE;
       }
    }
@@ -51,7 +51,7 @@ static GKeyFile *load_file(const char *profile) {
    char *key=store_key(profile);
    if (!key) {g_key_file_unref(file);return NULL;}
    char *saved=rrclient_database_setting_get(key);
-   if (saved && *saved && !g_key_file_load_from_data(file,saved,-1,G_KEY_FILE_NONE,NULL)) {
+   if (saved && *saved && !g_key_file_load_from_data(file,saved,strlen(saved),G_KEY_FILE_NONE,NULL)) {
       g_free(saved);g_free(key);g_key_file_unref(file);
       return NULL; /* Malformed persisted state: never overwrite it. */
    }
@@ -109,7 +109,11 @@ GPtrArray *rr_rig_group_list(const char *profile) {
 gboolean rr_rig_group_save(const char *profile,const rr_rig_group_info_t *info,
                            char *problem,size_t problem_size) {
    const char *why=NULL;
-   if (!info) { if (problem && problem_size) g_snprintf(problem,problem_size,"%s","Missing group data"); return FALSE; }
+   if (!info) {
+      if (problem && problem_size)
+         g_snprintf(problem,problem_size,"%s","Missing group data");
+      return FALSE;
+   }
    char *section=section_key(info->uuid),*key=store_key(profile);
    if (!section || !key) why="Invalid server profile or rig UUID";
    else if (!safe_name(info->name)) why="Name must use only lowercase letters, digits and underscores";
