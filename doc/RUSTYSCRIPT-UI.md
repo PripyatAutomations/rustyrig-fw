@@ -87,7 +87,7 @@ TUI patchbays can connect a `control.*` VALUE output to it. A supported
 
 `get(slot)` returns `{id,slot,connected,valid,unit,minimum,maximum,value}`,
 where `value` is `null` without a live finite numeric sample. The
-bundled `doc/examples/scripts/voltmeter.rrs` renders probe 1 using
+bundled `rrscripts/voltmeter.rrs` renders probe 1 using
 `ui.add(...,"voltmeter",...)` and samples it at 250 ms, completely
 independently of the physical graph pin and wiring. The probe survives
 script unload and client restart.
@@ -265,7 +265,7 @@ Currently the supported property is `"ui.patchbay.wire-sag"` (0–240).
 Moving the knob persists the new value and immediately redraws the
 Routing and logic patchbay wires; opening the panel reads the current
 value, including edits made in Routing. Unapproved property names fail
-with an explicit runtime error. Example: `doc/examples/scripts/wire-sag.rrs`.
+with an explicit runtime error. Example: `rrscripts/wire-sag.rrs`.
 The script can create this panel in `event script.init` and expose a
 `script("/wires", "Open PatchBay wire sag controls", { ui.show("wires") })` command to reopen it.
 
@@ -298,7 +298,7 @@ so they do not return synchronous geometry measurements):
   `/wires` reopens it and switches to Routing if necessary.
 
 The scripts API is asynchronous, and scoped IDs do not grant control over
-other scripts' panels. The example in `doc/examples/scripts/wire-sag.rrs`
+other scripts' panels. The example in `rrscripts/wire-sag.rrs`
 uses `ui.root("wires", "patchbay")` followed by
 `ui.shrinkwrap("wires")`.
 
@@ -307,7 +307,7 @@ ownership. Closing a script-created floating panel hides it and emits
 `ui.close`; the script may reopen the same panel with `ui.show(id)` from a
 slash command or other handler. `ui.destroy(id)` and unload/reload still
 remove the widgets completely. Script-created widgets are removed automatically on unload/reload.
-The client example `doc/examples/scripts/ascii-art.rrs` creates a working
+The client example `rrscripts/ascii-art.rrs` creates a working
 script-owned .mac browser, previewer and paced sender. `ui.edit(path)` opens
 any local regular file in RustyRig’s reusable editor.
 
