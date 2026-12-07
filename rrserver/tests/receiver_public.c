@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Regression fixtures for centrally cached public SDR directories. */
+#include "../receiver.public.c"
+#include <assert.h>
+#include <stdio.h>
+int main(void) {
+   const char *fm="{\"dataset\":[{\"status\":1,\"url\":\"https://fm.example.invalid/\","
+      "\"name\":\"FM DX\",\"city\":\"Somewhere\",\"countryName\":\"France\"}]}";
+   char *one=normalize(&sources[0],fm);
+   assert(one && valid_snapshot(&sources[0],one));
+   assert(strstr(one,"\"driver\":\"fmdx\""));
+   assert(strstr(one,"\"ext_api\":1"));
+   g_free(one);
+
+   const char *uber="{\"instances\":[{\"host\":\"uber.example.invalid\","
+      "\"public_url\":\"https://uber.example.invalid/\",\"is_online\":true,"
+      "\"name\":\"Test UberSDR\",\"location\":\"Test Region\"}]}";
+   one=normalize(&sources[1],uber);
+   assert(one && valid_snapshot(&sources[1],one));
+   assert(strstr(one,"\"driver\":\"ubersdr\""));
+   g_free(one);
+
+   const char *list="[{\"hostname\":\"sdr.example.invalid\",\"port\":8073,\"software\":\"PhantomSDR-Plus\"},"
+      "{\"hostname\":\"nova.example.invalid\",\"port\":8080,\"software\":\"NovaSDR\"}]";
+   one=normalize(&sources[2],list);
+   assert(one && valid_snapshot(&sources[2],one));
+   assert(strstr(one,"\"driver\":\"sdrlist\""));
+   assert(strstr(one,"\"driver\":\"novasdr\""));
+   g_free(one);
+
+   assert(!normalize(&sources[0],"{\"dataset\":[{\"status\":1,\"url\":\"javascript:alert(1)\"}]}"));
+   puts("PASS: shared FM-DX, UberSDR, SDR List caching and safe normalization");
+   return 0;
+}
