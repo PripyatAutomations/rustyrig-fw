@@ -1642,7 +1642,7 @@ static gboolean poll_local(gpointer unused) {
 
          if (b->online && !was_online) {
             receiver_directory_record_connection(b->url);
-            Log(LOG_INFO, "local.bridge", "Local Kiwi online: %s", b->url);
+            Log(LOG_INFO, "local.bridge", "Local %s Opus/PCM receiver online: %s (audio route=%s)", b->driver, b->url, b->audio_ready ? "registered" : "pending");
             char *description = receiver_directory_display(b->url);
             char *notice = g_strdup_printf("Connected: %s — %s", b->stream, description);
             event_emit("client.receiver-directory.connection", NULL, notice);
