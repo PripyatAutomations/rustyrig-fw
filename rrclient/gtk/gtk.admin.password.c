@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 // This is part of RustyRig: https://github.com/PripyatAutomations/rustyrig-fw
 // SPDX-License-Identifier: GPL-2.0-only
 // See doc/LICENSE for the full GNU General Public License version 2 text.
@@ -24,6 +25,7 @@ void gtk_admin_password_dialog(GtkWindow *parent, const char *profile, const cha
    gtk_box_pack_start(GTK_BOX(box), password, FALSE, FALSE, 6);
    gtk_box_pack_start(GTK_BOX(box), confirmation, FALSE, FALSE, 6);
    GtkWidget *error = gtk_label_new("");
+   rr_gtk_status_watch(error,"gtk.admin.password",LOG_INFO);
    gtk_box_pack_start(GTK_BOX(box), error, FALSE, FALSE, 6);
    gtk_widget_show_all(dialog);
 
