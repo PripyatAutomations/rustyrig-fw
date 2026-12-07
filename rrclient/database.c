@@ -163,7 +163,9 @@ static bool window_state_schema(void) {
                     "name TEXT NOT NULL, frequency_hz INTEGER NOT NULL,"
                     "mode TEXT NOT NULL, bandwidth_hz INTEGER NOT NULL DEFAULT 0,"
                     "tx_power INTEGER NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '',"
-                    "PRIMARY KEY(group_name,slot));",
+                    "PRIMARY KEY(group_name,slot));"
+                    "CREATE TABLE IF NOT EXISTS channel_preset_groups("
+                    "name TEXT PRIMARY KEY COLLATE NOCASE);",
                     NULL, NULL, NULL) != SQLITE_OK) {
       return false;
    }
@@ -2209,7 +2211,102 @@ bool rr_channel_preset_seed_many(const rr_channel_preset_t *items, size_t count)
    return ok;
 }
 
-/* Import all records atomically, including replacement of the prior library. */
+/* Empty groups persist independently from their memory rows.
+ * Existing installations may have rows without entries in this table. */
+static bool channel_group_valid(const char *name) {
+   return name && *name && strlen(name) < sizeof(((rr_channel_preset_t *)0)->group) &&
+          g_utf8_validate(name, -1, NULL) && !g_ascii_isspace(name[0]);
+}
+void rr_channel_group_foreach(rr_channel_group_visitor visitor, void *user) {
+   if (!client_db || !visitor) return;
+   sqlite3_stmt *q = NULL;
+   if (sqlite3_prepare_v2(client_db,
+        "SELECT name FROM channel_preset_groups UNION "
+        "SELECT group_name FROM channel_presets ORDER BY 1 COLLATE NOCASE",
+        -1, &q, NULL) != SQLITE_OK) return;
+   while (sqlite3_step(q) == SQLITE_ROW)
+      visitor((const char *)sqlite3_column_text(q, 0), user);
+   sqlite3_finalize(q);
+}
+bool rr_channel_group_create(const char *name) {
+   if (!client_db || backup_imported || !channel_group_valid(name)) return false;
+   sqlite3_stmt *q = NULL, *check = NULL;
+   bool exists = true;
+   if (sqlite3_prepare_v2(client_db,
+       "SELECT 1 FROM channel_preset_groups WHERE name=?1 UNION "
+       "SELECT 1 FROM channel_presets WHERE group_name=?1 LIMIT 1",
+       -1, &check, NULL) == SQLITE_OK) {
+      sqlite3_bind_text(check, 1, name, -1, SQLITE_TRANSIENT);
+      exists = sqlite3_step(check) != SQLITE_DONE;
+   }
+   sqlite3_finalize(check);
+   if (exists) return false;
+   bool ok = sqlite3_prepare_v2(client_db,
+       "INSERT INTO channel_preset_groups(name) VALUES(?1)", -1, &q, NULL) == SQLITE_OK;
+   if (ok) {
+      sqlite3_bind_text(q, 1, name, -1, SQLITE_TRANSIENT);
+      ok = sqlite3_step(q) == SQLITE_DONE;
+   }
+   sqlite3_finalize(q);
+   return ok;
+}
+bool rr_channel_group_rename(const char *old_name, const char *new_name) {
+   if (!client_db || backup_imported || !channel_group_valid(old_name) ||
+       !channel_group_valid(new_name) || !g_ascii_strcasecmp(old_name, new_name)) return false;
+   if (sqlite3_exec(client_db,"BEGIN IMMEDIATE",NULL,NULL,NULL) != SQLITE_OK) return false;
+   sqlite3_stmt *q=NULL;
+   bool ok=sqlite3_prepare_v2(client_db,
+      "INSERT INTO channel_preset_groups(name) "
+      "SELECT ?1 WHERE EXISTS(SELECT 1 FROM channel_preset_groups WHERE name=?2 "
+      "UNION SELECT 1 FROM channel_presets WHERE group_name=?2) "
+      "AND NOT EXISTS(SELECT 1 FROM channel_preset_groups WHERE name=?1 "
+      "UNION SELECT 1 FROM channel_presets WHERE group_name=?1)",
+      -1,&q,NULL)==SQLITE_OK;
+   if (ok) {
+      sqlite3_bind_text(q,1,new_name,-1,SQLITE_TRANSIENT);
+      sqlite3_bind_text(q,2,old_name,-1,SQLITE_TRANSIENT);
+      ok=sqlite3_step(q)==SQLITE_DONE && sqlite3_changes(client_db)==1;
+   }
+   sqlite3_finalize(q); q=NULL;
+   if(ok) {
+      ok=sqlite3_prepare_v2(client_db,"UPDATE channel_presets SET group_name=?1 WHERE group_name=?2",-1,&q,NULL)==SQLITE_OK;
+      if(ok) {
+         sqlite3_bind_text(q,1,new_name,-1,SQLITE_TRANSIENT);
+         sqlite3_bind_text(q,2,old_name,-1,SQLITE_TRANSIENT);
+         ok=sqlite3_step(q)==SQLITE_DONE;
+      }
+      sqlite3_finalize(q); q=NULL;
+   }
+   if(ok) {
+      ok=sqlite3_prepare_v2(client_db,"DELETE FROM channel_preset_groups WHERE name=?1",-1,&q,NULL)==SQLITE_OK;
+      if(ok) {
+         sqlite3_bind_text(q,1,old_name,-1,SQLITE_TRANSIENT);
+         ok=sqlite3_step(q)==SQLITE_DONE;
+      }
+      sqlite3_finalize(q);
+   }
+   if(ok) ok=sqlite3_exec(client_db,"COMMIT",NULL,NULL,NULL)==SQLITE_OK;
+   if(!ok) sqlite3_exec(client_db,"ROLLBACK",NULL,NULL,NULL);
+   return ok;
+}
+bool rr_channel_group_delete(const char *name) {
+   if (!client_db || backup_imported || !channel_group_valid(name)) return false;
+   if (sqlite3_exec(client_db,"BEGIN IMMEDIATE",NULL,NULL,NULL) != SQLITE_OK) return false;
+   sqlite3_stmt *q=NULL;
+   bool ok=sqlite3_prepare_v2(client_db,"DELETE FROM channel_presets WHERE group_name=?1",-1,&q,NULL)==SQLITE_OK;
+   if(ok) { sqlite3_bind_text(q,1,name,-1,SQLITE_TRANSIENT); ok=sqlite3_step(q)==SQLITE_DONE; }
+   sqlite3_finalize(q); q=NULL;
+   if(ok) {
+      ok=sqlite3_prepare_v2(client_db,"DELETE FROM channel_preset_groups WHERE name=?1",-1,&q,NULL)==SQLITE_OK;
+      if(ok) { sqlite3_bind_text(q,1,name,-1,SQLITE_TRANSIENT); ok=sqlite3_step(q)==SQLITE_DONE; }
+      sqlite3_finalize(q);
+   }
+   if(ok) ok=sqlite3_exec(client_db,"COMMIT",NULL,NULL,NULL)==SQLITE_OK;
+   if(!ok) sqlite3_exec(client_db,"ROLLBACK",NULL,NULL,NULL);
+   return ok;
+}
+
+ /* Import all records atomically, including replacement of the prior library. */
 bool rr_channel_preset_replace_many(const rr_channel_preset_t *items, size_t count, bool replace) {
    if (!client_db || backup_imported || (!items && count) || count > 10000) {
       return false;
