@@ -39,7 +39,7 @@ static rrs_value_t *native(rrs_vm_t *vm, int argc, const rrs_value_t *const args
       assert(argc == 1);
       const char *message = rrs_value_string(args[0]);
       assert(message && strstr(message, "Spotted K1ABC on 20m FT8 at 14.074 MHz"));
-      assert(strstr(message, "using rplywv00-rig0 (FT-891)"));
+      assert(strstr(message, "using testsite-rig0 (FT-891)"));
       logged++;
       return rrs_null();
    }
@@ -49,7 +49,7 @@ static rrs_value_t *native(rrs_vm_t *vm, int argc, const rrs_value_t *const args
    }
    if (!strcmp(name, "ui.message")) {
       assert(argc == 3);
-      assert(strstr(rrs_value_string(args[2]), "rplywv00-rig0"));
+      assert(strstr(rrs_value_string(args[2]), "testsite-rig0"));
       popups++;
       return rrs_string("watch-k1abc");
    }
@@ -74,7 +74,7 @@ static void spot(rrs_vm_t *vm) {
    field(event, "origin", "modem");
    field(event, "modem", "modem2");
    field(event, "audio_source", "rx.audio2");
-   field(event, "rig", "rplywv00-rig0");
+   field(event, "rig", "testsite-rig0");
    field(event, "model", "FT-891");
    field(event, "kind", "watchlist");
    field(event, "callsign", "K1ABC");
