@@ -272,9 +272,10 @@ bool rrserver_hardware_audio_load_backends(void) {
          available = true;
          continue;
       }
+      Log(LOG_INFO, "audio.device", "Initializing %s host audio provider (%s)", provider, module);
       if (rr_autoload_optional_module(module) && rr_audio_host_available(provider)) {
          available = true;
-         Log(LOG_INFO, "audio.device", "Recovered %s host audio provider on inventory request", provider);
+         Log(LOG_INFO, "audio.device", "%s host audio provider registered (%s)", provider, module);
       } else {
          const char *dir = cfg_get("path.audio-modules");
          if (!dir || !*dir)
@@ -297,8 +298,10 @@ bool rrserver_hardware_audio_load_backends(void) {
 bool rrserver_hardware_audio_refresh(void) {
    /* libRustyAxe enumerates on a worker. No direct ALSA/Pulse call here. */
    if (!rr_audio_host_inventory_request()) {
+      Log(LOG_WARN, "audio.device", "Unable to request asynchronous ALSA/Pulse device inventory refresh");
       return false;
    }
+   Log(LOG_INFO, "audio.device", "ALSA/Pulse device inventory refresh requested");
    audio_refresh_notify = TRUE;
    return true;
 }
@@ -355,6 +358,10 @@ void rrserver_hardware_watch_poll(void) {
    }
    if (changed || (audio_refresh_notify && revision_after != revision_before)) {
       audio_refresh_notify = FALSE;
+      Log(LOG_INFO, "audio.device", "ALSA/Pulse device inventory updated (revision=%llu, alsa=%s, pulse=%s)",
+          (unsigned long long)revision_after,
+          rr_audio_host_available("alsa") ? "loaded" : "unavailable",
+          rr_audio_host_available("pulse") ? "loaded" : "unavailable");
       hardware_notify("audio");
    }
    if (audio_scan_due && now >= audio_scan_due) {
