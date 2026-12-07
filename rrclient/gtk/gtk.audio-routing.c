@@ -4773,15 +4773,15 @@ static void routing_rackbay_rails(cairo_t *cr, guint ignored) {
    cairo_save(cr);
    for (guint row = 0; row < rows; row++) {
       double y = RACKBAY_START_Y + row * RACKBAY_PITCH_Y;
-      if (y + RR_GTK_GRAPH_NODE_H + 20. < clip_y1 || y - 20. > clip_y2) {
+      if (y + (5. * RRUI_GTK_RACK_UNIT_H) + 20. < clip_y1 || y - 20. > clip_y2) {
          continue;
       }
       /* A recess behind every rail pair makes unoccupied slots readable. */
       cairo_set_source_rgba(cr, .055, .070, .085, .62);
-      cairo_rectangle(cr, 12., y - 5., width, RR_GTK_GRAPH_NODE_H + 16.);
+      cairo_rectangle(cr, 12., y - 5., width, (5. * RRUI_GTK_RACK_UNIT_H) + 16.);
       cairo_fill(cr);
       for (guint bar = 0; bar < 2; bar++) {
-         double rail = y + (bar ? RR_GTK_GRAPH_NODE_H + 6. : -17.);
+         double rail = y + (bar ? (5. * RRUI_GTK_RACK_UNIT_H) + 6. : -17.);
          cairo_pattern_t *metal = cairo_pattern_create_linear(0, rail, 0, rail + 12.);
          cairo_pattern_add_color_stop_rgb(metal, 0., .075, .10, .13);
          cairo_pattern_add_color_stop_rgb(metal, .35, .23, .28, .33);
