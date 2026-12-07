@@ -492,6 +492,28 @@ static EditorContext *active_editor;
 #include "gtk.file-editor.completion.inc"
 #include "gtk.file-editor.actions.inc"
 
+/* Copy full, unellipsized diagnostics rather than the rendered status line.
+ * Include the source path so pasted reports identify the script being edited. */
+static void editor_copy_errors_clicked(GtkButton *button, gpointer user_data) {
+   (void)button;
+   EditorContext *ctx = user_data;
+   if (!ctx || ctx->destroying) return;
+   GString *text = g_string_new(ctx->filepath ? ctx->filepath : "(untitled)");
+   GtkWidget *labels[] = {ctx->syntax_status, ctx->signature_status, ctx->action_status};
+   for (guint i = 0; i < G_N_ELEMENTS(labels); i++) {
+      if (!labels[i]) continue;
+      const char *line = gtk_label_get_text(GTK_LABEL(labels[i]));
+      if (line && *line) {
+         g_string_append_c(text, '\n');
+         g_string_append(text, line);
+      }
+   }
+   GtkClipboard *clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
+   gtk_clipboard_set_text(clipboard, text->str, -1);
+   gtk_clipboard_store(clipboard);
+   g_string_free(text, TRUE);
+}
+
 static void on_buffer_changed(GtkTextBuffer *buffer, gpointer user_data) {
    if (!user_data) {
       return;
@@ -929,9 +951,11 @@ void gui_file_editor_open(const char *filepath) {
    if (ctx->syntax_rrs) {
       ctx->syntax_status = gtk_label_new("Checking RustyScript structure…");
       gtk_label_set_xalign(GTK_LABEL(ctx->syntax_status), 0);
+      gtk_label_set_selectable(GTK_LABEL(ctx->syntax_status), TRUE);
       gtk_box_pack_start(GTK_BOX(vbox), ctx->syntax_status, FALSE, FALSE, 2);
       ctx->signature_status = gtk_label_new("");
       gtk_label_set_xalign(GTK_LABEL(ctx->signature_status), 0);
+      gtk_label_set_selectable(GTK_LABEL(ctx->signature_status), TRUE);
       gtk_box_pack_start(GTK_BOX(vbox), ctx->signature_status, FALSE, FALSE, 2);
    }
    g_signal_connect(textview, "key-press-event", G_CALLBACK(editor_completion_key), ctx);
@@ -1021,6 +1045,11 @@ void gui_file_editor_open(const char *filepath) {
       gtk_widget_set_tooltip_text(validate, "Check syntax without executing or saving this file");
       gtk_box_pack_start(GTK_BOX(hbox), validate, FALSE, FALSE, 0);
       g_signal_connect(validate, "clicked", G_CALLBACK(editor_action_validate), ctx);
+      GtkWidget *copy_errors = gtk_button_new_with_label("Copy Errors");
+      gtk_widget_set_tooltip_text(copy_errors,
+         "Copy the full script filename, validation status and diagnostics to the clipboard");
+      gtk_box_pack_start(GTK_BOX(hbox), copy_errors, FALSE, FALSE, 0);
+      g_signal_connect(copy_errors, "clicked", G_CALLBACK(editor_copy_errors_clicked), ctx);
       if (ctx->syntax_rrs) {
          GtkWidget *indent = gtk_button_new_with_label("Indent");
          gtk_widget_set_tooltip_text(indent, "Reindent RustyScript blocks using four spaces; select lines and press Tab/Shift+Tab for manual indent");
@@ -1045,6 +1074,7 @@ void gui_file_editor_open(const char *filepath) {
    if (ctx->syntax_rrs || ctx->syntax_cfg) {
       ctx->action_status = gtk_label_new("");
       gtk_label_set_xalign(GTK_LABEL(ctx->action_status), 0);
+      gtk_label_set_selectable(GTK_LABEL(ctx->action_status), TRUE);
       gtk_label_set_ellipsize(GTK_LABEL(ctx->action_status), PANGO_ELLIPSIZE_END);
       gtk_box_pack_start(GTK_BOX(vbox), ctx->action_status, FALSE, FALSE, 2);
    }
