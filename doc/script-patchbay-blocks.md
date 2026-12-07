@@ -25,7 +25,12 @@ fires only in the VM bound to the destination block; it carries
 The script may use `block.get(pin)` to read its own current state and
 `block.set(pin, value)` to set a declared output. Repeated unchanged
 input values are coalesced. Supported control pin types: `bool`, `int`,
-`float`, up to 32 pins per block instance.
+`float`, up to 32 pins per block instance. **No PCM, IQ, sample buffers, or
+other audio-stream pin types are accepted.** Script blocks target custom
+logic and control workflows that do not justify a dedicated C processor.
+
+An example block script lives at `rrscripts/block-examples/cos-follow.rrs`.
+It is a template and is not autoloaded or connected to audio.
 
 The global event bus should report configuration/lifecycle/diagnostics only.
 Pin delivery belongs to a **block-local queue** routed by stable instance ID.
