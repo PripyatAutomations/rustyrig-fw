@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 // This is part of RustyRig: https://github.com/PripyatAutomations/rustyrig-fw
 // SPDX-License-Identifier: GPL-2.0-only
 // See doc/LICENSE for the full GNU General Public License version 2 text.
@@ -998,6 +999,7 @@ static void open_browser(const char *event, const char *text, rrconn_t *c, void 
    }
 
    browser.status = gtk_label_new("Ready");
+   rr_gtk_status_watch(browser.status,"gtk.files",LOG_INFO);
    gtk_box_pack_start(GTK_BOX(box), browser.status, FALSE, FALSE, 0);
    browser.requests = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, listing_free);
    browser.site_requests = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
