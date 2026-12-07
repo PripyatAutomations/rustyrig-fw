@@ -157,6 +157,14 @@ static void received(const char *event,const char *data,rrconn_t *conn,void *unu
           c->id,dict_get(d,"directory.error","permission denied"));
    } else if (!strcmp(cmd,"status")) {
       const char *hash=dict_get(d,"directory.digest","");
+      const gboolean cached=strlen(hash)==64;
+      const gboolean fetching=dict_get_bool(d,"directory.fetching",false);
+      Log(cached ? LOG_INFO : LOG_WARN,"receiver.catalog",
+          "Cluster provider=%s cached=%s fetching=%s generation=%llu last_http=%lld next_refresh=%lld",
+          c->id,cached?"yes":"no",fetching?"yes":"no",
+          (unsigned long long)dict_get_ullong(d,"directory.generation",0),
+          (long long)dict_get_llong(d,"directory.last-http",0),
+          (long long)dict_get_llong(d,"directory.next-refresh",0));
       if (strlen(hash)==64 && !c->total) {
          g_strlcpy(c->digest,hash,sizeof(c->digest));
          c->generation=dict_get_ullong(d,"directory.generation",0);
