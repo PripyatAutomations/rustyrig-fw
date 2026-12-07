@@ -102,6 +102,8 @@ extern rr_server_rig_t *rr_server_rig_new(const char *id, const char *name);
 extern void rr_server_rig_free(rr_server_rig_t *rig);
 extern const char *rr_server_rig_id(const rr_server_rig_t *rig);
 extern const char *rr_server_rig_name(const rr_server_rig_t *rig);
+/* Change the live descriptive name without replacing rig/VFO identities. */
+extern bool rr_server_rig_set_name(rr_server_rig_t *rig, const char *name);
 extern void rr_server_rig_set_backend(rr_server_rig_t *rig, struct rr_backend *backend);
 extern struct rr_backend *rr_server_rig_backend(const rr_server_rig_t *rig);
 
