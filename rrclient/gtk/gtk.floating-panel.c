@@ -10,6 +10,7 @@
 #include "gtk.tabs.h"
 #include "gtk.scale-container.h"
 #include <rrclient/database.h>
+#include <librustyaxe/config.h>
 
 struct rr_floating_panel {
    GtkWidget *frame, *scrim, *body, *header, *compact_drag_handle, *scale_wrapper, *content_scroller, *header_scale_wrapper, *panel_layout_box, *title,
@@ -79,8 +80,15 @@ typedef struct panel_position {
 } panel_position_t;
 
 /* All panel geometry is owned by the GTK thread. The inset is a soft magnetic edge: drag beyond SNAP_RELEASE to reach the actual viewport edge. */
-#define SNAP_DISTANCE 12
-#define SNAP_RELEASE 26
+static int panel_config_pixels(const char *key, int fallback) {
+   const char *value = cfg_get(key);
+   if (!value || !*value) return fallback;
+   char *end = NULL;
+   gint64 n = g_ascii_strtoll(value, &end, 10);
+   return end && !*end && n >= 0 && n <= 256 ? (int)n : fallback;
+}
+#define SNAP_DISTANCE (panel_config_pixels("ui.gtk.panel.snap-distance", 12))
+#define SNAP_RELEASE (MAX(SNAP_DISTANCE, panel_config_pixels("ui.gtk.panel.snap-release", 26)))
 #define PANEL_GAP 12
 static GList *floating_panels;
 static guint panel_hide_reasons;
@@ -2810,7 +2818,7 @@ static void panel_close(GtkButton *button, gpointer data) {
  * can claim them. Use unclamped drag coordinates, not the pointer's
  * proximity to a dock: a title can be grabbed anywhere along its width.
  * The frame stays clamped while the pointer travels through the resistance. */
-#define DOCK_PUSH_DISTANCE 40
+#define DOCK_PUSH_DISTANCE (panel_config_pixels("ui.gtk.panel.dock-push-distance", 40))
 static gint panel_drag_dock_target(RRFloatPanel *p, RRChatDocks *d, gint root_x, gint root_y) {
    if (!d || p->dock_disabled) return -1;
    if (p->dock_edge >= 0) return panel_dock_hit(d, root_x, root_y);
