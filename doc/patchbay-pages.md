@@ -176,7 +176,7 @@ administrative authorization.
 
 - `librustyaxe/tests/test_patchbay_pages.c`: page IDs, description
   roundtrip, placement, cross-page cable rejection.
-- `doc/examples/scripts/roger-beep.rrs`: upcoming modular EDGE,
+- `rrscripts/roger-beep.rrs`: upcoming modular EDGE,
   DELAY-STRETCH, ONESHOT, PLAYBACK and WATCHDOG chain with a persistent
   annotation. This example remains opt-in and not runnable until the
   sequencing and script-audio bindings land.
