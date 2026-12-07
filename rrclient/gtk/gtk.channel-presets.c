@@ -206,12 +206,19 @@ static void import_export(GtkButton *button, gpointer user) {
       char *filename = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(chooser));
       bool replace = false, proceed = true;
       if (importing) {
-         GtkWidget *choice = gtk_message_dialog_new(GTK_WINDOW(ui->window), GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE,
-                                                    "Merge imported presets with your current library, or replace it?");
-         gtk_dialog_add_buttons(GTK_DIALOG(choice), "_Cancel", GTK_RESPONSE_CANCEL, "_Merge", GTK_RESPONSE_APPLY, "_Replace", GTK_RESPONSE_ACCEPT, NULL);
-         int response = gtk_dialog_run(GTK_DIALOG(choice));
-         proceed = response == GTK_RESPONSE_APPLY || response == GTK_RESPONSE_ACCEPT;
-         replace = response == GTK_RESPONSE_ACCEPT;
+         GtkWidget *choice = gtk_dialog_new_with_buttons("Import channel memories", GTK_WINDOW(ui->window),
+                                                         GTK_DIALOG_MODAL, "_Cancel", GTK_RESPONSE_CANCEL,
+                                                         "_Import", GTK_RESPONSE_ACCEPT, NULL);
+         GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(choice));
+         GtkWidget *description = gtk_label_new("Import new memories into the SQLite library. Existing group/slot memories are preserved unless you choose to replace them.");
+         gtk_label_set_line_wrap(GTK_LABEL(description), TRUE);
+         gtk_box_pack_start(GTK_BOX(content), description, FALSE, FALSE, 8);
+         GtkWidget *checkbox = gtk_check_button_new_with_label("Replace existing memories (matching group and slot)");
+         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(checkbox), FALSE);
+         gtk_box_pack_start(GTK_BOX(content), checkbox, FALSE, FALSE, 8);
+         gtk_widget_show_all(content);
+         proceed = gtk_dialog_run(GTK_DIALOG(choice)) == GTK_RESPONSE_ACCEPT;
+         replace = proceed && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(checkbox));
          gtk_widget_destroy(choice);
       }
       if (proceed) {
