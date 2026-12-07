@@ -82,6 +82,22 @@ unavailable. The server requires the corresponding RustyAxe ALSA/Pulse
 runtime module for enumeration; the client having that module is not
 sufficient.
 
+**Live status when SrvRouting is open:** Opening this tab sends the existing
+`audio-routing-subscribe` request with the chosen live-status update rate.
+Leaving the tab, changing servers, or closing the session unsubscribes
+(`audio-routing-unsubscribe`). The Settings slider persists a per-client
+rate from **0.1 Hz (10 seconds) through 5 Hz (200 ms)**, default **1 Hz**.
+Changing the rate renews the subscription after a short debounce. The
+server checks live physical capture/playback worker readiness at the
+selected frequency and **pushes only changes** to subscribed sessions:
+`ready`, `opening`, `failed`, or `unwired`. Sound-card faceplates
+receive a small status LED via the reusable RustyUI renderer. A discovered
+card is not necessarily ready; uninstrumented blocks do not pretend to be
+live. No SrvRouting telemetry is sent to clients without an open
+subscription, and no client polls the entire graph for status. These
+read-only observations neither dirty the staged graph nor change
+revision, Undo/Redo, PCM wiring, or PTT.
+
 **New installations:** select a server in rrclient's **SrvRouting**, open
 **Add → Audio → Sound Device**, choose one or more ALSA/Pulse/PipeWire
 capture/playback endpoints, wire the desired PCM pins, and **Apply Routing**.
