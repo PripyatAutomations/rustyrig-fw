@@ -17,16 +17,24 @@
 #include <strings.h>
 #include <stdbool.h>
 #include <dlfcn.h>
+#include <curl/curl.h>
 
 #define UBER_RETRIES 5
 #define UBER_MAX_FRAME (64u * 1024u)
 typedef struct {
    rrp_sdr_host_t host;
    rr_transport_t *ws;
+   CURLM *multi;
+   CURL *registration;
+   struct curl_slist *registration_headers;
+   char registration_url[512], registration_body[256], registration_reply[4096];
+   size_t registration_length;
+   bool registered;
    char url[1024], mode[16];
    uint64_t frequency, wanted, request, deadline, retry, last_audio, last_ts;
    unsigned attempts, rate, channels;
    bool started, stopping, online, metadata, failed;
+   bool registration_denied;
    void *opus_lib, *opus;
    void *(*opus_create)(int,int,int *);
    int (*opus_decode)(void *, const unsigned char *, int, short *, int, int);
@@ -69,6 +77,70 @@ static void close_decoder(uber *r) {
    if (r->opus_lib) dlclose(r->opus_lib);
    r->opus_lib=NULL;
    r->opus_create=NULL; r->opus_decode=NULL; r->opus_destroy=NULL;
+}
+static size_t registration_recv(char *data,size_t size,size_t n,void *user) {
+   uber *r=user;
+   if (size && n>SIZE_MAX/size) return 0;
+   size_t len=size*n;
+   if (len>=sizeof(r->registration_reply)-r->registration_length) return 0;
+   memcpy(r->registration_reply+r->registration_length,data,len);
+   r->registration_length+=len;
+   r->registration_reply[r->registration_length]=0;
+   return len;
+}
+static void registration_close(uber *r) {
+   if (r->registration && r->multi) curl_multi_remove_handle(r->multi,r->registration);
+   if (r->registration) curl_easy_cleanup(r->registration);
+   r->registration=NULL;
+   if (r->multi) curl_multi_cleanup(r->multi);
+   r->multi=NULL;
+   curl_slist_free_all(r->registration_headers);
+   r->registration_headers=NULL;
+}
+static bool registration_start(uber *r) {
+   if (r->registration || r->registered || r->registration_denied) return false;
+   r->multi=curl_multi_init();
+   r->registration=curl_easy_init();
+   if (!r->multi || !r->registration) { registration_close(r); return false; }
+   r->registration_length=0;
+   r->registration_reply[0]=0;
+   r->registration_headers=curl_slist_append(NULL,"Content-Type: application/json");
+   curl_easy_setopt(r->registration,CURLOPT_URL,r->registration_url);
+   curl_easy_setopt(r->registration,CURLOPT_POSTFIELDS,r->registration_body);
+   curl_easy_setopt(r->registration,CURLOPT_USERAGENT,"RustyRig/rrbridge-ubersdr");
+   curl_easy_setopt(r->registration,CURLOPT_HTTPHEADER,r->registration_headers);
+   curl_easy_setopt(r->registration,CURLOPT_FOLLOWLOCATION,0L);
+   curl_easy_setopt(r->registration,CURLOPT_TIMEOUT_MS,10000L);
+   curl_easy_setopt(r->registration,CURLOPT_CONNECTTIMEOUT_MS,5000L);
+   curl_easy_setopt(r->registration,CURLOPT_WRITEFUNCTION,registration_recv);
+   curl_easy_setopt(r->registration,CURLOPT_WRITEDATA,r);
+   const char *proxy=setting(r,"proxy");
+   if (proxy && *proxy) curl_easy_setopt(r->registration,CURLOPT_PROXY,proxy);
+   if (curl_multi_add_handle(r->multi,r->registration)!=CURLM_OK) { registration_close(r); return false; }
+   return true;
+}
+static void registration_poll(uber *r) {
+   if (!r->registration || !r->multi) return;
+   int running=0;
+   CURLMcode code=curl_multi_perform(r->multi,&running);
+   if (code!=CURLM_OK) { registration_close(r); fail(r,"UberSDR registration transport failure"); return; }
+   if (running) return;
+   long status_code=0;
+   curl_easy_getinfo(r->registration,CURLINFO_RESPONSE_CODE,&status_code);
+   dict *reply=json2dict(r->registration_reply);
+   bool allowed=status_code==200 && reply && !strcmp(dict_get(reply,"allowed","false"),"true");
+   const char *reason=reply ? dict_get(reply,"reason","") : "";
+   char message[256];
+   snprintf(message,sizeof(message),"UberSDR connection denied (%ld): %s",status_code,*reason?reason:"registration failed");
+   if (reply) dict_free(reply);
+   registration_close(r);
+   if (allowed) {
+      r->registered=true;
+      status(r,"UberSDR session authorized; opening receive stream");
+   } else {
+      r->registration_denied=true;
+      fail(r,message);
+   }
 }
 static bool open_decoder(uber *r) {
    if (r->opus) return true;
@@ -183,6 +255,7 @@ static void destroy(void *instance) {
       rr_transport_poll(r->ws,0);
       if (rr_transport_state(r->ws)==RR_TRANSPORT_CLOSED) rr_transport_wss_release(r->ws);
    }
+   registration_close(r);
    close_decoder(r);
    free(r);
 }
@@ -211,13 +284,15 @@ static bool start(void *instance) {
    snprintf(r->mode,sizeof(r->mode),"%s",valid_mode(mode)?mode:"USB");
    char *session=g_uuid_string_random();
    char *encoded=g_uri_escape_string(session,NULL,FALSE);
+   int reg=snprintf(r->registration_url,sizeof(r->registration_url),"%s://%s:%lu/connection",tls?"https":"http",host,p);
+   int body=snprintf(r->registration_body,sizeof(r->registration_body),"{\\"user_session_id\\":\\"%s\\"}",encoded);
    int n=snprintf(r->url,sizeof(r->url),
       "%s://%s:%lu/ws?frequency=%" PRIu64 "&mode=%s&format=opus&version=4&user_session_id=%s&bandwidthLow=%d&bandwidthHigh=%d",
       tls?"wss":"ws",host,p,r->frequency,r->mode,encoded,
       !strcasecmp(r->mode,"LSB") ? -2700 : !strcasecmp(r->mode,"AM") || !strcasecmp(r->mode,"SAM") || !strcasecmp(r->mode,"FM") ? -4000 : 0,
       !strcasecmp(r->mode,"CWU") || !strcasecmp(r->mode,"CWL") ? 600 : !strcasecmp(r->mode,"AM") || !strcasecmp(r->mode,"SAM") || !strcasecmp(r->mode,"FM") ? 4000 : 2700);
    g_free(encoded);g_free(session);
-   if (n<0 || (size_t)n>=sizeof(r->url)) return false;
+   if (n<0 || (size_t)n>=sizeof(r->url) || reg<0 || (size_t)reg>=sizeof(r->registration_url) || body<0 || (size_t)body>=sizeof(r->registration_body)) return false;
    r->started=true;
    return true;
 }
@@ -225,6 +300,11 @@ static void poll_receiver(void *instance) {
    uber *r=instance;
    if (!r || !r->started || r->stopping) return;
    uint64_t now=mono_us();
+   if (!r->registered && !r->registration_denied && !r->registration && now>=r->retry) {
+      if (!registration_start(r)) { fail(r,"Unable to start UberSDR session registration"); r->registration_denied=true; }
+   }
+   registration_poll(r);
+   if (!r->registered || r->registration_denied) return;
    if (!r->ws && r->attempts<UBER_RETRIES && now>=r->retry) {
       close_decoder(r);r->metadata=false;r->rate=0;r->channels=0;
       r->attempts++;r->failed=false;r->online=false;r->last_audio=0;
