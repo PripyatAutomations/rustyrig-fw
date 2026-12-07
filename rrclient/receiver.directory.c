@@ -2108,8 +2108,10 @@ static GString *sdrx_normalize(const char *body) {
          g_free(host);
       }
       gboolean native=!strcmp(driver,"rtl_tcp") || !strcmp(driver,"spyserver");
+      GUri *parsed=native ? NULL : http_uri(url);
       gboolean okay=native ? g_str_has_prefix(url,!strcmp(driver,"rtl_tcp")?"rtl_tcp://":"spyserver://")
-                            : http_uri(url)!=NULL;
+                            : parsed!=NULL;
+      if (parsed) g_uri_unref(parsed);
       if (!okay || strlen(url)>511) {g_free(url);continue;}
       char *name=entry_field(d,prefix,"name");
       if (!*name) {g_free(name);name=entry_field(d,prefix,"label");}
@@ -2728,6 +2730,7 @@ bool receiver_directory_refresh_due(void) {
    g_autofree char *fmdx_url = fmdx_directory_url();
    g_autofree char *uber_url = ubersdr_directory_url();
    g_autofree char *sdrlist_url = sdrlist_directory_url();
+   g_autofree char *sdrx_url = sdrx_directory_url();
    time_t current = time(NULL);
    return (kiwi_url && *kiwi_url && directory_url_allowed(kiwi_url) && current >= next_request) ||
           (open_url && *open_url && directory_url_allowed(open_url) && current >= provider_next_request("openwebrx", open_url)) ||
