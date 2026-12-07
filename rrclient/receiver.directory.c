@@ -1089,7 +1089,7 @@ static void merge_records(const char *refreshed_provider) {
       receiver_directory_entry_t *r = g_ptr_array_index(receivers, i);
       ok = sqlite3_bind_text(statement, 1, r->url, -1, SQLITE_TRANSIENT) == SQLITE_OK &&
            sqlite3_bind_text(statement, 2, r->properties, -1, SQLITE_TRANSIENT) == SQLITE_OK && sqlite3_bind_int64(statement, 3, now) == SQLITE_OK &&
-           sqlite3_bind_int(statement, 4, r->offline) == SQLITE_OK && sqlite3_bind_text(statement, 5, r->driver, -1, SQLITE_TRANSIENT) == SQLITE_OK &&
+           sqlite3_bind_int(statement, 4, r->offline) == SQLITE_OK && sqlite3_bind_text(statement, 5, provider, -1, SQLITE_TRANSIENT) == SQLITE_OK &&
            sqlite3_step(statement) == SQLITE_DONE;
       sqlite3_reset(statement);
       sqlite3_clear_bindings(statement);
