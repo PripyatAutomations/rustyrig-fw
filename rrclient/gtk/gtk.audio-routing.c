@@ -1037,11 +1037,10 @@ static void routing_logic_page_edit(GtkButton *button, gpointer user) {
       if (ok) {
          routing_logic_history_capture();
          routing_page_view_save(rr_logic_canvas_get_page());
-         if (deleting) {
-            char *key = routing_page_background_key(page.id);
-            rrclient_database_setting_set(key,"auto");
-            g_free(key);
-         } else {
+         /* Keep deleted-page background and annotation data in persistent
+          * storage so undo restores the exact appearance. The page itself
+          * is removed from the live model and cannot be selected. */
+         if (!deleting) {
             char *key = routing_page_background_key(id);
             rrclient_database_setting_set(key,result.background);
             g_free(key);
@@ -1954,7 +1953,7 @@ static double routing_snap_coordinate(double value) {
 #define RACKBAY_GAP_X 42.0
 #define RACKBAY_GAP_Y 62.0
 #define RACKBAY_PITCH_X (RR_GTK_GRAPH_NODE_W + RACKBAY_GAP_X)
-#define RACKBAY_PITCH_Y (RR_GTK_GRAPH_NODE_H + RACKBAY_GAP_Y)
+#define RACKBAY_PITCH_Y RRUI_GTK_RACK_ROW_H
 
 /* The RX endpoint owns the one visual position for a modem. */
 static unsigned routing_modem_slot_id(const char *id) {
@@ -13736,7 +13735,13 @@ static gboolean routing_graph_motion(GtkWidget *widget, GdkEventMotion *event, g
          double x = gx - graph_node_drag_x;
          double y = gy - graph_node_drag_y;
 
-         if (graph_snap_enabled && !(event->state & GDK_SHIFT_MASK)) {
+         if (routing_rackbay_view) {
+            /* Rack mounting alignment always uses whole vertical units,
+             * independent of the ordinary Patchbay snap preference. */
+            y = MAX(RACKBAY_START_Y, rrui_gtk_rack_snap_y(y, RACKBAY_START_Y));
+            if (graph_snap_enabled && !(event->state & GDK_SHIFT_MASK))
+               x = routing_snap_coordinate(x);
+         } else if (graph_snap_enabled && !(event->state & GDK_SHIFT_MASK)) {
             x = routing_snap_coordinate(x);
             y = routing_snap_coordinate(y);
          }
