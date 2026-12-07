@@ -288,7 +288,7 @@ static bool start(void *instance) {
    char *session=g_uuid_string_random();
    char *encoded=g_uri_escape_string(session,NULL,FALSE);
    int reg=snprintf(r->registration_url,sizeof(r->registration_url),"%s://%s:%lu/connection",tls?"https":"http",host,p);
-   int body=snprintf(r->registration_body,sizeof(r->registration_body),"{\\"user_session_id\\":\\"%s\\"}",encoded);
+   int body=snprintf(r->registration_body,sizeof(r->registration_body),"{\"user_session_id\":\"%s\"}",encoded);
    int n=snprintf(r->url,sizeof(r->url),
       "%s://%s:%lu/ws?frequency=%" PRIu64 "&mode=%s&format=opus&version=4&user_session_id=%s&bandwidthLow=%d&bandwidthHigh=%d",
       tls?"wss":"ws",host,p,r->frequency,r->mode,encoded,
