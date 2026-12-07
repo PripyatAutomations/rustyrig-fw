@@ -18,7 +18,7 @@ if pkg-config --exists librustyscript; then
     $(pkg-config --cflags librustyscript) \
     rrclient/tests/modem_callsign_script.c -o "$tmp/modem_callsign_script" \
     $(pkg-config --libs librustyscript)
-  "$tmp/modem_callsign_script" doc/examples/scripts/callsign-alert.rrs
+  "$tmp/modem_callsign_script" rrscripts/callsign-alert.rrs
 else
   echo "SKIP: RustyScript development package unavailable"
 fi
