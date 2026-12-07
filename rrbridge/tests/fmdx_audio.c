@@ -46,6 +46,14 @@ int main(void) {
    assert(!r.pcm_tail_valid && received_n==2);
    assert(received[0]==0x0201 && received[1]==0x0403);
    close(p[0]);close(p[1]);
-   puts("PASS: FM-DX decoder partial writes, queued recovery, and split PCM16 samples");
+   fmdx_receiver timeout = {.audio=(rr_transport_t *)1,.online=false,.deadline=1000000};
+   assert(!fmdx_audio_stalled(&timeout,900000));
+   assert(fmdx_audio_stalled(&timeout,1000001));
+   timeout.online=true; timeout.last_audio=1000000;
+   assert(!fmdx_audio_stalled(&timeout,16000000));
+   assert(fmdx_audio_stalled(&timeout,16000001));
+   timeout.audio=NULL;
+   assert(!fmdx_audio_stalled(&timeout,UINT64_MAX));
+   puts("PASS: FM-DX decoder queue, partial PCM, stalled receive detection");
    return 0;
 }
