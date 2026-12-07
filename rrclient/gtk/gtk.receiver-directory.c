@@ -4318,9 +4318,11 @@ static gboolean directory_finish_show(gpointer unused) {
    /* Don't block the first paint on cached directory population. */
    gtk_widget_show_all(directory_page);
    gtk_notebook_set_current_page(GTK_NOTEBOOK(main_notebook), gtk_notebook_page_num(GTK_NOTEBOOK(main_notebook), directory_page));
-   /* Open from the current verified catalog / local SQLite cache. The
-    * background maintenance timer handles upstream freshness separately. */
+   /* Paint cached rows immediately, then request a non-forced refresh.
+    * The core enforces each provider's TTL and backs off failed feeds. This
+    * also populates uncached providers in standalone/offline-from-rrserver mode. */
    snapshot_request();
+   directory_refresh_with_wait(FALSE);
    g_timeout_add(60, directory_populate_idle, NULL);
 
    /* Keep loading visible until asynchronous directory fetch completes. */
