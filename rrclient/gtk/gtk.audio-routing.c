@@ -8740,6 +8740,44 @@ static void routing_arrange_menu(GtkWidget *menu) {
       RR_ARRANGE_APPEND(subs[2],arrange[i].label,arrange[i].action);
 #undef RR_ARRANGE_APPEND
 }
+/* Selection filters operate on the full canvas block catalog below. */
+static void routing_select_filtered(unsigned mode);
+static void routing_context_select_filter(GtkMenuItem *item, gpointer unused) {
+   (void)unused;
+   routing_select_filtered(GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item), "select-mode")));
+}
+static void routing_context_zoom(GtkMenuItem *item, gpointer unused) {
+   (void)unused;
+   unsigned percent = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item), "zoom-percent"));
+   if (percent) routing_zoom_set((double)percent / 100.);
+}
+static void routing_context_page_properties(GtkMenuItem *item, gpointer unused) {
+   (void)item; (void)unused;
+   routing_logic_page_edit(NULL, NULL);
+}
+static void routing_context_add_view_actions(GtkWidget *menu) {
+   GtkWidget *zoom = routing_add_category(menu, "Zoom");
+   static const unsigned factors[] = {50, 75, 100, 125, 150, 200};
+   for (guint i = 0; i < G_N_ELEMENTS(factors); i++) {
+      gchar *label = g_strdup_printf("%u%%", factors[i]);
+      GtkWidget *item = gtk_menu_item_new_with_label(label);
+      g_free(label);
+      g_object_set_data(G_OBJECT(item), "zoom-percent", GUINT_TO_POINTER(factors[i]));
+      g_signal_connect(item, "activate", G_CALLBACK(routing_context_zoom), NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(zoom), item);
+   }
+   GtkWidget *select = routing_add_category(menu, "Select");
+   static const char *choices[] = {"All", "None", "Invert", "Disconnected", "Inactive"};
+   for (guint i = 0; i < G_N_ELEMENTS(choices); i++) {
+      GtkWidget *item = gtk_menu_item_new_with_label(choices[i]);
+      g_object_set_data(G_OBJECT(item), "select-mode", GUINT_TO_POINTER(i));
+      g_signal_connect(item, "activate", G_CALLBACK(routing_context_select_filter), NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(select), item);
+   }
+   GtkWidget *page = gtk_menu_item_new_with_label("Page Properties…");
+   g_signal_connect(page, "activate", G_CALLBACK(routing_context_page_properties), NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu), page);
+}
 static void routing_context_append_actions(GtkWidget *menu, const char *target) {
    if (target && *target) {
       GtkWidget *properties = gtk_menu_item_new_with_label("Properties…");
@@ -8748,18 +8786,13 @@ static void routing_context_append_actions(GtkWidget *menu, const char *target) 
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), properties);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
    }
+   routing_context_add_view_actions(menu);
    GtkWidget *refresh = gtk_menu_item_new_with_label("Refresh Graph");
    g_signal_connect(refresh, "activate", G_CALLBACK(routing_refresh_menu), NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), refresh);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-   GtkWidget *all = gtk_menu_item_new_with_label("Select All Blocks (Ctrl+A)");
-   g_signal_connect(all, "activate", G_CALLBACK(routing_context_select), NULL);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu), all);
-   GtkWidget *none = gtk_menu_item_new_with_label("Unselect All Blocks (Esc)");
-   gtk_widget_set_sensitive(none, graph_selection && g_hash_table_size(graph_selection) > 0);
-   g_signal_connect(none, "activate", G_CALLBACK(routing_context_unselect), NULL);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu), none);
    routing_flows_append_menu(menu);
+   /* View/page commands are distinct from layout/placement operations. */
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
    routing_arrange_menu(menu);
    routing_wires_menu(menu, target);
    routing_send_to_page_menu(menu, target);
@@ -12669,7 +12702,7 @@ static GPtrArray *group_collect(void) {
    if (graph_snapshot) {
       for (guint i = 0; i < graph_snapshot->node_count; i++) {
          const rr_ag_view_node_t *n = &graph_snapshot->nodes[i];
-         if (!graph_missing_since[i] && routing_pcm_node_visible(n) && !(routing_modem_slot_id(n->id) && g_str_has_suffix(n->id, ".tx"))) {
+         if ((!graph_missing_since[i] || routing_show_inactive_blocks) && routing_pcm_node_visible(n) && !(routing_modem_slot_id(n->id) && g_str_has_suffix(n->id, ".tx"))) {
             group_add(list, n->id, GROUP_PCM, routing_node_x(n), routing_node_y(n), RR_GTK_GRAPH_NODE_W, RR_GTK_GRAPH_NODE_H);
          }
       }
@@ -12721,6 +12754,53 @@ static void routing_select_all_blocks(void) {
       const group_block_t *block = g_ptr_array_index(blocks, i);
       routing_graph_select(block->id, TRUE);
    }
+   g_ptr_array_unref(blocks);
+   graph_canvas_update_size();
+}
+static gboolean routing_block_has_connection(const group_block_t *block) {
+   if (graph_snapshot) {
+      for (guint i = 0; i < graph_snapshot->node_count; i++) {
+         const rr_ag_view_node_t *node = &graph_snapshot->nodes[i];
+         if (g_strcmp0(node->id, block->id)) continue;
+         for (guint j = 0; j < graph_snapshot->link_count; j++) {
+            const rr_ag_view_link_t *link = &graph_snapshot->links[j];
+            if (link->src == i || link->dst == i) return TRUE;
+         }
+      }
+   }
+   for (guint i = 0; i < rr_logic_wire_count; i++)
+      if (!strcmp(rr_logic_wires[i].to, block->id) ||
+          !strcmp(rr_logic_wires[i].from, block->id)) return TRUE;
+   return FALSE;
+}
+static gboolean routing_block_is_inactive(const group_block_t *block) {
+   if (!graph_snapshot) return FALSE;
+   for (guint i = 0; i < graph_snapshot->node_count; i++)
+      if (!strcmp(graph_snapshot->nodes[i].id, block->id))
+         return graph_missing_since[i] != 0 ||
+                graph_snapshot->nodes[i].health == RR_AG_FAILED;
+   return FALSE;
+}
+static void routing_select_filtered(unsigned mode) {
+   GPtrArray *blocks = group_collect();
+   /* A selection inversion operates on the previous set, so don't clear
+    * it until the desired nodes are determined. */
+   GHashTable *newset = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+   for (guint i = 0; i < blocks->len; i++) {
+      const group_block_t *block = g_ptr_array_index(blocks, i);
+      gboolean selected = routing_graph_is_selected(block->id);
+      gboolean include = mode == 0 || (mode == 2 && !selected) ||
+                         (mode == 3 && !routing_block_has_connection(block)) ||
+                         (mode == 4 && routing_block_is_inactive(block));
+      if (include) g_hash_table_add(newset, g_strdup(block->id));
+   }
+   routing_graph_clear_selection();
+   GHashTableIter iter;
+   gpointer id;
+   g_hash_table_iter_init(&iter, newset);
+   while (g_hash_table_iter_next(&iter, &id, NULL))
+      routing_graph_select(id, TRUE);
+   g_hash_table_destroy(newset);
    g_ptr_array_unref(blocks);
    graph_canvas_update_size();
 }
