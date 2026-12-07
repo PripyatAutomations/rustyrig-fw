@@ -1957,8 +1957,12 @@ static GString *web_directory_normalize(const char *body, const char *provider) 
    for (guint i = 0; i < DIRECTORY_MAX_ROWS; i++) {
       char prefix[64], key[128];
       g_snprintf(prefix, sizeof(prefix), "%s[%u]", root, i);
-      entry_key(key, prefix, fmdx ? "url" : "name");
-      if (dict_get_type(src, key) == VAL_END) break;
+      entry_key(key, prefix, fmdx ? "url" : "host");
+      if (dict_get_type(src, key) == VAL_END) {
+         if (fmdx) break;
+         entry_key(key, prefix, "public_url");
+         if (dict_get_type(src, key) == VAL_END) break;
+      }
       if (fmdx && entry_integer(src, prefix, "status", 0) != 1) continue;
       char *url = entry_field(src, prefix, fmdx ? "url" : "public_url");
       if (!fmdx && !*url) {
@@ -2354,8 +2358,9 @@ bool receiver_directory_refresh_force(bool force) {
    if (force) {
       force_openwebrx_next |= open_enabled;
       force_spyserver_next |= spy_enabled;
-      force_fmdx_next |= fmdx_enabled;
-      force_ubersdr_next |= uber_enabled;
+      /* Public registries are rate limited even on repeated user refreshes. */
+      force_fmdx_next |= fmdx_enabled && fmdx_due;
+      force_ubersdr_next |= uber_enabled && uber_due;
    }
    const char *url = NULL, *selected_provider = NULL;
    if (force && kiwi_enabled) {
