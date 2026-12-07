@@ -26,6 +26,8 @@ on:
       - 'rrclient/tests/receiver_directory.c'
       - 'rrclient/tests/receiver_retry.c'
       - 'rrclient/receiver.directory.c'
+      - 'rrbridge/module.fmdx.c'
+      - 'rrbridge/rules.mk'
       - 'rrclient/receiver.connect.c'
       - 'inc/rrclient/receiver.directory.h'
       - 'rrclient/receiver.failover.c'
@@ -58,6 +60,8 @@ on:
       - 'rrclient/tests/receiver_directory.c'
       - 'rrclient/tests/receiver_retry.c'
       - 'rrclient/receiver.directory.c'
+      - 'rrbridge/module.fmdx.c'
+      - 'rrbridge/rules.mk'
       - 'rrclient/receiver.connect.c'
       - 'inc/rrclient/receiver.directory.h'
       - 'rrclient/receiver.failover.c'
@@ -100,6 +104,9 @@ jobs:
           cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags gtk+-3.0 glib-2.0 gio-2.0) rrclient/gtk/gtk.directory-sources.c
           cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0) rrserver/directory.sources.edit.c
           cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0) -D'VERSION="CI"' rrclient/receiver.directory.c
+      - name: Check experimental FM-DX receiver bridge module
+        run: |
+          cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0) rrbridge/module.fmdx.c
       - name: Verify source autodetect, profiles, and priority
         run: |
           cc -std=gnu11 -O2 -Wall -Wextra -Werror -Iinc $(pkg-config --cflags glib-2.0 gio-2.0) rrclient/directory.sources.edit.c rrclient/tests/directory_sources.c -o /tmp/rr-source-test $(pkg-config --libs glib-2.0 gio-2.0)
