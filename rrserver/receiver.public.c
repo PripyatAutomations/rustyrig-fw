@@ -162,7 +162,7 @@ static char *normalize_receiverbook(const char *html) {
 static char *normalize_sdrx(const char *raw) {
    const char *p=raw;
    while (g_ascii_isspace(*p)) ++p;
-   char *wrapped=*p=='['?g_strdup_printf("{\\"stations\\":%s}",p):g_strdup(p);
+   char *wrapped=*p=='['?g_strdup_printf("{\"stations\":%s}",p):g_strdup(p);
    dict *d=json2dict(wrapped);
    g_free(wrapped);
    if (!d) return NULL;
@@ -170,7 +170,7 @@ static char *normalize_sdrx(const char *raw) {
        !present(d,"stations[0]","hostname")) {
       dict_free(d);return NULL;
    }
-   GString *out=g_string_new("{\\"schema\\":1,\\"provider\\":\\"sdrx\\",\\"receivers\\":[");
+   GString *out=g_string_new("{\"schema\":1,\"provider\":\"sdrx\",\"receivers\":[");
    unsigned added=0;
    for (unsigned i=0;i<10000 && out->len<MAX_BODY;i++) {
       char prefix[64];
@@ -205,8 +205,8 @@ static char *normalize_sdrx(const char *raw) {
       char *u=json_escape(url),*n=json_escape(name);
       if (u && n) {
          g_string_append_printf(out,
-            "%s{\\"url\\":\\"%s\\",\\"driver\\":\\"%s\\",\\"name\\":\\"%s\\","
-            "\\"description\\":\\"SDRx.io public listing\\",\\"ext_api\\":%d}",
+            "%s{\"url\":\"%s\",\"driver\":\"%s\",\"name\":\"%s\","
+            "\"description\":\"SDRx.io public listing\",\"ext_api\":%d}",
             added?",":"",u,driver,n,native?0:1);
          ++added;
       }
