@@ -40,6 +40,24 @@ static void memory_vfo_received(const rr_event_message_t *message, void *unused)
    memory_vfo_known = TRUE;
 }
 
+/* Group headings have no channel number. G_MAXUINT is model metadata,
+ * never a user-visible slot. Keep the same shared alternating-row style. */
+static void memory_slot_cell(GtkTreeViewColumn *column, GtkCellRenderer *cell,
+                             GtkTreeModel *model, GtkTreeIter *iter,
+                             gpointer user) {
+   rr_gtk_tree_stripe_cell(column, cell, model, iter, user);
+   GtkTreeIter parent;
+   if (!gtk_tree_model_iter_parent(model, &parent, iter)) {
+      g_object_set(cell, "text", "", NULL);
+   } else {
+      guint slot = 0;
+      gtk_tree_model_get(model, iter, P_SLOT, &slot, -1);
+      char label[16];
+      g_snprintf(label, sizeof(label), "%u", slot);
+      g_object_set(cell, "text", label, NULL);
+   }
+}
+
 static void refresh_servers(PresetUI *ui) {
    if (!ui->server) {
       return;
@@ -680,8 +698,12 @@ void gtk_channel_presets_show(void) {
    const char *labels[] = {"Group", "#", "Name", "Frequency (Hz)", "Mode", "Width (Hz)", "TX power", "Notes"};
    for (int col = 0; col < P_COUNT; col++) {
       GtkCellRenderer *cell = gtk_cell_renderer_text_new();
-      GtkTreeViewColumn *column = gtk_tree_view_column_new_with_attributes(labels[col], cell, "text", col, NULL);
-      gtk_tree_view_column_set_cell_data_func(column, cell, rr_gtk_tree_stripe_cell, ui->tree, NULL);
+      GtkTreeViewColumn *column = col == P_SLOT
+            ? gtk_tree_view_column_new_with_attributes(labels[col], cell, NULL)
+            : gtk_tree_view_column_new_with_attributes(labels[col], cell, "text", col, NULL);
+      gtk_tree_view_column_set_cell_data_func(column, cell,
+            col == P_SLOT ? memory_slot_cell : rr_gtk_tree_stripe_cell,
+            ui->tree, NULL);
       gtk_tree_view_column_set_resizable(column, TRUE);
       if (col == P_NAME) {
          gtk_tree_view_column_set_expand(column, TRUE);
