@@ -2138,6 +2138,77 @@ void rr_channel_preset_foreach(rr_channel_preset_visitor visitor, void *user) {
    }
    sqlite3_finalize(q);
 }
+/* Seed packaged templates without treating their slot numbers as identity.
+ * Match complete memory content within a group, ignoring the JSON slot.
+ * If the desired slot is occupied, place a new memory in the next free slot.
+ * All checks and additions share one transaction, including in-file duplicates. */
+bool rr_channel_preset_seed_many(const rr_channel_preset_t *items, size_t count) {
+   if (!client_db || backup_imported || (!items && count) || count > 10000) return false;
+   for (size_t i = 0; i < count; i++)
+      if (!rr_channel_preset_valid(&items[i])) return false;
+   if (sqlite3_exec(client_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK) return false;
+   sqlite3_stmt *match = NULL, *occupied = NULL, *insert = NULL;
+   bool ok =
+      sqlite3_prepare_v2(client_db,
+         "SELECT 1 FROM channel_presets WHERE group_name=?1 AND name=?2 AND "
+         "frequency_hz=?3 AND mode=?4 AND bandwidth_hz=?5 AND tx_power=?6 "
+         "AND notes=?7 LIMIT 1", -1, &match, NULL) == SQLITE_OK &&
+      sqlite3_prepare_v2(client_db,
+         "SELECT 1 FROM channel_presets WHERE group_name=?1 AND slot=?2 LIMIT 1",
+         -1, &occupied, NULL) == SQLITE_OK &&
+      sqlite3_prepare_v2(client_db,
+         "INSERT INTO channel_presets(group_name,slot,name,frequency_hz,mode,"
+         "bandwidth_hz,tx_power,notes) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
+         -1, &insert, NULL) == SQLITE_OK;
+   for (size_t i = 0; i < count && ok; i++) {
+      const rr_channel_preset_t *p = &items[i];
+      sqlite3_reset(match);
+      sqlite3_clear_bindings(match);
+      sqlite3_bind_text(match, 1, p->group, -1, SQLITE_TRANSIENT);
+      sqlite3_bind_text(match, 2, p->name, -1, SQLITE_TRANSIENT);
+      sqlite3_bind_int64(match, 3, (sqlite3_int64)p->frequency_hz);
+      sqlite3_bind_text(match, 4, p->mode, -1, SQLITE_TRANSIENT);
+      sqlite3_bind_int(match, 5, (int)p->bandwidth_hz);
+      sqlite3_bind_int(match, 6, (int)p->tx_power);
+      sqlite3_bind_text(match, 7, p->notes, -1, SQLITE_TRANSIENT);
+      int result = sqlite3_step(match);
+      if (result == SQLITE_ROW) continue;
+      if (result != SQLITE_DONE) { ok = false; break; }
+
+      /* Preserve the template slot if available; otherwise find an unused
+       * slot in the same group, never overwriting a user's existing row. */
+      unsigned slot = p->slot;
+      for (unsigned tries = 0; tries < 100000; tries++) {
+         sqlite3_reset(occupied);
+         sqlite3_clear_bindings(occupied);
+         sqlite3_bind_text(occupied, 1, p->group, -1, SQLITE_TRANSIENT);
+         sqlite3_bind_int(occupied, 2, (int)slot);
+         result = sqlite3_step(occupied);
+         if (result == SQLITE_DONE) break;
+         if (result != SQLITE_ROW) { ok = false; break; }
+         slot = (slot + 1) % 100000;
+      }
+      if (!ok) break;
+      sqlite3_reset(occupied);
+      sqlite3_clear_bindings(occupied);
+      sqlite3_bind_text(occupied, 1, p->group, -1, SQLITE_TRANSIENT);
+      sqlite3_bind_int(occupied, 2, (int)slot);
+      if (sqlite3_step(occupied) != SQLITE_DONE) { ok = false; break; }
+      rr_channel_preset_t copy = *p;
+      copy.slot = slot;
+      sqlite3_reset(insert);
+      sqlite3_clear_bindings(insert);
+      channel_bind(insert, &copy);
+      ok = sqlite3_step(insert) == SQLITE_DONE;
+   }
+   sqlite3_finalize(match);
+   sqlite3_finalize(occupied);
+   sqlite3_finalize(insert);
+   if (ok) ok = sqlite3_exec(client_db, "COMMIT", NULL, NULL, NULL) == SQLITE_OK;
+   if (!ok) sqlite3_exec(client_db, "ROLLBACK", NULL, NULL, NULL);
+   return ok;
+}
+
 /* Import all records atomically, including replacement of the prior library. */
 bool rr_channel_preset_replace_many(const rr_channel_preset_t *items, size_t count, bool replace) {
    if (!client_db || backup_imported || (!items && count) || count > 10000) {
