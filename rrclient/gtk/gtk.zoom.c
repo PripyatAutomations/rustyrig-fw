@@ -176,8 +176,28 @@ static void zoom_theme(GtkSettings *settings) {
    g_free(scaled);
 }
 
+/* Only one geometry cache owns authored dimensions. Local zoom contributes
+ * a multiplier, never a second pass over already scaled widget requests. */
+static unsigned zoom_widget_percent(GtkWidget *widget) {
+   double local = 1.;
+   for (GtkWidget *w = widget; w; w = gtk_widget_get_parent(w)) {
+      if (g_object_get_data(G_OBJECT(w), "rr-scale-exempt")) break;
+      const double *scale = g_object_get_data(G_OBJECT(w), "rr-local-geometry-scale");
+      if (scale) { local = *scale; break; }
+   }
+   return (unsigned)CLAMP(round(geometry_percent * local), 1., 1800.);
+}
+
 static void zoom_widget(GtkWidget *widget, gpointer data) {
    (void)data;
+   /* Floating frame dimensions and margins are live logical coordinates,
+    * not authored UI metrics. Still scale their contents. */
+   if (g_object_get_data(G_OBJECT(widget), "rr-live-panel-geometry")) {
+      if (GTK_IS_CONTAINER(widget))
+         gtk_container_forall(GTK_CONTAINER(widget), zoom_widget, NULL);
+      return;
+   }
+   const unsigned percent = zoom_widget_percent(widget);
    int values[METRICS] = {0};
    gtk_widget_get_size_request(widget, &values[WIDTH], &values[HEIGHT]);
    values[LEFT] = gtk_widget_get_margin_start(widget);
@@ -229,7 +249,7 @@ static void zoom_widget(GtkWidget *widget, gpointer data) {
       if (values[i] != geometry->applied[i]) {
          geometry->base[i] = values[i];
       }
-      geometry->applied[i] = zoom_dimension(geometry->base[i], geometry_percent);
+      geometry->applied[i] = zoom_dimension(geometry->base[i], percent);
    }
 
    int *v = geometry->applied;
@@ -259,6 +279,11 @@ static void zoom_widget(GtkWidget *widget, gpointer data) {
    if (GTK_IS_CONTAINER(widget)) {
       gtk_container_forall(GTK_CONTAINER(widget), zoom_widget, NULL);
    }
+}
+
+void gtk_ui_zoom_widget_tree(GtkWidget *widget);
+void gtk_ui_zoom_widget_tree(GtkWidget *widget) {
+   if (GTK_IS_WIDGET(widget)) zoom_widget(widget, NULL);
 }
 
 static gboolean zoom_mapped(GSignalInvocationHint *hint, guint n, const GValue *values, gpointer data) {
