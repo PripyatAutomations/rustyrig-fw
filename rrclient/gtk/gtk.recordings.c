@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 // This is part of RustyRig: https://github.com/PripyatAutomations/rustyrig-fw
 // SPDX-License-Identifier: GPL-2.0-only
 // See doc/LICENSE for the full GNU General Public License version 2 text.
@@ -1007,6 +1008,7 @@ static void open_browser(const char *event, const char *payload, rrconn_t *conne
    rr_event_message_t request = {.name = RRCLIENT_AUDIO_SNAPSHOT_REQUEST};
    event_emit_message(&request);
    ui.record_status = gtk_label_new("");
+   rr_gtk_status_watch(ui.record_status,"gtk.recordings",LOG_CRAZY);
    gtk_label_set_xalign(GTK_LABEL(ui.record_status), 0);
    gtk_label_set_ellipsize(GTK_LABEL(ui.record_status), PANGO_ELLIPSIZE_END);
    gtk_box_pack_start(GTK_BOX(body), ui.record_status, FALSE, FALSE, 0);
@@ -1060,6 +1062,7 @@ static void open_browser(const char *event, const char *payload, rrconn_t *conne
    }
 
    ui.status = gtk_label_new("");
+   rr_gtk_status_watch(ui.status,"gtk.recordings",LOG_INFO);
    gtk_label_set_xalign(GTK_LABEL(ui.status), 0);
    gtk_box_pack_start(GTK_BOX(body), ui.status, FALSE, FALSE, 0);
    g_signal_connect(rr_floating_panel_widget(ui.panel), "destroy", G_CALLBACK(destroyed), NULL);
