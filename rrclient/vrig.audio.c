@@ -42,7 +42,7 @@ static struct {
 } pending_tx[RR_SERCOM_VRIG_MAX];
 static GMutex rx_lock;
 static bool stopping;
-static gint64 retry_at;
+static gint64 retry_at[RR_SERCOM_VRIG_MAX];
 static void reconcile(device_t *d);
 unsigned rr_vrig_audio_channels(unsigned slot) {
    return slot < RR_SERCOM_VRIG_MAX ? (devices[slot].channels == 1 ? 1u : 2u) : 0u;
@@ -417,7 +417,8 @@ static void reconcile(device_t *d) {
    if (!rr_audio_host_available("pulse")) {
       return;
    }
-   if (g_get_monotonic_time() < retry_at) {
+   const unsigned slot = (unsigned)(d - devices);
+   if (g_get_monotonic_time() < retry_at[slot]) {
       return;
    }
    for (unsigned i = 0; i < 3; i++) {
@@ -438,11 +439,15 @@ static void reconcile(device_t *d) {
       }
       uint32_t index = UINT32_MAX;
       if (!rr_audio_host_load_virtual("pulse", module, args, &index)) {
-         Log(LOG_WARN, "vrig.audio", "Pulse virtual audio module creation failed");
+         Log(LOG_WARN, "vrig.audio", "vrig%u: Pulse virtual audio module %s creation failed; retrying", slot, module);
+         /* Roll back partial resources without losing the user's persisted
+          * export choice. A transient Pulse failure must not disable a rig
+          * permanently or require manually toggling its checkbox. */
          d->enabled = false;
+         reconcile(d);
+         d->enabled = true;
+         retry_at[slot] = g_get_monotonic_time() + 5000000;
          publish(d, false);
-         reconcile(d); /* Roll back already created modules. */
-         retry_at = g_get_monotonic_time() + 5000000;
          return;
       }
       d->modules[i] = index;
@@ -450,8 +455,11 @@ static void reconcile(device_t *d) {
    if (!d->pcm_started) {
       bool ok = pcm_start(d);
       if (!ok) {
+         Log(LOG_WARN, "vrig.audio", "vrig%u: native PCM startup failed; retrying virtual audio export", slot);
          d->enabled = false;
          reconcile(d);
+         d->enabled = true;
+         retry_at[slot] = g_get_monotonic_time() + 5000000;
       }
       publish(d, ok);
    }
@@ -612,7 +620,7 @@ void rr_vrig_audio_init(void) {
    }
    vrig_running = true;
    stopping = false;
-   retry_at = 0;
+   memset(retry_at, 0, sizeof(retry_at));
    for (unsigned i = 0; i < RR_SERCOM_VRIG_MAX; i++) {
       device_t *d = &devices[i];
       *d = (device_t){.modules = {UINT32_MAX, UINT32_MAX, UINT32_MAX}, .rx_fd = -1, .channels = 2};
