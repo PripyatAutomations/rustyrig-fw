@@ -1025,8 +1025,9 @@ static gboolean admin_table_context_menu(GtkWidget *widget, GdkEventButton *even
       gboolean deleted = state && (!strcmp(state, "1") || !g_ascii_strcasecmp(state, "true"));
       g_free(state);
       admin_menu_append(menu, "Edit Topic…", "edit", table, !deleted);
-      admin_menu_append(menu, "Remove Room…", "remove", table, !deleted);
-      admin_menu_append(menu, "Restore Room", "add", table, deleted);
+      admin_menu_append(menu, "Ban Room (Move to Deleted)…", "remove", table, !deleted);
+      admin_menu_append(menu, "Restore Room (Unban)", "add", table, deleted);
+      admin_menu_append(menu, "Permanently Delete…", "purge-one", table, deleted);
    } else if (!strcmp(table->name, "quotas")) {
       admin_menu_append(menu, "Set TX Quota…", "TX SET", table, TRUE);
       admin_menu_append(menu, "Add TX Quota…", "TX ADD", table, TRUE);
@@ -1321,6 +1322,17 @@ static void admin_action(GtkButton *button, gpointer data) {
       g_free(value);
 
       return;
+   } else if (!strcmp(table->name, "rooms") && !strcmp(action, "purge-one")) {
+      GtkWidget *dialog = gtk_message_dialog_new(GTK_WINDOW(main_window),
+          GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, GTK_MESSAGE_WARNING,
+          GTK_BUTTONS_OK_CANCEL, "Permanently delete banned room %s?", name);
+      gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+          "Its stored room record, VFO bindings, and chat history will be erased. "
+          "This cannot be undone. A later JOIN may create a new room with the same name.");
+      gboolean yes = gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_OK;
+      gtk_widget_destroy(dialog);
+      if (yes && admin_command(table, "room-purge-one", name, name))
+         gtk_label_set_text(GTK_LABEL(table->status), "Permanently deleting banned room…");
    } else if (!strcmp(table->name, "rooms") && !strcmp(action, "remove")) {
       admin_command(table, "room-remove", "", name);
    } else if (!strcmp(action, "edit") || !strcmp(table->name, "quotas")) {
@@ -1517,8 +1529,7 @@ void gtk_admin_result_profile(const char *data, const char *profile) {
       if (!strcmp(action, "confirm") && !strcmp(name, "rooms")) {
          GtkWidget *dialog =
             gtk_message_dialog_new(GTK_WINDOW(main_window), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, GTK_MESSAGE_WARNING, GTK_BUTTONS_OK_CANCEL,
-                                   dict_get_bool(row, "deleted", false) ? "Permanently delete room %s? All chat history will be lost. This cannot be undone."
-                                                                        : "Remove room %s? It can be restored later.",
+                                   "Ban room %s? It will remain stored and restorable, but nobody may join it.",
                                    dict_get(row, "room", ""));
 
          if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_OK) {
