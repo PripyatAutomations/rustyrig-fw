@@ -977,6 +977,12 @@ rrserver_audio_load_result_t rrserver_audio_routing_load(bool automatic) {
       statement = NULL; /* Release the SELECT before any schema-reset UPDATE. */
       result = value && rrserver_audio_routing_apply(value) ? RR_SRV_AUDIO_ROUTE_SAVED : RR_SRV_AUDIO_ROUTE_INVALID;
       if (result == RR_SRV_AUDIO_ROUTE_INVALID && value) {
+         rr_audio_route_document_t *diagnostic=g_new0(rr_audio_route_document_t,1);
+         char reason[256]={0};
+         (void)rr_audio_route_document_parse(value,diagnostic,reason,sizeof(reason));
+         Log(LOG_WARN,"routing","Saved SrvRouting graph rejected on startup: %s; runtime is using defaults; stored v5 document retained",
+             reason[0]?reason:"runtime audio route validation failed");
+         g_free(diagnostic);
          /* HEAD-only development: old snapshots are reset, not migrated.
           * Invalid v5 documents are left in SQLite for investigation. */
          GKeyFile *stored = g_key_file_new();
