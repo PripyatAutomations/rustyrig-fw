@@ -1537,7 +1537,7 @@ rr_server_rig_t *rrserver_bridge_for_sdr_room(const char *room) {
 
 /* Only explicitly supported receive-only drivers may create upstream endpoints. */
 static bool websdr_endpoint(const char *driver, const char *url, char **host, unsigned *port, bool *secure) {
-   if (!driver || (strcmp(driver, "kiwi") && strcmp(driver, "openwebrx") && strcmp(driver, "rtl_tcp") && strcmp(driver, "spyserver") && strcmp(driver, "fmdx")) || !url ||
+   if (!driver || (strcmp(driver, "kiwi") && strcmp(driver, "openwebrx") && strcmp(driver, "rtl_tcp") && strcmp(driver, "spyserver") && strcmp(driver, "fmdx") && strcmp(driver, "novasdr")) || !url ||
        strlen(url) > 512) {
       return false;
    }
@@ -1558,7 +1558,7 @@ static bool websdr_endpoint(const char *driver, const char *url, char **host, un
    bool ok = scheme &&
              (rtl   ? !strcmp(scheme, "rtl-tcp")
               : spy ? !strcmp(scheme, "spyserver")
-                    : (!strcmp(scheme, "http") || ((!strcmp(driver, "openwebrx") || !strcmp(driver, "fmdx")) && tls))) &&
+                    : (!strcmp(scheme, "http") || ((!strcmp(driver, "openwebrx") || !strcmp(driver, "fmdx") || !strcmp(driver, "novasdr")) && tls))) &&
              name && *name && strlen(name) <= 253 && !g_uri_get_userinfo(uri) && !g_uri_get_query(uri) && !g_uri_get_fragment(uri) &&
              (!path || !*path || !strcmp(path, "/"));
 
@@ -1935,6 +1935,7 @@ static void websdr_request(const char *event, const void *data, size_t length, r
                                         : !strcmp(driver, "rtl_tcp")   ? UINT64_C(1766000000)
                                         : !strcmp(driver, "spyserver") ? UINT64_C(4294967295)
                                         : !strcmp(driver, "fmdx")      ? UINT64_C(110000000)
+                                        : !strcmp(driver, "novasdr")   ? UINT64_C(10000000000)
                                                                        : UINT64_C(30000000)) ||
                           !*initial_mode || strlen(initial_mode) >= 16)) {
       error = "Invalid initial SDR tuning";
