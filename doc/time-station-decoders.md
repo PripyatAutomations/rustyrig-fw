@@ -84,8 +84,14 @@ time observation with a recent PCM marker, then performs one OS clock step
 and exits. A dedicated `org.rustyrig.set-system-time` Polkit action
 authorizes only `/usr/libexec/rustyrig/rr-time-set-helper`, using
 `auth_admin` rather than `auth_admin_keep` so the standard policy does not
-cache authorization for later operations. The main client is never launched
-as root, and the helper accepts only a single validated UTC timestamp.
+cache authorization for later operations. The main client is never launched as root. The helper is briefly started
+as root by `pkexec`, but immediately switches to the requesting user's UID
+and GID, removes supplementary groups, and retains only `CAP_SYS_TIME`
+before reporting READY or accepting a timestamp. The `clock_settime()`
+operation therefore runs as a non-root process. If dropping privileges
+fails, the helper refuses to set the clock. No filesystem `setcap` is
+installed, so users cannot bypass Polkit by running the helper directly.
+The helper accepts only a single validated UTC timestamp.
 The user must authorize again for another step. No daemon or
 unprompted system time adjustment is enabled.
 
