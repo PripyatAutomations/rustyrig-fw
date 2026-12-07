@@ -20,7 +20,7 @@ on:
       - 'rrserver/mesh.wss.c'
       - 'inc/rrclient/audio.blocks.h'
       - 'rrclient/gtk/gtk.graph.c'
-      - 'doc/examples/scripts/listener-routing.rrs'
+      - 'rrscripts/listener-routing.rrs'
       - 'mk/install.mk'
       - 'debian/rules'
       - 'rrclient/logic.model.c'
@@ -180,8 +180,8 @@ jobs:
           /tmp/test-listener-script
       - name: Verify stereo listener autoload script syntax and core utility state
         run: |
-          test -f doc/examples/scripts/listener-routing.rrs
-          grep -F 'routing.utility.listener()' doc/examples/scripts/listener-routing.rrs
+          test -f rrscripts/listener-routing.rrs
+          grep -F 'routing.utility.listener()' rrscripts/listener-routing.rrs
           grep -F 'listener-routing.rrs' mk/install.mk
           grep -F 'listener-routing.rrs' debian/rules
 
