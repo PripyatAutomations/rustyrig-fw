@@ -2773,11 +2773,11 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio, void *userdata)
    dict_add(item, "playback_device", playback_device && *playback_device ? playback_device : "default");
    dict_add(item, "rx_configured", rx ? "true" : "false");
    dict_add(item, "tx_configured", tx ? "true" : "false");
-   bool physical_ready = false;
-   const bool capture_present = rrserver_media_audio_rig_device_ready(id, true, &physical_ready);
-   dict_add(item, "capture_runtime", !capture_present ? "unwired" : physical_ready ? "ready" : "opening");
-   const bool playback_present = rrserver_media_audio_rig_device_ready(id, false, &physical_ready);
-   dict_add(item, "playback_runtime", !playback_present ? "unwired" : physical_ready ? "ready" : "opening");
+   bool physical_ready = false, physical_failed = false;
+   const bool capture_present = rrserver_media_audio_rig_device_ready(id, true, &physical_ready, &physical_failed);
+   dict_add(item, "capture_runtime", !capture_present ? "unwired" : physical_ready ? "ready" : physical_failed ? "failed" : "opening");
+   const bool playback_present = rrserver_media_audio_rig_device_ready(id, false, &physical_ready, &physical_failed);
+   dict_add(item, "playback_runtime", !playback_present ? "unwired" : physical_ready ? "ready" : physical_failed ? "failed" : "opening");
    char rate_text[16];
    g_snprintf(rate_text, sizeof(rate_text), "%u", rate);
    dict_add(item, "device_rate_hz", rate_text);
