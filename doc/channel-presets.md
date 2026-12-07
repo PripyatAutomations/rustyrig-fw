@@ -38,7 +38,10 @@ This opens the resizable floating RustyRig editor; its Always on Top preference\
   Use **New Group**, **Rename Group**, or **Delete Group** (also available by
   right-clicking a group). Empty groups persist in `client.db`. Renaming a
   group moves all its memories to the new name transactionally. Deleting a
-  group requires confirmation and permanently deletes its memories.
+  group requires confirmation and moves its memories into permanent **Ungrouped**.
+  Slot collisions are resolved by assigning free channel numbers, preserving
+  every memory. Ungrouped also displays memories lacking a recognized group,
+  and cannot itself be renamed or deleted.
 - **Copy from VFO** reads the active receiver/VFO frequency and mode, and
   numeric bandwidth when available, into a new unsaved memory in the chosen
   group (default `USER`). It finds a free slot, sets TX power metadata to 0,
