@@ -4,6 +4,7 @@
 /* Persistent client settings and network database. SQL lives in sql/. */
 #include <rrclient/database.h>
 #include <rrclient/channel.presets.h>
+#include <rustyrig/sql.trace.h>
 #include <sqlite3.h>
 #include <glib.h>
 #include <glib/gstdio.h>
@@ -22,6 +23,14 @@ static bool startup_db_existed;
  * log SQL text or bound parameter values (they can contain user secrets). */
 static int client_sql_profile(unsigned type, void *user, void *statement, void *duration) {
    (void)user;
+   if (type == SQLITE_TRACE_STMT && statement) {
+      if (cfg_get_bool("debug.db.show-sql", false)) {
+         char *safe = rr_sql_trace_safe_statement(statement);
+         Log(LOG_INFO, "debug.db", "Client SQL: %s", safe);
+         g_free(safe);
+      }
+      return 0;
+   }
    if (type != SQLITE_TRACE_PROFILE || !statement || !duration) {
       return 0;
    }
@@ -387,7 +396,7 @@ bool rrclient_database_init(void) {
    }
    g_chmod(path, 0600);
    sqlite3_busy_timeout(client_db, 2000);
-   sqlite3_trace_v2(client_db, SQLITE_TRACE_PROFILE, client_sql_profile, NULL);
+   sqlite3_trace_v2(client_db, SQLITE_TRACE_STMT | SQLITE_TRACE_PROFILE, client_sql_profile, NULL);
 
    /* Migrates existing v4 databases without changing their user_version. */
    if (sqlite3_exec(client_db, "CREATE TABLE IF NOT EXISTS config_overrides (key TEXT PRIMARY KEY, value TEXT NOT NULL)", NULL, NULL, NULL) != SQLITE_OK) {
