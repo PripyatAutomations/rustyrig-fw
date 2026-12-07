@@ -13061,8 +13061,11 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
    }
 
    if (event->type == GDK_2BUTTON_PRESS) {
-      char trunk_id[64];
-      if (routing_trunk_hit(gx, gy, trunk_id))
+      char trunk_id[64], pin_id[16], port_trunk[64];
+      /* Double-click the BODY to edit; port clicks keep their wiring
+       * semantics and must never accidentally open a properties dialog. */
+      if (routing_trunk_hit(gx, gy, trunk_id) &&
+          !routing_trunk_pin_hit(gx, gy, port_trunk, pin_id))
          return routing_trunk_properties(trunk_id);
    }
    if (event->type == GDK_BUTTON_PRESS) {
