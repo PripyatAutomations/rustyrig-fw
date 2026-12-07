@@ -14,6 +14,8 @@ typedef struct {
 } rr_vrig_audio_channels_request_t;
 unsigned rr_vrig_audio_channels(unsigned slot);
 bool rr_vrig_audio_enabled(unsigned slot);
+/* True only after the virtual PCM endpoints and mixers are running. */
+bool rr_vrig_audio_ready(unsigned slot);
 void rr_vrig_audio_set_channels(const rr_vrig_audio_channels_request_t *request);
 
 typedef struct {
