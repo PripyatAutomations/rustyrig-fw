@@ -568,37 +568,139 @@ bool rr_audio_route_page_update(rr_audio_route_document_t *doc, unsigned id, con
    }
    return false;
 }
-/* Page deletion is presentation-only. Work on a clone, rehome every
- * explicit node placement and both trunk ends, and validate the complete
- * serializable graph before publishing it. Never remove DSP or cables. */
-bool rr_audio_route_page_remove(rr_audio_route_document_t *doc, unsigned id) {
+/* Resolve the one independent sound-card block represented by a page
+ * placement. A duplicate/ambiguous identity must fail closed. */
+static int page_soundcard_index(const rr_audio_route_document_t *doc, const char *block_id) {
+   int found = -1;
+   for (unsigned i = 0; i < doc->capture_count; i++) {
+      const rr_audio_route_capture_node_t *card = &doc->captures[i];
+      const rr_audio_route_sink_node_t *sink = card->sink_ref &&
+         card->sink_ref <= doc->sink_count ? &doc->sinks[card->sink_ref - 1] : NULL;
+      char id[320];
+      if (card->virtual_slot)
+         g_snprintf(id, sizeof(id), "virtual:rrserver-dsp%u", card->virtual_slot - 1u);
+      else
+         g_snprintf(id, sizeof(id), "soundcard:%s",
+                    card->name[0] ? card->name : sink ? sink->name : "unavailable");
+      if (!strcmp(id, block_id)) {
+         if (found >= 0) return -1; /* ambiguous */
+         found = (int)i;
+      }
+   }
+   return found;
+}
+/* Delete a standalone card and remove its explicit audio connections.
+ * This operates only on a private document candidate, never on the server. */
+static void page_soundcard_drop(rr_audio_route_document_t *doc, unsigned index) {
+   const unsigned sink_ref = doc->captures[index].sink_ref;
+   for (unsigned e = 0; e < doc->capture_edge_count;) {
+      rr_audio_route_capture_edge_t *edge = &doc->capture_edges[e];
+      if (edge->capture_index == index) {
+         memmove(edge, edge + 1,
+                 (--doc->capture_edge_count - e) * sizeof(*edge));
+         continue;
+      }
+      if (edge->capture_index > index) edge->capture_index--;
+      e++;
+   }
+   memmove(&doc->captures[index], &doc->captures[index + 1],
+           (doc->capture_count - index - 1) * sizeof(doc->captures[0]));
+   doc->capture_count--;
+   if (!sink_ref) return;
+   const unsigned sink_index = sink_ref - 1u;
+   for (unsigned e = 0; e < doc->sink_edge_count;) {
+      rr_audio_route_sink_edge_t *edge = &doc->sink_edges[e];
+      if (edge->sink_index == sink_index) {
+         memmove(edge, edge + 1,
+                 (--doc->sink_edge_count - e) * sizeof(*edge));
+         continue;
+      }
+      if (edge->sink_index > sink_index) edge->sink_index--;
+      e++;
+   }
+   memmove(&doc->sinks[sink_index], &doc->sinks[sink_index + 1],
+           (doc->sink_count - sink_index - 1) * sizeof(doc->sinks[0]));
+   doc->sink_count--;
+   for (unsigned i = 0; i < doc->capture_count; i++) {
+      unsigned *ref = &doc->captures[i].sink_ref;
+      if (*ref == sink_ref) *ref = 0;
+      else if (*ref > sink_ref) (*ref)--;
+   }
+}
+/* Only an empty page may be deleted by default. Explicit destructive
+ * deletion is limited to independent sound-card blocks and trunk pairs
+ * wholly within the page. Rig-owned CAT/PTT/VFO, modems, SDR workers,
+ * and cross-page trunk peers must first be moved/removed individually. */
+bool rr_audio_route_page_remove(rr_audio_route_document_t *doc, unsigned id, bool delete_blocks) {
    if (!doc || id == 1 || !rr_audio_route_page_valid(doc, id)) return false;
    rr_audio_route_document_t *candidate = g_memdup2(doc, sizeof(*doc));
    if (!candidate) return false;
-   unsigned page_index = candidate->page_count;
-   for (unsigned i = 0; i < candidate->page_count; i++)
-      if (candidate->pages[i].id == id) { page_index = i; break; }
-   if (page_index >= candidate->page_count) { g_free(candidate); return false; }
-   for (unsigned i = 0; i < candidate->page_block_count;) {
-      if (candidate->page_blocks[i].page_id != id) { i++; continue; }
-      /* Page 1 is implicit: remove this placement rather than storing it. */
-      memmove(&candidate->page_blocks[i], &candidate->page_blocks[i+1],
-              (--candidate->page_block_count-i)*sizeof(candidate->page_blocks[0]));
-      memset(&candidate->page_blocks[candidate->page_block_count], 0, sizeof(candidate->page_blocks[0]));
+   bool ok = true;
+   for (unsigned i = 0; ok && i < candidate->page_block_count; i++) {
+      const rr_audio_route_page_block_t *placement = &candidate->page_blocks[i];
+      if (placement->page_id != id) continue;
+      if (!delete_blocks || page_soundcard_index(candidate, placement->block_id) < 0)
+         ok = false;
    }
-   for (unsigned i = 0; i < candidate->trunk_count; i++)
-      for (unsigned side = 0; side < 2; side++)
-         if (candidate->trunks[i].page[side] == id)
-            candidate->trunks[i].page[side] = 1;
-   memmove(&candidate->pages[page_index], &candidate->pages[page_index+1],
-           (--candidate->page_count-page_index)*sizeof(candidate->pages[0]));
-   memset(&candidate->pages[candidate->page_count], 0, sizeof(candidate->pages[0]));
-   char *snapshot = rr_audio_route_document_format(candidate);
-   rr_audio_route_document_t *validated = g_new0(rr_audio_route_document_t, 1);
-   bool ok = snapshot && validated && rr_audio_route_document_parse(snapshot, validated, NULL, 0);
+   for (unsigned i = 0; ok && i < candidate->trunk_count; i++) {
+      const rr_audio_route_trunk_t *trunk = &candidate->trunks[i];
+      if ((trunk->page[0] == id || trunk->page[1] == id) &&
+          (!delete_blocks || trunk->page[0] != id || trunk->page[1] != id))
+         ok = false;
+   }
+   /* Delete referenced standalone cards in descending index order, so
+    * sink/capture indices and the physical cabling stay consistent. */
+   if (ok && delete_blocks) {
+      for (unsigned i = candidate->capture_count; i > 0; i--) {
+         const rr_audio_route_capture_node_t *card = &candidate->captures[i - 1];
+         const rr_audio_route_sink_node_t *sink = card->sink_ref &&
+            card->sink_ref <= candidate->sink_count ?
+            &candidate->sinks[card->sink_ref - 1] : NULL;
+         char block_id[320];
+         if (card->virtual_slot)
+            g_snprintf(block_id,sizeof(block_id),"virtual:rrserver-dsp%u",card->virtual_slot - 1u);
+         else
+            g_snprintf(block_id,sizeof(block_id),"soundcard:%s",
+                       card->name[0] ? card->name : sink ? sink->name : "unavailable");
+         for (unsigned p = 0; p < candidate->page_block_count; p++)
+            if (candidate->page_blocks[p].page_id == id &&
+                !strcmp(candidate->page_blocks[p].block_id, block_id)) {
+               page_soundcard_drop(candidate,i - 1);
+               break;
+            }
+      }
+      for (unsigned i = 0; i < candidate->trunk_count;) {
+         if (candidate->trunks[i].page[0] == id && candidate->trunks[i].page[1] == id) {
+            memmove(&candidate->trunks[i],&candidate->trunks[i + 1],
+                    (--candidate->trunk_count - i) * sizeof(candidate->trunks[0]));
+            continue;
+         }
+         i++;
+      }
+   }
+   if (ok) {
+      for (unsigned i = 0; i < candidate->page_block_count;) {
+         if (candidate->page_blocks[i].page_id == id) {
+            memmove(&candidate->page_blocks[i],&candidate->page_blocks[i + 1],
+                    (--candidate->page_block_count - i) * sizeof(candidate->page_blocks[0]));
+            continue;
+         }
+         i++;
+      }
+      for (unsigned i = 0; i < candidate->page_count; i++) {
+         if (candidate->pages[i].id != id) continue;
+         memmove(&candidate->pages[i],&candidate->pages[i + 1],
+                 (--candidate->page_count - i) * sizeof(candidate->pages[0]));
+         break;
+      }
+      char *snapshot = rr_audio_route_document_format(candidate);
+      rr_audio_route_document_t *verified = g_new0(rr_audio_route_document_t, 1);
+      ok = snapshot && verified &&
+           rr_audio_route_document_parse(snapshot, verified, NULL, 0);
+      g_free(verified);
+      g_free(snapshot);
+   }
    if (ok) *doc = *candidate;
-   g_free(snapshot);
-   g_free(validated);
    g_free(candidate);
    return ok;
 }
