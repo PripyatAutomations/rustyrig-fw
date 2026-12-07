@@ -14,7 +14,7 @@ static rr_channel_preset_t library[256];
 static size_t library_count;
 static bool seeded_initial = true, seeded_oz7igy = false;
 static rrconn_t connection;
-static int sent_freq, sent_mode, sent_width;
+static int sent_freq, sent_mode, sent_width, local_freq, local_mode, local_width;
 static const char *last_room, *last_vfo;
 static unsigned long last_hz;
 
@@ -113,10 +113,12 @@ bool rrclient_media_sdr_tune(const char *room, uint32_t hz, const char *mode) {
    return false;
 }
 bool rrclient_local_bridge_request_tune(rr_local_tune_kind_t kind, char vfo, uint64_t hz, const char *text) {
-   (void)kind;
    (void)vfo;
    (void)hz;
    (void)text;
+   if (kind == RR_LOCAL_TUNE_FREQUENCY) local_freq++;
+   if (kind == RR_LOCAL_TUNE_MODE) local_mode++;
+   if (kind == RR_LOCAL_TUNE_WIDTH) local_width++;
    return true;
 }
 bool ws_send_freq_cmd_in_room(rrconn_t *c, const char *vfo, long hz, const char *room) {
@@ -218,6 +220,8 @@ int main(int argc, char **argv) {
    assert(rr_channel_preset_apply_profile(&wasteland_copy, "test", "#test-rig0", "B"));
    assert(sent_freq == 1 && sent_mode == 1 && sent_width == 1);
    assert(last_hz == 3840000 && !strcmp(last_room, "#test-rig0") && !strcmp(last_vfo, "B"));
+   assert(rr_channel_preset_apply_profile(&wasteland_copy, NULL, "&local-sdr", "A"));
+   assert(local_freq == 1 && local_mode == 1 && local_width == 0);
    assert(!rr_channel_preset_apply_profile(wasteland, "absent", "#test-rig0", "A"));
    rr_channel_preset_t special = wasteland_copy;
    g_strlcpy(special.group, "HF.Broadcast\\\\Archive", sizeof(special.group));
