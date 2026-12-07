@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 //
 // rrclient/gtk/gtk.pipeline-editor.c: In-process GTK GStreamer pipeline editor.
 //    This is part of rustyrig-fw.
@@ -1131,6 +1132,7 @@ static GtkWidget *build_work_area(editor_t *editor) {
    gtk_container_add(GTK_CONTAINER(header_scroll), header);
    gtk_box_pack_start(GTK_BOX(box), header_scroll, FALSE, FALSE, 4);
    editor->pipeline_status = gtk_label_new("");
+   rr_gtk_status_watch(editor->pipeline_status,"gtk.pipeline-editor",LOG_INFO);
    gtk_label_set_line_wrap(GTK_LABEL(editor->pipeline_status), TRUE);
    gtk_label_set_xalign(GTK_LABEL(editor->pipeline_status), 0);
    gtk_style_context_add_class(gtk_widget_get_style_context(editor->pipeline_status), "error");
