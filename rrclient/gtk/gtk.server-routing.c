@@ -2937,11 +2937,20 @@ static gboolean audio_reveal_staged_card(gpointer data) {
    g_free(xy);
    return G_SOURCE_REMOVE;
 }
+static void audio_save(GtkButton *button, gpointer unused);
+static gboolean audio_card_apply_after_add(gpointer unused) {
+   (void)unused;
+   if (audio_loaded && audio_editable && audio_dirty && !*audio_pending_kind)
+      audio_save(NULL, NULL); /* Existing privileged Apply confirmation. */
+   return G_SOURCE_REMOVE;
+}
 static void audio_card_configure(gint edit_index) {
    if (!audio_loaded || !audio_editable || !audio_document) {
       return;
    }
    const gboolean editing = edit_index >= 0 && (guint)edit_index < audio_document->capture_count;
+   const gboolean clean_on_entry = !audio_dirty;
+   gboolean auto_apply_rx = FALSE;
    if (editing && audio_document->captures[edit_index].virtual_slot) {
       /* Virtual endpoints are process-owned, not manually selected cards.
        * Preserve their immutable generated monitor/remap identity. */
@@ -3238,6 +3247,10 @@ static void audio_card_configure(gint edit_index) {
             }
          }
          audio_dirty = TRUE;
+         /* A new microphone with a freshly created RX edge is ready to
+          * apply immediately, but do not auto-save any pre-existing draft. */
+         auto_apply_rx = !editing && clean_on_entry && server_auto_route_enabled && mic_on &&
+                         audio_document->capture_edge_count > 0;
          audio_size_canvas();
          if (!editing) {
             memset(audio_selected_nodes, 0, sizeof(audio_selected_nodes));
@@ -3268,6 +3281,11 @@ static void audio_card_configure(gint edit_index) {
    gtk_widget_destroy(dialog);
    if (reveal_card) {
       g_idle_add(audio_reveal_staged_card, reveal_card);
+   }
+   if (auto_apply_rx) {
+      /* Keep the normal confirmation and server CAS validation. Schedule
+       * after the add dialog closes, never during a nested GTK dialog. */
+      g_idle_add(audio_card_apply_after_add, NULL);
    }
 }
 static void audio_card_edit_menu(GtkMenuItem *item, gpointer unused) {
