@@ -6288,6 +6288,7 @@ static gboolean audio_result(dict *row, const char *profile) {
    audio_document = document;
    audio_page_fill(audio_active_page);
    server_marks_reload();
+   const gint64 previous_revision = audio_revision;
    audio_revision = number;
    audio_wire_armed = FALSE;
    audio_drag_source = audio_drag_target = -1;
@@ -6305,7 +6306,7 @@ static gboolean audio_result(dict *row, const char *profile) {
    /* A successful PUT returns a saved snapshot. Also clear a pending
     * Apply when a newer authoritative revision arrives via subscription:
     * another valid snapshot must not leave a stale timeout running. */
-   if (saved || (*audio_pending_kind && !strcmp(audio_pending_kind, "routing") && number > 0 && number != audio_revision))
+   if (saved || (*audio_pending_kind && !strcmp(audio_pending_kind, "routing") && number > previous_revision))
       audio_pending_stop("routing");
    const char *warning = dict_get(row, "warning", "");
    gtk_label_set_text(GTK_LABEL(audio_status),
