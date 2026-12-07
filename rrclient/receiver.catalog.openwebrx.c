@@ -162,7 +162,7 @@ static void arm(void) {
 }
 
 bool rrclient_openwebrx_catalog_request(bool force) {
-   rrconn_t *connection = rrclient_active_connection();
+   rrconn_t *connection = rrclient_receiver_catalog_connection();
 
    if (!connection || !connection->is_ws || !connection->authenticated) {
       return false;
