@@ -65,7 +65,7 @@ Description: Public RustyRig modem-worker development headers
 Package: rustyrig-rrbridge
 Architecture: any
 Depends: ${shlibs:Depends}, ${misc:Depends}
-Recommends: ffmpeg
+Recommends: ffmpeg, libopus0
 # Bridge host and Kiwi module previously belonged to rustyrig-server and rustyrig-bridge.
 Breaks: rustyrig-bridge (<< 1.0.3~)
 Replaces: rustyrig-bridge (<< 1.0.3~), rustyrig-server (<< 1.0.3~)
