@@ -169,7 +169,7 @@ defconfig_t defcfg[] = {
    {"ui.gtk.patchbay.block-decoration", "medium", "Patchbay highlight intensity without changing geometry", DEFCONFIG_ENUM, "none|subtle|medium|high"},
    {"profiling.core.stdout", "true", "Mirror core watchdog diagnostics to terminal in GUI mode only", DEFCONFIG_BOOL, NULL},
    {"profiling.gtk.watchdog", "true", "Keep lightweight GTK stall watchdog enabled", DEFCONFIG_BOOL, NULL},
-   {"profiling.gtk.detailed", "false", "Enable verbose GTK profiling; Config Profile GTK toggle", DEFCONFIG_BOOL, NULL},
+   {"profiling.gtk.detailed", "false", "Enable verbose GTK profiling; Debug toolbar menu", DEFCONFIG_BOOL, NULL},
    {"profiling.gtk.stall-ms", "500", "UI heartbeat stall threshold in milliseconds (100-60000)", DEFCONFIG_UINT, NULL},
    {"profiling.gtk.slow-ms", "250", "Slow GTK callback threshold in milliseconds (10-60000)", DEFCONFIG_UINT, NULL},
    {"profiling.gtk.metrics", "true", "Include GTK METRIC records in detailed profiling", DEFCONFIG_BOOL, NULL},
