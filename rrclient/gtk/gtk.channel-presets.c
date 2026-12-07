@@ -329,6 +329,8 @@ void gtk_channel_presets_show(void) {
    if (active) {
       refresh_servers(active);
       rr_floating_panel_present(active->panel);
+      /* An explicit launcher click requests a floating editor, not a dock. */
+      rr_floating_panel_move_named("channel-memories", "T", -1, -1);
       return;
    }
    extern GtkWidget *main_window, *main_notebook;
@@ -435,6 +437,8 @@ void gtk_channel_presets_show(void) {
    gtk_box_pack_start(GTK_BOX(main), ui->status, FALSE, FALSE, 0);
    refresh(ui);
    rr_floating_panel_present(ui->panel);
+   /* Ignore an old saved top/side dock on an explicit editor launch. */
+   rr_floating_panel_move_named("channel-memories", "T", -1, -1);
    /* Subscribe only after the panel is fully constructed and visible.
     * Failure to subscribe must not prevent normal memory editing. */
    memory_vfo_known = FALSE;
