@@ -19,6 +19,14 @@ bool rr_channel_preset_save(const rr_channel_preset_t *preset);
 bool rr_channel_preset_load(const char *group, unsigned slot, rr_channel_preset_t *out);
 bool rr_channel_preset_delete(const char *group, unsigned slot);
 void rr_channel_preset_foreach(rr_channel_preset_visitor visitor, void *user);
+/* Persistent groups, including empty ones. Rename/delete operate atomically
+ * on the group and its memory rows; delete is destructive to its memories. */
+typedef void (*rr_channel_group_visitor)(const char *group, void *user);
+void rr_channel_group_foreach(rr_channel_group_visitor visitor, void *user);
+bool rr_channel_group_create(const char *name);
+bool rr_channel_group_rename(const char *old_name, const char *new_name);
+bool rr_channel_group_delete(const char *name);
+
 bool rr_channel_preset_import(const char *file, bool replace, char **error);
 bool rr_channel_preset_export(const char *file, char **error);
 bool rr_channel_preset_valid(const rr_channel_preset_t *preset);
