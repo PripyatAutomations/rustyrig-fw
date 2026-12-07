@@ -5,6 +5,7 @@
 #include <librustyui/patchbay.arrange.h>
 #include <librustyui/patchbay.style.h>
 #include <librustyui/gtk.patchbay.page.h>
+#include <librustyui/gtk.patchbay.owner.h>
 #include <librustyui/gtk.patchbay.controls.h>
 #include <librustyaxe/config.h>
 #include <librustyscript/signal.gate.h>
@@ -2748,6 +2749,39 @@ static void server_audio_view_build(server_audio_view_t *v) {
       if (!rrui_patch_block_visible(server_show_inactive_blocks, v->nodes[n].stale, v->nodes[n].failed))
          v->nodes[n].hidden = TRUE;
 }
+/* Automatically group only the 15 rig-owned nodes. Physical cards,
+ * shared modems and trunk endpoints are independent graph resources.
+ * Each page gets a frame around just its visible slice of the rig. */
+static gboolean audio_rig_group_frame(const server_audio_view_t *v, guint rig_index,
+                                       rrui_gtk_patch_owner_frame_t *frame) {
+   return audio_rigs && v && frame && rig_index < audio_rigs->len &&
+      (rig_index + 1u) * SB_COUNT <= v->count &&
+      rrui_gtk_patch_owner_bounds(&v->nodes[rig_index * SB_COUNT], SB_COUNT, frame);
+}
+static void audio_rig_groups_draw(cairo_t *cr, const server_audio_view_t *v, gboolean headers) {
+   for (guint i = 0; audio_rigs && i < audio_rigs->len; i++) {
+      rrui_gtk_patch_owner_frame_t frame;
+      if (!audio_rig_group_frame(v, i, &frame)) continue;
+      const rr_server_audio_rig_view_t *rig = g_ptr_array_index(audio_rigs, i);
+      gboolean selected = FALSE;
+      for (guint j = i * SB_COUNT; j < (i + 1u) * SB_COUNT &&
+                                            j < G_N_ELEMENTS(audio_selected_nodes); j++)
+         if (audio_selected_nodes[j] && !v->nodes[j].hidden) { selected = TRUE; break; }
+      gchar *title = rig->rig_name[0] && strcmp(rig->rig_name, rig->alias) ?
+         g_strdup_printf("%s · %s", rig->alias, rig->rig_name) : g_strdup(rig->alias);
+      rrui_gtk_patch_owner_draw(cr, &frame, rig->id, title, selected, headers);
+      g_free(title);
+   }
+}
+static gint audio_rig_group_header_at(const server_audio_view_t *v, double x, double y) {
+   if (!audio_rigs || !v) return -1;
+   for (gint i = (gint)audio_rigs->len - 1; i >= 0; i--) {
+      rrui_gtk_patch_owner_frame_t frame;
+      if (audio_rig_group_frame(v, (guint)i, &frame) &&
+          rrui_gtk_patch_owner_header_hit(&frame, x, y)) return i;
+   }
+   return -1;
+}
 static gboolean audio_draw(GtkWidget *widget, cairo_t *cr, gpointer user) {
    (void)widget;
    (void)user;
@@ -2759,6 +2793,9 @@ static gboolean audio_draw(GtkWidget *widget, cairo_t *cr, gpointer user) {
    audio_page_background_draw(widget, cr);
    cairo_save(cr);
    cairo_scale(cr, audio_zoom, audio_zoom);
+   /* Rig ownership is a background grouping, never a signal cable.
+    * The independently routed physical cards live outside this frame. */
+   audio_rig_groups_draw(cr, &graph, FALSE);
    /* Exactly the Routing layering order: section backgrounds, blocks and
     * foreground wires, then annotation labels above the complete graph. */
    rr_marks_draw_background(server_marks, cr);
@@ -2807,6 +2844,7 @@ static gboolean audio_draw(GtkWidget *widget, cairo_t *cr, gpointer user) {
    g_hash_table_unref(roots);
    rr_gtk_graph_set_rackbay_style(previous_rackbay);
    rr_marks_draw_labels(server_marks, cr);
+   audio_rig_groups_draw(cr, &graph, TRUE); /* readable above cables */
    if (audio_marquee_active) {
       double left = MIN(audio_marquee_x0, audio_marquee_x1);
       double top = MIN(audio_marquee_y0, audio_marquee_y1);
@@ -5406,6 +5444,24 @@ static gboolean audio_canvas_press(GtkWidget *widget, GdkEventButton *event, gpo
       audio_size_canvas();
    }
    if (!found) {
+      const gint group_index = event->button == GDK_BUTTON_PRIMARY ?
+         audio_rig_group_header_at(&v, x, y) : -1;
+      if (group_index >= 0 && (event->type == GDK_BUTTON_PRESS || event->type == GDK_2BUTTON_PRESS)) {
+         if (event->type == GDK_2BUTTON_PRESS) {
+            const rr_server_audio_rig_view_t *rig = g_ptr_array_index(audio_rigs, (guint)group_index);
+            server_audio_view_clear(&v);
+            audio_backend_dialog(rig);
+            return TRUE;
+         }
+         if (!(event->state & (GDK_SHIFT_MASK | GDK_CONTROL_MASK)))
+            memset(audio_selected_nodes, 0, sizeof(audio_selected_nodes));
+         for (guint i = (guint)group_index * SB_COUNT; i < ((guint)group_index + 1u) * SB_COUNT; i++)
+            if (i < G_N_ELEMENTS(audio_selected_nodes) && !v.nodes[i].hidden)
+               audio_selected_nodes[i] = TRUE;
+         server_audio_view_clear(&v);
+         gtk_widget_queue_draw(audio_canvas);
+         return TRUE;
+      }
       if (event->button == GDK_BUTTON_SECONDARY && event->type == GDK_BUTTON_PRESS) {
          server_audio_view_clear(&v);
          audio_add_canvas_menu(event);
