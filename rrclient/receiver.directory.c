@@ -1942,6 +1942,12 @@ static GString *web_directory_normalize(const char *body, const char *provider) 
    if (!src) return NULL;
    const bool fmdx = !strcmp(provider, "fmdx");
    const char *root = fmdx ? "dataset" : "instances";
+   /* Reject unrelated/error JSON rather than treating it as an empty
+    * directory and marking all previously cached stations deleted. */
+   if (dict_get_type(src, root) == VAL_END) {
+      dict_free(src);
+      return NULL;
+   }
    GString *out = g_string_new(NULL);
    g_string_append_printf(out, "{\"schema\":1,\"provider\":\"%s\",\"receivers\":[", provider);
    guint count = 0;
