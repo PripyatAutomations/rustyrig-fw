@@ -40,6 +40,7 @@ static GtkWidget *control_preview;
 static const char *selected(void);
 static gboolean pipeline_result(const char *action, dict *row, const char *profile);
 static void set_status(const char *message);
+static void rig_visual_menu(GtkWidget *menu, const char *node);
 static void audio_append_wire_actions(GtkWidget *menu, guint node);
 static void audio_arrange_menu(GtkWidget *menu);
 
@@ -2797,8 +2798,8 @@ static const char *rig_visual_get(const char *node) {
    if (!value) {
       char *key=rig_visual_key(node);
       char *saved=rrclient_database_setting_get(key);
-      g_hash_table_insert(rig_visual_cache,g_strdup(node),
-                          saved && *saved ? g_strdup(saved):g_strdup(""));
+      if (saved)
+         g_hash_table_insert(rig_visual_cache,g_strdup(node),g_strdup(saved));
       g_free(saved); g_free(key);
       value=g_hash_table_lookup(rig_visual_cache,node);
    }
@@ -2808,7 +2809,8 @@ static const char *rig_visual_get(const char *node) {
  * '<rig alias>.' prefix belong to that rig. Never infer from graph wires. */
 static guint rig_visual_owner(const server_audio_view_t *v,guint node) {
    if (!v || !audio_rigs || node>=v->count) return 0;
-   if (node<audio_rigs->len*SB_COUNT) return node/SB_COUNT+1;
+   const gboolean builtin=node<audio_rigs->len*SB_COUNT;
+   if (builtin && node%SB_COUNT==SB_RIG) return node/SB_COUNT+1;
    const char *id=v->ids[node];
    if (!id) return 0;
    const char *uuid=rig_visual_get(id);
@@ -2821,6 +2823,7 @@ static guint rig_visual_owner(const server_audio_view_t *v,guint node) {
       if (!strcmp(uuid,rig->id)) return i+1;
    }
    if (overridden) return 0; /* stale/deleted rig UUID; do not reassign */
+   if (builtin) return node/SB_COUNT+1;
    for (guint i=0;i<audio_rigs->len;i++) {
       const rr_server_audio_rig_view_t *rig=g_ptr_array_index(audio_rigs,i);
       size_t length=strlen(rig->alias);
@@ -2887,7 +2890,7 @@ static void rig_visual_assign(GtkMenuItem *item,gpointer unused) {
                               audio_selected_nodes[target];
    guint changed=0;
    for (guint i=0;i<view.count;i++) {
-      if (i<(audio_rigs?audio_rigs->len:0)*SB_COUNT) continue;
+      if (i<(audio_rigs?audio_rigs->len:0)*SB_COUNT && i%SB_COUNT==SB_RIG) continue;
       if (i==target || (selected && i<G_N_ELEMENTS(audio_selected_nodes) &&
                         audio_selected_nodes[i])) {
          rig_visual_store(view.ids[i],uuid);
@@ -2902,22 +2905,24 @@ static void rig_visual_menu(GtkWidget *menu,const char *node) {
    if (!menu || !node || !*node || !audio_rigs || !audio_rigs->len) return;
    server_audio_view_t v;
    server_audio_view_build(&v);
-   gboolean builtin=FALSE;
+   gboolean builtin=FALSE, grouped=FALSE;
    for (guint i=0;i<v.count;i++)
       if (v.ids[i] && !strcmp(v.ids[i],node)) {
-         builtin=i<audio_rigs->len*SB_COUNT;
+         builtin=i<audio_rigs->len*SB_COUNT && i%SB_COUNT==SB_RIG;
+         grouped=rig_visual_owner(&v,i)!=0;
          break;
       }
    server_audio_view_clear(&v);
+   if (grouped && !builtin) {
+      GtkWidget *remove=gtk_menu_item_new_with_label("Remove from Rig Group");
+      g_object_set_data_full(G_OBJECT(remove),"rig-node",g_strdup(node),g_free);
+      g_signal_connect(remove,"activate",G_CALLBACK(rig_visual_assign),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),remove);
+   }
    GtkWidget *item=gtk_menu_item_new_with_label("Add to rig group");
    GtkWidget *submenu=gtk_menu_new();
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(item),submenu);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu),item);
-   GtkWidget *none=gtk_menu_item_new_with_label("Ungroup");
-   gtk_widget_set_sensitive(none,!builtin);
-   g_object_set_data_full(G_OBJECT(none),"rig-node",g_strdup(node),g_free);
-   g_signal_connect(none,"activate",G_CALLBACK(rig_visual_assign),NULL);
-   gtk_menu_shell_append(GTK_MENU_SHELL(submenu),none);
    const char *current=rig_visual_get(node);
    if (!current) {
       server_audio_view_t graph;
@@ -3850,6 +3855,7 @@ static void audio_physical_capture_menu(GdkEventButton *event, guint index) {
    guint node = audio_capture_base() + index;
    if (node < view.count) {
       audio_page_menu_append(menu, view.ids[node]);
+      rig_visual_menu(menu, view.ids[node]);
    }
    server_audio_view_clear(&view);
    audio_append_wire_actions(menu, audio_capture_base() + index);
@@ -4455,6 +4461,7 @@ static void audio_block_menu(GdkEventButton *event, guint rig_index, guint slot)
    guint node = rig_index * SB_COUNT + slot;
    if (node < graph.count) {
       audio_page_menu_append(menu, graph.ids[node]);
+      rig_visual_menu(menu, graph.ids[node]);
    }
    server_audio_view_clear(&graph);
    audio_append_wire_actions(menu, rig_index * SB_COUNT + slot);
@@ -4576,6 +4583,7 @@ static void audio_modem_block_menu(GdkEventButton *event, guint index) {
    guint node = audio_rigs->len * SB_COUNT + index;
    if (node < view.count) {
       audio_page_menu_append(menu, view.ids[node]);
+      rig_visual_menu(menu, view.ids[node]);
    }
    server_audio_view_clear(&view);
    audio_append_wire_actions(menu, audio_rigs->len * SB_COUNT + index);
@@ -5138,6 +5146,7 @@ static void audio_sdr_block_menu(GdkEventButton *event, guint node) {
    server_audio_view_build(&view);
    if (node < view.count) {
       audio_page_menu_append(menu, view.ids[node]);
+      rig_visual_menu(menu, view.ids[node]);
    }
    server_audio_view_clear(&view);
    audio_append_wire_actions(menu, node);
