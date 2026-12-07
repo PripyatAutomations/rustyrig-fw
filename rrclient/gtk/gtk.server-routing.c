@@ -2782,8 +2782,10 @@ static gint audio_rig_group_header_at(const server_audio_view_t *v, double x, do
 static gboolean audio_draw(GtkWidget *widget, cairo_t *cr, gpointer user) {
    (void)widget;
    (void)user;
-   server_audio_view_t graph;
-   server_audio_view_build(&graph);
+   server_audio_view_t current = {0};
+   if (!audio_motion_view_valid)
+      server_audio_view_build(&current);
+   server_audio_view_t *graph = audio_motion_view_valid ? &audio_motion_view : &current;
    /* Identical faceplate policy for local and remote graphs. */
    rr_gtk_graph_set_appearance(cfg ? cfg_get("ui.gtk.patchbay.block-style") : NULL,
                                cfg ? cfg_get("ui.gtk.patchbay.block-decoration") : NULL);
@@ -2792,14 +2794,14 @@ static gboolean audio_draw(GtkWidget *widget, cairo_t *cr, gpointer user) {
    cairo_scale(cr, audio_zoom, audio_zoom);
    /* Rig ownership is a background grouping, never a signal cable.
     * The independently routed physical cards live outside this frame. */
-   audio_rig_groups_draw(cr, &graph, FALSE);
+   audio_rig_groups_draw(cr, graph, FALSE);
    /* Exactly the Routing layering order: section backgrounds, blocks and
     * foreground wires, then annotation labels above the complete graph. */
    rr_marks_draw_background(server_marks, cr);
    /* Shared faceplates; scoped to this draw so Routing's view is untouched. */
    gboolean previous_rackbay = rr_gtk_graph_rackbay_style();
    rr_gtk_graph_set_rackbay_style(server_rackbay_view);
-   rr_gtk_graph_draw_foreground(cr, graph.nodes, graph.count, graph.edges, graph.edge_count);
+   rr_gtk_graph_draw_foreground(cr, graph->nodes, graph->count, graph->edges, graph->edge_count);
    GHashTable *roots = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
    if (server_wire_highlights) {
       GHashTableIter iter;
@@ -2811,37 +2813,37 @@ static gboolean audio_draw(GtkWidget *widget, cairo_t *cr, gpointer user) {
    }
    if (server_auto_highlight_enabled) {
       guint count = 0, chosen = 0;
-      for (guint i = 0; i < graph.count && i < G_N_ELEMENTS(audio_selected_nodes); i++) {
-         if (audio_selected_nodes[i] && !graph.nodes[i].hidden) {
+      for (guint i = 0; i < graph->count && i < G_N_ELEMENTS(audio_selected_nodes); i++) {
+         if (audio_selected_nodes[i] && !graph->nodes[i].hidden) {
             chosen = i;
             count++;
          }
       }
-      if (rrui_patch_auto_highlight(server_auto_highlight_enabled, count) && graph.ids[chosen]) {
-         g_hash_table_add(roots, g_strdup(graph.ids[chosen]));
+      if (rrui_patch_auto_highlight(server_auto_highlight_enabled, count) && graph->ids[chosen]) {
+         g_hash_table_add(roots, g_strdup(graph->ids[chosen]));
       }
    }
    if (g_hash_table_size(roots)) {
-      rr_gtk_graph_edge_t *marked = g_new(rr_gtk_graph_edge_t, graph.edge_count);
+      rr_gtk_graph_edge_t *marked = g_new(rr_gtk_graph_edge_t, graph->edge_count);
       guint count = 0;
-      for (guint i = 0; i < graph.edge_count; i++) {
-         const rr_gtk_graph_edge_t *e = &graph.edges[i];
-         if (e->from >= graph.count || e->to >= graph.count) {
+      for (guint i = 0; i < graph->edge_count; i++) {
+         const rr_gtk_graph_edge_t *e = graph->edges[i];
+         if (e->from >= graph->count || e->to >= graph->count) {
             continue;
          }
-         if (g_hash_table_contains(roots, graph.ids[e->from]) || g_hash_table_contains(roots, graph.ids[e->to])) {
+         if (g_hash_table_contains(roots, graph->ids[e->from]) || g_hash_table_contains(roots, graph->ids[e->to])) {
             marked[count++] = *e;
          }
       }
       if (count) {
-         rr_gtk_graph_draw_highlight(cr, graph.nodes, graph.count, marked, count);
+         rr_gtk_graph_draw_highlight(cr, graph->nodes, graph->count, marked, count);
       }
       g_free(marked);
    }
    g_hash_table_unref(roots);
    rr_gtk_graph_set_rackbay_style(previous_rackbay);
    rr_marks_draw_labels(server_marks, cr);
-   audio_rig_groups_draw(cr, &graph, TRUE); /* readable above cables */
+   audio_rig_groups_draw(cr, graph, TRUE); /* readable above cables */
    if (audio_marquee_active) {
       double left = MIN(audio_marquee_x0, audio_marquee_x1);
       double top = MIN(audio_marquee_y0, audio_marquee_y1);
@@ -2856,8 +2858,8 @@ static gboolean audio_draw(GtkWidget *widget, cairo_t *cr, gpointer user) {
       cairo_set_dash(cr, dashes, 2, 0.);
       cairo_stroke(cr);
    }
-   if (audio_drag_source >= 0 && (guint)audio_drag_source < graph.count) {
-      const rr_gtk_graph_node_t *source = &graph.nodes[audio_drag_source];
+   if (audio_drag_source >= 0 && (guint)audio_drag_source < graph->count) {
+      const rr_gtk_graph_node_t *source = graph->nodes[audio_drag_source];
       const double x = source->x + RR_GTK_GRAPH_NODE_W, y = source->y + 56.;
       cairo_set_source_rgb(cr, .34, .78, .93);
       cairo_set_line_width(cr, 2.);
@@ -2866,7 +2868,7 @@ static gboolean audio_draw(GtkWidget *widget, cairo_t *cr, gpointer user) {
       cairo_stroke(cr);
    }
    cairo_restore(cr);
-   server_audio_view_clear(&graph);
+   if (!audio_motion_view_valid) server_audio_view_clear(graph);
    return FALSE;
 }
 static void audio_gain_dialog(guint rig_index, guint slot) {
