@@ -101,9 +101,10 @@ int main(int argc, char **argv) {
    assert(fmdx_entries && fmdx_entries->len == 1);
    receiver_directory_entry_t *fmdx_entry = g_ptr_array_index(fmdx_entries, 0);
    assert(!strcmp(fmdx_entry->driver, "fmdx"));
-   assert(receiver_directory_entry_web_only(fmdx_entry));
-   assert(!receiver_directory_entry_accessible(fmdx_entry));
-   assert(!receiver_directory_bridge_config(fmdx_entry));
+   assert(!receiver_directory_entry_web_only(fmdx_entry));
+   assert(receiver_directory_entry_accessible(fmdx_entry));
+   g_autofree char *fmdx_config = receiver_directory_bridge_config(fmdx_entry);
+   assert(fmdx_config && strstr(fmdx_config, "driver = fmdx") && strstr(fmdx_config, "rx-modes = WFM"));
    g_ptr_array_unref(fmdx_entries);
    g_string_free(fmdx_catalog, TRUE);
 
@@ -122,7 +123,7 @@ int main(int argc, char **argv) {
    assert(((receiver_directory_entry_t *)g_ptr_array_index(uber_entries, 1))->offline);
    g_ptr_array_unref(uber_entries);
    g_string_free(uber_catalog, TRUE);
-   puts("PASS: FM-DX and UberSDR public feed adapters produce browser-only cached entries");
+   puts("PASS: FM-DX native and UberSDR browser-only directory adapters");
 
    GPtrArray *list = parse(fixture, strlen(fixture));
    assert(list && list->len == 6);
