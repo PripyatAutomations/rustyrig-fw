@@ -1458,7 +1458,7 @@ static void audio_page_edit(GtkButton *button, gpointer user) {
       unsigned id = audio_active_page;
       const gboolean deleting = result.delete_requested;
       const gboolean ok = deleting ?
-         rr_audio_route_page_remove(audio_document, id) :
+         rr_audio_route_page_remove(audio_document, id, result.delete_blocks) :
          create ? rr_audio_route_page_add(audio_document,result.name,result.description,&id) :
                   rr_audio_route_page_update(audio_document,id,result.name,result.description);
       if (ok) {
@@ -1475,11 +1475,11 @@ static void audio_page_edit(GtkButton *button, gpointer user) {
          audio_size_canvas();
          if (audio_status)
             gtk_label_set_text(GTK_LABEL(audio_status),
-               deleting ? "Page deleted; blocks moved to Page 1. Apply Routing to save (Undo available)."
+               deleting ? "Page deleted (and explicitly selected removable blocks removed). Apply Routing to save; Undo available."
                         : "Server page staged; Apply Routing to persist.");
       } else if (audio_status) {
          gtk_label_set_text(GTK_LABEL(audio_status),
-            deleting ? "Page deletion refused: moving its blocks or trunks would invalidate the graph."
+            deleting ? "Page not empty or contains protected rig/worker or cross-page trunk blocks. Move or remove them first."
                      : "Could not update the selected page.");
       }
    }
