@@ -1834,24 +1834,24 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                /* Six visible rows below the terminal strips, with each track's
                 * actual DSP state. IDLE slots retain recent pitch history. */
                cairo_save(cr);
-               cairo_rectangle(cr, n->x + 22., n->y + 131., RR_GTK_GRAPH_NODE_W - 44., 146.);
+               cairo_rectangle(cr, n->x + 22., n->y + 132., RR_GTK_GRAPH_NODE_W - 44., 82.);
                cairo_clip(cr);
                cairo_set_source_rgba(cr, .02, .07, .11, .45);
                cairo_paint(cr);
-               cairo_set_font_size(cr, 9.);
+               cairo_set_font_size(cr, 8.);
                char status[96];
                g_snprintf(status, sizeof(status), "NOTCHES  %u / 6", n->notch_count);
                cairo_set_source_rgb(cr, .87, .92, .96);
-               graph_node_caption(cr, status, n->x + 31., n->y + 147., n->x);
+               graph_node_caption(cr, status, n->x + 31., n->y + 146., n->x);
                for (guint i = 0; i < 6; i++) {
-                  const double y = n->y + 165. + i * 20.;
+                  const double y = n->y + 161. + i * 10.;
                   const gboolean active = n->notch_tracks[i].active;
                   const guint mode = n->notch_tracks[i].mode;
                   const char *kind = mode == 1 ? "CW" : mode == 2 ? "CAR" : "--";
                   const char *state = active ? (n->notch_tracks[i].observed ? "ON" : "HOLD") :
                         n->notch_tracks[i].hz > 0. ? "MEM" : "FREE";
                   cairo_set_source_rgb(cr, active ? .98 : .35, active ? .18 : .38, active ? .16 : .40);
-                  cairo_arc(cr, n->x + 33., y - 3., 3.8, 0, 2. * G_PI);
+                  cairo_arc(cr, n->x + 33., y - 3., 2.8, 0, 2. * G_PI);
                   cairo_fill(cr);
                   if (n->notch_tracks[i].hz > 0.)
                      g_snprintf(status, sizeof(status), "%u %-3s %4.0f Hz %-4s",
@@ -1864,7 +1864,7 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
                cairo_restore(cr);
             }
 
-            if (n->shape == RR_GTK_GRAPH_SHAPE_RECT && n->detail && *n->detail && !(n->title && g_str_has_prefix(n->title, "proc.lv2."))) {
+            if (n->shape == RR_GTK_GRAPH_SHAPE_RECT && !n->notch_status && n->detail && *n->detail && !(n->title && g_str_has_prefix(n->title, "proc.lv2."))) {
                cairo_set_font_size(cr, 9);
                /* Explicit pins use the middle of the block. Keep the description
                 * below those labels rather than painting over real connections. */
