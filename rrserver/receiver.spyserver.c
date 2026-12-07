@@ -236,6 +236,21 @@ static gpointer downloader(gpointer unused) {
 /* Airspy's status.json is a metadata-only directory, not an API bridge.
  * Never contact individual hosts during import. Reject malformed endpoint
  * identities, cap output, and retain existing snapshots on a bad response. */
+/* json_escape() returns a quoted JSON literal; these builders already
+ * include quotes in their format strings, so retain only its escaped data. */
+static char *directory_json_fragment(const char *value) {
+   char *quoted = json_escape(value);
+   if (!quoted) return NULL;
+   size_t len = strlen(quoted);
+   if (len < 2 || quoted[0] != '"' || quoted[len - 1] != '"') {
+      free(quoted);
+      return NULL;
+   }
+   memmove(quoted, quoted + 1, len - 2);
+   quoted[len - 2] = '\0';
+   return quoted;
+}
+
 static char *spyserver_normalize(const char *data) {
    if (!data || strlen(data) > DIR_MAX_BODY) {
       Log(LOG_WARN, "receiver.spyserver", "SpyServer normalization failed: absent or oversized payload");
@@ -276,7 +291,7 @@ static char *spyserver_normalize(const char *data) {
       if (strlen(name) > 512 || strlen(hw) > 512 || strlen(antenna) > 512) {
          continue;
       }
-      char *n = json_escape(name), *h = json_escape(hw), *a = json_escape(antenna);
+      char *n = directory_json_fragment(name), *h = directory_json_fragment(hw), *a = directory_json_fragment(antenna);
       g_snprintf(key, sizeof(key), "%s.currentClientCount", prefix);
       long long clients = CLAMP(dict_get_llong(src, key, 0), 0, 2147483647);
       g_snprintf(key, sizeof(key), "%s.maxClients", prefix);
