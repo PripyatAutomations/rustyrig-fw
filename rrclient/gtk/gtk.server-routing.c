@@ -473,7 +473,7 @@ static gboolean audio_sdr_status_result(const char *action, dict *row, const cha
       GtkWidget *tip = gtk_label_new(n ? "Receiving means this slice is connected and tuned. "
                                          "Its media channel, RX mixer, codec and transport are independent "
                                          "of all rigs; listeners join its SDR room and subscribe to its stream."
-                                       : "No server SDR slices are configured. Use Remote RTL-SDR… to add one.");
+                                       : "No server SDR slices are configured. Use Remote RTL-SDR to add one.");
       gtk_label_set_line_wrap(GTK_LABEL(tip), TRUE);
       gtk_box_pack_start(GTK_BOX(box), tip, FALSE, FALSE, 8);
       gtk_dialog_set_response_sensitive(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT, n > 0 && audio_editable);
@@ -3879,7 +3879,7 @@ static void audio_physical_capture_menu(GdkEventButton *event, guint index) {
    const gboolean exported = audio_document && index < audio_document->capture_count &&
                                audio_document->captures[index].virtual_slot != 0;
    if (!exported) {
-      GtkWidget *configure = gtk_menu_item_new_with_label("Configure physical microphone / speaker…");
+      GtkWidget *configure = gtk_menu_item_new_with_label("Configure physical microphone / speaker");
       g_object_set_data(G_OBJECT(configure), "capture-index", GUINT_TO_POINTER(index + 1u));
       g_signal_connect(configure, "activate", G_CALLBACK(audio_card_edit_menu), NULL);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), configure);
@@ -4296,12 +4296,12 @@ static void audio_add_trunk(GtkMenuItem *item, gpointer user) {
 static GtkWidget *audio_add_menu_items(void) {
    GtkWidget *menu = gtk_menu_new();
    GtkWidget *devices = rr_gtk_graph_menu_category(menu, "Devices");
-   rr_gtk_graph_menu_item(devices, "Add Rig…", G_CALLBACK(audio_add_rig_menu), NULL);
-   rr_gtk_graph_menu_item(devices, "Remote RTL-SDR…", G_CALLBACK(audio_add_sdr_menu), NULL);
+   rr_gtk_graph_menu_item(devices, "Add Rig", G_CALLBACK(audio_add_rig_menu), NULL);
+   rr_gtk_graph_menu_item(devices, "Remote RTL-SDR", G_CALLBACK(audio_add_sdr_menu), NULL);
    GtkWidget *audio = rr_gtk_graph_menu_category(menu, "Audio");
    rr_gtk_graph_menu_item(audio, rrui_patch_audio_device_label(RRUI_PATCH_AUDIO_PHYSICAL), G_CALLBACK(audio_add_soundcard_menu), NULL);
    rr_gtk_graph_menu_item(audio, rrui_patch_audio_device_label(RRUI_PATCH_AUDIO_VIRTUAL), G_CALLBACK(audio_add_virtual_sound_menu), NULL);
-   rr_gtk_graph_menu_item(audio, "Manage Sound Devices…", G_CALLBACK(audio_add_devices_menu), NULL);
+   rr_gtk_graph_menu_item(audio, "Manage Sound Devices", G_CALLBACK(audio_add_devices_menu), NULL);
    GtkWidget *routing = rr_gtk_graph_menu_category(menu, "Routing");
    rr_gtk_graph_menu_item(routing, "Trunk Pair", G_CALLBACK(audio_add_trunk), NULL);
    rr_gtk_graph_annotations_menu(menu, G_CALLBACK(server_annotation_menu_action), NULL);
@@ -4488,7 +4488,7 @@ static void audio_block_menu(GdkEventButton *event, guint rig_index, guint slot)
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
    }
    if (slot == SB_RIG) {
-      GtkWidget *backend = gtk_menu_item_new_with_label("Configure backend…");
+      GtkWidget *backend = gtk_menu_item_new_with_label("Configure backend");
       audio_menu_item_data(backend, rig_index, slot);
       g_signal_connect(backend, "activate", G_CALLBACK(audio_menu_backend), NULL);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), backend);
@@ -4497,7 +4497,7 @@ static void audio_block_menu(GdkEventButton *event, guint rig_index, guint slot)
    }
 
    if (slot == SB_GAIN_CODEC || slot == SB_GAIN_SERIAL) {
-      GtkWidget *item = gtk_menu_item_new_with_label("Set gain…");
+      GtkWidget *item = gtk_menu_item_new_with_label("Set gain");
       audio_menu_item_data(item, rig_index, slot);
       g_signal_connect(item, "activate", G_CALLBACK(audio_menu_gain), NULL);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
@@ -5172,7 +5172,7 @@ static void audio_sdr_block_menu(GdkEventButton *event, guint node) {
    }
    const rr_server_audio_modem_view_t *worker = g_ptr_array_index(audio_modems, modem_index);
    GtkWidget *menu = gtk_menu_new();
-   GtkWidget *tune = gtk_menu_item_new_with_label("Tune VFO…");
+   GtkWidget *tune = gtk_menu_item_new_with_label("Tune VFO");
    g_object_set_data(G_OBJECT(tune), "sdr-modem", GUINT_TO_POINTER(modem_index));
    g_signal_connect(tune, "activate", G_CALLBACK(audio_sdr_vfo_menu_action), NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), tune);
@@ -5529,7 +5529,7 @@ static void audio_trunk_menu(GdkEventButton *event, guint node) {
       return;
    }
    GtkWidget *menu = gtk_menu_new();
-   GtkWidget *edit = gtk_menu_item_new_with_label("Properties…");
+   GtkWidget *edit = gtk_menu_item_new_with_label("Properties");
    g_object_set_data(G_OBJECT(edit), "trunk-index", GUINT_TO_POINTER(i));
    g_signal_connect(edit, "activate", G_CALLBACK(audio_trunk_properties_action), NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), edit);
@@ -7471,8 +7471,8 @@ static void advanced_graph_open(GtkButton *button, gpointer user) {
    GtkWidget *stage_button = gtk_button_new_with_label("Stage Client Graph");
    GtkWidget *validate_button = gtk_button_new_with_label("Validate");
    save_button = gtk_button_new_with_label("Save Control Graph");
-   GtkWidget *local_export = gtk_button_new_with_label("Export…");
-   GtkWidget *local_import = gtk_button_new_with_label("Import…");
+   GtkWidget *local_export = gtk_button_new_with_label("Export");
+   GtkWidget *local_import = gtk_button_new_with_label("Import");
    g_signal_connect(local_export, "clicked", G_CALLBACK(local_export_graph), NULL);
    g_signal_connect(local_import, "clicked", G_CALLBACK(local_import_graph), NULL);
    GtkWidget *copy_button = gtk_button_new_with_label("Copy");
@@ -7653,18 +7653,18 @@ GtkWidget *gtk_server_routing_page(void) {
    GtkWidget *scan_sdr = gtk_button_new_with_label("Scan RTL-SDRs");
    gtk_widget_set_tooltip_text(scan_sdr, "Force server USB discovery and republish detected receivers to the global catalog");
    g_signal_connect(scan_sdr, "clicked", G_CALLBACK(audio_sdr_rescan), NULL);
-   GtkWidget *status_sdr = gtk_button_new_with_label("SDR Status…");
+   GtkWidget *status_sdr = gtk_button_new_with_label("SDR Status");
    gtk_widget_set_tooltip_text(status_sdr, "View running server RTL-SDR workers and remove a receiver");
    g_signal_connect(status_sdr, "clicked", G_CALLBACK(audio_sdr_status_request), NULL);
    GtkWidget *add_button = gtk_button_new_with_label("Add");
    gtk_widget_set_tooltip_text(add_button, "Add devices to the server PCM graph; same menu on empty-canvas right click");
    g_signal_connect(add_button, "clicked", G_CALLBACK(audio_add_button_clicked), NULL);
-   GtkWidget *export_graph = gtk_button_new_with_label("Export…");
-   GtkWidget *import_graph = gtk_button_new_with_label("Import…");
+   GtkWidget *export_graph = gtk_button_new_with_label("Export");
+   GtkWidget *import_graph = gtk_button_new_with_label("Import");
    g_signal_connect(export_graph, "clicked", G_CALLBACK(audio_export_graph), NULL);
    g_signal_connect(import_graph, "clicked", G_CALLBACK(audio_import_graph), NULL);
    audio_save_button = gtk_button_new_with_label("Apply Routing");
-   GtkWidget *advanced = gtk_button_new_with_label("Advanced…");
+   GtkWidget *advanced = gtk_button_new_with_label("Advanced");
    gtk_widget_set_tooltip_text(advanced, "Stored server control graph (not yet executing)");
    gtk_widget_set_sensitive(audio_save_button, FALSE);
    /* Keep selector and actions in one wrapping, compact toolbar. */
