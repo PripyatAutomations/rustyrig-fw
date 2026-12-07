@@ -33,6 +33,8 @@ jobs:
       - name: Generate radio configuration
         run: |
           mkdir -p build
+          ln -s . deps/librustyaxe/librustyaxe
+          ln -s rustyscript deps/librustyaxe/librustyscript
           python3 tools/gen-build-config.py radio --mongoose false --output build/build_config.h
       - name: Check Routing and SrvRouting against RustyUI
         shell: bash
