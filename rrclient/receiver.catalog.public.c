@@ -3,6 +3,7 @@
  * FM-DX, UberSDR and SDR List catalogs published by rrserver. */
 #include <glib.h>
 #include <string.h>
+#include <stdio.h>
 #include <time.h>
 #include <librustyaxe/core.h>
 #include <librrprotocol/rrprotocol.h>
@@ -89,7 +90,7 @@ static gpointer verify(gpointer data) {
    g_free(hash);g_free(job);
    return NULL;
 }
-static bool send(Catalog *c,rrconn_t *conn,const char *cmd,guint page) {
+static bool catalog_send_request(Catalog *c,rrconn_t *conn,const char *cmd,guint page) {
    if (!conn || !conn->is_ws || !conn->authenticated) return false;
    dict *d=dict_new();
    if (!d) return false;
@@ -114,7 +115,7 @@ static gboolean expired(gpointer user) {
    Catalog *c=user;
    c->timer=0;
    if (!c->connection) return G_SOURCE_REMOVE;
-   if (++c->retries<=5 && send(c,c->connection,"list",c->page)) {
+   if (++c->retries<=5 && catalog_send_request(c,c->connection,"list",c->page)) {
       arm(c);
       return G_SOURCE_REMOVE;
    }
@@ -126,7 +127,7 @@ static bool request_one(Catalog *c,rrconn_t *conn,bool force) {
    reset(c);
    c->connection=conn;
    snprintf(c->token,sizeof(c->token),"%s-%u",c->id,++c->serial);
-   if (force && !send(c,conn,"refresh",0)) {reset(c);return false;}
+   if (force && !catalog_send_request(c,conn,"refresh",0)) {reset(c);return false;}
    if (!send(c,conn,"list",0)) {reset(c);return false;}
    arm(c);
    return true;
@@ -199,7 +200,7 @@ static void received(const char *event,const char *data,rrconn_t *conn,void *unu
          else verify(job);
       } else if (c->received%8==0) {
          c->page=c->received/8;
-         if (send(c,conn,"list",c->page)) arm(c);
+         if (catalog_send_request(c,conn,"list",c->page)) arm(c);
       } else arm(c);
    }
 done:
