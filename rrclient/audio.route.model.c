@@ -568,6 +568,40 @@ bool rr_audio_route_page_update(rr_audio_route_document_t *doc, unsigned id, con
    }
    return false;
 }
+/* Page deletion is presentation-only. Work on a clone, rehome every
+ * explicit node placement and both trunk ends, and validate the complete
+ * serializable graph before publishing it. Never remove DSP or cables. */
+bool rr_audio_route_page_remove(rr_audio_route_document_t *doc, unsigned id) {
+   if (!doc || id == 1 || !rr_audio_route_page_valid(doc, id)) return false;
+   rr_audio_route_document_t *candidate = g_memdup2(doc, sizeof(*doc));
+   if (!candidate) return false;
+   unsigned page_index = candidate->page_count;
+   for (unsigned i = 0; i < candidate->page_count; i++)
+      if (candidate->pages[i].id == id) { page_index = i; break; }
+   if (page_index >= candidate->page_count) { g_free(candidate); return false; }
+   for (unsigned i = 0; i < candidate->page_block_count;) {
+      if (candidate->page_blocks[i].page_id != id) { i++; continue; }
+      /* Page 1 is implicit: remove this placement rather than storing it. */
+      memmove(&candidate->page_blocks[i], &candidate->page_blocks[i+1],
+              (--candidate->page_block_count-i)*sizeof(candidate->page_blocks[0]));
+      memset(&candidate->page_blocks[candidate->page_block_count], 0, sizeof(candidate->page_blocks[0]));
+   }
+   for (unsigned i = 0; i < candidate->trunk_count; i++)
+      for (unsigned side = 0; side < 2; side++)
+         if (candidate->trunks[i].page[side] == id)
+            candidate->trunks[i].page[side] = 1;
+   memmove(&candidate->pages[page_index], &candidate->pages[page_index+1],
+           (--candidate->page_count-page_index)*sizeof(candidate->pages[0]));
+   memset(&candidate->pages[candidate->page_count], 0, sizeof(candidate->pages[0]));
+   char *snapshot = rr_audio_route_document_format(candidate);
+   rr_audio_route_document_t *validated = g_new0(rr_audio_route_document_t, 1);
+   bool ok = snapshot && validated && rr_audio_route_document_parse(snapshot, validated, NULL, 0);
+   if (ok) *doc = *candidate;
+   g_free(snapshot);
+   g_free(validated);
+   g_free(candidate);
+   return ok;
+}
 unsigned rr_audio_route_page_of(const rr_audio_route_document_t *doc, const char *block_id) {
    if (!doc || !block_id) {
       return 1;
