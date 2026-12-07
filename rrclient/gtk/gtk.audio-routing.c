@@ -491,7 +491,7 @@ static gboolean routing_trunk_context(GdkEventButton *event, double x, double y)
       return FALSE;
    }
    GtkWidget *menu = gtk_menu_new();
-   GtkWidget *edit = gtk_menu_item_new_with_label("Properties…");
+   GtkWidget *edit = gtk_menu_item_new_with_label("Properties");
    g_object_set_data_full(G_OBJECT(edit), "trunk-id", g_strdup(id), g_free);
    g_signal_connect(edit, "activate", G_CALLBACK(routing_trunk_properties_action), NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), edit);
@@ -6403,11 +6403,11 @@ static gboolean routing_common_block_menu(GdkEventButton *event, double x, doubl
          unsigned slot = 0;
          char tail = 0;
          if (sscanf(n->id, "soundboard.%u%c", &slot, &tail) == 1 && slot >= 1 && slot <= RR_SOUNDBOARD_MAX) {
-            GtkWidget *open = gtk_menu_item_new_with_label("Open Soundboard…");
+            GtkWidget *open = gtk_menu_item_new_with_label("Open Soundboard");
             g_object_set_data(G_OBJECT(open), "soundboard-slot", GUINT_TO_POINTER(slot));
             g_signal_connect(open, "activate", G_CALLBACK(routing_soundboard_open_menu), NULL);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), open);
-            GtkWidget *native = gtk_menu_item_new_with_label("Open native soundboard controls…");
+            GtkWidget *native = gtk_menu_item_new_with_label("Open native soundboard controls");
             g_object_set_data(G_OBJECT(native), "soundboard-slot", GUINT_TO_POINTER(slot));
             g_signal_connect(native, "activate", G_CALLBACK(routing_soundboard_native_menu), NULL);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), native);
@@ -6416,7 +6416,7 @@ static gboolean routing_common_block_menu(GdkEventButton *event, double x, doubl
       if (g_str_has_prefix(n->id, "osc.")) {
          unsigned slot = 0;
          if (sscanf(n->id, "osc.%u", &slot) == 1 && slot >= 1 && slot <= RR_AUDIO_OSC_MAX) {
-            GtkWidget *configure = gtk_menu_item_new_with_label("Configure I/Q oscillator…");
+            GtkWidget *configure = gtk_menu_item_new_with_label("Configure I/Q oscillator");
             g_object_set_data(G_OBJECT(configure), "osc-slot", GUINT_TO_POINTER(slot));
             g_signal_connect(configure, "activate", G_CALLBACK(routing_add_oscillator), NULL);
             gtk_menu_shell_append(GTK_MENU_SHELL(menu), configure);
@@ -6546,7 +6546,7 @@ static gboolean routing_serial_context_menu(GdkEventButton *event, double x, dou
       routing_block_menu_items(menu, n->id, FALSE);
 
       if (n->virtual) {
-         GtkWidget *properties=gtk_menu_item_new_with_label("Virtual Audio Properties…");
+         GtkWidget *properties=gtk_menu_item_new_with_label("Virtual Audio Properties");
          g_object_set_data(G_OBJECT(properties),"slot",GUINT_TO_POINTER(n->slot));
          g_signal_connect(properties,"activate",G_CALLBACK(routing_vrig_audio_properties),NULL);
          gtk_menu_shell_append(GTK_MENU_SHELL(menu),properties);
@@ -6619,13 +6619,13 @@ static gboolean routing_modem_context_menu(GdkEventButton *event, double x, doub
       GtkWidget *menu = gtk_menu_new();
 
       if (routing_modem_tx_enabled[slot] && (!strcmp(routing_modem_engine[slot], "psk") || !strcmp(routing_modem_engine[slot], "olivia"))) {
-         GtkWidget *send = gtk_menu_item_new_with_label("Send Modem Text…");
+         GtkWidget *send = gtk_menu_item_new_with_label("Send Modem Text");
          gtk_widget_set_size_request(send, -1, 44);
          g_object_set_data(G_OBJECT(send), "modem-slot", GUINT_TO_POINTER(slot));
          g_signal_connect(send, "activate", G_CALLBACK(routing_modem_send_text), NULL);
          gtk_menu_shell_append(GTK_MENU_SHELL(menu), send);
       }
-      GtkWidget *properties = gtk_menu_item_new_with_label("Properties…");
+      GtkWidget *properties = gtk_menu_item_new_with_label("Properties");
       g_object_set_data(G_OBJECT(properties), "modem-slot", GUINT_TO_POINTER(slot));
       g_signal_connect(properties, "activate", G_CALLBACK(routing_modem_properties), NULL);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), properties);
@@ -8711,7 +8711,7 @@ static void routing_context_add_view_actions(GtkWidget *menu) {
 }
 static void routing_context_append_actions(GtkWidget *menu, const char *target) {
    if (target && *target) {
-      GtkWidget *properties = gtk_menu_item_new_with_label("Properties…");
+      GtkWidget *properties = gtk_menu_item_new_with_label("Properties");
       g_object_set_data_full(G_OBJECT(properties), "routing-property-id", g_strdup(target), g_free);
       g_signal_connect(properties, "activate", G_CALLBACK(routing_context_properties), NULL);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), properties);
@@ -8728,7 +8728,7 @@ static void routing_context_append_actions(GtkWidget *menu, const char *target) 
    routing_wires_menu(menu, target);
    routing_send_to_page_menu(menu, target);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-   GtkWidget *del = gtk_menu_item_new_with_label("Delete Block…");
+   GtkWidget *del = gtk_menu_item_new_with_label("Delete Block");
    guint selected = graph_selection ? g_hash_table_size(graph_selection) : 0;
    const char *id = target;
    if (!id && selected == 1) {
