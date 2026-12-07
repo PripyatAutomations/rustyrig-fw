@@ -1183,6 +1183,58 @@ static rrs_value_t *native_server_audio(rrs_vm_t *vm, int argc, const rrs_value_
    return rrs_boolean(true);
 }
 
+/* SrvRouting's rig-group name is a script identifier, NOT a remote rig
+ * identity. Read-only and per server profile; editing these annotations
+ * never grants PTT authority or changes the server graph. */
+static rrs_value_t *script_rig_group_record(const rr_rig_group_info_t *info) {
+   rrs_value_t *value=rrs_dict();
+   if (!value) return NULL;
+   native_utility_dict_put(value,"uuid",rrs_string(info->uuid));
+   native_utility_dict_put(value,"name",rrs_string(info->name));
+   native_utility_dict_put(value,"label",rrs_string(info->label));
+   native_utility_dict_put(value,"description",rrs_string(info->description));
+   return value;
+}
+static rrs_value_t *native_server_rig_group(rrs_vm_t *vm,int argc,
+                   const rrs_value_t *const args[],void *userdata) {
+   const unsigned op=GPOINTER_TO_UINT(userdata);
+   if (argc != (op==1?1:2) || rrs_value_type(args[0])!=RRS_STRING ||
+       (op==2 && rrs_value_type(args[1])!=RRS_STRING)) {
+      rrs_vm_raise(vm,op==1 ? "routing.server.rig_group.list(profile)" :
+                              "routing.server.rig_group.get(profile, name)");
+      return NULL;
+   }
+   const char *profile=rrs_value_string(args[0]);
+   if (!profile || !*profile || strlen(profile)>127) {
+      rrs_vm_raise(vm,"Invalid server profile");
+      return NULL;
+   }
+   GPtrArray *groups=rr_rig_group_list(profile);
+   rrs_value_t *out=op==1?rrs_array():rrs_null();
+   if (op==1) {
+      for (guint i=0;i<groups->len;i++) {
+         const rr_rig_group_info_t *info=g_ptr_array_index(groups,i);
+         rrs_value_t *entry=script_rig_group_record(info);
+         if (entry) {
+            rrs_array_append(out,entry);
+            rrs_value_free(entry);
+         }
+      }
+   } else {
+      const char *name=rrs_value_string(args[1]);
+      for (guint i=0;i<groups->len;i++) {
+         const rr_rig_group_info_t *info=g_ptr_array_index(groups,i);
+         if (!strcmp(name,info->name)) {
+            rrs_value_free(out);
+            out=script_rig_group_record(info);
+            break;
+         }
+      }
+   }
+   g_ptr_array_unref(groups);
+   return out;
+}
+
 /* The numeric probe is a core routing object; the meter face remains
  * entirely script-owned (ui.add(...,"voltmeter",...) + ui.set()). */
 static rrs_value_t *native_voltage_meter(rrs_vm_t *vm, int argc, const rrs_value_t *const argv[], void *user) {
@@ -2581,6 +2633,8 @@ static bool register_window_api(rrs_vm_t *vm) {
           rrs_vm_register_native(vm, "routing.server.audio.refresh", native_server_audio, GINT_TO_POINTER(1)) &&
           rrs_vm_register_native(vm, "routing.server.audio.save", native_server_audio, GINT_TO_POINTER(2)) &&
           rrs_vm_register_native(vm, "routing.server.audio.default", native_server_audio, GINT_TO_POINTER(3)) &&
+          rrs_vm_register_native(vm, "routing.server.rig_group.list", native_server_rig_group, GINT_TO_POINTER(1)) &&
+          rrs_vm_register_native(vm, "routing.server.rig_group.get", native_server_rig_group, GINT_TO_POINTER(2)) &&
           rrs_vm_register_native(vm, "callsign.lookup", native_callsign_lookup, NULL) &&
           rrs_vm_register_native(vm, "callsign.grid", native_callsign_lookup, GINT_TO_POINTER(1)) &&
           rrs_vm_register_native(vm, "geo.path", native_geo_path, NULL) && rrs_vm_register_native(vm, "command.run", native_client_command, NULL) &&
