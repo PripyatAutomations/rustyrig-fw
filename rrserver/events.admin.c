@@ -3220,6 +3220,10 @@ static void rr_server_audio_live_closed(const char *event, const char *data, rrc
    (void)event; (void)data; (void)user;
    if (rr_server_live_viewers && client)
       g_hash_table_remove(rr_server_live_viewers, client);
+   /* Hardware inventory uses the same tab lifecycle; clear that viewer
+    * too so a recycled session pointer cannot inherit its subscription. */
+   if (client)
+      rrserver_hardware_audio_subscribe(client, false);
 }
 static void rr_server_audio_live_poll(const char *event, const char *data, rrconn_t *client, void *user) {
    (void)event; (void)data; (void)client; (void)user;
