@@ -13583,12 +13583,26 @@ static gboolean routing_graph_clicked(GtkWidget *widget, GdkEventButton *event, 
          double x = routing_node_x(n), y = routing_node_y(n);
 
          if (gx >= x && gx <= x + RR_GTK_GRAPH_NODE_W && gy >= y && gy <= y + RR_GTK_GRAPH_NODE_H) {
-            routing_focus_pipeline(n->id);
-
+            /* Reuse right-click Properties for double-click on the face. */
+            GtkWidget *item = gtk_menu_item_new();
+            g_object_set_data_full(G_OBJECT(item), "routing-property-id", g_strdup(n->id), g_free);
+            routing_context_properties(GTK_MENU_ITEM(item), NULL);
+            gtk_widget_destroy(item);
             return TRUE;
          }
       }
 
+      for (guint i = 0; i < graph_snapshot->node_count; i++) {
+         const rr_ag_view_node_t *n = &graph_snapshot->nodes[i];
+         if (graph_missing_since[i] || !routing_pcm_node_visible(n)) continue;
+         double x = routing_node_x(n), y = routing_node_y(n);
+         if (gx < x || gx > x + RR_GTK_GRAPH_NODE_W || gy < y || gy > y + RR_GTK_GRAPH_NODE_H) continue;
+         GtkWidget *item = gtk_menu_item_new();
+         g_object_set_data_full(G_OBJECT(item), "routing-property-id", g_strdup(n->id), g_free);
+         routing_context_properties(GTK_MENU_ITEM(item), NULL);
+         gtk_widget_destroy(item);
+         return TRUE;
+      }
       return FALSE;
    }
 
