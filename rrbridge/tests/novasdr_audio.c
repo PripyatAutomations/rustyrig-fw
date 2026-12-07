@@ -3,6 +3,8 @@
 #include "../module.novasdr.c"
 #include <assert.h>
 #include <stdio.h>
+/* Standalone parser tests should not link the entire audio runtime. */
+long long mono_us(void) { return 123456LL; }
 static unsigned frames;
 static unsigned sample_rate_seen;
 static size_t sample_count;
