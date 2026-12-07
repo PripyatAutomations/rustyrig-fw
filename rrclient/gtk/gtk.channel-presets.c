@@ -705,6 +705,8 @@ void gtk_channel_presets_show(void) {
             col == P_SLOT ? memory_slot_cell : rr_gtk_tree_stripe_cell,
             ui->tree, NULL);
       gtk_tree_view_column_set_resizable(column, TRUE);
+      /* Slot numbers remain in the model/editor, but not in the list. */
+      if (col == P_SLOT) gtk_tree_view_column_set_visible(column, FALSE);
       if (col == P_NAME) {
          gtk_tree_view_column_set_expand(column, TRUE);
       }
