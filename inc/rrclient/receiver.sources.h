@@ -61,6 +61,15 @@ static inline const char *rr_sdr_platform_label(const char *driver) {
    if (!strcmp(driver, "openwebrx")) {
       return "OpenWebRX";
    }
+   if (!strcmp(driver, "ubersdr")) {
+      return "UberSDR";
+   }
+   if (!strcmp(driver, "fmdx") || !strcmp(driver, "fm-dx")) {
+      return "FM-DX Webserver";
+   }
+   if (!strcmp(driver, "web888") || !strcmp(driver, "web-888")) {
+      return "Web-888";
+   }
    if (!strcmp(driver, "cluster") || !strcmp(driver, "rtl_cluster")) {
       return "Cluster";
    }
