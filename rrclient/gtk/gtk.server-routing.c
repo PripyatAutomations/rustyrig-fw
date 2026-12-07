@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <librustyui/patchbay.h>
+#include <librustyui/patchbay.history.h>
 #include <librustyui/patchbay.group.h>
 #include <librustyui/patchbay.menu.h>
 #include <librustyui/patchbay.arrange.h>
@@ -1271,9 +1272,9 @@ static bool audio_dirty;
  * server's revisioned transaction log. A rejected PUT never becomes an
  * irreversible local operation. */
 #define AUDIO_HISTORY_MAX 48
-static GPtrArray *audio_history;
+static rrui_patch_history_t audio_history;
+static gboolean audio_history_ready;
 static GtkWidget *audio_history_undo_button, *audio_history_redo_button;
-static guint audio_history_index;
 static gboolean audio_history_restoring;
 static gboolean audio_history_timer_started;
 /* Deliberately opt-in: automatic live PUTs may reopen hardware endpoints.
@@ -1282,10 +1283,10 @@ static gboolean audio_live_apply_dispatch;
 static gint64 audio_live_last_edit_us;
 static void audio_save(GtkButton *button, gpointer unused);
 static void audio_history_refresh(void) {
-   gboolean graph_undo = audio_loaded && audio_editable && audio_history &&
-      audio_history->len && audio_history_index > 0;
-   gboolean graph_redo = audio_loaded && audio_editable && audio_history &&
-      audio_history_index + 1 < audio_history->len;
+   gboolean graph_undo = audio_loaded && audio_editable && audio_history_ready &&
+      rrui_patch_history_can_step(&audio_history, FALSE);
+   gboolean graph_redo = audio_loaded && audio_editable && audio_history_ready &&
+      rrui_patch_history_can_step(&audio_history, TRUE);
    gboolean marks_undo = server_annotations_visible && server_marks &&
       server_marks->undo->len > 0;
    gboolean marks_redo = server_annotations_visible && server_marks &&
@@ -1296,36 +1297,25 @@ static void audio_history_refresh(void) {
       gtk_widget_set_sensitive(audio_history_redo_button, graph_redo || marks_redo);
 }
 static void audio_history_reset(void) {
-   if (!audio_history) audio_history = g_ptr_array_new_with_free_func(g_free);
-   g_ptr_array_set_size(audio_history, 0);
-   audio_history_index = 0;
-   if (audio_document) {
-      char *snapshot = rr_audio_route_document_format(audio_document);
-      if (snapshot) g_ptr_array_add(audio_history, snapshot);
+   if (!audio_history_ready) {
+      rrui_patch_history_init(&audio_history, AUDIO_HISTORY_MAX);
+      audio_history_ready = TRUE;
    }
+   char *snapshot = audio_document ? rr_audio_route_document_format(audio_document) : NULL;
+   rrui_patch_history_reset(&audio_history, snapshot);
+   g_free(snapshot);
    audio_history_refresh();
 }
 static void audio_history_capture(void) {
    if (!audio_document || !audio_loaded || !audio_dirty || audio_history_restoring) return;
    char *snapshot = rr_audio_route_document_format(audio_document);
    if (!snapshot) return;
-   if (!audio_history || !audio_history->len) {
+   if (!audio_history_ready || !audio_history.states->len) {
       audio_history_reset();
-      g_free(snapshot);
-      return;
+   } else if (rrui_patch_history_capture(&audio_history, snapshot)) {
+      audio_live_last_edit_us = g_get_monotonic_time();
    }
-   if (!strcmp(g_ptr_array_index(audio_history, audio_history_index), snapshot)) {
-      g_free(snapshot);
-      return;
-   }
-   g_ptr_array_set_size(audio_history, audio_history_index + 1);
-   if (audio_history->len >= AUDIO_HISTORY_MAX) {
-      g_ptr_array_remove_index(audio_history, 0);
-      if (audio_history_index) audio_history_index--;
-   }
-   g_ptr_array_add(audio_history, snapshot);
-   audio_history_index = audio_history->len - 1;
-   audio_live_last_edit_us = g_get_monotonic_time();
+   g_free(snapshot);
 }
 static gboolean audio_history_tick(gpointer ignored) {
    (void)ignored;
@@ -1343,22 +1333,18 @@ static gboolean audio_history_tick(gpointer ignored) {
 }
 static gboolean audio_history_step(gboolean redo) {
    audio_history_capture();
-   if (!audio_history || !audio_history->len) return FALSE;
-   if (redo) {
-      if (audio_history_index + 1 >= audio_history->len) return FALSE;
-      audio_history_index++;
-   } else {
-      if (!audio_history_index) return FALSE;
-      audio_history_index--;
-   }
+   const char *candidate = audio_history_ready ?
+      rrui_patch_history_candidate(&audio_history, redo) : NULL;
+   if (!candidate) return FALSE;
    rr_audio_route_document_t *restored = g_new0(rr_audio_route_document_t, 1);
-   if (!rr_audio_route_document_parse(g_ptr_array_index(audio_history, audio_history_index), restored, NULL, 0)) {
+   if (!rr_audio_route_document_parse(candidate, restored, NULL, 0)) {
       g_free(restored);
       return FALSE;
    }
    audio_history_restoring = TRUE;
    g_clear_pointer(&audio_document, g_free);
    audio_document = restored;
+   rrui_patch_history_commit_step(&audio_history, redo);
    audio_dirty = TRUE;
    audio_page_fill(audio_active_page);
    audio_size_canvas();
@@ -6661,8 +6647,9 @@ static gboolean audio_result(dict *row, const char *profile) {
     * administrator supplied a new snapshot, start a fresh history instead
     * of silently merging incompatible timelines. */
    char *current_history_text = rr_audio_route_document_format(audio_document);
-   const gboolean same_history = current_history_text && audio_history && audio_history->len &&
-      !strcmp(g_ptr_array_index(audio_history, audio_history_index), current_history_text);
+   const gboolean same_history = current_history_text && audio_history_ready &&
+      audio_history.states->len &&
+      !strcmp(g_ptr_array_index(audio_history.states, audio_history.current), current_history_text);
    g_free(current_history_text);
    if (!same_history) audio_history_reset();
    if (!audio_history_timer_started) {
