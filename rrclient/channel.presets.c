@@ -348,11 +348,9 @@ bool rr_channel_preset_apply_profile(const rr_channel_preset_t *p, const char *p
    if (!g_ascii_strcasecmp(room, "&local-sdr")) {
       bool ok = rrclient_local_bridge_request_tune(RR_LOCAL_TUNE_FREQUENCY, target_vfo[0], p->frequency_hz, NULL);
       ok = rrclient_local_bridge_request_tune(RR_LOCAL_TUNE_MODE, target_vfo[0], 0, p->mode) && ok;
-      if (p->bandwidth_hz) {
-         char width[32];
-         g_snprintf(width, sizeof(width), "%u", p->bandwidth_hz);
-         ok = rrclient_local_bridge_request_tune(RR_LOCAL_TUNE_WIDTH, target_vfo[0], 0, width) && ok;
-      }
+      /* Kiwi/bridge tuning uses the receiver's mode-defined passband.
+       * Do not send an automatic width request when applying a memory:
+       * bridge width control is independent and may not be supported. */
       return ok;
    }
    rrconn_t *connection = profile && *profile ? rrclient_connection_find(profile) : rrclient_active_connection();
