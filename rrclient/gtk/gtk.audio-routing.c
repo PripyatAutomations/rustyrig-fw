@@ -1005,6 +1005,7 @@ static void routing_snap_checkbox_toggled(GtkToggleButton *button, gpointer unus
 static void routing_visibility_checkbox_toggled(GtkToggleButton *toggle, gpointer kind);
 /* Reusable annotation layer: viewport transformations stay with the host. */
 static RRMarks *routing_marks;
+static GtkWidget *routing_history_undo_button, *routing_history_redo_button;
 static gboolean routing_annotation_tools_visible = TRUE;
 /* The tools can be hidden without hiding the ordinary Routing toolbar. */
 static void routing_annotation_tools_set_visible(gboolean visible) {
@@ -1083,6 +1084,24 @@ static void routing_marks_save(void) {
    g_free(text);
 }
 
+/* Routing currently has persisted annotation undo/redo. Graph wires and
+ * device configuration mutate live external state and are NOT silently
+ * rolled back by these arrows. Both mouse and keyboard share this path. */
+static void routing_history_refresh(void) {
+   if (GTK_IS_WIDGET(routing_history_undo_button))
+      gtk_widget_set_sensitive(routing_history_undo_button,
+         routing_marks && routing_marks->undo->len > 0);
+   if (GTK_IS_WIDGET(routing_history_redo_button))
+      gtk_widget_set_sensitive(routing_history_redo_button,
+         routing_marks && routing_marks->redo->len > 0);
+}
+static void routing_history_clicked(GtkButton *button, gpointer ignored) {
+   (void)ignored;
+   if (!routing_marks) return;
+   const gboolean redo = GTK_WIDGET(button) == routing_history_redo_button;
+   if (rr_marks_history(routing_marks, redo)) routing_marks_save();
+   routing_history_refresh();
+}
 void gtk_audio_routing_theme_refresh(void) {
    if (graph_canvas) {
       gtk_widget_queue_draw(graph_canvas);
@@ -1090,6 +1109,7 @@ void gtk_audio_routing_theme_refresh(void) {
 }
 static void routing_marks_changed(gpointer unused) {
    (void)unused;
+   routing_history_refresh();
    graph_canvas_update_size();
 }
 
@@ -1121,6 +1141,7 @@ static void routing_marks_switch_page(uint32_t page) {
       rr_marks_free(routing_marks);
       routing_marks = NULL;
    }
+   routing_history_refresh();
    /* Called before rr_logic_canvas_set_page(), so defer loading until
     * the new page is active (drawing/interaction invokes ensure). */
 }
@@ -1558,7 +1579,10 @@ static gboolean routing_marks_key(GtkWidget *w, GdkEventKey *e, gpointer unused)
       handled = routing_delete_selected();
       handled = rr_marks_delete_selected(routing_marks) || handled;
    }
-   if (handled) routing_marks_save();
+   if (handled) {
+      routing_marks_save();
+      routing_history_refresh();
+   }
    return handled;
 }
 
@@ -15376,6 +15400,18 @@ void gtk_audio_graph_present(void) {
       gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(rack_view), routing_rackbay_view);
       g_signal_connect(rack_view, "toggled", G_CALLBACK(routing_rackbay_changed), NULL);
       gtk_flow_box_insert(GTK_FLOW_BOX(tools), rack_view, -1);
+      rrui_gtk_patch_history_controls_t history_controls = rrui_gtk_patch_history_controls(
+         GTK_FLOW_BOX(tools), G_CALLBACK(routing_history_clicked),
+         G_CALLBACK(routing_history_clicked), NULL);
+      routing_history_undo_button = history_controls.undo;
+      routing_history_redo_button = history_controls.redo;
+      g_object_add_weak_pointer(G_OBJECT(history_controls.undo), (gpointer *)&routing_history_undo_button);
+      g_object_add_weak_pointer(G_OBJECT(history_controls.redo), (gpointer *)&routing_history_redo_button);
+      gtk_widget_set_tooltip_text(history_controls.undo,
+         "Undo annotation edit (Ctrl+Z). Live routing graph changes are not yet undoable.");
+      gtk_widget_set_tooltip_text(history_controls.redo,
+         "Redo annotation edit (Ctrl+Shift+Z). Live routing graph changes are not yet undoable.");
+      routing_history_refresh();
       GtkWidget *add_button = gtk_button_new_with_label("Add");
       gtk_widget_set_tooltip_text(add_button, "Add controls, effects, modems and gates (same menu as right-click on empty patchbay space)");
       g_signal_connect(add_button, "clicked", G_CALLBACK(routing_toolbar_add_clicked), NULL);
