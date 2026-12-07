@@ -36,6 +36,9 @@ typedef struct {
    unsigned slot;
    guint64 generation;
    GSubprocess *player;
+   guint64 decoded_frames;
+   bool header_valid;
+   bool read_error;
 } rr_board_reader_t;
 typedef struct {
    unsigned slot;
@@ -100,7 +103,23 @@ static gboolean board_done_core(gpointer data) {
    if (board->generation == reader->generation) {
       if (!g_subprocess_get_successful(reader->player)) {
          board_release(board);
-         Log(LOG_WARN, "soundboard", "Soundboard %u decoder exited unsuccessfully; check installed GStreamer audio plugins", reader->slot + 1);
+         /* A successfully decoded clip can still terminate with a
+          * GStreamer/fdsink error. Report the real exit disposition and
+          * amount of audio delivered; don't misdiagnose missing plugins. */
+         if (g_subprocess_get_if_exited(reader->player)) {
+            int code = g_subprocess_get_exit_status(reader->player);
+            Log(LOG_WARN, "soundboard",
+                "Soundboard %u decoder exit=%d after %" G_GUINT64_FORMAT " decoded PCM frames%s%s",
+                reader->slot + 1, code, reader->decoded_frames,
+                reader->header_valid ? "" : " (invalid/missing WAV header)",
+                reader->read_error ? " (PCM read error)" : "");
+         } else if (g_subprocess_get_if_signaled(reader->player)) {
+            Log(LOG_WARN, "soundboard", "Soundboard %u decoder signal=%d after %" G_GUINT64_FORMAT " decoded PCM frames",
+                reader->slot + 1, g_subprocess_get_term_sig(reader->player), reader->decoded_frames);
+         } else {
+            Log(LOG_WARN, "soundboard", "Soundboard %u decoder ended abnormally after %" G_GUINT64_FORMAT " decoded PCM frames",
+                reader->slot + 1, reader->decoded_frames);
+         }
       }
       board->info.playing = false;
       g_clear_object(&board->player);
@@ -164,6 +183,7 @@ static gpointer board_read_pcm(gpointer data) {
    rr_board_reader_t *reader = data;
    GInputStream *stream = g_subprocess_get_stdout_pipe(reader->player);
    unsigned channels = board_wav_channels(stream);
+   reader->header_valid = channels != 0;
    if (!channels) {
       g_subprocess_force_exit(reader->player);
    }
@@ -180,6 +200,8 @@ static gpointer board_read_pcm(gpointer data) {
       gsize wanted = 320 * channels * sizeof(int16_t);
       gboolean ok = g_input_stream_read_all(stream, chunk->pcm, wanted, &bytes, NULL, &error);
       chunk->frames = (guint)(bytes / (channels * sizeof(int16_t)));
+      reader->decoded_frames += chunk->frames;
+      if (error) reader->read_error = true;
       for (unsigned i = 0; i < chunk->frames * channels; i++) {
          chunk->pcm[i] = GINT16_FROM_LE(chunk->pcm[i]);
       }
