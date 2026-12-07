@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 #include <sys/stat.h>
 #include "gtk.toolbar-icons.h"
 #include <rrclient/config.layers.h>
@@ -283,6 +284,7 @@ static void proxy_editor_clicked(GtkButton *button, gpointer data) {
    (void)save;
    (void)remove;
    GtkWidget *status = gtk_label_new("");
+   rr_gtk_status_watch(status,"gtk.serveredit.proxy",LOG_INFO);
    gtk_grid_attach(GTK_GRID(grid), status, 0, 3, 2, 1);
    /* Dialog actions use response IDs, keeping editing modal and explicit. */
 
@@ -678,6 +680,7 @@ GtkWidget *gtk_show_server_editor(const char *profile) {
                                                  "Normal trusted-CA connections are verified and pinned automatically.");
    gtk_grid_attach(GTK_GRID(grid), editor->tls_tofu, 0, 12, 2, 1);
    editor->error = gtk_label_new("");
+   rr_gtk_status_watch(editor->error,"gtk.serveredit",LOG_INFO);
    gtk_grid_attach(GTK_GRID(grid), editor->error, 0, 13, 2, 1);
    GtkWidget *save = gtk_button_new_with_label("Save");
    GtkWidget *cancel = gtk_button_new_with_label("Cancel");
