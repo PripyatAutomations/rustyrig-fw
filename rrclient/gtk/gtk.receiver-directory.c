@@ -298,7 +298,12 @@ static char snapshot_status[512], snapshot_info[1024];
 static void directory_status_tooltip(GObject *object, GParamSpec *pspec, gpointer unused) {
    (void)pspec;
    (void)unused;
-   gtk_widget_set_tooltip_text(GTK_WIDGET(object), gtk_label_get_text(GTK_LABEL(object)));
+   /* Preserve provider/cache diagnostics on hover without repeating the
+    * Kiwi mirror URL in every visible status update and INFO log. */
+   const char *status = gtk_label_get_text(GTK_LABEL(object));
+   char *details = snapshot_info[0] ? g_strdup_printf("%s\n%s", status, snapshot_info) : g_strdup(status);
+   gtk_widget_set_tooltip_text(GTK_WIDGET(object), details);
+   g_free(details);
 }
 static char snapshot_error[512], snapshot_source[1024];
 static gboolean snapshot_busy;
@@ -662,13 +667,8 @@ static void snapshot_received(const rr_event_message_t *message, void *unused) {
       if (!same_layout || !directory_update_rows_in_place(needs_refilter, selected_changed)) {
          populate();
       } else {
-         char *summary = g_strdup_printf("%s | %s", snapshot_status, snapshot_info);
-         for (char *p = summary; *p; ++p) {
-            if (*p == '\n' || *p == '\r') *p = ' ';
-         }
-         gtk_label_set_text(GTK_LABEL(directory_status), receiver_failure ? receiver_failure : summary);
+         gtk_label_set_text(GTK_LABEL(directory_status), receiver_failure ? receiver_failure : snapshot_status);
          gtk_widget_set_sensitive(refresh_button, !snapshot_busy && !refresh_request_pending);
-         g_free(summary);
       }
    }
 
@@ -2125,12 +2125,7 @@ static void populate(void) {
    directory_restoring_expansion = FALSE;
    g_hash_table_destroy(expanded);
 
-   char *summary = g_strdup_printf("%s | %s", snapshot_status, snapshot_info);
-   for (char *p = summary; *p; ++p) {
-      if (*p == '\n' || *p == '\r') *p = ' ';
-   }
-   gtk_label_set_text(GTK_LABEL(directory_status), receiver_failure ? receiver_failure : summary);
-   g_free(summary);
+   gtk_label_set_text(GTK_LABEL(directory_status), receiver_failure ? receiver_failure : snapshot_status);
    gtk_widget_set_sensitive(refresh_button, !snapshot_busy && !refresh_request_pending);
    /* Restore selected SDR through country/state/province descendants. */
    if (url) {
