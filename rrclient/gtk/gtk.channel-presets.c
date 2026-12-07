@@ -356,6 +356,7 @@ void gtk_channel_presets_show(void) {
       return;
    }
    active = ui;
+   rr_floating_panel_default_pinned(ui->panel, TRUE);
    rr_floating_panel_set_default_dimensions(ui->panel, 980, 650);
    /* A persisted shrinkwrap flag can otherwise suppress the resize grips
     * despite the table/editor being explicitly user-resizable. */
