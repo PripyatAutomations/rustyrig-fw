@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// FM-DX Webserver native receive-only bridge. Its /audio WebSocket offers
+// MP3 fallback, decoded by an optional ffmpeg subprocess into RustyRig PCM.
+// The /text WebSocket carries the server's shared tuning state and commands.
+#include <librrprotocol/bridge.sdr.h>
+#include <librustyaxe/core.h>
+#include <librustyaxe/module.h>
+#include <librustyaxe/transport.wss.h>
+#include <librustyaxe/transport.h>
+#include <librustyaxe/json.h>
+#include <stdint.h>
+#include <inttypes.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <stdbool.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <errno.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/wait.h>
+extern char **environ;
+
+#define FMDX_RATE 16000u
+#define FMDX_MIN_HZ UINT64_C(65000000)
+#define FMDX_MAX_HZ UINT64_C(110000000)
+#define FMDX_MAX_FRAME (256u * 1024u)
+#define FMDX_RETRY_MAX 4u
+typedef struct {
+   rrp_sdr_host_t host;
+   rr_transport_t *audio, *control;
+   char audio_url[640], text_url[640];
+   bool started, stopping, online, audio_open, control_open, failed;
+   unsigned attempts;
+   uint64_t retry, deadline, last_audio, hz, wanted_hz, request, pcm_bytes;
+   int decoder_in, decoder_out;
+   pid_t decoder_pid;
+} fmdx_receiver;
+
+static const char *setting(fmdx_receiver *r, const char *key) {
+   return r->host.setting ? r->host.setting(r->host.user, key) : NULL;
+}
+static void report(fmdx_receiver *r, const char *message) {
+   if (r->host.status) r->host.status(r->host.user, message);
+}
+static void mark_offline(fmdx_receiver *r, const char *why) {
+   if (!r->failed) report(r, why);
+   r->failed = true;
+   if (r->online && r->host.state) r->host.state(r->host.user, false, 0, NULL);
+   r->online = false;
+   if (r->request && r->host.complete) r->host.complete(r->host.user, r->request, false);
+   r->request = 0;
+}
+static void decoder_stop(fmdx_receiver *r) {
+   if (r->decoder_in >= 0) { close(r->decoder_in); r->decoder_in = -1; }
+   if (r->decoder_out >= 0) { close(r->decoder_out); r->decoder_out = -1; }
+   if (r->decoder_pid > 0) {
+      int status = 0;
+      if (waitpid(r->decoder_pid, &status, WNOHANG) == 0) {
+         kill(r->decoder_pid, SIGTERM);
+         (void)waitpid(r->decoder_pid, &status, 0);
+      }
+      r->decoder_pid = 0;
+   }
+}
+static bool decoder_start(fmdx_receiver *r) {
+   int in[2] = {-1, -1}, out[2] = {-1, -1};
+   if (pipe(in) || pipe(out)) {
+      if (in[0] >= 0) {close(in[0]); close(in[1]);}
+      if (out[0] >= 0) {close(out[0]); close(out[1]);}
+      return false;
+   }
+   posix_spawn_file_actions_t actions;
+   if (posix_spawn_file_actions_init(&actions)) {
+      close(in[0]);close(in[1]);close(out[0]);close(out[1]);
+      return false;
+   }
+   posix_spawn_file_actions_adddup2(&actions, in[0], STDIN_FILENO);
+   posix_spawn_file_actions_adddup2(&actions, out[1], STDOUT_FILENO);
+   posix_spawn_file_actions_addclose(&actions, in[1]);
+   posix_spawn_file_actions_addclose(&actions, out[0]);
+   char *const args[] = {"ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin",
+      "-f", "mp3", "-i", "pipe:0", "-ac", "1", "-ar", "16000",
+      "-f", "s16le", "pipe:1", NULL};
+   pid_t pid = 0;
+   int result = posix_spawnp(&pid, "ffmpeg", &actions, NULL, args, environ);
+   posix_spawn_file_actions_destroy(&actions);
+   close(in[0]); close(out[1]);
+   if (result) {
+      close(in[1]); close(out[0]);
+      report(r, "FM-DX decoder could not start: install ffmpeg");
+      return false;
+   }
+   r->decoder_in = in[1];
+   r->decoder_out = out[0];
+   r->decoder_pid = pid;
+   fcntl(r->decoder_in, F_SETFL, fcntl(r->decoder_in, F_GETFL) | O_NONBLOCK);
+   fcntl(r->decoder_out, F_SETFL, fcntl(r->decoder_out, F_GETFL) | O_NONBLOCK);
+   return true;
+}
+static void pcm_poll(fmdx_receiver *r) {
+   if (r->decoder_out < 0) return;
+   int16_t pcm[4096];
+   for (unsigned i = 0; i < 8; ++i) {
+      ssize_t got = read(r->decoder_out, pcm, sizeof(pcm));
+      if (got <= 0) {
+         if (!got || (errno != EAGAIN && errno != EINTR)) {
+            mark_offline(r, "FM-DX MP3 decoder exited or audio pipe closed");
+         }
+         return;
+      }
+      if (got & 1) continue; // PCM S16LE; malformed partial sample.
+      r->pcm_bytes += (uint64_t)got;
+      r->last_audio = mono_us();
+      if (r->host.audio_pcm16) r->host.audio_pcm16(r->host.user, pcm, (size_t)got / 2u, FMDX_RATE);
+      if (!r->online) {
+         r->online = true;
+         r->failed = false;
+         if (r->host.state) r->host.state(r->host.user, true, r->hz, "WFM");
+         report(r, "FM-DX receiver online (16 kHz mono decoded MP3)");
+      }
+   }
+}
+static bool send_text(fmdx_receiver *r, const char *value) {
+   return r->control && rr_transport_state(r->control) == RR_TRANSPORT_OPEN &&
+      rr_transport_queued_bytes(r->control) < 16384u &&
+      rr_transport_send_message(r->control, value, strlen(value)) == RR_TRANSPORT_OK;
+}
+static void audio_callback(rr_transport_t *t, enum rr_transport_event event,
+                           rr_transport_channel_t *channel, const uint8_t *data, size_t size, void *opaque) {
+   (void)t; (void)channel;
+   fmdx_receiver *r = opaque;
+   if (event == RR_TRANSPORT_EVENT_OPEN) {
+      r->audio_open = true;
+      if (rr_transport_send_message(r->audio, "{\"type\":\"fallback\",\"data\":\"mp3\"}", 32) != RR_TRANSPORT_OK)
+         mark_offline(r, "FM-DX audio fallback request failed");
+   } else if (event == RR_TRANSPORT_EVENT_BINARY_MESSAGE) {
+      if (!size || size > FMDX_MAX_FRAME || r->decoder_in < 0) return;
+      ssize_t n = write(r->decoder_in, data, size);
+      if (n < 0 && errno != EAGAIN && errno != EINTR) mark_offline(r, "FM-DX MP3 decoder input error");
+      /* Under backpressure, drop the packet rather than blocking rrbridge. */
+   } else if ((event == RR_TRANSPORT_EVENT_CLOSE || event == RR_TRANSPORT_EVENT_ERROR) && !r->stopping) {
+      mark_offline(r, "FM-DX audio WebSocket disconnected");
+   }
+}
+static void text_callback(rr_transport_t *t, enum rr_transport_event event,
+                          rr_transport_channel_t *channel, const uint8_t *data, size_t size, void *opaque) {
+   (void)t; (void)channel;
+   fmdx_receiver *r = opaque;
+   if (event == RR_TRANSPORT_EVENT_OPEN) {
+      r->control_open = true;
+   } else if (event == RR_TRANSPORT_EVENT_MESSAGE && size && size < 65536u) {
+      char *body = malloc(size + 1);
+      if (!body) return;
+      memcpy(body, data, size); body[size] = 0;
+      dict *json = json2dict(body);
+      if (json) {
+         const char *freq = dict_get(json, "freq", "");
+         if (*freq) {
+            char *end = NULL;
+            double mhz = strtod(freq, &end);
+            if (end != freq && !*end && mhz >= 50.0 && mhz <= 120.0) {
+               r->hz = (uint64_t)(mhz * 1000000.0 + 0.5);
+               if (r->online && r->host.state) r->host.state(r->host.user, true, r->hz, "WFM");
+               uint64_t delta = r->hz > r->wanted_hz ? r->hz - r->wanted_hz : r->wanted_hz - r->hz;
+               if (r->request && delta <= UINT64_C(2000)) {
+                  if (r->host.complete) r->host.complete(r->host.user, r->request, true);
+                  r->request = 0;
+               }
+            }
+         }
+         dict_free(json);
+      }
+      free(body);
+   } else if ((event == RR_TRANSPORT_EVENT_ERROR || event == RR_TRANSPORT_EVENT_CLOSE) && !r->stopping) {
+      r->control_open = false;
+      report(r, "FM-DX tuning WebSocket disconnected; audio may continue");
+   }
+}
+static void close_ws(rr_transport_t **ws) {
+   if (!*ws) return;
+   rr_transport_close(*ws);
+   rr_transport_poll(*ws, 0);
+   if (rr_transport_state(*ws) == RR_TRANSPORT_CLOSED) rr_transport_wss_release(*ws);
+   *ws = NULL;
+}
+static void *fmdx_create(const rrp_sdr_host_t *host) {
+   fmdx_receiver *r = host ? calloc(1, sizeof(*r)) : NULL;
+   if (!r) return NULL;
+   r->host = *host;
+   r->decoder_in = r->decoder_out = -1;
+   r->hz = UINT64_C(100000000);
+   return r;
+}
+static void fmdx_destroy(void *instance) {
+   fmdx_receiver *r = instance;
+   if (!r) return;
+   r->stopping = true;
+   close_ws(&r->audio); close_ws(&r->control);
+   decoder_stop(r);
+   free(r);
+}
+static bool fmdx_capabilities(void *instance, rrp_sdr_capabilities_t *out) {
+   if (!instance || !out) return false;
+   *out = (rrp_sdr_capabilities_t){.rx = true, .rx_audio = true, .rx_waterfall = false,
+      .rx_min_hz = FMDX_MIN_HZ, .rx_max_hz = FMDX_MAX_HZ, .rx_modes = "WFM"};
+   return true;
+}
+static bool fmdx_start(void *instance) {
+   fmdx_receiver *r = instance;
+   const char *host = setting(r, "host"), *port = setting(r, "port");
+   const char *secure = setting(r, "secure"), *frequency = setting(r, "frequency");
+   if (!host || !*host || strlen(host) > 253u ||
+       strspn(host, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-") != strlen(host)) return false;
+   char *end = NULL;
+   unsigned long p = port && *port ? strtoul(port, &end, 10) : 0;
+   if (port && *port && (end == port || *end || p < 1 || p > 65535)) return false;
+   bool tls = secure && (!strcasecmp(secure, "true") || !strcmp(secure, "1"));
+   if (!p) p = tls ? 443u : 80u;
+   int n = snprintf(r->audio_url, sizeof(r->audio_url), "%s://%s:%lu/audio", tls ? "wss" : "ws", host, p);
+   if (n < 1 || (size_t)n >= sizeof(r->audio_url)) return false;
+   n = snprintf(r->text_url, sizeof(r->text_url), "%s://%s:%lu/text", tls ? "wss" : "ws", host, p);
+   if (n < 1 || (size_t)n >= sizeof(r->text_url)) return false;
+   if (frequency && *frequency) {
+      uint64_t hz = strtoull(frequency, &end, 10);
+      if (end == frequency || *end || hz < FMDX_MIN_HZ || hz > FMDX_MAX_HZ) return false;
+      r->hz = hz;
+   }
+   if (!decoder_start(r)) return false;
+   r->started = true;
+   return true;
+}
+static void fmdx_poll(void *instance) {
+   fmdx_receiver *r = instance;
+   if (!r || !r->started || r->stopping) return;
+   uint64_t now = mono_us();
+   if (!r->audio && r->attempts < FMDX_RETRY_MAX && now >= r->retry) {
+      r->attempts++;
+      r->audio_open = r->control_open = false;
+      const char *proxy = setting(r, "proxy");
+      rr_wss_client_options_proxy_t options = {.secure = {.user_agent = "RustyRig/rrbridge-fmdx"}, .proxy_url = proxy};
+      r->control = proxy && *proxy
+         ? rr_transport_wss_connect_proxy(r->text_url, &options, text_callback, r)
+         : rr_transport_wss_connect(r->text_url, (const rr_wss_client_options_t *)&options, text_callback, r);
+      r->audio = proxy && *proxy
+         ? rr_transport_wss_connect_proxy(r->audio_url, &options, audio_callback, r)
+         : rr_transport_wss_connect(r->audio_url, (const rr_wss_client_options_t *)&options, audio_callback, r);
+      r->deadline = now + UINT64_C(20000000);
+      if (!r->audio || !r->control) mark_offline(r, "FM-DX WebSocket initialization failed");
+   }
+   if (r->control) {
+      rr_transport_poll(r->control, 0);
+      if (rr_transport_state(r->control) == RR_TRANSPORT_CLOSED) {
+         rr_transport_wss_release(r->control); r->control = NULL; r->control_open = false;
+      }
+   }
+   if (r->audio) {
+      rr_transport_poll(r->audio, 0);
+      if (rr_transport_state(r->audio) == RR_TRANSPORT_CLOSED) {
+         rr_transport_wss_release(r->audio); r->audio = NULL; r->audio_open = false;
+         r->retry = now + UINT64_C(3000000) * r->attempts;
+      }
+   }
+   pcm_poll(r);
+   if (r->audio && !r->online && now > r->deadline) mark_offline(r, "FM-DX audio stream timeout");
+   if (r->online && r->last_audio && now - r->last_audio > UINT64_C(15000000))
+      mark_offline(r, "FM-DX PCM stream stalled");
+   if (r->request && now > r->deadline) {
+      if (r->host.complete) r->host.complete(r->host.user, r->request, false);
+      r->request = 0;
+   }
+}
+static bool fmdx_tune(void *instance, uint64_t hz, const char *mode, char *command, size_t size) {
+   if (!instance || !command || !size || hz < FMDX_MIN_HZ || hz > FMDX_MAX_HZ ||
+       !mode || (strcasecmp(mode, "WFM") && strcasecmp(mode, "FM"))) return false;
+   int n = snprintf(command, size, "FM-DX tune %" PRIu64 " WFM", hz);
+   return n > 0 && (size_t)n < size;
+}
+static bool fmdx_set_receiver(void *instance, uint64_t request, uint64_t hz, const char *mode) {
+   fmdx_receiver *r = instance;
+   if (!r || !request || r->request || !r->control_open || !mode ||
+       (strcasecmp(mode, "WFM") && strcasecmp(mode, "FM")) ||
+       hz < FMDX_MIN_HZ || hz > FMDX_MAX_HZ) return false;
+   char command[64];
+   snprintf(command, sizeof(command), "T%" PRIu64, hz / UINT64_C(1000));
+   if (!send_text(r, command)) return false;
+   r->request = request;
+   r->wanted_hz = hz;
+   r->deadline = mono_us() + UINT64_C(7000000);
+   return true;
+}
+static const rrp_sdr_driver_t fmdx_driver = {
+   .abi_version = RRP_SDR_ABI_VERSION, .name = "fmdx", .create = fmdx_create,
+   .destroy = fmdx_destroy, .capabilities = fmdx_capabilities,
+   .start = fmdx_start, .poll = fmdx_poll, .set_receiver = fmdx_set_receiver,
+   .tune = fmdx_tune
+};
+rr_module_event_t modexports[] = {{0}};
+bool rr_module_init(void) { return rrp_sdr_register(&fmdx_driver); }
+void rr_module_shutdown(void) { rrp_sdr_unregister(&fmdx_driver); }
