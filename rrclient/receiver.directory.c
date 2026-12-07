@@ -879,6 +879,9 @@ static char *kiwi_directory_url(void) {
    const char *url = g_getenv("RRCLIENT_RECEIVER_DIRECTORY_URL");
    return url && *url ? g_strdup(url) : rr_directory_source_url("kiwi", cfg_get("receiver-directory.url"));
 }
+/* Back off failed feeds for one hour; a failed attempt must not make an
+ * empty directory look fresh for an entire day. */
+#define DIRECTORY_FAILURE_RETRY (60 * 60)
 static time_t provider_next_request(const char *provider, const char *url) {
    (void)url;
    if (!cache_db) {
@@ -886,12 +889,18 @@ static time_t provider_next_request(const char *provider, const char *url) {
    }
    sqlite3_stmt *statement = NULL;
    time_t due = 0;
-   if (sqlite3_prepare_v2(cache_db, "SELECT source,next_request FROM directory_provider_cache WHERE provider=?", -1, &statement, NULL) == SQLITE_OK) {
+   if (sqlite3_prepare_v2(cache_db, "SELECT source,next_request,last_attempt,last_success FROM directory_provider_cache WHERE provider=?", -1, &statement, NULL) == SQLITE_OK) {
       sqlite3_bind_text(statement, 1, provider, -1, SQLITE_TRANSIENT);
       if (sqlite3_step(statement) == SQLITE_ROW) {
          /* An automatic source URL change must not bypass the per-provider
           * 24-hour request limit. Force Refresh explicitly may do so. */
          due = (time_t)sqlite3_column_int64(statement, 1);
+         time_t attempted = (time_t)sqlite3_column_int64(statement, 2);
+         time_t succeeded = (time_t)sqlite3_column_int64(statement, 3);
+         if (!succeeded && attempted && strcmp(provider, "receiverbook")) {
+            time_t retry = attempted + DIRECTORY_FAILURE_RETRY;
+            if (retry < due) due = retry;
+         }
       }
    }
    sqlite3_finalize(statement);
@@ -2508,7 +2517,13 @@ static gboolean finish(gpointer unused) {
          g_snprintf(last_fetch_error, sizeof(last_fetch_error), "%s directory: %s (HTTP %ld; host=%s)",
                     job->provider, reason, job->status, host ? host : "unknown");
          if (origin) g_uri_unref(origin);
+         Log(LOG_WARN, "receiver.directory", "Directory refresh failed: provider=%s; next automatic retry in %u seconds (previous cache preserved)",
+             job->provider, (unsigned)DIRECTORY_FAILURE_RETRY);
          g_snprintf(status_text, sizeof(status_text), "%s refresh failed; retaining %u cached SDRs.", job->provider, receivers->len);
+      }
+      if (!incoming && strcmp(job->provider, "receiverbook")) {
+         /* Advance the persisted deadline even for legacy cache records. */
+         provider_record_attempt(job->provider, job->url, time(NULL) + DIRECTORY_FAILURE_RETRY);
       }
       job_free();
       completion_source = 0;
@@ -2555,7 +2570,7 @@ static gboolean finish(gpointer unused) {
    /* Every automatic HTTP attempt is at least 24 hours apart,
     * even after errors or invalid responses. Respect longer Retry-After. */
    if (!list && !unchanged) {
-      job->delay = MAX(DIRECTORY_INTERVAL, job->retry_after);
+      job->delay = MAX(DIRECTORY_FAILURE_RETRY, job->retry_after);
    }
    next_request = now + job->delay;
 
