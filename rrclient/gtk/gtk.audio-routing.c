@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 // RustyRig GTK RX routing window. Licensed under the project's MIT/GPL terms.
 #include <gtk/gtk.h>
 #include <pango/pangocairo.h>
@@ -6178,6 +6179,7 @@ static gboolean routing_listener_dialog(unsigned slot) {
    gtk_widget_set_tooltip_text(form->auto_check, "Auto solos the currently active RX; manual checkbox selections are saved.");
    gtk_box_pack_start(GTK_BOX(outer), form->auto_check, FALSE, FALSE, 0);
    form->status = gtk_label_new("Listening state");
+   rr_gtk_status_watch(form->status,"gtk.routing.listener",LOG_CRAZY);
    gtk_label_set_xalign(GTK_LABEL(form->status), 0.);
    gtk_box_pack_start(GTK_BOX(outer), form->status, FALSE, FALSE, 0);
    g_signal_connect(form->auto_check, "toggled", G_CALLBACK(routing_listener_auto_changed), form);
