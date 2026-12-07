@@ -26,9 +26,7 @@ bool rr_channel_preset_replace_many(const rr_channel_preset_t *items, size_t cou
    if ((!items && count) || count > 256) {
       return false;
    }
-   if (replace) {
-      library_count = 0;
-   }
+   /* Import preserves all unrelated memories, regardless of replace. */
    for (size_t i = 0; i < count; i++) {
       if (!rr_channel_preset_valid(&items[i])) {
          return false;
@@ -43,7 +41,9 @@ bool rr_channel_preset_replace_many(const rr_channel_preset_t *items, size_t cou
       if (slot >= G_N_ELEMENTS(library)) {
          return false;
       }
-      library[slot] = items[i];
+      if (slot == library_count || replace) {
+         library[slot] = items[i];
+      }
       if (slot == library_count) {
          library_count++;
       }
@@ -62,7 +62,7 @@ bool rr_channel_preset_load(const char *group, unsigned slot, rr_channel_preset_
    return false;
 }
 bool rr_channel_preset_save(const rr_channel_preset_t *preset) {
-   return rr_channel_preset_replace_many(preset, 1, false);
+   return rr_channel_preset_replace_many(preset, 1, true);
 }
 void rr_channel_preset_foreach(rr_channel_preset_visitor cb, void *user) {
    for (size_t i = 0; i < library_count; i++) {
@@ -201,6 +201,20 @@ int main(int argc, char **argv) {
    assert(rr_channel_preset_import(argv[1], true, &error));
    assert(!error && library_count == original_count);
    assert(find("BEACON", 0)->frequency_hz == 2500000);
+   /* Import without replacement must retain edited DB records. */
+   rr_channel_preset_t edited_after_export = *find("BEACON", 0);
+   g_strlcpy(edited_after_export.name, "My persisted WWV", sizeof(edited_after_export.name));
+   assert(rr_channel_preset_save(&edited_after_export));
+   assert(rr_channel_preset_import(argv[1], false, &error));
+   assert(!error && !strcmp(find("BEACON", 0)->name, "My persisted WWV"));
+   /* Replacement updates matching slots, not the rest of the library. */
+   rr_channel_preset_t unrelated = edited_after_export;
+   g_strlcpy(unrelated.group, "MY FAVORITES", sizeof(unrelated.group));
+   unrelated.slot = 999;
+   assert(rr_channel_preset_save(&unrelated));
+   assert(rr_channel_preset_import(argv[1], true, &error));
+   assert(!error && strcmp(find("BEACON", 0)->name, "My persisted WWV"));
+   assert(find("MY FAVORITES", 999));
    assert(rr_channel_preset_apply_profile(&wasteland_copy, "test", "#test-rig0", "B"));
    assert(sent_freq == 1 && sent_mode == 1 && sent_width == 1);
    assert(last_hz == 3840000 && !strcmp(last_room, "#test-rig0") && !strcmp(last_vfo, "B"));
