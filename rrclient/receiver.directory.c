@@ -527,7 +527,7 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
    }
 
    const char *provider = dict_get(json, "provider", "kiwi");
-   if (integer(json, "schema", -1) != 1 || (strcmp(provider, "kiwi") && strcmp(provider, "openwebrx") && strcmp(provider, "spyserver") && strcmp(provider, "fmdx") && strcmp(provider, "ubersdr") && strcmp(provider, "sdrlist")) ||
+   if (integer(json, "schema", -1) != 1 || (strcmp(provider, "kiwi") && strcmp(provider, "openwebrx") && strcmp(provider, "spyserver") && strcmp(provider, "fmdx") && strcmp(provider, "ubersdr") && strcmp(provider, "sdrlist") && strcmp(provider, "receiverbook")) ||
        !strstr(data, "\"receivers\"")) {
       dict_free(json);
 
