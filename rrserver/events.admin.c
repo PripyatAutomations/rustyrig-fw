@@ -3138,12 +3138,51 @@ static void admin_routing_config(rrconn_t *client, dict *request, const char *ac
 #endif /* USE_SQLITE */
 
 #ifdef USE_SQLITE
-/* Runtime-only readback: neither serializes nor applies a PCM graph.
- * This is intentionally much cheaper than audio-routing-get at 5 Hz. */
+/* Only mapped SrvRouting viewers subscribe to runtime readback. This state
+ * never belongs in the staged graph or its revision/undo history. The server
+ * sends each changed state once, not 5 identical frames per second. */
+typedef struct {
+   gint64 next_due_us;
+   guint interval_ms;
+   GHashTable *last_rigs; /* UUID -> last capture/playback runtime pair */
+} rr_server_live_viewer_t;
+static GHashTable *rr_server_live_viewers; /* rrconn_t* -> viewer, unowned key */
+static void rr_server_live_viewer_free(gpointer data) {
+   rr_server_live_viewer_t *viewer = data;
+   if (!viewer) return;
+   g_clear_pointer(&viewer->last_rigs, g_hash_table_unref);
+   g_free(viewer);
+}
+static void rr_server_audio_live_subscribe(rrconn_t *client, bool enabled, const char *rate_text) {
+   if (!client) return;
+   if (!enabled || !rate_text || !*rate_text) {
+      if (rr_server_live_viewers)
+         g_hash_table_remove(rr_server_live_viewers, client);
+      return;
+   }
+   char *end = NULL;
+   const double rate = g_ascii_strtod(rate_text, &end);
+   if (!end || end == rate_text || *end || !isfinite(rate) || rate < .1 || rate > 5.) {
+      Log(LOG_WARN, "routing", "Rejected invalid SrvRouting status rate from %s", client->chatname);
+      return;
+   }
+   const guint interval_ms = (guint)(1000. / rate + .5);
+   if (!rr_server_live_viewers)
+      rr_server_live_viewers = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, rr_server_live_viewer_free);
+   rr_server_live_viewer_t *viewer = g_hash_table_lookup(rr_server_live_viewers, client);
+   if (!viewer) {
+      viewer = g_new0(rr_server_live_viewer_t, 1);
+      viewer->last_rigs = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+      g_hash_table_insert(rr_server_live_viewers, client, viewer);
+   }
+   viewer->interval_ms = interval_ms;
+   viewer->next_due_us = g_get_monotonic_time();
+}
 typedef struct {
    rrconn_t *client;
-   const char *token;
+   rr_server_live_viewer_t *viewer;
    unsigned count;
+   bool failed;
 } rr_server_live_status_t;
 static bool rr_server_audio_rig_live_status(rr_server_rig_t *radio, void *userdata) {
    rr_server_live_status_t *ctx = userdata;
@@ -3154,15 +3193,65 @@ static bool rr_server_audio_rig_live_status(rr_server_rig_t *radio, void *userda
    bool playback_ready = false, playback_failed = false;
    const bool capture_present = rrserver_media_audio_rig_device_ready(id, true, &capture_ready, &capture_failed);
    const bool playback_present = rrserver_media_audio_rig_device_ready(id, false, &playback_ready, &playback_failed);
+   const char *capture = !capture_present ? "unwired" : capture_ready ? "ready" : capture_failed ? "failed" : "opening";
+   const char *playback = !playback_present ? "unwired" : playback_ready ? "ready" : playback_failed ? "failed" : "opening";
+   char state[40];
+   g_snprintf(state, sizeof(state), "%s/%s", capture, playback);
+   if (!g_strcmp0(g_hash_table_lookup(ctx->viewer->last_rigs, id), state))
+      return false; /* No bandwidth spent on unchanged state. */
    dict *row = dict_new();
-   if (!row) return true;
-   dict_add(row, "token", ctx->token);
+   if (!row) {
+      ctx->failed = true;
+      return true;
+   }
    dict_add(row, "id", id);
-   dict_add(row, "capture_runtime", !capture_present ? "unwired" : capture_ready ? "ready" : capture_failed ? "failed" : "opening");
-   dict_add(row, "playback_runtime", !playback_present ? "unwired" : playback_ready ? "ready" : playback_failed ? "failed" : "opening");
+   dict_add(row, "capture_runtime", capture);
+   dict_add(row, "playback_runtime", playback);
    const bool sent = rrserver_admin_send(ctx->client, "server-audio-routing", "status-rig", row);
    dict_free(row);
-   return !sent;
+   if (!sent) {
+      ctx->failed = true;
+      return true;
+   }
+   g_hash_table_replace(ctx->viewer->last_rigs, g_strdup(id), g_strdup(state));
+   return false;
+}
+static void rr_server_audio_live_closed(const char *event, const char *data, rrconn_t *client, void *user) {
+   (void)event; (void)data; (void)user;
+   if (rr_server_live_viewers && client)
+      g_hash_table_remove(rr_server_live_viewers, client);
+}
+static void rr_server_audio_live_poll(const char *event, const char *data, rrconn_t *client, void *user) {
+   (void)event; (void)data; (void)client; (void)user;
+   if (!rr_server_live_viewers || !g_hash_table_size(rr_server_live_viewers))
+      return;
+   const gint64 now_us = g_get_monotonic_time();
+   GHashTableIter iter;
+   gpointer key, value;
+   g_hash_table_iter_init(&iter, rr_server_live_viewers);
+   while (g_hash_table_iter_next(&iter, &key, &value)) {
+      rrconn_t *viewer_client = key;
+      rr_server_live_viewer_t *viewer = value;
+      /* Never dereference a retained pointer before checking the active
+       * connection list. Session-close also removes it eagerly. */
+      bool connected = false;
+      for (rrconn_t *peer = http_client_list; peer; peer = peer->next)
+         if (peer == viewer_client) { connected = true; break; }
+      if (!connected || !viewer_client->authenticated || !viewer_client->is_ws) {
+         g_hash_table_iter_remove(&iter);
+         continue;
+      }
+      if (now_us < viewer->next_due_us)
+         continue;
+      viewer->next_due_us = now_us + (gint64)viewer->interval_ms * 1000;
+      rr_server_live_status_t state = {.client = viewer_client, .viewer = viewer};
+      if (rig.rigs)
+         rr_rig_registry_foreach(rig.rigs, rr_server_audio_rig_live_status, &state);
+      if (state.failed) {
+         Log(LOG_WARN, "routing", "Stopping SrvRouting runtime status for %s: delivery failed", viewer_client->chatname);
+         g_hash_table_iter_remove(&iter);
+      }
+   }
 }
 #endif
 
@@ -3180,28 +3269,13 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       return;
    }
    const char *action = dict_get(request, "talk.action", "");
-   if (!strcmp(action, "audio-routing-status")) {
-      /* Authenticated read-only polling. A response is correlated with
-       * the exact editor/profile request; no graph data or PTT state mutates. */
-      const char *token = dict_get(request, "talk.target", "");
-      if (strlen(token) <= 40 && rig.rigs) {
-         rr_server_live_status_t status = {.client = client, .token = token};
-         rr_rig_registry_foreach(rig.rigs, rr_server_audio_rig_live_status, &status);
-         dict *end = dict_new();
-         if (end) {
-            dict_add(end, "token", token);
-            rrserver_admin_send(client, "server-audio-routing", "status-end", end);
-            dict_free(end);
-         }
-      }
-      dict_free(request);
-      return;
-   }
    /* A graph editor explicitly subscribes only while its tab is mapped.
     * Authentication was checked above; subscriptions do not authorize edits
     * or transmit audio. */
    if (!strcmp(action, "audio-routing-subscribe") || !strcmp(action, "audio-routing-unsubscribe")) {
-      rrserver_hardware_audio_subscribe(client, !strcmp(action, "audio-routing-subscribe"));
+      const bool subscribing = !strcmp(action, "audio-routing-subscribe");
+      rrserver_hardware_audio_subscribe(client, subscribing);
+      rr_server_audio_live_subscribe(client, subscribing, dict_get(request, "talk.data", ""));
       dict_free(request);
       return;
    }
@@ -4009,5 +4083,7 @@ void rrserver_events_admin_register(void) {
    event_on("room.part", requested_sdr_room_part, NULL);
    event_on("protocol.session.closed", requested_sdr_closed, NULL);
    event_on("server.poll", requested_sdr_poll, NULL);
+   event_on("protocol.session.closed", rr_server_audio_live_closed, NULL);
+   event_on("server.poll", rr_server_audio_live_poll, NULL);
 #endif
 }
