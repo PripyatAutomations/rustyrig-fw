@@ -3033,8 +3033,8 @@ static void directory_request_cluster_slice(void) {
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(kind), "new", "Request independent slice (separate VFO/stream)");
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(kind), "reuse", "Listen to an existing slice (shared VFO)");
    gtk_combo_box_set_active(GTK_COMBO_BOX(kind), 0);
-   GtkWidget *freq = gtk_spin_button_new_with_range(1, 4200, 0.1);
-   gtk_spin_button_set_digits(GTK_SPIN_BUTTON(freq), 3);
+   GtkWidget *freq = gtk_spin_button_new_with_range(1, 4293, 0.001);
+   gtk_spin_button_set_digits(GTK_SPIN_BUTTON(freq), 6);
    gtk_spin_button_set_value(GTK_SPIN_BUTTON(freq), 100.0);
    GtkWidget *mode = gtk_combo_box_text_new();
    gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(mode), "NFM", "NFM");
@@ -4216,6 +4216,12 @@ gboolean gtk_receiver_directory_sdr_result(const char *table, const char *action
          const char *freq = dict_get(row, "frequency", "");
          const char *mode = dict_get(row, "mode", "");
          if (*slice) {
+            const gboolean available = !g_strcmp0(dict_get(row, "online", "false"), "true") && !g_strcmp0(dict_get(row, "connected", "false"), "true");
+            double center = g_ascii_strtod(dict_get(row, "center", ""), NULL) / 1000000.0;
+            if (center >= 1.0 && cluster_slice_frequency) {
+               gtk_spin_button_set_range(GTK_SPIN_BUTTON(cluster_slice_frequency), MAX(1., center - 1.), center + 1.);
+            }
+            if (!available) return TRUE; /* Never offer a dead slice as reusable. */
             if (!cluster_slice_prefilled) {
                /* A configured server SDR may be centered at 146.520 MHz,
                 * not the old arbitrary 100 MHz default. Reuse its real
@@ -4232,7 +4238,8 @@ gboolean gtk_receiver_directory_sdr_result(const char *table, const char *action
                   gtk_combo_box_set_active_id(GTK_COMBO_BOX(cluster_slice_mode), mode);
                }
             }
-            char *label = g_strdup_printf("%s · %.3f MHz · %s", slice, g_ascii_strtod(freq, NULL) / 1000000.0, mode);
+            char *label = g_strdup_printf("%s · %.6f MHz · %s · %s", slice, g_ascii_strtod(freq, NULL) / 1000000.0, mode,
+               !g_strcmp0(dict_get(row, "occupied", "false"), "true") ? "In Use (shared)" : "Available");
             gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(cluster_slice_combo), slice, label);
             g_free(label);
             if (gtk_combo_box_get_active(GTK_COMBO_BOX(cluster_slice_combo)) < 0) {
@@ -4247,6 +4254,7 @@ gboolean gtk_receiver_directory_sdr_result(const char *table, const char *action
    }
    if (!g_strcmp0(action, "error")) {
       const char *reason = row ? dict_get(row, "message", "Slice request denied") : "Slice request denied";
+      Log(LOG_WARN, "receiver.cluster", "Slice request on %s failed: %s", profile ? profile : "(unknown)", reason);
       if (directory_status) {
          gtk_label_set_text(GTK_LABEL(directory_status), reason);
       }
@@ -4254,6 +4262,7 @@ gboolean gtk_receiver_directory_sdr_result(const char *table, const char *action
       const char *room = dict_get(row, "room", "");
       const char *slice = dict_get(row, "slice", "");
       if (!*room || !rrclient_room_request_join_on_server(profile, room)) {
+         if (*room) rrclient_room_request_part_on_server(profile, room);
          if (directory_status) {
             gtk_label_set_text(GTK_LABEL(directory_status), "Slice allocated, but its room JOIN could not be requested.");
          }
