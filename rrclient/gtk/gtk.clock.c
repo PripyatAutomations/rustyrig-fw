@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 // This is part of RustyRig: https://github.com/PripyatAutomations/rustyrig-fw
 // SPDX-License-Identifier: GPL-2.0-only
 // See doc/LICENSE for the full GNU General Public License version 2 text.
@@ -57,6 +58,7 @@ GtkWidget *gtk_clock_status_new(void) {
       return status_clock;
    }
    status_clock = gtk_label_new(NULL);
+   rr_gtk_status_watch(status_clock,"gtk.clock",LOG_BLITZKREIG);
    gtk_label_set_single_line_mode(GTK_LABEL(status_clock), FALSE);
    gtk_label_set_xalign(GTK_LABEL(status_clock), 0.5);
    gtk_widget_set_tooltip_text(status_clock, "Local and UTC display use the configured client time offset; * marks corrected values. OS clock unchanged.");
