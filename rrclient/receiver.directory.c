@@ -673,7 +673,7 @@ bool receiver_directory_entry_listed_available(const receiver_directory_entry_t 
 
 bool receiver_directory_entry_can_retry(const receiver_directory_entry_t *r) {
    return r && !receiver_directory_entry_web_only(r) && r->driver &&
-          (!strcmp(r->driver, "kiwi") || !strcmp(r->driver, "openwebrx") ||
+          (!strcmp(r->driver, "kiwi") || !strcmp(r->driver, "openwebrx") || !strcmp(r->driver, "fmdx") ||
            ((!strcmp(r->driver, "rtl_tcp") || !strcmp(r->driver, "spyserver")) && r->manual)) &&
           r->ext_api > 0 && !r->flagged && !r->deleted && (!r->local_state || strcmp(r->local_state, "restricted"));
 }
@@ -695,6 +695,7 @@ char *receiver_directory_bridge_config(const receiver_directory_entry_t *r) {
    const char *host = g_uri_get_host(uri), *path = g_uri_get_path(uri);
    const char *scheme = g_uri_get_scheme(uri);
    bool kiwi = !strcmp(r->driver, "kiwi");
+   bool fmdx = !strcmp(r->driver, "fmdx");
    bool secure = !g_ascii_strcasecmp(scheme, "https");
 
    for (const char *p = host; *p; p++) {
@@ -724,7 +725,8 @@ char *receiver_directory_bridge_config(const receiver_directory_entry_t *r) {
                                   "profile = %s\nrig = receiver-selected\n"
                                   "%srx-modes = %s\nrx-audio = true\ntx-supported = false\n",
                                   r->driver, host, port, secure ? "true" : "false", profile, coverage,
-                                  kiwi           ? "USB USN LSB LSN AM AMN AMW SAM SAL SAU SAS QAM CW CWN NBFM NNFM IQ"
+                                  fmdx           ? "WFM"
+                                  : kiwi       ? "USB USN LSB LSN AM AMN AMW SAM SAL SAU SAS QAM CW CWN NBFM NNFM IQ"
                                   : (rtl || spy) ? "AM NFM FM USB LSB CW"
                                                  : "USB LSB AM NFM WFM CW");
    g_free(coverage);
@@ -1372,7 +1374,7 @@ bool receiver_directory_learn(const char *endpoint, dict *fields) {
    char *url = canonical_url(endpoint);
    const char *driver = fields ? dict_get(fields, "driver", "kiwi") : "kiwi";
 
-   if (strcmp(driver, "kiwi") && strcmp(driver, "openwebrx") && strcmp(driver, "rtl_tcp") && strcmp(driver, "spyserver")) {
+   if (strcmp(driver, "kiwi") && strcmp(driver, "openwebrx") && strcmp(driver, "rtl_tcp") && strcmp(driver, "spyserver") && strcmp(driver, "fmdx")) {
       g_free(url);
 
       return false;
@@ -1472,9 +1474,10 @@ bool receiver_directory_add_manual(const rr_receiver_manual_add_t *request) {
    bool owrx = !strcmp(driver, "openwebrx");
    bool rtl = !strcmp(driver, "rtl_tcp");
    bool spy = !strcmp(driver, "spyserver");
+   bool fm = !strcmp(driver, "fmdx");
    char *url = canonical_url(request->url);
-   if ((strcmp(driver, "kiwi") && !owrx && !rtl && !spy) || !url || strlen(url) > 511 || !*request->url ||
-       ((owrx || rtl || spy) && (request->username[0] || request->password[0])) ||
+   if ((strcmp(driver, "kiwi") && !owrx && !rtl && !spy && !fm) || !url || strlen(url) > 511 || !*request->url ||
+       ((owrx || rtl || spy || fm) && (request->username[0] || request->password[0])) ||
        (request->profile[0] &&
         (!owrx || strspn(request->profile, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-|.") != strlen(request->profile))) ||
        strlen(request->password) > 128 || strpbrk(request->password, " \r\n") || strpbrk(request->username, "\r\n") ||
@@ -1988,8 +1991,8 @@ static GString *web_directory_normalize(const char *body, const char *provider) 
          g_string_append_printf(out,
              "%s{\"url\":\"%s\",\"name\":\"%s\",\"loc\":\"%s\","
              "\"country\":\"%s\",\"driver\":\"%s\",\"description\":\"%s\","
-             "\"ext_api\":0,\"offline\":%s}",
-             count ? "," : "", u, n, l, c, provider, d, online ? "false" : "true");
+             "\"ext_api\":%d,\"offline\":%s}",
+             count ? "," : "", u, n, l, c, provider, d, fmdx ? 1 : 0, online ? "false" : "true");
          count++;
       }
       g_free(u); g_free(n); g_free(l); g_free(c); g_free(d);
@@ -2002,7 +2005,8 @@ static GString *web_directory_normalize(const char *body, const char *provider) 
       g_string_free(out, TRUE);
       return NULL;
    }
-   Log(LOG_INFO, "receiver.directory", "Normalized %u public %s entries (browser access)", count, provider);
+   Log(LOG_INFO, "receiver.directory", "Normalized %u public %s entries (%s)", count, provider,
+       fmdx ? "experimental native MP3 receive" : "browser-only");
    return out;
 }
 
