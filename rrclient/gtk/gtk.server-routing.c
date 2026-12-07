@@ -1385,6 +1385,29 @@ static void audio_page_changed(GtkComboBox *combo, gpointer user) {
    server_marks_reload();
    audio_size_canvas();
 }
+/* Server canvas colors are client-side page preferences, namespaced by
+ * server profile. They never change a server audio graph or TLS identity. */
+static char *audio_page_background_key(unsigned page) {
+   char *hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, audio_profile, -1);
+   char *key = g_strdup_printf("server.audio.page.%s.%u.background", hash, page);
+   g_free(hash);
+   return key;
+}
+static void audio_page_background_draw(GtkWidget *canvas, cairo_t *cr) {
+   char *key = audio_page_background_key(audio_active_page);
+   char *saved = rrclient_database_setting_get(key);
+   GdkRGBA color;
+   if (saved && *saved && strcmp(saved, "auto") && gdk_rgba_parse(&color, saved)) {
+      cairo_save(cr);
+      cairo_set_source_rgba(cr, color.red, color.green, color.blue, color.alpha);
+      cairo_rectangle(cr, 0, 0, gtk_widget_get_allocated_width(canvas),
+                              gtk_widget_get_allocated_height(canvas));
+      cairo_fill(cr);
+      cairo_restore(cr);
+   }
+   g_free(saved);
+   g_free(key);
+}
 static void audio_page_edit(GtkButton *button, gpointer user) {
    if (!audio_loaded || !audio_document || !audio_editable) {
       return;
@@ -1396,7 +1419,8 @@ static void audio_page_edit(GtkButton *button, gpointer user) {
          current = audio_document->pages[i];
       }
    }
-   GtkWidget *parent = gtk_widget_get_toplevel(GTK_WIDGET(button));
+   GtkWidget *parent = GTK_IS_WIDGET(button) ? gtk_widget_get_toplevel(GTK_WIDGET(button)) :
+                         GTK_IS_WIDGET(audio_canvas) ? gtk_widget_get_toplevel(audio_canvas) : NULL;
    GtkWidget *dialog =
       gtk_dialog_new_with_buttons(create ? "New Server Page" : "Edit Server Page", GTK_IS_WINDOW(parent) ? GTK_WINDOW(parent) : NULL,
                                   GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "_Cancel", GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_ACCEPT, NULL);
@@ -1411,6 +1435,21 @@ static void audio_page_edit(GtkButton *button, gpointer user) {
    gtk_entry_set_placeholder_text(GTK_ENTRY(description), "Description");
    gtk_box_pack_start(GTK_BOX(box), name, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(box), description, FALSE, FALSE, 0);
+   GtkWidget *auto_bg = gtk_check_button_new_with_label("Automatic background (follow theme)");
+   GtkWidget *color_button = gtk_color_button_new();
+   gtk_color_chooser_set_use_alpha(GTK_COLOR_CHOOSER(color_button), FALSE);
+   char *color_key = audio_page_background_key(audio_active_page);
+   char *saved_color = create ? NULL : rrclient_database_setting_get(color_key);
+   GdkRGBA background = {.red = .16, .green = .17, .blue = .19, .alpha = 1.};
+   gboolean custom = saved_color && gdk_rgba_parse(&background, saved_color);
+   gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(color_button), &background);
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(auto_bg), !custom);
+   g_object_bind_property(auto_bg, "active", color_button, "sensitive",
+                          G_BINDING_SYNC_CREATE | G_BINDING_INVERT_BOOLEAN);
+   gtk_box_pack_start(GTK_BOX(box), auto_bg, FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(box), color_button, FALSE, FALSE, 0);
+   g_free(saved_color);
+   g_free(color_key);
    gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), box);
    gtk_widget_show_all(dialog);
    if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
@@ -1418,6 +1457,14 @@ static void audio_page_edit(GtkButton *button, gpointer user) {
       gboolean ok = create ? rr_audio_route_page_add(audio_document, gtk_entry_get_text(GTK_ENTRY(name)), gtk_entry_get_text(GTK_ENTRY(description)), &id)
                            : rr_audio_route_page_update(audio_document, id, gtk_entry_get_text(GTK_ENTRY(name)), gtk_entry_get_text(GTK_ENTRY(description)));
       if (ok) {
+         char *key = audio_page_background_key(id);
+         GdkRGBA color;
+         gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(color_button), &color);
+         char *value = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(auto_bg))
+                      ? g_strdup("auto") : gdk_rgba_to_string(&color);
+         rrclient_database_setting_set(key, value);
+         g_free(value);
+         g_free(key);
          server_marks_save();
          audio_page_fill(id);
          server_marks_reload();
@@ -2694,6 +2741,7 @@ static gboolean audio_draw(GtkWidget *widget, cairo_t *cr, gpointer user) {
    (void)user;
    server_audio_view_t graph;
    server_audio_view_build(&graph);
+   audio_page_background_draw(widget, cr);
    cairo_save(cr);
    cairo_scale(cr, audio_zoom, audio_zoom);
    /* Exactly the Routing layering order: section backgrounds, blocks and
