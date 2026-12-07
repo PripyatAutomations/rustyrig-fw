@@ -2964,7 +2964,7 @@ static gboolean audio_draw(GtkWidget *widget, cairo_t *cr, gpointer user) {
       rr_gtk_graph_edge_t *marked = g_new(rr_gtk_graph_edge_t, graph->edge_count);
       guint count = 0;
       for (guint i = 0; i < graph->edge_count; i++) {
-         const rr_gtk_graph_edge_t *e = graph->edges[i];
+         const rr_gtk_graph_edge_t *e = &graph->edges[i];
          if (e->from >= graph->count || e->to >= graph->count) {
             continue;
          }
@@ -2996,7 +2996,7 @@ static gboolean audio_draw(GtkWidget *widget, cairo_t *cr, gpointer user) {
       cairo_stroke(cr);
    }
    if (audio_drag_source >= 0 && (guint)audio_drag_source < graph->count) {
-      const rr_gtk_graph_node_t *source = graph->nodes[audio_drag_source];
+      const rr_gtk_graph_node_t *source = &graph->nodes[audio_drag_source];
       const double x = source->x + RR_GTK_GRAPH_NODE_W, y = source->y + 56.;
       cairo_set_source_rgb(cr, .34, .78, .93);
       cairo_set_line_width(cr, 2.);
