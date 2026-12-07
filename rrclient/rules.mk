@@ -26,6 +26,11 @@ rrclient_objs += files.o
 rrclient_objs += objects.o
 rrclient_objs += objects.events.o
 bins += ${rrclient}
+# This tool is only launched via pkexec on an explicit WWV Sync system time click.
+bins += bin/rr-time-set-helper
+bin/rr-time-set-helper: tools/rr-time-set-helper.c
+	@mkdir -p bin
+	${CC} ${CFLAGS} -std=gnu11 -Wall -Wextra -o $@ $<
 
 rrclient_objs += receiver.directory.o
 rrclient_objs += receiver.connect.o
