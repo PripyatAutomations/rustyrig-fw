@@ -1530,6 +1530,10 @@ bool receiver_directory_add_manual(const rr_receiver_manual_add_t *request) {
       else ok = false;
    }
    if (ok) {
+      /* receiver_directory_learn() broadcasts before folder assignment;
+       * notify GTK again so the new receiver immediately appears in the
+       * requested User SDR subgroup instead of remaining Ungrouped. */
+      changed();
       if (!manual_passwords) {
          manual_passwords = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
       }
