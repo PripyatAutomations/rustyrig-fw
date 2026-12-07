@@ -42,6 +42,7 @@ rrclient_objs += directory.sources.edit.o # Editable prioritized SDR directory f
 rrclient_objs += receiver.failover.o # Priority sequential/random connection candidate planner
 rrclient_objs += receiver.favorite-groups.o # Local Favorites folders survive upstream refreshes
 rrclient_objs += local.bridge.o
+rrclient_objs += rig.group.o # Server-scoped visual rig labels and script-safe names
 rrclient_objs += rrr.uri.o # Safe receive-only desktop protocol dispatcher
 rrclient_objs += sdr.local.o # Client-owned RTL-SDR via rrsdr; no rrbridge/rrserver
 rrclient_objs += local.modem.o # RX-only local worker for remote and local SDR PCM
