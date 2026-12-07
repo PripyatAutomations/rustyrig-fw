@@ -1423,26 +1423,36 @@ static void audio_page_edit(GtkButton *button, gpointer user) {
    rrui_gtk_patch_page_edit_result_t result = {0};
    const gboolean accepted = rrui_gtk_patch_page_edit_dialog(
       owner,create,current.title,current.description,saved_color,
-      79,255,&result);
+      79,255,!create && audio_active_page != 1,&result);
    g_free(saved_color);
    g_free(color_key);
    if (accepted) {
       unsigned id = audio_active_page;
-      const gboolean ok = create ?
-         rr_audio_route_page_add(audio_document,result.name,result.description,&id) :
-         rr_audio_route_page_update(audio_document,id,result.name,result.description);
+      const gboolean deleting = result.delete_requested;
+      const gboolean ok = deleting ?
+         rr_audio_route_page_remove(audio_document, id) :
+         create ? rr_audio_route_page_add(audio_document,result.name,result.description,&id) :
+                  rr_audio_route_page_update(audio_document,id,result.name,result.description);
       if (ok) {
-         char *key = audio_page_background_key(id);
-         rrclient_database_setting_set(key,result.background);
-         g_free(key);
+         if (!deleting) {
+            char *key = audio_page_background_key(id);
+            rrclient_database_setting_set(key,result.background);
+            g_free(key);
+         }
          server_marks_save();
-         audio_page_fill(id);
+         audio_page_fill(deleting ? 1 : id);
          server_marks_reload();
+         memset(audio_selected_nodes, 0, sizeof(audio_selected_nodes));
          audio_dirty = TRUE;
          audio_size_canvas();
          if (audio_status)
             gtk_label_set_text(GTK_LABEL(audio_status),
-               "Server page staged; Apply Routing to persist.");
+               deleting ? "Page deleted; blocks moved to Page 1. Apply Routing to save (Undo available)."
+                        : "Server page staged; Apply Routing to persist.");
+      } else if (audio_status) {
+         gtk_label_set_text(GTK_LABEL(audio_status),
+            deleting ? "Page deletion refused: moving its blocks or trunks would invalidate the graph."
+                     : "Could not update the selected page.");
       }
    }
    rrui_gtk_patch_page_edit_result_clear(&result);
