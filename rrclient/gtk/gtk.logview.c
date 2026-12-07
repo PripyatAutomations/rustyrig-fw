@@ -681,6 +681,31 @@ static const LogPreset log_presets[] = {
    {"Network / cluster", "*:warn,connman.*:debug,media.*:debug,mesh.*:debug,ws.*:debug"},
    {"GTK UI / windows", "*:warn,gtk.*:debug,profiling.gtk:debug,core.scheduler:debug"},
    {"Everything (very verbose)", "*:debug"}};
+/* Built-in recipes are reserved regardless of capitalization. They are
+ * never persisted under their names, even if older user settings collide. */
+static gboolean composer_profile_builtin(const char *name) {
+   if (!name) return FALSE;
+   for (unsigned i = 0; i < G_N_ELEMENTS(log_presets); i++) {
+      if (!g_ascii_strcasecmp(name, log_presets[i].name)) return TRUE;
+   }
+   return FALSE;
+}
+static gboolean composer_profile_user_exists(const char *name) {
+   gchar *list = rrclient_database_setting_get("ui.gtk.log.profile.names");
+   gboolean found = FALSE;
+   if (list) {
+      gchar **names = g_strsplit(list, "\n", -1);
+      for (unsigned i = 0; names[i]; i++) {
+         if (!g_ascii_strcasecmp(name, names[i])) {
+            found = TRUE;
+            break;
+         }
+      }
+      g_strfreev(names);
+   }
+   g_free(list);
+   return found;
+}
 static gchar *composer_profile_key(const char *name) {
    gchar *encoded = g_uri_escape_string(name, NULL, TRUE);
    gchar *key = g_strconcat("ui.gtk.log.profile.", encoded, NULL);
@@ -696,7 +721,7 @@ static void composer_profiles_refresh(LogComposer *c, const char *selected) {
    if (list && *list) {
       gchar **names = g_strsplit(list, "\n", -1);
       for (unsigned i = 0; names[i]; i++) {
-         if (*names[i]) {
+         if (*names[i] && !composer_profile_builtin(names[i])) {
             gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(c->profile), names[i], names[i]);
          }
       }
@@ -736,46 +761,66 @@ static void composer_profile_load(GtkButton *button, gpointer data) {
 static void composer_profile_save(GtkButton *button, gpointer data) {
    (void)button;
    LogComposer *c = data;
-   GtkWidget *d = gtk_dialog_new_with_buttons("Save log-level profile", GTK_WINDOW(c->dialog), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "_Cancel",
-                                              GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_ACCEPT, NULL);
+   GtkWidget *d = gtk_dialog_new_with_buttons("Save log-level profile", GTK_WINDOW(c->dialog),
+                                              GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+                                              "_Cancel", GTK_RESPONSE_CANCEL,
+                                              "_Save", GTK_RESPONSE_ACCEPT, NULL);
    GtkWidget *entry = gtk_entry_new();
    gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "Profile name");
    gtk_container_set_border_width(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(d))), 12);
    gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(d))), entry, FALSE, FALSE, 0);
    gtk_widget_show_all(d);
    if (gtk_dialog_run(GTK_DIALOG(d)) == GTK_RESPONSE_ACCEPT) {
-      const char *input = gtk_entry_get_text(GTK_ENTRY(entry));
-      gchar *name = g_strdup(input);
+      gchar *name = g_strdup(gtk_entry_get_text(GTK_ENTRY(entry)));
       g_strstrip(name);
-      gboolean valid = *name && strlen(name) <= 80 && !strchr(name, '\n') && !strchr(name, '\r');
-      for (unsigned i = 0; i < G_N_ELEMENTS(log_presets); i++) {
-         if (!strcmp(name, log_presets[i].name)) {
-            valid = FALSE;
-         }
-      }
-      if (valid) {
+      gboolean valid = *name && strlen(name) <= 80 && g_utf8_validate(name, -1, NULL) &&
+                       !strchr(name, '\n') && !strchr(name, '\r');
+      if (!valid) {
+         logview_io_error(c->view, "Invalid profile name",
+                          "Use a nonempty UTF-8 name of up to 80 bytes without line breaks.");
+      } else if (composer_profile_builtin(name)) {
+         logview_io_error(c->view, "Reserved profile name",
+                          "That name belongs to a system-supplied log profile. Choose another name.");
+      } else {
+         gboolean existing = composer_profile_user_exists(name);
+         /* The list is the normal index, but an orphaned saved key may
+          * also be present after an interrupted or older profile save. */
          gchar *key = composer_profile_key(name);
-         if (rrclient_database_setting_set(key, gtk_entry_get_text(GTK_ENTRY(c->spec)))) {
-            gchar *old = rrclient_database_setting_get("ui.gtk.log.profile.names");
-            gchar **names = g_strsplit(old ? old : "", "\n", -1);
-            gboolean found = FALSE;
-            for (unsigned i = 0; names[i]; i++) {
-               if (!strcmp(names[i], name)) {
-                  found = TRUE;
+         gchar *prior = rrclient_database_setting_get(key);
+         if (prior) existing = TRUE;
+         g_free(prior);
+         gboolean proceed = TRUE;
+         if (existing) {
+            GtkWidget *confirm = gtk_message_dialog_new(GTK_WINDOW(c->dialog),
+                 GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+                 GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE,
+                 "Replace your existing profile '%s'?", name);
+            gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(confirm),
+                 "The saved log-level rules for this user profile will be overwritten.");
+            gtk_dialog_add_buttons(GTK_DIALOG(confirm), "_Cancel", GTK_RESPONSE_CANCEL,
+                                   "_Replace", GTK_RESPONSE_ACCEPT, NULL);
+            proceed = gtk_dialog_run(GTK_DIALOG(confirm)) == GTK_RESPONSE_ACCEPT;
+            gtk_widget_destroy(confirm);
+         }
+         if (proceed) {
+            if (rrclient_database_setting_set(key, gtk_entry_get_text(GTK_ENTRY(c->spec)))) {
+               if (!composer_profile_user_exists(name)) {
+                  gchar *old = rrclient_database_setting_get("ui.gtk.log.profile.names");
+                  gchar *list = g_strdup_printf("%s%s%s", old ? old : "",
+                                                old && *old ? "\n" : "", name);
+                  if (!rrclient_database_setting_set("ui.gtk.log.profile.names", list))
+                     logview_io_error(c->view, "Profile index save failed",
+                                      "Profile rules were saved, but the profile list could not be updated.");
+                  g_free(list);
+                  g_free(old);
                }
+               composer_profiles_refresh(c, name);
+            } else {
+               logview_io_error(c->view, "Profile save failed",
+                                "Could not save this log-level profile.");
             }
-            if (!found) {
-               gchar *list = g_strdup_printf("%s%s%s", old ? old : "", old && *old ? "\n" : "", name);
-               rrclient_database_setting_set("ui.gtk.log.profile.names", list);
-               g_free(list);
-            }
-            g_strfreev(names);
-            g_free(old);
-            composer_profiles_refresh(c, name);
          }
          g_free(key);
-      } else {
-         logview_io_error(c->view, "Invalid profile name", "Choose a unique name (up to 80 characters) other than a built-in preset.");
       }
       g_free(name);
    }
