@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #include <librustyaxe/event-bus.h>
 #include <rrclient/script.gui.h>
 #include <string.h>
@@ -193,6 +194,19 @@ static void script_catalog_scan(const char *root, const char *subdir, const char
    }
    g_free(dirpath);
 }
+/* Report the actual effective file, respecting user/system/packaged
+ * overrides. Never read script contents just to show their size. */
+static gint64 script_size_bytes(const char *name, gpointer unused) {
+   (void)unused;
+   char *path = script_effective_path(name, NULL);
+   if (!path) return -1;
+   GStatBuf st;
+   gint64 bytes = g_stat(path, &st) == 0 && S_ISREG(st.st_mode)
+                     ? (gint64)st.st_size : -1;
+   g_free(path);
+   return bytes;
+}
+
 static void script_catalog(GPtrArray *files, gpointer unused) {
    (void)unused;
    GHashTable *seen = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
@@ -936,6 +950,7 @@ void gtk_scripts_open(void) {
    GtkWidget *body = rr_floating_panel_body(script_panel);
    gtk_widget_set_size_request(body, 640, 370);
    script_browser = rr_local_browser_new(script_root, ".rrs", actions, G_N_ELEMENTS(actions), script_status, NULL);
+   rr_local_browser_set_size_provider(script_browser, script_size_bytes, NULL);
    rr_local_browser_set_provider(script_browser, script_catalog, NULL);
    gtk_box_pack_start(GTK_BOX(body), script_browser, TRUE, TRUE, 0);
    gtk_widget_show_all(script_browser);
