@@ -50,6 +50,9 @@ unsigned rr_vrig_audio_channels(unsigned slot) {
 bool rr_vrig_audio_enabled(unsigned slot) {
    return slot < RR_SERCOM_VRIG_MAX && devices[slot].enabled;
 }
+bool rr_vrig_audio_ready(unsigned slot) {
+   return slot < RR_SERCOM_VRIG_MAX && devices[slot].enabled && devices[slot].pcm_started;
+}
 static void channels_received(const rr_event_message_t *message, void *unused) {
    (void)unused;
    if (!message || !message->payload || message->length != sizeof(rr_vrig_audio_channels_request_t) || stopping)
