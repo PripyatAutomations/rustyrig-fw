@@ -8,6 +8,8 @@
 #include "gtk.core.h"
 #include <rrclient/channel.presets.h>
 #include <rrclient/vfo.h>
+#include <rrclient/vfo.snapshot.h>
+#include <librustyaxe/event-bus.h>
 #include <rrclient/connman.h>
 #include <glib.h>
 #include <stdlib.h>
@@ -20,6 +22,19 @@ typedef struct {
    GtkListStore *store;
 } PresetUI;
 static PresetUI *active;
+static rrclient_vfo_snapshot_t memory_vfo_snapshot;
+static gboolean memory_vfo_known;
+static rr_event_token_t memory_vfo_token;
+static void memory_vfo_received(const rr_event_message_t *message, void *unused) {
+   (void)unused;
+   if (!message || !message->payload || message->length != sizeof(memory_vfo_snapshot)) return;
+   const rrclient_vfo_snapshot_t *v = message->payload;
+   if (!memchr(v->vfo, 0, sizeof(v->vfo)) ||
+       !memchr(v->mode, 0, sizeof(v->mode))) return;
+   memory_vfo_snapshot = *v;
+   memory_vfo_known = TRUE;
+}
+
 static void refresh_servers(PresetUI *ui) {
    if (!ui->server) {
       return;
@@ -161,15 +176,15 @@ static void mark_channel_slot(const rr_channel_preset_t *preset, void *user) {
 static void copy_from_vfo_clicked(GtkButton *button, gpointer user) {
    (void)button;
    PresetUI *ui = user;
-   const char active_vfo = vfo_state_get_active();
-   char vfo[2] = {active_vfo, 0};
-   const char *freq_text = vfo_state_get(vfo, "cat.state.freq", NULL);
-   const char *mode = vfo_state_get(vfo, "cat.state.mode", NULL);
-   guint64 frequency;
-   if (!number(freq_text, 99999999999ULL, &frequency) || !frequency || !mode || !*mode) {
-      tell(ui, "No current VFO frequency/mode available; select a receiver first.");
+   /* Read the core-owned VFO through a GTK-domain snapshot, not its dict. */
+   const rrclient_vfo_snapshot_t *v = &memory_vfo_snapshot;
+   if (!memory_vfo_known || !v->available || !v->has_mode || v->freq <= 0 ||
+       !v->mode[0]) {
+      tell(ui, "No current VFO snapshot available; select a receiver first.");
       return;
    }
+   guint64 frequency = (guint64)v->freq;
+   const char *mode = v->mode;
    const char *existing_group = gtk_entry_get_text(GTK_ENTRY(ui->group));
    char *group = g_strdup(existing_group && *existing_group ? existing_group : "USER");
    ChannelSlots *slots = g_new0(ChannelSlots, 1);
@@ -191,11 +206,10 @@ static void copy_from_vfo_clicked(GtkButton *button, gpointer user) {
    g_snprintf(value, sizeof(value), "%" G_GUINT64_FORMAT, frequency);
    gtk_entry_set_text(GTK_ENTRY(ui->freq), value);
    gtk_entry_set_text(GTK_ENTRY(ui->mode), mode);
-   /* Width is optional metadata; nonnumeric rig width labels are not Hz. */
-   const char *width = vfo_state_get(vfo, "cat.state.width", NULL);
-   guint64 width_hz = 0;
-   if (!number(width, 10000000, &width_hz)) width_hz = 0;
-   g_snprintf(value, sizeof(value), "%" G_GUINT64_FORMAT, width_hz);
+   /* Copy an observed numeric Hz width, if supported. cat.state.power
+    * can be signal strength, not TX power, so keep TX power at zero. */
+   guint width_hz = v->width > 0 && v->width <= 10000000 ? (guint)v->width : 0;
+   g_snprintf(value, sizeof(value), "%u", width_hz);
    gtk_entry_set_text(GTK_ENTRY(ui->width), value);
    gtk_entry_set_text(GTK_ENTRY(ui->power), "0");
    gtk_entry_set_text(GTK_ENTRY(ui->notes), "");
@@ -296,6 +310,9 @@ static void import_export(GtkButton *button, gpointer user) {
 static void destroyed(GtkWidget *widget, gpointer user) {
    (void)widget;
    PresetUI *ui = user;
+   if (memory_vfo_token) event_off_token(memory_vfo_token);
+   memory_vfo_token = 0;
+   memory_vfo_known = FALSE;
    g_object_unref(ui->store);
    if (active == ui) {
       active = NULL;
@@ -321,9 +338,14 @@ void gtk_channel_presets_show(void) {
    }
    PresetUI *ui = g_new0(PresetUI, 1);
    active = ui;
+   memory_vfo_known = FALSE;
+   memory_vfo_token = event_on_message_domain_token(RRCLIENT_VFO_SNAPSHOT_EVENT,
+                                                     memory_vfo_received, NULL, "gtk");
    ui->window = main_window;
    ui->panel = rr_floating_panel_new(GTK_OVERLAY(root), GTK_NOTEBOOK(main_notebook), "channel-memories", "Channel Memories");
    if (!ui->panel) {
+      if (memory_vfo_token) event_off_token(memory_vfo_token);
+      memory_vfo_token = 0;
       g_free(ui);
       active = NULL;
       return;
