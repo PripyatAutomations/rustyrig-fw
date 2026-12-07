@@ -37,7 +37,7 @@ typedef struct {
    uint64_t connection_started, last_report, last_ping;
    unsigned pings_sent, pongs_seen;
    bool started, stopping, online, metadata, failed;
-   bool registration_denied;
+   bool registration_denied, terminal_reported;
    void *opus_lib, *opus;
    void *(*opus_create)(int,int,int *);
    int (*opus_decode)(void *, const unsigned char *, int, short *, int, int);
@@ -336,12 +336,29 @@ static void poll_receiver(void *instance) {
       if (!registration_start(r)) { fail(r,"Unable to start UberSDR session registration"); r->registration_denied=true; }
    }
    registration_poll(r);
-   if (!r->registered || r->registration_denied) return;
-   /* Never wedge a receiver permanently after five transient audio stalls.
-    * Cap consecutive reconnect backoff instead; a stable stream resets it. */
-   if (!r->ws && now>=r->retry) {
+   if (r->registration_denied) {
+      if (!r->terminal_reported) {
+         r->terminal_reported=true;
+         if (r->host.metadata)
+            r->host.metadata(r->host.user,"connection.terminal",
+                             "UberSDR session registration denied or failed");
+      }
+      return;
+   }
+   if (!r->registered) return;
+   /* After five failed WebSocket/audio sessions, return this receiver to
+    * the directory as UNREACHABLE rather than occupying a yellow slot. */
+   if (!r->ws && r->attempts>=UBER_RETRIES && !r->terminal_reported) {
+      r->terminal_reported=true;
+      fail(r,"UberSDR retries exhausted (5 attempts)");
+      if (r->host.metadata)
+         r->host.metadata(r->host.user,"connection.terminal",
+                          "UberSDR audio or connection failed after 5 attempts");
+      return;
+   }
+   if (!r->ws && r->attempts<UBER_RETRIES && now>=r->retry) {
       close_decoder(r);r->metadata=false;r->rate=0;r->channels=0;
-      if (r->attempts<UBER_RETRIES) r->attempts++;
+      r->attempts++;
       r->failed=false;r->online=false;r->last_audio=0;
       char message[160];
       snprintf(message,sizeof(message),"UberSDR opening Opus WebSocket (attempt %u, max backoff %us)",
