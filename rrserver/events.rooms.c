@@ -294,7 +294,8 @@ static void rrserver_handle_room_add(const char *event, const char *data, rrconn
    }
 
    if (deleted && !has_priv(cptr->user->uid, "admin|owner")) {
-      rrserver_send_target_error(cptr, room, "Room restoration requires admin or owner");
+      rrserver_send_target_error(cptr, room,
+          "Room %s has been banned. Contact the server administrator if you believe this is an error.", room);
       dict_free(d);
 
       return;
@@ -549,8 +550,9 @@ static void rrserver_room_join_check(const char *event, const void *data, size_t
       rrserver_send_target_error(client, check->room, "JOIN refused: server room database unavailable");
       check->allowed = false;
    } else if (deleted) {
-      Log(LOG_WARN, "room", "JOIN %s denied: room is deleted", check->room);
-      rrserver_send_target_error(client, check->room, "JOIN refused: room was deleted");
+      Log(LOG_WARN, "room", "JOIN %s denied: room is banned (deleted tombstone)", check->room);
+      rrserver_send_target_error(client, check->room,
+          "JOIN refused: this room has been banned. Contact the server administrator if you believe this is an error.");
       check->allowed = false;
    } else if (!exists && (!client || !client->authenticated || !client->user ||
                           (ws_room_station_scoped(check->room) && !sdr_room && !has_priv(client->user->uid, "admin|owner")))) {
