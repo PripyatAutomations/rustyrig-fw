@@ -1159,8 +1159,8 @@ static bool backend_stage_string(const char *value, size_t max) {
    }
    return true;
 }
-/* Add Rig provisions its *own* connected default chain in the one
- * server-wide graph. It creates a new page only for layout. The snapshot
+/* Add Rig provisions its connected default chain in the existing
+ * server graph page. The snapshot
  * and revision are committed together so other remote editors see a CAS
  * conflict instead of overwriting the just-added rig. No host sound device
  * is automatically claimed or opened by this operation. */
@@ -1310,6 +1310,7 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
    gchar *baud = ok ? g_key_file_get_string(kf, "backend", "baud", NULL) : NULL;
    gchar *tx = ok ? g_key_file_get_string(kf, "backend", "tx_enabled", NULL) : NULL;
    gchar *vfos = ok ? g_key_file_get_string(kf, "backend", "vfos", NULL) : NULL;
+   const bool create_only = ok && g_key_file_get_boolean(kf, "backend", "create", NULL);
    const bool is_internal = type && !strcmp(type, "internal");
    const bool is_hamlib = type && (!strcmp(type, "hamlib") || !strcmp(type, "hamlib-legacy"));
    const bool is_yaesu = type && !strcmp(type, "yaesu");
@@ -1341,7 +1342,7 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
       ok = false;
    }
    if (ok) {
-      const char *allowed[] = {"alias", "type", "device", "model", "baud", "tx_enabled", "vfos"};
+      const char *allowed[] = {"alias", "type", "device", "model", "baud", "tx_enabled", "vfos", "create"};
       gsize count = 0;
       gchar **keys = g_key_file_get_keys(kf, "backend", &count, NULL);
       ok = keys && count <= G_N_ELEMENTS(allowed);
@@ -1368,6 +1369,10 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
     * registry/worker lifecycle. The remote editor never reloads rrserver's
     * whole module registry, other rigs, or the server-wide media graph. */
    rr_server_rig_t *current_rig = rig.rigs ? rr_rig_registry_find_alias(rig.rigs, alias) : NULL;
+   if (create_only && current_rig) {
+      admin_backend_stage_failed(client, "Rig alias already exists. Choose an unused name or configure the existing rig.");
+      goto backend_done;
+   }
    /* File-managed deployments can still reconfigure an existing rig
     * temporarily in their in-memory settings DB. A newly created rig
     * needs the persistent registry entry for future reconnects. */
