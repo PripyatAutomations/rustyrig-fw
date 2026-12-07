@@ -4,6 +4,7 @@
 #include <string.h>
 #include <gtk/gtk.h>
 #include <rrclient/gtk/gtk.graph.h>
+#include <librustyui/gtk.patchbay.owner.h>
 
 static void check_shape(rr_gtk_graph_shape_t shape) {
    assert(rr_gtk_graph_shape_contains(shape, RR_GTK_GRAPH_NODE_W * .5, RR_GTK_GRAPH_NODE_H * .5));
@@ -94,7 +95,28 @@ static void check_explicit_control_wires(void) {
    cairo_destroy(cr);
    cairo_surface_destroy(surface);
 }
+static void check_rig_group_islands(void) {
+   rr_gtk_graph_node_t nodes[4] = {
+      {.x=10., .y=10., .title="rig0.backend"},
+      {.x=258., .y=10., .title="rig0.audio"},
+      {.x=950., .y=10., .title="orphan.sound"},
+      {.x=1200., .y=10., .title="rig1.backend"}
+   };
+   guint owners[4] = {1,1,1,2}, parts[4] = {0};
+   rrui_gtk_patch_owner_components(nodes, owners, 4, parts, 48.);
+   assert(parts[0] == parts[1]);
+   assert(parts[2] != parts[0]);
+   assert(parts[3] != parts[2]);
+   nodes[2].x=505.;
+   rrui_gtk_patch_owner_components(nodes, owners, 4, parts, 48.);
+   assert(parts[0] == parts[1] && parts[1] == parts[2]);
+   /* A different rig never joins an overlapping cluster. */
+   nodes[3].x=520.;
+   rrui_gtk_patch_owner_components(nodes, owners, 4, parts, 48.);
+   assert(parts[3] != parts[2]);
+}
 int main(void) {
+   check_rig_group_islands();
    /* Rackbay dimensions and vertical mounting follow the same shared
     * layout contract in Routing and SrvRouting. */
    rr_gtk_graph_node_t regular = {.title = "Stereo Listener"};
