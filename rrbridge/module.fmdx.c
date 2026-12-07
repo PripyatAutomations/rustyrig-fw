@@ -27,6 +27,7 @@ extern char **environ;
 #define FMDX_MIN_HZ UINT64_C(65000000)
 #define FMDX_MAX_HZ UINT64_C(110000000)
 #define FMDX_MAX_FRAME (256u * 1024u)
+#define FMDX_PENDING_MAX (256u * 1024u)
 #define FMDX_RETRY_MAX 4u
 typedef struct {
    rrp_sdr_host_t host;
@@ -37,6 +38,11 @@ typedef struct {
    uint64_t retry, deadline, last_audio, hz, wanted_hz, request, pcm_bytes;
    int decoder_in, decoder_out;
    pid_t decoder_pid;
+   uint8_t pending[FMDX_PENDING_MAX];
+   size_t pending_pos, pending_len;
+   bool pcm_tail_valid;
+   uint8_t pcm_tail;
+   uint64_t dropped_packets, backpressure_warned;
 } fmdx_receiver;
 
 static const char *setting(fmdx_receiver *r, const char *key) {
@@ -54,6 +60,8 @@ static void mark_offline(fmdx_receiver *r, const char *why) {
    r->request = 0;
 }
 static void decoder_stop(fmdx_receiver *r) {
+   r->pending_pos = r->pending_len = 0;
+   r->pcm_tail_valid = false;
    if (r->decoder_in >= 0) { close(r->decoder_in); r->decoder_in = -1; }
    if (r->decoder_out >= 0) { close(r->decoder_out); r->decoder_out = -1; }
    if (r->decoder_pid > 0) {
@@ -101,6 +109,41 @@ static bool decoder_start(fmdx_receiver *r) {
    fcntl(r->decoder_out, F_SETFL, fcntl(r->decoder_out, F_GETFL) | O_NONBLOCK);
    return true;
 }
+/* Nonblocking FFmpeg input can accept only part of a frame.
+ * Retain its remainder and retry on subsequent core ticks. */
+static void decoder_flush(fmdx_receiver *r) {
+   if (r->decoder_in < 0) return;
+   while (r->pending_pos < r->pending_len) {
+      ssize_t n = write(r->decoder_in, r->pending + r->pending_pos,
+                        r->pending_len - r->pending_pos);
+      if (n > 0) r->pending_pos += (size_t)n;
+      else if (n < 0 && errno == EINTR) continue;
+      else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return;
+      else { mark_offline(r, "FM-DX MP3 decoder input closed or failed"); return; }
+   }
+   r->pending_pos = r->pending_len = 0;
+}
+static void decoder_queue(fmdx_receiver *r, const uint8_t *data, size_t len) {
+   if (!len || len > FMDX_PENDING_MAX || r->decoder_in < 0) return;
+   decoder_flush(r);
+   if (r->pending_pos && r->pending_len + len > FMDX_PENDING_MAX) {
+      size_t remain = r->pending_len - r->pending_pos;
+      memmove(r->pending, r->pending + r->pending_pos, remain);
+      r->pending_pos = 0; r->pending_len = remain;
+   }
+   if (len > FMDX_PENDING_MAX - r->pending_len) {
+      r->dropped_packets++;
+      uint64_t now = mono_us();
+      if (!r->backpressure_warned || now - r->backpressure_warned >= UINT64_C(5000000)) {
+         report(r, "FM-DX audio decoder backpressure: MP3 packet dropped");
+         r->backpressure_warned = now;
+      }
+      return;
+   }
+   memcpy(r->pending + r->pending_len, data, len);
+   r->pending_len += len;
+   decoder_flush(r);
+}
 static void pcm_poll(fmdx_receiver *r) {
    if (r->decoder_out < 0) return;
    int16_t pcm[4096];
@@ -112,10 +155,24 @@ static void pcm_poll(fmdx_receiver *r) {
          }
          return;
       }
-      if (got & 1) continue; // PCM S16LE; malformed partial sample.
+      /* Pipe reads may split a 16-bit PCM sample on any byte boundary. */
+      uint8_t *raw = (uint8_t *)pcm;
+      size_t bytes = (size_t)got, start = 0;
+      if (r->pcm_tail_valid) {
+         int16_t sample = (int16_t)((unsigned)r->pcm_tail | ((unsigned)raw[0] << 8));
+         if (r->host.audio_pcm16) r->host.audio_pcm16(r->host.user, &sample, 1, FMDX_RATE);
+         r->pcm_tail_valid = false;
+         start = 1;
+      }
+      size_t even = (bytes - start) & ~(size_t)1;
+      if (even && r->host.audio_pcm16)
+         r->host.audio_pcm16(r->host.user, (const int16_t *)(raw + start), even / 2, FMDX_RATE);
+      if (start + even < bytes) {
+         r->pcm_tail = raw[start + even];
+         r->pcm_tail_valid = true;
+      }
       r->pcm_bytes += (uint64_t)got;
       r->last_audio = mono_us();
-      if (r->host.audio_pcm16) r->host.audio_pcm16(r->host.user, pcm, (size_t)got / 2u, FMDX_RATE);
       if (!r->online) {
          r->online = true;
          r->failed = false;
@@ -139,9 +196,7 @@ static void audio_callback(rr_transport_t *t, enum rr_transport_event event,
          mark_offline(r, "FM-DX audio fallback request failed");
    } else if (event == RR_TRANSPORT_EVENT_BINARY_MESSAGE) {
       if (!size || size > FMDX_MAX_FRAME || r->decoder_in < 0) return;
-      ssize_t n = write(r->decoder_in, data, size);
-      if (n < 0 && errno != EAGAIN && errno != EINTR) mark_offline(r, "FM-DX MP3 decoder input error");
-      /* Under backpressure, drop the packet rather than blocking rrbridge. */
+      decoder_queue(r, data, size);
    } else if ((event == RR_TRANSPORT_EVENT_CLOSE || event == RR_TRANSPORT_EVENT_ERROR) && !r->stopping) {
       mark_offline(r, "FM-DX audio WebSocket disconnected");
    }
@@ -277,6 +332,7 @@ static void fmdx_poll(void *instance) {
       }
    }
    pcm_poll(r);
+   decoder_flush(r);
    if (r->audio && !r->online && now > r->deadline) mark_offline(r, "FM-DX audio stream timeout");
    if (r->online && r->last_audio && now - r->last_audio > UINT64_C(15000000))
       mark_offline(r, "FM-DX PCM stream stalled");
