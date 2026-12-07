@@ -115,6 +115,7 @@ static bool send_request(rrconn_t *connection, const char *command, guint page) 
       return false;
    }
    dict_add(d, "msg.type", "receiver-directory");
+   dict_add(d, "directory.provider", "kiwi");
    dict_add(d, "directory.cmd", command);
    dict_add(d, "directory.request", transfer.token);
 
@@ -234,7 +235,16 @@ static void received(const char *event, const char *data, rrconn_t *connection, 
       goto done;
    }
 
-   if (!strcmp(command, "denied")) {
+   if (!strcmp(command, "unavailable")) {
+      const char *error = dict_get(d, "directory.error", "Server directory provider unavailable");
+      Log(LOG_WARN, "receiver.directory", "Server directory unavailable: %s (will not retry this transfer)", error);
+      ui_print(NULL, "SDR directory unavailable: %s", error);
+      if (timer_id) {
+         rrclient_core_source_cancel(&timer_id);
+         timer_id = 0;
+      }
+      reset();
+   } else if (!strcmp(command, "denied")) {
       const char *error = dict_get(d, "directory.error", "Not permitted to force-refresh the server SDR directory");
       Log(LOG_WARN, "receiver.directory", "Server refused directory update: %s", error);
       ui_print(NULL, "SDR directory: %s", error);
