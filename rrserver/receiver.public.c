@@ -1,0 +1,409 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Shared server-side cache for public FM-DX, UberSDR and SDR List feeds.
+ * One bounded HTTPS fetch per source/TTL, never one per client or receiver.
+ * Authenticated clients receive SHA256 verified, paged schema-1 snapshots.
+ * This is catalog metadata, not an active SDR/room inventory. */
+#include <glib.h>
+#include <glib/gstdio.h>
+#include <sqlite3.h>
+#include <curl/curl.h>
+#include <string.h>
+#include <stdlib.h>
+#include <time.h>
+#include <librustyaxe/core.h>
+#include <librustyaxe/json.h>
+#include <librrprotocol/rrprotocol.h>
+#include <librrprotocol/server.events.h>
+#include <rrclient/directory.sources.edit.h>
+#include <rrserver/receiver.public.h>
+
+#define MAX_BODY (8u * 1024u * 1024u)
+#define CHUNK 12000u
+#define TTL (24 * 3600)
+#define RETRY (3600)
+typedef struct {
+   const char *provider, *default_url;
+   char *source, *payload;
+   char digest[65];
+   time_t fetched, next, last_attempt;
+   guint64 generation;
+   long http;
+   CURLcode curl;
+   struct {
+      GThread *thread;
+      gint done;
+      char *url, *bytes;
+      size_t size;
+      long http;
+      CURLcode result;
+   } job;
+} PublicSource;
+static PublicSource sources[] = {
+   {.provider="fmdx", .default_url="https://servers.fmdx.org/api/"},
+   {.provider="ubersdr", .default_url="https://instances.ubersdr.org/api/instances"},
+   {.provider="sdrlist", .default_url="https://sdr-list.xyz/api/v1/receivers"}
+};
+static sqlite3 *db;
+static char *cache_path;
+
+static bool source_allowed(const char *url) {
+   if (!url || !g_str_has_prefix(url,"https://")) return false;
+   GUri *uri = g_uri_parse(url,G_URI_FLAGS_NONE,NULL);
+   if (!uri) return false;
+   const char *host = g_uri_get_host(uri);
+   bool okay = host && *host && !g_uri_get_userinfo(uri) && !g_uri_get_fragment(uri) &&
+      !g_str_has_suffix(host,".kiwisdr.com") && strcmp(host,"kiwisdr.com");
+   g_uri_unref(uri);
+   return okay;
+}
+static bool receiver_url(const char *url) {
+   if (!url || strlen(url)>511) return false;
+   GUri *uri=g_uri_parse(url,G_URI_FLAGS_NONE,NULL);
+   if (!uri) return false;
+   const char *host=g_uri_get_host(uri),*scheme=g_uri_get_scheme(uri),*path=g_uri_get_path(uri);
+   bool okay=host && *host && strlen(host)<=253 &&
+      strspn(host,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")==strlen(host) &&
+      scheme && (!strcmp(scheme,"http") || !strcmp(scheme,"https")) &&
+      !g_uri_get_userinfo(uri) && !g_uri_get_fragment(uri) && !g_uri_get_query(uri) &&
+      (!path || !*path || !strcmp(path,"/"));
+   g_uri_unref(uri);
+   return okay;
+}
+static const char *field(dict *d,const char *prefix,const char *name,const char *fallback) {
+   char key[128];
+   g_snprintf(key,sizeof(key),"%s.%s",prefix,name);
+   return dict_get(d,key,fallback);
+}
+static long long number(dict *d,const char *prefix,const char *name,long long fallback) {
+   char key[128];
+   g_snprintf(key,sizeof(key),"%s.%s",prefix,name);
+   return dict_get_llong(d,key,fallback);
+}
+static bool present(dict *d,const char *prefix,const char *name) {
+   char key[128];
+   g_snprintf(key,sizeof(key),"%s.%s",prefix,name);
+   return dict_get_type(d,key)!=VAL_END;
+}
+static char *normalize(PublicSource *s,const char *raw) {
+   if (!raw || strlen(raw)>MAX_BODY) return NULL;
+   bool list=!strcmp(s->provider,"sdrlist");
+   bool fm=!strcmp(s->provider,"fmdx");
+   char *wrapped=list ? g_strdup_printf("{\"items\":%s}",raw) : g_strdup(raw);
+   dict *d=json2dict(wrapped);
+   g_free(wrapped);
+   if (!d) return NULL;
+   const char *root=list ? "items" : fm ? "dataset" : "instances";
+   char first[128]; g_snprintf(first,sizeof(first),"%s[0].%s",root,list?"hostname":fm?"url":"host");
+   if (dict_get_type(d,first)==VAL_END && !list && !fm) {
+      g_snprintf(first,sizeof(first),"%s[0].public_url",root);
+   }
+   if (dict_get_type(d,first)==VAL_END) {
+      dict_free(d);
+      return NULL; /* Empty, malformed or unexpected feeds retain last good cache. */
+   }
+   GString *out=g_string_new(NULL);
+   g_string_append_printf(out,"{\"schema\":1,\"provider\":\"%s\",\"receivers\":[",s->provider);
+   unsigned added=0;
+   for (unsigned i=0; i<10000; ++i) {
+      char prefix[64];
+      g_snprintf(prefix,sizeof(prefix),"%s[%u]",root,i);
+      const char *identity=field(d,prefix,list?"hostname":fm?"url":"host","");
+      const char *published=list?"hostname":fm?"url":"public_url";
+      if (!present(d,prefix,published) && !present(d,prefix,"host")) break;
+      if (fm && number(d,prefix,"status",0)!=1) continue;
+      char *constructed=NULL;
+      const char *url=field(d,prefix,fm?"url":list?"hostname":"public_url","");
+      if (list) {
+         const char *host=identity;
+         long long port=number(d,prefix,"port",80);
+         if (port<1 || port>65535 || strlen(host)>253 ||
+             strspn(host,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")!=strlen(host)) continue;
+         constructed=g_strdup_printf("http://%s:%lld/",host,port);
+         url=constructed;
+      } else if (!*url) {
+         const char *host=field(d,prefix,"host","");
+         long long port=number(d,prefix,"port",0);
+         bool secure=!strcmp(field(d,prefix,"tls","false"),"true");
+         if (!*host || port<0 || port>65535 || strlen(host)>253 ||
+             strspn(host,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")!=strlen(host)) continue;
+         constructed=port?g_strdup_printf("%s://%s:%lld",secure?"https":"http",host,port)
+                         :g_strdup_printf("%s://%s",secure?"https":"http",host);
+         url=constructed;
+      }
+      if (!receiver_url(url)) { g_free(constructed);continue; }
+      const char *name=field(d,prefix,"name",fm?"FM-DX":list?"SDR":"UberSDR");
+      const char *loc=field(d,prefix,list?"location_city":fm?"city":"location","");
+      const char *country=field(d,prefix,list?"location_country":fm?"countryName":"country_code","");
+      const char *desc=field(d,prefix,list?"software":fm?"tuner":"callsign","");
+      if (strlen(name)>512 || strlen(loc)>512 || strlen(country)>128 || strlen(desc)>512) {
+         g_free(constructed); continue;
+      }
+      char *u=json_escape(url),*n=json_escape(name),*l=json_escape(loc),
+           *c=json_escape(country),*v=json_escape(desc);
+      if (u && n && l && c && v) {
+         bool native_nova=list && !g_ascii_strncasecmp(desc,"NovaSDR",7);
+         const char *driver=list?(native_nova?"novasdr":"sdrlist"):s->provider;
+         const char *offline=(!fm && !list && !strcmp(field(d,prefix,"is_online","true"),"false"))?"true":"false";
+         g_string_append_printf(out,
+            "%s{\"url\":\"%s\",\"name\":\"%s\",\"driver\":\"%s\","
+            "\"loc\":\"%s\",\"country\":\"%s\",\"description\":\"%s\","
+            "\"ext_api\":%d,\"offline\":%s,\"users\":%lld,\"users_max\":%lld}",
+            added?",":"",u,n,driver,l,c,v,list?(native_nova?1:0):1,offline,
+            MAX(0,number(d,prefix,"users",0)),MAX(0,number(d,prefix,"max_users",0)));
+         added++;
+      }
+      free(u);free(n);free(l);free(c);free(v);
+      g_free(constructed);
+      if (out->len>MAX_BODY) break;
+   }
+   dict_free(d);
+   g_string_append(out,"]}");
+   if (!added || out->len>MAX_BODY) { g_string_free(out,TRUE);return NULL; }
+   return g_string_free(out,FALSE);
+}
+static bool valid_snapshot(const PublicSource *s,const char *json) {
+   if (!json || strlen(json)>MAX_BODY) return false;
+   dict *d=json2dict(json);
+   if (!d) return false;
+   bool valid=number(d,"","schema",0)==1; /* schema is top-level, checked below */
+   valid=dict_get_llong(d,"schema",0)==1 &&
+      !strcmp(dict_get(d,"provider",""),s->provider) &&
+      strstr(json,"\"receivers\"")!=NULL;
+   dict_free(d);
+   return valid;
+}
+static void save(PublicSource *s) {
+   sqlite3_stmt *stmt=NULL;
+   if (sqlite3_prepare_v2(db,"INSERT INTO catalog(provider,source,payload,digest,generation,fetched,next)"
+                           " VALUES(?,?,?,?,?,?,?) ON CONFLICT(provider) DO UPDATE SET "
+                           "source=excluded.source,payload=excluded.payload,digest=excluded.digest,"
+                           "generation=excluded.generation,fetched=excluded.fetched,next=excluded.next",
+                           -1,&stmt,NULL)==SQLITE_OK) {
+      sqlite3_bind_text(stmt,1,s->provider,-1,SQLITE_STATIC);
+      sqlite3_bind_text(stmt,2,s->source?s->source:"",-1,SQLITE_TRANSIENT);
+      sqlite3_bind_text(stmt,3,s->payload?s->payload:"",-1,SQLITE_TRANSIENT);
+      sqlite3_bind_text(stmt,4,s->digest,-1,SQLITE_TRANSIENT);
+      sqlite3_bind_int64(stmt,5,(sqlite3_int64)s->generation);
+      sqlite3_bind_int64(stmt,6,s->fetched);
+      sqlite3_bind_int64(stmt,7,s->next);
+      if (sqlite3_step(stmt)!=SQLITE_DONE)
+         Log(LOG_WARN,"receiver.public","Cannot persist %s SDR directory: %s",s->provider,sqlite3_errmsg(db));
+   }
+   sqlite3_finalize(stmt);
+}
+static size_t collect(char *ptr,size_t size,size_t count,void *user) {
+   PublicSource *s=user;
+   if (size && count>G_MAXSIZE/size) return 0;
+   size_t n=size*count;
+   if (n>MAX_BODY-s->job.size) return 0;
+   s->job.bytes=g_realloc(s->job.bytes,s->job.size+n+1);
+   memcpy(s->job.bytes+s->job.size,ptr,n);
+   s->job.size+=n;
+   s->job.bytes[s->job.size]=0;
+   return n;
+}
+static gpointer fetch(gpointer user) {
+   PublicSource *s=user;
+   CURL *curl=curl_easy_init();
+   if (curl) {
+      curl_easy_setopt(curl,CURLOPT_URL,s->job.url);
+      curl_easy_setopt(curl,CURLOPT_FOLLOWLOCATION,0L);
+      curl_easy_setopt(curl,CURLOPT_PROXY,"");
+      curl_easy_setopt(curl,CURLOPT_CONNECTTIMEOUT,8L);
+      curl_easy_setopt(curl,CURLOPT_TIMEOUT,25L);
+      curl_easy_setopt(curl,CURLOPT_NOSIGNAL,1L);
+      curl_easy_setopt(curl,CURLOPT_ACCEPT_ENCODING,"");
+      curl_easy_setopt(curl,CURLOPT_USERAGENT,"RustyRig Server SDR Catalog");
+      curl_easy_setopt(curl,CURLOPT_WRITEFUNCTION,collect);
+      curl_easy_setopt(curl,CURLOPT_WRITEDATA,s);
+#if LIBCURL_VERSION_NUM >= 0x075500
+      curl_easy_setopt(curl,CURLOPT_PROTOCOLS_STR,"https");
+#else
+      curl_easy_setopt(curl,CURLOPT_PROTOCOLS,CURLPROTO_HTTPS);
+#endif
+      s->job.result=curl_easy_perform(curl);
+      curl_easy_getinfo(curl,CURLINFO_RESPONSE_CODE,&s->job.http);
+      curl_easy_cleanup(curl);
+   } else s->job.result=CURLE_FAILED_INIT;
+   g_atomic_int_set(&s->job.done,1);
+   return NULL;
+}
+static void collect_finished(PublicSource *s) {
+   if (!s->job.thread || !g_atomic_int_get(&s->job.done)) return;
+   g_thread_join(s->job.thread); s->job.thread=NULL;
+   time_t now=time(NULL);
+   s->last_attempt=now;s->http=s->job.http;s->curl=s->job.result;
+   char *new_json=s->job.result==CURLE_OK && s->job.http==200 ?
+      normalize(s,s->job.bytes) : NULL;
+   if (new_json && valid_snapshot(s,new_json)) {
+      g_free(s->payload);s->payload=new_json;
+      g_free(s->source);s->source=g_strdup(s->job.url);
+      char *hash=g_compute_checksum_for_string(G_CHECKSUM_SHA256,s->payload,-1);
+      g_strlcpy(s->digest,hash?hash:"",sizeof(s->digest));g_free(hash);
+      s->generation++;s->fetched=now;s->next=now+TTL;
+      Log(LOG_INFO,"receiver.public","Cached %s SDR catalog generation %llu",s->provider,(unsigned long long)s->generation);
+   } else {
+      g_free(new_json);
+      s->next=now+RETRY;
+      Log(LOG_WARN,"receiver.public","%s feed failed HTTP=%ld curl=%d; retaining last good cache",
+          s->provider,s->job.http,s->job.result);
+   }
+   save(s);
+   g_clear_pointer(&s->job.url,g_free);
+   g_clear_pointer(&s->job.bytes,g_free);
+   s->job.size=0;
+}
+static void start_fetch(PublicSource *s,bool force) {
+   if (!db || s->job.thread || (!force && time(NULL)<s->next)) return;
+   g_autofree char *url=rr_directory_source_url(s->provider,s->default_url);
+   if (!source_allowed(url)) { s->next=time(NULL)+RETRY;return; }
+   static gsize ready;
+   if (g_once_init_enter(&ready)) {
+      CURLcode rc=curl_global_init(CURL_GLOBAL_DEFAULT);
+      g_once_init_leave(&ready,rc==CURLE_OK?1:2);
+   }
+   if (ready!=1) return;
+   s->job.url=g_strdup(url);
+   s->job.http=0;s->job.result=CURLE_FAILED_INIT;
+   g_atomic_int_set(&s->job.done,0);
+   s->job.thread=g_thread_try_new("rr-public-sdr-catalog",fetch,s,NULL);
+   if (!s->job.thread) {g_clear_pointer(&s->job.url,g_free);s->next=time(NULL)+RETRY;}
+}
+static void send_status(PublicSource *s,rrconn_t *client,const char *nonce,const char *cmd) {
+   dict *d=dict_new();
+   if (!d) return;
+   dict_add(d,"msg.type","receiver-directory");
+   dict_add(d,"directory.cmd",cmd);
+   dict_add(d,"directory.provider",s->provider);
+   dict_add(d,"directory.request",nonce);
+   dict_add(d,"directory.digest",s->digest);
+   dict_add(d,"directory.source",s->source?s->source:"");
+   dict_add_ullong(d,"directory.generation",s->generation);
+   dict_add_llong(d,"directory.fetched",s->fetched);
+   dict_add_llong(d,"directory.published",s->fetched);
+   dict_add_llong(d,"directory.published-age",s->fetched?time(NULL)-s->fetched:0);
+   dict_add_llong(d,"directory.last-attempt",s->last_attempt);
+   dict_add_llong(d,"directory.last-http",s->http);
+   dict_add_llong(d,"directory.last-curl",s->curl);
+   dict_add_llong(d,"directory.next-refresh",s->next);
+   dict_add_bool(d,"directory.fetching",s->job.thread!=NULL);
+   ws_send_dict(NULL,client,d,WEBSOCKET_OP_TEXT);
+   dict_free(d);
+}
+static void on_request(const char *event,const void *data,size_t length,rrconn_t *client,void *user) {
+   (void)event;(void)user;
+   if (!client || !client->authenticated || length!=sizeof(rr_server_io_t)) return;
+   rr_server_io_t *io=(rr_server_io_t *)data;
+   if (strcmp(dict_get(io->message,"msg.type",""),"receiver-directory")) return;
+   const char *provider=dict_get(io->message,"directory.provider","");
+   PublicSource *s=NULL;
+   for (guint i=0;i<G_N_ELEMENTS(sources);++i)
+      if (!strcmp(provider,sources[i].provider)) {s=&sources[i];break;}
+   if (!s) return;
+   io->handled=true;io->result=true;
+   const char *cmd=dict_get(io->message,"directory.cmd","");
+   const char *nonce=dict_get(io->message,"directory.request","");
+   if (strlen(nonce)>64) return;
+   collect_finished(s);
+   if (!strcmp(cmd,"status") || !strcmp(cmd,"list")) {
+      start_fetch(s,false);
+      send_status(s,client,nonce,"status");
+      if (strcmp(cmd,"list") || !s->payload) return;
+      size_t len=strlen(s->payload), chunks=(len+CHUNK-1)/CHUNK;
+      if (!chunks || chunks>1024) return;
+      unsigned page=dict_get_uint(io->message,"directory.page",0);
+      if (page>127 || (size_t)page*8>=chunks) return;
+      for (size_t i=(size_t)page*8;i<MIN((size_t)page*8+8,chunks);++i) {
+         size_t offset=i*CHUNK;
+         char *encoded=g_base64_encode((const guchar *)s->payload+offset,MIN(CHUNK,len-offset));
+         dict *row=dict_new();
+         if (!row) {g_free(encoded);break;}
+         dict_add(row,"msg.type","receiver-directory");
+         dict_add(row,"directory.cmd","chunk");
+         dict_add(row,"directory.provider",s->provider);
+         dict_add(row,"directory.request",nonce);
+         dict_add(row,"directory.digest",s->digest);
+         dict_add_ullong(row,"directory.generation",s->generation);
+         dict_add_uint(row,"directory.sequence",(unsigned)i);
+         dict_add_uint(row,"directory.total",(unsigned)chunks);
+         dict_add_uint(row,"directory.page",page);
+         dict_add(row,"directory.encoding","base64");
+         dict_add(row,"directory.data",encoded);
+         ws_send_dict(NULL,client,row,WEBSOCKET_OP_TEXT);
+         dict_free(row);g_free(encoded);
+      }
+   } else if (!strcmp(cmd,"refresh")) {
+      if (!client->user || !has_priv(client->user->uid,"owner|admin|kiwi.dir.refresh")) {
+         dict *denied=dict_new();
+         dict_add(denied,"msg.type","receiver-directory");
+         dict_add(denied,"directory.cmd","denied");
+         dict_add(denied,"directory.provider",s->provider);
+         dict_add(denied,"directory.request",nonce);
+         dict_add(denied,"directory.error","Owner, admin or kiwi.dir.refresh privilege required");
+         ws_send_dict(NULL,client,denied,WEBSOCKET_OP_TEXT);
+         dict_free(denied);
+         return;
+      }
+      if (!s->job.thread && time(NULL)-s->last_attempt>=60) start_fetch(s,true);
+      send_status(s,client,nonce,"status");
+   }
+}
+static void on_poll(const char *event,const char *data,rrconn_t *client,void *user) {
+   (void)event;(void)data;(void)client;(void)user;
+   for (guint i=0;i<G_N_ELEMENTS(sources);++i) {
+      PublicSource *s=&sources[i];
+      collect_finished(s);
+      start_fetch(s,false);
+   }
+}
+bool rrserver_receiver_public_init(void) {
+   cache_path=g_build_filename(g_get_user_cache_dir(),"rustyrig","server-public-sdrs.sqlite3",NULL);
+   char *dir=g_path_get_dirname(cache_path);
+   bool okay=!g_mkdir_with_parents(dir,0700) && sqlite3_open(cache_path,&db)==SQLITE_OK;
+   g_free(dir);
+   if (!okay) return false;
+   g_chmod(cache_path,0600);
+   if (sqlite3_exec(db,"CREATE TABLE IF NOT EXISTS catalog(provider TEXT PRIMARY KEY,"
+          "source TEXT,payload TEXT,digest TEXT,generation INTEGER,fetched INTEGER,next INTEGER)",
+          NULL,NULL,NULL)!=SQLITE_OK) return false;
+   sqlite3_stmt *stmt=NULL;
+   for (guint i=0;i<G_N_ELEMENTS(sources);++i) {
+      PublicSource *s=&sources[i];
+      if (sqlite3_prepare_v2(db,"SELECT source,payload,digest,generation,fetched,next FROM catalog WHERE provider=?",
+            -1,&stmt,NULL)!=SQLITE_OK) continue;
+      sqlite3_bind_text(stmt,1,s->provider,-1,SQLITE_STATIC);
+      if (sqlite3_step(stmt)==SQLITE_ROW) {
+         s->source=g_strdup((const char *)sqlite3_column_text(stmt,0));
+         s->payload=g_strdup((const char *)sqlite3_column_text(stmt,1));
+         s->generation=sqlite3_column_int64(stmt,3);
+         s->fetched=sqlite3_column_int64(stmt,4);
+         s->next=sqlite3_column_int64(stmt,5);
+         char *sum=s->payload?g_compute_checksum_for_string(G_CHECKSUM_SHA256,s->payload,-1):NULL;
+         if (!sum || !valid_snapshot(s,s->payload) ||
+             g_strcmp0(sum,(const char *)sqlite3_column_text(stmt,2))) {
+            g_clear_pointer(&s->payload,g_free);s->next=0;
+         } else g_strlcpy(s->digest,sum,sizeof(s->digest));
+         g_free(sum);
+      }
+      sqlite3_finalize(stmt);stmt=NULL;
+      g_autofree char *configured=rr_directory_source_url(s->provider,s->default_url);
+      if (g_strcmp0(s->source,configured)) s->next=0;
+      Log(LOG_INFO,"receiver.public","%s cached generation %llu; next upstream check %lld",
+          s->provider,(unsigned long long)s->generation,(long long)s->next);
+   }
+   event_on_binary(RR_SERVER_ROUTE_EVENT,on_request,NULL);
+   event_on("server.poll",on_poll,NULL);
+   return true;
+}
+void rrserver_receiver_public_shutdown(void) {
+   for (guint i=0;i<G_N_ELEMENTS(sources);++i) {
+      PublicSource *s=&sources[i];
+      if (s->job.thread) g_thread_join(s->job.thread);
+      s->job.thread=NULL;
+      g_free(s->job.url);g_free(s->job.bytes);
+      g_clear_pointer(&s->source,g_free);
+      g_clear_pointer(&s->payload,g_free);
+   }
+   if (db) {sqlite3_close(db);db=NULL;}
+   g_clear_pointer(&cache_path,g_free);
+}
