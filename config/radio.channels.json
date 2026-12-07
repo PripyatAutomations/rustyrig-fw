@@ -624,6 +624,450 @@
             "tx_power": 0,
             "notes": "RX only; Jystrup Denmark JO55WM54. Nominal RF 24048.930 MHz; USB dial 800 Hz lower; PI4 tones 682.8125/917.1875/1151.5625/1385.9375 Hz, then CW and carrier each UTC minute. https://www.oz7igy.dk/"
          }
+      },
+      "SSTV": {
+         "0": {
+            "name": "40m SSTV North America",
+            "freq": 7171000,
+            "bandwidth": "2800",
+            "mode": "LSB",
+            "tx_power": 0,
+            "notes": "Common North America SSTV activity; listen first; regional privileges vary"
+         },
+         "1": {
+            "name": "40m SSTV Europe",
+            "freq": 7165000,
+            "bandwidth": "2800",
+            "mode": "LSB",
+            "tx_power": 0,
+            "notes": "Common European SSTV activity; listen first; regional privileges vary"
+         },
+         "2": {
+            "name": "20m SSTV calling 14.230",
+            "freq": 14230000,
+            "bandwidth": "2800",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "International analog SSTV calling/activity frequency"
+         },
+         "3": {
+            "name": "20m SSTV digital 14.233",
+            "freq": 14233000,
+            "bandwidth": "2800",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "Digital SSTV activity (D-SSTV); also analog SSTV overflow"
+         },
+         "4": {
+            "name": "20m SSTV overflow 14.236",
+            "freq": 14236000,
+            "bandwidth": "2800",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "SSTV overflow activity; avoid interference to occupied channels"
+         },
+         "5": {
+            "name": "15m SSTV calling",
+            "freq": 21340000,
+            "bandwidth": "2800",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "Common SSTV activity center"
+         },
+         "6": {
+            "name": "10m SSTV calling",
+            "freq": 28680000,
+            "bandwidth": "2800",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "Common SSTV activity center; US Technician image privileges do not include this frequency"
+         }
+      },
+      "FT8": {
+         "0": {
+            "name": "160m FT8",
+            "freq": 1840000,
+            "bandwidth": "3200",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "FT8 USB dial frequency; decoder uses audio offsets within passband; receive-only preset"
+         },
+         "1": {
+            "name": "80m FT8",
+            "freq": 3573000,
+            "bandwidth": "3200",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "FT8 USB dial frequency; decoder uses audio offsets within passband; receive-only preset"
+         },
+         "2": {
+            "name": "40m FT8",
+            "freq": 7074000,
+            "bandwidth": "3200",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "FT8 USB dial frequency; decoder uses audio offsets within passband; receive-only preset"
+         },
+         "3": {
+            "name": "30m FT8",
+            "freq": 10136000,
+            "bandwidth": "3200",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "FT8 USB dial frequency; decoder uses audio offsets within passband; receive-only preset"
+         },
+         "4": {
+            "name": "20m FT8",
+            "freq": 14074000,
+            "bandwidth": "3200",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "FT8 USB dial frequency; decoder uses audio offsets within passband; receive-only preset"
+         },
+         "5": {
+            "name": "17m FT8",
+            "freq": 18100000,
+            "bandwidth": "3200",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "FT8 USB dial frequency; decoder uses audio offsets within passband; receive-only preset"
+         },
+         "6": {
+            "name": "15m FT8",
+            "freq": 21074000,
+            "bandwidth": "3200",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "FT8 USB dial frequency; decoder uses audio offsets within passband; receive-only preset"
+         },
+         "7": {
+            "name": "12m FT8",
+            "freq": 24915000,
+            "bandwidth": "3200",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "FT8 USB dial frequency; decoder uses audio offsets within passband; receive-only preset"
+         },
+         "8": {
+            "name": "10m FT8",
+            "freq": 28074000,
+            "bandwidth": "3200",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "FT8 USB dial frequency; decoder uses audio offsets within passband; receive-only preset"
+         },
+         "9": {
+            "name": "6m FT8",
+            "freq": 50313000,
+            "bandwidth": "3200",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "FT8 USB dial frequency; decoder uses audio offsets within passband; receive-only preset"
+         },
+         "10": {
+            "name": "2m FT8",
+            "freq": 144174000,
+            "bandwidth": "3200",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "FT8 USB dial frequency; decoder uses audio offsets within passband; receive-only preset"
+         }
+      },
+      "FT4": {
+         "0": {
+            "name": "80m FT4",
+            "freq": 3575000,
+            "bandwidth": "3200",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "Common FT4 USB dial frequency; check WSJT-X frequencies and regional band plan"
+         },
+         "1": {
+            "name": "40m FT4",
+            "freq": 7047500,
+            "bandwidth": "3200",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "Common FT4 USB dial frequency; check WSJT-X frequencies and regional band plan"
+         },
+         "2": {
+            "name": "30m FT4",
+            "freq": 10140000,
+            "bandwidth": "3200",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "Common FT4 USB dial frequency; check WSJT-X frequencies and regional band plan"
+         },
+         "3": {
+            "name": "20m FT4",
+            "freq": 14080000,
+            "bandwidth": "3200",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "Common FT4 USB dial frequency; check WSJT-X frequencies and regional band plan"
+         },
+         "4": {
+            "name": "17m FT4",
+            "freq": 18104000,
+            "bandwidth": "3200",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "Common FT4 USB dial frequency; check WSJT-X frequencies and regional band plan"
+         },
+         "5": {
+            "name": "15m FT4",
+            "freq": 21140000,
+            "bandwidth": "3200",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "Common FT4 USB dial frequency; check WSJT-X frequencies and regional band plan"
+         },
+         "6": {
+            "name": "12m FT4",
+            "freq": 24919000,
+            "bandwidth": "3200",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "Common FT4 USB dial frequency; check WSJT-X frequencies and regional band plan"
+         },
+         "7": {
+            "name": "10m FT4",
+            "freq": 28180000,
+            "bandwidth": "3200",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "Common FT4 USB dial frequency; check WSJT-X frequencies and regional band plan"
+         },
+         "8": {
+            "name": "6m FT4",
+            "freq": 50318000,
+            "bandwidth": "3200",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "Common FT4 USB dial frequency; check WSJT-X frequencies and regional band plan"
+         }
+      },
+      "CW QRP": {
+         "0": {
+            "name": "160m CW QRP",
+            "freq": 1810000,
+            "bandwidth": "500",
+            "mode": "CW",
+            "tx_power": 0,
+            "notes": "Common QRP CW center of activity, not an exclusive channel; tune for nearby signals"
+         },
+         "1": {
+            "name": "80m CW QRP",
+            "freq": 3560000,
+            "bandwidth": "500",
+            "mode": "CW",
+            "tx_power": 0,
+            "notes": "Common QRP CW center of activity, not an exclusive channel; tune for nearby signals"
+         },
+         "2": {
+            "name": "40m CW QRP",
+            "freq": 7030000,
+            "bandwidth": "500",
+            "mode": "CW",
+            "tx_power": 0,
+            "notes": "Common QRP CW center of activity, not an exclusive channel; tune for nearby signals"
+         },
+         "3": {
+            "name": "30m CW QRP",
+            "freq": 10106000,
+            "bandwidth": "500",
+            "mode": "CW",
+            "tx_power": 0,
+            "notes": "Common QRP CW center of activity, not an exclusive channel; tune for nearby signals"
+         },
+         "4": {
+            "name": "20m CW QRP",
+            "freq": 14060000,
+            "bandwidth": "500",
+            "mode": "CW",
+            "tx_power": 0,
+            "notes": "Common QRP CW center of activity, not an exclusive channel; tune for nearby signals"
+         },
+         "5": {
+            "name": "17m CW QRP",
+            "freq": 18096000,
+            "bandwidth": "500",
+            "mode": "CW",
+            "tx_power": 0,
+            "notes": "Common QRP CW center of activity, not an exclusive channel; tune for nearby signals"
+         },
+         "6": {
+            "name": "15m CW QRP",
+            "freq": 21060000,
+            "bandwidth": "500",
+            "mode": "CW",
+            "tx_power": 0,
+            "notes": "Common QRP CW center of activity, not an exclusive channel; tune for nearby signals"
+         },
+         "7": {
+            "name": "12m CW QRP",
+            "freq": 24906000,
+            "bandwidth": "500",
+            "mode": "CW",
+            "tx_power": 0,
+            "notes": "Common QRP CW center of activity, not an exclusive channel; tune for nearby signals"
+         },
+         "8": {
+            "name": "10m CW QRP",
+            "freq": 28060000,
+            "bandwidth": "500",
+            "mode": "CW",
+            "tx_power": 0,
+            "notes": "Common QRP CW center of activity, not an exclusive channel; tune for nearby signals"
+         }
+      },
+      "SSB CALLING": {
+         "0": {
+            "name": "160m SSB activity",
+            "freq": 1910000,
+            "bandwidth": "2800",
+            "mode": "LSB",
+            "tx_power": 0,
+            "notes": "General activity or calling reference; not a reserved frequency; check local band plan"
+         },
+         "1": {
+            "name": "80m SSB activity",
+            "freq": 3800000,
+            "bandwidth": "2800",
+            "mode": "LSB",
+            "tx_power": 0,
+            "notes": "General activity or calling reference; not a reserved frequency; check local band plan"
+         },
+         "2": {
+            "name": "40m SSB activity",
+            "freq": 7185000,
+            "bandwidth": "2800",
+            "mode": "LSB",
+            "tx_power": 0,
+            "notes": "General activity or calling reference; not a reserved frequency; check local band plan"
+         },
+         "3": {
+            "name": "20m SSB activity",
+            "freq": 14285000,
+            "bandwidth": "2800",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "General activity or calling reference; not a reserved frequency; check local band plan"
+         },
+         "4": {
+            "name": "17m SSB activity",
+            "freq": 18130000,
+            "bandwidth": "2800",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "General activity or calling reference; not a reserved frequency; check local band plan"
+         },
+         "5": {
+            "name": "15m SSB activity",
+            "freq": 21285000,
+            "bandwidth": "2800",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "General activity or calling reference; not a reserved frequency; check local band plan"
+         },
+         "6": {
+            "name": "12m SSB activity",
+            "freq": 24950000,
+            "bandwidth": "2800",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "General activity or calling reference; not a reserved frequency; check local band plan"
+         },
+         "7": {
+            "name": "10m SSB activity",
+            "freq": 28365000,
+            "bandwidth": "2800",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "General activity or calling reference; not a reserved frequency; check local band plan"
+         },
+         "8": {
+            "name": "6m SSB calling",
+            "freq": 50125000,
+            "bandwidth": "2800",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "General activity or calling reference; not a reserved frequency; check local band plan"
+         },
+         "9": {
+            "name": "2m SSB calling",
+            "freq": 144200000,
+            "bandwidth": "2800",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "General activity or calling reference; not a reserved frequency; check local band plan"
+         },
+         "10": {
+            "name": "70cm SSB calling",
+            "freq": 432100000,
+            "bandwidth": "2800",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "General activity or calling reference; not a reserved frequency; check local band plan"
+         }
+      },
+      "PSK31": {
+         "0": {
+            "name": "80m PSK31",
+            "freq": 3580000,
+            "bandwidth": "3000",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "Common PSK31 USB dial area; locate individual traces in audio waterfall"
+         },
+         "1": {
+            "name": "40m PSK31",
+            "freq": 7070000,
+            "bandwidth": "3000",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "Common PSK31 USB dial area; locate individual traces in audio waterfall"
+         },
+         "2": {
+            "name": "30m PSK31",
+            "freq": 10142000,
+            "bandwidth": "3000",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "Common PSK31 USB dial area; locate individual traces in audio waterfall"
+         },
+         "3": {
+            "name": "20m PSK31",
+            "freq": 14070000,
+            "bandwidth": "3000",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "Common PSK31 USB dial area; locate individual traces in audio waterfall"
+         },
+         "4": {
+            "name": "17m PSK31",
+            "freq": 18100000,
+            "bandwidth": "3000",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "Common PSK31 USB dial area; locate individual traces in audio waterfall"
+         },
+         "5": {
+            "name": "15m PSK31",
+            "freq": 21070000,
+            "bandwidth": "3000",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "Common PSK31 USB dial area; locate individual traces in audio waterfall"
+         },
+         "6": {
+            "name": "10m PSK31",
+            "freq": 28120000,
+            "bandwidth": "3000",
+            "mode": "USB",
+            "tx_power": 0,
+            "notes": "Common PSK31 USB dial area; locate individual traces in audio waterfall"
+         }
       }
    }
 }
