@@ -508,8 +508,6 @@ int main(int argc, char **argv) {
    late = receiver_directory_find_url(manual.url);
    assert(late && receiver_directory_entry_web_only(late));
    assert(!receiver_directory_add_manual(&manual));
-   g_unlink(user_groups_file);
-   g_free(user_groups_file);
    /* SDR List is browser-first metadata. An explicit, operator-enabled Kiwi
     * choice on PhantomSDR+ is allowed; a published Kiwi API opt-out is not. */
    const char *phantom="{\"schema\":1,\"provider\":\"sdrlist\",\"receivers\":["
@@ -531,6 +529,8 @@ int main(int argc, char **argv) {
    assert(receiver_directory_import_snapshot(phantom,strlen(phantom),"rrserver.sdrlist"));
    assert(receiver_directory_find_url(compatible.url)->manual);
    assert(!receiver_directory_add_manual(&web_manual));
+   g_unlink(user_groups_file);
+   g_free(user_groups_file);
    char *preferences_file = test_preferences_path();
    g_unlink(preferences_file);
    g_free(preferences_file);
