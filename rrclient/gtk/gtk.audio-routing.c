@@ -12953,6 +12953,8 @@ static gboolean group_motion(double x, double y, guint modifiers) {
    rrui_patch_group_policy_t policy = {
       .grid = GRAPH_SNAP_STEP,
       .snap_origin = GRAPH_LAYOUT_MARGIN,
+      .grid_y = routing_rackbay_view ? RRUI_GTK_RACK_UNIT_H : 0.,
+      .snap_origin_y = RACKBAY_START_Y,
       .snap = routing_rackbay_view || graph_snap_enabled,
       .zoom = graph_scale,
       .limit_x = 100000.,
