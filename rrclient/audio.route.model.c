@@ -1269,7 +1269,8 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
    }
    for (unsigned i = 0; i < doc->trunk_count; i++) {
       const rr_audio_route_trunk_t *t = &doc->trunks[i];
-      if (!*t->id || t->circuits > RR_AUDIO_ROUTE_TRUNK_MAX_CIRCUITS || !rr_audio_route_page_valid(doc, t->page[0]) ||
+      if (!*t->id || !memchr(t->label, 0, sizeof(t->label)) || !audio_trunk_label_valid(t->label) ||
+          t->circuits > RR_AUDIO_ROUTE_TRUNK_MAX_CIRCUITS || !rr_audio_route_page_valid(doc, t->page[0]) ||
           !rr_audio_route_page_valid(doc, t->page[1])) {
          g_key_file_unref(kf);
          return NULL;
