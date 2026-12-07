@@ -1540,6 +1540,16 @@ static void rrclient_handle_nomatch(const char *event, const char *data, rrconn_
    }
 
    const char *msg_type = dict_get(d, "msg.type", NULL);
+   /* The WebSocket dispatcher publishes ws.msg.* before calling its
+    * dedicated protocol route. A missing optional ws.msg.object/property
+    * observer is not an unhandled protocol message: both families have
+    * registered handlers in ws_routes_cli. Avoid noisy false warnings
+    * during catalog snapshots (especially when SrvRouting opens). */
+   if (msg_type && (!strcmp(msg_type, "object") ||
+                    !strcmp(msg_type, "property"))) {
+      dict_free(d);
+      return;
+   }
    time_t msg_ts = dict_get_time_t(d, "msg.ts", now);
 
    // Chat commands which have no dedicated event yet; show them in the UI
