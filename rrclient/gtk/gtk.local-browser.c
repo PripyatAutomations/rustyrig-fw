@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 /* Reusable, non-networked GTK3 local file browser.
  * SPDX-License-Identifier: GPL-2.0-only */
 #include "gtk.local-browser.h"
@@ -311,6 +312,7 @@ GtkWidget *rr_local_browser_new(const char *directory, const char *suffix, const
    gtk_tree_selection_set_mode(selection, GTK_SELECTION_SINGLE);
    g_signal_connect(selection, "changed", G_CALLBACK(selection_changed), box);
    b->message = gtk_label_new(NULL);
+   rr_gtk_status_watch(b->message,"gtk.local-browser",LOG_INFO);
    gtk_label_set_xalign(GTK_LABEL(b->message), 0.0);
    gtk_label_set_ellipsize(GTK_LABEL(b->message), PANGO_ELLIPSIZE_END);
    gtk_box_pack_start(GTK_BOX(box), b->message, FALSE, FALSE, 0);
