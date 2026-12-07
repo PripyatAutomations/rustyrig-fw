@@ -585,6 +585,7 @@ static gboolean audio_edge_scroll_enabled = TRUE;
 static rrui_patch_view_t audio_patch_view;
 static rrui_patch_drag_t audio_patch_drag;
 static rrui_patch_group_t *audio_group_controller;
+static void server_audio_motion_clear(void);
 /* GTK adjustments are viewport adapters; RustyUI owns gesture math. */
 static void audio_patch_read_view(void) {
    GtkAdjustment *h = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(audio_scroller));
@@ -615,6 +616,7 @@ static void audio_pan_begin(GdkEventButton *event) {
 }
 static void audio_size_canvas(void);
 static void audio_rigs_clear(void) {
+   server_audio_motion_clear();
    audio_modems_clear();
    memset(audio_selected_nodes, 0, sizeof(audio_selected_nodes));
    if (server_wire_highlights) {
