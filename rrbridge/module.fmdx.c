@@ -165,8 +165,11 @@ static void pcm_poll(fmdx_receiver *r) {
          start = 1;
       }
       size_t even = (bytes - start) & ~(size_t)1;
-      if (even && r->host.audio_pcm16)
-         r->host.audio_pcm16(r->host.user, (const int16_t *)(raw + start), even / 2, FMDX_RATE);
+      if (even && r->host.audio_pcm16) {
+         /* After a carried byte, raw+1 is not necessarily aligned to int16_t. */
+         if (start) memmove(pcm, raw + start, even);
+         r->host.audio_pcm16(r->host.user, pcm, even / 2, FMDX_RATE);
+      }
       if (start + even < bytes) {
          r->pcm_tail = raw[start + even];
          r->pcm_tail_valid = true;
