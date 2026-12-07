@@ -168,7 +168,8 @@ GPtrArray *rr_directory_sources_load(void) {
    GPtrArray *items = g_ptr_array_new_with_free_func(rr_directory_source_free);
    char *path = profile_path();
    GKeyFile *key = g_key_file_new();
-   if (!g_key_file_load_from_file(key, path, G_KEY_FILE_NONE, NULL)) {
+   bool configured = g_key_file_load_from_file(key, path, G_KEY_FILE_NONE, NULL);
+   if (!configured) {
       g_ptr_array_add(items, preset("kiwi", "KiwiSDR", "kiwi", "https://cdn.aethersdr.com/kiwi.json", true, 100));
       g_ptr_array_add(items, preset("openwebrx", "OpenWebRX", "openwebrx", "", false, 90));
       g_ptr_array_add(items, preset("spyserver", "Airspy SpyServer", "auto", "https://airspy.com/directory/status.json", true, 80));
@@ -208,6 +209,27 @@ GPtrArray *rr_directory_sources_load(void) {
       }
       g_strfreev(groups);
    }
+   /* Existing installations saved their own source list before new
+    * platform catalogs shipped. Add only the new presets once, preserving
+    * all existing enable/disable, priority and URL choices. On subsequent
+    * saves a schema marker ensures operator-deleted presets stay deleted. */
+   if (configured && !g_key_file_has_key(key, "catalog", "presets_v2", NULL)) {
+      struct { const char *id, *name, *provider, *url; gboolean enabled; int priority; } additions[] = {
+         {"sdrlist", "SDR List (PhantomSDR+, NovaSDR, UberSDR, etc.)", "sdrlist", "https://sdr-list.xyz/api/v1/receivers", TRUE, 50},
+         {"websdr", "Classic WebSDR directory (browser)", "websdr", "https://www.websdr.org/", FALSE, 30},
+         {"web888", "Web-888 receiver directory (browser)", "web888", "https://www.rx-888.com/web/rx.html", FALSE, 20}
+      };
+      for (guint a = 0; a < G_N_ELEMENTS(additions) && items->len < SOURCE_MAX; ++a) {
+         gboolean present = FALSE;
+         for (guint j = 0; j < items->len; ++j) {
+            const rr_directory_source_t *src = g_ptr_array_index(items, j);
+            if (!g_strcmp0(src->id, additions[a].id)) { present = TRUE; break; }
+         }
+         if (!present)
+            g_ptr_array_add(items, preset(additions[a].id, additions[a].name, additions[a].provider,
+                                          additions[a].url, additions[a].enabled, additions[a].priority));
+      }
+   }
    g_key_file_unref(key);
    g_free(path);
    return items;
@@ -217,6 +239,7 @@ bool rr_directory_sources_save(const GPtrArray *items) {
       return false;
    }
    GKeyFile *key = g_key_file_new();
+   g_key_file_set_boolean(key, "catalog", "presets_v2", TRUE);
    GHashTable *ids = g_hash_table_new(g_str_hash, g_str_equal);
    bool valid = true;
    for (guint i = 0; i < items->len; i++) {
