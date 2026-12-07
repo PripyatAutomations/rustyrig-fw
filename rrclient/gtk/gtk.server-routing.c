@@ -1399,61 +1399,41 @@ static void audio_page_background_draw(GtkWidget *canvas, cairo_t *cr) {
    g_free(key);
 }
 static void audio_page_edit(GtkButton *button, gpointer user) {
-   if (!audio_loaded || !audio_document || !audio_editable) {
-      return;
-   }
-   gboolean create = GPOINTER_TO_INT(user) != 0;
+   if (!audio_loaded || !audio_document || !audio_editable) return;
+   const gboolean create = GPOINTER_TO_INT(user) != 0;
    rr_audio_route_page_t current = {0};
-   for (unsigned i = 0; i < audio_document->page_count; i++) {
-      if (audio_document->pages[i].id == audio_active_page) {
+   for (unsigned i = 0; i < audio_document->page_count; i++)
+      if (audio_document->pages[i].id == audio_active_page)
          current = audio_document->pages[i];
-      }
-   }
-   GtkWidget *parent = GTK_IS_WIDGET(button) ? gtk_widget_get_toplevel(GTK_WIDGET(button)) :
-                         GTK_IS_WIDGET(audio_canvas) ? gtk_widget_get_toplevel(audio_canvas) : NULL;
-   GtkWidget *dialog =
-      gtk_dialog_new_with_buttons(create ? "New Server Page" : "Edit Server Page", GTK_IS_WINDOW(parent) ? GTK_WINDOW(parent) : NULL,
-                                  GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "_Cancel", GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_ACCEPT, NULL);
-   GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
-   gtk_container_set_border_width(GTK_CONTAINER(box), 12);
-   GtkWidget *name = gtk_entry_new(), *description = gtk_entry_new();
-   gtk_entry_set_max_length(GTK_ENTRY(name), 79);
-   gtk_entry_set_max_length(GTK_ENTRY(description), 255);
-   gtk_entry_set_text(GTK_ENTRY(name), current.title);
-   gtk_entry_set_text(GTK_ENTRY(description), current.description);
-   gtk_entry_set_placeholder_text(GTK_ENTRY(name), "Page name");
-   gtk_entry_set_placeholder_text(GTK_ENTRY(description), "Description");
-   gtk_box_pack_start(GTK_BOX(box), name, FALSE, FALSE, 0);
-   gtk_box_pack_start(GTK_BOX(box), description, FALSE, FALSE, 0);
+   GtkWidget *owner = GTK_IS_WIDGET(button) ? GTK_WIDGET(button) : audio_canvas;
    char *color_key = audio_page_background_key(audio_active_page);
    char *saved_color = create ? NULL : rrclient_database_setting_get(color_key);
-   rrui_gtk_page_background_t background =
-      rrui_gtk_page_background_add(box, saved_color);
+   rrui_gtk_patch_page_edit_result_t result = {0};
+   const gboolean accepted = rrui_gtk_patch_page_edit_dialog(
+      owner,create,current.title,current.description,saved_color,
+      79,255,&result);
    g_free(saved_color);
    g_free(color_key);
-   gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), box);
-   gtk_widget_show_all(dialog);
-   if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
+   if (accepted) {
       unsigned id = audio_active_page;
-      gboolean ok = create ? rr_audio_route_page_add(audio_document, gtk_entry_get_text(GTK_ENTRY(name)), gtk_entry_get_text(GTK_ENTRY(description)), &id)
-                           : rr_audio_route_page_update(audio_document, id, gtk_entry_get_text(GTK_ENTRY(name)), gtk_entry_get_text(GTK_ENTRY(description)));
+      const gboolean ok = create ?
+         rr_audio_route_page_add(audio_document,result.name,result.description,&id) :
+         rr_audio_route_page_update(audio_document,id,result.name,result.description);
       if (ok) {
          char *key = audio_page_background_key(id);
-         char *value = rrui_gtk_page_background_value(&background);
-         rrclient_database_setting_set(key, value);
-         g_free(value);
+         rrclient_database_setting_set(key,result.background);
          g_free(key);
          server_marks_save();
          audio_page_fill(id);
          server_marks_reload();
          audio_dirty = TRUE;
          audio_size_canvas();
-         if (audio_status) {
-            gtk_label_set_text(GTK_LABEL(audio_status), "Server page staged; Apply Routing to persist.");
-         }
+         if (audio_status)
+            gtk_label_set_text(GTK_LABEL(audio_status),
+               "Server page staged; Apply Routing to persist.");
       }
    }
-   gtk_widget_destroy(dialog);
+   rrui_gtk_patch_page_edit_result_clear(&result);
 }
 
 static const rr_audio_route_rig_t *audio_override(const char *uuid) {
