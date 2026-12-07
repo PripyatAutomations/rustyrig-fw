@@ -2658,8 +2658,11 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                           .y = card->y,
                                           .title = v->titles[n],
                                           .selected = audio_selected_nodes[n],
-                                          .subtitle = is_virtual ? rrui_patch_audio_device_label(RRUI_PATCH_AUDIO_VIRTUAL) :
-                                                 rrui_patch_audio_device_label(RRUI_PATCH_AUDIO_PHYSICAL),
+                                          .subtitle = is_virtual ? (offline ? "Virtual Card · OFFLINE" : "Virtual Sound Card")
+                                                    : catalog_missing ? "Sound Card · MISSING"
+                                                    : !rx_wired && !tx_wired ? "Sound Card · UNWIRED"
+                                                    : offline ? "Sound Card · FAILED / OPENING"
+                                                              : "Sound Card · LIVE",
                                           /* Full driver URI and channel configuration belongs to tooltip;
                                            * drawing it under active pins makes the block illegible. */
                                           .detail = NULL,
