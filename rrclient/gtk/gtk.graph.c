@@ -166,6 +166,30 @@ static void graph_rackbay_title(cairo_t *cr, double x, double y, const char *tit
    g_object_unref(layout);
    cairo_restore(cr);
 }
+/* The tall six-notch face has a sloped crown. Its long two-line
+ * description cannot fit on the regular y+10 tape: the silhouette clips
+ * the top and the second line. Use a compact, single-line label below
+ * the crown and above the first socket strip. */
+static void graph_rackbay_notch_title(cairo_t *cr, double x, double y) {
+   cairo_save(cr);
+   const double left = x + 29., top = y + 22., width = RR_GTK_GRAPH_NODE_W - 58.;
+   cairo_rectangle(cr, left, top, width, 19.);
+   cairo_set_source_rgba(cr, graph_rackbay_tape.red, graph_rackbay_tape.green, graph_rackbay_tape.blue, graph_rackbay_tape.alpha);
+   cairo_fill(cr);
+   PangoLayout *layout = pango_cairo_create_layout(cr);
+   PangoFontDescription *font = pango_font_description_from_string("Sans Bold 8");
+   pango_layout_set_font_description(layout, font);
+   pango_layout_set_single_paragraph_mode(layout, TRUE);
+   pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
+   pango_layout_set_width(layout, (int)((width - 8.) * PANGO_SCALE));
+   pango_layout_set_text(layout, "Auto-notch / CW Filter", -1);
+   cairo_set_source_rgba(cr, graph_rackbay_ink.red, graph_rackbay_ink.green, graph_rackbay_ink.blue, graph_rackbay_ink.alpha);
+   cairo_move_to(cr, left + 4., top + 2.);
+   pango_cairo_show_layout(cr, layout);
+   pango_font_description_free(font);
+   g_object_unref(layout);
+   cairo_restore(cr);
+}
 static void graph_rackbay_hardware(cairo_t *cr, double x, double y, double width, double height) {
    cairo_save(cr);
    /* Engraved inset panel / mounting lip. */
@@ -1731,7 +1755,8 @@ static void graph_draw_internal(cairo_t *cr, const rr_gtk_graph_node_t *nodes, g
             const char *title = n->title ? n->title : "Node";
             const char *newline = strchr(title, '\n');
             if (graph_rackbay_enabled) {
-               graph_rackbay_title(cr, n->x, n->y, title);
+               if (n->notch_status) graph_rackbay_notch_title(cr, n->x, n->y);
+               else graph_rackbay_title(cr, n->x, n->y, title);
             } else if (n->shape != RR_GTK_GRAPH_SHAPE_RECT && newline) {
                /* Status and percentage get independent non-port rows. The
                 * upper ports span roughly y=44..71 and lower ports y=94..123:
