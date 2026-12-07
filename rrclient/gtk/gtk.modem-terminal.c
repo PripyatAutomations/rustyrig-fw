@@ -1,3 +1,4 @@
+#include <rrclient/gtk.status-log.h>
 // SPDX-License-Identifier: GPL-2.0-only
 /* Keyboard-mode modem pages reuse the normal Terminal notebook, not the
  * message-oriented decoder composer. All TX actions go to the client core. */
@@ -179,6 +180,7 @@ static keyboard_t *create(unsigned slot) {
    k->tx = gtk_button_new_with_label("TX");
    k->abort = gtk_button_new_with_label("Abort");
    k->status = gtk_label_new("RX");
+   rr_gtk_status_watch(k->status,"gtk.modem-terminal",LOG_CRAZY);
    k->timer = gtk_label_new("RX 00:00");
    gtk_label_set_xalign(GTK_LABEL(k->status), 0);
    gtk_widget_set_hexpand(k->status, TRUE);
