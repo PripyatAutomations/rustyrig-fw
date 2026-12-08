@@ -6,6 +6,7 @@
 #include "gtk.toolbar-icons.h"
 #include <stdio.h>
 #include "gtk.floating-panel.h"
+#include "gtk.panel-dock-push.h"
 #include "gtk.profile.h"
 #include "gtk.tabs.h"
 #include "gtk.scale-container.h"
@@ -2827,23 +2828,23 @@ static void panel_close(GtkButton *button, gpointer data) {
    }
 }
 
-/* Floating panels must push past their normal hard bounds before a dock
- * can claim them. Use unclamped drag coordinates, not the pointer's
- * proximity to a dock: a title can be grabbed anywhere along its width.
- * The frame stays clamped while the pointer travels through the resistance. */
-#define DOCK_PUSH_DISTANCE (panel_config_pixels("ui.gtk.panel.dock-push-distance", 40))
+/* A dock is armed by intentionally pushing the panel's unbounded drag
+ * position beyond the workspace's hard edge. Do not also require the
+ * pointer to be inside the dock viewport: at the top/sides that viewport
+ * can be outside the reachable pointer area before the push completes.
+ * The visible floating frame remains clamped by panel_drag_position(). */
+#define DOCK_PUSH_DISTANCE (panel_config_pixels("ui.gtk.panel.dock-push-distance", 4))
 static gint panel_drag_dock_target(RRFloatPanel *p, RRChatDocks *d, gint root_x, gint root_y) {
-   if (!d || p->dock_disabled) return -1;
+   if (!d || p->dock_disabled || (panel_hide_reasons & RR_FLOATING_HIDE_TAB) ||
+       !gtk_widget_get_mapped(d->root)) return -1;
+   /* Already docked panels retain their direct dock-region hit behavior. */
    if (p->dock_edge >= 0) return panel_dock_hit(d, root_x, root_y);
-   gint edge = panel_dock_hit(d, root_x, root_y);
-   if (edge < 0) return -1;
    int x0, y0, x1, y1;
    panel_hard_bounds(p, gtk_widget_get_allocated_width(p->frame),
                      gtk_widget_get_allocated_height(p->frame), &x0, &y0, &x1, &y1);
-   int x = p->start_x + (int)(root_x - p->drag_x);
-   int y = p->start_y + (int)(root_y - p->drag_y);
-   int push[] = {x0 - x, x - x1, y0 - y, y - y1};
-   return push[edge] >= DOCK_PUSH_DISTANCE ? edge : -1;
+   int raw_x = p->start_x + (int)(root_x - p->drag_x);
+   int raw_y = p->start_y + (int)(root_y - p->drag_y);
+   return rr_panel_dock_push_edge(raw_x, raw_y, x0, y0, x1, y1, DOCK_PUSH_DISTANCE);
 }
 
 /* GTK margin changes invalidate overlay layout. Process only the latest pointer sample once per frame rather than relayout on every motion event. */
