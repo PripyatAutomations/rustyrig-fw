@@ -1184,6 +1184,13 @@ static void script_gui_command(const rr_event_message_t *message, void *unused) 
             else if (!strcmp(k, "fill")) fill = on;
             else if (!strcmp(k, "hexpand")) gtk_widget_set_hexpand(w, on);
             else if (!strcmp(k, "vexpand")) gtk_widget_set_vexpand(w, on);
+            else if (!strcmp(k, "fit_width")) {
+               gtk_widget_set_hexpand(w, on);
+               if (on) gtk_widget_set_halign(w, GTK_ALIGN_FILL);
+            } else if (!strcmp(k, "fit_height")) {
+               gtk_widget_set_vexpand(w, on);
+               if (on) gtk_widget_set_valign(w, GTK_ALIGN_FILL);
+            }
             else if (!strcmp(k, "padding")) {
                guint n = (guint)g_ascii_strtoull(v, NULL, 10);
                if (n <= 256) padding = n;
