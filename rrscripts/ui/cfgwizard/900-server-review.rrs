@@ -1,12 +1,74 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// Read-only preflight and handoff. This page does not key PTT or save changes.
 
-ui.add(dict { kind="panel"; id="review"; label="Review"; spacing=12; });
+void review_refresh() {
+    dict catalog = state.get("wz.catalog")
+    if (catalog == null) {
+        ui.set("wz_review_station", "Server catalog unavailable; reopen setup.")
+        return
+    }
 
-ui.add(dict { kind="label"; id="save"; parent="review";
-    label="Each Save or Apply action submits a separate validated request. Wait for the server acknowledgment before continuing. Closing this wizard does not undo acknowledged changes."; });
+    ui.set("wz_review_station", "Server: " + state.get("wz.profile") +
+        " | Station: " + catalog.station)
 
-ui.add(dict { kind="label"; id="test"; parent="review";
-    label="Open SrvRouting to inspect the finished graph. Test receive audio and CAT readback before enabling transmit. Existing or custom connections are not replaced by the wizard."; });
+    auto cards = server.config.audio.cards(state.get("wz.graph"))
+    int card_count = 0
+    if (cards != null) {
+        card_count = ui.wizard.count(cards)
+    }
+    int rig_count = state.get("wz.rig.count")
+    ui.set("wz_review_hardware",
+        "Configured sound devices: " + string.str(card_count) +
+        " | Rig entries: " + string.str(rig_count))
 
-ui.add(dict { kind="label"; id="again"; parent="review";
-    label="Run /server-setup again to read the current configuration. Changes made elsewhere remain intact."; });
+    if (card_count == 0 || rig_count == 0) {
+        ui.set("wz_review_result",
+            "Setup is incomplete. Go Back to add a physical sound device and a rig.")
+    } else if (state.get("wz.graphvalid") != true) {
+        ui.set("wz_review_result",
+            "Routing revision is unconfirmed. Reopen setup and inspect server logs.")
+    } else {
+        ui.set("wz_review_result",
+            "Hardware is configured. Test receive audio and CAT before enabling transmit.")
+    }
+}
+
+event script.init {
+    if (!ui.wizard.attach()) {
+        log.warn("Review page could not attach to the configuration wizard.")
+        return
+    }
+    string root = state.get("wz.page.root")
+    if (root == "") return
+
+    ui.add(root, "label", "wz_review_intro",
+        "Review saved server hardware. Closing this wizard does not undo acknowledged changes.")
+    ui.wrap("wz_review_intro", true)
+    ui.add(root, "label", "wz_review_station", "")
+    ui.wrap("wz_review_station", true)
+    ui.add(root, "label", "wz_review_hardware", "")
+    ui.wrap("wz_review_hardware", true)
+    ui.add(root, "label", "wz_review_result", "")
+    ui.wrap("wz_review_result", true)
+    ui.add(root, "separator", "wz_review_sep", "")
+    ui.add(root, "label", "wz_review_steps",
+        "Test CAT readback and RX audio in SrvRouting first. Keep TX disabled until the receive path works. Settings marked next-start need an rrserver restart. Export the Log tab when reporting problems. Reopen /server-setup to read the latest saved configuration.")
+    ui.wrap("wz_review_steps", true)
+    ui.add(root, "button", "wz_review_refresh", "Refresh summary")
+    review_refresh()
+}
+
+event ui.click {
+    if (state.get("wz.active") != true) return
+    if (event.id == "wz_review_refresh") {
+        review_refresh()
+    }
+}
+
+event ui.wizard.page {
+    if (event.page != "cfgwizard/900-server-review.rrs") return
+    if (event.action == "enter") review_refresh()
+    if (event.action == "validate" && state.get("wz.pending") != "") {
+        state.set("wz.validation", "A server save is still pending.")
+    }
+}
