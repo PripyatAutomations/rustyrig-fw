@@ -70,6 +70,28 @@ rr_hardware_device_t *rr_hardware_find(const rr_hardware_t *r, const char *id) {
    return NULL;
 }
 
+bool rr_hardware_remove(rr_hardware_t *r, const char *id) {
+   if (!r || !id) { errno=EINVAL; return false; }
+   for (size_t i=0; i<r->devices->len; i++) {
+      rr_hardware_device_t *d=g_ptr_array_index(r->devices,i);
+      if (strcmp(d->id,id)) continue;
+      if (d->owner) { errno=EBUSY; return false; }
+      for (size_t j=0; j<r->devices->len; j++) {
+         rr_hardware_device_t *child=g_ptr_array_index(r->devices,j);
+         if (child!=d && child->parent && !strcmp(child->parent,id)) {
+            errno=EBUSY; return false;
+         }
+      }
+      if (d->api && d->api->destroy) d->api->destroy(d->data);
+      g_free(d->id);g_free(d->kind);g_free(d->driver);
+      g_free(d->path);g_free(d->parent);g_free(d->owner);g_free(d->error);
+      g_ptr_array_remove_index(r->devices,i);
+      g_free(d);
+      return true;
+   }
+   errno=ENOENT;
+   return false;
+}
 rr_hardware_device_t *rr_hardware_add(rr_hardware_t *r, const rr_hardware_spec_t *s) {
    if (!r || !s || !s->id || !*s->id || !s->kind || !*s->kind || !s->driver || !*s->driver || rr_hardware_find(r, s->id) ||
        (s->parent && *s->parent && !rr_hardware_find(r, s->parent))) {
