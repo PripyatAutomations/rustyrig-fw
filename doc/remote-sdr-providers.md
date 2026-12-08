@@ -1,4 +1,13 @@
-# Remote SDR providers: protocol-first implementation plan
+# Remote SDR providers: native implementations and transport backlog
+
+> **Status review (December 8, 2026):** Native connector source is present
+> for KiwiSDR, OpenWebRX, UberSDR and FM-DX (among other transports), but
+> implemented protocol code is not proof that an upstream station accepts
+> a connection. The [receiver directory](receiver-directory.md) details
+> discovery, currently advertised transports and remaining live tests;
+> the [receiver transport backlog](receiver-transport-backlog.md) tracks
+> unsupported formats and browser-only references. The historical plan
+> below should not be read as the complete current provider inventory.
 
 RustyRig separates **where a receiver is listed** (server-owned SDR
 directory) from **how it is connected** (rrbridge/rrsdr backend). A radio
@@ -11,6 +20,8 @@ permission to retune another operator's hardware.
 | --- | --- | --- |
 | KiwiSDR | KiwiSDR public receivers | Native `rrbridge-kiwi` |
 | OpenWebRX / OpenWebRX+ | OpenWebRX hardware profiles | Native `rrbridge-openwebrx`; server-cached provider directory |
+| UberSDR | Public and operator-approved UberSDR stations | Experimental native `rrbridge/module.ubersdr.c` Opus receive and optional waterfall; upstream live interoperability still under test |
+| FM-DX | FM-DX public servers | Experimental native `rrbridge/module.fmdx.c` MP3 receive via ffmpeg; waterfall and HD-FM support are not certified here |
 | RustyRig Cluster SDR | RTL-SDR on rrserver / rrsdr | Server-owned slices; independent codec/transport |
 | rtl_tcp | rtl_tcp network receiver | Experimental `rrbridge-rtl_tcp` module; CU8 IQ, shared 16k slice |
 | SpyServer v2 | Airspy-compatible receivers | Experimental `rrbridge-spyserver` module; decimated IQ and FFT, live validation outstanding |
