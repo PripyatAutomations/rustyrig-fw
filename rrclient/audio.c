@@ -819,8 +819,19 @@ static void rx_sink_output(const int16_t *pcm, size_t frames, void *user) {
    g_mutex_lock(&rx_sink_lock);
    if (hq_output_extra >= 0 && (unsigned)hq_output_extra < extra_audio_count) {
       rr_client_extra_audio_t *ep=&extra_audio[hq_output_extra];
-      if (ep->mixer && ep->started)
-         rr_audio_engine_push_pcm(ep->mixer,"hq.mix",pcm,frames);
+      if (ep->mixer && ep->started && frames<=960) {
+         /* Apply the same master volume as primary dsp0. Bluetooth speakers
+          * must not jump to full-scale when the cable is moved. */
+         int16_t scaled[960u*2u];
+         const int master=CLAMP(g_atomic_int_get(&native_speaker_volume),0,100);
+         const int16_t *source=pcm;
+         if (master!=100) {
+            for (size_t i=0;i<frames*2u;i++)
+               scaled[i]=(int16_t)((int32_t)pcm[i]*master/100);
+            source=scaled;
+         }
+         rr_audio_engine_push_pcm(ep->mixer,"hq.mix",source,frames);
+      }
       g_mutex_unlock(&rx_sink_lock);
       return; /* Exclusive destination: do not also play on dsp0. */
    }
