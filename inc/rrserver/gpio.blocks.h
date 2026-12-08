@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#ifndef RRSERVER_GPIO_BLOCKS_H
+#define RRSERVER_GPIO_BLOCKS_H
+#include <stdbool.h>
+#include <stddef.h>
+#include <sqlite3.h>
+#include <rrserver/hardware.h>
+
+/* A GPIO control block is a server-owned, configured exclusive line.
+ * UI-only discovery never claims a device. Script/wire operations address
+ * the block id, not a kernel GPIO path or arbitrary line number. */
+typedef struct {
+   const char *id, *chip, *owner, *source;
+   unsigned offset;
+   bool output, active_low, safe, online, observed, fault;
+   int value; /* logical 0/1 when observed, otherwise -1 */
+} rr_gpio_block_info_t;
+typedef void (*rr_gpio_block_visitor_t)(const rr_gpio_block_info_t *, void *);
+bool rr_gpio_blocks_restore(sqlite3 *database, rr_hardware_t *hardware);
+bool rr_gpio_blocks_add(sqlite3 *database, rr_hardware_t *hardware,
+                        const char *name, const char *chip, unsigned offset,
+                        bool output, bool active_low, bool safe);
+bool rr_gpio_blocks_remove(sqlite3 *database, rr_hardware_t *hardware, const char *name);
+void rr_gpio_blocks_foreach(rr_hardware_t *hardware, rr_gpio_block_visitor_t visitor, void *user);
+size_t rr_gpio_blocks_count(void);
+const char *rr_gpio_blocks_name(size_t index);
+int rr_gpio_blocks_get(const char *name); /* cached state, -1 if unknown */
+bool rr_gpio_blocks_set(const char *name, bool active); /* queued to GPIO worker */
+void rr_gpio_blocks_shutdown(void);
+#endif
