@@ -20,7 +20,7 @@
 typedef struct {
    unsigned board, columns, rows;
    GtkWidget *root, *grid, *columns_spin, *rows_spin, *voices_spin, *route, *selected_label;
-   guint hold_timer;
+   guint hold_timer, held_pad;
    GtkWidget *held_button;
    gboolean hold_active, suppress_click;
    RRFloatPanel *floating;
@@ -52,10 +52,8 @@ static void board_widget_destroy(gpointer data) {
    if (panel->hold_timer) {
       g_source_remove(panel->hold_timer);
    }
-   if (panel->hold_active && panel->held_button) {
-      unsigned pad = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(panel->held_button), "rr-pad"));
-      if (pad) board_request_simple(panel->board, 'Q', pad);
-   }
+   if (panel->hold_active && panel->held_pad)
+      board_request_simple(panel->board, 'Q', panel->held_pad);
    if (panel->board && panel->board <= RR_SOUNDBOARD_MAX) {
       if (board_ui[panel->board - 1] == panel) {
          board_ui[panel->board - 1] = NULL;
@@ -479,10 +477,9 @@ static void board_select(gtk_soundboard_t *panel, unsigned pad) {
 static gboolean board_hold_timeout(gpointer data) {
    gtk_soundboard_t *panel = data;
    panel->hold_timer = 0;
-   if (!panel->held_button) {
+   if (!panel->held_button || !panel->held_pad)
       return G_SOURCE_REMOVE;
-   }
-   unsigned pad = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(panel->held_button), "rr-pad"));
+   const unsigned pad = panel->held_pad;
    if (pad) {
       board_select(panel, pad);
       board_request_simple(panel->board, 'P', pad);
@@ -512,6 +509,7 @@ static gboolean board_pad_press(GtkWidget *widget, GdkEventButton *event, gpoint
       }
       panel->hold_timer = 0;
       panel->held_button = widget;
+      panel->held_pad = pad;
       panel->hold_active = FALSE;
       panel->suppress_click = FALSE;
       panel->hold_timer = g_timeout_add(1000, board_hold_timeout, panel);
@@ -527,11 +525,10 @@ static gboolean board_pad_release(GtkWidget *widget, GdkEventButton *event, gpoi
       g_source_remove(panel->hold_timer);
       panel->hold_timer = 0;
    }
-   if (panel->hold_active) {
-      unsigned pad = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(widget), "rr-pad"));
-      if (pad) board_request_simple(panel->board, 'Q', pad);
-      panel->hold_active = FALSE;
-   }
+   if (panel->hold_active && panel->held_pad)
+      board_request_simple(panel->board, 'Q', panel->held_pad);
+   panel->hold_active = FALSE;
+   panel->held_pad = 0;
    panel->held_button = NULL;
    return FALSE;
 }
@@ -562,10 +559,9 @@ static void board_build_grid(gtk_soundboard_t *panel) {
       g_source_remove(panel->hold_timer);
       panel->hold_timer = 0;
    }
-   if (panel->hold_active && panel->held_button) {
-      unsigned held_pad = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(panel->held_button), "rr-pad"));
-      if (held_pad) board_request_simple(panel->board, 'Q', held_pad);
-   }
+   if (panel->hold_active && panel->held_pad)
+      board_request_simple(panel->board, 'Q', panel->held_pad);
+   panel->held_pad = 0;
    panel->held_button = NULL;
    panel->hold_active = FALSE;
    panel->suppress_click = FALSE;
