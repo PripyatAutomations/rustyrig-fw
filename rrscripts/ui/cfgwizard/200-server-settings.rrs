@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+ui.add(dict { kind="panel"; id="settings"; label="Server settings"; spacing=12; });
+
+ui.add(dict { kind="label"; id="intro"; parent="settings";
+    label="Current effective settings reported by rrserver. Values shown here are read-only until the corresponding server configuration API supports safe persistence and reload."; });
+
+ui.add(dict { kind="column"; id="values"; parent="settings"; action="settings"; spacing=8; });
