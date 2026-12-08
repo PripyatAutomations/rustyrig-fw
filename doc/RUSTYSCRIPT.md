@@ -2,9 +2,11 @@
 
 **New to RustyScript?** Start with the illustrated, chapter-by-chapter [RustyScript beginner guide](RUSTYSCRIPT-START-HERE.md). This page is the detailed language/API reference.
 
-*Reviewed against RustyRig and librustyaxe source on November 22, 2026.*
-This document describes the implemented interface, including known limits; it
-does not imply every code path has been build- or runtime-tested.
+*Reviewed for the widget API documentation update in December 2026.*
+This document describes the implemented RustyRig host interface, including
+known limits; it does not imply every code path has been build- or
+runtime-tested. The host-native API continues to evolve and should be
+treated as experimental until the API conformance gate is complete.
 
 RustyScript lives in the **PripyatAutomations/librustyaxe** repository as
 a separately installed `librustyscript` shared library. `rrclient` and
@@ -14,9 +16,15 @@ time. Without the development package, they build without script support.
 Install the current librustyaxe source tree with `make install`, or build
 the `librustyscript1` and `librustyscript-dev` Debian packages first.
 
-For script-defined dialogs, floating panels, controls and portable event bindings,
-see [RustyScript UI model](RUSTYSCRIPT-UI.md). The API describes logical
-controls so future TUI and third-party native frontends can implement it.
+For UI scripting, start with the [canonical first-class widget and packing
+API reference](https://github.com/PripyatAutomations/librustyaxe/blob/main/rustyscript/UI-API.md)
+for `widget`, `ui.*.create`, handle methods, lifetime and the two
+factory signatures. Then use the [RustyRig UI and event reference](RUSTYSCRIPT-UI.md)
+for concrete widget kinds, events, dialogs, panel commands and backend
+limitations. The shared [RustyScript interpreter reference](https://github.com/PripyatAutomations/librustyaxe/blob/main/rustyscript/README.md)
+documents language syntax; this document describes host-native functions.
+The [handbook source map](HANDBOOK-SOURCES.md) identifies canonical chapters
+to avoid duplication when generating the user handbook.
 
 ## Source and build separation
 
