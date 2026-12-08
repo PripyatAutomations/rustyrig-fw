@@ -92,7 +92,8 @@ typedef struct {
    int original;
    gboolean suppress, known, read_only;
    GtkWidget *scale, *panel, *label, *revert;
-   guint timer;
+   guint timer, send_timer;
+   int pending_value;
    unsigned attempts;
 } resource_control_edit_t;
 
@@ -119,19 +120,29 @@ static void resource_control_send(resource_control_edit_t *edit, int value) {
    dict_free(request);
 }
 
+static gboolean resource_control_flush(gpointer data) {
+   resource_control_edit_t *edit = data;
+   edit->send_timer = 0;
+   if (edit->known && !edit->read_only)
+      resource_control_send(edit, edit->pending_value);
+   return G_SOURCE_REMOVE;
+}
 static void resource_control_changed(GtkRange *range, gpointer user) {
    resource_control_edit_t *edit = user;
-
-   if (!edit->suppress) {
-      resource_control_send(edit, (int)gtk_range_get_value(range));
-   }
+   if (edit->suppress || !edit->known || edit->read_only) return;
+   edit->pending_value = (int)gtk_range_get_value(range);
+   /* Coalesce drag updates; never flood the serialized CAT worker. */
+   if (edit->send_timer) g_source_remove(edit->send_timer);
+   edit->send_timer = g_timeout_add(180, resource_control_flush, edit);
 }
 
 static void resource_control_edit_free(gpointer data) {
    resource_control_edit_t *edit = data;
 
-   if (edit->timer) {
-      g_source_remove(edit->timer);
+   if (edit->timer) g_source_remove(edit->timer);
+   if (edit->send_timer) {
+      g_source_remove(edit->send_timer);
+      resource_control_flush(edit); /* Commit the final drag value on close. */
    }
    g_free(edit->profile);
    g_free(edit->uuid);
@@ -202,6 +213,10 @@ static void resource_control_revert(GtkButton *button, gpointer data) {
 
    if (!edit->known || edit->read_only) {
       return;
+   }
+   if (edit->send_timer) {
+      g_source_remove(edit->send_timer);
+      edit->send_timer = 0;
    }
    edit->suppress = TRUE;
    gtk_range_set_value(GTK_RANGE(edit->scale), edit->original);
