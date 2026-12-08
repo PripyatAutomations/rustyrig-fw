@@ -711,6 +711,131 @@ static rrs_value_t *script_gui_native(rrs_vm_t *vm, int argc, const rrs_value_t 
    event_emit_message(&message);
    return rrs_string(command.id);
 }
+/* A typed widget handle is a VM-local identity, not a GtkWidget pointer.
+ * Every operation still passes through the owner-scoped GUI command bus. */
+static rrs_value_t *script_widget_create(rrs_vm_t *vm, int argc,
+                                         const rrs_value_t *const argv[], void *user) {
+   const int kind = GPOINTER_TO_INT(user);
+   const char *type = kind == 1 ? "column" : kind == 2 ? "row" :
+                      kind == 3 ? "button" : kind == 4 ? "entry" : NULL;
+   const rrs_value_t *args[5] = {0};
+   rrs_value_t *owned[2] = {NULL, NULL};
+   int count = 0, action = RR_GUI_ADD;
+   if (kind == 0) {
+      /* ui.widget.create(parent,type,id,label[,value]) */
+      if (argc != 4 && argc != 5) {
+         rrs_vm_raise(vm, "ui.widget.create(parent,type,id,label[,value])");
+         return NULL;
+      }
+      for (int i = 0; i < argc; i++) args[i] = argv[i];
+      count = argc;
+   } else if (kind == 5) {
+      /* ui.window.create(id,title), independent script-owned dialog */
+      if (argc != 2) {
+         rrs_vm_raise(vm, "ui.window.create(id,title)");
+         return NULL;
+      }
+      args[0] = argv[0]; args[1] = argv[1];
+      count = 2;
+      action = RR_GUI_DIALOG;
+   } else {
+      if (argc != (kind == 4 ? 4 : kind == 3 ? 3 : 2)) {
+         rrs_vm_raise(vm, "ui.column/row/button/entry.create(parent,id[,label[,value]])");
+         return NULL;
+      }
+      args[0] = argv[0];
+      owned[0] = rrs_string(type);
+      args[1] = owned[0];
+      args[2] = argv[1];
+      if (kind == 1 || kind == 2) {
+         owned[1] = rrs_string("");
+         args[3] = owned[1];
+         count = 4;
+      } else {
+         args[3] = argv[2];
+         if (kind == 4) args[4] = argv[3];
+         count = kind == 4 ? 5 : 4;
+      }
+   }
+   rrs_value_t *created = script_gui_native(vm, count, args, GINT_TO_POINTER(action));
+   for (int i = 0; i < 2; i++) rrs_value_free(owned[i]);
+   if (!created) return NULL;
+   const char *id = rrs_value_string(created);
+   rrs_value_t *handle = id ? rrs_widget(id) : NULL;
+   rrs_value_free(created);
+   return handle;
+}
+static rrs_value_t *script_widget_get(rrs_vm_t *vm, int argc,
+                                      const rrs_value_t *const argv[], void *unused) {
+   (void)unused;
+   if (argc != 1 || rrs_value_type(argv[0]) != RRS_STRING ||
+       !script_gui_identifier(rrs_value_string(argv[0]))) {
+      rrs_vm_raise(vm, "ui.widget.get(id)");
+      return NULL;
+   }
+   return rrs_widget(rrs_value_string(argv[0]));
+}
+static rrs_value_t *script_gui_pack(rrs_vm_t *vm, int argc,
+                                    const rrs_value_t *const argv[], void *unused) {
+   (void)unused;
+   if (argc != 3 || !rrs_value_string(argv[0]) || !rrs_value_string(argv[1]) ||
+       rrs_value_type(argv[2]) != RRS_DICT ||
+       !script_gui_identifier(rrs_value_string(argv[0])) ||
+       !script_gui_identifier(rrs_value_string(argv[1]))) {
+      rrs_vm_raise(vm, "ui.pack(parent,child,dict{expand,fill,align,padding,...})");
+      return NULL;
+   }
+   rr_script_gui_command_t command = {.version = RR_SCRIPT_GUI_PROTOCOL_VERSION,
+                                      .action = RR_GUI_PACK};
+   if (!script_gui_owner(command.owner, vm)) {
+      rrs_vm_raise(vm, "Widget has no active GUI owner");
+      return NULL;
+   }
+   g_strlcpy(command.parent, rrs_value_string(argv[0]), sizeof(command.parent));
+   g_strlcpy(command.id, rrs_value_string(argv[1]), sizeof(command.id));
+   GString *encoded = g_string_new("");
+   const char *keys[] = {"expand","fill","hexpand","vexpand","padding",
+       "align","min_width","min_height","position","side"};
+   for (guint i = 0; i < G_N_ELEMENTS(keys); i++) {
+      const rrs_value_t *v = rrs_value_field(argv[2], keys[i]);
+      if (!v) continue;
+      char value[40] = "";
+      switch (rrs_value_type(v)) {
+         case RRS_BOOL:
+            g_strlcpy(value, rrs_value_bool(v) ? "true" : "false", sizeof(value));
+            break;
+         case RRS_INT:
+            g_snprintf(value, sizeof(value), "%" G_GINT64_FORMAT, (gint64)rrs_value_int(v));
+            break;
+         case RRS_STRING:
+            g_strlcpy(value, rrs_value_string(v), sizeof(value));
+            break;
+         default:
+            rrs_vm_raise(vm, "Invalid packing property type");
+            g_string_free(encoded, TRUE);
+            return NULL;
+      }
+      if (strpbrk(value, ";=\\\n\\r") || strlen(value) >= 35) {
+         rrs_vm_raise(vm, "Invalid packing property");
+         g_string_free(encoded, TRUE);
+         return NULL;
+      }
+      if (encoded->len) g_string_append_c(encoded, ';');
+      g_string_append_printf(encoded, "%s=%s", keys[i], value);
+   }
+   if (encoded->len >= sizeof(command.value)) {
+      g_string_free(encoded, TRUE);
+      rrs_vm_raise(vm, "Too many packing options");
+      return NULL;
+   }
+   g_strlcpy(command.value, encoded->str, sizeof(command.value));
+   g_string_free(encoded, TRUE);
+   rr_event_message_t message = {.name = RR_SCRIPT_GUI_COMMAND, .payload = &command,
+                                 .length = sizeof(command)};
+   event_emit_message(&message);
+   return rrs_boolean(true);
+}
+
 static rrs_value_t *script_gui_value(rrs_vm_t *vm, int argc, const rrs_value_t *const argv[], void *user) {
    (void)user;
    if (argc != 1 || rrs_value_type(argv[0]) != RRS_STRING || !script_gui_identifier(rrs_value_string(argv[0]))) {
@@ -749,6 +874,14 @@ static bool register_gui_api(rrs_vm_t *vm) {
           rrs_vm_register_native(vm, "ui.dialog", script_gui_native, GINT_TO_POINTER(RR_GUI_DIALOG)) &&
           rrs_vm_register_native(vm, "ui.message", script_gui_native, GINT_TO_POINTER(RR_GUI_MESSAGE)) &&
           rrs_vm_register_native(vm, "ui.add", script_gui_native, GINT_TO_POINTER(RR_GUI_ADD)) &&
+          rrs_vm_register_native(vm, "ui.pack", script_gui_pack, NULL) &&
+          rrs_vm_register_native(vm, "ui.widget.get", script_widget_get, NULL) &&
+          rrs_vm_register_native(vm, "ui.widget.create", script_widget_create, GINT_TO_POINTER(0)) &&
+          rrs_vm_register_native(vm, "ui.column.create", script_widget_create, GINT_TO_POINTER(1)) &&
+          rrs_vm_register_native(vm, "ui.row.create", script_widget_create, GINT_TO_POINTER(2)) &&
+          rrs_vm_register_native(vm, "ui.button.create", script_widget_create, GINT_TO_POINTER(3)) &&
+          rrs_vm_register_native(vm, "ui.entry.create", script_widget_create, GINT_TO_POINTER(4)) &&
+          rrs_vm_register_native(vm, "ui.window.create", script_widget_create, GINT_TO_POINTER(5)) &&
           rrs_vm_register_native(vm, "ui.show", script_gui_native, GINT_TO_POINTER(RR_GUI_SHOW)) &&
           rrs_vm_register_native(vm, "ui.hide", script_gui_native, GINT_TO_POINTER(RR_GUI_HIDE)) &&
           rrs_vm_register_native(vm, "ui.destroy", script_gui_native, GINT_TO_POINTER(RR_GUI_DESTROY)) &&
