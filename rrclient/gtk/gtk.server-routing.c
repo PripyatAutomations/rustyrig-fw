@@ -3344,14 +3344,62 @@ static const server_pulse_device_t *audio_card_endpoint(const char *id, gboolean
 static const char *audio_picker_value(GtkWidget *entry) {
    return GTK_IS_ENTRY(entry) ? gtk_entry_get_text(GTK_ENTRY(entry)) : NULL;
 }
+/* The collapsed chooser is necessarily narrow, but never discard names
+ * from its model. Show the selected server's complete description and
+ * backend identifier in a selectable, wrapping line beneath the chooser. */
+static void audio_picker_selection_details(GtkComboBox *combo) {
+   GtkWidget *label = g_object_get_data(G_OBJECT(combo), "rr-device-details");
+   if (!GTK_IS_LABEL(label)) return;
+   const char *id = gtk_combo_box_get_active_id(combo);
+   GPtrArray *list = g_object_get_data(G_OBJECT(combo), "rr-device-capture")
+                        ? audio_capture_devices : audio_playback_devices;
+   for (guint i = 0; id && list && i < list->len; i++) {
+      const server_pulse_device_t *dev = g_ptr_array_index(list, i);
+      const gboolean alsa = !strcmp(dev->backend, "alsa");
+      gchar *uri = *dev->uri ? g_strdup(dev->uri)
+                             : g_strdup_printf("%s://%s", alsa ? "alsa" : "pulse", dev->name);
+      gboolean chosen = !strcmp(id, uri);
+      g_free(uri);
+      if (!chosen) continue;
+      gchar *details = g_strdup_printf("%s: %s\\nDevice: %s",
+                                       alsa ? "ALSA" : "Pulse/PipeWire",
+                                       *dev->description ? dev->description : dev->name,
+                                       dev->name);
+      gtk_label_set_text(GTK_LABEL(label), details);
+      g_free(details);
+      return;
+   }
+   gtk_label_set_text(GTK_LABEL(label), "");
+}
+static GtkWidget *audio_picker_details_label(GtkWidget *combo, gboolean capture) {
+   GtkWidget *label = gtk_label_new(NULL);
+   gtk_label_set_xalign(GTK_LABEL(label), 0.);
+   gtk_label_set_line_wrap(GTK_LABEL(label), TRUE);
+   gtk_label_set_line_wrap_mode(GTK_LABEL(label), PANGO_WRAP_WORD_CHAR);
+   gtk_label_set_max_width_chars(GTK_LABEL(label), 68);
+   gtk_label_set_selectable(GTK_LABEL(label), TRUE);
+   gtk_widget_set_hexpand(label, TRUE);
+   g_object_set_data(G_OBJECT(combo), "rr-device-details", label);
+   g_object_set_data(G_OBJECT(combo), "rr-device-capture", GINT_TO_POINTER(capture));
+   return label;
+}
 static void audio_picker_chosen(GtkComboBox *combo, gpointer user) {
    const char *id = gtk_combo_box_get_active_id(combo);
    if (!id || !GTK_IS_ENTRY(user)) {
       return;
    }
    gtk_entry_set_text(GTK_ENTRY(user), !strcmp(id, "default") ? "pulse://default" : !strcmp(id, "alsa:default") ? "alsa://default" : id);
+   audio_picker_selection_details(combo);
 }
 static void audio_card_device_options(GtkComboBoxText *combo, gboolean capture, const char *active) {
+   /* GTK's text renderer wraps long full labels inside the popup rather
+    * than clipping or expanding the entire dialog to the longest device. */
+   GList *cells = gtk_cell_layout_get_cells(GTK_CELL_LAYOUT(combo));
+   for (GList *it = cells; it; it = it->next)
+      if (GTK_IS_CELL_RENDERER_TEXT(it->data))
+         g_object_set(it->data, "wrap-width", 540, "wrap-mode", PANGO_WRAP_WORD_CHAR,
+                      "ellipsize", PANGO_ELLIPSIZE_NONE, NULL);
+   g_list_free(cells);
    gtk_combo_box_text_append(combo, "none", capture ? "No microphone on this block" : "No speaker on this block");
    gtk_combo_box_text_append(combo, "default", capture ? "pulse://default — system default input" : "pulse://default — system default output");
    gtk_combo_box_text_append(combo, "alsa:default", capture ? "alsa://default — ALSA default input" : "alsa://default — ALSA default output");
@@ -3365,13 +3413,11 @@ static void audio_card_device_options(GtkComboBoxText *combo, gboolean capture, 
       /* Prefer the exact URI published by the owning server catalog. */
       gchar *id = *dev->uri ? g_strdup(dev->uri)
                             : g_strdup_printf("%s://%s", alsa ? "alsa" : "pulse", dev->name);
-      /* Keep the collapsed combo compact even when Pulse reports a long
-       * human-readable device name. The complete URI lives in its entry. */
-      gchar *short_name = g_utf8_substring(*dev->description ? dev->description : dev->name, 0, 36);
-      gchar *label =
-         g_strdup_printf("[%s] %s%s", alsa ? "ALSA" : "Pulse", short_name, g_utf8_strlen(*dev->description ? dev->description : dev->name, -1) > 36 ? "…" : "");
+      /* Full catalog labels must remain distinguishable: identical first
+       * 36 characters are common on USB/ALSA and PipeWire cards. */
+      gchar *label = g_strdup_printf("[%s] %s", alsa ? "ALSA" : "Pulse",
+                                      *dev->description ? dev->description : dev->name);
       gtk_combo_box_text_append(combo, id, label);
-      g_free(short_name);
       if (active && (!strcmp(active, id) || (wanted && !strcmp(wanted_backend, dev->backend) && !strcmp(wanted, dev->name)))) {
          gtk_combo_box_set_active_id(GTK_COMBO_BOX(combo), id);
          selected = TRUE;
@@ -3408,6 +3454,8 @@ static void audio_devices_picker_refresh(const char *message) {
    gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(audio_picker_speaker));
    audio_card_device_options(GTK_COMBO_BOX_TEXT(audio_picker_source), TRUE, mic ? mic : "none");
    audio_card_device_options(GTK_COMBO_BOX_TEXT(audio_picker_speaker), FALSE, speaker ? speaker : "none");
+   audio_picker_selection_details(GTK_COMBO_BOX(audio_picker_source));
+   audio_picker_selection_details(GTK_COMBO_BOX(audio_picker_speaker));
    if (audio_picker_source_handler) {
       g_signal_handler_unblock(audio_picker_source, audio_picker_source_handler);
    }
@@ -3558,14 +3606,21 @@ static void audio_card_configure(gint edit_index) {
    GtkWidget *dialog = gtk_dialog_new_with_buttons(editing ? "Configure physical sound device" : "Add physical sound device", NULL, GTK_DIALOG_MODAL, "_Cancel", GTK_RESPONSE_CANCEL,
                                                    "_Refresh Devices", GTK_RESPONSE_APPLY, editing ? "_OK" : "_Add", GTK_RESPONSE_ACCEPT, NULL);
    double *reveal_card = NULL;
+   gtk_window_set_default_size(GTK_WINDOW(dialog), 790, -1);
+   gtk_window_set_resizable(GTK_WINDOW(dialog), TRUE);
    GtkWidget *body = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    gtk_container_set_border_width(GTK_CONTAINER(body), 8);
    gtk_box_set_spacing(GTK_BOX(body), 5);
    GtkWidget *note = gtk_label_new("Choose a server device below, or enter an address manually. Click APPLY in SrvRouting to activate the changes.");
    gtk_label_set_xalign(GTK_LABEL(note), 0.);
+   gtk_label_set_line_wrap(GTK_LABEL(note), TRUE);
    gtk_box_pack_start(GTK_BOX(body), note, FALSE, FALSE, 2);
    GtkWidget *source = gtk_combo_box_text_new();
    GtkWidget *speaker = gtk_combo_box_text_new();
+   gtk_widget_set_hexpand(source, TRUE);
+   gtk_widget_set_hexpand(speaker, TRUE);
+   GtkWidget *source_details = audio_picker_details_label(source, TRUE);
+   GtkWidget *speaker_details = audio_picker_details_label(speaker, FALSE);
    GtkWidget *source_uri = gtk_entry_new();
    GtkWidget *speaker_uri = gtk_entry_new();
    GtkWidget *auto_uri = gtk_entry_new();
@@ -3578,16 +3633,21 @@ static void audio_card_configure(gint edit_index) {
    GtkWidget *picker_grid = gtk_grid_new();
    gtk_grid_set_row_spacing(GTK_GRID(picker_grid), 4);
    gtk_grid_set_column_spacing(GTK_GRID(picker_grid), 8);
+   gtk_widget_set_hexpand(auto_uri, TRUE);
+   gtk_widget_set_hexpand(source_uri, TRUE);
+   gtk_widget_set_hexpand(speaker_uri, TRUE);
    gtk_grid_attach(GTK_GRID(picker_grid), gtk_label_new("Device URI (auto)"), 0, 0, 1, 1);
    gtk_grid_attach(GTK_GRID(picker_grid), auto_uri, 1, 0, 1, 1);
    gtk_grid_attach(GTK_GRID(picker_grid), gtk_label_new("Capture URI"), 0, 1, 1, 1);
    gtk_grid_attach(GTK_GRID(picker_grid), source_uri, 1, 1, 1, 1);
    gtk_grid_attach(GTK_GRID(picker_grid), gtk_label_new("Detected input (optional)"), 0, 2, 1, 1);
    gtk_grid_attach(GTK_GRID(picker_grid), source, 1, 2, 1, 1);
-   gtk_grid_attach(GTK_GRID(picker_grid), gtk_label_new("Playback URI"), 0, 3, 1, 1);
-   gtk_grid_attach(GTK_GRID(picker_grid), speaker_uri, 1, 3, 1, 1);
-   gtk_grid_attach(GTK_GRID(picker_grid), gtk_label_new("Detected output (optional)"), 0, 4, 1, 1);
-   gtk_grid_attach(GTK_GRID(picker_grid), speaker, 1, 4, 1, 1);
+   gtk_grid_attach(GTK_GRID(picker_grid), source_details, 1, 3, 1, 1);
+   gtk_grid_attach(GTK_GRID(picker_grid), gtk_label_new("Playback URI"), 0, 4, 1, 1);
+   gtk_grid_attach(GTK_GRID(picker_grid), speaker_uri, 1, 4, 1, 1);
+   gtk_grid_attach(GTK_GRID(picker_grid), gtk_label_new("Detected output (optional)"), 0, 5, 1, 1);
+   gtk_grid_attach(GTK_GRID(picker_grid), speaker, 1, 5, 1, 1);
+   gtk_grid_attach(GTK_GRID(picker_grid), speaker_details, 1, 6, 1, 1);
    gtk_box_pack_start(GTK_BOX(body), picker_grid, FALSE, FALSE, 2);
    const char *mic_initial = before && before->channels ? before->name : "none";
    const char *spk_initial = old_sink ? old_sink->name : "none";
@@ -3599,6 +3659,8 @@ static void audio_card_configure(gint edit_index) {
                                                                                      : spk_initial);
    audio_card_device_options(GTK_COMBO_BOX_TEXT(source), TRUE, mic_initial);
    audio_card_device_options(GTK_COMBO_BOX_TEXT(speaker), FALSE, spk_initial);
+   audio_picker_selection_details(GTK_COMBO_BOX(source));
+   audio_picker_selection_details(GTK_COMBO_BOX(speaker));
    audio_picker_source_handler = g_signal_connect(source, "changed", G_CALLBACK(audio_picker_chosen), source_uri);
    audio_picker_speaker_handler = g_signal_connect(speaker, "changed", G_CALLBACK(audio_picker_chosen), speaker_uri);
    GtkWidget *inventory_note = gtk_label_new("Server devices: scanning…");
