@@ -1,3 +1,5 @@
+> **Documentation status (2026-12-08):** Retained source-tree working/reference notes, not a reviewed current handbook chapter. See [rustyrig-doc](https://github.com/PripyatAutomations/rustyrig-doc/blob/main/handbook/03-scripting.md) for reviewed guidance and verification limits. Detailed claims and examples need individual source/live revalidation. Do not automatically publish this file in the handbook.
+
 # RustyScript — from first script to RackBay instruments
 
 *A practical RustyRig scripting guide. Start here; the

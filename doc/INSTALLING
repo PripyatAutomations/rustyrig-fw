@@ -1,3 +1,5 @@
+DOCUMENTATION STATUS (2026-12-08): Retained upstream working/reference notes, not a reviewed current handbook chapter. Reviewed guidance and verification limits: https://github.com/PripyatAutomations/rustyrig-doc/blob/main/handbook/01-getting-started.md. Detailed claims and examples require individual source/live revalidation. Do not automatically publish this file in the handbook.
+
 RustyRig installation
 ======================
 

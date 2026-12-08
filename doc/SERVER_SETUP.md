@@ -1,3 +1,5 @@
+> **Documentation status (2026-12-08):** Retained source-tree working/reference notes, not a reviewed current handbook chapter. See [rustyrig-doc](https://github.com/PripyatAutomations/rustyrig-doc/blob/main/verification.md) for reviewed guidance and verification limits. Detailed claims and examples need individual source/live revalidation. Do not automatically publish this file in the handbook.
+
 # RustyRig Server Setup (rrserver)
 
 A practical first-run guide for a Debian/Ubuntu RustyRig server and GTK client. This is intended for a LAN or VPN beta deployment; keep server and client packages at matching revisions. For detailed options see [the current quickstart](../QUICKSTART.txt), [installation](INSTALLING), [server audio routing](server-audio-routing.md), and [audio backend modules](audio-backend-modules.md). For the script-driven first-run configuration workflow, see [Server Configuration Wizard quickstart](server-setup-quickstart.md).

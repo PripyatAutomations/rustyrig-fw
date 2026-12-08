@@ -1,3 +1,5 @@
+> **Documentation status (2026-12-08):** Retained source-tree working/reference notes, not a reviewed current handbook chapter. See [rustyrig-doc](https://github.com/PripyatAutomations/rustyrig-doc/blob/main/reference/scripting/ui.md) for reviewed guidance and verification limits. Detailed claims and examples need individual source/live revalidation. Do not automatically publish this file in the handbook.
+
 # RustyScript UI API — RustyRig client and reusable RustyUI
 
 > **Reference status:** experimental, source-based (December 2026). See the
