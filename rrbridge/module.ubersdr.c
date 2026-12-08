@@ -476,6 +476,11 @@ static bool set_receiver(void *instance,uint64_t request,uint64_t hz,const char 
    uber *r=instance;
    if (!r || !r->online || r->request || !request || !valid_mode(mode) ||
        hz<10000 || hz>60000000 || !r->ws) return false;
+   /* A no-op retune does not elicit a new status frame upstream. */
+   if (hz==r->frequency && !strcasecmp(mode,r->mode)) {
+      if (r->host.complete) r->host.complete(r->host.user,request,true);
+      return true;
+   }
    char message[240];
    int lo=!strcasecmp(mode,"LSB") ? -2700 :
       !strcasecmp(mode,"AM") || !strcasecmp(mode,"SAM") || !strcasecmp(mode,"FM") || !strcasecmp(mode,"NFM") ? -4000 :
@@ -486,6 +491,9 @@ static bool set_receiver(void *instance,uint64_t request,uint64_t hz,const char 
       !strcasecmp(mode,"AM") || !strcasecmp(mode,"SAM") || !strcasecmp(mode,"FM") || !strcasecmp(mode,"NFM") ? 4000 : 2700;
    char lowercase[16]; snprintf(lowercase,sizeof(lowercase),"%s",mode);
    for (char *c=lowercase; *c; ++c) *c=(char)g_ascii_tolower(*c);
+   /* RustyRig exposes CW/CWN; UberSDR's wire modes are CWU/CWL. */
+   if (!strcmp(lowercase,"cw")) snprintf(lowercase,sizeof(lowercase),"cwu");
+   else if (!strcmp(lowercase,"cwn")) snprintf(lowercase,sizeof(lowercase),"cwl");
    int n=snprintf(message,sizeof(message),
       "{\"type\":\"tune\",\"frequency\":%" PRIu64 ",\"mode\":\"%s\",\"bandwidthLow\":%d,\"bandwidthHigh\":%d}",hz,lowercase,lo,hi);
    if (n<0 || (size_t)n>=sizeof(message) ||
