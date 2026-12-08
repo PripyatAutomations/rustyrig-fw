@@ -8,8 +8,8 @@ its capabilities; no provider should impersonate another one.
 ## Implemented foundation
 
 - An independently buildable `rustyrig-gpio.so` using **libgpiod v2**.
-  The package `rustyrig-gpio` installs the module in both rrclient and
-  rrserver module search directories. A missing module must be ordinary.
+  The package `rustyrig-gpio` installs the module in rrserver's module
+  search directory only; rrclient never loads or claims GPIO. A missing module must be ordinary.
 - `inc/rrgpio/provider.h` is a versioned, process-local API for enumerating
   chips and lines (chip path/name/label, line offset/name, owner/used state,
   active-low status). It never opens or claims a line for discovery.
@@ -18,8 +18,9 @@ its capabilities; no provider should impersonate another one.
   active-low, safe startup and safe release implementation.
 - Only canonical `/dev/gpiochipN` paths and chip-relative line offsets are
   accepted by this provider.
-- The module does **not** register network commands or script natives and
-  claims no pins merely because it was loaded.
+- The module is now loaded and registered by rrserver when installed. It
+  does **not** register network commands or script natives and claims no pins
+  merely because it was loaded.
 
 The existing server `features.gpio` implementation has *not* yet migrated
 to this module: `rrserver/gpio.c` and the existing named hardware mappings
@@ -29,10 +30,10 @@ hardware-registry ownership has been transferred without regressions.
 
 ## Intended shared patchbay behavior (not yet implemented)
 
-`Routing > Add > Devices > GPIO` binds to a line owned by the local
-rrclient machine. `SrvRouting > Add > Devices > GPIO` binds to the **selected
-server**, with inventory returned from that server rather than a local scan.
-No hard-coded chip names or implicit mapping of /dev/gpiochip0 between hosts.
+`SrvRouting > Add > Devices > GPIO` binds to the **selected server**,
+with inventory returned from that server rather than scanning the client's
+machine. `Routing` has no GPIO device block. No hard-coded chip names or
+implicit mapping of /dev/gpiochip0 between hosts.
 
 Double-click / right-click > Properties should present:
 - Host/server, named block ID and descriptive label
@@ -59,9 +60,9 @@ Expose the same stable, host-qualified block identifiers to RustyScript:
   acknowledged); never opens a raw path
 - `gpio.watch(host, id, callback)` — rate-limited change/fault events
 
-Client-local calls execute only on the client hardware executor. Server calls
-traverse the authenticated rrprotocol permission path and then the server
-hardware executor. Untrusted scripts cannot select arbitrary `/dev` paths,
+GPIO calls execute only on rrserver's hardware executor. Client-originated
+requests traverse the authenticated rrprotocol permission path; server-local
+scripts must still be constrained to explicitly configured blocks. Untrusted scripts cannot select arbitrary `/dev` paths,
 claim new lines, bypass a block's permissions or key PTT. GPIO graph edges
 do not grant transmit permissions. Define the native API in the shared
 RustyScript registration layer rather than inventing a GTK-only parser.
@@ -72,12 +73,12 @@ with dedicated fail-safe enforcement, not generic script-writable GPIO.
 
 ## Remaining integration work
 
-- Register the provider with both hosts and move server hardware mappings to
+- Register the provider with rrserver and move server hardware mappings to
   it before removing existing statically linked libgpiod support.
 - Add an authorized chip/line inventory and configured-block control protocol,
   tied to the owning host and an immutable block UUID.
 - Add reusable GPIO block model, typed ports, persistence and Properties editor
-  in librustyui; use the *same* widget and pin rules for both routing tabs.
+  in librustyui, instantiated exclusively by the SrvRouting editor.
 - Wire the RustyScript natives to authenticated block operations and supply
   mocked-device tests (including denial, busy, unplug and safe-release cases).
 - Add CI packaging/build tests with libgpiod v2. Hardware tests need a GPIO
