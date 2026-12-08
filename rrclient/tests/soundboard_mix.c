@@ -30,7 +30,8 @@ int main(void) {
    assert(rr_soundboard_voices_start(&m, 1, a, 1, 640));
    assert(rr_soundboard_voices_count(&m) == 3);
    assert(rr_soundboard_voices_mix(&m, l, r, 320, FALSE));
-   assert(l[200] == 2000); /* Initial voices fade at EOF; retrigger survives. */
+   assert(l[200] > 2000); /* Old voices fade while the retrigger continues. */
+   assert(l[319] == 2000); /* Old voices have reached zero at EOF. */
    assert(rr_soundboard_voices_count(&m) == 1);
    /* Stop one pad without dropping the voices on other pads. */
    assert(rr_soundboard_voices_start(&m, 2, b, 1, 640));
