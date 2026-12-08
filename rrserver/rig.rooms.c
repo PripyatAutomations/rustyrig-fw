@@ -138,6 +138,7 @@ static bool configure_room(rr_server_rig_t *radio, void *user) {
 
    if (!failed) {
       Log(LOG_INFO, "rig.rooms", "Rig %s (configuration %s) uses room %s", rr_rig_registry_public_alias(rig.rigs, radio), alias, room);
+      event_emit("inventory.changed", NULL, NULL);
    }
    free(configured);
 
@@ -242,6 +243,7 @@ bool rrserver_rig_room_add_named(rr_server_rig_t *radio, const char *room) {
       return true;
    }
 
+   event_emit("inventory.changed", NULL, NULL);
    return false;
 }
 
@@ -299,9 +301,11 @@ bool rrserver_rig_room_refresh_capabilities(rr_server_rig_t *radio) {
 #endif
    if (ok && radio==rr_rig_registry_default(rig.rigs))
       ws_set_authoritative_vfo_mask(ctx.mask);
-   if (ok)
+   if (ok) {
       Log(LOG_INFO,"rig.rooms","Rig %s runtime VFO capability mask=0x%x RX tunable=0x%x (room %s)",
           alias?alias:"(unknown)",ctx.mask,tuning_mask,room);
+      event_emit("inventory.changed", NULL, NULL);
+   }
    return !ok;
 }
 
