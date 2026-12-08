@@ -1,10 +1,24 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <rrclient/directory.sources.edit.h>
+#include <rrclient/receiver.sources.h>
 #include <glib/gstdio.h>
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
 int main(void) {
+   /* Source directory and receiver platform are independent visibility axes. */
+   assert(G_N_ELEMENTS(rr_sdr_source_options) >= 19);
+   guint all = RR_SDR_SOURCE_ALL;
+   assert(rr_sdr_source_visible("spyserver", "sdrx", FALSE, all));
+   assert(!rr_sdr_source_visible("spyserver", "sdrx", FALSE, all & ~RR_SDR_SOURCE_SDRX));
+   assert(!rr_sdr_source_visible("spyserver", "sdrx", FALSE, all & ~RR_SDR_SOURCE_SPYSERVER));
+   assert(rr_sdr_source_visible("openwebrx", "receiverbook", FALSE, all));
+   assert(!rr_sdr_source_visible("openwebrx", "receiverbook", FALSE, all & ~RR_SDR_SOURCE_RECEIVERBOOK));
+   assert(rr_sdr_source_visible("novasdr", "sdrlist", FALSE, all));
+   assert(!rr_sdr_source_visible("novasdr", "sdrlist", FALSE, all & ~RR_SDR_SOURCE_NOVASDR));
+   assert(!rr_sdr_source_visible("novasdr", "sdrlist", FALSE, all & ~RR_SDR_SOURCE_SDRLIST));
+   assert(rr_sdr_source_visible("unknown-driver", "unknown-catalog", FALSE, all));
+   assert(!rr_sdr_source_visible("kiwi", "manual", TRUE, all & ~RR_SDR_SOURCE_MANUAL));
    char *tmp = g_dir_make_tmp("rr-sdr-sources-XXXXXX", NULL);
    assert(tmp);
    char *path = g_build_filename(tmp, "sources.ini", NULL);
