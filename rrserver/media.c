@@ -1697,6 +1697,11 @@ static void rrserver_talker_pcm(const char *channel_uuid, const void *samples, s
 
 static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
    (void)user;
+   const char *rig_alias = radio && rig.rigs ? rr_rig_registry_alias(rig.rigs, radio) : NULL;
+   if (rig_alias && !rr_rig_config_get_bool(rig_alias, "enabled", true)) {
+      Log(LOG_INFO, "audio.device", "Rig %s enabled=false: skipping PCM device startup", rig_alias);
+      return false;
+   }
 
    // Bridge capture arrives over its dedicated media socket, not a sound card.
    if (!strcmp(rr_server_rig_backend(radio)->type->name, "bridge")) {
