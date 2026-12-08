@@ -740,15 +740,17 @@ static rrs_value_t *script_widget_create(rrs_vm_t *vm, int argc,
       }
       for (int i = 0; i < argc; i++) args[i] = argv[i];
       count = argc;
-   } else if (kind == 5) {
-      /* ui.window.create(id,title), independent script-owned dialog */
+   } else if (kind >= 5 && kind <= 7) {
+      /* Native script-owned top-level window/panel types. */
       if (argc != 2) {
-         rrs_vm_raise(vm, "ui.window.create(id,title)");
+         rrs_vm_raise(vm, "ui.window/panel/utility.create(id,title)");
          return NULL;
       }
-      args[0] = argv[0]; args[1] = argv[1];
+      args[0] = argv[0];
+      args[1] = argv[1];
       count = 2;
-      action = RR_GUI_DIALOG;
+      action = kind == 6 ? RR_GUI_PANEL :
+               kind == 7 ? RR_GUI_UTILITY : RR_GUI_DIALOG;
    } else {
       if (argc != (kind == 4 ? 4 : kind == 3 ? 3 : 2)) {
          rrs_vm_raise(vm, "ui.column/row/button/entry.create(parent,id[,label[,value]])");
@@ -779,7 +781,8 @@ static rrs_value_t *script_widget_create(rrs_vm_t *vm, int argc,
 static rrs_value_t *script_widget_get(rrs_vm_t *vm, int argc,
                                       const rrs_value_t *const argv[], void *unused) {
    (void)unused;
-   if (argc != 1 || rrs_value_type(argv[0]) != RRS_STRING ||
+   if (argc != 1 || (rrs_value_type(argv[0]) != RRS_STRING &&
+       rrs_value_type(argv[0]) != RRS_WIDGET) ||
        !script_gui_identifier(rrs_value_string(argv[0]))) {
       rrs_vm_raise(vm, "ui.widget.get(id)");
       return NULL;
@@ -897,6 +900,8 @@ static bool register_gui_api(rrs_vm_t *vm) {
           rrs_vm_register_native(vm, "ui.button.create", script_widget_create, GINT_TO_POINTER(3)) &&
           rrs_vm_register_native(vm, "ui.entry.create", script_widget_create, GINT_TO_POINTER(4)) &&
           rrs_vm_register_native(vm, "ui.window.create", script_widget_create, GINT_TO_POINTER(5)) &&
+          rrs_vm_register_native(vm, "ui.panel.create", script_widget_create, GINT_TO_POINTER(6)) &&
+          rrs_vm_register_native(vm, "ui.utility.create", script_widget_create, GINT_TO_POINTER(7)) &&
           rrs_vm_register_native(vm, "ui.show", script_gui_native, GINT_TO_POINTER(RR_GUI_SHOW)) &&
           rrs_vm_register_native(vm, "ui.hide", script_gui_native, GINT_TO_POINTER(RR_GUI_HIDE)) &&
           rrs_vm_register_native(vm, "ui.destroy", script_gui_native, GINT_TO_POINTER(RR_GUI_DESTROY)) &&
