@@ -437,7 +437,10 @@ static void logic_geometry_set(const logic_geometry_t *g) {
 
 static gboolean logic_layout_apply(GVariant *args, char **inverse_id, GVariant **inverse_args, GError **error, void *user) {
    (void)user;
-   if (g_thread_self() != logic_actions_owner || !rr_logic_model) {
+   /* The split GTK experiment still has a legacy shared control graph.
+    * Recording observations is safe; replaying mutations from core is not. */
+   if (g_thread_self() != logic_actions_owner || !rr_logic_model ||
+       !g_strcmp0(g_getenv("RRCLIENT_GTK_THREAD_EXPERIMENT"), "1")) {
       return FALSE;
    }
    char *current = logic_serialize();
@@ -725,7 +728,8 @@ static gboolean logic_edit_raw(unsigned op, GVariant *args, unsigned *reverse, G
    }
 }
 static gboolean logic_edit_apply(GVariant *args, char **inverse_id, GVariant **inverse_args, GError **error, void *user) {
-   if (!logic_edit_owned() || !rr_logic_model) {
+   if (!logic_edit_owned() || !rr_logic_model ||
+       !g_strcmp0(g_getenv("RRCLIENT_GTK_THREAD_EXPERIMENT"), "1")) {
       return FALSE;
    }
    char *current = logic_serialize();
