@@ -171,9 +171,19 @@ static inline guint rr_sdr_source_for(const char *driver, gboolean manual) {
    if (!strcmp(driver, "ka9q") || !strcmp(driver, "ka9q-radio")) return RR_SDR_SOURCE_KA9Q;
    return 0; /* No guessed category for an unknown provider. */
 }
-static inline gboolean rr_sdr_source_visible(const char *driver, gboolean manual, guint mask) {
-   guint source = rr_sdr_source_for(driver, manual);
-   return source == 0 || (mask & source) != 0;
+/* Both the source-directory and actual receiver type may be independently
+ * hidden: SDRx lists SpyServer devices, Receiverbook lists OpenWebRX devices,
+ * and SDR List can contain several receiver protocols. */
+static inline gboolean rr_sdr_source_visible(const char *driver, const char *catalog, gboolean manual, guint mask) {
+   guint type = rr_sdr_source_for(driver, manual);
+   if (type && !(mask & type))
+      return FALSE;
+   if (!manual && catalog && *catalog) {
+      guint origin = rr_sdr_source_for(catalog, FALSE);
+      if (origin && !(mask & origin))
+         return FALSE;
+   }
+   return TRUE;
 }
 
 #endif
