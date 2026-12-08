@@ -114,7 +114,7 @@ rr_server_vfo_t *rr_rig_registry_find_vfo_uuid(const rr_rig_registry_t *registry
 
 rr_server_rig_t *rr_rig_registry_add(rr_rig_registry_t *registry, const char *uuid, const char *alias, const char *name,
                                      const rr_backend_type_t *backend_type) {
-   if (!registry || registry->count >= 255 || !uuid || !*uuid || !alias || !*alias || !backend_type || rr_rig_registry_find_uuid(registry, uuid) ||
+   if (!registry || registry->count >= 255 || !uuid || !*uuid || !alias || !*alias || rr_rig_registry_find_uuid(registry, uuid) ||
        rr_rig_registry_find_alias(registry, alias)) {
       return NULL;
    }
@@ -136,9 +136,9 @@ rr_server_rig_t *rr_rig_registry_add(rr_rig_registry_t *registry, const char *uu
 
       return NULL;
    }
-   rr_backend_t *backend = rr_backend_instance_new(backend_type, radio, alias);
+   rr_backend_t *backend = backend_type ? rr_backend_instance_new(backend_type, radio, alias) : NULL;
 
-   if (!backend) {
+   if (backend_type && !backend) {
       rr_server_rig_free(radio);
       free(entry->alias);
       free(entry);
@@ -146,6 +146,7 @@ rr_server_rig_t *rr_rig_registry_add(rr_rig_registry_t *registry, const char *uu
       return NULL;
    }
    rr_server_rig_set_backend(radio, backend);
+   if (!backend_type) rr_rig_set_halted(radio, true);
    /* Runtime receivers must not reuse another rig's wire stream index. */
    bool used[255] = {0};
 

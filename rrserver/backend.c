@@ -187,7 +187,7 @@ static bool rr_configure_vfos(rr_server_rig_t *radio, const char *alias) {
          vfo = uuid ? rr_server_vfo_add(radio, uuid, tokens[i], title ? title : tokens[i], RR_VFO_PERSISTENT) : NULL;
       free(uuid);
 
-      if (!vfo || !rr_backend_vfo_supported(radio, vfo) || (!reused && rr_rig_define_vfo_properties(radio, tokens[i][0]))) {
+      if (!vfo || (rr_server_rig_backend(radio) && !rr_backend_vfo_supported(radio, vfo)) || (!reused && rr_rig_define_vfo_properties(radio, tokens[i][0]))) {
          Log(LOG_CRIT, "core", "Unable to instantiate VFO %s for rig %s", tokens[i], alias);
          failed = true;
          break;
@@ -278,10 +278,11 @@ bool rr_backend_init(void) {
          failed = true;
          break;
       }
+      const bool enabled = rr_rig_config_get_bool(alias, "enabled", true);
       const char *backend_name = rr_rig_config_get(alias, "backend");
-      const rr_backend_type_t *type = rr_backend_type_find(backend_name);
+      const rr_backend_type_t *type = enabled ? rr_backend_type_find(backend_name) : NULL;
 
-      if (!type && backend_name && !strcasecmp(backend_name, "hamlib-legacy")) {
+      if (enabled && !type && backend_name && !strcasecmp(backend_name, "hamlib-legacy")) {
          if (!rr_load_module("rrserver-hamlib")) {
             Log(LOG_CRIT, "backend", "Rig %s requires the explicitly loaded hamlib-legacy module; install rustyrig-server-hamlib and check path.modules",
                 alias);
@@ -289,7 +290,7 @@ bool rr_backend_init(void) {
          type = rr_backend_type_find(backend_name);
       }
 
-      if (!backend_name || !type) {
+      if (enabled && (!backend_name || !type)) {
          Log(LOG_CRIT, "core", "Rig %s selects invalid backend %s", alias, backend_name ? backend_name : "(missing)");
          failed = true;
          break;
@@ -305,11 +306,11 @@ bool rr_backend_init(void) {
       free(uuid);
 
       if (!radio || rr_configure_vfos(radio, alias)) {
-         Log(LOG_CRIT, "core", "Unable to instantiate %s backend for %s", type->name, alias);
+         Log(LOG_CRIT, "core", "Unable to instantiate %s rig %s", enabled ? type->name : "disabled", alias);
          failed = true;
          break;
       }
-      Log(LOG_INFO, "core", "Runtime rig %s (%s) uses backend type %s", rr_server_rig_id(radio), alias, type->name);
+      Log(LOG_INFO, "core", "Runtime rig %s (%s): %s", rr_server_rig_id(radio), alias, enabled ? type->name : "disabled; no backend constructed");
       created++;
    }
 
@@ -534,6 +535,8 @@ bool rr_backend_reconfigure_rig_live(const char *alias) {
    if (!rr_rig_config_get_bool(alias, "enabled", true)) {
       /* Preserve the rig UUID and patchbay topology as disabled placeholders,
        * but do not create a backend or start any worker. */
+      if (rrserver_rig_room_refresh_capabilities(radio))
+         Log(LOG_WARN, "backend", "Rig %s: disabled but room capability refresh failed", alias);
       Log(LOG_AUDIT, "backend", "Rig %s disabled live: backend stopped, PTT inhibited; graph retained", alias);
       return true;
    }
@@ -565,6 +568,12 @@ bool rr_backend_reconfigure_rig_live(const char *alias) {
    if (!replacement) {
       Log(LOG_CRIT, "backend", "Rig %s: new backend create failed; TX stays halted", alias);
       return false;
+   }
+   if (radio == rr_default_radio() && type->uses_property_state && !rig.default_cat) {
+      rr_cat_compat_ops_t ops = {.vfo_supported = rr_cat_compat_vfo_supported, .ptt_get = rr_cat_compat_ptt_get,
+         .widths_get = rr_cat_compat_widths_get, .talker_get = rr_cat_compat_talker_get};
+      rig.default_cat = rr_cat_compat_new(radio, &ops);
+      if (!rig.default_cat) { rr_backend_instance_free(replacement); return false; }
    }
    if (rr_configure_vfos(radio, alias) ||
        rrserver_rig_room_add(radio) ||

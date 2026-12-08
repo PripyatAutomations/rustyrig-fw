@@ -745,7 +745,7 @@ bool rr_backend_worker_start(rr_backend_t *backend, rr_backend_observation_fn pu
 }
 
 void rr_backend_worker_drain(rr_backend_t *backend) {
-   struct rr_backend_worker *worker = backend->worker;
+   struct rr_backend_worker *worker = backend ? backend->worker : NULL;
 
    if (!worker) {
       return;
@@ -865,7 +865,7 @@ bool rr_backend_worker_yield(rr_backend_t *backend) {
 }
 
 void rr_backend_worker_stop(rr_backend_t *backend) {
-   struct rr_backend_worker *worker = backend->worker;
+   struct rr_backend_worker *worker = backend ? backend->worker : NULL;
 
    if (!worker) {
       return;

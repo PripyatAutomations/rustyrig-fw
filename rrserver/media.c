@@ -74,6 +74,7 @@ static bool media_always_record(const struct rr_mediachan *channel) {
 // Receiver demand requires a user: joined rig rooms or local/relayed RX
 // subscribers. Neither discovery nor always-recording may claim idle hardware.
 bool rrserver_media_rx_requested(rr_server_rig_t *radio) {
+   if (!radio || !rr_server_rig_backend(radio)) return false;
    if (rrserver_serial_rx_demand(radio)) {
       return true;
    }
@@ -580,9 +581,10 @@ static bool graph_capture_start(void) {
          const rr_pcm_stream_format_t fmt = {.sample_rate_hz = card->rate, .channels = 1, .format = RR_PCM_S16LE};
          g_mutex_lock(&server_audio_lock);
          rr_server_audio_host_t *host = server_audio_host_get_locked(radio);
-         const bool wired = host && host->rx_hq && rr_audio_engine_add_stream_format(host->rx_hq, edge->stream_id, &fmt) &&
-                            rr_audio_engine_route(host->rx_hq, edge->stream_id, edge->target_channel ? 'R' : 'L');
-         if (wired) {
+         const bool disabled = !rr_server_rig_backend(radio);
+         const bool wired = disabled || (host && host->rx_hq && rr_audio_engine_add_stream_format(host->rx_hq, edge->stream_id, &fmt) &&
+                            rr_audio_engine_route(host->rx_hq, edge->stream_id, edge->target_channel ? 'R' : 'L'));
+         if (wired && host) {
             g_atomic_int_or(&host->graph_capture_mask, (gint)(1u << edge->target_channel));
          }
          g_mutex_unlock(&server_audio_lock);
@@ -1699,12 +1701,13 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
    (void)user;
    const char *rig_alias = radio && rig.rigs ? rr_rig_registry_alias(rig.rigs, radio) : NULL;
    if (rig_alias && !rr_rig_config_get_bool(rig_alias, "enabled", true)) {
+      rrserver_media_audio_detach_rig(radio);
       Log(LOG_INFO, "audio.device", "Rig %s enabled=false: skipping PCM device startup", rig_alias);
       return false;
    }
 
    // Bridge capture arrives over its dedicated media socket, not a sound card.
-   if (!strcmp(rr_server_rig_backend(radio)->type->name, "bridge")) {
+   if (!radio || !rr_server_rig_backend(radio) || !strcmp(rr_server_rig_backend(radio)->type->name, "bridge")) {
       return false;
    }
    char rx_buf[128], tx_buf[128];
@@ -1846,7 +1849,25 @@ static bool start_rig_audio(rr_server_rig_t *radio, void *user) {
 bool rrserver_media_audio_start_rig(rr_server_rig_t *radio) {
    if (!radio || !rig.rigs || g_atomic_int_get(&server_audio_stopping) || whos_talking())
       return false;
-   const bool ok = !start_rig_audio(radio, NULL);
+   rrserver_media_audio_attach_rig(radio);
+   bool ok = !start_rig_audio(radio, NULL);
+   /* Shared cards retain lane definitions while a rig is disabled. */
+   if (ok && rr_server_rig_backend(radio)) {
+      g_mutex_lock(&server_audio_lock);
+      for (guint i=0; graph_captures && i<graph_captures->len; i++) {
+         rr_graph_capture_t *card=g_ptr_array_index(graph_captures,i);
+         for (guint j=0; j<card->lanes->len; j++) {
+            rr_graph_capture_lane_t *edge=g_ptr_array_index(card->lanes,j);
+            if (g_ascii_strcasecmp(edge->rig_uuid,rr_server_rig_id(radio))) continue;
+            rr_server_audio_host_t *host=server_audio_host_get_locked(radio);
+            const rr_pcm_stream_format_t fmt={.sample_rate_hz=card->rate,.channels=1,.format=RR_PCM_S16LE};
+            if (!host || !host->rx_hq || !rr_audio_engine_add_stream_format(host->rx_hq,edge->stream_id,&fmt) ||
+                !rr_audio_engine_route(host->rx_hq,edge->stream_id,edge->target_channel?'R':'L')) { ok=false; continue; }
+            g_atomic_int_or(&host->graph_capture_mask,(gint)(1u<<edge->target_channel));
+         }
+      }
+      g_mutex_unlock(&server_audio_lock);
+   }
    Log(ok ? LOG_INFO : LOG_WARN, "audio.device",
        "Hot-added rig %s PCM startup %s", rr_rig_registry_alias(rig.rigs, radio),
        ok ? "completed" : "failed");
@@ -1858,7 +1879,7 @@ bool rrserver_media_audio_start_rig(rr_server_rig_t *radio) {
  * 16k/HQ mixer graph state and do not touch PTT ownership. */
 static bool reload_rig_audio(rr_server_rig_t *radio, void *user) {
    (void)user;
-   if (!radio || !strcmp(rr_server_rig_backend(radio)->type->name, "bridge")) {
+   if (!radio || !rr_server_rig_backend(radio) || !strcmp(rr_server_rig_backend(radio)->type->name, "bridge")) {
       return false;
    }
    const char *alias = rr_rig_registry_alias(rig.rigs, radio);
@@ -2054,7 +2075,7 @@ static bool warn_imported_config_rig(rr_server_rig_t *radio, void *unused) {
 }
 static bool migrate_physical_rig(rr_server_rig_t *radio, void *opaque) {
    physical_migration_t *ctx = opaque;
-   if (!radio || !ctx || !ctx->doc || !strcmp(rr_server_rig_backend(radio)->type->name, "bridge")) {
+   if (!radio || !ctx || !ctx->doc || !rr_server_rig_backend(radio) || !strcmp(rr_server_rig_backend(radio)->type->name, "bridge")) {
       return false;
    }
    const char *alias = rr_rig_registry_alias(rig.rigs, radio);
@@ -2776,7 +2797,8 @@ static bool media_setup_vfo(rr_server_vfo_t *vfo, void *user) {
    }
    rr_vfo_t index;
 
-   if (!rr_server_vfo_native_index(vfo, &index) || !rr_backend_vfo_supported(ctx->radio, vfo)) {
+   const rr_backend_t *instance = rr_server_rig_backend(ctx->radio);
+   if (!rr_server_vfo_native_index(vfo, &index) || (instance && !rr_backend_vfo_supported(ctx->radio, vfo))) {
       return false;
    }
    const char *alias = rr_rig_registry_public_alias(rig.rigs, ctx->radio);
@@ -2788,7 +2810,8 @@ static bool media_setup_vfo(rr_server_vfo_t *vfo, void *user) {
    uint8_t rig_index = rr_rig_registry_media_index(rig.rigs, ctx->radio);
 
    for (int tx = 0; tx < 2; tx++) {
-      if (tx && !strcmp(rr_server_rig_backend(ctx->radio)->type->name, "bridge")) {
+      const char *backend_name = instance && instance->type ? instance->type->name : rr_rig_config_get(alias, "backend");
+      if (tx && backend_name && !strcmp(backend_name, "bridge")) {
          continue;
       }
       bool per_vfo = tx ? ctx->tx_per_vfo : ctx->rx_per_vfo;

@@ -21,6 +21,7 @@
 #include <rrserver/objects.h>
 #include <rrserver/globalstate.h>
 #include <rrserver/rig.registry.h>
+#include <rrserver/cfg.rig.h>
 #include <rrserver/rig.rooms.h>
 #include <rrserver/database.h>
 #include <rrserver/discovery.h>
@@ -1379,7 +1380,10 @@ static bool collect_rig(rr_server_rig_t *radio, void *user) {
    struct catalog *c = rr_relay_find_catalog(rr_server_rig_id(radio));
 
    if (c) {
-      dict_add(c->descriptor, "object.backend", rr_server_rig_backend(radio)->type->name);
+      const rr_backend_t *instance = rr_server_rig_backend(radio);
+      const char *configured = rr_rig_config_get(rr_rig_registry_alias(rig.rigs, radio), "backend");
+      dict_add(c->descriptor, "object.backend", instance && instance->type ? instance->type->name : configured ? configured : "unknown");
+      dict_add_bool(c->descriptor, "object.enabled", instance != NULL);
       dict_add(c->descriptor, "object.name", rr_server_rig_name(radio));
       /* A rig may be mobile independently of its site's fixed location. */
       const char *alias = rr_rig_registry_public_alias(rig.rigs, radio);

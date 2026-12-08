@@ -2777,7 +2777,8 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio, void *userdata)
    dict_add(item, "alias", alias);
    dict_add(item, "kind", "rig");
    const rr_backend_t *backend = rr_server_rig_backend(radio);
-   const char *backend_type = backend && backend->type && backend->type->name ? backend->type->name : "unknown";
+   const char *configured_backend = rr_rig_config_get(alias, "backend");
+   const char *backend_type = backend && backend->type && backend->type->name ? backend->type->name : configured_backend ? configured_backend : "unknown";
    dict_add(item, "backend_type", backend_type);
    dict_add(item, "backend_id", alias);
    const bool native_yaesu = !strcmp(backend_type, "yaesu");
@@ -3478,7 +3479,14 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
             /* Full per-rig reload is required. The isolated Hamlib worker
              * shortcut assumes an already running worker and cannot disable
              * a backend. It also preserves the graph's existing identities. */
-            const bool ready = rr_backend_reconfigure_rig_live(alias);
+            rr_server_rig_t *target = rr_rig_registry_find_alias(rig.rigs, alias);
+            const bool enabling = !strcmp(setting, "true");
+            if (!enabling && target) rrserver_media_audio_detach_rig(target);
+            bool ready = rr_backend_reconfigure_rig_live(alias);
+            if (ready && enabling && target) {
+               ready = rrserver_media_audio_start_rig(target);
+               if (!ready) rr_rig_set_halted(target, true);
+            }
             Log(ready ? LOG_AUDIT : LOG_WARN, "admin.backend",
                 "user=%s rig=%s enabled=%s worker_transition=%s", client->chatname,
                 alias, setting, ready ? "ok" : "FAILED");
