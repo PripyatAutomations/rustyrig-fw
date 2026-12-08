@@ -39,7 +39,9 @@ event script.init {
         return
     }
     string root = state.get("wz.page.root")
-    if (root == "") return
+    if (root == "") {
+        return
+    }
 
     ui.add(root, "label", "wz_review_intro",
         "Review saved server hardware. Closing this wizard does not undo acknowledged changes.")
@@ -59,15 +61,21 @@ event script.init {
 }
 
 event ui.click {
-    if (state.get("wz.active") != true) return
+    if (state.get("wz.active") != true) {
+        return
+    }
     if (event.id == "wz_review_refresh") {
         review_refresh()
     }
 }
 
 event ui.wizard.page {
-    if (event.page != "cfgwizard/900-server-review.rrs") return
-    if (event.action == "enter") review_refresh()
+    if (event.page != "cfgwizard/900-server-review.rrs") {
+        return
+    }
+    if (event.action == "enter") {
+        review_refresh()
+    }
     if (event.action == "validate" && state.get("wz.pending") != "") {
         state.set("wz.validation", "A server save is still pending.")
     }
