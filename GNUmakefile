@@ -10,6 +10,9 @@ endif
 .PHONY: world
 all: world
 
+# Normal builds show concise actions; V=1 prints full commands for diagnostics.
+Q := $(if $(filter 1,$(V)),,@)
+export V
 VERSION=$(shell cat .version)
 DATE=$(shell date +%Y%m%d)
 INSTALLER=rrclient.win64.${DATE}.exe
