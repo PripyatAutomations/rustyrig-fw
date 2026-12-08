@@ -7,6 +7,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <librustyaxe/event-bus.h>
+#include <librustyaxe/json.h>
 #include <rrclient/script.gui.h>
 #include <rrclient/logic.model.h>
 #include <string.h>
