@@ -47,6 +47,228 @@ sqlite3 *rr_server_config_db(void) {
    g_mutex_unlock(&transient_config_mutex);
    return db;
 }
+/* Node-wide settings are deliberately staged for restart. Never change the
+ * live dictionary from an admin request or accept arbitrary config keys. */
+static const rr_server_setup_setting_t setup_settings[] = {
+   {"station.description", "Station description", "text", NULL, NULL, 200},
+   {"station.location", "Station location", "text", NULL, NULL, 120},
+   {"gps.output", "GPS serial output", "choice", "position,nmea", NULL, 0},
+   {"gpsd.target", "GPS target (station or rig alias)", "target", NULL, NULL, 63},
+   {"gpsd.url", "GPS daemon TCP endpoint", "gps-url", NULL, NULL, 200},
+   {"gpsd.device", "GPS daemon device selector", "text", NULL, NULL, 200},
+   {"audio.device-backend", "Default audio provider", "choice", "alsa,pulse", NULL, 0},
+   {"audio.device-rate", "Default audio sample rate", "choice", "44100,48000", NULL, 0},
+   {"audio.pipeline-mode", "Default audio pipeline", "choice", "generated,configured", NULL, 0},
+   {"audio.routing.auto", "Automatically connect default RX graph", "bool", NULL, NULL, 0},
+   {"audio.test-mode", "Advertise audio test modes", "bool", NULL, NULL, 0},
+   {"serial.enable", "Enable configured serial exports", "bool", NULL, NULL, 0},
+   {"media.direct.enabled", "Enable direct RTP audio", "bool", NULL, NULL, 0},
+   {"rtp.enabled", "Enable default RTP pool", "bool", NULL, NULL, 0},
+   {"record.rx", "Record received audio", "bool", NULL, NULL, 0},
+   {"record.tx", "Record transmitted audio", "bool", NULL, NULL, 0},
+   {"bridge.proxy-enabled", "Allow server-hosted SDR bridges", "bool", NULL, NULL, 0},
+   {"net.mesh-linking", "Enable automatic mesh links", "bool", NULL, NULL, 0},
+   {"backend.poll-interval", "Rig poll interval (ms)", "number", NULL, NULL, 60000},
+   {"backend.announce-interval", "Rig announcement interval (s)", "number", NULL, NULL, 3600},
+   {"backend.hamlib-timeout-ms", "Default Hamlib timeout (ms)", "number", NULL, NULL, 5000},
+   {"module:rrserver-gpsd.options", "GPS daemon receiver", "bool", NULL, "rrserver-gpsd", 0},
+   {"module:rrserver-gps-nmea.options", "Serial NMEA receiver", "bool", NULL, "rrserver-gps-nmea", 0}
+};
+static GHashTable *setup_active;
+const rr_server_setup_setting_t *rr_server_setup_setting_at(unsigned index) {
+   return index < G_N_ELEMENTS(setup_settings) ? &setup_settings[index] : NULL;
+}
+static const rr_server_setup_setting_t *setup_find(const char *key) {
+   for (unsigned i = 0; key && i < G_N_ELEMENTS(setup_settings); i++) {
+      if (!strcmp(key, setup_settings[i].key)) {
+         return &setup_settings[i];
+      }
+   }
+   return NULL;
+}
+static bool setup_validate(const rr_server_setup_setting_t *spec, const char *value) {
+   if (!spec || !value || strlen(value) > 200 || !g_utf8_validate(value, -1, NULL)) {
+      return false;
+   }
+   for (const unsigned char *p = (const unsigned char *)value; *p; p++) {
+      if (*p < 32 || *p == 127) {
+         return false;
+      }
+   }
+   if (!strcmp(spec->kind, "bool")) {
+      return !strcmp(value, "true") || !strcmp(value, "false");
+   }
+   if (!strcmp(spec->kind, "choice")) {
+      gchar **choices = g_strsplit(spec->choices, ",", -1);
+      bool ok = g_strv_contains((const gchar *const *)choices, value);
+      g_strfreev(choices);
+      return ok;
+   }
+   if (!strcmp(spec->kind, "number")) {
+      char *end = NULL;
+      guint64 n = g_ascii_strtoull(value, &end, 10);
+      return *value && strspn(value, "0123456789") == strlen(value) &&
+         !*end && n > 0 && n <= spec->limit;
+   }
+   if (!strcmp(spec->kind, "target")) {
+      return strlen(value) <= spec->limit && rr_rig_config_alias_valid(value);
+   }
+   if (!strcmp(spec->kind, "gps-url")) {
+      if (!g_str_has_prefix(value, "tcp://")) {
+         return false;
+      }
+      const char *host = value + 6;
+      const char *port = strrchr(host, ':');
+      if (!port || port == host || !port[1] || strpbrk(host, " /?#@\\") ||
+          strspn(port + 1, "0123456789") != strlen(port + 1)) {
+         return false;
+      }
+      guint64 n = g_ascii_strtoull(port + 1, NULL, 10);
+      return n > 0 && n <= 65535;
+   }
+   return strlen(value) <= spec->limit;
+}
+static bool setup_table(sqlite3 *db) {
+   return db && sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS server_setup_settings("
+      "key TEXT PRIMARY KEY,value TEXT NOT NULL)", NULL, NULL, NULL) == SQLITE_OK;
+}
+static char *setup_effective(const rr_server_setup_setting_t *spec) {
+   const char *v = cfg_get(spec->key);
+   if (spec->module) {
+      return g_strdup(v && strcmp(v, "noload") && strcmp(v, "disabled") &&
+                      strcmp(v, "off") ? "true" : "false");
+   }
+   return g_strdup(v ? v : "");
+}
+bool rr_server_setup_setting_read(const rr_server_setup_setting_t *spec, char **saved, char **active) {
+   if (!spec || !saved || !active) {
+      return false;
+   }
+   *active = setup_effective(spec);
+   *saved = g_strdup(*active);
+   if (!cfg_get_bool("core.dynamic-config", true)) {
+      return true;
+   }
+   sqlite3 *db = rr_server_config_db();
+   sqlite3_stmt *stmt = NULL;
+   bool ok = setup_table(db) && sqlite3_prepare_v2(db,
+      "SELECT value FROM server_setup_settings WHERE key=?1", -1, &stmt, NULL) == SQLITE_OK;
+   if (ok) {
+      sqlite3_bind_text(stmt, 1, spec->key, -1, SQLITE_STATIC);
+      int rc = sqlite3_step(stmt);
+      if (rc == SQLITE_ROW) {
+         const char *value = (const char *)sqlite3_column_text(stmt, 0);
+         if (setup_validate(spec, value)) {
+            g_free(*saved);
+            *saved = g_strdup(value);
+         } else {
+            ok = false;
+         }
+      } else if (rc != SQLITE_DONE) {
+         ok = false;
+      }
+   }
+   sqlite3_finalize(stmt);
+   return ok;
+}
+bool rr_server_setup_setting_save(const char *key, const char *expected, const char *value) {
+   const rr_server_setup_setting_t *spec = setup_find(key);
+   if (!setup_validate(spec, value) || !expected || !cfg_get_bool("core.dynamic-config", true)) {
+      return false;
+   }
+   if (spec->module && !strcmp(value, "true")) {
+      char *path = rr_find_module(spec->module);
+      bool installed = path && g_file_test(path, G_FILE_TEST_IS_REGULAR);
+      free(path);
+      if (!installed) {
+         return false;
+      }
+   }
+   sqlite3 *db = rr_server_config_db();
+   if (!setup_table(db) || sqlite3_exec(db, "SAVEPOINT setup_setting", NULL, NULL, NULL) != SQLITE_OK) {
+      return false;
+   }
+   char *saved = NULL, *active = NULL;
+   bool ok = rr_server_setup_setting_read(spec, &saved, &active) && !strcmp(saved, expected);
+   g_free(saved);
+   g_free(active);
+   sqlite3_stmt *stmt = NULL;
+   if (ok) {
+      ok = sqlite3_prepare_v2(db, "INSERT INTO server_setup_settings(key,value) VALUES(?1,?2) "
+         "ON CONFLICT(key) DO UPDATE SET value=excluded.value", -1, &stmt, NULL) == SQLITE_OK;
+   }
+   if (ok) {
+      sqlite3_bind_text(stmt, 1, key, -1, SQLITE_TRANSIENT);
+      sqlite3_bind_text(stmt, 2, value, -1, SQLITE_TRANSIENT);
+      ok = sqlite3_step(stmt) == SQLITE_DONE;
+   }
+   sqlite3_finalize(stmt);
+   if (ok) {
+      ok = sqlite3_exec(db, "RELEASE SAVEPOINT setup_setting", NULL, NULL, NULL) == SQLITE_OK;
+   }
+   if (!ok) {
+      sqlite3_exec(db, "ROLLBACK TO SAVEPOINT setup_setting; RELEASE SAVEPOINT setup_setting", NULL, NULL, NULL);
+   }
+   return ok;
+}
+void rr_server_setup_settings_reapply(void) {
+   if (!setup_active || !cfg_get_bool("core.dynamic-config", true)) {
+      return;
+   }
+   GHashTableIter iter;
+   gpointer key, value;
+   g_hash_table_iter_init(&iter, setup_active);
+   while (g_hash_table_iter_next(&iter, &key, &value)) {
+      const rr_server_setup_setting_t *spec = setup_find(key);
+      if (spec) {
+         const char *v = spec->module ? (!strcmp(value, "true") ? "" : "noload") : value;
+         if (dict_add(cfg, key, v) != 0) {
+            Log(LOG_WARN, "config.setup", "Could not restore active setting %s", (const char *)key);
+         }
+      }
+   }
+}
+bool rr_server_setup_settings_start(void) {
+   if (!cfg_get_bool("core.dynamic-config", true)) {
+      return true;
+   }
+   sqlite3 *db = rr_server_config_db();
+   sqlite3_stmt *stmt = NULL;
+   if (!setup_table(db) || sqlite3_prepare_v2(db,
+       "SELECT key,value FROM server_setup_settings", -1, &stmt, NULL) != SQLITE_OK) {
+      return false;
+   }
+   g_clear_pointer(&setup_active, g_hash_table_destroy);
+   setup_active = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+   int rc;
+   while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+      const char *key = (const char *)sqlite3_column_text(stmt, 0);
+      const char *value = (const char *)sqlite3_column_text(stmt, 1);
+      const rr_server_setup_setting_t *spec = setup_find(key);
+      if (setup_validate(spec, value)) {
+         if (spec->module && !strcmp(value, "true")) {
+            char *path = rr_find_module(spec->module);
+            bool installed = path && g_file_test(path, G_FILE_TEST_IS_REGULAR);
+            free(path);
+            if (!installed) {
+               Log(LOG_WARN, "config.setup", "Optional module %s unavailable; not enabling", spec->module);
+               continue;
+            }
+         }
+         g_hash_table_insert(setup_active, g_strdup(key), g_strdup(value));
+      } else {
+         Log(LOG_WARN, "config.setup", "Ignoring invalid saved setup setting");
+      }
+   }
+   sqlite3_finalize(stmt);
+   if (rc != SQLITE_DONE) {
+      g_clear_pointer(&setup_active, g_hash_table_destroy);
+      return false;
+   }
+   rr_server_setup_settings_reapply();
+   return true;
+}
+
 /* Read once, after masterdb opens. These overrides take effect when
  * backends are constructed at startup, never halfway through an active CAT
  * transaction. Restart is required after an admin update. */
@@ -68,6 +290,7 @@ bool rr_server_config_db_close(void) {
       }
    }
    g_clear_pointer(&backend_overrides, g_hash_table_destroy);
+   g_clear_pointer(&setup_active, g_hash_table_destroy);
    backend_overrides_loaded = false;
    g_mutex_unlock(&transient_config_mutex);
    return ok;
