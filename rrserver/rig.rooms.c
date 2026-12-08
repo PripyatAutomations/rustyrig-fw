@@ -13,6 +13,7 @@
 #include <rrserver/rig.registry.h>
 #include <rrserver/globalstate.h>
 #include <rrserver/rig.rooms.h>
+#include <rrserver/backend.h>
 #include <rrserver/database.h>
 
 extern struct GlobalState rig;
@@ -30,6 +31,9 @@ struct lookup_room_context {
 
 static bool collect_vfo(rr_server_vfo_t *vfo, void *user) {
    struct room_context *ctx = user;
+   /* Runtime capability is authoritative; leave persistent configured VFOs
+    * intact for the next CAT session, but hide unsupported ones in the room. */
+   if (!rr_backend_vfo_supported(ctx->radio,vfo)) return false;
    rr_vfo_t index;
 
    if (rr_server_vfo_native_index(vfo, &index) && index >= 0 && index < 32) {
@@ -111,7 +115,8 @@ static bool configure_room(rr_server_rig_t *radio, void *user) {
             failed = true;
             break;
          }
-         tuning_mask |= UINT32_C(1) << index;
+         if (rr_backend_vfo_supported(radio,vfo))
+            tuning_mask |= UINT32_C(1) << index;
       }
    }
    free(independent);
