@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* Soundboards: two independently patchable PCM outputs per board.
- * Decode in separate gst-launch processes; only the client core modifies
- * mixer state. The GTK thread sends small immutable event requests. */
+ * Prepare each attached pad's decoded PCM on a bounded background pool.
+ * A prepared pad replays from an immutable mapped clip on the core clock;
+ * gst-launch is used on assignment, not on ordinary pad presses.
+ * The GTK thread sends small immutable event requests. */
 #include <rrclient/soundboard.h>
 #include <rrclient/audio.h>
 #include <rrclient/database.h>
@@ -9,6 +11,9 @@
 #include <librustyaxe/event-bus.h>
 #include <gio/gio.h>
 #include <glib.h>
+#include <glib/gstdio.h>
+#include <errno.h>
+#include <unistd.h>
 #include <math.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -16,9 +21,23 @@
 #include <sys/stat.h>
 
 typedef struct {
+   char *path;
+   guint64 revision;
+   gboolean preparing;
+   GBytes *pcm;  /* Immutable, file-backed mmap; no decoder work on play. */
+   unsigned channels;
+   guint64 frames;
+   gsize cached_bytes;
+} rr_board_pad_t;
+typedef struct {
    rr_soundboard_info_t info;
    char id[32], right_id[40];
-   GSubprocess *player;
+   GSubprocess *player; /* Compatibility fallback while a clip is preparing. */
+   GSource *cached_source;
+   GBytes *active_pcm;
+   guint64 cached_cursor, cached_frames;
+   unsigned cached_channels, playing_pad;
+   rr_board_pad_t pads[RR_SOUNDBOARD_PADS];
    guint64 generation;
    bool trigger_high;
    guint fade_position;
@@ -29,6 +48,13 @@ static rr_board_t boards[RR_SOUNDBOARD_MAX];
 /* A stalled core must not grow an unbounded queue of decoded sound samples. */
 static volatile gint board_pending[RR_SOUNDBOARD_MAX];
 #define RR_BOARD_MAX_PENDING 8
+#define RR_BOARD_CACHE_FILE_LIMIT (256u * 1024u * 1024u)
+#define RR_BOARD_CACHE_BUDGET (512u * 1024u * 1024u)
+/* Decoding two files at a time avoids spawning dozens of GStreamer
+ * pipelines when a large soundboard is restored after startup. */
+static GThreadPool *board_prepare_pool;
+static volatile gint board_prepare_shutdown;
+static gsize board_cache_used; /* Core thread only. */
 /* Five milliseconds at the board's fixed 16-kHz PCM rate. */
 #define RR_BOARD_FADE_FRAMES 80u
 static rr_event_token_t board_request_token;
@@ -48,35 +74,39 @@ typedef struct {
    bool final;
    int16_t pcm[640];
 } rr_board_pcm_t;
+/* Shared zero-crossing edges for warm and compatibility playback:
+ * a short attack and release prevent discontinuities at both boundaries. */
+static void board_feed_pcm(rr_board_t *board, const rr_board_pcm_t *chunk) {
+   if (!board->info.board || !chunk->frames) return;
+   bool right_connected = audio_soundboard_has_consumer(board->right_id);
+   for (unsigned bus = 0; bus < 3; bus++)
+      right_connected |= board->info.mixer_mask[1][bus] != 0;
+   int16_t left[320], right[320];
+   for (unsigned i = 0; i < chunk->frames; i++) {
+      const int32_t l = chunk->pcm[i * chunk->channels];
+      const int32_t r = chunk->channels == 2 ? chunk->pcm[i * 2 + 1] : 0;
+      const int32_t mono = chunk->channels == 2 && !right_connected ? (l + r) / 2 : l;
+      const unsigned elapsed = board->fade_position++;
+      const float attack = elapsed < RR_BOARD_FADE_FRAMES ? (float)elapsed / RR_BOARD_FADE_FRAMES : 1.f;
+      const unsigned remaining = chunk->frames - i;
+      const float release = chunk->final && remaining <= RR_BOARD_FADE_FRAMES
+                                ? (float)(remaining - 1) / RR_BOARD_FADE_FRAMES : 1.f;
+      const float gain = fminf(attack, release);
+      left[i] = (int16_t)lrintf(mono * gain);
+      right[i] = (int16_t)lrintf(r * gain);
+   }
+   audio_soundboard_feed(board->id, left, chunk->frames);
+   audio_soundboard_feed(board->right_id, right, chunk->frames);
+   board->last_left = left[chunk->frames - 1];
+   board->last_right = right[chunk->frames - 1];
+   board->last_valid = !chunk->final;
+   if (chunk->final) board->fade_position = 0;
+}
 static gboolean board_pcm_core(gpointer data) {
    rr_board_pcm_t *chunk = data;
    rr_board_t *board = &boards[chunk->slot];
-   if (board->info.board && board->generation == chunk->generation && chunk->frames) {
-      bool right_connected = audio_soundboard_has_consumer(board->right_id);
-      for (unsigned bus = 0; bus < 3; bus++) {
-         right_connected |= board->info.mixer_mask[1][bus] != 0;
-      }
-      int16_t left[320], right[320];
-      for (unsigned i = 0; i < chunk->frames; i++) {
-         const int32_t l = chunk->pcm[i * chunk->channels];
-         const int32_t r = chunk->channels == 2 ? chunk->pcm[i * 2 + 1] : 0;
-         const int32_t mono = chunk->channels == 2 && !right_connected ? (l + r) / 2 : l;
-         const unsigned elapsed = board->fade_position++;
-         const float attack = elapsed < RR_BOARD_FADE_FRAMES ? (float)elapsed / RR_BOARD_FADE_FRAMES : 1.f;
-         const unsigned remaining = chunk->frames - i;
-         const float release = chunk->final && remaining <= RR_BOARD_FADE_FRAMES
-                                     ? (float)(remaining - 1) / RR_BOARD_FADE_FRAMES : 1.f;
-         const float gain = fminf(attack, release);
-         left[i] = (int16_t)lrintf(mono * gain);
-         right[i] = (int16_t)lrintf(r * gain);
-      }
-      audio_soundboard_feed(board->id, left, chunk->frames);
-      audio_soundboard_feed(board->right_id, right, chunk->frames);
-      board->last_left = left[chunk->frames - 1];
-      board->last_right = right[chunk->frames - 1];
-      board->last_valid = !chunk->final;
-      if (chunk->final) board->fade_position = 0;
-   }
+   if (board->generation == chunk->generation)
+      board_feed_pcm(board, chunk);
    g_atomic_int_add(&board_pending[chunk->slot], -1);
    g_free(chunk);
    return G_SOURCE_REMOVE;
