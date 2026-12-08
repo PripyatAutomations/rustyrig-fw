@@ -39,6 +39,7 @@
 #include "gtk.file-editor.h"
 #include <rrclient/soundboard.h>
 #include <rrclient/audio.blocks.h>
+#include "gtk.chat.h"
 #include "gtk.canvas-marks.h"
 #include "gtk.floating-panel.h"
 #include "gtk.serial.h"
@@ -13099,6 +13100,10 @@ static void routing_canvas_add_action(GtkMenuItem *item, gpointer unused) {
          }
          break;
       }
+   } else if (!strcmp(kind, "new-vfo")) {
+      gtk_vfo_instance_add();
+   } else if (!strcmp(kind, "new-rf")) {
+      gtk_rf_instance_add();
    } else if (!strcmp(kind, "modem")) {
       routing_new_modem((GtkButton *)item, NULL);
    } else if (!strcmp(kind, "pulse-device")) {
@@ -13322,6 +13327,9 @@ static GtkWidget *routing_add_menu_items(void) {
       GtkWidget *item = routing_add_subitem(target, spec->label, spec->id);
       gtk_widget_set_tooltip_text(item, spec->description);
    }
+   GtkWidget *views = routing_add_category(menu, "Radio widgets");
+   routing_add_subitem(views, "VFO", "new-vfo");
+   routing_add_subitem(views, "RF Waterfall", "new-rf");
    GtkWidget *indicator = routing_add_category(menu, "Indicators");
    routing_add_subitem(indicator, "ON AIR", "onair");
    routing_add_subitem(indicator, "Text Indicator…", "text-indicator");

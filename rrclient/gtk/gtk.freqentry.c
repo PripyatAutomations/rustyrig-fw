@@ -449,6 +449,7 @@ static void freqentry_finalize(GtkFreqEntry *fe) {
       }
 
       if (!sent) {
+         if (fe->tune_callback) fe->editing = false;
          Log(LOG_WARN, "gtk.freqentry", "Unable to send VFO %s frequency %lu Hz for room %s", vfo, freq, room ? room : "(none)");
 
          return;
@@ -844,6 +845,9 @@ void gtk_freq_entry_set_unavailable(GtkFreqEntry *fe) {
    if (!fe) {
       return;
    }
+   /* An armed long-press must not tune the next assigned receiver. */
+   freqentry_hold_cancel(fe);
+   fe->scroll_accum_y = 0;
 
    for (int i = 0; i < fe->num_digits; i++) {
       if (strcmp(gtk_entry_get_text(GTK_ENTRY(fe->digits[i])), "-")) {

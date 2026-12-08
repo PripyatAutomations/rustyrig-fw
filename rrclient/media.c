@@ -951,6 +951,7 @@ static void remote_rf_publish_source(rrconn_t *connection, const struct rr_clien
       snprintf(source->room, sizeof(source->room), "%s", channel->room);
       snprintf(source->name, sizeof(source->name), "%s", channel->name[0] ? channel->name : "Remote RF");
       source->stream = channel->stream;
+      source->vfo = channel->vfo < 26 ? (char)('A' + channel->vfo) : 0;
       source->joined = channel->joined;
       source->subscribed = channel->subscribed && channel->stream_valid && !channel->disabled;
    }

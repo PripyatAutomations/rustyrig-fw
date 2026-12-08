@@ -29,6 +29,7 @@ extern const char *gtk_chat_current_room(void);
 extern const char *gtk_chat_current_server(void);
 extern const char *gtk_chat_controls_room(void);
 void gtk_vfo_instance_add(void);
+void gtk_rf_instance_add(void);
 void gtk_vfo_instances_shutdown(void);
 bool gtk_vfo_instance_hotkey(const char *action, GtkWidget *focus);
 extern bool gtk_chat_status_active(void);

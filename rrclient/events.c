@@ -2262,7 +2262,7 @@ static bool panel_vfo_collect(rrclient_vfo_panel_state_t *out, const char *room,
    out->target.vfo = letter;
    out->tx_control = !out->sdr && rrclient_room_tx_control(room);
    uint32_t mask = rrclient_room_rx_tuning_mask(room);
-   out->tunable = out->sdr || ((out->tx_control || rrclient_room_rx_tunable(room)) &&
+   out->tunable = (out->sdr && rrclient_room_rx_tunable(room)) || ((out->tx_control || rrclient_room_rx_tunable(room)) &&
                    (!mask || (mask & (UINT32_C(1) << (letter - 'A')))));
    out->width = out->power = -1;
    if (out->sdr) {
@@ -2356,6 +2356,7 @@ static void panel_vfo_command_server(void *arg) {
    rrconn_t *conn = rrclient_connection_context();
    char vfo[] = {t->vfo, 0};
    if (state.sdr) {
+      if (!state.tunable) return;
       if (r->action == RR_VFO_PANEL_FREQUENCY && r->number <= UINT32_MAX)
          ctx->sent = rrclient_media_sdr_tune(t->room, (uint32_t)r->number, NULL);
       else if (r->action == RR_VFO_PANEL_MODE)

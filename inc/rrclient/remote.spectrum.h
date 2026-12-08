@@ -17,6 +17,7 @@ typedef struct {
    char name[96];
    char room[128];
    uint8_t stream;
+   char vfo; /* A..Z or 0 for a rig-wide source */
    bool subscribed, joined;
 } rr_remote_rf_source_t;
 typedef struct {

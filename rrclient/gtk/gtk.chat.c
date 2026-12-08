@@ -47,6 +47,8 @@
 #include <rrclient/gtk/gtk.connect-button.h>
 #include <rrclient/gtk/gtk.vfo-box.h>
 #include <rrclient/gtk/gtk.mode-box.h>
+#include "gtk.tuning-group.h"
+#include <rrclient/audio.blocks.h>
 #include <rrclient/userlist.h>
 #include <rrclient/irc.whois.h>
 #include <rrclient/irc.audio.session.h>
@@ -1599,12 +1601,251 @@ typedef struct {
 static ExtraVfo *extra_vfos[EXTRA_VFO_LIMIT];
 static GArray *extra_vfo_rows;
 static guint extra_vfo_timer;
+static void extra_vfo_refresh(ExtraVfo *p);
+static void tuning_groups_refresh(void);
+static GKeyFile *tuning_groups;
+#define TUNING_GROUP_DB "ui.tuning-groups.v1"
 
+/* A single SQLite setting contains the group names, targets and member
+ * assignments. Delete/rename is one database write, including absent panels. */
+static GKeyFile *tuning_groups_get(void) {
+   if (!tuning_groups) {
+      tuning_groups = g_key_file_new();
+      char *saved = rrclient_database_setting_get(TUNING_GROUP_DB);
+      if (saved && *saved && !g_key_file_load_from_data(tuning_groups, saved, strlen(saved), G_KEY_FILE_NONE, NULL))
+         Log(LOG_WARN, "tuning.group", "Unable to read saved tuning groups");
+      g_free(saved);
+   }
+   return tuning_groups;
+}
+static bool tuning_groups_save(void) {
+   gsize size = 0;
+   char *saved = g_key_file_to_data(tuning_groups_get(), &size, NULL);
+   bool ok = saved && rrclient_database_setting_set(TUNING_GROUP_DB, saved);
+   g_free(saved);
+   if (!ok) {
+      Log(LOG_WARN, "tuning.group", "Unable to save tuning groups; restoring last saved assignments");
+      g_clear_pointer(&tuning_groups, g_key_file_unref);
+   }
+   tuning_groups_refresh();
+   return ok;
+}
+static char *tuning_group_id(const char *member) {
+   if (!member || !*member) return NULL;
+   GKeyFile *file = tuning_groups_get();
+   char *id = g_key_file_get_string(file, "members", member, NULL);
+   if (id && (!g_uuid_string_is_valid(id) || !g_key_file_has_group(file, id))) g_clear_pointer(&id, g_free);
+   return id;
+}
+bool gtk_tuning_group_member(const char *member) {
+   char *id = tuning_group_id(member);
+   bool found = id != NULL;
+   g_free(id);
+   return found;
+}
+static char *tuning_group_assignment(const char *member) {
+   char *id = tuning_group_id(member);
+   char *assignment = id ? g_key_file_get_string(tuning_groups_get(), id, "target", NULL) : NULL;
+   g_free(id);
+   return assignment;
+}
+static void extra_vfo_member(unsigned slot, char member[64]) {
+   g_snprintf(member, 64, "rig-vfo-instance-%u", slot + 1);
+}
 static char *extra_vfo_id(const rrclient_vfo_panel_target_t *t) {
    return g_strdup_printf("%s\n%s\n%c\n%s", t->profile, t->room, t->vfo, t->uuid);
 }
 static char *extra_vfo_label(const rrclient_vfo_panel_target_t *t) {
    return g_strdup_printf("%s / %s — VFO %c", t->profile[0] ? t->profile : "Local", t->room, t->vfo);
+}
+bool gtk_tuning_group_state(const char *member, rrclient_vfo_panel_state_t *state) {
+   char *assignment = tuning_group_assignment(member);
+   bool found = false;
+   if (assignment && *assignment) {
+      for (guint i = 0; extra_vfo_rows && i < extra_vfo_rows->len; i++) {
+         const rrclient_vfo_panel_state_t *row = &g_array_index(extra_vfo_rows, rrclient_vfo_panel_state_t, i);
+         if (!row->target.room[0]) continue;
+         char *id = extra_vfo_id(&row->target);
+         found = !strcmp(assignment, "follow") ? row->active : !strcmp(assignment, id);
+         g_free(id);
+         if (found) {
+            if (state) *state = *row;
+            break;
+         }
+      }
+   }
+   g_free(assignment);
+   return found;
+}
+static bool tuning_group_set_target(const char *member, const char *assignment) {
+   char *id = tuning_group_id(member);
+   if (!id) return false;
+   g_key_file_set_string(tuning_groups_get(), id, "target", assignment);
+   g_free(id);
+   return tuning_groups_save();
+}
+static void tuning_group_assign(const char *member, const char *id) {
+   GKeyFile *file = tuning_groups_get();
+   if (!id || !*id) g_key_file_remove_key(file, "members", member, NULL);
+   else if (g_key_file_has_group(file, id)) {
+      g_key_file_set_string(file, "members", member, id);
+      /* The first VFO establishes the group's target. An RF or AF display
+       * never guesses a tuning target from a PCM cable. */
+      if (!g_key_file_has_key(file, id, "target", NULL)) {
+         for (unsigned i = 0; i < EXTRA_VFO_LIMIT; i++) {
+            char key[64];
+            extra_vfo_member(i, key);
+            if (extra_vfos[i] && !strcmp(member, key)) {
+               g_key_file_set_string(file, id, "target", extra_vfos[i]->assignment);
+               break;
+            }
+         }
+      }
+   } else return;
+   tuning_groups_save();
+}
+void gtk_tuning_group_remove_member(const char *member) {
+   if (gtk_tuning_group_member(member)) tuning_group_assign(member, NULL);
+}
+static void tuning_group_delete(const char *id) {
+   GKeyFile *file = tuning_groups_get();
+   gsize count = 0;
+   char **members = g_key_file_get_keys(file, "members", &count, NULL);
+   for (gsize i = 0; members && i < count; i++) {
+      char *group = g_key_file_get_string(file, "members", members[i], NULL);
+      if (!g_strcmp0(group, id)) g_key_file_remove_key(file, "members", members[i], NULL);
+      g_free(group);
+   }
+   g_strfreev(members);
+   g_key_file_remove_group(file, id, NULL);
+   tuning_groups_save();
+}
+static char *tuning_group_name_dialog(const char *title, const char *name, const char *exclude) {
+   GtkWidget *dialog = gtk_dialog_new_with_buttons(title, GTK_IS_WINDOW(main_window) ? GTK_WINDOW(main_window) : NULL,
+                        GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, "_Cancel", GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_OK, NULL);
+   GtkWidget *entry = gtk_entry_new();
+   gtk_entry_set_max_length(GTK_ENTRY(entry), 64);
+   gtk_entry_set_text(GTK_ENTRY(entry), name ? name : "");
+   gtk_entry_set_activates_default(GTK_ENTRY(entry), TRUE);
+   gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_OK);
+   gtk_container_add(GTK_CONTAINER(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), entry);
+   gtk_widget_show_all(dialog);
+   char *result = NULL;
+   while (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_OK) {
+      char *value = g_strdup(gtk_entry_get_text(GTK_ENTRY(entry)));
+      g_strstrip(value);
+      bool valid = *value && g_utf8_validate(value, -1, NULL);
+      gsize count = 0;
+      char **ids = g_key_file_get_groups(tuning_groups_get(), &count);
+      for (gsize i = 0; valid && i < count; i++) {
+         if (!g_uuid_string_is_valid(ids[i]) || !g_strcmp0(ids[i], exclude)) continue;
+         char *existing = g_key_file_get_string(tuning_groups_get(), ids[i], "name", NULL);
+         char *a = existing ? g_utf8_casefold(existing, -1) : NULL, *b = g_utf8_casefold(value, -1);
+         if (a && !strcmp(a, b)) valid = false;
+         g_free(a); g_free(b); g_free(existing);
+      }
+      g_strfreev(ids);
+      if (valid) { result = value; break; }
+      g_free(value);
+      GtkWidget *error = gtk_message_dialog_new(GTK_WINDOW(dialog), GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_OK,
+                                               "Enter a nonempty, unique tuning group name.");
+      gtk_dialog_run(GTK_DIALOG(error));
+      gtk_widget_destroy(error);
+   }
+   gtk_widget_destroy(dialog);
+   return result;
+}
+static void tuning_group_menu_action(GtkMenuItem *item, gpointer unused) {
+   (void)unused;
+   const char *member = g_object_get_data(G_OBJECT(item), "member");
+   const char *id = g_object_get_data(G_OBJECT(item), "group");
+   const char *action = g_object_get_data(G_OBJECT(item), "action");
+   if (!strcmp(action, "assign")) tuning_group_assign(member, id);
+   else if (!strcmp(action, "new")) {
+      char *name = tuning_group_name_dialog("New tuning group", "", NULL);
+      if (name) {
+         char *uuid = g_uuid_string_random();
+         g_key_file_set_string(tuning_groups_get(), uuid, "name", name);
+         tuning_group_assign(member, uuid);
+         g_free(uuid); g_free(name);
+      }
+   } else if (id && g_key_file_has_group(tuning_groups_get(), id)) {
+      char *name = g_key_file_get_string(tuning_groups_get(), id, "name", NULL);
+      if (!strcmp(action, "rename")) {
+         char *next = tuning_group_name_dialog("Rename tuning group", name, id);
+         if (next) {
+            g_key_file_set_string(tuning_groups_get(), id, "name", next);
+            tuning_groups_save();
+            g_free(next);
+         }
+      } else if (!strcmp(action, "delete")) {
+         GtkWidget *dialog = gtk_message_dialog_new(GTK_IS_WINDOW(main_window) ? GTK_WINDOW(main_window) : NULL,
+                                 GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, GTK_MESSAGE_QUESTION, GTK_BUTTONS_OK_CANCEL,
+                                 "Delete tuning group \"%s\"? All members will become ungrouped.", name ? name : "");
+         if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_OK) tuning_group_delete(id);
+         gtk_widget_destroy(dialog);
+      }
+      g_free(name);
+   }
+}
+static GtkWidget *tuning_group_item(GtkWidget *menu, const char *label, const char *member, const char *id, const char *action) {
+   GtkWidget *item = gtk_menu_item_new_with_label(label);
+   g_object_set_data_full(G_OBJECT(item), "member", g_strdup(member), g_free);
+   g_object_set_data_full(G_OBJECT(item), "group", g_strdup(id), g_free);
+   g_object_set_data_full(G_OBJECT(item), "action", g_strdup(action), g_free);
+   g_signal_connect(item, "activate", G_CALLBACK(tuning_group_menu_action), NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+   return item;
+}
+void gtk_tuning_group_menu_append(GtkWidget *menu, const char *member) {
+   if (!member || !*member) return;
+   GtkWidget *root = gtk_menu_item_new_with_label("Tuning group");
+   GtkWidget *sub = gtk_menu_new();
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(root), sub);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu), root);
+   char *active = tuning_group_id(member);
+   tuning_group_item(sub, active ? "No group" : "● No group", member, NULL, "assign");
+   gsize count = 0;
+   char **ids = g_key_file_get_groups(tuning_groups_get(), &count);
+   for (gsize i = 0; i < count; i++) {
+      if (!g_uuid_string_is_valid(ids[i])) continue;
+      char *name = g_key_file_get_string(tuning_groups_get(), ids[i], "name", NULL);
+      if (!name) continue;
+      char *label = g_strdup_printf("%s%s", !g_strcmp0(active, ids[i]) ? "● " : "", name);
+      tuning_group_item(sub, label, member, ids[i], "assign");
+      g_free(label); g_free(name);
+   }
+   gtk_menu_shell_append(GTK_MENU_SHELL(sub), gtk_separator_menu_item_new());
+   tuning_group_item(sub, "New group…", member, NULL, "new");
+   GtkWidget *edit = gtk_menu_item_new_with_label("Edit groups");
+   GtkWidget *edits = gtk_menu_new();
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(edit), edits);
+   gtk_menu_shell_append(GTK_MENU_SHELL(sub), edit);
+   for (gsize i = 0; i < count; i++) {
+      if (!g_uuid_string_is_valid(ids[i])) continue;
+      char *name = g_key_file_get_string(tuning_groups_get(), ids[i], "name", NULL);
+      if (!name) continue;
+      GtkWidget *item = gtk_menu_item_new_with_label(name), *actions = gtk_menu_new();
+      gtk_menu_item_set_submenu(GTK_MENU_ITEM(item), actions);
+      gtk_menu_shell_append(GTK_MENU_SHELL(edits), item);
+      tuning_group_item(actions, "Rename…", member, ids[i], "rename");
+      tuning_group_item(actions, "Delete…", member, ids[i], "delete");
+      g_free(name);
+   }
+   g_strfreev(ids); g_free(active);
+}
+static gboolean extra_vfo_group_menu(GtkWidget *widget, GdkEventButton *event, gpointer user) {
+   (void)widget;
+   if (!event || event->type != GDK_BUTTON_PRESS || event->button != GDK_BUTTON_SECONDARY) return FALSE;
+   ExtraVfo *p = user;
+   char member[64];
+   extra_vfo_member(p->slot, member);
+   GtkWidget *menu = gtk_menu_new();
+   gtk_tuning_group_menu_append(menu, member);
+   g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
+   gtk_widget_show_all(menu);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
+   return TRUE;
 }
 static void extra_vfo_key(unsigned slot, char key[64]) {
    g_snprintf(key, 64, "ui.vfo.instance.%u", slot + 1);
@@ -1643,14 +1884,19 @@ static void extra_vfo_refresh(ExtraVfo *p) {
    p->updating = true;
    const rrclient_vfo_panel_state_t *row = NULL;
    GString *signature = g_string_new("");
-   bool fixed = strcmp(p->assignment, "follow") != 0, found = false;
+   char member[64];
+   extra_vfo_member(p->slot, member);
+   char *group_target = tuning_group_assignment(member);
+   bool grouped = gtk_tuning_group_member(member);
+   const char *assignment = grouped ? (group_target ? group_target : "") : p->assignment;
+   bool fixed = strcmp(assignment, "follow") != 0, found = false;
    for (guint i = 0; extra_vfo_rows && i < extra_vfo_rows->len; i++) {
       const rrclient_vfo_panel_state_t *r = &g_array_index(extra_vfo_rows, rrclient_vfo_panel_state_t, i);
       if (!r->target.room[0]) continue;
       char *id = extra_vfo_id(&r->target);
       g_string_append(signature, id);
       g_string_append_c(signature, '\r');
-      if (fixed && !strcmp(id, p->assignment)) {
+      if (fixed && !strcmp(id, assignment)) {
          found = true;
          row = r;
       } else if (!fixed && r->active) {
@@ -1658,10 +1904,11 @@ static void extra_vfo_refresh(ExtraVfo *p) {
       }
       g_free(id);
    }
-   if (fixed && !found) g_string_append(signature, p->assignment);
+   if (fixed && !found) g_string_append(signature, assignment);
    if (g_strcmp0(p->model_signature, signature->str)) {
       gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(p->selector));
       gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(p->selector), "follow", "Follow active rig");
+      if (grouped && !*assignment) gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(p->selector), "", "Choose tuning group target");
       for (guint i = 0; extra_vfo_rows && i < extra_vfo_rows->len; i++) {
          const rrclient_vfo_panel_state_t *r = &g_array_index(extra_vfo_rows, rrclient_vfo_panel_state_t, i);
          if (!r->target.room[0]) continue;
@@ -1670,11 +1917,11 @@ static void extra_vfo_refresh(ExtraVfo *p) {
          g_free(id);
          g_free(label);
       }
-      if (fixed && !found) {
-         char **parts = g_strsplit(p->assignment, "\n", 4);
+      if (fixed && !found && *assignment) {
+         char **parts = g_strsplit(assignment, "\n", 4);
          char *offline = g_strv_length(parts) >= 3 ?
             g_strdup_printf("%s / %s — VFO %s (offline)", *parts[0] ? parts[0] : "Local", parts[1], parts[2]) : g_strdup("Assigned rig (offline)");
-         gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(p->selector), p->assignment, offline);
+         gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(p->selector), assignment, offline);
          g_free(offline);
          g_strfreev(parts);
       }
@@ -1682,7 +1929,7 @@ static void extra_vfo_refresh(ExtraVfo *p) {
       p->model_signature = g_strdup(signature->str);
    }
    g_string_free(signature, TRUE);
-   gtk_combo_box_set_active_id(GTK_COMBO_BOX(p->selector), p->assignment);
+   gtk_combo_box_set_active_id(GTK_COMBO_BOX(p->selector), assignment);
    bool changed = row && (!p->online || strcmp(row->target.profile, p->state.target.profile) ||
                   strcmp(row->target.room, p->state.target.room) || strcmp(row->target.uuid, p->state.target.uuid) ||
                   row->target.vfo != p->state.target.vfo);
@@ -1736,12 +1983,21 @@ static void extra_vfo_refresh(ExtraVfo *p) {
    gtk_widget_set_sensitive(power_group, row && row->tx_control && !row->transmitting);
    gtk_widget_set_visible(power_group, row && row->tx_control);
    p->updating = false;
+   g_free(group_target);
 }
 static void extra_vfo_selected(GtkComboBox *combo, gpointer user) {
    ExtraVfo *p = user;
    if (p->updating || p->closing) return;
    const char *id = gtk_combo_box_get_active_id(combo);
-   if (!id || !strcmp(id, p->assignment)) return;
+   if (!id || !*id) return;
+   char member[64];
+   extra_vfo_member(p->slot, member);
+   if (gtk_tuning_group_member(member)) {
+      gtk_freq_entry_set_unavailable(GTK_FREQ_ENTRY(p->frequency));
+      tuning_group_set_target(member, id);
+      return;
+   }
+   if (!strcmp(id, p->assignment)) return;
    /* An old in-progress frequency edit may never become a command for
     * the newly selected resource. */
    gtk_freq_entry_set_unavailable(GTK_FREQ_ENTRY(p->frequency));
@@ -1761,6 +2017,9 @@ static void extra_vfo_destroy(ExtraVfo *p, bool forget) {
       char key[64];
       extra_vfo_key(p->slot, key);
       rrclient_database_setting_delete(key);
+      char member[64];
+      extra_vfo_member(p->slot, member);
+      gtk_tuning_group_remove_member(member);
    }
    rr_floating_panel_destroy(p->panel);
    g_free(p->assignment);
@@ -1774,12 +2033,7 @@ static gboolean extra_vfo_tick(gpointer unused) {
       extra_vfo_timer = 0;
       return G_SOURCE_REMOVE;
    }
-   for (unsigned i = 0; i < EXTRA_VFO_LIMIT; i++) {
-      if (extra_vfos[i]) {
-         event_emit(RRCLIENT_VFO_PANELS_REQUEST, NULL, NULL);
-         break;
-      }
-   }
+   event_emit(RRCLIENT_VFO_PANELS_REQUEST, NULL, NULL);
    return G_SOURCE_CONTINUE;
 }
 static void extra_vfo_snapshot(const char *event, const void *data, size_t size, rrconn_t *conn, void *unused) {
@@ -1789,7 +2043,7 @@ static void extra_vfo_snapshot(const char *event, const void *data, size_t size,
    if (!extra_vfo_rows) extra_vfo_rows = g_array_new(FALSE, FALSE, sizeof(rrclient_vfo_panel_state_t));
    g_array_set_size(extra_vfo_rows, 0);
    g_array_append_vals(extra_vfo_rows, data, size / sizeof(rrclient_vfo_panel_state_t));
-   for (unsigned i = 0; i < EXTRA_VFO_LIMIT; i++) extra_vfo_refresh(extra_vfos[i]);
+   tuning_groups_refresh();
 }
 static bool extra_vfo_create(unsigned slot, const char *assignment) {
    if (!main_window || !GTK_IS_NOTEBOOK(main_notebook) || slot >= EXTRA_VFO_LIMIT || extra_vfos[slot]) return false;
@@ -1812,6 +2066,17 @@ static bool extra_vfo_create(unsigned slot, const char *assignment) {
    rr_floating_panel_set_close_callback(p->panel, extra_vfo_closed, p);
    rr_floating_panel_set_initial_position(p->panel, 40 + (slot % 8) * 28, 60 + (slot % 8) * 28);
    p->body = rr_floating_panel_body(p->panel);
+   GtkWidget *group_hit = gtk_event_box_new();
+   gtk_event_box_set_visible_window(GTK_EVENT_BOX(group_hit), FALSE);
+   gtk_widget_add_events(group_hit, GDK_BUTTON_PRESS_MASK);
+   GtkWidget *group_label = gtk_label_new("Tuning group");
+   gtk_widget_set_tooltip_text(group_label, "Right-click to assign, create or edit tuning groups");
+   gtk_container_add(GTK_CONTAINER(group_hit), group_label);
+   gtk_box_pack_start(GTK_BOX(p->body), group_hit, FALSE, FALSE, 0);
+   g_signal_connect(group_hit, "button-press-event", G_CALLBACK(extra_vfo_group_menu), p);
+   GtkWidget *frame = rr_floating_panel_widget(p->panel);
+   gtk_widget_add_events(frame, GDK_BUTTON_PRESS_MASK);
+   g_signal_connect(frame, "button-press-event", G_CALLBACK(extra_vfo_group_menu), p);
    p->selector = gtk_combo_box_text_new();
    gtk_widget_set_tooltip_text(p->selector, "Choose an independent server / rig / VFO, or follow the active rig");
    gtk_box_pack_start(GTK_BOX(p->body), p->selector, FALSE, FALSE, 0);
@@ -1868,13 +2133,75 @@ static void extra_vfo_add_menu(GtkMenuItem *item, gpointer unused) {
    (void)item; (void)unused;
    gtk_vfo_instance_add();
 }
+#define EXTRA_RF_LIMIT 16
+typedef struct { RRFloatPanel *panel; GtkWidget *view; unsigned slot; } ExtraRf;
+static ExtraRf *extra_rf[EXTRA_RF_LIMIT];
+static void extra_rf_id(unsigned slot, char id[64]) { g_snprintf(id, 64, "rf-spectrum-instance-%u", slot + 1); }
+static void extra_rf_destroy(ExtraRf *p, bool forget) {
+   if (!p) return;
+   extra_rf[p->slot] = NULL;
+   if (forget) {
+      char id[64], key[96];
+      extra_rf_id(p->slot, id);
+      g_snprintf(key, sizeof(key), "ui.%s.enabled", id);
+      rrclient_database_setting_delete(key);
+      gtk_tuning_group_remove_member(id);
+   }
+   rr_floating_panel_destroy(p->panel);
+   g_free(p);
+}
+static void extra_rf_closed(gpointer user) { extra_rf_destroy(user, true); }
+static bool extra_rf_create(unsigned slot) {
+   GtkWidget *root = GTK_IS_WINDOW(main_window) ? gtk_bin_get_child(GTK_BIN(main_window)) : NULL;
+   if (!GTK_IS_OVERLAY(root) || !GTK_IS_NOTEBOOK(main_notebook) || slot >= EXTRA_RF_LIMIT || extra_rf[slot]) return false;
+   char id[64];
+   extra_rf_id(slot, id);
+   ExtraRf *p = g_new0(ExtraRf, 1);
+   p->slot = slot;
+   p->panel = rr_floating_panel_new(GTK_OVERLAY(root), GTK_NOTEBOOK(main_notebook), id, "RF Spectrum");
+   if (!p->panel) { g_free(p); return false; }
+   extra_rf[slot] = p;
+   rr_floating_panel_set_default_dimensions(p->panel, 520, 250);
+   rr_floating_panel_set_resizable(p->panel, TRUE);
+   rr_floating_panel_set_closable(p->panel, TRUE);
+   rr_floating_panel_set_close_callback(p->panel, extra_rf_closed, p);
+   rr_floating_panel_set_initial_position(p->panel, 60 + (slot % 8) * 25, 90 + (slot % 8) * 25);
+   p->view = rr_gtk_rf_spectrum_new();
+   rr_gtk_spectrum_set_member(p->view, id);
+   gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(p->panel)), p->view, TRUE, TRUE, 0);
+   rr_floating_panel_show(p->panel);
+   return true;
+}
+void gtk_rf_instance_add(void) {
+   for (unsigned i = 0; i < EXTRA_RF_LIMIT; i++) {
+      if (extra_rf[i]) continue;
+      if (extra_rf_create(i)) {
+         char id[64], key[96];
+         extra_rf_id(i, id);
+         g_snprintf(key, sizeof(key), "ui.%s.enabled", id);
+         rrclient_database_setting_set(key, "true");
+         rr_floating_panel_present(extra_rf[i]->panel);
+         if (!extra_vfo_timer) extra_vfo_timer = g_timeout_add_seconds(1, extra_vfo_tick, NULL);
+      }
+      return;
+   }
+}
+static void tuning_groups_refresh(void) {
+   for (unsigned i = 0; i < EXTRA_VFO_LIMIT; i++) extra_vfo_refresh(extra_vfos[i]);
+   for (unsigned i = 0; i < EXTRA_RF_LIMIT; i++) {
+      if (extra_rf[i]) rr_gtk_spectrum_refresh_group(extra_rf[i]->view);
+   }
+   if (room_rf_strip) rr_gtk_spectrum_refresh_group(room_rf_strip);
+}
 void gtk_vfo_instances_shutdown(void) {
    if (extra_vfo_timer) {
       g_source_remove(extra_vfo_timer);
       extra_vfo_timer = 0;
    }
    for (unsigned i = 0; i < EXTRA_VFO_LIMIT; i++) extra_vfo_destroy(extra_vfos[i], false);
+   for (unsigned i = 0; i < EXTRA_RF_LIMIT; i++) extra_rf_destroy(extra_rf[i], false);
    g_clear_pointer(&extra_vfo_rows, g_array_unref);
+   g_clear_pointer(&tuning_groups, g_key_file_unref);
 }
 /* Return true for radio hotkeys focused within an independent panel so
  * none can fall through to a different rig's singleton controls. */
@@ -2059,6 +2386,7 @@ static void room_af_panel_show(void) {
       rr_floating_panel_set_minimizable(room_af_panel, TRUE);
       rr_floating_panel_set_resizable(room_af_panel, TRUE);
       GtkWidget *view = rr_gtk_spectrum_panel_new("", "");
+      rr_gtk_spectrum_set_member(view, "af-spectrum");
       /* Keep a modest default width, not a fixed 460px minimum. The AF
        * drawing maps the entire selected frequency span into its allocation. */
       gtk_widget_set_size_request(view, 160, -1);
@@ -2123,6 +2451,7 @@ static void room_rf_panel_refresh(void) {
       rr_floating_panel_set_minimizable(room_rf_panel, TRUE);
       rr_floating_panel_set_closable(room_rf_panel, FALSE);
       room_rf_strip = rr_gtk_rf_spectrum_new();
+      rr_gtk_spectrum_set_member(room_rf_strip, "rf-spectrum");
       g_object_add_weak_pointer(G_OBJECT(room_rf_strip), (gpointer *)&room_rf_strip);
       /* The spectrum grows with its floating panel; 420x190 is a default,
        * not a permanent minimum that blocks user resizing. */
@@ -3549,6 +3878,15 @@ bool chat_init(void) {
       if (assignment && *assignment) extra_vfo_create(i, assignment);
       g_free(assignment);
    }
+   for (unsigned i = 0; i < EXTRA_RF_LIMIT; i++) {
+      char id[64], key[96];
+      extra_rf_id(i, id);
+      g_snprintf(key, sizeof(key), "ui.%s.enabled", id);
+      char *enabled = rrclient_database_setting_get(key);
+      if (enabled && !strcmp(enabled, "true")) extra_rf_create(i);
+      g_free(enabled);
+   }
+   if (!extra_vfo_timer) extra_vfo_timer = g_timeout_add_seconds(1, extra_vfo_tick, NULL);
    g_signal_connect_after(main_notebook, "switch-page", G_CALLBACK(gtk_chat_select_tab), NULL);
    userlist_redraw_gtk();
 

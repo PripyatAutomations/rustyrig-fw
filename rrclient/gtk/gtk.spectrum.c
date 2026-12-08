@@ -22,6 +22,7 @@
 #include <librustyaxe/event-bus.h>
 #include <librustyaxe/config.h>
 #include "gtk.profile.h"
+#include "gtk.tuning-group.h"
 
 #define HISTORY 48
 #define SPECTRUM_AXIS_FONT 20
@@ -100,6 +101,7 @@ static gboolean spectrum_fullscreen_key(GtkWidget *window, GdkEventKey *event, g
 
 typedef struct {
    char *server, *room;
+   char *member;
    GtkWidget *fullscreen, *fullscreen_drawing;
    GtkWidget *drawing, *mode, *gain, *source;
    unsigned zoom, palette_index, style;
@@ -717,6 +719,7 @@ static void destroy_panel(gpointer data) {
    if (p->streams_token) {
       event_off_token(p->streams_token);
    }
+   g_free(p->member);
    g_free(p->source_inventory);
 
    if (p->listening) {
@@ -750,6 +753,7 @@ static gboolean af_context_menu(GtkWidget *widget, GdkEventButton *event, gpoint
    }
    spectrum_panel_t *p = data;
    GtkWidget *menu = gtk_menu_new();
+   gtk_tuning_group_menu_append(menu, p->member);
    GtkWidget *palette_item = gtk_menu_item_new_with_label("Color palette");
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(palette_item), waterfall_palette_menu(p->palette_index, &p->palette_index, "waterfall.af.palette", p->drawing));
    GtkWidget *style_item = gtk_menu_item_new_with_label("Display style");
@@ -1064,6 +1068,10 @@ typedef struct {
    GtkWidget *hover_widget;
    GtkWidget *vfo_select;
    char selected_vfo;   /* 0 = Follow Active */
+   char *member;
+   bool grouped, group_ready;
+   rrclient_vfo_panel_state_t group_state;
+   rrclient_vfo_panel_target_t click_target;
    char remote_id[256]; /* nonempty = remote server RF source */
    rr_event_token_t remote_row_token, remote_catalog_token;
    rr_event_token_t local_sdr_row_token, local_sdr_catalog_token;
@@ -1092,6 +1100,7 @@ typedef struct {
 } rf_strip_t;
 /* Keep selection separate from the room's tuning focus. Manual selection never changes which VFO is active for CAT or audio. */
 static char rf_selected_vfo(const rf_strip_t *p) {
+   if (p->grouped && !p->group_ready) return 0;
    if (p->remote_id[0]) {
       return 0;
    }
@@ -1111,6 +1120,15 @@ static gboolean rf_selected_state(const rf_strip_t *p, rr_local_bridge_ui_state_
    return vfo >= 'A' && vfo <= 'Z' && rrclient_local_bridge_ui_state_vfo(vfo, state) && state->waterfall;
 }
 
+static GList *rf_viewers;
+static void rf_update_rtl_interest(void) {
+   bool wanted = false;
+   for (GList *it = rf_viewers; it; it = it->next) {
+      rf_strip_t *p = it->data;
+      if (p->rf_enabled && !strcmp(p->remote_id, "local:rrsdr")) { wanted = true; break; }
+   }
+   rrclient_sdr_local_waterfall_enable(wanted);
+}
 static bool rf_request(const rf_strip_t *p, bool enabled, unsigned zoom, uint64_t center) {
    /* rf_enabled is a DISPLAY switch, not the bridge's W/F acquisition
     * switch. Callers including selector refresh and zoom initialization used
@@ -1138,10 +1156,77 @@ static void rf_clear_history(rf_strip_t *p) {
    gtk_widget_queue_draw(p->drawing);
 }
 
+/* For grouped RF displays select only a spectrum published by the owning
+ * receiver. A missing or ambiguous match is blank, never a random receiver.
+ * Group membership is not an audio routing decision. */
+static void rf_sync_group(rf_strip_t *p) {
+   bool grouped = gtk_tuning_group_member(p->member);
+   bool was_grouped = p->grouped;
+   if (!grouped) {
+      if (was_grouped) {
+         p->grouped = p->group_ready = false;
+         memset(&p->group_state, 0, sizeof(p->group_state));
+         p->selected_vfo = 0;
+         p->remote_id[0] = 0;
+         rf_clear_history(p);
+         rf_update_rtl_interest();
+      }
+      gtk_widget_set_sensitive(p->vfo_select, TRUE);
+      return;
+   }
+   rrclient_vfo_panel_state_t state = {0};
+   bool online = gtk_tuning_group_state(p->member, &state);
+   char remote[256] = "";
+   char local = 0;
+   if (online && state.local) {
+      rr_local_bridge_ui_state_t bridge = {0};
+      if (rrclient_local_bridge_ui_state_vfo(state.target.vfo, &bridge) && bridge.waterfall)
+         local = state.target.vfo;
+   } else if (online) {
+      rr_remote_rf_source_t sources[RR_REMOTE_RF_SOURCES_MAX] = {0};
+      size_t count = rrclient_media_remote_rf_snapshot(sources, G_N_ELEMENTS(sources));
+      unsigned matches = 0;
+      for (size_t i = 0; i < count && i < G_N_ELEMENTS(sources); i++) {
+         const char *separator = strrchr(sources[i].id, '|');
+         size_t n = separator ? (size_t)(separator - sources[i].id) : 0;
+         if (!separator || strlen(state.target.profile) != n || strncmp(sources[i].id, state.target.profile, n) ||
+             !sources[i].joined || strcmp(sources[i].room, state.target.room) ||
+             (sources[i].vfo && sources[i].vfo != state.target.vfo)) continue;
+         g_strlcpy(remote, sources[i].id, sizeof(remote));
+         matches++;
+      }
+      if (matches != 1) remote[0] = 0;
+   }
+   bool ready = online && (local || remote[0]);
+   bool target_changed = !was_grouped || p->group_ready != ready || p->selected_vfo != local ||
+      strcmp(p->remote_id, remote) || strcmp(p->group_state.target.profile, state.target.profile) ||
+      strcmp(p->group_state.target.room, state.target.room) || strcmp(p->group_state.target.uuid, state.target.uuid) ||
+      p->group_state.target.vfo != state.target.vfo;
+   p->grouped = true;
+   p->group_ready = ready;
+   p->group_state = state;
+   if (target_changed) {
+      p->selected_vfo = local;
+      g_strlcpy(p->remote_id, remote, sizeof(p->remote_id));
+      rf_clear_history(p);
+      rf_update_rtl_interest();
+   }
+   gtk_widget_set_sensitive(p->vfo_select, FALSE);
+   p->selector_refreshing = true;
+   if (target_changed) {
+      gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(p->vfo_select));
+      char *label = online ? g_strdup_printf("%s / %s — VFO %c%s", state.target.profile[0] ? state.target.profile : "Local",
+                      state.target.room, state.target.vfo, ready ? "" : " (no RF source)") : g_strdup("Tuning group — target unavailable");
+      gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(p->vfo_select), label);
+      g_free(label);
+      gtk_combo_box_set_active(GTK_COMBO_BOX(p->vfo_select), 0);
+   }
+   p->selector_refreshing = false;
+}
 static void rf_vfo_changed(GtkComboBox *combo, gpointer data) {
    rf_strip_t *p = data;
 
-   if (p->selector_refreshing) {
+   if (p->selector_refreshing || p->grouped) {
       return;
    }
    const char *id = gtk_combo_box_get_active_id(combo);
@@ -1159,7 +1244,7 @@ static void rf_vfo_changed(GtkComboBox *combo, gpointer data) {
    }
    p->selected_vfo = requested;
    g_strlcpy(p->remote_id, remote, sizeof(p->remote_id));
-   rrclient_sdr_local_waterfall_enable(!strcmp(remote, "local:rrsdr") && p->rf_enabled);
+   rf_update_rtl_interest();
    rf_clear_history(p);
 
    if (p->remote_id[0]) {
@@ -1178,6 +1263,8 @@ static void rf_vfo_changed(GtkComboBox *combo, gpointer data) {
 }
 
 static void rf_refresh_selector(rf_strip_t *p) {
+   rf_sync_group(p);
+   if (p->grouped) return;
    char was = p->selected_vfo;
    char was_remote[sizeof(p->remote_id)];
    g_strlcpy(was_remote, p->remote_id, sizeof(was_remote));
@@ -1683,7 +1770,7 @@ static void rf_caps_changed(const char *event, const void *data, size_t len, rrc
    rf_strip_t *p = user;
    char before = p->last_vfo;
    rf_refresh_selector(p);
-   rrclient_sdr_local_waterfall_enable(!strcmp(p->remote_id, "local:rrsdr") && p->rf_enabled);
+   rf_update_rtl_interest();
    if (before && before != rf_selected_vfo(p)) {
       rf_clear_history(p);
    }
@@ -1718,7 +1805,7 @@ static void rf_caps_changed(const char *event, const void *data, size_t len, rrc
 static void rf_toggle(GtkToggleButton *button, gpointer data) {
    rf_strip_t *p = data;
    p->rf_enabled = gtk_toggle_button_get_active(button);
-   rrclient_sdr_local_waterfall_enable(p->rf_enabled && !strcmp(p->remote_id, "local:rrsdr"));
+   rf_update_rtl_interest();
 
    /* This checkbox controls the viewer, not the receiver's lifetime.
     * Disabling upstream W/F closes Kiwi's independent WebSocket and can
@@ -1818,6 +1905,16 @@ static void rf_fullscreen_closed(GtkWidget *widget, gpointer user) {
 static gboolean rf_single_tune(gpointer user) {
    rf_strip_t *p = user;
    p->click_timer = 0;
+   if (p->grouped) {
+      rf_sync_group(p);
+      const rrclient_vfo_panel_target_t *a = &p->click_target, *b = &p->group_state.target;
+      if (p->group_ready && p->group_state.tunable && !p->group_state.transmitting &&
+          a->vfo == b->vfo && !strcmp(a->profile, b->profile) && !strcmp(a->room, b->room) && !strcmp(a->uuid, b->uuid)) {
+         rrclient_vfo_panel_control_t request = {.target = *a, .action = RR_VFO_PANEL_FREQUENCY, .number = p->click_hz};
+         event_emit_message(&(rr_event_message_t){.name = RRCLIENT_VFO_PANEL_CONTROL, .payload = &request, .length = sizeof(request)});
+      }
+      return G_SOURCE_REMOVE;
+   }
    if (p->click_vfo >= 'A' && p->click_vfo <= 'Z' && rrclient_local_bridge_request_tune(RR_LOCAL_TUNE_FREQUENCY, p->click_vfo, p->click_hz, NULL)) {
       /* Match the display to the exact spectrum VFO that was clicked,
        * without changing active room/VFO selection. */
@@ -1834,7 +1931,9 @@ static gboolean rf_release(GtkWidget *widget, GdkEventButton *event, gpointer us
    if (fabs(event->x - p->drag_x) > 4.) {
       p->drag_moved = true;
    }
-   if (p->drag_moved || p->remote_id[0] || !p->rf_enabled || !p->count || event->state & GDK_CONTROL_MASK) {
+   if (p->drag_moved || (p->remote_id[0] && !p->grouped) ||
+       (p->grouped && (!p->group_ready || !p->group_state.tunable || p->group_state.transmitting)) ||
+       !p->rf_enabled || !p->count || event->state & GDK_CONTROL_MASK) {
       return TRUE;
    }
    int width = gtk_widget_get_allocated_width(widget);
@@ -1849,6 +1948,7 @@ static gboolean rf_release(GtkWidget *widget, GdkEventButton *event, gpointer us
       return TRUE;
    }
    p->click_vfo = rf_selected_vfo(p);
+   p->click_target = p->group_state.target;
    p->click_hz = (uint64_t)(low + (high - low) * event->x / (width - 1) + .5);
    if (p->click_timer) {
       g_source_remove(p->click_timer);
@@ -1891,6 +1991,7 @@ static gboolean rf_context_menu(GdkEventButton *event, rf_strip_t *p) {
       return FALSE;
    }
    GtkWidget *menu = gtk_menu_new();
+   gtk_tuning_group_menu_append(menu, p->member);
    GtkWidget *palette_item = gtk_menu_item_new_with_label("Color palette");
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(palette_item), waterfall_palette_menu(p->palette_index, &p->palette_index, "waterfall.rf.palette", p->drawing));
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), palette_item);
@@ -2073,7 +2174,9 @@ static void rf_destroy(gpointer data) {
    if (p->local_sdr_catalog_token) {
       event_off_token(p->local_sdr_catalog_token);
    }
-   rrclient_sdr_local_waterfall_enable(false);
+   rf_viewers = g_list_remove(rf_viewers, p);
+   rf_update_rtl_interest();
+   g_free(p->member);
    g_free(p);
 }
 
@@ -2086,6 +2189,7 @@ static void rf_corner_zoom(GtkButton *button, gpointer data) {
 
 GtkWidget *rr_gtk_rf_spectrum_new(void) {
    rf_strip_t *p = g_new0(rf_strip_t, 1);
+   rf_viewers = g_list_append(rf_viewers, p);
    p->rf_enabled = true;
    p->palette_index = waterfall_pref("waterfall.rf.palette", 0, G_N_ELEMENTS(palettes) - 1);
    p->style = waterfall_pref("waterfall.rf.style", 0, G_N_ELEMENTS(rf_styles) - 1);
@@ -2161,4 +2265,21 @@ GtkWidget *rr_gtk_rf_spectrum_new(void) {
    rf_caps_changed(NULL, NULL, 0, NULL, p);
 
    return overlay;
+}
+
+void rr_gtk_spectrum_set_member(GtkWidget *view, const char *member) {
+   if (!view) return;
+   spectrum_panel_t *af = g_object_get_data(G_OBJECT(view), "rr-spectrum");
+   rf_strip_t *rf = g_object_get_data(G_OBJECT(view), "rr-rf-spectrum");
+   if (af) { g_free(af->member); af->member = g_strdup(member); }
+   if (rf) {
+      g_free(rf->member);
+      rf->member = g_strdup(member);
+      rf_refresh_selector(rf);
+   }
+}
+void rr_gtk_spectrum_refresh_group(GtkWidget *view) {
+   if (!view) return;
+   rf_strip_t *rf = g_object_get_data(G_OBJECT(view), "rr-rf-spectrum");
+   if (rf && (rf->grouped || gtk_tuning_group_member(rf->member))) rf_refresh_selector(rf);
 }
