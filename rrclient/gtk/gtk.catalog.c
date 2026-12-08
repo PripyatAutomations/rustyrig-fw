@@ -1585,7 +1585,7 @@ static void resource_open(const char *event, const char *text, rrconn_t *connect
    (void)unused;
    resource_create();
    resource_present();
-   resource_refresh_all(NULL, NULL);
+   /* Opening the view does not discard a live inventory subscription. */
    resource_tick(browser);
 }
 
