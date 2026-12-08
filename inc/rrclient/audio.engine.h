@@ -102,6 +102,7 @@ typedef struct {
    uint64_t dropped_frames;
    uint64_t starvation_events;
    bool resampling;
+   char route;
 } rr_audio_stream_status_t;
 bool rr_audio_engine_stream_status(rr_audio_engine_t *engine, const char *id, rr_audio_stream_status_t *status);
 
