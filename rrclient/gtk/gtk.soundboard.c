@@ -19,7 +19,7 @@
 
 typedef struct {
    unsigned board, columns, rows;
-   GtkWidget *root, *grid, *columns_spin, *rows_spin, *route, *selected_label;
+   GtkWidget *root, *grid, *columns_spin, *rows_spin, *voices_spin, *route, *selected_label;
    guint hold_timer;
    GtkWidget *held_button;
    gboolean hold_active, suppress_click;
@@ -51,6 +51,10 @@ static void board_widget_destroy(gpointer data) {
    }
    if (panel->hold_timer) {
       g_source_remove(panel->hold_timer);
+   }
+   if (panel->hold_active && panel->held_button) {
+      unsigned pad = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(panel->held_button), "rr-pad"));
+      if (pad) board_request_simple(panel->board, 'Q', pad);
    }
    if (panel->board && panel->board <= RR_SOUNDBOARD_MAX) {
       if (board_ui[panel->board - 1] == panel) {
@@ -524,7 +528,8 @@ static gboolean board_pad_release(GtkWidget *widget, GdkEventButton *event, gpoi
       panel->hold_timer = 0;
    }
    if (panel->hold_active) {
-      board_request_simple(panel->board, 'X', 0);
+      unsigned pad = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(widget), "rr-pad"));
+      if (pad) board_request_simple(panel->board, 'Q', pad);
       panel->hold_active = FALSE;
    }
    panel->held_button = NULL;
@@ -557,8 +562,9 @@ static void board_build_grid(gtk_soundboard_t *panel) {
       g_source_remove(panel->hold_timer);
       panel->hold_timer = 0;
    }
-   if (panel->hold_active) {
-      board_request_simple(panel->board, 'X', 0);
+   if (panel->hold_active && panel->held_button) {
+      unsigned held_pad = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(panel->held_button), "rr-pad"));
+      if (held_pad) board_request_simple(panel->board, 'Q', held_pad);
    }
    panel->held_button = NULL;
    panel->hold_active = FALSE;
@@ -601,6 +607,14 @@ static void board_apply_size(GtkButton *button, gpointer data) {
    rr_soundboard_request_t req = {.action = 'S', .board = panel->board, .columns = panel->columns, .rows = panel->rows};
    rr_soundboard_request(&req);
    board_build_grid(panel);
+}
+static void board_voices_changed(GtkSpinButton *spin, gpointer data) {
+   gtk_soundboard_t *panel = data;
+   rr_soundboard_request_t req = {
+      .action = 'V', .board = (uint8_t)panel->board,
+      .voice_limit = (uint8_t)CLAMP(gtk_spin_button_get_value_as_int(spin), 1, 32)
+   };
+   rr_soundboard_request(&req);
 }
 static void board_route_changed(GtkComboBox *combo, gpointer data) {
    gtk_soundboard_t *panel = data;
@@ -696,6 +710,20 @@ GtkWidget *gtk_soundboard_widget_new(unsigned slot) {
    GtkWidget *resize = gtk_button_new_with_label("Apply grid size");
    gtk_box_pack_start(GTK_BOX(options), resize, FALSE, FALSE, 0);
    g_signal_connect(resize, "clicked", G_CALLBACK(board_apply_size), panel);
+   GtkWidget *voices_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+   gtk_box_pack_start(GTK_BOX(options), voices_row, FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(voices_row), gtk_label_new("Simultaneous voices"), FALSE, FALSE, 0);
+   panel->voices_spin = gtk_spin_button_new_with_range(1, 32, 1);
+   char *saved_voices = board_setting(slot, "voice-limit");
+   unsigned voices = saved_voices && atoi(saved_voices) >= 1 ?
+      CLAMP((unsigned)atoi(saved_voices), 1u, 32u) : 16u;
+   g_free(saved_voices);
+   gtk_spin_button_set_value(GTK_SPIN_BUTTON(panel->voices_spin), voices);
+   gtk_widget_set_tooltip_text(panel->voices_spin,
+      "Maximum overlapping sounds on this board (default 16). "
+      "New triggers fade out the oldest voice once the limit is reached.");
+   g_signal_connect(panel->voices_spin, "value-changed", G_CALLBACK(board_voices_changed), panel);
+   gtk_box_pack_start(GTK_BOX(voices_row), panel->voices_spin, FALSE, FALSE, 0);
    GtkWidget *route_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
    gtk_box_pack_start(GTK_BOX(options), route_row, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(route_row), gtk_label_new("Output"), FALSE, FALSE, 0);
@@ -711,7 +739,7 @@ GtkWidget *gtk_soundboard_widget_new(unsigned slot) {
    g_signal_connect(panel->route, "changed", G_CALLBACK(board_route_changed), panel);
    gtk_box_pack_start(GTK_BOX(route_row), panel->route, FALSE, FALSE, 0);
    GtkWidget *note = gtk_label_new("Right-click pad: assign audio. Shift-right-click: pad color.\n"
-                                   "Hold pad 1 second to play only while held.");
+                                   "Each click adds an overlapping voice; hold a pad to play it only while held.");
    gtk_label_set_xalign(GTK_LABEL(note), 0.);
    gtk_box_pack_start(GTK_BOX(options), note, FALSE, FALSE, 0);
    GtkWidget *remove = gtk_button_new_with_label("Remove board…");
