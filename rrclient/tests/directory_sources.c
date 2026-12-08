@@ -48,7 +48,8 @@ int main(void) {
    assert(fmdx && fmdx->enabled && !strcmp(fmdx->url, "https://servers.fmdx.org/api/"));
    assert(sdrlist && sdrlist->enabled && !strcmp(sdrlist->url, "https://sdr-list.xyz/api/v1/receivers"));
    assert(websdr && websdr->enabled && web888 && web888->enabled);
-   assert(sdrx && sdrx->enabled && !strcmp(sdrx->url, "https://sdrx.io/stations.json"));
+   /* SDRx is retained as an opt-in source until its API becomes reliable. */
+   assert(sdrx && !sdrx->enabled && !strcmp(sdrx->url, "https://sdrx.io/stations.json"));
    assert(receiverbook && receiverbook->enabled && !strcmp(receiverbook->url, "https://www.receiverbook.de/map?type=openwebrx"));
    assert(!strcmp(rr_directory_source_detect(sdrlist->url, NULL), "sdrlist"));
    assert(!strcmp(rr_directory_source_detect(sdrx->url, NULL), "sdrx"));
