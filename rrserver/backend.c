@@ -505,6 +505,16 @@ static bool backend_vfo_mark_removed(rr_server_vfo_t *vfo, void *user) {
  * stop that worker, release that rig's backend instance, reload config and
  * replace it without removing the rig from the server-wide graph or room.
  * VFOs whose alias/UUID remain the same retain their property objects. */
+static bool backend_publish_vfo_schema(rr_server_vfo_t *vfo, void *unused) {
+   (void)unused;
+   event_emit("object.model.schema", NULL, rr_server_vfo_id(vfo));
+   return false;
+}
+static void backend_publish_rig_schema(rr_server_rig_t *radio) {
+   event_emit("object.model.schema", NULL, rr_server_rig_id(radio));
+   rr_server_vfo_foreach(radio, backend_publish_vfo_schema, NULL);
+}
+
 bool rr_backend_reconfigure_rig_live(const char *alias) {
    if (!alias || !*alias || !rig.rigs) {
       Log(LOG_WARN,"backend","Live rig reload rejected: alias/registry missing");
@@ -537,6 +547,7 @@ bool rr_backend_reconfigure_rig_live(const char *alias) {
        * but do not create a backend or start any worker. */
       if (rrserver_rig_room_refresh_capabilities(radio))
          Log(LOG_WARN, "backend", "Rig %s: disabled but room capability refresh failed", alias);
+      backend_publish_rig_schema(radio);
       Log(LOG_AUDIT, "backend", "Rig %s disabled live: backend stopped, PTT inhibited; graph retained", alias);
       return true;
    }
@@ -586,6 +597,7 @@ bool rr_backend_reconfigure_rig_live(const char *alias) {
    if (display_name && *display_name && !rr_server_rig_set_name(radio, display_name))
       Log(LOG_WARN, "backend", "Rig %s: display name update failed", alias);
    rr_rig_set_halted(radio, false);
+   backend_publish_rig_schema(radio);
    Log(LOG_AUDIT, "backend", "Rig %s: backend %s reloaded in place; rig UUID, room and PCM graph preserved", alias, type->name);
    return true;
 }

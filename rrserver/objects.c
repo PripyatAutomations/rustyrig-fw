@@ -1477,6 +1477,11 @@ static void rr_object_request(const char *event, const char *data, rrconn_t *cli
          goto done;
       }
 
+      if (!rr_server_rig_backend(ctx.radio)) {
+         code = "unavailable";
+         goto done;
+      }
+
       if (!ctx.vfo && !strncmp(name, "vfo.", 4)) {
          code = "unknown-property";
          goto done;

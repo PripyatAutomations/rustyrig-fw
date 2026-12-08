@@ -8,6 +8,7 @@
 #include <librrprotocol/objects.h>
 #include <librrprotocol/auth.h>
 #include <rrserver/objects.h>
+#include <rrserver/cfg.rig.h>
 #include <rrclient/objects.h>
 static rrconn_t object_server_session, object_client_session;
 static rr_object_cache_t *object_cache;
@@ -254,7 +255,34 @@ static void object_validate(rr_server_rig_t *r0, rr_server_rig_t *r1, bool onlin
    puts("PASS: live UUID SET to Hamlib, observed cache update, default isolation, generic errors, object lifecycle");
 }
 
+/* Exercise a fresh subscriber snapshot with the same backendless rig
+ * state produced by live disable. Keep UUIDs and VFOs registered. */
+static void object_disabled_snapshot(void) {
+   rr_server_rig_t *radio = rr_rig_registry_find_alias(rig.rigs, "rig1");
+   assert(radio && rr_server_rig_backend(radio));
+   rr_rig_set_halted(radio, true);
+   rr_backend_instance_free(rr_server_rig_backend(radio));
+   assert(!rr_server_rig_backend(radio));
+   dict *d = dict_new();
+   dict_add(d, "msg.type", "object");
+   dict_add(d, "object.cmd", "snapshot");
+   dict_add(d, "request.id", "disabled-snapshot");
+   object_request(d);
+   const char *uuid = rr_server_rig_id(radio);
+   dict *metadata = (dict *)rr_object_cache_object(object_cache, uuid);
+   assert(metadata && !dict_get_bool(metadata, "object.enabled", true));
+   assert(!strcmp(dict_get(metadata, "object.backend", ""), rr_rig_config_get("rig1", "backend")));
+   const char *vfo_uuid = rr_server_vfo_id(rr_server_vfo_find_alias(radio, "A"));
+   dict *state = (dict *)rr_object_cache_property(object_cache, vfo_uuid, "frequency", false);
+   assert(state && !dict_get_bool(state, "property.available", true));
+   d = object_set(vfo_uuid, "frequency");
+   dict_add_long(d, "property.value", 7100000);
+   expect_result(d, "unavailable");
+   puts("PASS: disabled rig object snapshot and control rejection");
+}
+
 static void object_net_fini(void) {
+   object_disabled_snapshot();
    rrserver_objects_fini();
    rr_object_cache_free(object_cache);
    object_cache = NULL;
