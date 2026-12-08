@@ -2,6 +2,8 @@
 /* Shared client graph topology and persistence; never keys a transmitter. */
 #include <stdint.h>
 #include <rrclient/logic.model.h>
+#include <librustyaxe/event-bus.h>
+#include <librustyaxe/json.h>
 #include <librustyui/action.h>
 #include <rrscript/host.h>
 #include <rrclient/audio.h>
@@ -781,11 +783,8 @@ static gboolean logic_edit_apply(GVariant *args, char **inverse_id, GVariant **i
 }
 
 rrui_actions_t *rr_logic_actions(void) {
-   /* Experimental split GTK/core operation still has a shared legacy
-    * model. Do not introduce a second unsynchronized registry owner. */
-   if (!g_strcmp0(g_getenv("RRCLIENT_GTK_THREAD_EXPERIMENT"), "1")) {
-      return NULL;
-   }
+   /* The action registry is core-owned. GTK interacts through copied
+    * requests/replies; never hand its mutable pointer across threads. */
    if (logic_actions) {
       return g_thread_self() == logic_actions_owner ? logic_actions : NULL;
    }
@@ -819,6 +818,83 @@ rrui_actions_t *rr_logic_actions(void) {
       }
    }
    return logic_actions;
+}
+
+/* The recorder's state and generated script belong to the core action
+ * registry. Replies are immutable JSON on the GTK event domain. */
+static void logic_macro_command(const char *event, const char *payload, rrconn_t *conn, void *user) {
+   (void)event;
+   (void)conn;
+   (void)user;
+   const char *op = payload ? payload : "status";
+   rrui_actions_t *actions = rr_logic_actions();
+   GError *error = NULL;
+   char *source = NULL;
+   gboolean ok = actions != NULL;
+   if (ok && !strcmp(op, "start")) {
+      ok = rrui_actions_record_start(actions, &error);
+   } else if (ok && !strcmp(op, "pause")) {
+      ok = rrui_actions_record_pause(actions, TRUE, &error);
+   } else if (ok && !strcmp(op, "resume")) {
+      ok = rrui_actions_record_pause(actions, FALSE, &error);
+   } else if (ok && !strcmp(op, "stop")) {
+      source = rrui_actions_record_stop(actions, &error);
+      ok = source != NULL;
+   } else if (strcmp(op, "status")) {
+      ok = FALSE;
+   }
+   dict *reply = dict_new();
+   if (reply) {
+      dict_add(reply, "operation", op);
+      dict_add_bool(reply, "ok", ok);
+      dict_add_int(reply, "state", actions ? rrui_actions_record_state(actions) : RRUI_RECORD_IDLE);
+      if (source) {
+         dict_add(reply, "source", source);
+      }
+      if (!ok) {
+         dict_add(reply, "error", error ? error->message : "Macro action registry is unavailable on its owner thread");
+      }
+      event_emit_dict("client.logic.macro.reply", NULL, reply);
+      dict_free(reply);
+   }
+   g_clear_error(&error);
+   g_free(source);
+}
+
+static void logic_macro_observe(const char *event, const char *payload, rrconn_t *conn, void *user) {
+   (void)conn;
+   (void)user;
+   rrui_actions_t *actions = logic_actions;
+   if (!actions || g_thread_self() != logic_actions_owner) {
+      return;
+   }
+   if (!strcmp(event, "client.logic.macro.invalidate")) {
+      rrui_actions_invalidate_history(actions);
+      return;
+   }
+   dict *d = payload ? json2dict(payload) : NULL;
+   GError *error = NULL;
+   GVariant *forward = d ? g_variant_parse(G_VARIANT_TYPE(LOGIC_LAYOUT_SIGNATURE),
+                                          dict_get(d, "forward", ""), NULL, NULL, &error) : NULL;
+   g_clear_error(&error);
+   GVariant *inverse = d ? g_variant_parse(G_VARIANT_TYPE(LOGIC_LAYOUT_SIGNATURE),
+                                          dict_get(d, "inverse", ""), NULL, NULL, &error) : NULL;
+   g_clear_error(&error);
+   if (!forward || !inverse || !rrui_actions_observe(actions, LOGIC_LAYOUT_ACTION, forward,
+                                                     LOGIC_LAYOUT_ACTION, inverse, NULL)) {
+      rrui_actions_invalidate_history(actions);
+   }
+   g_clear_pointer(&forward, g_variant_unref);
+   g_clear_pointer(&inverse, g_variant_unref);
+   dict_free(d);
+}
+
+void rr_logic_macro_register_events(void) {
+   /* Called by the core's startup event registration, before GTK opens. */
+   rr_logic_actions();
+   event_on_domain_token("client.logic.macro.command", logic_macro_command, NULL, "core");
+   event_on_domain_token("client.logic.macro.observe", logic_macro_observe, NULL, "core");
+   event_on_domain_token("client.logic.macro.invalidate", logic_macro_observe, NULL, "core");
 }
 
 /* Extract a geometry-only delta from the committed control graph. Both
@@ -890,14 +966,30 @@ void rr_logic_save(void) {
    gchar *value = logic_serialize();
    if (value) {
       gboolean saved = rrclient_database_setting_set(LOGIC_STORE, value);
-      if (logic_actions && g_thread_self() == logic_actions_owner &&
-          g_strcmp0(logic_committed_snapshot, value)) {
+      if (logic_actions && g_strcmp0(logic_committed_snapshot, value)) {
          GVariant *forward = NULL, *inverse = NULL;
-         if (!saved || !logic_layout_delta(logic_committed_snapshot, value, &forward, &inverse) ||
-             !rrui_actions_observe(logic_actions, LOGIC_LAYOUT_ACTION, forward, LOGIC_LAYOUT_ACTION, inverse, NULL)) {
-            /* Reject incomplete recordings instead of quietly omitting
-             * a topology, note text or other non-layout mutation. */
-            rrui_actions_invalidate_history(logic_actions);
+         gboolean layout = saved && logic_layout_delta(logic_committed_snapshot, value, &forward, &inverse);
+         if (g_thread_self() == logic_actions_owner) {
+            if (!layout || !rrui_actions_observe(logic_actions, LOGIC_LAYOUT_ACTION, forward,
+                                                 LOGIC_LAYOUT_ACTION, inverse, NULL)) {
+               rrui_actions_invalidate_history(logic_actions);
+            }
+         } else if (layout) {
+            dict *d = dict_new();
+            char *f = g_variant_print(forward, TRUE);
+            char *i = g_variant_print(inverse, TRUE);
+            if (d && f && i) {
+               dict_add(d, "forward", f);
+               dict_add(d, "inverse", i);
+               event_emit_dict("client.logic.macro.observe", NULL, d);
+            } else {
+               event_emit("client.logic.macro.invalidate", NULL, NULL);
+            }
+            dict_free(d);
+            g_free(f);
+            g_free(i);
+         } else {
+            event_emit("client.logic.macro.invalidate", NULL, NULL);
          }
          g_clear_pointer(&forward, g_variant_unref);
          g_clear_pointer(&inverse, g_variant_unref);
