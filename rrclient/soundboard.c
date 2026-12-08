@@ -200,6 +200,190 @@ static unsigned board_wav_channels(GInputStream *stream) {
    }
    return 0;
 }
+/* Pad clips are decoded once on assignment/restore. Use an unlinked
+ * temporary mapped PCM file: 64 pads do not require keeping every decoded
+ * byte resident, and the playback path has no child-process startup. */
+typedef struct {
+   unsigned slot, pad;
+   guint64 revision;
+   char *path;
+   GBytes *pcm;
+   unsigned channels;
+   guint64 frames;
+} rr_board_prepare_t;
+static void board_pad_drop_pcm(rr_board_pad_t *pad) {
+   if (pad->pcm) {
+      g_bytes_unref(pad->pcm);
+      pad->pcm = NULL;
+      board_cache_used -= MIN(board_cache_used, pad->cached_bytes);
+   }
+   pad->cached_bytes = 0;
+   pad->channels = 0;
+   pad->frames = 0;
+}
+static void board_pad_clear(rr_board_pad_t *pad) {
+   ++pad->revision;
+   pad->preparing = FALSE;
+   board_pad_drop_pcm(pad);
+   g_clear_pointer(&pad->path, g_free);
+}
+static gboolean board_prepare_done(gpointer data) {
+   rr_board_prepare_t *job = data;
+   rr_board_t *board = &boards[job->slot];
+   rr_board_pad_t *pad = &board->pads[job->pad - 1];
+   if (board->info.board && pad->revision == job->revision &&
+       g_strcmp0(pad->path, job->path) == 0) {
+      pad->preparing = FALSE;
+      if (job->pcm) {
+         const gsize bytes = g_bytes_get_size(job->pcm);
+         if (bytes <= RR_BOARD_CACHE_BUDGET - MIN(board_cache_used, RR_BOARD_CACHE_BUDGET)) {
+            board_pad_drop_pcm(pad);
+            pad->pcm = g_bytes_ref(job->pcm);
+            pad->cached_bytes = bytes;
+            pad->channels = job->channels;
+            pad->frames = job->frames;
+            board_cache_used += bytes;
+            Log(LOG_INFO, "soundboard", "Soundboard %u pad %u prepared: %" G_GUINT64_FORMAT " frames, %u channel(s)",
+                job->slot + 1, job->pad, job->frames, job->channels);
+         } else {
+            Log(LOG_WARN, "soundboard", "Pad %u on soundboard %u exceeds %u MiB clip-cache budget; retaining streaming fallback",
+                job->pad, job->slot + 1, RR_BOARD_CACHE_BUDGET / (1024u * 1024u));
+         }
+      } else {
+         Log(LOG_WARN, "soundboard", "Soundboard %u pad %u could not predecode %s; using streaming fallback",
+             job->slot + 1, job->pad, job->path);
+      }
+   }
+   g_clear_pointer(&job->pcm, g_bytes_unref);
+   g_free(job->path);
+   g_free(job);
+   return G_SOURCE_REMOVE;
+}
+static gboolean board_write_all(int fd, const void *data, gsize bytes) {
+   const guint8 *cursor = data;
+   while (bytes) {
+      ssize_t wrote = write(fd, cursor, bytes);
+      if (wrote < 0 && errno == EINTR) continue;
+      if (wrote <= 0) return FALSE;
+      cursor += wrote;
+      bytes -= (gsize)wrote;
+   }
+   return TRUE;
+}
+static void board_prepare_worker(gpointer data, gpointer unused) {
+   (void)unused;
+   rr_board_prepare_t *job = data;
+   char *temporary = NULL;
+   GError *error = NULL;
+   int fd = -1;
+   GSubprocess *decoder = NULL;
+   guint64 total = 0;
+   if (g_atomic_int_get(&board_prepare_shutdown)) goto done;
+   fd = g_file_open_tmp("rr-soundboard-XXXXXX", &temporary, &error);
+   if (fd < 0) goto done;
+   char *location = g_strdup_printf("location=%s", job->path);
+   const char *args[] = {
+      "gst-launch-1.0", "-q", "filesrc", location,
+      "!", "decodebin", "!", "audioconvert", "!", "audioresample",
+      "!", "audio/x-raw,format=S16LE,channels=(int)[1,2],rate=16000",
+      "!", "wavenc", "!", "fdsink", "fd=1", NULL
+   };
+   decoder = g_subprocess_newv(args, G_SUBPROCESS_FLAGS_STDOUT_PIPE |
+                                G_SUBPROCESS_FLAGS_STDERR_SILENCE, &error);
+   g_free(location);
+   if (!decoder) goto done;
+   GInputStream *stream = g_subprocess_get_stdout_pipe(decoder);
+   job->channels = board_wav_channels(stream);
+   if (job->channels) {
+      guint8 buffer[16384];
+      for (;;) {
+         if (g_atomic_int_get(&board_prepare_shutdown)) break;
+         gssize got = g_input_stream_read(stream, buffer, sizeof(buffer), NULL, &error);
+         if (got <= 0) break;
+         if (total + (guint64)got > RR_BOARD_CACHE_FILE_LIMIT ||
+             !board_write_all(fd, buffer, (gsize)got))
+            break;
+         total += (guint64)got;
+      }
+   }
+   if (error || g_atomic_int_get(&board_prepare_shutdown) ||
+       !job->channels || total < job->channels * sizeof(int16_t) ||
+       total % (job->channels * sizeof(int16_t))) {
+      g_subprocess_force_exit(decoder);
+   }
+   g_subprocess_wait(decoder, NULL, NULL);
+   if (!error && !g_atomic_int_get(&board_prepare_shutdown) &&
+       job->channels && total >= job->channels * sizeof(int16_t) &&
+       total <= RR_BOARD_CACHE_FILE_LIMIT &&
+       total % (job->channels * sizeof(int16_t)) == 0 &&
+       g_subprocess_get_successful(decoder)) {
+      GMappedFile *mapped = g_mapped_file_new(temporary, FALSE, &error);
+      if (mapped) {
+         job->pcm = g_mapped_file_get_bytes(mapped);
+         job->frames = total / (job->channels * sizeof(int16_t));
+         g_mapped_file_unref(mapped);
+      }
+   }
+done:
+   if (fd >= 0) close(fd);
+   if (temporary) {
+      g_unlink(temporary);
+      g_free(temporary);
+   }
+   if (decoder) g_object_unref(decoder);
+   if (error) g_error_free(error);
+   if (g_atomic_int_get(&board_prepare_shutdown)) {
+      g_clear_pointer(&job->pcm, g_bytes_unref);
+      g_free(job->path);
+      g_free(job);
+   } else {
+      g_main_context_invoke_full(rrclient_core_context(), G_PRIORITY_DEFAULT,
+                                 board_prepare_done, job, NULL);
+   }
+}
+static void board_pad_prepare(rr_board_t *board, unsigned pad) {
+   if (!board || !board->info.board || !pad || pad > RR_SOUNDBOARD_PADS) return;
+   rr_board_pad_t *entry = &board->pads[pad - 1];
+   if (!entry->path || !*entry->path || entry->preparing || entry->pcm ||
+       !g_path_is_absolute(entry->path) || !g_file_test(entry->path, G_FILE_TEST_IS_REGULAR))
+      return;
+   if (!board_prepare_pool) {
+      GError *error = NULL;
+      board_prepare_pool = g_thread_pool_new(board_prepare_worker, NULL, 2, FALSE, &error);
+      if (!board_prepare_pool) {
+         Log(LOG_WARN, "soundboard", "Unable to start clip preparation pool: %s",
+             error ? error->message : "unknown error");
+         g_clear_error(&error);
+         return;
+      }
+   }
+   rr_board_prepare_t *job = g_new0(rr_board_prepare_t, 1);
+   job->slot = (unsigned)(board - boards);
+   job->pad = pad;
+   job->revision = entry->revision;
+   job->path = g_strdup(entry->path);
+   GError *error = NULL;
+   if (!g_thread_pool_push(board_prepare_pool, job, &error)) {
+      Log(LOG_WARN, "soundboard", "Unable to queue pad %u preparation: %s",
+          pad, error ? error->message : "unknown error");
+      g_clear_error(&error);
+      g_free(job->path);
+      g_free(job);
+   } else {
+      entry->preparing = TRUE;
+   }
+}
+static void board_pad_assign(rr_board_t *board, unsigned pad, const char *path) {
+   if (!pad || pad > RR_SOUNDBOARD_PADS) return;
+   rr_board_pad_t *entry = &board->pads[pad - 1];
+   if (!g_strcmp0(entry->path, path) && (entry->pcm || entry->preparing))
+      return;
+   board_pad_clear(entry);
+   if (path && *path && g_path_is_absolute(path)) {
+      entry->path = g_strdup(path);
+      board_pad_prepare(board, pad);
+   }
+}
 static void board_queue_pcm(rr_board_reader_t *reader, rr_board_pcm_t *chunk) {
    if (!chunk) return;
    if (chunk->frames && g_atomic_int_get(&board_pending[reader->slot]) < RR_BOARD_MAX_PENDING) {
