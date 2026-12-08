@@ -30,6 +30,7 @@ const char *configs[] = {
 
 const int num_configs = sizeof(configs) / sizeof(configs[0]);
 defconfig_t defcfg[] = {
+   {"db.vacuum.interval", "6h", "Automatic master.db VACUUM interval (d/h/m/s; bare minutes; 0 disables)", DEFCONFIG_STRING, NULL},
    {"security.scripting.path", "/etc/rustyrig/scripts", "Admin-managed script root; startup loads only autoload/*.rrs (no remote uploads)"},
    {"security.scripting.allow-unsafe-exec", "false", "Permit server scripts to spawn arbitrary binaries via exec or subproc (default off)", DEFCONFIG_BOOL,
     NULL},

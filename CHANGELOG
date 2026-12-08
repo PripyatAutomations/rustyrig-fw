@@ -1,5 +1,6 @@
 rustyrig-fw (1.0.8) testing; urgency=medium
 
+  * Schedule SQLite VACUUM on server and native client with persistent last-success\n    and client restart counters; accept dhms durations (bare minutes), check at\n    startup, and preserve manual compaction as a successful maintenance run.\n
   * Open the normal canvas context menu from an unmodified blank-area
     double-click in both Routing and SrvRouting patchbay/rackbay views.
     Preserve wire and block double-click gestures and the green rig-group
@@ -41,7 +42,7 @@ rustyrig-fw (1.0.8) testing; urgency=medium
 
   * Prepare rustyrig-fw 1.0.8 release.
 
- -- Pripyat Automations <dangerousdevices@istabpeople.com>  Mon, 07 Dec 2026 18:21:00 -0500
+ -- Pripyat Automations <dangerousdevices@istabpeople.com>  Tue, 08 Dec 2026 13:49:09 +0000
 
 rustyrig-fw (1.0.7) testing; urgency=medium
 

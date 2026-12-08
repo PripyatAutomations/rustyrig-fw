@@ -44,6 +44,10 @@
 #include <rrserver/thermal.h>
 #include <rrserver/timer.h>
 #include <rrserver/database.h>
+#ifdef USE_SQLITE
+#include <rustyrig/db.vacuum.h>
+static rr_db_vacuum_t server_vacuum;
+#endif
 #ifdef RR_HAVE_RUSTYSCRIPT
 #include <rrscript/host.h>
 void rrserver_script_init(void);
@@ -880,6 +884,7 @@ int main(int argc, char **argv) {
    ws_set_authoritative_vfo_mask(default_vfo_mask);
    free((void *)masterdb_path);
    audit_init(); // Store LOG_AUDIT level Log() messages in the db (audit.c)
+   rr_db_vacuum_startup(masterdb, rr_db_vacuum_interval("db.vacuum.interval", "6h"), 0, false);
 #endif           // USE_SQLITE
 
    /* Authentication belongs to the protocol, not the HTTP listener backend. Native-only servers must load users before accepting any WS sessions. */
@@ -1146,6 +1151,12 @@ int main(int argc, char **argv) {
 
    // Main loop
    while (!dying) {
+#ifdef USE_SQLITE
+      /* A VACUUM takes SQLite's writer lock. Do not start it with active
+       * client sessions or TX; cancel promptly when a client connects. */
+      rr_db_vacuum_poll(&server_vacuum, masterdb, rr_db_vacuum_interval("db.vacuum.interval", "6h"), 0,
+                        !http_client_list && !whos_talking() && !rig.ptt);
+#endif
       extern void rrserver_objects_poll(void);
       rr_backend_drain_all();
       rrserver_bridges_poll();
@@ -1176,6 +1187,9 @@ int main(int argc, char **argv) {
       g_usleep(5000);
 #endif
    }
+#ifdef USE_SQLITE
+   rr_db_vacuum_stop(&server_vacuum);
+#endif
    Log(LOG_INFO, "core", "Orderly shutdown: inhibiting TX and releasing PTT");
    for (guint i = 0; i < G_N_ELEMENTS(app_timers); i++)
       if (app_timers[i]) g_source_remove(app_timers[i]);

@@ -5,6 +5,7 @@
 #include <rrclient/database.h>
 #include <rrclient/channel.presets.h>
 #include <rustyrig/sql.trace.h>
+#include <rustyrig/db.vacuum.h>
 #include <sqlite3.h>
 #include <glib.h>
 #include <glib/gstdio.h>
@@ -16,6 +17,7 @@
 extern dict *cfg;
 
 static sqlite3 *client_db;
+static rr_db_vacuum_t client_vacuum;
 static int startup_schema_version = -1;
 static bool startup_db_existed;
 /* SQLite's profile callback fires after execution without requiring callers
@@ -894,6 +896,8 @@ bool rrclient_database_compact(gint64 *bytes_before, gint64 *bytes_after, char *
       after *= sqlite3_column_int64(stmt, 0);
    }
    sqlite3_finalize(stmt);
+   if (!rr_db_vacuum_mark(client_db))
+      Log(LOG_WARN, "db.vacuum", "Manual VACUUM succeeded but maintenance timestamp could not be saved");
    if (bytes_before) {
       *bytes_before = before;
    }
@@ -902,7 +906,19 @@ bool rrclient_database_compact(gint64 *bytes_before, gint64 *bytes_after, char *
    }
    return true;
 }
+void rrclient_database_vacuum_startup(void) {
+   rr_db_vacuum_startup(client_db, rr_db_vacuum_interval("db.vacuum.interval", "3h"),
+                        MAX(0, cfg_get_int("db.vacuum.restarts", 3)), true);
+}
+void rrclient_database_vacuum_poll(bool allowed) {
+   rr_db_vacuum_poll(&client_vacuum, client_db, rr_db_vacuum_interval("db.vacuum.interval", "3h"),
+                     MAX(0, cfg_get_int("db.vacuum.restarts", 3)), allowed && !backup_imported);
+}
+void rrclient_database_vacuum_stop(void) {
+   rr_db_vacuum_stop(&client_vacuum);
+}
 void rrclient_database_shutdown(void) {
+   rrclient_database_vacuum_stop();
    if (window_save_timer) {
       g_source_remove(window_save_timer);
    }

@@ -697,6 +697,11 @@ static gboolean fwdsp_maintenance_cb(gpointer user_data) {
 }
 
 bool ptt_active = false;
+static gboolean client_vacuum_tick(gpointer unused) {
+   (void)unused;
+   rrclient_database_vacuum_poll(!dying && !ptt_active);
+   return G_SOURCE_CONTINUE;
+}
 time_t poll_block_expire = 0; // Here we set this to now +
                               // config:cat.poll-blocking to prevent rig
                               // polling from sclearing local controls
@@ -2653,6 +2658,7 @@ bool rrclient_cleanup(void) {
       return true;
    }
    cleaned_up = true;
+   rrclient_database_vacuum_stop();
    rrclient_identity_shutdown();
    rrclient_exec_shutdown();
    rrclient_quit_servers("Client exiting");
@@ -2731,6 +2737,7 @@ bool rrclient_cleanup(void) {
       rrclient_terminal_mouse_release();
    }
 
+   rrclient_database_shutdown();
    logger_end();
    g_clear_pointer(&active_logfile, g_free);
    exit(0);
@@ -3165,6 +3172,7 @@ int main(int argc, char *argv[]) {
    /* ui_mode is still TUI during bootstrap even for a selected GTK
     * frontend: use the resolved topology so GUI stdout mirrors work. */
    logger_init(log_target, !threaded_gtk);
+   rrclient_database_vacuum_startup();
    active_logfile = g_strdup(log_target);
    if (logfp && logfp != stdout) {
       Log(LOG_INFO, "client.log", "Runtime logger initialized at %s (configured=%s; source=%s)", log_target,
@@ -3367,6 +3375,7 @@ int main(int argc, char *argv[]) {
    /* Start monitoring only when startup has finished: initialization can
     * legitimately spend seconds without iterating the core context. */
    core_observer_start();
+   rr_core_timeout(1000, G_PRIORITY_LOW, client_vacuum_tick);
    // start the main loop (both modes now run on GLib)
    if (ui_mode == UI_MODE_TUI) {
       // TUI: run the GLib main loop. The keyboard, clock, and reconnect
