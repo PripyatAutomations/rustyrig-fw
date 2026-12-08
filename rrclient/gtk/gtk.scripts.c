@@ -8,8 +8,10 @@
 #include <sys/stat.h>
 #include <librustyaxe/event-bus.h>
 #include <rrclient/script.gui.h>
+#include <rrclient/logic.model.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <librustyaxe/config.h>
 #include "gtk.local-browser.h"
 #include "gtk.floating-panel.h"
@@ -915,6 +917,187 @@ static void debug_open_event(const rr_event_message_t *event, void *unused) {
    gtk_scripts_debug_open();
 }
 
+/* One modeless recorder, shared with headless action.macro.* commands.
+ * Keep recording controls visible while the operator works in Routing.
+ * A recording covers only the registered control-layout action family. */
+static GtkWidget *macro_window, *macro_status, *macro_record, *macro_pause, *macro_stop;
+static GtkWidget *macro_copy, *macro_save;
+static GtkTextBuffer *macro_buffer;
+static guint macro_tick;
+static char *macro_result;
+
+static void macro_refresh(void) {
+   rrui_actions_t *actions = rr_logic_actions();
+   rrui_record_state_t state = rrui_actions_record_state(actions);
+   gboolean idle = state == RRUI_RECORD_IDLE;
+   gtk_widget_set_sensitive(macro_record, actions && idle);
+   gtk_widget_set_sensitive(macro_pause, actions && (state == RRUI_RECORD_ACTIVE || state == RRUI_RECORD_PAUSED));
+   gtk_widget_set_sensitive(macro_stop, actions && !idle);
+   gtk_button_set_label(GTK_BUTTON(macro_pause), state == RRUI_RECORD_PAUSED ? "Resume" : "Pause");
+   gtk_widget_set_sensitive(macro_copy, macro_result != NULL);
+   gtk_widget_set_sensitive(macro_save, macro_result != NULL);
+   const char *status = !actions ? "Unavailable in split-thread mode" :
+      state == RRUI_RECORD_ACTIVE ? "Recording control graph layout edits" :
+      state == RRUI_RECORD_PAUSED ? "Paused — subsequent edits are intentionally omitted" :
+      state == RRUI_RECORD_INCOMPLETE ? "Incomplete: unsupported control graph edit; stop and start again" :
+      macro_result ? "Recording ready; copy or save the RustyScript source" : "Ready";
+   gtk_label_set_text(GTK_LABEL(macro_status), status);
+}
+static gboolean macro_refresh_tick(gpointer unused) {
+   (void)unused;
+   macro_refresh();
+   return G_SOURCE_CONTINUE;
+}
+static void macro_message(const char *message) {
+   GtkWidget *d = gtk_message_dialog_new(GTK_WINDOW(macro_window), GTK_DIALOG_DESTROY_WITH_PARENT,
+                                         GTK_MESSAGE_WARNING, GTK_BUTTONS_CLOSE, "%s", message);
+   gtk_dialog_run(GTK_DIALOG(d));
+   gtk_widget_destroy(d);
+}
+static void macro_action(GtkButton *button, gpointer user) {
+   (void)button;
+   rrui_actions_t *actions = rr_logic_actions();
+   if (!actions) {
+      return;
+   }
+   GError *error = NULL;
+   const int op = GPOINTER_TO_INT(user);
+   if (op == 1) {
+      if (rrui_actions_record_start(actions, &error)) {
+         g_clear_pointer(&macro_result, g_free);
+         gtk_text_buffer_set_text(macro_buffer, "", -1);
+      }
+   } else if (op == 2) {
+      rrui_actions_record_pause(actions, rrui_actions_record_state(actions) == RRUI_RECORD_ACTIVE, &error);
+   } else if (op == 3) {
+      g_clear_pointer(&macro_result, g_free);
+      macro_result = rrui_actions_record_stop(actions, &error);
+      gtk_text_buffer_set_text(macro_buffer, macro_result ? macro_result : "", -1);
+   }
+   if (error) {
+      macro_message(error->message);
+      g_clear_error(&error);
+   }
+   macro_refresh();
+}
+static void macro_copy_clicked(GtkButton *button, gpointer unused) {
+   (void)button;
+   (void)unused;
+   if (macro_result) {
+      gtk_clipboard_set_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD), macro_result, -1);
+   }
+}
+static void macro_save_clicked(GtkButton *button, gpointer unused) {
+   (void)button;
+   (void)unused;
+   if (!macro_result) {
+      return;
+   }
+   char *root = script_directory();
+   if (g_mkdir_with_parents(root, 0700) != 0) {
+      macro_message("Unable to create the user scripts directory.");
+      g_free(root);
+      return;
+   }
+   GtkWidget *chooser = gtk_file_chooser_dialog_new("Save Recorded Macro", GTK_WINDOW(macro_window),
+      GTK_FILE_CHOOSER_ACTION_SAVE, "_Cancel", GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_ACCEPT, NULL);
+   gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(chooser), root);
+   gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(chooser), "recorded-macro.rrs");
+   gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(chooser), TRUE);
+   if (gtk_dialog_run(GTK_DIALOG(chooser)) == GTK_RESPONSE_ACCEPT) {
+      char *path = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(chooser));
+      /* Do not save a generated macro into autoload or outside the user
+       * script root: it is a manually loaded, explicitly invoked command. */
+      char *dir = path ? g_path_get_dirname(path) : NULL;
+      char *base = path ? g_path_get_basename(path) : NULL;
+      char *real_dir = dir ? realpath(dir, NULL) : NULL;
+      char *real_root = realpath(root, NULL);
+      gboolean allowed = path && real_dir && real_root && !strcmp(real_dir, real_root) &&
+         valid_script_name(base) && !g_file_test(path, G_FILE_TEST_IS_SYMLINK);
+      GError *error = NULL;
+      if (!allowed) {
+         macro_message("Choose a .rrs file directly in your user scripts directory (not autoload).");
+      } else if (!g_file_set_contents_full(path, macro_result, -1,
+                 G_FILE_SET_CONTENTS_CONSISTENT | G_FILE_SET_CONTENTS_DURABLE, 0600, &error)) {
+         macro_message(error ? error->message : "Unable to write recorded macro.");
+      } else if (script_browser) {
+         rr_local_browser_refresh(script_browser);
+      }
+      g_clear_error(&error);
+      free(real_dir);
+      free(real_root);
+      g_free(dir);
+      g_free(base);
+      g_free(path);
+   }
+   gtk_widget_destroy(chooser);
+   g_free(root);
+}
+static void macro_destroy(GtkWidget *widget, gpointer unused) {
+   (void)widget;
+   (void)unused;
+   if (macro_tick) {
+      g_source_remove(macro_tick);
+      macro_tick = 0;
+   }
+   macro_window = NULL;
+   macro_buffer = NULL;
+   g_clear_pointer(&macro_result, g_free);
+}
+void gtk_scripts_macro_open(void) {
+   if (macro_window) {
+      gtk_window_present(GTK_WINDOW(macro_window));
+      return;
+   }
+   macro_window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+   gtk_window_set_title(GTK_WINDOW(macro_window), "Macro Recorder — Control Graph Layout");
+   gtk_window_set_default_size(GTK_WINDOW(macro_window), 640, 320);
+   if (GTK_IS_WINDOW(main_window)) {
+      gtk_window_set_transient_for(GTK_WINDOW(macro_window), GTK_WINDOW(main_window));
+      gtk_window_set_destroy_with_parent(GTK_WINDOW(macro_window), TRUE);
+   }
+   /* Hiding preserves an unfinished recording and its preview. */
+   g_signal_connect(macro_window, "delete-event", G_CALLBACK(gtk_widget_hide_on_delete), NULL);
+   g_signal_connect(macro_window, "destroy", G_CALLBACK(macro_destroy), NULL);
+   GtkWidget *body = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+   gtk_container_set_border_width(GTK_CONTAINER(body), 10);
+   gtk_container_add(GTK_CONTAINER(macro_window), body);
+   GtkWidget *help = gtk_label_new("Records committed moves and note sizes of existing control blocks. "
+      "Control topology or note text edits invalidate the recording. Other UI actions are not captured yet.");
+   gtk_label_set_line_wrap(GTK_LABEL(help), TRUE);
+   gtk_label_set_xalign(GTK_LABEL(help), 0.);
+   gtk_box_pack_start(GTK_BOX(body), help, FALSE, FALSE, 0);
+   GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+   macro_record = gtk_button_new_with_label("Record");
+   macro_pause = gtk_button_new_with_label("Pause");
+   macro_stop = gtk_button_new_with_label("Stop");
+   macro_copy = gtk_button_new_with_label("Copy");
+   macro_save = gtk_button_new_with_label("Save .rrs");
+   GtkWidget *items[] = {macro_record, macro_pause, macro_stop, macro_copy, macro_save};
+   for (guint i = 0; i < G_N_ELEMENTS(items); i++) {
+      gtk_box_pack_start(GTK_BOX(buttons), items[i], FALSE, FALSE, 0);
+   }
+   for (guint i = 0; i < 3; i++) {
+      g_signal_connect(items[i], "clicked", G_CALLBACK(macro_action), GINT_TO_POINTER(i + 1));
+   }
+   g_signal_connect(macro_copy, "clicked", G_CALLBACK(macro_copy_clicked), NULL);
+   g_signal_connect(macro_save, "clicked", G_CALLBACK(macro_save_clicked), NULL);
+   gtk_box_pack_start(GTK_BOX(body), buttons, FALSE, FALSE, 0);
+   macro_status = gtk_label_new("");
+   gtk_label_set_xalign(GTK_LABEL(macro_status), 0.);
+   gtk_box_pack_start(GTK_BOX(body), macro_status, FALSE, FALSE, 0);
+   GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
+   GtkWidget *source = gtk_text_view_new();
+   gtk_text_view_set_monospace(GTK_TEXT_VIEW(source), TRUE);
+   gtk_text_view_set_editable(GTK_TEXT_VIEW(source), FALSE);
+   macro_buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(source));
+   gtk_container_add(GTK_CONTAINER(scroll), source);
+   gtk_box_pack_start(GTK_BOX(body), scroll, TRUE, TRUE, 0);
+   gtk_widget_show_all(macro_window);
+   macro_refresh();
+   macro_tick = g_timeout_add(250, macro_refresh_tick, NULL);
+}
+
 void gtk_scripts_open(void) {
    if (script_panel) {
       rr_local_browser_refresh(script_browser);
@@ -1024,6 +1207,9 @@ void gtk_scripts_startup_errors_init(void) {
    debug_open_token = event_on_message_domain_token(RR_SCRIPT_DEBUG_OPEN_EVENT, debug_open_event, NULL, "gtk");
 }
 void gtk_scripts_shutdown(void) {
+   if (macro_window) {
+      gtk_widget_destroy(macro_window);
+   }
    if (startup_errors_token) {
       event_off_token(startup_errors_token);
       startup_errors_token = NULL;
