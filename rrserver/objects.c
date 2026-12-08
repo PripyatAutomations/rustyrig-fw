@@ -7,6 +7,7 @@
 #include <glib.h>
 #include <librrprotocol/rrprotocol.h>
 #include <librrprotocol/objects.h>
+#include <librrprotocol/wire.h>
 #include <rrserver/backend.worker.h>
 #include <rrserver/globalstate.h>
 #include <rrserver/rig.registry.h>
@@ -506,7 +507,21 @@ void rrserver_objects_poll(void) {
          dict *d = g_ptr_array_index(s->frames, s->frame_cursor);
 
          if (!ws_send_dict(NULL, s->client, d, WEBSOCKET_OP_TEXT)) {
-            break; /* Retry the same frame next poll. */
+            /* Backpressure is retryable, an invalid wire frame is not.
+             * Never advertise a truncated snapshot as complete or spam
+             * the same invalid descriptor on every server poll. */
+            char *encoded = rr_wire_encode(d);
+            if (encoded) {
+               free(encoded);
+               break;
+            }
+            Log(LOG_WARN, "objects", "Aborting catalog snapshot %s: frame cannot be serialized", s->request ? s->request : "(unknown)");
+            g_clear_pointer(&s->pending, g_ptr_array_unref);
+            g_clear_pointer(&s->frames, g_ptr_array_unref);
+            free(s->request);
+            s->request = NULL;
+            rr_transport_close(s->client->native_transport);
+            return; /* Close callbacks may remove the subscriber. */
          }
          s->frame_cursor++;
          sent++;
