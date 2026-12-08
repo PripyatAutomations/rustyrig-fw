@@ -1,8 +1,20 @@
-# RustyRig C / WebUI parity map
+# RustyRig C / WebUI parity map (historical feature matrix)
+
+> **Compatibility notice (December 8, 2026):** This table is a historical
+> **feature-level comparison**, not current proof of wire interoperability.
+> The authoritative librrprotocol schema now declares `rustyrig.v2`,
+> while this document's original compact-codec rows cover `rustyrig.v1`.
+> Browser v2 CAP handshake, binary frames, and live rrserver login/audio
+> parity remain **unverified**. Treat any 'Yes' in the table as a historical
+> implementation comparison, not a release certification.
+> See [wire v2 upgrade gate](https://github.com/PripyatAutomations/librrprotocol/blob/main/doc/wire-v2.md)
+> and the [documentation audit](DOCUMENTATION-AUDIT-2026-12-08.md).
 
 The native C client and browser WebUI are separate implementations of
-the RustyRig client. They do not need identical source code, but they
-must have equivalent observable behavior for concepts marked below.
+the RustyRig client. They need compatible behavior for concepts marked
+below, but compatibility must be retested against the current wire
+schema and host API before this map can be promoted to a supported
+client parity statement.
 
 The WebUI is in the separate repository:
 `PripyatAutomations/rustyrig-www`
