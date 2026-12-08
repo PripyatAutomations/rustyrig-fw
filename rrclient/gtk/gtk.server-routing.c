@@ -77,7 +77,6 @@ static gboolean server_annotations_visible = TRUE;
 static char audio_profile[128];
 static char *audio_last_status;
 static void audio_status_set(const char *message);
-#include "gtk.server-gpio.inc"
 /* Route the existing UI status messages to the normal client log, without
  * flooding it with identical progress text on repeated redraw/refresh. */
 static void audio_status_set(const char *message) {
@@ -1320,6 +1319,7 @@ static void audio_devices_dialog_open(GtkButton *button, gpointer unused) {
    gtk_widget_destroy(dialog);
 }
 static rr_audio_route_document_t *audio_document;
+#include "gtk.server-gpio.inc"
 static rr_audio_route_document_t *audio_applied_devices;
 static gboolean audio_devices_changed(void) {
    const rr_audio_route_document_t *a = audio_applied_devices, *b = audio_document;
