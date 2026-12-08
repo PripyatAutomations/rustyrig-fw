@@ -5,6 +5,7 @@
  * gst-launch is used on assignment, not on ordinary pad presses.
  * The GTK thread sends small immutable event requests. */
 #include <rrclient/soundboard.h>
+#include <rrclient/soundboard.mix.h>
 #include <rrclient/audio.h>
 #include <rrclient/database.h>
 #include <rrclient/rrclient.h>
@@ -33,10 +34,9 @@ typedef struct {
    rr_soundboard_info_t info;
    char id[32], right_id[40];
    GSubprocess *player; /* Compatibility fallback while a clip is preparing. */
-   GSource *cached_source;
-   GBytes *active_pcm;
-   guint64 cached_cursor, cached_frames;
-   unsigned cached_channels, playing_pad;
+   GSource *cached_source; /* One 20-ms clock shared by all pad voices. */
+   rr_soundboard_voices_t voices;
+   unsigned playing_pad; /* Current legacy fallback; not exclusive for cached clips. */
    rr_board_pad_t pads[RR_SOUNDBOARD_PADS];
    guint64 generation;
    bool trigger_high;
@@ -475,59 +475,53 @@ static gpointer board_read_pcm(gpointer data) {
    return NULL;
 }
 static void board_stop(rr_board_t *board);
-/* The board's PCM ports were registered when the board was added. A warm
- * pad needs only this lightweight core-context clock: no process spawn,
- * GStreamer negotiation, or disk read on the playback control path. */
+/* A single core timer mixes ALL active pad voices to the board's two
+ * existing output streams. No pad owns an audio device, DSP engine, or timer.
+ * Separate per-voice attack/release prevents clicky overlaps/retriggers. */
 static gboolean board_cached_tick(gpointer data) {
    rr_board_t *board = data;
-   if (!board->info.board || !board->active_pcm || board->cached_cursor >= board->cached_frames)
+   if (!board->info.board || !rr_soundboard_voices_active(&board->voices))
       goto finished;
-   rr_board_pcm_t chunk = {0};
-   chunk.channels = board->cached_channels;
-   chunk.frames = (guint)MIN((guint64)320, board->cached_frames - board->cached_cursor);
-   chunk.final = board->cached_cursor + chunk.frames == board->cached_frames;
-   const guint8 *raw = g_bytes_get_data(board->active_pcm, NULL);
-   const gsize bytes_per_frame = board->cached_channels * sizeof(int16_t);
-   const guint8 *samples = raw + board->cached_cursor * bytes_per_frame;
-   memcpy(chunk.pcm, samples, chunk.frames * bytes_per_frame);
-   for (guint i = 0; i < chunk.frames * chunk.channels; i++)
-      chunk.pcm[i] = GINT16_FROM_LE(chunk.pcm[i]);
-   board_feed_pcm(board, &chunk);
-   board->cached_cursor += chunk.frames;
-   if (!chunk.final) return G_SOURCE_CONTINUE;
+   bool right_connected = audio_soundboard_has_consumer(board->right_id);
+   for (unsigned bus = 0; bus < 3; bus++)
+      right_connected |= board->info.mixer_mask[1][bus] != 0;
+   gint16 left[320], right[320];
+   if (!rr_soundboard_voices_mix(&board->voices, left, right, G_N_ELEMENTS(left), right_connected))
+      goto finished;
+   audio_soundboard_feed(board->id, left, G_N_ELEMENTS(left));
+   audio_soundboard_feed(board->right_id, right, G_N_ELEMENTS(right));
+   board->last_left = left[G_N_ELEMENTS(left) - 1];
+   board->last_right = right[G_N_ELEMENTS(right) - 1];
+   board->last_valid = rr_soundboard_voices_active(&board->voices);
+   if (board->last_valid) return G_SOURCE_CONTINUE;
 finished:
    if (board->cached_source) {
-      /* Also handles the immediate first-tick EOF case: never leave a
-       * dormant source that could act on the next pad's playback. */
       g_source_destroy(board->cached_source);
       g_source_unref(board->cached_source);
       board->cached_source = NULL;
    }
-   g_clear_pointer(&board->active_pcm, g_bytes_unref);
-   board->info.playing = false;
-   board->playing_pad = 0;
+   board->last_valid = FALSE;
+   board->info.playing = board->player != NULL;
    event_emit("client.audio.route.changed", NULL, NULL);
    return G_SOURCE_REMOVE;
 }
 static void board_start_cached(rr_board_t *board, unsigned pad, const rr_board_pad_t *clip) {
-   board_stop(board);
-   board->playing_pad = pad;
-   board->fade_position = 0;
-   board->cached_cursor = 0;
-   board->cached_frames = clip->frames;
-   board->cached_channels = clip->channels;
-   board->active_pcm = g_bytes_ref(clip->pcm);
-   board->info.playing = true;
-   board->cached_source = g_timeout_source_new(20);
-   g_source_set_priority(board->cached_source, G_PRIORITY_HIGH);
-   g_source_set_callback(board->cached_source, board_cached_tick, board, NULL);
-   g_source_attach(board->cached_source, rrclient_core_context());
-   /* Pre-roll two PCM chunks immediately. The first is audible without
-    * waiting for a timer, while the second protects against scheduling
-    * jitter at startup. No audio hardware or decoder starts on click. */
-   board_cached_tick(board);
-   if (board->cached_source && board->active_pcm)
+   const gboolean was_running = rr_soundboard_voices_active(&board->voices);
+   if (!rr_soundboard_voices_start(&board->voices, pad, clip->pcm, clip->channels, clip->frames))
+      return;
+   board->info.playing = TRUE;
+   if (!board->cached_source) {
+      board->cached_source = g_timeout_source_new(20);
+      g_source_set_priority(board->cached_source, G_PRIORITY_HIGH);
+      g_source_set_callback(board->cached_source, board_cached_tick, board, NULL);
+      g_source_attach(board->cached_source, rrclient_core_context());
+   }
+   /* Only prime an empty output. When playing already, triggering another
+    * voice must not advance the entire board's audio clock. */
+   if (!was_running) {
       board_cached_tick(board);
+      if (board->cached_source) board_cached_tick(board);
+   }
 }
 static void board_stop(rr_board_t *board) {
    board->generation++;
@@ -538,9 +532,7 @@ static void board_stop(rr_board_t *board) {
       g_source_unref(board->cached_source);
       board->cached_source = NULL;
    }
-   g_clear_pointer(&board->active_pcm, g_bytes_unref);
-   board->cached_cursor = board->cached_frames = 0;
-   board->cached_channels = 0;
+   rr_soundboard_voices_clear(&board->voices);
    board->playing_pad = 0;
    if (board->player) {
       g_subprocess_force_exit(board->player);
