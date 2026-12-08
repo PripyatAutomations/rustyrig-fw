@@ -1,16 +1,16 @@
 # RustyRig Server Setup (rrserver)
 
-A practical first-run guide for a Debian/Ubuntu RustyRig server and GTK client. This is intended for a LAN or VPN beta deployment; keep server and client packages at matching revisions. For detailed options see [QUICKSTART.txt](QUICKSTART.txt), [INSTALLING](INSTALLING), [server-audio-routing.md](server-audio-routing.md), and [audio-backend-modules.md](audio-backend-modules.md).
+A practical first-run guide for a Debian/Ubuntu RustyRig server and GTK client. This is intended for a LAN or VPN beta deployment; keep server and client packages at matching revisions. For detailed options see [the current quickstart](../QUICKSTART.txt), [installation](INSTALLING), [server audio routing](server-audio-routing.md), and [audio backend modules](audio-backend-modules.md). For the script-driven first-run configuration workflow, see [Server Configuration Wizard quickstart](server-setup-quickstart.md).
 
 ## 1. Install server and audio backends
 
 The easiest source/package workflow is the [rrpk packaging toolkit](https://github.com/PripyatAutomations/rrpk). **On a machine running both rrclient and rrserver, build/install both together** from your `rrpk` checkout:
 
 ```sh
-./build-debs.sh --all
+./reinstall.sh --all
 ```
 
-**Important:** Until the single-role packaging behavior is confirmed fixed, avoid `--with-server` or `--with-client` on a machine where you want to keep **both** installed: a partial build/reinstall has previously removed the other role's packages. Use `--all` to preserve both roles. On dedicated machines that run only the server or only the client, use the corresponding single-role build option. Check `./build-debs.sh --help` for options supported by your checkout.
+**Important:** Use the `rrpk` repository's maintained **`master`** branch. Its root `reinstall.sh` frontend handles installation, while the lower-level Debian builder lives in `packaging/build-debs.sh`. The `--all` scope includes client, server and shared libraries; on a single-role machine use `./reinstall.sh --with-server` or `--with-client`. The historic warning about selected scopes removing the other role is retained only as a troubleshooting concern; verify current behavior rather than assuming the old bug persists. See [rrpk package scopes](https://github.com/PripyatAutomations/rrpk/blob/master/doc/PACKAGE-SCOPES.md).
 
 Native host sound devices require the independently installable RustyAxe audio modules. On the **server**:
 
