@@ -692,6 +692,36 @@ struct catalog *rr_relay_find_catalog(const char *key) {
    return NULL;
 }
 
+/* These describe protocol handlers, not hardware presence, permissions,
+ * available shares or whether a particular receiver is enabled. */
+const char *rrserver_local_node_capabilities(void) {
+   return RR_NODE_CAP_FILES " " RR_NODE_CAP_SDR;
+}
+
+const char *rrserver_relay_node_capabilities(const char *node) {
+   if (!node || !rr_object_uuid_valid(node)) return NULL;
+   if (rr_relay_local_owner(node)) return rrserver_local_node_capabilities();
+   if (!rrserver_links_route(node)) return NULL;
+   struct catalog *entry = rr_relay_find_catalog(node);
+   if (!entry || strcmp(entry->owner, node) ||
+       strcmp(dict_get(entry->descriptor, "object.type", ""), "node") ||
+       strcmp(dict_get(entry->descriptor, "object.uuid", ""), node) ||
+       strcmp(dict_get(entry->descriptor, "identity.owner", ""), node) ||
+       !*dict_get(entry->descriptor, "identity.signature", "") ||
+       dict_get_type(entry->descriptor, "object.capabilities") != VAL_STR) return NULL;
+   /* The catalog's existing signature, pinned-key and revision admission
+    * has already authenticated this descriptor. No unsigned fallback. */
+   const char *features = dict_get(entry->descriptor, "object.capabilities", "");
+   if (strlen(features) > 1024) return NULL;
+   for (const unsigned char *p = (const unsigned char *)features; *p; p++)
+      if (!g_ascii_islower(*p) && !g_ascii_isdigit(*p) && *p != '.' && *p != '-' && *p != ' ' && *p != '_') return NULL;
+   return features;
+}
+
+bool rrserver_relay_node_supports(const char *node, const char *feature) {
+   return rr_wire_feature_has(rrserver_relay_node_capabilities(node), feature);
+}
+
 /* Find the borrowed catalog authority for a room. */
 struct catalog *rr_relay_room_catalog(const char *room) {
    if (!room) {
@@ -1022,6 +1052,7 @@ static void add_object(const char *uuid, const char *type, const char *owner, co
    if (!strcmp(type, "node")) {
       dict_add(d, "object.description", cfg_get("station.description"));
       dict_add(d, "object.location", cfg_get("station.location"));
+      dict_add(d, "object.capabilities", rrserver_local_node_capabilities());
    }
 
    if (!strcmp(type, "node") || !strcmp(type, "rig")) {
@@ -2297,7 +2328,8 @@ void rrserver_relay_file_nodes(rrconn_t *client, const char *request_id) {
    }
 
    for (struct catalog *c = rr_relay_catalogs; c; c = c->next) {
-      if (rr_relay_local_owner(c->owner) || !rrserver_links_route(c->owner) || strcmp(dict_get(c->descriptor, "object.type", ""), "node")) {
+      if (rr_relay_local_owner(c->owner) || strcmp(dict_get(c->descriptor, "object.type", ""), "node") ||
+          !rrserver_relay_node_supports(c->owner, RR_NODE_CAP_FILES)) {
          continue;
       }
       dict *entry = dict_new();

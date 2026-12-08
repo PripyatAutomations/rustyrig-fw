@@ -293,8 +293,8 @@ acl=media-staff
         wait(lambda: 'Topology overlap' in log('alpha'), 'cycle was not rejected by topology admission')
         assert 'Unlinked site' not in log('delta')
         print('PASS: symmetric peer handshake and live cycle rejection preserve the existing tree')
-        def login(name, username='TEST', secret='test-password'):
-            c = WebSocket(ports[name], context) if LISTENER == "shared" and name == "gamma" else WebSocket(client_ports[name])
+        def login(name, username='TEST', secret='test-password', optional_meta=False):
+            c = WebSocket(ports[name], context, optional_meta=optional_meta) if LISTENER == "shared" and name == "gamma" else WebSocket(client_ports[name], optional_meta=optional_meta)
             c.send({'msg': {'type': 'auth'}, 'auth': {'cmd': 'login', 'user': username}})
             challenge = c.until(lambda m: m.get('auth', {}).get('cmd') == 'challenge')['auth']
             first_hash = hashlib.sha1(secret.encode()).hexdigest()
@@ -303,7 +303,7 @@ acl=media-staff
                 'pass': password, 'token': challenge['token']}})
             c.until(lambda m: m.get('auth', {}).get('cmd') == 'authorized')
             return c
-        origin, owner = login('alpha'), login('gamma')
+        origin, owner = login('alpha', optional_meta=True), login('gamma')
         # Media stress variants already approach the per-peer login rate limit.
         if not (DIRECT_MEDIA or PROXY_MEDIA):
             with sqlite3.connect(work / 'alpha.db') as db:
@@ -397,6 +397,13 @@ acl=media-staff
             return m.get('object', {}).get('cmd') == 'end' and m.get('request', {}).get('id') == 'relay-objects'
         origin.until(snapshot_done)
         assert any(o.get('type') == 'vfo' and o.get('room') == '#gamma-rig0' for o in objects), objects
+        # alpha -> beta -> gamma -> delta: a capability list is owned by
+        # the destination, not inherited from its adjacent router.
+        nodes = {o.get('alias'): o for o in objects if o.get('type') == 'node'}
+        for name in ('alpha', 'beta', 'gamma', 'delta'):
+            assert name in nodes, nodes
+            assert {'relay.files-v1', 'relay.sdr-v1'} <= set(nodes[name].get('capabilities', '').split()), nodes[name]
+        print('PASS: signed node capability metadata across three link hops')
         origin.send({'msg': {'type': 'object'}, 'object': {'cmd': 'inventory'}, 'request': {'id': 'relay-inventory'}})
         resources = []
         def inventory_done(m):

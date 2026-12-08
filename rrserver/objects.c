@@ -1359,6 +1359,7 @@ static void rr_object_request(const char *event, const char *data, rrconn_t *cli
          }
          dict_add(node, "object.uuid", rr_rig_registry_node(rig.rigs));
          dict_add(node, "object.type", "node");
+         dict_add(node, "object.capabilities", rrserver_local_node_capabilities());
          dict_add(node, "object.room", ws_site_room());
          dict_add(node, "object.alias", cfg_get("station.name"));
          dict_add(node, "object.description", cfg_get("station.description"));

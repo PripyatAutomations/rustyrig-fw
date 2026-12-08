@@ -12,6 +12,14 @@ bool rrserver_relay_media_valid(rrconn_t *client, const char *uuid, unsigned str
 const char *rrserver_relay_client_server(const rrconn_t *client);
 /* Owner-only authorization for authenticated remote file principals. */
 bool rr_relay_remote_file_allowed(rrconn_t *client, const char *share, const char *operation);
+/* End-to-end capabilities from the destination's accepted signed node
+ * descriptor, never inferred from an intermediate hop. Borrowed string;
+ * NULL means unavailable or not advertised. Main/core thread only. */
+#define RR_NODE_CAP_FILES "relay.files-v1"
+#define RR_NODE_CAP_SDR "relay.sdr-v1"
+const char *rrserver_local_node_capabilities(void);
+const char *rrserver_relay_node_capabilities(const char *node);
+bool rrserver_relay_node_supports(const char *node, const char *feature);
 void rrserver_relay_register_events(void);
 void rrserver_relay_visit_sessions(void (*visit)(rrconn_t *, void *), void *data);
 void rrserver_relay_poll(void);

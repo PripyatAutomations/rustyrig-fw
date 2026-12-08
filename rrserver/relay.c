@@ -510,6 +510,10 @@ static void route_request(const char *event, const void *data, size_t length, rr
          ws_send_error(client, "Cluster SDR owner unavailable, untrusted or operation denied");
          return;
       }
+      if (!rrserver_relay_node_supports(dest, RR_NODE_CAP_SDR)) {
+         ws_send_error(client, "Unsupported operation: destination does not advertise cluster SDR support");
+         return;
+      }
       struct relay_client *origin = rr_relay_client_for(client, true);
       dict *request = origin ? dict_clone(io->message) : NULL;
       if (request) {
@@ -562,6 +566,10 @@ static void route_request(const char *event, const void *data, size_t length, rr
           rr_relay_local_owner(owner) || !rrserver_links_route(owner) || !rr_relay_permitted_message(io->message)) {
          linked_file_error(client, io->message, "Linked file owner unavailable or operation denied");
 
+         return;
+      }
+      if (!rrserver_relay_node_supports(owner, RR_NODE_CAP_FILES)) {
+         linked_file_error(client, io->message, "Unsupported operation: destination does not advertise linked file support");
          return;
       }
       dict *request = dict_clone(io->message);

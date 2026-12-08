@@ -177,3 +177,24 @@ control payloads must not be modified while transiting the cluster. A direct
 peer's optional capabilities do not establish support at a multihop destination.
 End-to-end feature advertisement and gates for individual relay services are
 future work; do not use a neighbor's feature mask as destination authority.
+
+### Destination capability discovery
+
+Each node's signed, revisioned catalog descriptor now contains
+`object.capabilities`. The originating node owns this list, and intermediate
+nodes forward the signed descriptor intact. Native clients that negotiate
+optional metadata see the list in object snapshots; baseline clients do not.
+The server-side API `rrserver_relay_node_supports(node, feature)` requires
+an accepted node-owned descriptor and a currently reachable route. Missing,
+malformed or withdrawn advertisements are treated as unsupported. Feature
+names use exact matches. No capability grants permission to use a service.
+
+The first destination-gated services are `relay.files-v1` and
+`relay.sdr-v1`. Remote file roots are omitted if the owner has not advertised
+file support, and explicit file/SDR requests return a failure instead of
+being forwarded to an unsupported destination. A node running code before
+capability advertisements will retain baseline routing but these optional
+services remain unavailable until its upgrade. Local share permissions,
+SDR device availability, signed identity checks and owner authorization
+remain independent of discovery. Future services can extend the same list
+without changing the compact wire major version.
