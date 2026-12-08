@@ -4,6 +4,45 @@ A waterfall is a **view of a spectrum source**, not a KiwiSDR feature. Multiple
 sources may be attached to the same room/VFO and rendered by the same dockable
 or floating GTK panel (and ultimately the browser WebUI).
 
+## FM-DX RF band-scan snapshots (December 2026)
+
+FM-DX Webserver's optional [Spectrum Graph plugin](https://github.com/AmateurAudioDude/FM-DX-Webserver-Plugin-Spectrum-Graph)
+does **not** expose a continuous SDR FFT. It uses the shared radio/tuner
+to sweep the FM broadcast band and stores results from that scan.
+
+The native `rrbridge-fmdx` driver now supports a **passive, read-only RF
+spectrum snapshot** when the operator has installed and enabled this
+plugin. With waterfall requested, it reads the plugin's documented
+`GET /spectrum-graph-plugin` response (with
+`X-Plugin-Name: SpectrumGraphPlugin`), never issues scan or tuning
+commands, and only publishes newly completed scans at most 15 minutes old.
+The `sd`/antenna-specific `sdN` CSV contains `frequency-kHz=signal`
+pairs. The bounded converter in `rrbridge/fmdx.sweep.h` validates
+monotonically increasing RF frequencies, interpolates at most 4096 scan
+points into the generic 1024-bin `rr_bridge_spectrum_row`, and sends
+that on FD 5. This is **relative signal level**, not calibrated dBm.
+
+The GET runs through a nonblocking libcurl multi handle; the 20-second
+normal polling cadence and 90-second error backoff are independent of
+MP3 audio. Disabled waterfall does no HTTP work, an unavailable plugin
+cannot stop audio, and a server 404 is logged once. The bridge never
+automatically starts a hardware sweep or overrides another listener.
+
+**Important UI semantics:** A completed scan is a *static historical
+RF trace*, not a live scrolling waterfall. The existing RF viewer
+receives an individual row only when a fresh scan appears; normal
+spectrum staleness behavior still applies. A persistent scan-history
+presentation with timestamp/age is a separate UI feature. The AF
+waterfall from decoded FM-DX MP3 is a separate, continuously updated
+*audio-frequency* source (0–8 kHz for the 16 kHz bridge PCM), not an
+RF spectrum.
+
+Other native bridge RF waterfalls already include KiwiSDR/compatible
+Web-888, OpenWebRX(+), SpyServer FFT and UberSDR spectrum. For
+`rtl_tcp`, a usable RF panorama must be derived from its CU8 IQ;
+NovaSDR and other demodulated-audio-only bridges do not presently
+advertise a native RF waterfall.
+
 ## Source model
 
 Each source advertises `source.id` (stable per producing endpoint),
