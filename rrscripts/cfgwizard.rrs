@@ -144,7 +144,11 @@ void wz_open(string profile, string scope) {
     state.set("wz.user.count", 0)
     state.set("wz.adminvalid", false)
 
-    ui.dialog("wz_dialog", "Configuration Wizard — " + profile)
+    string title = "Server Configuration — " + profile
+    if (scope == "client") {
+        title = "Client Configuration Wizard"
+    }
+    ui.dialog("wz_dialog", title)
     ui.size("wz_dialog", 540, 520)
     ui.add("wz_dialog", "column", "wz_body", "")
     ui.add("wz_body", "scroll", "wz_scroll", "")
