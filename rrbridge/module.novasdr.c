@@ -4,6 +4,7 @@
  * Supports bundled IMA ADPCM and optional libopus.so.0 via dlopen.
  * No browser, browser runtime, audio subprocess or TX interface required. */
 #include <librrprotocol/bridge.sdr.h>
+#include <librrprotocol/bridge.media.h>
 #include <librustyaxe/core.h>
 #include <librustyaxe/module.h>
 #include <librustyaxe/transport.wss.h>
@@ -182,6 +183,17 @@ static void settings_message(nova *r, const uint8_t *data, size_t len) {
    }
    dict_free(d);
 }
+/* Native Opus frames can represent up to 120 ms at 48 kHz (5760
+ * samples), while rrbridge's PCM IPC only accepts bounded chunks. */
+static void novasdr_pcm_emit(nova *r, const int16_t *pcm, size_t count) {
+   if (!r->host.audio_pcm16 || !r->sample_rate) return;
+   for (size_t offset=0; offset<count; ) {
+      size_t n=count-offset;
+      if (n>RRP_BRIDGE_MEDIA_SAMPLES) n=RRP_BRIDGE_MEDIA_SAMPLES;
+      r->host.audio_pcm16(r->host.user, pcm+offset, n, r->sample_rate);
+      offset+=n;
+   }
+}
 static void audio_packet(nova *r,const uint8_t *data,size_t size) {
    if (size < 40 || size > NS_MAX_FRAME || memcmp(data,"NSDA",4) || data[4]!=2 ||
        (data[5]!=1 && data[5]!=2)) return;
@@ -204,10 +216,11 @@ static void audio_packet(nova *r,const uint8_t *data,size_t size) {
          return;
       }
       if (count) {
-         if (r->host.audio_pcm16) r->host.audio_pcm16(r->host.user,pcm,count,r->sample_rate);
+         novasdr_pcm_emit(r,pcm,count);
          r->last_audio=mono_us();
          if (!r->online) {
             r->online=true;r->failed=false;
+            r->attempts=0;r->retry_exhausted=false;
             if (r->host.state) r->host.state(r->host.user,true,r->hz,*r->mode?r->mode:"USB");
             status(r,"NovaSDR receiver online (native decoded mono audio)");
          }
