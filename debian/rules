@@ -22,7 +22,7 @@ PKG_CONFIG ?= pkg-config
 # GPIO uses the v2 SDK; an absent or older SDK must not block packaging.
 DEB_GPIO := $(shell $(PKG_CONFIG) --atleast-version=2.0 libgpiod 2>/dev/null && echo true || echo false)
 DEB_GPIO_FLAGS := USE_GPIO=$(DEB_GPIO)
-GPIO_DH_EXCLUDE := $(if $(filter true,$(DEB_GPIO)),,-Nrustyrig-gpio)
+GPIO_DH_EXCLUDE := $(if $(filter yestrue,$(RR_BUILD_SERVER)$(DEB_GPIO)),,-Nrustyrig-gpio)
 USE_RTLSDR ?= $(if $(filter pkg.rustyrig.no-rtlsdr,$(DEB_BUILD_PROFILES)),false,true)
 DEB_RTL_FLAGS := USE_RTLSDR=$(USE_RTLSDR)
 # A client-only build must not require the server's optional Hamlib SDK.
@@ -112,7 +112,7 @@ override_dh_auto_build:
 ifeq ($(RR_BUILD_CLIENT),yes)
 	# Executables live in bin/, not build/PROFILE: prevent cross-profile reuse.
 	rm -f bin/rrclient bin/rrclient-gtk.so gmatrix/gmatrix
-	$(MAKE) -j$(DEB_BUILD_JOBS) PROFILE=$(CLIENT_PROFILE) $(DEB_TRANSPORT_FLAGS) $(DEB_GPIO_FLAGS) $(DEB_RTL_FLAGS) WITH_HAMLIB=no WITH_MODEMS=$(WITH_MODEMS) WITH_SSTV=$(WITH_SSTV)
+	$(MAKE) -j$(DEB_BUILD_JOBS) PROFILE=$(CLIENT_PROFILE) $(DEB_TRANSPORT_FLAGS) USE_GPIO=false $(DEB_RTL_FLAGS) WITH_HAMLIB=no WITH_MODEMS=$(WITH_MODEMS) WITH_SSTV=$(WITH_SSTV)
 endif
 override_dh_auto_install: $(OPTIONAL_INSTALL_TARGETS)
 	# Stable process ABI for independently packaged receive-only modem workers.
@@ -130,11 +130,13 @@ ifeq ($(RR_BUILD_SERVER),yes)
 	install -Dm755 packaging/configure-site.py debian/rustyrig-server/usr/lib/rustyrig/configure-site
 endif
 ifeq ($(DEB_GPIO),true)
-	install -Dm755 bin/rustyrig-gpio.so debian/rustyrig-gpio$(MODULEDIR)/rrclient/rustyrig-gpio.so
+ifeq ($(RR_BUILD_SERVER),yes)
 	install -Dm755 bin/rustyrig-gpio.so debian/rustyrig-gpio$(MODULEDIR)/rrserver/rustyrig-gpio.so
+endif
 endif
 	install -Dm644 inc/rrgpio/provider.h debian/rustyrig-dev/usr/include/rrgpio/provider.h
 	install -Dm644 inc/rrgpio/line.h debian/rustyrig-dev/usr/include/rrgpio/line.h
+	install -Dm644 inc/rrgpio/host.h debian/rustyrig-dev/usr/include/rrgpio/host.h
 	install -Dm755 bin/rrbridge debian/rustyrig-rrbridge$(LIBEXECDIR)/rrbridge
 	install -Dm755 bin/rrbridge-kiwi.so debian/rustyrig-rrbridge$(MODULEDIR)/rrbridge/rrbridge-kiwi.so
 	install -Dm755 bin/rrbridge-openwebrx.so debian/rustyrig-rrbridge$(MODULEDIR)/rrbridge/rrbridge-openwebrx.so
