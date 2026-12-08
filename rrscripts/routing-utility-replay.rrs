@@ -4,8 +4,8 @@
 void setup_utility_patch() {
    routing.utility.create("mono-mixer", 1, 16000);
    routing.utility.create("resampler", 2, 0);
-   routing.utility.wire("proc.utility.1", "IN_L", "soundboard.1", true);
-   routing.utility.wire("proc.utility.2", "IN_L", "proc.utility.1", true);
+   routing.utility.wire("proc.utility.1", 1, "soundboard.1", true);
+   routing.utility.wire("proc.utility.2", 1, "proc.utility.1", true);
    routing.utility.set("proc.utility.2", "route", "S");
 }
 

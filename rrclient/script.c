@@ -1156,12 +1156,12 @@ static rrs_value_t *native_utility_state(unsigned slot) {
 
 /* Export actual core state as replayable, ordered RustyScript statements.
  * Escape source names rather than interpolating untrusted device labels. */
-static void native_utility_append_wire(GString *script, const char *id, const char *pin, const char *source) {
+static void native_utility_append_wire(GString *script, const char *id, unsigned pin, const char *source) {
    if (!source || !*source) {
       return;
    }
    char *escaped = g_strescape(source, NULL);
-   g_string_append_printf(script, "routing.utility.wire(\"%s\", \"%s\", \"%s\", true);\n", id, pin, escaped);
+   g_string_append_printf(script, "routing.utility.wire(\"%s\", %u, \"%s\", true);\n", id, pin, escaped);
    g_free(escaped);
 }
 static rrs_value_t *native_utility_export(void) {
@@ -1236,18 +1236,17 @@ static rrs_value_t *native_utility_export(void) {
                continue;
             }
             if (mask & 1u) {
-               native_utility_append_wire(script, id, "IN_L", source);
+               native_utility_append_wire(script, id, RR_UTILITY_IN_A, source);
             }
             if (mask & 2u) {
-               native_utility_append_wire(script, id, "IN_R", source);
+               native_utility_append_wire(script, id, RR_UTILITY_IN_B, source);
             }
          }
       } else {
-         native_utility_append_wire(script, id, "IN_L", info.source_a);
-         native_utility_append_wire(script, id, "IN_R", info.source_b);
+         native_utility_append_wire(script, id, RR_UTILITY_IN_A, info.source_a);
+         native_utility_append_wire(script, id, RR_UTILITY_IN_B, info.source_b);
       }
-      native_utility_append_wire(script, id, info.kind == 'F' ? "REDUCTION_DB" :
-                                 info.kind == 'V' ? "THRESHOLD" : "CONTROL", info.control);
+      native_utility_append_wire(script, id, info.kind == 'V' ? RR_UTILITY_THRESHOLD : RR_UTILITY_CONTROL, info.control);
       if (info.kind == 'E' || info.kind == 'P') {
          for (unsigned j = 0; j < RR_AUDIO_MIX_INPUT_MAX; j++) {
             char source[64] = "";
@@ -2117,6 +2116,8 @@ static rrs_value_t *native_routing_utility(rrs_vm_t *vm, int argc, const rrs_val
             rrs_value_free(list);
             return NULL;
          }
+         native_utility_dict_put(item, "id", rrs_integer(p->port_id));
+         native_utility_dict_put(item, "label", rrs_string(p->name));
          native_utility_dict_put(item, "name", rrs_string(p->name));
          native_utility_dict_put(item, "type", rrs_string(p->signal == RR_UTILITY_PCM ? "pcm" : p->signal == RR_UTILITY_BOOLEAN ? "boolean" : "number"));
          native_utility_dict_put(item, "direction", rrs_string(p->output ? "out" : "in"));
@@ -2245,69 +2246,70 @@ static rrs_value_t *native_routing_utility(rrs_vm_t *vm, int argc, const rrs_val
       return rrs_boolean(true);
    }
    if (op == 3) {
-      /* Empty source disconnects legacy single-input blocks. Mixers use
-       * explicit source identity when removing one of many cables. */
-      if (argc != 4 || rrs_value_type(args[1]) != RRS_STRING || rrs_value_type(args[2]) != RRS_STRING || rrs_value_type(args[3]) != RRS_BOOL) {
-         rrs_vm_raise(vm, "routing.utility.wire(id, pin, source, connected)");
+      double port = 0;
+      if (argc != 4 || !native_routing_number(args[1], &port) ||
+          port < 1 || port > RR_UTILITY_VALUE || port != floor(port) ||
+          rrs_value_type(args[2]) != RRS_STRING || rrs_value_type(args[3]) != RRS_BOOL) {
+         rrs_vm_raise(vm, "routing.utility.wire(id, port_id, source, connected)");
          return NULL;
       }
-      const char *pin = rrs_value_string(args[1]);
+      unsigned socket = (unsigned)port;
+      if (socket != RR_UTILITY_IN_A && socket != RR_UTILITY_IN_B &&
+          socket != RR_UTILITY_CONTROL && socket != RR_UTILITY_THRESHOLD) {
+         rrs_vm_raise(vm, "Not a utility input socket");
+         return NULL;
+      }
       const char *source = rrs_value_string(args[2]);
       bool connect = rrs_value_bool(args[3]);
-      if (strlen(source) >= 64) {
-         rrs_vm_raise(vm, "Source ID too long");
+      if (strlen(source) >= 64 || (connect && !source[0])) {
+         rrs_vm_raise(vm, "Invalid utility source");
          return NULL;
       }
       rr_audio_utility_info_t info = {0};
-      bool exists = rr_audio_utility_get(slot, &info);
-      /* A macro may submit creation followed by wires before the core
-       * event domain has processed the creation. Preserve event ordering
-       * and let the owner validate the eventual port on dispatch. */
-      rr_audio_utility_request_t request = {.slot = slot};
-      unsigned required_port = 0;
-      if (!strcmp(pin, "CONTROL") || !strcmp(pin, "REDUCTION_DB")) {
-         request.action = 'C';
-         required_port = RR_UTILITY_CONTROL;
-      } else if (!strcmp(pin, "THRESHOLD")) {
-         request.action = 'C';
-         required_port = RR_UTILITY_THRESHOLD;
-      } else if (!strcmp(pin, "IN_L")) {
-         request.action = 'I';
-         required_port = RR_UTILITY_IN_A;
-      } else if (!strcmp(pin, "IN_R")) {
-         request.action = 'J';
-         required_port = RR_UTILITY_IN_B;
-      } else {
-         rrs_vm_raise(vm, "Unknown utility input pin; use routing.utility.ports(id)");
+      if (rr_audio_utility_get(slot, &info) && !(rr_audio_utility_port_mask(info.kind) & socket)) {
+         rrs_vm_raise(vm, "This block does not expose that socket");
          return NULL;
       }
-      unsigned mask = rr_audio_utility_port_mask(info.kind);
-      if (exists && (!(mask & required_port) ||
-                     (required_port == RR_UTILITY_CONTROL &&
-                      ((info.kind == 'F') != !strcmp(pin, "REDUCTION_DB"))))) {
-         rrs_vm_raise(vm, "This block does not expose that input pin");
-         return NULL;
-      }
-      if (!connect && !exists) {
-         rrs_vm_raise(vm, "Disconnect requires an existing utility block");
-         return NULL;
-      }
-      if (!connect && (info.kind == 'M' || info.kind == 'T' || info.kind == 'R' || info.kind == 'E' || info.kind == 'P')) {
-         if (request.action == 'C') {
-            rrs_vm_raise(vm, "No control pin");
-            return NULL;
-         }
-         request.action = request.action == 'I' ? 'X' : 'Y';
-      } else if (!connect) {
-         source = "";
-      }
-      if (connect && !source[0]) {
-         rrs_vm_raise(vm, "Connected input requires a source");
-         return NULL;
-      }
+      rr_audio_utility_request_t request = {.action = 'W', .slot = slot, .port_id = socket, .value = connect ? 1.f : 0.f};
       g_strlcpy(request.source, source, sizeof(request.source));
       rr_audio_utility_request(&request);
       return rrs_boolean(true);
+   }
+   if (op == 12) {
+      if (argc != 1) {
+         rrs_vm_raise(vm, "routing.utility.properties(id)");
+         return NULL;
+      }
+      rr_audio_utility_property_t props[64];
+      size_t count = rr_audio_utility_properties(slot, props, G_N_ELEMENTS(props));
+      rrs_value_t *list = rrs_array();
+      if (!list) {
+         return NULL;
+      }
+      for (size_t i = 0; i < count; i++) {
+         const rr_audio_utility_property_t *p = &props[i];
+         rrs_value_t *item = rrs_dictionary();
+         if (!item) {
+            rrs_value_free(list);
+            return NULL;
+         }
+         native_utility_dict_put(item, "id", rrs_string(p->name));
+         native_utility_dict_put(item, "label", rrs_string(p->label));
+         native_utility_dict_put(item, "unit", rrs_string(p->unit));
+         native_utility_dict_put(item, "value", p->boolean ? rrs_boolean(p->value != 0.) : rrs_floating(p->value));
+         native_utility_dict_put(item, "min", rrs_floating(p->minimum));
+         native_utility_dict_put(item, "max", rrs_floating(p->maximum));
+         native_utility_dict_put(item, "step", rrs_floating(p->step));
+         native_utility_dict_put(item, "writable", rrs_boolean(p->writable));
+         native_utility_dict_put(item, "type", rrs_string(p->boolean ? "boolean" : "number"));
+         bool ok = rrs_array_append(list, item);
+         rrs_value_free(item);
+         if (!ok) {
+            rrs_value_free(list);
+            return NULL;
+         }
+      }
+      return list;
    }
    rrs_vm_raise(vm, "Unsupported routing.utility operation");
    return NULL;
@@ -3377,6 +3379,7 @@ static bool register_window_api(rrs_vm_t *vm) {
           rrs_vm_register_native(vm, "routing.utility.wire", native_routing_utility, GINT_TO_POINTER(3)) &&
           rrs_vm_register_native(vm, "routing.utility.remove", native_routing_utility, GINT_TO_POINTER(4)) &&
           rrs_vm_register_native(vm, "routing.utility.ports", native_routing_utility, GINT_TO_POINTER(5)) &&
+          rrs_vm_register_native(vm, "routing.utility.properties", native_routing_utility, GINT_TO_POINTER(12)) &&
           rrs_vm_register_native(vm, "routing.utility.state", native_routing_utility, GINT_TO_POINTER(6)) &&
           rrs_vm_register_native(vm, "routing.utility.list", native_routing_utility, GINT_TO_POINTER(7)) &&
           rrs_vm_register_native(vm, "routing.utility.export", native_routing_utility, GINT_TO_POINTER(8)) &&

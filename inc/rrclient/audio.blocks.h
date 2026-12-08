@@ -16,7 +16,7 @@
 #define RR_AUDIO_UTILITY_APPLIED_EVENT "client.audio.utility.applied"
 /* All requests are value-copied across the GTK/TUI -> core event boundary.
  * A: add (slot=0 next free), B: clone properties to slot from source block ID (no wires),
- * D: delete, I/J: input A/B, C: control
+ * D: delete, I/J: input A/B, C: control, W: wire by stable socket ID
  * O: output route L/R/S/M, P: property name/value.
  * Kinds: G noise gate, S squelch, L limiter, V speech analyzer,
  * N comfort noise generator, C inline silence replacement, W A/B input switch, D A/B output switch.
@@ -57,7 +57,8 @@ static inline bool rr_audio_utility_radio_view(char kind) {
  * State comes from the same utility instance that owns the DSP. */
 typedef enum { RR_UTILITY_PCM = 1, RR_UTILITY_NUMBER, RR_UTILITY_BOOLEAN } rr_utility_signal_t;
 typedef struct {
-   char name[16];
+   unsigned port_id; /* Stable module-local ID; RR_UTILITY_* bit values. */
+   char name[16]; /* Display label only. */
    rr_utility_signal_t signal;
    bool output;
    unsigned multiplicity;
@@ -73,6 +74,7 @@ size_t rr_audio_utility_describe(unsigned slot, rr_audio_utility_port_t *out, si
 typedef struct {
    char action, kind, route;
    unsigned slot;
+   unsigned port_id; /* W: destination socket ID, value: connect/disconnect. */
    char source[64], property[32];
    float value;
 } rr_audio_utility_request_t;

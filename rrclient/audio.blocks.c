@@ -113,6 +113,7 @@ size_t rr_audio_utility_describe(unsigned slot, rr_audio_utility_port_t *out, si
          rr_audio_utility_port_t *p = &out[total];
          *p = (rr_audio_utility_port_t){0};
          g_strlcpy(p->name, u->info.kind == 'F' && pins[i].bit == RR_UTILITY_CONTROL ? "REDUCTION_DB" : u->info.kind == 'F' && pins[i].bit == RR_UTILITY_COS ? "NOTCH ACTIVE" : pins[i].name, sizeof(p->name));
+         p->port_id = pins[i].bit;
          p->signal = pins[i].signal;
          p->output = pins[i].output;
          p->multiplicity = pins[i].bit == RR_UTILITY_IN_A || pins[i].bit == RR_UTILITY_IN_B
@@ -520,6 +521,43 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       return;
    }
    utility_t *u = &utilities[slot - 1];
+   /* The core owns endpoint resolution, including queued create->wire.
+    * No display string is involved. Adapt to existing DSP wiring actions
+    * until all source endpoints have their own typed socket IDs. */
+   rr_audio_utility_request_t resolved;
+   if (r->action == 'W') {
+      if (!u->info.active || !memchr(r->source, 0, sizeof(r->source)) ||
+          !(rr_audio_utility_port_mask(u->info.kind) & r->port_id) ||
+          (r->value != 0.f && r->value != 1.f)) {
+         return;
+      }
+      resolved = *r;
+      switch (r->port_id) {
+         case RR_UTILITY_IN_A: resolved.action = 'I'; break;
+         case RR_UTILITY_IN_B: resolved.action = 'J'; break;
+         case RR_UTILITY_CONTROL:
+         case RR_UTILITY_THRESHOLD: resolved.action = 'C'; break;
+         default: return;
+      }
+      if (r->value == 1.f) {
+         if (!r->source[0]) {
+            return;
+         }
+      } else if (u->mixer && resolved.action != 'C') {
+         if (!r->source[0]) {
+            return;
+         }
+         resolved.action = resolved.action == 'I' ? 'X' : 'Y';
+      } else {
+         const char *current = resolved.action == 'I' ? u->info.source_a :
+                               resolved.action == 'J' ? u->info.source_b : u->info.control;
+         if (r->source[0] && strcmp(current, r->source)) {
+            return;
+         }
+         resolved.source[0] = 0;
+      }
+      r = &resolved;
+   }
    char id[64];
    util_id(slot, id, sizeof(id));
    if (r->action == 'A') {
