@@ -5780,8 +5780,9 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
    if (snapshot && rr_audio_graph_snapshot(graph, snapshot)) {
       for (guint i = 0; i < snapshot->node_count; ++i) {
          rr_ag_view_node_t *node = &snapshot->nodes[i];
-         node->pcm_output = node->type == RR_AG_SOURCE && !g_str_has_prefix(node->id, "osc.") && !g_str_has_prefix(node->id, "control.") &&
-                            strcmp(node->id, "legacy.speaker") && (audio_stream_engine(node->id) != NULL || g_str_has_prefix(node->id, "rig."));
+         node->pcm_output = !strcmp(node->id,"hq.mix") ||
+                            (node->type == RR_AG_SOURCE && !g_str_has_prefix(node->id, "osc.") && !g_str_has_prefix(node->id, "control.") &&
+                             strcmp(node->id, "legacy.speaker") && (audio_stream_engine(node->id) != NULL || g_str_has_prefix(node->id, "rig.")));
 
          /* Runtime PCM readiness belongs to the actual RustyAxe worker,
           * not the inventory or the graph configuration. Publish it in the
