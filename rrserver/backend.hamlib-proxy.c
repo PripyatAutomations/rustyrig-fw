@@ -26,6 +26,7 @@ typedef struct {
    bool reconnecting;
    bool transport_active;
    bool warned_unavailable; /* first failure WARN, repeated retries DEBUG */
+   bool vfo_b_unsupported; /* per-connection capability, never a global FT-891 rule */
    bool tx_inhibit;      /* latched on ambiguity or recovery; explicit verified PTT OFF clears */
    int64_t recovered_ms; /* old queued control jobs cannot rearm new worker */
 } hamlib_proxy_t;
@@ -191,6 +192,7 @@ static bool hp_reconnect(rr_backend_t *b, hamlib_proxy_t *p) {
    p->reconnecting = false;
    if (opened) {
       p->warned_unavailable = false;
+      p->vfo_b_unsupported = false; /* New CAT session may expose more capabilities. */
       /* Require an explicit verified key-up before rearming TX after
        * recovery. Queued/stale key-down jobs must never cross sessions.
        */
@@ -249,9 +251,10 @@ static void hp_idle(rr_backend_t *b) {
    }
 }
 static bool hp_supported(rr_backend_t *b, rr_server_vfo_t *v) {
-   (void)b;
    rr_vfo_t index;
-   return index_of(v, &index) && (index == VFO_A || index == VFO_B);
+   hamlib_proxy_t *p=proxy(b);
+   return index_of(v,&index) && (index==VFO_A ||
+          (index==VFO_B && !(p && p->vfo_b_unsupported)));
 }
 static rr_vfo_data_t *hp_poll(rr_backend_t *b, rr_server_vfo_t *v) {
    hamlib_proxy_t *p = proxy(b);
@@ -303,25 +306,21 @@ static rr_vfo_data_t *hp_poll(rr_backend_t *b, rr_server_vfo_t *v) {
       }
       return NULL;
    }
-   /* A rigctld backend may report VFO B frequency but not mode. Keep the
-    * usable RX observation without treating missing CAT mode as healthy PTT
-    * state or allowing the worker to be restarted on every poll. */
-   if (result[0] == 2) {
-      if (p->transmitting[index]) p->tx_inhibit = true;
-      p->transmitting[index] = false;
-      p->ptt_known[index] = false;
-      p->known[index] = true;
-      p->state[index].id = index;
-      p->state[index].freq = rr_hamlib_ipc_get32(result + 4);
-      p->state[index].mode = MODE_NONE;
-      p->state[index].width = 0;
-      dict_value_t frequency = {.l = (long)p->state[index].freq};
-      rr_backend_property_observe(b,v,RR_PROP_VFO_FREQUENCY,VAL_LONG,&frequency);
+   if (result[0] == 2 && index == VFO_B) {
+      /* Explicit unsupported VFO B response. Disable only this instance;
+       * keep the worker, VFO A and its TX watchdog intact. */
+      if (!p->vfo_b_unsupported)
+         rr_backend_log(b,LOG_WARN,"backend.hamlib",
+            "%s: rigctld cannot read VFO B mode; disabling VFO B for this CAT session (VFO A unaffected)",
+            rr_backend_instance_alias(b));
+      p->vfo_b_unsupported=true;
+      p->known[index]=false;
+      p->ptt_known[index]=false;
+      p->transmitting[index]=false;
+      rr_backend_property_unavailable(b,v,RR_PROP_VFO_FREQUENCY);
       rr_backend_property_unavailable(b,v,RR_PROP_VFO_MODE);
       rr_backend_property_unavailable(b,v,RR_PROP_VFO_WIDTH);
-      rr_vfo_data_t *partial = malloc(sizeof(*partial));
-      if (partial) *partial = p->state[index];
-      return partial;
+      return NULL;
    }
    rr_vfo_data_t *state = calloc(1, sizeof(*state));
    if (!state) {
