@@ -5014,12 +5014,13 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
                                            : n->type == RR_AG_SINK                     ? "GStreamer playback"
                                            : n->type == RR_AG_MIXER                    ? "Core PCM mixer"
                                                                                        : "Audio source",
-                               .detail = graph_missing_since[i] ? "Disconnected"
+                               .detail = graph_missing_since[i] ? "Offline — saved routing retained"
+                                         : n->health == RR_AG_STOPPED ? "Inactive — saved routing retained"
                                          : n->health == RR_AG_STARTING ? "Opening audio device"
                                          : n->health == RR_AG_FAILED ? "Audio device failed"
                                          : routing_modem_slot_id(n->id) ? "" : format_details[i],
                                .failed = n->health == RR_AG_FAILED,
-                               .stale = graph_missing_since[i] != 0 || n->health == RR_AG_STARTING,
+                               .stale = graph_missing_since[i] != 0 || n->health == RR_AG_STARTING || n->health == RR_AG_STOPPED,
                                .selected = routing_graph_is_selected(n->id) || !g_strcmp0(graph_focus_id, n->id),
                                .bypass_pins = FALSE,
                                .stereo_pins = n->channels == 2 || (source && !n->read_only && !g_str_has_prefix(n->id, "src.client.")),
@@ -6833,80 +6834,124 @@ static void routing_graph_snapshot_event(const rr_event_message_t *message, void
       return;
    }
 
-   gint64 now = g_get_monotonic_time();
+   const gint64 now = g_get_monotonic_time();
+   /* Restore the user's last known patch before the first runtime result.
+    * Runtime state always overrides it, but missing blocks stay as inactive
+    * edit targets until the user explicitly removes their saved blueprint. */
+   if (!graph_snapshot) {
+      graph_snapshot = routing_blueprint_restore();
+      if (graph_snapshot)
+         for (guint i = 0; i < graph_snapshot->node_count; i++)
+            graph_missing_since[i] = now;
+   }
+
    rr_audio_graph_snapshot_t *merged = g_new0(rr_audio_graph_snapshot_t, 1);
    gint64 missing[RR_AUDIO_GRAPH_MAX_NODES] = {0};
-   guint incoming_to_display[RR_AUDIO_GRAPH_MAX_NODES];
+   guint incoming_to_display[RR_AUDIO_GRAPH_MAX_NODES] = {0};
+   guint old_to_display[RR_AUDIO_GRAPH_MAX_NODES];
    gboolean matched[RR_AUDIO_GRAPH_MAX_NODES] = {FALSE};
-   guint ghosts = 0;
    gboolean topology_changed = FALSE;
    const gboolean force_prune = graph_force_prune;
    graph_force_prune = FALSE;
+   for (guint i = 0; i < G_N_ELEMENTS(old_to_display); i++)
+      old_to_display[i] = G_MAXUINT;
 
-   /* Reuse slots by stable node ID, keeping their screen locations unchanged. A vanished source becomes an inert grey ghost until the grace period expires.
-    * Reserve capacity for every live node before keeping ghosts. */
+   /* First reserve capacity for ALL authoritative live nodes, keeping
+    * their old view order and stable block positions when possible. */
    if (graph_snapshot) {
       for (guint i = 0; i < graph_snapshot->node_count; i++) {
          const rr_ag_view_node_t *old = &graph_snapshot->nodes[i];
-         guint j = 0;
-
-         for (; j < incoming->node_count; j++) {
-            if (!matched[j] && incoming->nodes[j].type == old->type && !strcmp(incoming->nodes[j].id, old->id)) {
-               break;
-            }
-         }
-
-         if (j < incoming->node_count) {
+         for (guint j = 0; j < incoming->node_count; j++) {
+            if (matched[j] || !routing_same_snapshot_node(old, &incoming->nodes[j]))
+               continue;
             guint k = merged->node_count++;
             merged->nodes[k] = incoming->nodes[j];
             incoming_to_display[j] = k;
+            old_to_display[i] = k;
             matched[j] = TRUE;
-         } else {
-            gint64 since = graph_missing_since[i] ? graph_missing_since[i] : now;
-
-            if (!force_prune && now - since < GRAPH_GHOST_US && incoming->node_count + ghosts < RR_AUDIO_GRAPH_MAX_NODES) {
-               guint k = merged->node_count++;
-               merged->nodes[k] = *old;
-               missing[k] = since;
-               ghosts++;
-
-               if (!graph_missing_since[i]) {
-                  topology_changed = TRUE;
+            if (strcmp(old->id, incoming->nodes[j].id)) {
+               /* A previously disconnected room got a new client-rx-N ID.
+                * Transfer its saved view position/page, never its worker
+                * state or a stale runtime route. */
+               routing_position_t *prior = routing_position(old->id);
+               if (prior) {
+                  routing_position_t *next = routing_position(incoming->nodes[j].id);
+                  if (next) {
+                     *next = *prior;
+                     routing_position_save(incoming->nodes[j].id, next);
+                  }
                }
-            } else {
-               topology_changed = TRUE;
+               routing_block_assign_page(incoming->nodes[j].id, routing_block_page(old->id));
             }
+            break;
          }
       }
    }
-
    for (guint j = 0; j < incoming->node_count; j++) {
-      if (!matched[j]) {
-         if (graph_snapshot) {
-            if (!graph_pending_connected) {
-               graph_pending_connected = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
-            }
-            char visual[64];
-            const char *id = routing_visual_id(incoming->nodes[j].id, visual);
-            g_hash_table_add(graph_pending_connected, g_strdup(id));
+      if (matched[j]) continue;
+      guint k = merged->node_count++;
+      merged->nodes[k] = incoming->nodes[j];
+      incoming_to_display[j] = k;
+      topology_changed = TRUE;
+      if (graph_snapshot) {
+         if (!graph_pending_connected)
+            graph_pending_connected = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+         char visual[64];
+         g_hash_table_add(graph_pending_connected, g_strdup(routing_visual_id(incoming->nodes[j].id, visual)));
+      }
+   }
+   /* Missing workers remain *view-only*. No ghost stream is ever added to
+    * the audio engine. The oldest dormant views yield capacity to live
+    * nodes, but a 15-second timeout no longer destroys saved wiring. */
+   if (graph_snapshot) {
+      for (guint i = 0; i < graph_snapshot->node_count; i++) {
+         if (old_to_display[i] != G_MAXUINT)
+            continue;
+         if (force_prune || merged->node_count >= RR_AUDIO_GRAPH_MAX_NODES) {
+            topology_changed = TRUE;
+            continue;
          }
          guint k = merged->node_count++;
-         merged->nodes[k] = incoming->nodes[j];
-         incoming_to_display[j] = k;
-         topology_changed = TRUE;
+         merged->nodes[k] = graph_snapshot->nodes[i];
+         merged->nodes[k].health = RR_AG_STOPPED;
+         missing[k] = graph_missing_since[i] ? graph_missing_since[i] : now;
+         old_to_display[i] = k;
+         if (!graph_missing_since[i])
+            topology_changed = TRUE;
       }
    }
-
-   /* Only active links are drawn. A ghost must never remain connected to the mixer, even if the route in its last snapshot was Stereo. */
-   for (guint i = 0; i < incoming->link_count; i++) {
+   /* Runtime links take priority. Only retain earlier links while a
+    * connected endpoint is offline; these are visual intended wires,
+    * not PCM streams, and are rendered dashed/inactive by RustyUI. */
+   for (guint i = 0; i < incoming->link_count && merged->link_count < RR_AUDIO_GRAPH_MAX_LINKS; i++) {
       rr_ag_view_link_t link = incoming->links[i];
-
-      if (link.src >= incoming->node_count || link.dst >= incoming->node_count) {
+      if (link.src >= incoming->node_count || link.dst >= incoming->node_count)
          continue;
-      }
       link.src = incoming_to_display[link.src];
       link.dst = incoming_to_display[link.dst];
       merged->links[merged->link_count++] = link;
+   }
+   for (guint i = 0; graph_snapshot && i < graph_snapshot->link_count && merged->link_count < RR_AUDIO_GRAPH_MAX_LINKS; i++) {
+      rr_ag_view_link_t link = graph_snapshot->links[i];
+      if (link.src >= graph_snapshot->node_count || link.dst >= graph_snapshot->node_count ||
+          old_to_display[link.src] == G_MAXUINT || old_to_display[link.dst] == G_MAXUINT)
+         continue;
+      link.src = old_to_display[link.src];
+      link.dst = old_to_display[link.dst];
+      if (!missing[link.src] && !missing[link.dst])
+         continue;
+      gboolean exists = FALSE;
+      for (guint j = 0; j < merged->link_count; j++) {
+         const rr_ag_view_link_t *e = &merged->links[j];
+         if (e->src == link.src && e->dst == link.dst && e->kind == link.kind &&
+             e->src_channels == link.src_channels && e->dst_channels == link.dst_channels &&
+             e->control_pin == link.control_pin) {
+            exists = TRUE;
+            break;
+         }
+      }
+      if (!exists)
+         merged->links[merged->link_count++] = link;
    }
 
    if (topology_changed) {
@@ -6922,6 +6967,7 @@ static void routing_graph_snapshot_event(const rr_event_message_t *message, void
    g_free(graph_snapshot);
    graph_snapshot = merged;
    memcpy(graph_missing_since, missing, sizeof(missing));
+   routing_blueprint_save(graph_snapshot);
    routing_compact_sync();
    if (force_prune) {
       /* A selection or focus referring to a deleted node must not leave
@@ -15961,9 +16007,8 @@ static void routing_snapshot_event(const rr_event_message_t *message, void *unus
 
 /* A request can be sent before audio_init() installs the core handler. Never let that leave the routing panel permanently waiting for a reply. */
 static void routing_force_refresh(void) {
-   /* Do not delete live DSP, control instances, or saved placement. Merely
-    * discard the GTK ghost history at the next authoritative snapshot. */
-   graph_force_prune = TRUE;
+   /* Refresh runtime observations, but never silently forget saved offline
+    * blocks or their intended connections. */
    routing_effect_refresh();
    routing_queue();
 }
