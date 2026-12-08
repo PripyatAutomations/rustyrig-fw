@@ -1,15 +1,82 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// cfgwizard indices determine order, not visible page numbers.
+// Executable RustyScript wizard page: GUI, events and saves belong here.
+// The controller supplies wz.page.root and the current server snapshot.
 
-ui.add(dict { kind="panel"; id="welcome"; label="Welcome"; spacing=12; });
+string wz_profile() {
+    return state.get("wz.profile")
+}
 
-ui.add(dict { kind="label"; id="intro"; parent="welcome";
-    label="Set up the server you are connected to. The wizard reads the live server configuration and never replaces it with factory defaults."; });
+void wz_status(string message) {
+    ui.set("wz_status", message)
+    log.info("Setup wizard: " + message)
+}
 
-ui.add(dict { kind="label"; id="steps"; parent="welcome";
-    label="Add sound devices first, then rigs and their RX/TX connections. Saved configurations remain editable later."; });
+void wz_label(string parent, string id, string value) {
+    ui.add(parent, "label", id, value)
+    ui.wrap(id, true)
+}
 
-ui.add(dict { kind="label"; id="safety"; parent="welcome";
-    label="Keep transmit disabled until CAT and RX audio are tested. Adding a cable does not key PTT or grant transmit permission."; });
+void wz_entry(string parent, string id, string label, string value) {
+    wz_label(parent, id + "_label", label)
+    ui.add(parent, "entry", id, label, value)
+}
 
-ui.add(dict { kind="label"; id="notice"; parent="welcome"; label="Server status"; action="summary"; });
+void wz_pending(string kind) {
+    state.set("wz.pending", kind)
+    timer.cancel("wz-timeout")
+    if (kind != "") {
+        timer.after("wz-timeout", 30000)
+    }
+}
+
+bool wz_ready() {
+    if (state.get("wz.pending") != "") {
+        wz_status("A server request is still pending.")
+        return false
+    }
+
+    dict catalog = state.get("wz.catalog")
+    if (catalog == null || !catalog.persistent) {
+        wz_status("This server is file-managed or has not supplied its configuration.")
+        return false
+    }
+
+    if (!state.get("wz.graphvalid")) {
+        wz_status("No valid saved graph revision. Close and reopen the wizard.")
+        return false
+    }
+
+    return true
+}
+
+bool wz_admin_ready() {
+    if (state.get("wz.pending") != "") {
+        wz_status("Wait for the current server request.")
+        return false
+    }
+    if (state.get("wz.adminvalid") != true) {
+        wz_status("Reload the wizard to obtain current server values.")
+        return false
+    }
+    return true
+}
+
+event script.init {
+    if (!ui.wizard.attach()) {
+        log.warn("Wizard page cannot attach to its controller.")
+        return
+    }
+    string root = state.get("wz.page.root")
+    if (root == "") {
+        return
+    }
+    wz_label(root, "wz_welcome_intro", "Set up this server using its current saved configuration. This wizard never resets existing hardware or accounts.")
+    wz_label(root, "wz_welcome_order", "First configure physical soundcards. Next add rigs, attach RX capture and TX playback, review server settings and modules, then configure users.")
+    wz_label(root, "wz_welcome_safe", "Keep transmit disabled until CAT and RX audio are tested. The wizard never keys PTT.")
+    dict catalog = state.get("wz.catalog")
+    if (catalog != null) {
+        wz_label(root, "wz_welcome_summary", "Station: " + catalog.station +
+            " | Rigs: " + string.str(catalog.rig_count) +
+            " | Sound devices: " + string.str(catalog.sound_device_count))
+    }
+}
