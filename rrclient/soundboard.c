@@ -36,6 +36,9 @@ typedef struct {
    GSubprocess *player; /* Compatibility fallback while a clip is preparing. */
    GSource *cached_source; /* One 20-ms clock shared by all pad voices. */
    rr_soundboard_voices_t voices;
+   GQueue stream_pending; /* Bounded legacy fallback PCM; mixed on same clock. */
+   int16_t legacy_last_l, legacy_last_r, legacy_tail_l, legacy_tail_r;
+   unsigned legacy_tail_frames;
    unsigned playing_pad; /* Current legacy fallback; not exclusive for cached clips. */
    rr_board_pad_t pads[RR_SOUNDBOARD_PADS];
    guint64 generation;
@@ -76,41 +79,20 @@ typedef struct {
    bool final;
    int16_t pcm[640];
 } rr_board_pcm_t;
-/* Shared zero-crossing edges for warm and compatibility playback:
- * a short attack and release prevent discontinuities at both boundaries. */
-static void board_feed_pcm(rr_board_t *board, const rr_board_pcm_t *chunk) {
-   if (!board->info.board || !chunk->frames) return;
-   bool right_connected = audio_soundboard_has_consumer(board->right_id);
-   for (unsigned bus = 0; bus < 3; bus++)
-      right_connected |= board->info.mixer_mask[1][bus] != 0;
-   int16_t left[320], right[320];
-   for (unsigned i = 0; i < chunk->frames; i++) {
-      const int32_t l = chunk->pcm[i * chunk->channels];
-      const int32_t r = chunk->channels == 2 ? chunk->pcm[i * 2 + 1] : 0;
-      const int32_t mono = chunk->channels == 2 && !right_connected ? (l + r) / 2 : l;
-      const unsigned elapsed = board->fade_position++;
-      const float attack = elapsed < RR_BOARD_FADE_FRAMES ? (float)elapsed / RR_BOARD_FADE_FRAMES : 1.f;
-      const unsigned remaining = chunk->frames - i;
-      const float release = chunk->final && remaining <= RR_BOARD_FADE_FRAMES
-                                ? (float)(remaining - 1) / RR_BOARD_FADE_FRAMES : 1.f;
-      const float gain = fminf(attack, release);
-      left[i] = (int16_t)lrintf(mono * gain);
-      right[i] = (int16_t)lrintf(r * gain);
-   }
-   audio_soundboard_feed(board->id, left, chunk->frames);
-   audio_soundboard_feed(board->right_id, right, chunk->frames);
-   board->last_left = left[chunk->frames - 1];
-   board->last_right = right[chunk->frames - 1];
-   board->last_valid = !chunk->final;
-   if (chunk->final) board->fade_position = 0;
-}
+static void board_mixer_start(rr_board_t *board);
+/* Streaming fallback readers deliver decoded chunks into the same core-owned
+ * 20ms mixer as the prepared voices, rather than pushing competing writes
+ * into the output's FIFO. The pending count is held until consumption. */
 static gboolean board_pcm_core(gpointer data) {
    rr_board_pcm_t *chunk = data;
    rr_board_t *board = &boards[chunk->slot];
-   if (board->generation == chunk->generation)
-      board_feed_pcm(board, chunk);
-   g_atomic_int_add(&board_pending[chunk->slot], -1);
-   g_free(chunk);
+   if (board->info.board && board->generation == chunk->generation && chunk->frames) {
+      g_queue_push_tail(&board->stream_pending, chunk);
+      board_mixer_start(board);
+   } else {
+      g_atomic_int_add(&board_pending[chunk->slot], -1);
+      g_free(chunk);
+   }
    return G_SOURCE_REMOVE;
 }
 /* The original clip has already ended, but an interrupted clip may end
