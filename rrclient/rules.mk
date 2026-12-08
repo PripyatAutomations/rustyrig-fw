@@ -34,6 +34,7 @@ bin/rr-time-set-helper: systime-helper/rr-time-set-helper.c
 
 rrclient_objs += receiver.directory.o
 rrclient_objs += receiver.connect.o
+rrclient_objs += hotkeys.o
 rrclient_objs += receiver.catalog.o
 rrclient_objs += receiver.catalog.openwebrx.o
 rrclient_objs += receiver.catalog.spyserver.o
