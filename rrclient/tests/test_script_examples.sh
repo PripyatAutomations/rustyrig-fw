@@ -19,3 +19,10 @@ ${CC:-cc} -std=gnu2x -Wall -Wextra ${RR_WARNING_FLAGS:-} -O2 \
 for page in rrscripts/ui/cfgwizard/*.rrs; do
    "$work/script_examples" "$page" --parse-only
 done
+
+${CC:-cc} -std=gnu2x -Wall -Wextra ${RR_WARNING_FLAGS:-} -O2 \
+    rrclient/tests/cfgwizard_pages.c -o "$work/cfgwizard_pages" \
+    $(pkg-config --cflags --libs librustyscript)
+for page in rrscripts/ui/cfgwizard/*.rrs; do
+   "$work/cfgwizard_pages" "$page"
+done
