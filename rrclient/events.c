@@ -1240,6 +1240,27 @@ static void rrclient_handle_admin_result(const char *event, const char *data, rr
       return;
    }
    if (script_reply) {
+      const char *table = dict_get(script_reply, "talk.target", "");
+      const char *action = dict_get(script_reply, "talk.action", "");
+      const char *profile = rrclient_connection_name(connection);
+      /* Expose only the designated setup catalog and typed configuration
+       * acknowledgements, never the generic admin results (credentials,
+       * user administration and security payloads may be sensitive). */
+      if (profile && *profile && connection && connection->authenticated &&
+          (!strcmp(table, "server-config-catalog") ||
+           (!strcmp(table, "server-audio-routing") &&
+            (!strcmp(action, "backend-staged") || !strcmp(action, "backend-failed") ||
+             !strcmp(action, "snapshot") || !strcmp(action, "rejected"))))) {
+         dict *row = json2dict(dict_get(script_reply, "talk.data", "{}"));
+         if (row) {
+            dict_add(row, "profile", profile);
+            dict_add(row, "action", action);
+            dict_add(row, "table", table);
+            event_emit_dict(!strcmp(table, "server-config-catalog") ? "client.server.config.catalog" :
+                            "client.server.config.routing", NULL, row);
+            dict_free(row);
+         }
+      }
       dict_free(script_reply);
    }
    (void)event;
@@ -1343,6 +1364,7 @@ static void rrclient_handle_admin_command_request(const char *event, const char 
                 !strcmp(command, "audio-routing-status") ||
                 !strcmp(command, "audio-devices-list") || !strcmp(command, "audio-devices-rescan") || !strcmp(command, "audio-card-configure") ||
                  !strcmp(command, "gpio-list") || !strcmp(command, "gpio-status") || !strcmp(command, "gpio-configure") || !strcmp(command, "gpio-remove") || !strcmp(command, "gpio-set") || !strcmp(command, "gpio-connect") || !strcmp(command, "gpio-disconnect") || !strcmp(command, "gpio-move") ||
+                !strcmp(command, "server-config-catalog-get") ||
                 !strcmp(command, "rig-backend-stage") || !strcmp(command, "rig-enabled-set") || !strcmp(command, "pipeline-inventory") || access_action) {
                dict_add(message, "talk.action", command);
                dict_add(message, "talk.cmd", "admin");
