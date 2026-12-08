@@ -761,7 +761,7 @@ static bool tui_sdr_matches(const receiver_directory_entry_t *r) {
    if (!r) {
       return false;
    }
-   if (!rr_sdr_source_visible(r->driver, r->manual, tui_sdr_sources)) {
+   if (!rr_sdr_source_visible(r->driver, r->catalog, r->manual, tui_sdr_sources)) {
       return false;
    }
 
