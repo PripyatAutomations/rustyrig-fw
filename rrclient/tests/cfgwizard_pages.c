@@ -49,6 +49,19 @@ static rrs_value_t *mock(rrs_vm_t *vm, int argc,
       return rrs_string(tmp);
    }
    if (!strcmp(op, "add")) controls++;
+   if (!strcmp(op, "create")) {
+      controls++;
+      /* Factory ID is argument 2 for ui.widget.create and argument 1 for
+       * row/column/button/entry, window ID is argument 0. */
+      int id = argc >= 4 ? 2 : argc >= 2 ? 1 : 0;
+      const char *identifier = rrs_value_string(args[id]);
+      assert(identifier && *identifier);
+      return rrs_widget(identifier);
+   }
+   if (!strcmp(op, "widget_get")) {
+      assert(argc == 1);
+      return rrs_widget(rrs_value_string(args[0]));
+   }
    return rrs_boolean(true);
 }
 
@@ -56,11 +69,16 @@ static void register_mock(rrs_vm_t *vm) {
    static char get[]="get", set[]="set", attach[]="attach";
    static char cards[]="cards", count[]="count", at[]="at";
    static char str[]="str", add[]="add", generic[]="generic";
+   static char create[]="create", widget_get[]="widget_get";
    struct { const char *name; char *kind; } natives[] = {
       {"state.get",get}, {"state.set",set},
       {"ui.wizard.attach",attach}, {"ui.wizard.count",count},
       {"ui.wizard.at",at}, {"server.config.audio.cards",cards},
-      {"ui.add",add}, {"ui.wrap",generic}, {"ui.set",generic},
+      {"ui.add",add}, {"ui.pack",generic}, {"ui.wrap",generic}, {"ui.set",generic},
+      {"ui.widget.create",create}, {"ui.widget.get",widget_get},
+      {"ui.window.create",create}, {"ui.column.create",create},
+      {"ui.row.create",create}, {"ui.button.create",create}, {"ui.entry.create",create},
+      {"ui.show",generic}, {"ui.hide",generic},
       {"ui.destroy",generic}, {"ui.text_style",generic},
       {"ui.val",generic}, {"string.str",str}, {"log.info",generic},
       {"log.warn",generic}, {"timer.after",generic},
