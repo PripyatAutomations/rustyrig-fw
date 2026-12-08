@@ -6179,7 +6179,8 @@ static gboolean audio_canvas_press(GtkWidget *widget, GdkEventButton *event, gpo
       }
       return FALSE;
    }
-   if (audio_document && hit.node >= audio_trunk_base()) {
+   if (audio_document && hit.node >= audio_trunk_base() &&
+       hit.node < audio_trunk_base() + audio_document->trunk_count*2u) {
       if (!hit.on_port && event->button == GDK_BUTTON_PRIMARY && event->type == GDK_2BUTTON_PRESS) {
          const guint index = (hit.node - audio_trunk_base()) / 2u;
          server_audio_view_clear(&v);
