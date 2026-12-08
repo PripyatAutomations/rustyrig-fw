@@ -103,6 +103,7 @@ static void close_decoder(uber *r) {
    r->opus_create=NULL; r->opus_decode=NULL; r->opus_destroy=NULL;
 }
 static void fail(uber *r,const char *reason);
+static void spectrum_view(uber *r);
 static size_t registration_recv(char *data,size_t size,size_t n,void *user) {
    uber *r=user;
    if (size && n>SIZE_MAX/size) return 0;
@@ -304,8 +305,7 @@ static void ws_event(rr_transport_t *t,enum rr_transport_event event,
                   char message[160];
                   snprintf(message,sizeof(message),"UberSDR tune confirmed: %" PRIu64 " Hz %s",r->frequency,r->mode);
                   status(r,message);
-                  if (r->waterfall_enabled && !r->waterfall_center)
-                     r->waterfall_center=r->frequency;
+                  if (r->waterfall_enabled) r->waterfall_center=r->frequency;
                   if (r->spectrum_ws && r->waterfall_enabled)
                      spectrum_view(r);
                   if (r->host.complete) r->host.complete(r->host.user,r->request,true);
