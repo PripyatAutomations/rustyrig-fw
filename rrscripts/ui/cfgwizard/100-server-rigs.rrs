@@ -408,3 +408,17 @@ event ui.timer {
         wz_status("No server acknowledgment. Reopen to verify saved values.")
     }
 }
+
+event ui.wizard.page {
+    if (event.page != "cfgwizard/100-server-rigs.rrs" ||
+        event.action != "validate") return
+    int i = 0
+    while (i < state.get("wz.rig.count")) {
+        if (state.get("wz.rig.new.r" + string.str(i)) == true) {
+            state.set("wz.validation",
+                "Save the new rig before leaving this page.")
+            return
+        }
+        i++
+    }
+}
