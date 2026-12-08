@@ -186,6 +186,12 @@ static char *normalize_cqdx(const char *raw) {
    if (strcmp(dict_get(d,"source",""),"kiwisdr.com/public") ||
        dict_get_type(d,"updatedAt")==VAL_END ||
        !present(d,"receivers[0]","url")) {dict_free(d);return NULL;}
+   long long updated= dict_get_llong(d,"updatedAt",0);
+   if (updated<=0) {dict_free(d);return NULL;}
+   GDateTime *asof_time=g_date_time_new_from_unix_utc(updated);
+   char *asof=asof_time?g_date_time_format(asof_time,"%Y-%m-%d UTC"):NULL;
+   if (asof_time)g_date_time_unref(asof_time);
+   if (!asof) {dict_free(d);return NULL;}
    GString *out=g_string_new("{\"schema\":1,\"provider\":\"cqdx\",\"receivers\":[");
    unsigned added=0;
    for (unsigned i=0;i<10000 && out->len<MAX_BODY;i++) {
@@ -207,16 +213,16 @@ static char *normalize_cqdx(const char *raw) {
       if (u&&n) {
          g_string_append_printf(out,
             "%s{\"url\":\"%s\",\"name\":\"%s\",\"driver\":\"kiwi\","
-            "\"description\":\"CQDX (cqdx.io) KiwiSDR public receiver\","
+            "\"description\":\"CQDX (cqdx.io) listing as of %s\","
             "\"bands\":[%lld,%lld],\"lat\":%.4f,\"lon\":%.4f,"
             "\"users\":%lld,\"users_max\":%lld,\"ext_api\":1,\"offline\":false}",
-            added?",":"",u,n,low*1000,high*1000,lat,lon,
+            added?",":"",u,n,asof,low*1000,high*1000,lat,lon,
             MAX(0,number(d,prefix,"users",0)),MAX(0,number(d,prefix,"usersMax",0)));
          added++;
       }
       free(u);free(n);
    }
-   dict_free(d);g_string_append(out,"]}");
+   dict_free(d);g_free(asof);g_string_append(out,"]}");
    if (!added||out->len>MAX_BODY){g_string_free(out,TRUE);return NULL;}
    return g_string_free(out,FALSE);
 }
