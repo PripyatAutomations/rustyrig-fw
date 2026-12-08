@@ -70,11 +70,16 @@ typedef struct inventory_watch {
    char request[65];
    GPtrArray *rows;
    uint64_t revision;
-   gint64 due;
+   bool dirty;
    struct inventory_watch *next;
 } inventory_watch_t;
 static inventory_watch_t *inventory_watches;
-static void inventory_watch_poll(void);
+static void inventory_watch_flush(void);
+static void inventory_watch_mark_dirty(void) {
+   for (inventory_watch_t *w = inventory_watches; w; w = w->next) {
+      w->dirty = true;
+   }
+}
 static void inventory_watch_close(rrconn_t *client) {
    inventory_watch_t **p = &inventory_watches;
    while (*p) {
@@ -476,7 +481,7 @@ static void rrserver_control_routing_poll(void) {
 }
 void rrserver_objects_poll(void) {
    rrserver_control_routing_poll();
-   inventory_watch_poll();
+   inventory_watch_flush();
    for (subscriber_t *s = subscribers; s; s = s->next) {
       if (!s->pending || !s->frames || !s->client->authenticated) {
          continue;
@@ -1444,10 +1449,11 @@ fail:
    g_ptr_array_unref(rows);
    return false;
 }
-static void inventory_watch_poll(void) {
-   const gint64 now_us = g_get_monotonic_time();
+/* Only reconcile when a producer invalidates inventory. The existing poll
+ * pumps queued output; it does not periodically scan the catalog. */
+static void inventory_watch_flush(void) {
    for (inventory_watch_t *w = inventory_watches; w; w = w->next) {
-      if (!w->client->authenticated || w->due > now_us) {
+      if (!w->client->authenticated || !w->dirty) {
          continue;
       }
       bool pending = false;
@@ -1460,10 +1466,7 @@ static void inventory_watch_poll(void) {
       if (pending) {
          continue;
       }
-      /* Local reconciliation catches legacy module changes without asking
-       * every producer to implement a dirty event. Pace to one watch per
-       * poll, with no per-client network polling. */
-      w->due = now_us + 5 * G_USEC_PER_SEC;
+      w->dirty = false;
       if (!inventory_watch_update(w)) {
          rrconn_t *client = w->client;
          result(client, "object", w->request, "inventory-watch-failed");
@@ -1478,9 +1481,10 @@ static void inventory_watch_start(rrconn_t *client, const char *id) {
    w->client = client;
    g_strlcpy(w->request, id, sizeof(w->request));
    w->rows = g_ptr_array_new_with_free_func(free);
+   w->dirty = true;
    w->next = inventory_watches;
    inventory_watches = w;
-   /* First snapshot is sent by the paced poll loop. */
+   /* Initial snapshot is sent by the transport pump. */
 }
 
 static void rr_object_request(const char *event, const char *data, rrconn_t *client, void *user) {
@@ -1859,6 +1863,7 @@ static void rr_object_changed(const char *event, const char *data, rrconn_t *cli
       return;
    }
    sequence++;
+   inventory_watch_mark_dirty();
 
    dict *d = json2dict(data);
 
@@ -1876,6 +1881,7 @@ static void rr_object_changed(const char *event, const char *data, rrconn_t *cli
 
 static void rr_object_lifecycle(const char *event, const char *uuid, rrconn_t *client, void *user) {
    sequence++;
+   inventory_watch_mark_dirty();
 
    if (!subscribers || !uuid) {
       return;
