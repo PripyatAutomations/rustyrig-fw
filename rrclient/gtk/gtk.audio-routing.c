@@ -6686,6 +6686,49 @@ static void routing_utility_menu(GtkMenuItem *item, gpointer data) {
       routing_queue();
    }
 }
+/* The HQ bus is a live stereo source, not a terminal sound-card sink.
+ * Select one output to avoid playing every receiver twice. */
+static void routing_hq_output_choice(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   const char *sink=g_object_get_data(G_OBJECT(item),"hq-output-sink");
+   if (!sink || !*sink) return;
+   audio_request_device_mixer(sink,"hq.mix",'H');
+   Log(LOG_INFO,"gtk.routing","Requested HQ mixer playback destination %s",sink);
+   routing_queue();
+}
+static void routing_hq_output_menu(GtkWidget *menu) {
+   GtkWidget *heading=gtk_menu_item_new_with_label("Route HQ output to");
+   GtkWidget *choices=gtk_menu_new();
+   const char *current="sink.client.dsp0";
+   if (graph_snapshot)
+      for (guint i=0;i<graph_snapshot->link_count;i++) {
+         const rr_ag_view_link_t *link=&graph_snapshot->links[i];
+         if (link->src>=graph_snapshot->node_count || link->dst>=graph_snapshot->node_count ||
+             strcmp(graph_snapshot->nodes[link->src].id,"hq.mix")) continue;
+         const char *destination=graph_snapshot->nodes[link->dst].id;
+         if (!strcmp(destination,"sink.client.dsp0")) current=destination;
+         else if (g_str_has_prefix(destination,"mix.sink.client.")) current=destination+4;
+      }
+   GtkWidget *primary=gtk_radio_menu_item_new_with_label(NULL,"Primary speaker (dsp0)");
+   gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(primary),!strcmp(current,"sink.client.dsp0"));
+   g_object_set_data_full(G_OBJECT(primary),"hq-output-sink",g_strdup("sink.client.dsp0"),g_free);
+   g_signal_connect(primary,"activate",G_CALLBACK(routing_hq_output_choice),NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(choices),primary);
+   GSList *group=gtk_radio_menu_item_get_group(GTK_RADIO_MENU_ITEM(primary));
+   for (guint i=0;graph_snapshot && i<graph_snapshot->node_count;i++) {
+      const rr_ag_view_node_t *node=&graph_snapshot->nodes[i];
+      if (node->type!=RR_AG_SINK || !g_str_has_prefix(node->id,"sink.client.") ||
+          !strcmp(node->id,"sink.client.dsp0") || graph_missing_since[i]) continue;
+      GtkWidget *option=gtk_radio_menu_item_new_with_label(group,node->id);
+      group=gtk_radio_menu_item_get_group(GTK_RADIO_MENU_ITEM(option));
+      gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(option),!strcmp(current,node->id));
+      g_object_set_data_full(G_OBJECT(option),"hq-output-sink",g_strdup(node->id),g_free);
+      g_signal_connect(option,"activate",G_CALLBACK(routing_hq_output_choice),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(choices),option);
+   }
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(heading),choices);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),heading);
+}
 static gboolean routing_common_block_menu(GdkEventButton *event, double x, double y) {
    if (!graph_snapshot) {
       return FALSE;
@@ -6703,6 +6746,7 @@ static gboolean routing_common_block_menu(GdkEventButton *event, double x, doubl
          continue;
       }
       GtkWidget *menu = gtk_menu_new();
+      if (!strcmp(n->id,"hq.mix")) routing_hq_output_menu(menu);
       if (graph_missing_since[i]) {
          /* Offline blueprint nodes cannot be started by reconnecting cables
           * or conjuring an external SDR. An oscillator can be restored
