@@ -1,9 +1,18 @@
-# Wire protocol review — 2026-10-10
+# Wire protocol review — October 10, 2026 (historical design audit)
 
-Status: audit and proposed design. The [object/property codec foundation](compact-wire-codec.md)
-is implemented and tested; the live wire replacement is not yet enabled.
-The current C implementation is authoritative. This review covers RustyRig
-WebSocket control and binary media, not conventional IRC wire syntax.
+> **Historical design snapshot, not the current wire contract.**
+> Since this audit, `librrprotocol/wire-schema.json` and
+> `wire-version.h` have moved to protocol major **v2** with
+> `rustyrig.v2` WebSocket subprotocol and baseline/optional CAP
+> feature negotiation. The original recommendation to cut over to a
+> compact wire format has been superseded by implementation work.
+> Consult [current compact-wire codec](compact-wire-codec.md),
+> [v2 specification](https://github.com/PripyatAutomations/librrprotocol/blob/main/doc/wire-v2.md),
+> and [documentation audit](DOCUMENTATION-AUDIT-2026-12-08.md).
+
+Original status: proposed design and implementation inventory at that date.
+The C implementation and current generated schema are authoritative.
+This review covers WebSocket control and binary media, not IRC.
 
 ## Recommendation
 
