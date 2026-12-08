@@ -361,6 +361,7 @@ static void admin_gpio_block_row(const rr_gpio_block_info_t *info,void *user) {
    dict_add(row,"chip",info->chip);
    dict_add(row,"owner",info->owner?info->owner:"");
    dict_add(row,"source",info->source?info->source:"");
+   dict_add(row,"device_class",info->device_class?info->device_class:"gpio");
    dict_add_int(row,"offset",info->offset);
    dict_add_bool(row,"output",info->output);
    dict_add_bool(row,"active_low",info->active_low);
@@ -3555,7 +3556,7 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
          unsigned long number=strtoul(offset,&last,10);
          bool valid=arg && *name && *chip && *offset && g_ascii_isdigit(*offset) &&
                     last && !*last && !errno && number<=UINT_MAX;
-         bool ok=valid && rr_gpio_blocks_add(masterdb,rig.hardware,name,chip,(unsigned)number,
+         bool ok=valid && rr_gpio_blocks_add(masterdb,rig.hardware,name,chip,dict_get(arg,"device_class","gpio"),(unsigned)number,
                          dict_get_bool(arg,"output",false),
                          dict_get_bool(arg,"active_low",false),
                          dict_get_bool(arg,"safe",false));
