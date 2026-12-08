@@ -3506,6 +3506,11 @@ static void debug_open_script_debugger(GtkButton *button, gpointer user) {
    gtk_popover_popdown(GTK_POPOVER(user));
    gtk_scripts_debug_open();
 }
+static void debug_open_macro(GtkButton *button, gpointer user) {
+   (void)button;
+   gtk_popover_popdown(GTK_POPOVER(user));
+   gtk_scripts_macro_open();
+}
 static void debug_open_log_settings(GtkButton *button, gpointer user) {
    (void)button;
    gtk_popover_popdown(GTK_POPOVER(user));
@@ -3528,6 +3533,11 @@ static void debug_popover_refresh(GtkWidget *popover, gpointer unused) {
    gtk_widget_set_tooltip_text(logs, "Open the Log tab's Logger Settings dialog");
    g_signal_connect(logs, "clicked", G_CALLBACK(debug_open_log_settings), popover);
    gtk_box_pack_start(GTK_BOX(actions), logs, FALSE, FALSE, 0);
+   GtkWidget *macro = rr_icon_button("recordings");
+   gtk_button_set_label(GTK_BUTTON(macro), "Macro Recorder");
+   gtk_widget_set_tooltip_text(macro, "Record supported control graph layout actions as RustyScript");
+   g_signal_connect(macro, "clicked", G_CALLBACK(debug_open_macro), popover);
+   gtk_box_pack_start(GTK_BOX(actions), macro, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(body), actions, FALSE, FALSE, 0);
    GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
