@@ -127,6 +127,10 @@ jobs:
             -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
             $(pkg-config --cflags glib-2.0 gio-2.0 gtk+-3.0 sqlite3 libcurl libpulse alsa) \
             rrclient/script.c
+          cc -std=gnu2x -fsyntax-only -Wno-unused-parameter \
+            -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
+            $(pkg-config --cflags glib-2.0 gio-2.0 gtk+-3.0 sqlite3 libcurl) \
+            rrclient/gtk/gtk.script-gui.c
       - name: Syntax-check page selection and PCM route widgets
         run: |
           for file in rrclient/gtk/gtk.audio-routing.c rrclient/gtk/gtk.control-graph.c rrclient/gtk/gtk.server-routing.c rrclient/gtk/gtk.graph.c rrclient/gtk/gtk.spectrum.c rrclient/gtk/gtk.map.c; do
