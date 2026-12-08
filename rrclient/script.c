@@ -1307,6 +1307,35 @@ static rrs_value_t *native_wizard_module(rrs_vm_t *vm, int argc, const rrs_value
    g_free(error);
    return rrs_boolean(ok);
 }
+/* Generic synchronous lifecycle signal. Page scripts validate or update
+ * shared state; the controller remains ignorant of each page's contents. */
+static rrs_value_t *native_wizard_signal(rrs_vm_t *vm, int argc, const rrs_value_t *const args[], void *unused) {
+   (void)unused;
+   if (argc != 2 || rrs_value_type(args[0]) != RRS_STRING ||
+       rrs_value_type(args[1]) != RRS_STRING) {
+      rrs_vm_raise(vm, "ui.wizard.signal(enter|leave|validate,page_file)");
+      return NULL;
+   }
+   const char *action = rrs_value_string(args[0]);
+   const char *page = rrs_value_string(args[1]);
+   if ((strcmp(action, "enter") && strcmp(action, "leave") && strcmp(action, "validate")) ||
+       !g_str_has_prefix(page, "cfgwizard/") || strchr(page + 10, '/') ||
+       strlen(page) > 160) {
+      rrs_vm_raise(vm, "Invalid wizard page lifecycle signal");
+      return NULL;
+   }
+   char owner[32];
+   if (!rrscript_host_vm_owner(vm, owner)) return rrs_boolean(false);
+   dict *message = dict_new();
+   if (!message) return rrs_boolean(false);
+   dict_add(message, "owner", owner);
+   dict_add(message, "action", action);
+   dict_add(message, "page", page);
+   event_emit_dict("ui.wizard.page", NULL, message);
+   dict_free(message);
+   return rrs_boolean(true);
+}
+
 static rrs_value_t *native_wizard_attach(rrs_vm_t *vm, int argc, const rrs_value_t *const args[], void *unused) {
    (void)args;
    (void)unused;
@@ -3201,6 +3230,7 @@ static bool register_window_api(rrs_vm_t *vm) {
           rrs_vm_register_native(vm, "ui.wizard.entries", native_wizard_entries, NULL) &&
           rrs_vm_register_native(vm, "ui.wizard.module", native_wizard_module, NULL) &&
           rrs_vm_register_native(vm, "ui.wizard.attach", native_wizard_attach, NULL) &&
+          rrs_vm_register_native(vm, "ui.wizard.signal", native_wizard_signal, NULL) &&
           rrs_vm_register_native(vm, "ui.wizard.count", native_wizard_array, NULL) &&
           rrs_vm_register_native(vm, "ui.wizard.at", native_wizard_array, GINT_TO_POINTER(1)) &&
           rrs_vm_register_native(vm, "server.config.profile", native_server_config, GINT_TO_POINTER(0)) &&
