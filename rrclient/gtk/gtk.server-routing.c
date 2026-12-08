@@ -4605,7 +4605,7 @@ static void audio_add_trunk(GtkMenuItem *item, gpointer user) {
 static GtkWidget *audio_add_menu_items(void) {
    GtkWidget *menu = gtk_menu_new();
    GtkWidget *devices = rr_gtk_graph_menu_category(menu, "Devices");
-   rr_gtk_graph_menu_item(devices, "Add Rig", G_CALLBACK(audio_add_rig_menu), NULL);
+   rr_gtk_graph_menu_item(devices, "Rig", G_CALLBACK(audio_add_rig_menu), NULL);
    rr_gtk_graph_menu_item(devices, "Remote RTL-SDR", G_CALLBACK(audio_add_sdr_menu), NULL);
    GtkWidget *audio = rr_gtk_graph_menu_category(menu, "Audio");
    rr_gtk_graph_menu_item(audio, rrui_patch_audio_device_label(RRUI_PATCH_AUDIO_PHYSICAL), G_CALLBACK(audio_add_soundcard_menu), NULL);
