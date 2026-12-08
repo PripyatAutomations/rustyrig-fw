@@ -17,10 +17,11 @@ $(error Invalid librustyui-curses pkg-config linker flags; reinstall librustyui-
 endif
 endif
 rrclient_headers += $(wildcard rrclient/*.h)
-rrclient_src = $(patsubst %.o,%.c,$(filter-out rrscript/host.o rrscript/sequence.bindings.o rrscript/audio.bindings.o,$(rrclient_objs)))
+rrclient_src = $(patsubst %.o,%.c,$(filter-out rrscript/host.o rrscript/sequence.bindings.o rrscript/audio.bindings.o gpio.host.o,$(rrclient_objs)))
 gtk_headers := $(wildcard rrclient/gtk/*.h)
 
 rrclient := bin/rrclient
+rrclient_objs += gpio.host.o
 rrclient_objs += ws.client.shared.o
 rrclient_objs += files.o
 rrclient_objs += objects.o
@@ -396,3 +397,9 @@ bin/rrclient: ${BUILD_HEADERS} ${libmongoose} ${rrclient_real_objs} ${libfwdspmg
 	@ls -a1ls $@
 	@file $@
 	@size $@
+
+# Shared host-local GPIO provider registry (no libgpiod link in rrclient).
+${BUILD_DIR}/rrclient/gpio.host.o: rrgpio/host.c inc/rrgpio/host.h inc/rrgpio/provider.h
+	@mkdir -p $(dir $@)
+	@echo "[compile] $< => $@"
+	@${CC} ${CFLAGS_RRCLI} ${CFLAGS} ${CFLAGS_WARN} -o $@ -c $<
