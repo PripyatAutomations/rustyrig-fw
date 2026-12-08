@@ -22,6 +22,8 @@ or **Unavailable**. An operator may opt out or require authentication.
 | UberSDR instances | https://instances.ubersdr.org/api/instances | UberSDR | Experimental native Opus and RF spectrum |
 | SDR List | https://sdr-list.xyz/api/v1/receivers | Multiple server protocols | Per-entry driver matters; not all protocols supported |
 | Receiverbook | https://www.receiverbook.de/map?type=openwebrx | Online OpenWebRX | Experimental bounded server-side HTML metadata importer, no stable API |
+| CQDX Kiwi public API | https://cqdx.io/api/v1/receivers/kiwisdr | Published KiwiSDR public receivers | Native Kiwi transport; separate daily cached import; CQDX attribution and as-of timestamp |
+| Receiverbook Kiwi | https://www.receiverbook.de/map?type=kiwisdr | KiwiSDR subset of Receiverbook map | Native Kiwi transport; experimental bounded HTML metadata importer |
 | SDRx.io | https://sdrx.io/stations.json | Historically mixed stations | Disabled by default: endpoint unreliable; keep cached entries |
 
 The above lists are already represented in the receiver-directory code. Adding
@@ -31,7 +33,6 @@ a second feed that indexes the same stations must not duplicate entries.
 
 | Directory/reference | URL | Potential family | Next step |
 |---|---|---|---|
-| CQDX Kiwi public API | https://cqdx.io/api/v1/receivers/kiwisdr | KiwiSDR | Validate public JSON schema/terms and provide optional alternative mirror; de-duplicate Aether |
 | Swiss SDR receivers | https://swiss-sdr.ch/en/receivers | Kiwi, OpenWebRX, Web-888, UberSDR | Browser reference unless a documented bulk feed is offered |
 | Web-888 map/list | https://www.rx-888.com/web/rx.html | Web-888 / Kiwi compatible | Browser reference; verify Kiwi emulation per host |
 | Community SDR map | https://map-sdr.p00lack.cc/ | Mixed receivers | Browser reference; investigate permission for a structured feed |
