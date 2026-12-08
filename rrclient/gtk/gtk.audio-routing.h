@@ -34,6 +34,11 @@ gboolean gtk_audio_routing_annotation_editor_active(bool active);
 /* Whitelisted script UI binding: persistent, redraws all wire canvases. */
 double rr_gtk_routing_wire_sag_get(void);
 void rr_gtk_routing_wire_sag_set(double sag);
+/* Global, persistent GTK shadow appearance shared by local/server canvases. */
+void rr_gtk_routing_shadows_get(double *block_size, double *block_offset,
+                                 double *wire_size, double *wire_offset);
+void rr_gtk_routing_shadows_set(double block_size, double block_offset,
+                                 double wire_size, double wire_offset);
 /* Client-wide preference shared by local and server Patchbay views. */
 gboolean rr_gtk_routing_auto_highlight_get(void);
 void rr_gtk_routing_auto_highlight_set(gboolean enabled);
