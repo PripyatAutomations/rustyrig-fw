@@ -52,11 +52,12 @@ static gboolean apply(rrui_actions_t *actions, const char *id, const char *secon
 }
 int main(void) {
    settings = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+   /* The core owns actions even if GTK has a separate event domain. */
    g_setenv("RRCLIENT_GTK_THREAD_EXPERIMENT", "1", TRUE);
-   assert(!rr_logic_actions());
-   g_unsetenv("RRCLIENT_GTK_THREAD_EXPERIMENT");
    rrui_actions_t *actions = rr_logic_actions();
    assert(actions);
+   g_unsetenv("RRCLIENT_GTK_THREAD_EXPERIMENT");
+   assert(rr_logic_actions() == actions);
    gate_view_t *note = rr_logic_add_note("private note text");
    gate_view_t *gate = rr_logic_add(RR_GATE_AND, 2, false, false);
    assert(note && gate);
