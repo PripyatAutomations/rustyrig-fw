@@ -1340,7 +1340,7 @@ static void rrclient_handle_admin_command_request(const char *event, const char 
                 !strcmp(command, "audio-routing-status") ||
                 !strcmp(command, "audio-devices-list") || !strcmp(command, "audio-devices-rescan") || !strcmp(command, "audio-card-configure") ||
                  !strcmp(command, "gpio-list") || !strcmp(command, "gpio-status") || !strcmp(command, "gpio-configure") || !strcmp(command, "gpio-remove") || !strcmp(command, "gpio-set") || !strcmp(command, "gpio-connect") || !strcmp(command, "gpio-disconnect") || !strcmp(command, "gpio-move") ||
-                !strcmp(command, "rig-backend-stage") || !strcmp(command, "pipeline-inventory") || access_action) {
+                !strcmp(command, "rig-backend-stage") || !strcmp(command, "rig-enabled-set") || !strcmp(command, "pipeline-inventory") || access_action) {
                dict_add(message, "talk.action", command);
                dict_add(message, "talk.cmd", "admin");
             } else {
