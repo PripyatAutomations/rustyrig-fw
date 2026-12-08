@@ -9,6 +9,10 @@ on:
       - 'inc/rrscript/audio.h'
       - 'inc/rrscript/sequence.h'
       - 'rrclient/audio.c'
+      - 'rrclient/database.c'
+      - 'rrserver/database.c'
+      - 'inc/rustyrig/sql.trace.h'
+      - 'rrclient/tests/sql_trace.c'
       - 'rrclient/audio.blocks.c'
       - 'rrclient/audio.processors.c'
       - 'inc/rrclient/audio.processors.h'
@@ -108,6 +112,12 @@ jobs:
           # v5 snapshot fields and negative regression fixtures.
           cc $flags $include $sdk rrclient/audio.route.model.c
           cc $flags $include $sdk rrserver/tests/audio_routing.c
+      - name: Check default redaction and opt-in SQL tracing
+        run: |
+          cc -std=gnu2x -Wall -Wextra -Werror -Iinc \
+            $(pkg-config --cflags glib-2.0 sqlite3) rrclient/tests/sql_trace.c \
+            $(pkg-config --libs glib-2.0 sqlite3) -o /tmp/test-sql-trace
+          /tmp/test-sql-trace
       - name: Execute mono DSP and Auto-notch regressions
         run: bash rrclient/tests/test_audio_processors.sh
       - name: Syntax-check client script PCM event integration
