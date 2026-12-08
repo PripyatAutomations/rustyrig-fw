@@ -78,44 +78,56 @@ ifneq ($(SSTV_TARGET),)
 endif
 
 rrmodem-wefax: wefax/rrmodem-wefax.c
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
+	@echo "[compile] $@ <= $<"
+	$(if $(filter 1,$(V)),,@)$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
 rrmodem-mfsk: mfsk/rrmodem-mfsk.c mfsk/mfsk16-protocol.h
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
+	@echo "[compile] $@ <= $<"
+	$(if $(filter 1,$(V)),,@)$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
 rrmodem-hell: hell/rrmodem-hell.c
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
+	@echo "[compile] $@ <= $<"
+	$(if $(filter 1,$(V)),,@)$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
 rrmodem-time: time/rrmodem-time.c time/wwv-bcd.h
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
+	@echo "[compile] $@ <= $<"
+	$(if $(filter 1,$(V)),,@)$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
 rrmodem-cw: cw/rrmodem-cw.c
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
+	@echo "[compile] $@ <= $<"
+	$(if $(filter 1,$(V)),,@)$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
 rrmodem-thor: thor/rrmodem-thor.c mfsk/mfsk16-protocol.h
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
+	@echo "[compile] $@ <= $<"
+	$(if $(filter 1,$(V)),,@)$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
 rrmodem-navtex: navtex/rrmodem-navtex.c navtex/ccir476.h
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
+	@echo "[compile] $@ <= $<"
+	$(if $(filter 1,$(V)),,@)$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
 rrmodem-rtty: rtty/rrmodem-rtty.c rtty/ita2.h
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
+	@echo "[compile] $@ <= $<"
+	$(if $(filter 1,$(V)),,@)$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
 rrmodem-multimon: multimon/rrmodem-multimon.c
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
+	@echo "[compile] $@ <= $<"
+	$(if $(filter 1,$(V)),,@)$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" "$<" -lm $(LDLIBS)
 
 rrmodem-aprs: aprs/rrmodem-aprs.c aprs/kiss.c aprs/kiss.h
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" aprs/rrmodem-aprs.c aprs/kiss.c -lm $(LDLIBS)
+	@echo "[compile] $@ <= $<"
+	$(if $(filter 1,$(V)),,@)$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 $(LDFLAGS) -o "$@" aprs/rrmodem-aprs.c aprs/kiss.c -lm $(LDLIBS)
 
 test-aprs-kiss:
 	@mkdir -p "$(BUILD_DIR)/tests"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror \
+	@echo "[compile] $@ <= $<"
+	$(if $(filter 1,$(V)),,@)$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror \
 		-o "$(BUILD_DIR)/tests/aprs-kiss" tests/aprs_kiss.c aprs/kiss.c
 	@"$(BUILD_DIR)/tests/aprs-kiss"
 
 test-mfsk: rrmodem-mfsk
 	@mkdir -p "$(BUILD_DIR)/tests"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror \
+	@echo "[compile] $@ <= $<"
+	$(if $(filter 1,$(V)),,@)$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror \
 		-o "$(BUILD_DIR)/tests/mfsk-protocol" tests/mfsk_protocol.c
 	@"$(BUILD_DIR)/tests/mfsk-protocol"
 	@python3 tests/mfsk_worker.py ./rrmodem-mfsk
@@ -125,12 +137,14 @@ test-hell: rrmodem-hell
 
 test-ft8-clock:
 	@mkdir -p "$(BUILD_DIR)/tests"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror -o "$(BUILD_DIR)/tests/ft8-slot-time" tests/ft8_slot_time.c
+	@echo "[compile] $@ <= $<"
+	$(if $(filter 1,$(V)),,@)$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror -o "$(BUILD_DIR)/tests/ft8-slot-time" tests/ft8_slot_time.c
 	@"$(BUILD_DIR)/tests/ft8-slot-time"
 
 test-time: rrmodem-time
 	@mkdir -p "$(BUILD_DIR)/tests"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror -o "$(BUILD_DIR)/tests/wwv-bcd" tests/wwv_bcd.c
+	@echo "[compile] $@ <= $<"
+	$(if $(filter 1,$(V)),,@)$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror -o "$(BUILD_DIR)/tests/wwv-bcd" tests/wwv_bcd.c
 	@"$(BUILD_DIR)/tests/wwv-bcd"
 	@python3 tests/time_worker.py ./rrmodem-time
 	@python3 tests/wwv_pcm.py ./rrmodem-time
@@ -146,7 +160,8 @@ test-navtex: rrmodem-navtex
 
 test-rtty: rrmodem-rtty
 	@mkdir -p "$(BUILD_DIR)/tests"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror \
+	@echo "[compile] $@ <= $<"
+	$(if $(filter 1,$(V)),,@)$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror \
 		-o "$(BUILD_DIR)/tests/ita2-mapping" tests/ita2_mapping.c
 	@"$(BUILD_DIR)/tests/ita2-mapping"
 	@python3 tests/rtty_worker.py ./rrmodem-rtty
@@ -169,7 +184,8 @@ rrmodem-sstv: sstv/rrmodem-sstv.c fetch-sstv
 	@test -f "$(SSTV_SRC)/src/sstv_decode.h" || { \
 		echo "Missing sstv-ref source at $(SSTV_SRC); clone https://github.com/brainwagon/sstv-ref.git there" >&2; exit 1; \
 	}
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -I"$(SSTV_SRC)/src" $(LDFLAGS) \
+	@echo "[compile] $@ <= $<"
+	$(if $(filter 1,$(V)),,@)$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -I"$(SSTV_SRC)/src" $(LDFLAGS) \
 		-o "$@" sstv/rrmodem-sstv.c $(SSTV_SOURCES) $(LDLIBS)
 
 # Generates a 16-kHz Martin M1 waveform using the same external C
