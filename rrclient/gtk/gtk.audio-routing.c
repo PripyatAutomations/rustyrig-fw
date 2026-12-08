@@ -924,24 +924,18 @@ static gboolean routing_pcm_node_visible(const rr_ag_view_node_t *node) {
    if (!routing_block_on_page(node->id)) {
       return FALSE;
    }
-   /* Shared RustyUI policy, not a client-only determination. Offline
-    * inventory ghosts count as stale; failed runtime nodes also qualify. */
-   gboolean stale = FALSE;
-   if (!routing_show_inactive_blocks && graph_snapshot) {
+   /* Visibility never affects the saved graph. A stopped, starting,
+    * failed or disconnected block is inactive, regardless of device type. */
+   gboolean inactive = node->health != RR_AG_HEALTHY;
+   if (graph_snapshot) {
       for (guint i = 0; i < graph_snapshot->node_count; i++) {
          if (&graph_snapshot->nodes[i] == node) {
-            stale = graph_missing_since[i] != 0;
+            inactive |= graph_missing_since[i] != 0;
             break;
          }
       }
    }
-   /* Selected physical devices must remain visible even if their backend
-    * failed to open. The node's failed appearance helps diagnose the card. */
-   gboolean physical_device = !strcmp(node->id, "local.src.dsp0") ||
-                              !strcmp(node->id, "sink.client.dsp0") ||
-                              g_str_has_prefix(node->id, "src.client.") ||
-                              g_str_has_prefix(node->id, "sink.client.");
-   if (!rrui_patch_block_visible(routing_show_inactive_blocks, stale, node->health == RR_AG_FAILED && !physical_device))
+   if (!rrui_patch_block_visible(routing_show_inactive_blocks, inactive, node->health == RR_AG_FAILED))
       return FALSE;
    /* "None" is not an audio device. Keep disconnected but selected cards
     * visible; hide only the implicit legacy ports when their direction is
@@ -5020,6 +5014,8 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
                                          : n->health == RR_AG_FAILED ? "Audio device failed"
                                          : routing_modem_slot_id(n->id) ? "" : format_details[i],
                                .failed = n->health == RR_AG_FAILED,
+                               /* An idle block is not running. Red is an
+                                * outline only; selection overrides it in blue. */
                                .stale = graph_missing_since[i] != 0 || n->health == RR_AG_STARTING || n->health == RR_AG_STOPPED,
                                .selected = routing_graph_is_selected(n->id) || !g_strcmp0(graph_focus_id, n->id),
                                .bypass_pins = FALSE,
