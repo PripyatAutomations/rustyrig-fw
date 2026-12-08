@@ -922,15 +922,26 @@ static gboolean routing_same_snapshot_node(const rr_ag_view_node_t *old, const r
    }
    return !strcmp(old->id, now->id);
 }
+/* Reserve a layout slot even when the user temporarily hides inactive,
+ * modem or effect blocks. This is geometry, not a visibility filter:
+ * switching a checkbox must never make an occupied location available. */
+static gboolean routing_pcm_node_reserved(const rr_ag_view_node_t *node) {
+   if (!node || !routing_block_on_page(node->id))
+      return FALSE;
+   /* Explicitly disabled implicit legacy devices aren't physical blocks. */
+   if (!strcmp(node->id, "local.src.dsp0") &&
+       (!g_strcmp0(cfg_get("audio.capture-device"), "none") ||
+        (!g_strcmp0(cfg_get("audio.capture-device"), "default") && (!cfg_get("audio.capture-devices") || !*cfg_get("audio.capture-devices"))))) {
+      return FALSE;
+   }
+   if (!strcmp(node->id, "sink.client.dsp0") && !g_strcmp0(cfg_get("audio.playback-device"), "none")) {
+      return FALSE;
+   }
+   return TRUE;
+}
 static gboolean routing_pcm_node_visible(const rr_ag_view_node_t *node) {
-   if (!node) {
+   if (!routing_pcm_node_reserved(node))
       return FALSE;
-   }
-   if (!routing_block_on_page(node->id)) {
-      return FALSE;
-   }
-   /* Visibility never affects the saved graph. A stopped, starting,
-    * failed or disconnected block is inactive, regardless of device type. */
    gboolean inactive = node->health != RR_AG_HEALTHY;
    if (graph_snapshot) {
       for (guint i = 0; i < graph_snapshot->node_count; i++) {
@@ -942,17 +953,6 @@ static gboolean routing_pcm_node_visible(const rr_ag_view_node_t *node) {
    }
    if (!rrui_patch_block_visible(routing_show_inactive_blocks, inactive, node->health == RR_AG_FAILED))
       return FALSE;
-   /* "None" is not an audio device. Keep disconnected but selected cards
-    * visible; hide only the implicit legacy ports when their direction is
-    * explicitly disabled. */
-   if (!strcmp(node->id, "local.src.dsp0") &&
-       (!g_strcmp0(cfg_get("audio.capture-device"), "none") ||
-        (!g_strcmp0(cfg_get("audio.capture-device"), "default") && (!cfg_get("audio.capture-devices") || !*cfg_get("audio.capture-devices"))))) {
-      return FALSE;
-   }
-   if (!strcmp(node->id, "sink.client.dsp0") && !g_strcmp0(cfg_get("audio.playback-device"), "none")) {
-      return FALSE;
-   }
    if (!routing_modems_visible && g_str_has_prefix(node->id, "modem")) {
       return FALSE;
    }
@@ -2358,7 +2358,7 @@ static void routing_layout_auto(gboolean reset) {
          guint order = 0;
          for (guint i = 0; i < graph_snapshot->node_count; i++) {
             const rr_ag_view_node_t *node = &graph_snapshot->nodes[i];
-            if (!routing_pcm_node_visible(node)) {
+            if (!routing_pcm_node_reserved(node)) {
                continue;
             }
             char visual[64];
@@ -2366,7 +2366,7 @@ static void routing_layout_auto(gboolean reset) {
             gboolean duplicate = FALSE;
             for (guint j = 0; j < i; j++) {
                char previous[64];
-               if (routing_pcm_node_visible(&graph_snapshot->nodes[j]) && !strcmp(id, routing_visual_id(graph_snapshot->nodes[j].id, previous))) {
+               if (routing_pcm_node_reserved(&graph_snapshot->nodes[j]) && !strcmp(id, routing_visual_id(graph_snapshot->nodes[j].id, previous))) {
                   duplicate = TRUE;
                   break;
                }
@@ -2393,7 +2393,7 @@ static void routing_layout_auto(gboolean reset) {
       for (guint i = 0; i < count; i++) {
          canonical[i] = G_MAXUINT;
          const rr_ag_view_node_t *node = &graph_snapshot->nodes[i];
-         if (!routing_pcm_node_visible(node)) {
+         if (!routing_pcm_node_reserved(node)) {
             visual[i].hidden = TRUE;
             continue;
          }
@@ -2450,7 +2450,7 @@ static void routing_layout_auto(gboolean reset) {
    gboolean new_downstream[RR_AUDIO_GRAPH_MAX_NODES] = {FALSE};
    for (guint i = 0; i < count; i++) {
       new_neighbor[i] = -1;
-      if (!routing_pcm_node_visible(&graph_snapshot->nodes[i])) {
+      if (!routing_pcm_node_reserved(&graph_snapshot->nodes[i])) {
          continue;
       }
       char visual[64];
@@ -2463,8 +2463,8 @@ static void routing_layout_auto(gboolean reset) {
       }
       for (guint j = 0; j < graph_snapshot->link_count; j++) {
          const rr_ag_view_link_t *edge = &graph_snapshot->links[j];
-         if (edge->src >= count || edge->dst >= count || !routing_pcm_node_visible(&graph_snapshot->nodes[edge->src]) ||
-             !routing_pcm_node_visible(&graph_snapshot->nodes[edge->dst])) {
+         if (edge->src >= count || edge->dst >= count || !routing_pcm_node_reserved(&graph_snapshot->nodes[edge->src]) ||
+             !routing_pcm_node_reserved(&graph_snapshot->nodes[edge->dst])) {
             continue;
          }
          gboolean downstream = edge->dst == i;
@@ -2502,8 +2502,8 @@ static void routing_layout_auto(gboolean reset) {
       for (guint j = 0; j < graph_snapshot->link_count; j++) {
          const rr_ag_view_link_t *edge = &graph_snapshot->links[j];
 
-         if (edge->src >= count || edge->dst >= count || !routing_pcm_node_visible(&graph_snapshot->nodes[edge->src]) ||
-             !routing_pcm_node_visible(&graph_snapshot->nodes[edge->dst])) {
+         if (edge->src >= count || edge->dst >= count || !routing_pcm_node_reserved(&graph_snapshot->nodes[edge->src]) ||
+             !routing_pcm_node_reserved(&graph_snapshot->nodes[edge->dst])) {
             continue;
          }
          const guint next = MIN(count - 1, depth[edge->src] + 1);
@@ -2522,7 +2522,7 @@ static void routing_layout_auto(gboolean reset) {
    guint max_band = 0;
 
    for (guint i = 0; i < count; i++) {
-      if (!routing_pcm_node_visible(&graph_snapshot->nodes[i])) {
+      if (!routing_pcm_node_reserved(&graph_snapshot->nodes[i])) {
          continue;
       }
       guint layer = depth[i], band = layer / columns;
@@ -2540,7 +2540,7 @@ static void routing_layout_auto(gboolean reset) {
 
    for (guint i = 0; i < count; i++) {
       const rr_ag_view_node_t *node = &graph_snapshot->nodes[i];
-      if (!routing_pcm_node_visible(node)) {
+      if (!routing_pcm_node_reserved(node)) {
          continue;
       }
       const guint layer = depth[i], band = layer / columns;
@@ -2555,7 +2555,7 @@ static void routing_layout_auto(gboolean reset) {
     * automatic placements without placing a block over an earlier one. */
    for (unsigned pass = 0; pass < 2; pass++) {
       for (guint i = 0; i < count; i++) {
-         if (!routing_pcm_node_visible(&graph_snapshot->nodes[i])) {
+         if (!routing_pcm_node_reserved(&graph_snapshot->nodes[i])) {
             continue;
          }
          routing_position_t *p = routing_position(graph_snapshot->nodes[i].id);
@@ -2566,7 +2566,7 @@ static void routing_layout_auto(gboolean reset) {
          do {
             collision = FALSE;
             for (guint j = 0; j < count; j++) {
-               if (i == j || !routing_pcm_node_visible(&graph_snapshot->nodes[j])) {
+               if (i == j || !routing_pcm_node_reserved(&graph_snapshot->nodes[j])) {
                   continue;
                }
                routing_position_t *q = routing_position(graph_snapshot->nodes[j].id);
@@ -2590,7 +2590,7 @@ static void routing_layout_auto(gboolean reset) {
    /* On first appearance, put wired blocks beside the block they connect to,
     * not at the end of a type-based lane. Existing manual positions win. */
    for (guint i = 0; i < count; i++) {
-      if (new_neighbor[i] < 0 || !routing_pcm_node_visible(&graph_snapshot->nodes[i])) {
+      if (new_neighbor[i] < 0 || !routing_pcm_node_reserved(&graph_snapshot->nodes[i])) {
          continue;
       }
       const rr_ag_view_node_t *node = &graph_snapshot->nodes[i];
@@ -2613,7 +2613,7 @@ static void routing_layout_auto(gboolean reset) {
             }
             clear = TRUE;
             for (guint j = 0; j < count; j++) {
-               if (i == j || !routing_pcm_node_visible(&graph_snapshot->nodes[j])) {
+               if (i == j || !routing_pcm_node_reserved(&graph_snapshot->nodes[j])) {
                   continue;
                }
                routing_position_t *other = routing_position(graph_snapshot->nodes[j].id);
@@ -2638,6 +2638,20 @@ static void routing_layout_auto(gboolean reset) {
             char visual[64];
             g_hash_table_remove(graph_pending_connected, routing_visual_id(node->id, visual));
          }
+      }
+   }
+   /* Lock down every position that this first layout actually assigned.
+    * Reconnection and active/inactive transitions are NOT layout actions.
+    * Newly discovered nodes are placed around these reserved rectangles. */
+   for (guint i = 0; i < count; i++) {
+      const rr_ag_view_node_t *n = &graph_snapshot->nodes[i];
+      if (!routing_pcm_node_reserved(n) ||
+          (routing_modem_slot_id(n->id) && g_str_has_suffix(n->id, ".tx")))
+         continue;
+      routing_position_t *pos = routing_position(n->id);
+      if (pos && !pos->pinned) {
+         pos->pinned = TRUE;
+         routing_position_save(n->id, pos);
       }
    }
 }
@@ -6996,11 +7010,8 @@ static void routing_graph_snapshot_event(const rr_event_message_t *message, void
    }
 
    /* A periodic topology refresh must never steal a node from the pointer while the user is dragging it. Reflow after drag release instead. */
-   if (graph_node_drag < 0) {
-      if (routing_auto_placement_enabled) {
-         routing_layout_auto(FALSE);
-      }
-   }
+   if (graph_node_drag < 0 && topology_changed && routing_auto_placement_enabled)
+      routing_layout_auto(FALSE);
    graph_canvas_update_size();
    graph_profile_update_buttons();
 }
