@@ -1,4 +1,4 @@
-# rustyrig-gpio: optional GPIO provider and graph integration
+# rustyrig-server-gpiod: optional GPIO provider and graph integration
 
 GPIO is a **host hardware provider**, not CAT and not a way to change a
 server's or client's display brightness by default. Display backlights might
@@ -7,8 +7,8 @@ its capabilities; no provider should impersonate another one.
 
 ## Implemented foundation
 
-- An independently buildable `rustyrig-gpio.so` using **libgpiod v2**.
-  The package `rustyrig-gpio` installs the module in rrserver's module
+- An independently buildable `rustyrig-server-gpiod.so` using **libgpiod v2**.
+  The package `rustyrig-server-gpiod` installs the module in rrserver's module
   search directory only; rrclient never loads or claims GPIO. A missing module must be ordinary.
 - `inc/rrgpio/provider.h` is a versioned, process-local API for enumerating
   chips and lines (chip path/name/label, line offset/name, owner/used state,
