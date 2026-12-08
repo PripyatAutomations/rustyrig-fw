@@ -54,7 +54,8 @@ void az_lookup(char side) {
 void az_create() {
     if (state.get("az.created") != null) { return }
     ui.panel("az_workbench", "Callsign / A-Z Distance and Bearing")
-    ui.add("az_workbench", "column", "az_body", "")
+    widget body = ui.column.create(ui.widget.get("az_workbench"), "az_body")
+    ui.pack("az_workbench", body, dict { fit_width=true; padding=5; })
     ui.add("az_body", "label", "az_title", "Callsign lookup and A/Z great-circle path")
     ui.add("az_body", "row", "az_a_row", "")
     ui.add("az_a_row", "entry", "az_a_call", "A callsign")
