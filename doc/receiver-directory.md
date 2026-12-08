@@ -483,17 +483,25 @@ Kiwi connections are currently local-only**; rrserver proxy credential
 forwarding is not implemented and the Add SDR dialog rejects that
 combination rather than silently ignoring the password.
 
-## Unified directories: KiwiSDR, OpenWebRX, Manual and Cluster
+## Individual SDR directory visibility
 
-One SDR Directory merges the supported provider catalogs and locally added
-receivers. GTK's **Directories** dropdown and the TUI's **Directories** popup
-allow multiple checkboxes simultaneously: KiwiSDR, OpenWebRX / OpenWebRX+,
-Manual / Local, Cluster and Other. The graphical TUI opens the same
-multi-select with **D**. The setting is preserved in
-`~/.config/rustyrig/receiver-directories.ini`. Hiding a source only changes
-visibility: favorites, marks and cached receivers are never deleted by a
-checkbox. Cluster hardware discovery is sourced from the signed resource catalog;
-checking it only changes which discovered SDRs are visible.
+One SDR Directory merges supported upstream catalogs and locally added
+receivers. The GTK **Directories** dropdown and TUI **Directories** popup
+offer independent checkboxes for each known upstream and receiver family:
+KiwiSDR/AetherSDR, OpenWebRX, SpyServer, FM-DX, UberSDR, SDR List,
+SDRx, Receiverbook, NovaSDR, PhantomSDR, Web-888, WebSDR, VertexSDR,
+rtl_tcp, SDR++, SoapyRemote, KA9Q, Manual/Local and Cluster.
+The TUI opens this multi-select with **D**.
+
+The cache records both the upstream directory and the underlying
+receiver protocol. Both relevant filters apply: disabling SDRx hides its
+entries even if their receiver type is SpyServer; disabling SpyServer hides
+those receiver types regardless of upstream. Unknown sources are left visible
+rather than guessed into an unrelated category. This affects visibility only:
+favorites, marks and cached receivers are never deleted by a checkbox.
+Preferences use `visible_sources_v2` in
+`~/.config/rustyrig/receiver-directories.ini`; the old aggregate Other
+checkbox is not carried into the new format.
 
 Receiver names are explicitly prefixed with the platform, such as
 `[KiwiSDR] Station A` and `[OpenWebRX] Station B`, in GTK, TUI and
