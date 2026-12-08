@@ -1879,6 +1879,16 @@ static void rr_object_changed(const char *event, const char *data, rrconn_t *cli
    dict_free(d);
 }
 
+/* Producers without a model lifecycle event can explicitly invalidate the
+ * inventory, instead of relying on recurring scans. */
+static void rr_inventory_changed(const char *event, const char *data, rrconn_t *client, void *user) {
+   (void)event;
+   (void)data;
+   (void)client;
+   (void)user;
+   inventory_watch_mark_dirty();
+}
+
 static void rr_object_lifecycle(const char *event, const char *uuid, rrconn_t *client, void *user) {
    sequence++;
    inventory_watch_mark_dirty();
@@ -1910,6 +1920,7 @@ void rrserver_objects_register_events(void) {
    event_on("object.model.added", rr_object_lifecycle, NULL);
    event_on("object.model.removed", rr_object_lifecycle, NULL);
    event_on("object.model.schema", rr_object_lifecycle, NULL);
+   event_on("inventory.changed", rr_inventory_changed, NULL);
 }
 
 void rrserver_objects_fini(void) {
