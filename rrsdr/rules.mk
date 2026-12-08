@@ -10,10 +10,12 @@ bins += bin/rrsdr
 extra_clean += bin/rrsdr $(BUILD_DIR)/rrsdr/main.o $(BUILD_DIR)/rrsdr/owner.o
 bin/rrsdr: $(rrsdr_objs) $(BUILD_DIR)/rrsdr/main.o $(BUILD_DIR)/rrsdr/owner.o
 	@mkdir -p bin
-	@$(CC) -o $@ $(filter %.o,$^) $(rrsdr_libs) $(MEDIA_LDFLAGS)
+	@echo "[link] $@"
+	$(Q)$(CC) -o $@ $(filter %.o,$^) $(rrsdr_libs) $(MEDIA_LDFLAGS)
 $(BUILD_DIR)/rrsdr/%.o: rrsdr/%.c rrsdr/rtl.h rrsdr/slice.h rrsdr/owner.h rrsdr/graph.h rrsdr/waterfall.h ${BUILD_HEADERS} ${OBJECT_ORDER_ONLY}
 	@mkdir -p $(dir $@)
-	@$(CC) $(MEDIA_CFLAGS) $(rrsdr_cflags) -pthread -fPIC -c -o $@ $<
+	@echo "[compile] $< => $@"
+	$(Q)$(CC) $(MEDIA_CFLAGS) $(rrsdr_cflags) -pthread -fPIC -c -o $@ $<
 endif
 endif
 endif
