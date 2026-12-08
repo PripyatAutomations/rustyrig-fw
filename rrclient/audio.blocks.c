@@ -591,6 +591,21 @@ static void util_apply(const rr_audio_utility_request_t *r) {
          }
          util_save(slot, "route", "M");
       }
+      /* Only a newly created first AF viewer receives a default PCM wire.
+       * Never rewire restored graphs or subsequent diagnostic viewers. */
+      if (!utility_restoring && r->kind == RR_UTILITY_AF_VIEW) {
+         bool first = true;
+         for (unsigned i = 0; i < RR_AUDIO_UTILITY_MAX; i++) {
+            if (i != slot - 1 && utilities[i].info.active && utilities[i].info.kind == RR_UTILITY_AF_VIEW) {
+               first = false;
+               break;
+            }
+         }
+         if (first) {
+            g_strlcpy(u->info.source_a, "local.src.dsp0", sizeof(u->info.source_a));
+            util_save(slot, "input", u->info.source_a);
+         }
+      }
    } else if (!u->info.active ||
               (rr_audio_utility_radio_view(u->info.kind) && r->action != 'D' &&
                !(u->info.kind == RR_UTILITY_AF_VIEW && r->action == 'I'))) {
