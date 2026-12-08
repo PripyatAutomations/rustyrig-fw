@@ -5861,7 +5861,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                                   : state.kind == 'R' ? "Resampler"
                                   : state.kind == 'E' ? "Stereo Listener"
                                   : state.kind == 'P' ? "Multi-input Selector"
-                                                      : "A/B Switch";
+                                                      : "Switch, A/B, Audio";
                g_strlcpy(node->rig, name, sizeof(node->rig));
                node->rate_hz = node->downstream_rate_hz = state.rate_hz;
                node->channels = state.kind == 'T' || state.kind == 'D' ? 2 : 1;
