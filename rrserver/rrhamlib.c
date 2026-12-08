@@ -250,14 +250,23 @@ static void execute_command(RIG *rig, tx_watchdog_t *watch, const uint8_t *comma
          }
          ptt_t ptt = RIG_PTT_ON;
          rc = rig_get_ptt(rig, vfo, &ptt);
-         if (rc != RIG_OK) {
+         if (rc == -RIG_ENAVAIL) {
+            /* Some rigctld backends expose the RX VFO but cannot report
+             * per-VFO PTT. Keep RX state, never imply that PTT is OFF. */
+            static uint32_t reported_ptt_unavailable;
+            if (!(reported_ptt_unavailable & (UINT32_C(1) << index))) {
+               fprintf(stderr,"rrhamlib: VFO %c PTT readback unavailable; RX state remains live, TX state UNKNOWN\n",'A'+index);
+               reported_ptt_unavailable |= UINT32_C(1) << index;
+            }
+            reply[0] = 3;
+         } else if (rc != RIG_OK) {
             fprintf(stderr, "rrhamlib: poll VFO %c PTT failed: %s\n", index == 0 ? 'A' : 'B', rigerror(rc));
             return;
          }
          rr_hamlib_ipc_put32(reply + 4, (uint32_t)freq);
          rr_hamlib_ipc_put32(reply + 8, wire_mode(mode));
          rr_hamlib_ipc_put32(reply + 12, width > 0 && (uint64_t)width <= UINT32_MAX ? (uint32_t)width : 0);
-         reply[1] = ptt == RIG_PTT_OFF ? 0 : 1;
+         reply[1] = rc == RIG_OK && ptt == RIG_PTT_OFF ? 0 : 1;
          break;
       }
       case RR_HAMLIB_OP_PTT_ON: {
@@ -637,7 +646,7 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
          }
          /* A failed read is not an ordinary rejected tuning command:
           * the CAT link may be lost, so retire the child after replying. */
-         if (task_type == RR_HAMLIB_IPC_REQUEST && op == RR_HAMLIB_OP_POLL && reply[0] != 0 && reply[0] != 2) {
+         if (task_type == RR_HAMLIB_IPC_REQUEST && op == RR_HAMLIB_OP_POLL && reply[0] != 0 && reply[0] != 2 && reply[0] != 3) {
             fprintf(stderr,
                     "rrhamlib: CAT observation failed on VFO %c; "
                     "retiring worker (PTT state UNKNOWN)\n",
