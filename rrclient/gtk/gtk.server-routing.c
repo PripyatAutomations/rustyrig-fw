@@ -8378,6 +8378,26 @@ static void advanced_graph_open(GtkButton *button, gpointer user) {
    loaded = may_edit = FALSE;
 }
 
+static void audio_setup_wizard(GtkButton *button, gpointer unused) {
+   (void)button;
+   (void)unused;
+   const char *profile = selected();
+   if (!profile || !*profile) {
+      audio_status_set("Select a connected server first.");
+      return;
+   }
+   if (audio_dirty || *audio_pending_kind) {
+      audio_status_set("Apply or discard staged routing changes before opening server setup.");
+      return;
+   }
+   dict *request = dict_new();
+   if (request) {
+      dict_add(request, "scope", "server");
+      dict_add(request, "profile", profile);
+      event_emit_dict("client.setup.wizard.open", NULL, request);
+      dict_free(request);
+   }
+}
 GtkWidget *gtk_server_routing_page(void) {
    if (!server_marks) {
       server_marks = rr_marks_new(server_marks_changed, NULL);
@@ -8578,7 +8598,10 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_flow_box_insert(GTK_FLOW_BOX(toolbar), add_page, -1);
    gtk_flow_box_insert(GTK_FLOW_BOX(toolbar), edit_page, -1);
    server_annotation_tools = toolbar;
-   GtkWidget *graph_actions[] = {auto_button, settings,     add_button,        refresh, scan_sdr,
+   GtkWidget *setup = gtk_button_new_with_label("Setup Wizard");
+   gtk_widget_set_tooltip_text(setup, "Open the RustyScript configuration wizard for the selected server");
+   g_signal_connect(setup, "clicked", G_CALLBACK(audio_setup_wizard), NULL);
+   GtkWidget *graph_actions[] = {auto_button, settings,     add_button,        setup, refresh, scan_sdr,
                                  status_sdr,  export_graph, import_graph, audio_save_button, advanced};
    for (guint i = 0; i < G_N_ELEMENTS(graph_actions); i++) {
       gtk_flow_box_insert(GTK_FLOW_BOX(toolbar), graph_actions[i], -1);
