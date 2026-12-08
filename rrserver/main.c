@@ -882,9 +882,9 @@ int main(int argc, char **argv) {
    /* Must precede configured GPIO mapping registration. The provider only
     * advertises its ABI at load time and never claims a line implicitly. */
    if (module_dir && *module_dir) {
-      char *gpio_module = g_build_filename(module_dir, "rustyrig-gpio.so", NULL);
-      if (g_file_test(gpio_module, G_FILE_TEST_IS_REGULAR) && !rr_find_loaded_module("rustyrig-gpio")) {
-         if (!rr_load_module("rustyrig-gpio"))
+      char *gpio_module = g_build_filename(module_dir, "rustyrig-server-gpiod.so", NULL);
+      if (g_file_test(gpio_module, G_FILE_TEST_IS_REGULAR) && !rr_find_loaded_module("rustyrig-server-gpiod")) {
+         if (!rr_load_module("rustyrig-server-gpiod"))
             Log(LOG_WARN, "hardware.gpio", "Installed GPIO provider could not register: %s", gpio_module);
       }
       g_free(gpio_module);
@@ -1217,7 +1217,7 @@ int main(int argc, char **argv) {
    if (rr_find_loaded_module("rrserver-hamlib")) {
       rr_unload_module("rrserver-hamlib");
    }
-   if (rr_find_loaded_module("rustyrig-gpio")) rr_unload_module("rustyrig-gpio");
+   if (rr_find_loaded_module("rustyrig-server-gpiod")) rr_unload_module("rustyrig-server-gpiod");
    /* Audio modules may have been discovered without a config stanza. */
    if (rr_find_loaded_module("librustyaxe-pulse")) {
       rr_unload_module("librustyaxe-pulse");
