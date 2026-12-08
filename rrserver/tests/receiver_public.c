@@ -70,7 +70,7 @@ int main(void) {
    one=normalize(&sources[6],kiwi_html);
    assert(one && valid_snapshot(&sources[6],one));
    assert(strstr(one,"\"driver\":\"kiwi\""));
-   assert(strstr(one,"\"provider\":\"receiverbook-kiwi\""));
+   assert(strstr(one,"\"provider\":\"rbkiwi\""));
    g_free(one);
    puts("PASS: public SDR catalogs incl. CQDX and Receiverbook Kiwi schemas");
    return 0;
