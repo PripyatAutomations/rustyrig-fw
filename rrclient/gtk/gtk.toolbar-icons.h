@@ -42,13 +42,16 @@ static const rr_icon_asset rr_icon_assets[] = {
    {"help", "<path d=\"M12 5C9 2 5 2 2 3v16c4-1 7 0 10 2 3-2 6-3 10-2V3c-3-1-7-1-10 2v16\"/>"},
    {"disconnect", "<path d=\"M8 2v6m8-6v6M5 8h14v3a7 7 0 0 1-7 7v4M5 11a7 7 0 0 0 7 7\"/>"},
    {"recordings", "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"4.5\" fill=\"black\"/>"},
-   /* A little bug looking up at the approaching sneaker. */
+   /* A big eight-legged spider beneath a descending sneaker. */
    {"script-debugger",
-    "<g stroke-width=\"1.35\"><path d=\"M3 2h7l1 3 5 2q5 0 5 3v1H3zM3 9h17M12 5l-2 1m5 1-2 1\"/>"
-    "<ellipse cx=\"12\" cy=\"18.5\" rx=\"4\" ry=\"3.5\"/><circle cx=\"12\" cy=\"14\" r=\"2.5\"/>"
-    "<path d=\"M10 12l-2-2m6 2 2-2M8 16l-3-1m3 3-3 1m4 2-2 2m9-7 3-1m-3 3 3 1m-4 2 2 2\"/>"
-    "<circle cx=\"11\" cy=\"14\" r=\".35\" fill=\"black\"/><circle cx=\"13\" cy=\"14\" r=\".35\" fill=\"black\"/>"
-    "</g>"},
+    "<g stroke-width=\"1.35\">"
+    "<path d=\"M3 1.5h6v2l6 1.5q5-.1 6 2.5V9H3zM3 7h17M11 3.9l-1.5 1m4-0.4-1.5 1\"/>"
+    "<path d=\"M9 13 5 11.5 2 13M8 15.5 4 14.5 1.5 17M7.5 18 4 18.5 2 21M9 20 6 21.5 5.5 23"
+    "M15 13 19 11.5 22 13M16 15.5 20 14.5 22.5 17M16.5 18 20 18.5 22 21M15 20 18 21.5 18.5 23\"/>"
+    "<ellipse cx=\"12\" cy=\"18\" rx=\"4.6\" ry=\"4.4\"/><ellipse cx=\"12\" cy=\"12.9\" rx=\"3.1\" ry=\"2.7\"/>"
+    "<circle cx=\"10.8\" cy=\"12.5\" r=\".55\" fill=\"black\" stroke=\"none\"/>"
+    "<circle cx=\"13.2\" cy=\"12.5\" r=\".55\" fill=\"black\" stroke=\"none\"/>"
+    "<path d=\"M11.4 14q.6-.7 1.2 0\"/></g>"},
    {"scripts", "<path d=\"M8 5l-6 7 6 7m8-14 6 7-6 7M14 3l-4 18\"/>"},
    {"routing", "<rect x=\"2\" y=\"9\" width=\"6\" height=\"6\" rx=\"1\"/><rect x=\"16\" y=\"2\" width=\"6\" height=\"7\" rx=\"1\"/><rect x=\"16\" y=\"15\" "
                "width=\"6\" height=\"7\" rx=\"1\"/><path d=\"M8 12h3q2 0 2-3V8q0-2 3-2M8 12h3q2 0 2 3v2q0 2 3 2\"/><path fill=\"black\" stroke=\"none\" "
