@@ -1,0 +1,226 @@
+/* SPDX-License-Identifier: GPL-2.0-only
+ * Server-owned GPIO device inventory/Properties editor.
+ * No local libgpiod access: all operations use the selected profile. */
+typedef struct {
+   char path[256], label[128];
+   unsigned lines;
+} srvgpio_chip_t;
+typedef struct {
+   char chip[256], name[128], consumer[128];
+   unsigned offset;
+   gboolean used;
+} srvgpio_line_t;
+typedef struct {
+   char id[72], chip[256], klass[24], source[24], owner[64];
+   unsigned offset;
+   gboolean output, active_low, safe, online, observed, fault;
+   int value;
+} srvgpio_block_t;
+static GPtrArray *srvgpio_chips, *srvgpio_lines, *srvgpio_blocks;
+static char srvgpio_profile[128];
+static gboolean srvgpio_refreshing;
+static void srvgpio_ensure(void) {
+   if (!srvgpio_chips) srvgpio_chips=g_ptr_array_new_with_free_func(g_free);
+   if (!srvgpio_lines) srvgpio_lines=g_ptr_array_new_with_free_func(g_free);
+   if (!srvgpio_blocks) srvgpio_blocks=g_ptr_array_new_with_free_func(g_free);
+}
+static gboolean srvgpio_send(const char *action,const char *text) {
+   if (!*audio_profile || g_strcmp0(audio_profile,selected())) return FALSE;
+   return gtk_admin_command_event(audio_status,audio_profile,action,text?text:"",NULL,NULL);
+}
+static void srvgpio_refresh(void) {
+   if (srvgpio_send("gpio-list",""))
+      srvgpio_refreshing=TRUE;
+}
+static gboolean srvgpio_result(const char *action,dict *row,const char *profile) {
+   if (g_strcmp0(profile,audio_profile) || g_strcmp0(selected(),audio_profile)) return TRUE;
+   srvgpio_ensure();
+   if (!g_strcmp0(action,"begin")) {
+      g_ptr_array_set_size(srvgpio_chips,0);
+      g_ptr_array_set_size(srvgpio_lines,0);
+      g_ptr_array_set_size(srvgpio_blocks,0);
+      g_strlcpy(srvgpio_profile,profile,sizeof(srvgpio_profile));
+   } else if (!g_strcmp0(action,"chip") && row) {
+      srvgpio_chip_t *item=g_new0(srvgpio_chip_t,1);
+      g_strlcpy(item->path,dict_get(row,"path",""),sizeof(item->path));
+      g_strlcpy(item->label,dict_get(row,"label",""),sizeof(item->label));
+      item->lines=(unsigned)g_ascii_strtoull(dict_get(row,"lines","0"),NULL,10);
+      g_ptr_array_add(srvgpio_chips,item);
+   } else if (!g_strcmp0(action,"line") && row) {
+      srvgpio_line_t *item=g_new0(srvgpio_line_t,1);
+      g_strlcpy(item->chip,dict_get(row,"chip",""),sizeof(item->chip));
+      g_strlcpy(item->name,dict_get(row,"name",""),sizeof(item->name));
+      g_strlcpy(item->consumer,dict_get(row,"consumer",""),sizeof(item->consumer));
+      item->offset=(unsigned)g_ascii_strtoull(dict_get(row,"offset","0"),NULL,10);
+      item->used=dict_get_bool(row,"used",FALSE);
+      g_ptr_array_add(srvgpio_lines,item);
+   } else if (!g_strcmp0(action,"block") && row) {
+      srvgpio_block_t *item=g_new0(srvgpio_block_t,1);
+      g_strlcpy(item->id,dict_get(row,"id",""),sizeof(item->id));
+      g_strlcpy(item->chip,dict_get(row,"chip",""),sizeof(item->chip));
+      g_strlcpy(item->klass,dict_get(row,"device_class","gpio"),sizeof(item->klass));
+      g_strlcpy(item->source,dict_get(row,"source",""),sizeof(item->source));
+      g_strlcpy(item->owner,dict_get(row,"owner",""),sizeof(item->owner));
+      item->offset=(unsigned)g_ascii_strtoull(dict_get(row,"offset","0"),NULL,10);
+      item->output=dict_get_bool(row,"output",FALSE);
+      item->active_low=dict_get_bool(row,"active_low",FALSE);
+      item->safe=dict_get_bool(row,"safe",FALSE);
+      item->online=dict_get_bool(row,"online",FALSE);
+      item->observed=dict_get_bool(row,"observed",FALSE);
+      item->fault=dict_get_bool(row,"fault",FALSE);
+      item->value=atoi(dict_get(row,"value","-1"));
+      g_ptr_array_add(srvgpio_blocks,item);
+   } else if (!g_strcmp0(action,"end")) {
+      srvgpio_refreshing=FALSE;
+      if (audio_status && !dict_get_bool(row,"available",FALSE))
+         audio_status_set("Server GPIO provider not installed or unavailable");
+      audio_size_canvas();
+   } else if (!g_strcmp0(action,"changed") || !g_strcmp0(action,"queued")) {
+      srvgpio_refresh();
+   }
+   return TRUE;
+}
+static void srvgpio_fill_lines(GtkComboBox *box,gpointer lines_combo) {
+   GtkComboBoxText *lines=GTK_COMBO_BOX_TEXT(lines_combo);
+   gtk_combo_box_text_remove_all(lines);
+   gchar *chip=gtk_combo_box_get_active_id(box);
+   if (!chip) return;
+   for (guint i=0;srvgpio_lines && i<srvgpio_lines->len;i++) {
+      const srvgpio_line_t *item=g_ptr_array_index(srvgpio_lines,i);
+      if (strcmp(chip,item->chip)) continue;
+      gchar *id=g_strdup_printf("%u",item->offset);
+      gchar *label=g_strdup_printf("%u  %s%s%s",item->offset,item->name,
+                   item->used?"  BUSY ":"",item->used?item->consumer:"");
+      if (!item->used) gtk_combo_box_text_append(lines,id,label);
+      g_free(label);g_free(id);
+   }
+   gtk_combo_box_set_active(GTK_COMBO_BOX(lines),0);
+}
+static void srvgpio_dialog(const char *klass,const srvgpio_block_t *existing) {
+   if (!*audio_profile || g_strcmp0(audio_profile,selected())) return;
+   if (!srvgpio_chips || !srvgpio_chips->len) {
+      srvgpio_refresh();
+      audio_status_set("Requesting server GPIO inventory. Reopen Add > External when refreshed.");
+      return;
+   }
+   GtkWidget *dialog=gtk_dialog_new_with_buttons(existing?"GPIO Properties":"Add External GPIO",
+                   NULL,GTK_DIALOG_MODAL,"Cancel",GTK_RESPONSE_CANCEL,
+                   existing?"Close":"Create",GTK_RESPONSE_OK,NULL);
+   GtkWidget *grid=gtk_grid_new();
+   gtk_grid_set_row_spacing(GTK_GRID(grid),6);
+   gtk_grid_set_column_spacing(GTK_GRID(grid),9);
+   gtk_container_set_border_width(GTK_CONTAINER(grid),12);
+   gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dialog))),grid,TRUE,TRUE,0);
+   GtkWidget *name=gtk_entry_new(),*chip=gtk_combo_box_text_new(),*line=gtk_combo_box_text_new();
+   GtkWidget *output=gtk_check_button_new_with_label("Output (otherwise input)");
+   GtkWidget *invert=gtk_check_button_new_with_label("Active-low");
+   GtkWidget *safe=gtk_check_button_new_with_label("Safe value = 1");
+   const char *labels[]={"Block name","Server GPIO chip","GPIO line"};
+   GtkWidget *fields[]={name,chip,line};
+   for (int i=0;i<3;i++) {
+      GtkWidget *label=gtk_label_new(labels[i]);
+      gtk_widget_set_halign(label,GTK_ALIGN_START);
+      gtk_grid_attach(GTK_GRID(grid),label,0,i,1,1);
+      gtk_grid_attach(GTK_GRID(grid),fields[i],1,i,1,1);
+   }
+   for (guint i=0;i<srvgpio_chips->len;i++) {
+      const srvgpio_chip_t *c=g_ptr_array_index(srvgpio_chips,i);
+      gchar *label=g_strdup_printf("%s — %s (%u lines)",c->path,c->label,c->lines);
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(chip),c->path,label);
+      g_free(label);
+   }
+   g_signal_connect(chip,"changed",G_CALLBACK(srvgpio_fill_lines),line);
+   gtk_combo_box_set_active(GTK_COMBO_BOX(chip),0);
+   gtk_grid_attach(GTK_GRID(grid),output,1,3,1,1);
+   gtk_grid_attach(GTK_GRID(grid),invert,1,4,1,1);
+   gtk_grid_attach(GTK_GRID(grid),safe,1,5,1,1);
+   GtkWidget *note=gtk_label_new(existing?
+      "Existing mappings are protected from accidental reassignment. Remove and recreate to change a line.":
+      "Outputs start at the safe value. No hardware pin is changed until the server accepts this request.");
+   gtk_label_set_line_wrap(GTK_LABEL(note),TRUE);
+   gtk_grid_attach(GTK_GRID(grid),note,0,6,2,1);
+   if (existing) {
+      gtk_entry_set_text(GTK_ENTRY(name),existing->id);
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(output),existing->output);
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(invert),existing->active_low);
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(safe),existing->safe);
+      GtkWidget *state=gtk_label_new(existing->fault?"FAULT":!existing->online?"OFFLINE":
+                             !existing->observed?"Value unknown":existing->value?"HIGH":"LOW");
+      gtk_grid_attach(GTK_GRID(grid),state,1,7,1,1);
+      gtk_widget_set_sensitive(name,FALSE);
+      gtk_widget_set_sensitive(chip,FALSE);
+      gtk_widget_set_sensitive(line,FALSE);
+      gtk_widget_set_sensitive(output,FALSE);
+      gtk_widget_set_sensitive(invert,FALSE);
+      gtk_widget_set_sensitive(safe,FALSE);
+   }
+   gtk_widget_show_all(dialog);
+   if (gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_OK && !existing) {
+      const char *id=gtk_entry_get_text(GTK_ENTRY(name));
+      const char *path=gtk_combo_box_get_active_id(GTK_COMBO_BOX(chip));
+      const char *offset=gtk_combo_box_get_active_id(GTK_COMBO_BOX(line));
+      if (id && *id && path && offset) {
+         dict *arg=dict_new();
+         dict_add(arg,"name",id);
+         dict_add(arg,"chip",path);
+         dict_add(arg,"offset",offset);
+         dict_add(arg,"device_class",klass?klass:"gpio");
+         dict_add_bool(arg,"output",gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(output)));
+         dict_add_bool(arg,"active_low",gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(invert)));
+         dict_add_bool(arg,"safe",gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(safe)));
+         char *json=dict2json(arg);
+         if (!srvgpio_send("gpio-configure",json))
+            audio_status_set("Unable to send server GPIO configuration");
+         free(json);
+         dict_free(arg);
+      }
+   }
+   gtk_widget_destroy(dialog);
+}
+static void srvgpio_add_menu(GtkMenuItem *item,gpointer kind) {
+   (void)item;
+   srvgpio_dialog((const char *)kind,NULL);
+}
+static void srvgpio_properties_menu(GtkMenuItem *item,gpointer data) {
+   (void)item;
+   srvgpio_dialog(NULL,(const srvgpio_block_t *)data);
+}
+static void srvgpio_remove_menu(GtkMenuItem *item,gpointer data) {
+   (void)item;
+   const srvgpio_block_t *b=data;
+   if (b && !strcmp(b->source,"routing"))
+      (void)srvgpio_send("gpio-remove",b->id);
+}
+static void srvgpio_toggle_menu(GtkMenuItem *item,gpointer data) {
+   (void)item;
+   const srvgpio_block_t *b=data;
+   if (!b || !b->output || !b->online || strcmp(b->source,"routing")) return;
+   dict *arg=dict_new();
+   dict_add(arg,"name",b->id);
+   dict_add_bool(arg,"value",b->value<=0);
+   char *json=dict2json(arg);
+   (void)srvgpio_send("gpio-set",json);
+   free(json);dict_free(arg);
+}
+static void srvgpio_block_menu(GdkEventButton *event,guint index) {
+   if (!srvgpio_blocks || index>=srvgpio_blocks->len) return;
+   srvgpio_block_t *b=g_ptr_array_index(srvgpio_blocks,index);
+   GtkWidget *menu=gtk_menu_new();
+   GtkWidget *properties=gtk_menu_item_new_with_label("Properties…");
+   g_signal_connect(properties,"activate",G_CALLBACK(srvgpio_properties_menu),b);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu),properties);
+   if (!strcmp(b->source,"routing")) {
+      if (b->output) {
+         GtkWidget *toggle=gtk_menu_item_new_with_label("Toggle output");
+         gtk_widget_set_sensitive(toggle,b->online && b->observed);
+         g_signal_connect(toggle,"activate",G_CALLBACK(srvgpio_toggle_menu),b);
+         gtk_menu_shell_append(GTK_MENU_SHELL(menu),toggle);
+      }
+      GtkWidget *remove=gtk_menu_item_new_with_label("Remove GPIO Block");
+      g_signal_connect(remove,"activate",G_CALLBACK(srvgpio_remove_menu),b);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),remove);
+   }
+   g_signal_connect_swapped(menu,"selection-done",G_CALLBACK(gtk_widget_destroy),menu);
+   gtk_widget_show_all(menu);
+   gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
+}
