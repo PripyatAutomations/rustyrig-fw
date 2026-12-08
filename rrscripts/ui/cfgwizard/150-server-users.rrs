@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+ui.add(dict { kind="panel"; id="users"; label="Users"; spacing=12; });
+
+ui.add(dict { kind="label"; id="intro"; parent="users";
+    label="Use separate accounts for each operator. Only grant the privileges an operator needs; a listening account does not need TX access."; });
+
+ui.add(dict { kind="label"; id="admin"; parent="users";
+    label="Manage user accounts, passwords, groups and rig or room grants under Admin. The setup catalog never contains passwords or private keys."; });
