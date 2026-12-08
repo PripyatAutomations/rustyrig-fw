@@ -522,8 +522,12 @@ static void board_start_cached(rr_board_t *board, unsigned pad, const rr_board_p
    g_source_set_priority(board->cached_source, G_PRIORITY_HIGH);
    g_source_set_callback(board->cached_source, board_cached_tick, board, NULL);
    g_source_attach(board->cached_source, rrclient_core_context());
-   /* Write the first faded chunk immediately; don't wait for one interval. */
+   /* Pre-roll two PCM chunks immediately. The first is audible without
+    * waiting for a timer, while the second protects against scheduling
+    * jitter at startup. No audio hardware or decoder starts on click. */
    board_cached_tick(board);
+   if (board->cached_source && board->active_pcm)
+      board_cached_tick(board);
 }
 static void board_stop(rr_board_t *board) {
    board->generation++;
@@ -759,6 +763,9 @@ static void board_apply(const rr_soundboard_request_t *req) {
           g_strcmp0(board->pads[req->pad - 1].path, req->path))
          board_stop(board);
       board_persist(board, field, req->path);
+      /* Reassigning the same file explicitly is a reload operation too:
+       * a user may have updated its contents without changing its path. */
+      board_pad_clear(&board->pads[req->pad - 1]);
       board_pad_assign(board, req->pad, req->path);
    } else if (req->action == 'N') {
       if (isfinite(req->selector) && req->selector >= 1 && req->selector <= board->info.columns * board->info.rows) {
