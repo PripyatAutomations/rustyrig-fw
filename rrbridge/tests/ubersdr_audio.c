@@ -72,17 +72,14 @@ int main(void) {
    r.frequency=7100000;
    r.host.state=state_callback;r.host.complete=complete_callback;
    r.host.status=status_callback;
-   const char unrelated[]="{\"type\":\"status\",\"frequency\":7100000,\"mode\":\"usb\"}";
-   ws_event(NULL,RR_TRANSPORT_EVENT_MESSAGE,NULL,(const uint8_t *)unrelated,strlen(unrelated),&r);
+   assert(!uber_observe_status(&r,7100000,"usb"));
    assert(r.request==71 && !complete_calls);
-   const char confirmed[]="{\"type\":\"status\",\"frequency\":7200000,\"mode\":\"lsb\"}";
-   ws_event(NULL,RR_TRANSPORT_EVENT_MESSAGE,NULL,(const uint8_t *)confirmed,strlen(confirmed),&r);
+   assert(uber_observe_status(&r,7200000,"lsb"));
    assert(r.request==0 && complete_calls==1 && completed_request==71 && completion_ok);
    assert(state_calls==1 && state_hz==7200000 && !strcmp(state_mode,"lsb"));
    /* Upstream control errors reject the command without taking RX offline. */
    r.request=72;r.wanted=7300000;
-   const char denied[]="{\"type\":\"error\",\"error\":\"Frequency out of range\"}";
-   ws_event(NULL,RR_TRANSPORT_EVENT_MESSAGE,NULL,(const uint8_t *)denied,strlen(denied),&r);
+   uber_reject_request(&r,"Frequency out of range");
    assert(!r.request && complete_calls==2 && completed_request==72 && !completion_ok);
    assert(r.online && status_calls>=2);
    /* Native waterfall: full 8-bit row, delta, and truncated-frame
