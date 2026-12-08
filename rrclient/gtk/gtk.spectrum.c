@@ -1221,9 +1221,14 @@ static void rf_sync_group(rf_strip_t *p) {
       strcmp(p->remote_id, remote) || strcmp(p->group_state.target.profile, state.target.profile) ||
       strcmp(p->group_state.target.room, state.target.room) || strcmp(p->group_state.target.uuid, state.target.uuid) ||
       p->group_state.target.vfo != state.target.vfo;
+   bool frequency_changed = p->group_state.frequency != state.frequency;
    p->grouped = true;
    p->group_ready = ready;
    p->group_state = state;
+   if (frequency_changed) {
+      gtk_widget_queue_draw(p->drawing);
+      if (p->fullscreen_drawing) gtk_widget_queue_draw(p->fullscreen_drawing);
+   }
    if (target_changed) {
       p->selected_vfo = local;
       g_strlcpy(p->remote_id, remote, sizeof(p->remote_id));
@@ -1608,7 +1613,9 @@ static gboolean rf_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
    rr_local_bridge_ui_state_t marker_state = {0};
    uint64_t tuned_hz = 0;
 
-   if (rf_selected_state(p, &marker_state)) {
+   if (p->grouped && p->group_ready) {
+      tuned_hz = p->group_state.frequency;
+   } else if (rf_selected_state(p, &marker_state)) {
       tuned_hz = marker_state.frequency_hz;
    }
 
@@ -2206,8 +2213,10 @@ static void rf_corner_zoom(GtkButton *button, gpointer data) {
    rf_scroll(p->drawing, &event, p);
 }
 
-GtkWidget *rr_gtk_rf_spectrum_new(void) {
+GtkWidget *rr_gtk_rf_spectrum_new_for_member(const char *member) {
    rf_strip_t *p = g_new0(rf_strip_t, 1);
+   p->owner_required = member && *member;
+   p->member = g_strdup(member);
    rf_viewers = g_list_append(rf_viewers, p);
    p->rf_enabled = true;
    p->palette_index = waterfall_pref("waterfall.rf.palette", 0, G_N_ELEMENTS(palettes) - 1);
@@ -2284,6 +2293,10 @@ GtkWidget *rr_gtk_rf_spectrum_new(void) {
    rf_caps_changed(NULL, NULL, 0, NULL, p);
 
    return overlay;
+}
+
+GtkWidget *rr_gtk_rf_spectrum_new(void) {
+   return rr_gtk_rf_spectrum_new_for_member(NULL);
 }
 
 void rr_gtk_spectrum_set_member(GtkWidget *view, const char *member) {

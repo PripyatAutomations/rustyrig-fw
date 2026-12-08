@@ -6,6 +6,7 @@
 #include <gtk/gtk.h>
 /* A shallow room-owned, renderer-selectable AF visualization. */
 GtkWidget *rr_gtk_rf_spectrum_new(void);
+GtkWidget *rr_gtk_rf_spectrum_new_for_member(const char *member);
 GtkWidget *rr_gtk_spectrum_panel_new(const char *server, const char *room);
 /* Stable viewer identity used by the persistent tuning-group registry. */
 void rr_gtk_spectrum_set_member(GtkWidget *view, const char *member);

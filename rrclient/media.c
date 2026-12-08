@@ -930,7 +930,7 @@ static void remote_rf_publish_source(rrconn_t *connection, const struct rr_clien
       return;
    }
    char id[256];
-   snprintf(id, sizeof(id), "%s|%s", profile, channel->uuid);
+   if (snprintf(id, sizeof(id), "%s|%s", profile, channel->uuid) >= (int)sizeof(id)) return;
    g_mutex_lock(&remote_rf_mutex);
    int slot = -1;
 
@@ -963,12 +963,15 @@ static void remote_rf_forget(const char *uuid) {
    if (!uuid || !*uuid) {
       return;
    }
+   const char *profile = rrclient_connection_name(rrclient_connection_context());
+   if (!profile || !*profile) return;
    g_mutex_lock(&remote_rf_mutex);
 
    for (unsigned i = 0; i < RR_REMOTE_RF_SOURCES_MAX; i++) {
       char *sep = strrchr(remote_rf_sources[i].id, '|');
 
-      if (sep && !strcmp(sep + 1, uuid)) {
+      if (sep && (size_t)(sep - remote_rf_sources[i].id) == strlen(profile) &&
+          !strncmp(remote_rf_sources[i].id, profile, strlen(profile)) && !strcmp(sep + 1, uuid)) {
          memset(&remote_rf_sources[i], 0, sizeof(remote_rf_sources[i]));
       }
    }
@@ -978,8 +981,14 @@ static void remote_rf_forget(const char *uuid) {
 }
 
 static void remote_rf_clear(void) {
+   const char *profile = rrclient_connection_name(rrclient_connection_context());
+   if (!profile || !*profile) return;
    g_mutex_lock(&remote_rf_mutex);
-   memset(remote_rf_sources, 0, sizeof(remote_rf_sources));
+   for (unsigned i = 0; i < RR_REMOTE_RF_SOURCES_MAX; i++) {
+      const char *id = remote_rf_sources[i].id, *sep = strrchr(id, '|');
+      if (sep && (size_t)(sep - id) == strlen(profile) && !strncmp(id, profile, strlen(profile)))
+         memset(&remote_rf_sources[i], 0, sizeof(remote_rf_sources[i]));
+   }
    g_mutex_unlock(&remote_rf_mutex);
    event_emit(RR_REMOTE_RF_SOURCE_CHANGED, NULL, NULL);
 }

@@ -18,6 +18,7 @@
 #include <librustyaxe/core.h>
 #include <librrprotocol/rrprotocol.h>
 #include <rrclient/gtk/gtk.core.h>
+#include <rrclient/gtk/gtk.mode-box.h>
 #include <rrclient/gtk/gtk.chat.h>
 #include <rrclient/vfo.h>
 #include <rrclient/media.h>

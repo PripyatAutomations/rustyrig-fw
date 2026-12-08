@@ -35,3 +35,15 @@ first version has no graph control pins on them. PTT and TX codec ownership
 remain with the primary TX controls. A group's target must not silently
 redirect a transmission. New radio blocks share the bounded utility slot
 pool. The original active-rig VFO and RF convenience views remain available.
+
+## Regression checks
+
+Run `sh rrclient/tests/test_tuning_groups.sh` for persistent group rename and
+removal, including absent members. GTK integration: add two VFO blocks and
+two AF blocks; wire different 16 kHz sources, then change or disconnect one
+cable. Each AF view must show only its own input. Group one RF and VFO on a
+receiver, tune by clicking the RF view, then switch the group's VFO. The old
+RF source must stop updating and no pending click may tune the new receiver.
+Delete the group and restart; every member must be ungrouped and the blocks
+must remain. Reconnect two server profiles and disconnect only one; the
+other's RF source list must be preserved.

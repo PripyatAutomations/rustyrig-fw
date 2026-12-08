@@ -49,6 +49,8 @@
 #include <rrclient/gtk/gtk.mode-box.h>
 #include "gtk.tuning-group.h"
 #include <rrclient/audio.blocks.h>
+#include <rrclient/audio.h>
+#include <rrclient/tuning.groups.h>
 #include <rrclient/userlist.h>
 #include <rrclient/irc.whois.h>
 #include <rrclient/irc.audio.session.h>
@@ -1591,10 +1593,11 @@ static void room_vfo_follow_changed(GtkCheckMenuItem *item, gpointer unused) {
 typedef struct {
    unsigned slot;
    RRFloatPanel *panel;
-   GtkWidget *body, *selector, *frequency, *mode, *width, *power, *status;
+   GtkWidget *body, *selector, *frequency, *mode, *width, *power, *status, *group_label;
    char *assignment, *model_signature;
    rrclient_vfo_panel_state_t state;
    bool updating, online, closing;
+   int displayed_width;
    gint64 edit_until;
 } ExtraVfo;
 static ExtraVfo *extra_vfos[EXTRA_VFO_LIMIT];
@@ -1707,16 +1710,7 @@ void gtk_tuning_group_remove_member(const char *member) {
    if (gtk_tuning_group_member(member)) tuning_group_assign(member, NULL);
 }
 static void tuning_group_delete(const char *id) {
-   GKeyFile *file = tuning_groups_get();
-   gsize count = 0;
-   char **members = g_key_file_get_keys(file, "members", &count, NULL);
-   for (gsize i = 0; members && i < count; i++) {
-      char *group = g_key_file_get_string(file, "members", members[i], NULL);
-      if (!g_strcmp0(group, id)) g_key_file_remove_key(file, "members", members[i], NULL);
-      g_free(group);
-   }
-   g_strfreev(members);
-   g_key_file_remove_group(file, id, NULL);
+   rr_tuning_group_delete(tuning_groups_get(), id);
    tuning_groups_save();
 }
 static char *tuning_group_name_dialog(const char *title, const char *name, const char *exclude) {
@@ -1756,9 +1750,10 @@ static char *tuning_group_name_dialog(const char *title, const char *name, const
 }
 static void tuning_group_menu_action(GtkMenuItem *item, gpointer unused) {
    (void)unused;
-   const char *member = g_object_get_data(G_OBJECT(item), "member");
-   const char *id = g_object_get_data(G_OBJECT(item), "group");
-   const char *action = g_object_get_data(G_OBJECT(item), "action");
+   /* Modal dialogs can re-enter the GTK loop after the popup is closed. */
+   char *member = g_strdup(g_object_get_data(G_OBJECT(item), "member"));
+   char *id = g_strdup(g_object_get_data(G_OBJECT(item), "group"));
+   char *action = g_strdup(g_object_get_data(G_OBJECT(item), "action"));
    if (!strcmp(action, "assign")) tuning_group_assign(member, id);
    else if (!strcmp(action, "new")) {
       char *name = tuning_group_name_dialog("New tuning group", "", NULL);
@@ -1786,6 +1781,9 @@ static void tuning_group_menu_action(GtkMenuItem *item, gpointer unused) {
       }
       g_free(name);
    }
+   g_free(member);
+   g_free(id);
+   g_free(action);
 }
 static GtkWidget *tuning_group_item(GtkWidget *menu, const char *label, const char *member, const char *id, const char *action) {
    GtkWidget *item = gtk_menu_item_new_with_label(label);
@@ -1886,8 +1884,17 @@ static void extra_vfo_refresh(ExtraVfo *p) {
    char member[64];
    extra_vfo_member(p->slot, member);
    char *group_target = tuning_group_assignment(member);
-   bool grouped = gtk_tuning_group_member(member);
+   char *group = tuning_group_id(member);
+   bool grouped = group != NULL;
+   char *group_name = group ? g_key_file_get_string(tuning_groups_get(), group, "name", NULL) : NULL;
+   char *group_text = g_strdup_printf("Tuning group: %s", group_name ? group_name : "None");
+   if (g_strcmp0(gtk_label_get_text(GTK_LABEL(p->group_label)), group_text))
+      gtk_label_set_text(GTK_LABEL(p->group_label), group_text);
+   g_free(group_text);
+   g_free(group_name);
+   g_free(group);
    const char *assignment = grouped ? (group_target ? group_target : "") : p->assignment;
+   g_string_append(signature, grouped ? "group\r" : "independent\r");
    bool fixed = strcmp(assignment, "follow") != 0, found = false;
    for (guint i = 0; extra_vfo_rows && i < extra_vfo_rows->len; i++) {
       const rrclient_vfo_panel_state_t *r = &g_array_index(extra_vfo_rows, rrclient_vfo_panel_state_t, i);
@@ -1907,7 +1914,7 @@ static void extra_vfo_refresh(ExtraVfo *p) {
    if (g_strcmp0(p->model_signature, signature->str)) {
       gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(p->selector));
       gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(p->selector), "follow", "Follow active rig");
-      if (grouped && !*assignment) gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(p->selector), "", "Choose tuning group target");
+      if (grouped) gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(p->selector), "", "Choose tuning group target");
       for (guint i = 0; extra_vfo_rows && i < extra_vfo_rows->len; i++) {
          const rrclient_vfo_panel_state_t *r = &g_array_index(extra_vfo_rows, rrclient_vfo_panel_state_t, i);
          if (!r->target.room[0]) continue;
@@ -1950,14 +1957,17 @@ static void extra_vfo_refresh(ExtraVfo *p) {
          /* Reuse the common mode list, including newly observed modes. */
          if (row->mode[0]) set_combo_box_text_active_by_string(GTK_COMBO_BOX_TEXT(p->mode), row->mode);
          else gtk_combo_box_set_active(GTK_COMBO_BOX(p->mode), -1);
-         char width[32];
-         if (row->width > 0) {
-            g_snprintf(width, sizeof(width), "%d Hz", row->width);
+         if (row->width != p->displayed_width || changed) {
             if (gtk_tree_model_iter_n_children(gtk_combo_box_get_model(GTK_COMBO_BOX(p->width)), NULL) > 3)
                gtk_combo_box_text_remove(GTK_COMBO_BOX_TEXT(p->width), 3);
-            gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(p->width), width);
-            gtk_combo_box_set_active(GTK_COMBO_BOX(p->width), 3);
-         } else gtk_combo_box_set_active(GTK_COMBO_BOX(p->width), -1);
+            p->displayed_width = row->width;
+            if (row->width > 0) {
+               char width[32];
+               g_snprintf(width, sizeof(width), "%d Hz", row->width);
+               gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(p->width), width);
+            }
+         }
+         gtk_combo_box_set_active(GTK_COMBO_BOX(p->width), row->width > 0 ? 3 : -1);
          if (row->power > 0 && row->power <= 100 && !gtk_widget_has_focus(p->power))
             gtk_spin_button_set_value(GTK_SPIN_BUTTON(p->power), row->power);
       }
@@ -2035,7 +2045,17 @@ static gboolean extra_vfo_tick(gpointer unused) {
       extra_vfo_timer = 0;
       return G_SOURCE_REMOVE;
    }
-   event_emit(RRCLIENT_VFO_PANELS_REQUEST, NULL, NULL);
+   for (unsigned i = 0; i < EXTRA_VFO_LIMIT; i++) {
+      if (extra_vfos[i]) {
+         event_emit(RRCLIENT_VFO_PANELS_REQUEST, NULL, NULL);
+         return G_SOURCE_CONTINUE;
+      }
+   }
+   /* A group can be retained by a display without any VFO window. */
+   gsize count = 0;
+   char **members = g_key_file_get_keys(tuning_groups_get(), "members", &count, NULL);
+   g_strfreev(members);
+   if (count) event_emit(RRCLIENT_VFO_PANELS_REQUEST, NULL, NULL);
    return G_SOURCE_CONTINUE;
 }
 static void extra_vfo_snapshot(const char *event, const void *data, size_t size, rrconn_t *conn, void *unused) {
@@ -2071,9 +2091,9 @@ static bool extra_vfo_create(unsigned slot, const char *assignment) {
    GtkWidget *group_hit = gtk_event_box_new();
    gtk_event_box_set_visible_window(GTK_EVENT_BOX(group_hit), FALSE);
    gtk_widget_add_events(group_hit, GDK_BUTTON_PRESS_MASK);
-   GtkWidget *group_label = gtk_label_new("Tuning group");
-   gtk_widget_set_tooltip_text(group_label, "Right-click to assign, create or edit tuning groups");
-   gtk_container_add(GTK_CONTAINER(group_hit), group_label);
+   p->group_label = gtk_label_new("Tuning group: None");
+   gtk_widget_set_tooltip_text(p->group_label, "Right-click to assign, create or edit tuning groups");
+   gtk_container_add(GTK_CONTAINER(group_hit), p->group_label);
    gtk_box_pack_start(GTK_BOX(p->body), group_hit, FALSE, FALSE, 0);
    g_signal_connect(group_hit, "button-press-event", G_CALLBACK(extra_vfo_group_menu), p);
    GtkWidget *frame = rr_floating_panel_widget(p->panel);
@@ -2161,9 +2181,7 @@ static bool extra_rf_create(unsigned slot) {
    rr_floating_panel_set_closable(p->panel, TRUE);
    rr_floating_panel_set_close_callback(p->panel, extra_rf_closed, p);
    rr_floating_panel_set_initial_position(p->panel, 60 + (slot % 8) * 25, 90 + (slot % 8) * 25);
-   p->view = rr_gtk_rf_spectrum_new();
-   rr_gtk_spectrum_require_rf_owner(p->view);
-   rr_gtk_spectrum_set_member(p->view, id);
+   p->view = rr_gtk_rf_spectrum_new_for_member(id);
    gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(p->panel)), p->view, TRUE, TRUE, 0);
    rr_floating_panel_show(p->panel);
    return true;
@@ -2286,7 +2304,7 @@ bool gtk_vfo_instance_hotkey(const char *action, GtkWidget *focus) {
       if (!p || (focus != p->body && !gtk_widget_is_ancestor(focus, p->body))) continue;
       if (!strcmp(action, "radio.frequency")) {
          if (gtk_widget_get_sensitive(p->frequency))
-            gtk_freq_entry_focus_digit(GTK_FREQ_ENTRY(p->frequency), gtk_freq_entry_num_digits(GTK_FREQ_ENTRY(p->frequency)));
+            gtk_freq_entry_focus_digit(GTK_FREQ_ENTRY(p->frequency), gtk_freq_entry_num_digits(GTK_FREQ_ENTRY(p->frequency)) - 1);
       } else if (!strcmp(action, "radio.mode") || !strcmp(action, "radio.width")) {
          GtkWidget *combo = !strcmp(action, "radio.mode") ? p->mode : p->width;
          if (gtk_widget_get_sensitive(combo)) {

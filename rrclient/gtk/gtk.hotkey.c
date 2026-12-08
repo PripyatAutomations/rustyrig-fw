@@ -256,7 +256,7 @@ static bool gtk_action(const char *id, void *input, void *data) {
       if (freq_entry) {
          GtkWidget *digit = gtk_freq_entry_last_touched_digit(GTK_FREQ_ENTRY(freq_entry));
          if (digit) gtk_widget_grab_focus(digit);
-         else gtk_freq_entry_focus_digit(GTK_FREQ_ENTRY(freq_entry), gtk_freq_entry_num_digits(GTK_FREQ_ENTRY(freq_entry)));
+         else gtk_freq_entry_focus_digit(GTK_FREQ_ENTRY(freq_entry), gtk_freq_entry_num_digits(GTK_FREQ_ENTRY(freq_entry)) - 1);
       }
       return true;
    case HK_RF_GAIN: if (rx_rig_vol_slider) gtk_widget_grab_focus(GTK_WIDGET(rx_rig_vol_slider)); return true;

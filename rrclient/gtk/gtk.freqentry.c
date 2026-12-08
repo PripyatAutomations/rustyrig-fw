@@ -90,7 +90,7 @@ bool gtk_freq_entry_focus_digit(GtkFreqEntry *fi, int digit) {
       return NULL;
    }
 
-   if (digit < 0 || digit > fi->num_digits) {
+   if (digit < 0 || digit >= fi->num_digits) {
       return true;
    }
    gtk_widget_grab_focus(GTK_WIDGET(fi->digits[digit]));
