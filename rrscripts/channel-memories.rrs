@@ -55,7 +55,8 @@ void memory_apply() {
 
 event script.init {
     ui.panel("channel_memories", "Channel Memories")
-    ui.add("channel_memories", "column", "memory_layout", "")
+    widget layout = ui.column.create(ui.widget.get("channel_memories"), "memory_layout")
+    ui.pack("channel_memories", layout, dict { fit_width=true; padding=5; })
     ui.add("memory_layout", "row", "memory_select", "")
     ui.add("memory_select", "entry", "memory_group", "Group")
     ui.add("memory_select", "spin", "memory_slot", "Slot", "0:99999:1:0")
