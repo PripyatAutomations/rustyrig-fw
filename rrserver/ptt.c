@@ -511,6 +511,7 @@ finished:
 // For CAT to call
 bool rr_ptt_request(rr_vfo_t vfo, bool ptt, const char *reason) {
    if (vfo < VFO_A || vfo >= MAX_VFOS) {
+      Log(LOG_WARN,"ptt","PTT request rejected: invalid VFO index=%d requested=%s",(int)vfo,ptt ? "ON" : "OFF");
       return true;
    }
    char msgbuf[HTTP_WS_MAX_MSG + 1];
@@ -583,6 +584,7 @@ bool rr_ptt_request(rr_vfo_t vfo, bool ptt, const char *reason) {
 
       for (pending_ptt_t *p = pending_ptt; p; p = p->next) {
          if (ptt && !p->state && p->backend != backend) {
+            Log(LOG_DEBUG,"ptt","PTT ON deferred: other backend has a pending release (VFO=%s)",vfo_name(vfo));
             return true;
          }
 
@@ -598,6 +600,7 @@ bool rr_ptt_request(rr_vfo_t vfo, bool ptt, const char *reason) {
       pending_ptt_t *pending = calloc(1, sizeof(*pending));
 
       if (!pending) {
+         Log(LOG_WARN,"ptt","PTT %s request rejected: cannot allocate worker request (VFO=%s)",ptt ? "ON" : "OFF",vfo_name(vfo));
          return true;
       }
       pending->reason = strdup(reason ? reason : "requested");
@@ -605,6 +608,9 @@ bool rr_ptt_request(rr_vfo_t vfo, bool ptt, const char *reason) {
       rr_server_vfo_t *target = rr_server_vfo_find_alias(backend->owner, alias);
 
       if (!pending->reason || !target) {
+         Log(LOG_WARN,"ptt","PTT %s request rejected: rig=%s VFO=%s reason=%s",
+             ptt ? "ON" : "OFF",rr_backend_instance_alias(backend),vfo_name(vfo),
+             !pending->reason ? "out of memory" : "VFO not found in backend");
          free(pending->reason);
          free(pending);
 
@@ -617,6 +623,8 @@ bool rr_ptt_request(rr_vfo_t vfo, bool ptt, const char *reason) {
       pending->state = ptt;
 
       if (rr_backend_worker_submit(backend, target, RR_BACKEND_PTT, (dict_value_t){.i = ptt}, ptt_worker_completed, pending)) {
+         Log(LOG_WARN,"ptt","PTT %s worker request rejected: rig=%s VFO=%s (worker stopped, busy, or unavailable)",
+             ptt ? "ON" : "OFF",rr_backend_instance_alias(backend),vfo_name(vfo));
          free(pending->reason);
          free(pending);
 
