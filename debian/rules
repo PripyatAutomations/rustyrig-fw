@@ -184,12 +184,14 @@ ifeq ($(RR_BUILD_CLIENT),yes)
 	# System ALSA PCM aliases bridge rrclient-vrigN through PipeWire-Pulse/Pulse.
 	install -Dm644 packaging/95-rrclient-vrig.conf debian/rustyrig-client/etc/alsa/conf.d/95-rrclient-vrig.conf
 	install -d debian/rustyrig-client/usr/share/rustyrig/scripts/client/autoload
-	install -m644 rrscripts/hf-conditions.rrs rrscripts/ascii-art.rrs rrscripts/vfo.rrs rrscripts/soundboard.rrs rrscripts/callsign-az.rrs rrscripts/wire-sag.rrs rrscripts/listener-routing.rrs debian/rustyrig-client/usr/share/rustyrig/scripts/client/autoload/
+	install -m644 rrscripts/hf-conditions.rrs rrscripts/ascii-art.rrs rrscripts/vfo.rrs rrscripts/soundboard.rrs rrscripts/callsign-az.rrs rrscripts/wire-sag.rrs rrscripts/listener-routing.rrs rrscripts/cfgwizard.rrs debian/rustyrig-client/usr/share/rustyrig/scripts/client/autoload/
 	install -d debian/rustyrig-client/usr/share/rustyrig/scripts/client/ui
 	install -m644 rrscripts/ui/*.rrs rrscripts/ui/default.theme debian/rustyrig-client/usr/share/rustyrig/scripts/client/ui/
+	install -d debian/rustyrig-client/usr/share/rustyrig/scripts/client/ui/cfgwizard
+	install -m644 rrscripts/ui/cfgwizard/*.rrs debian/rustyrig-client/usr/share/rustyrig/scripts/client/ui/cfgwizard/
 	install -d debian/rustyrig-client/usr/share/rustyrig/scripts/client/rackbay
 	install -m644 rrscripts/rackbay/*.rrs debian/rustyrig-client/usr/share/rustyrig/scripts/client/rackbay/
-	install -d debian/rustyrig-client$(CONF_DIR)/scripts/client/ui
+	install -d debian/rustyrig-client$(CONF_DIR)/scripts/client/ui/cfgwizard
 	install -Dm644 rrscripts/ui/README.md debian/rustyrig-client$(CONF_DIR)/scripts/README.md
 	install -Dm755 bin/rrclient-gtk.so debian/rustyrig-client-gtk$(MODULEDIR)/rrclient/rrclient-gtk.so
 	$(MAKE) -C gmatrix -f debian/package.mk install DEB_DESTDIR=../debian/gmatrix
