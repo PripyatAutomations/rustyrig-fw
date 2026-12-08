@@ -229,23 +229,23 @@ static void execute_command(RIG *rig, tx_watchdog_t *watch, const uint8_t *comma
          rc = rig_get_freq(rig, vfo, &freq);
          if (rc == -RIG_ENAVAIL) {
             unsupported_vfos |= UINT32_C(1) << index;
-            fprintf(stderr,"rrhamlib: VFO %c frequency unsupported by Hamlib; disabling for this CAT session\\n",'A'+index);
+            fprintf(stderr,"rrhamlib: VFO %c frequency unsupported by Hamlib; disabling for this CAT session\n",'A'+index);
             reply[0] = 2;
             return;
          }
          if (rc != RIG_OK || freq < 0 || freq > UINT32_MAX) {
-            fprintf(stderr, "rrhamlib: poll VFO %c frequency failed: %s (Hz=%.0f)\\n", 'A'+index, rigerror(rc), (double)freq);
+            fprintf(stderr, "rrhamlib: poll VFO %c frequency failed: %s (Hz=%.0f)\n", 'A'+index, rigerror(rc), (double)freq);
             return;
          }
          rc = rig_get_mode(rig, vfo, &mode, &width);
          if (rc == -RIG_ENAVAIL) {
             unsupported_vfos |= UINT32_C(1) << index;
-            fprintf(stderr,"rrhamlib: VFO %c mode unsupported by Hamlib; disabling for this CAT session\\n",'A'+index);
+            fprintf(stderr,"rrhamlib: VFO %c mode unsupported by Hamlib; disabling for this CAT session\n",'A'+index);
             reply[0] = 2;
             return;
          }
          if (rc != RIG_OK) {
-            fprintf(stderr, "rrhamlib: poll VFO %c mode failed: %s\\n", 'A'+index, rigerror(rc));
+            fprintf(stderr, "rrhamlib: poll VFO %c mode failed: %s\n", 'A'+index, rigerror(rc));
             return;
          }
          ptt_t ptt = RIG_PTT_ON;
