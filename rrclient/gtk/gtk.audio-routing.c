@@ -777,6 +777,41 @@ static gint64 graph_missing_since[RR_AUDIO_GRAPH_MAX_NODES];
  * pretending to have an open worker or a live PCM cable. */
 #define ROUTING_BLUEPRINT_KEY "audio.graph.saved-topology.v1"
 static char *routing_blueprint_last;
+/* client-rx-N is process-local. The saved presentation identity instead
+ * follows its server profile and room, independent of connect order. */
+static gboolean routing_saved_room_identity(const char *profile, const char *room, char out[64]) {
+   if (!profile || !*profile || !room || !*room)
+      return FALSE;
+   char *normalized = g_ascii_strdown(room, -1);
+   char *identity = g_strdup_printf("%s/%s", profile, normalized);
+   char *digest = g_compute_checksum_for_string(G_CHECKSUM_SHA256, identity, -1);
+   g_snprintf(out, 64, "saved.rx.%.24s", digest);
+   g_free(digest);
+   g_free(identity);
+   g_free(normalized);
+   return TRUE;
+}
+/* Upgrade pre-stable-ID placements once, including the Rackbay layout and
+ * per-page position. Never reset an already populated stable identity. */
+static void routing_migrate_room_layout(const char *prior_id, const char *saved_id) {
+   char *previous_hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, prior_id, -1);
+   char *stable_hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, saved_id, -1);
+   const char *prefixes[] = {"audio.graph.layout.", "audio.rackbay.layout.", "audio.graph.node-page."};
+   for (guint i = 0; i < G_N_ELEMENTS(prefixes); i++) {
+      char *old_key = g_strdup_printf("%s%s", prefixes[i], previous_hash);
+      char *new_key = g_strdup_printf("%s%s", prefixes[i], stable_hash);
+      char *old_value = rrclient_database_setting_get(old_key);
+      char *new_value = rrclient_database_setting_get(new_key);
+      if (old_value && *old_value && (!new_value || !*new_value))
+         rrclient_database_setting_set(new_key, old_value);
+      g_free(new_value);
+      g_free(old_value);
+      g_free(new_key);
+      g_free(old_key);
+   }
+   g_free(stable_hash);
+   g_free(previous_hash);
+}
 static void routing_blueprint_text(GKeyFile *file, const char *group, const char *field,
                                    char *out, gsize size) {
    char *value = g_key_file_get_string(file, group, field, NULL);
@@ -824,11 +859,11 @@ static rr_audio_graph_snapshot_t *routing_blueprint_restore(void) {
       /* Never reuse an ephemeral client-rx-N identity from the previous
        * process: the same numeric ID may now represent another receiver. */
       if (g_str_has_prefix(n->id, "client-rx-") && *n->stream_profile && *n->stream_room) {
-         char *identity = g_strdup_printf("%s/%s", n->stream_profile, n->stream_room);
-         char *digest = g_compute_checksum_for_string(G_CHECKSUM_SHA256, identity, -1);
-         g_snprintf(n->id, sizeof(n->id), "saved.rx.%.24s", digest);
-         g_free(digest);
-         g_free(identity);
+         char stable[64];
+         if (routing_saved_room_identity(n->stream_profile, n->stream_room, stable)) {
+            routing_migrate_room_layout(n->id, stable);
+            g_strlcpy(n->id, stable, sizeof(n->id));
+         }
       }
       n->health = RR_AG_STOPPED;
       valid = *n->id && n->type >= RR_AG_SOURCE && n->type <= RR_AG_SINK &&
@@ -2129,6 +2164,16 @@ static const char *routing_visual_id(const char *id, char out[64]) {
 static char *routing_position_key(const char *id) {
    char canonical[64];
    id = routing_visual_id(id, canonical);
+   if (g_str_has_prefix(id, "client-rx-") || g_str_has_prefix(id, "saved.rx.")) {
+      for (guint i = 0; graph_snapshot && i < graph_snapshot->node_count; i++) {
+         const rr_ag_view_node_t *n = &graph_snapshot->nodes[i];
+         if (!strcmp(n->id, id) &&
+             routing_saved_room_identity(n->stream_profile, n->stream_room, canonical)) {
+            id = canonical;
+            break;
+         }
+      }
+   }
    char *hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, id, -1);
    /* Independent view geometry: do not overwrite Patchbay coordinates
     * when arranging the very same live graph in Rackbay. */
