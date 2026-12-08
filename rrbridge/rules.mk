@@ -27,15 +27,15 @@ ${BUILD_DIR}/rrbridge/module.rtl_tcp.o: rrbridge/module.rtl_tcp.c ${BUILD_HEADER
 bin/rrbridge-rtl_tcp.so: ${BUILD_DIR}/rrbridge/module.rtl_tcp.o ${librrprotocol} ${librustyaxe}
 	@mkdir -p bin
 	@${CC} ${LIB_LDFLAGS} -o $@ $< -lrrprotocol -lrustyaxe ${MEDIA_LDFLAGS}
-# FM-DX receive-only MP3 WebSocket transport. ffmpeg is optional at runtime
-# and intentionally does not become a build-time or bridge-wide dependency.
+# FM-DX MP3 WebSocket transport with optional read-only RF scan snapshots.
+# ffmpeg stays optional at runtime; libcurl handles nonblocking Spectrum Graph reads.
 extra_clean += ${BUILD_DIR}/rrbridge/module.fmdx.o
 ${BUILD_DIR}/rrbridge/module.fmdx.o: rrbridge/module.fmdx.c ${BUILD_HEADERS} ${OBJECT_ORDER_ONLY}
 	@mkdir -p $(dir $@)
 	@${CC} ${MEDIA_CFLAGS} -fPIC -c -o $@ $<
 bin/rrbridge-fmdx.so: ${BUILD_DIR}/rrbridge/module.fmdx.o ${librrprotocol} ${librustyaxe}
 	@mkdir -p bin
-	@${CC} ${LIB_LDFLAGS} -o $@ $< -lrrprotocol -lrustyaxe ${MEDIA_LDFLAGS}
+	@${CC} ${LIB_LDFLAGS} -o $@ $< -lrrprotocol -lrustyaxe -lcurl ${MEDIA_LDFLAGS}
 # NovaSDR native Opus/ADPCM WebSocket receive bridge. Opus loads at runtime.
 extra_clean += ${BUILD_DIR}/rrbridge/module.novasdr.o
 ${BUILD_DIR}/rrbridge/module.novasdr.o: rrbridge/module.novasdr.c ${BUILD_HEADERS} ${OBJECT_ORDER_ONLY}
