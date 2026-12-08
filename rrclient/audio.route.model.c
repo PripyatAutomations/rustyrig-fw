@@ -414,7 +414,7 @@ bool rr_audio_route_port_at(unsigned index, const rr_audio_route_state_t *state,
    return true;
 }
 static const char initial[] = "[audio-routing]\n"
-                              "version=5\n"
+                              "version=6\n"
                               "rig_rx_remote_rx=true\n"
                               "rig_rx_serial_rx=true\n"
                               "capture_to_rx=true\n"
@@ -1387,7 +1387,7 @@ char *rr_audio_route_document_format(const rr_audio_route_document_t *doc) {
       return NULL;
    }
    GKeyFile *kf = g_key_file_new();
-   g_key_file_set_integer(kf, "audio-routing", "version", 5);
+   g_key_file_set_integer(kf, "audio-routing", "version", 6);
    document_write_state(kf, "audio-routing", &doc->defaults);
    if (doc->page_count < 1 || doc->page_count > RR_AUDIO_ROUTE_MAX_PAGES || doc->page_block_count > RR_AUDIO_ROUTE_MAX_PAGE_BLOCKS) {
       g_key_file_unref(kf);
@@ -1755,7 +1755,7 @@ bool rr_audio_route_document_parse(const char *text, rr_audio_route_document_t *
    }
    rr_audio_route_document_t *staged = g_new0(rr_audio_route_document_t, 1);
    rr_audio_route_document_init(staged);
-   if (version == 5) {
+   if (version == 6) {
       ok = document_keys_valid(kf, "audio-routing", true) && document_read_state(kf, "audio-routing", &staged->defaults);
       gsize count = 0;
       gchar **groups = g_key_file_get_groups(kf, &count);
