@@ -243,7 +243,7 @@ bool rr_hamlib_transport_open(rr_hamlib_transport_t *t, const char *path, int mo
       goto fail;
    }
    t->advertised_vfos = rr_hamlib_ipc_get32(packet + HEADER) & 3u;
-   fprintf(stderr,"rrhamlib: worker reported Hamlib VFO caps mask=0x%x (CAT probes verify actual availability)\\n",
+   fprintf(stderr,"rrhamlib: worker reported Hamlib VFO caps mask=0x%x (CAT probes verify actual availability)\n",
            t->advertised_vfos);
    atomic_store(&t->running, true);
    atomic_store(&t->connected, true);
