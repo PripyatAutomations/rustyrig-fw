@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The wizard is an ordinary client RustyScript. Each page is a separately
-// discovered layout script. Only server APIs validate and persist changes.
+// discovered executable page module. Only server APIs validate and persist changes.
 
 string wz_profile() {
     return state.get("wz.profile")
@@ -81,7 +81,9 @@ void wz_build() {
         wz_label(root, root + "_title", page.title)
         ui.text_style(root + "_title", "B")
         state.set("wz.page.root", root)
-        if (!ui.wizard.module(page.file, true)) {
+        bool loaded = ui.wizard.module(page.file, true)
+        state.set("wz.page.loaded.p" + string.str(i), loaded)
+        if (!loaded) {
             wz_label(root, root + "_failed", "Cannot load page script: " + page.file +
                 ". Check the Script Manager or client log.")
         }
@@ -101,7 +103,10 @@ void wz_close() {
         int i = 0
         while (i < ui.wizard.count(pages)) {
             dict page = ui.wizard.at(pages, i)
-            ui.wizard.module(page.file, false)
+            if (state.get("wz.page.loaded.p" + string.str(i)) == true) {
+                ui.wizard.module(page.file, false)
+                state.set("wz.page.loaded.p" + string.str(i), false)
+            }
             i++
         }
     }
