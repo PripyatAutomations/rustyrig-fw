@@ -2339,6 +2339,10 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                        /* Hide obsolete rig-owned hardware devices; keep their slot
                                         * indices reserved for stable v6 graph layouts. */
                                        .hidden = (slot == SB_CAPTURE && !pink_generator) || (slot == SB_PLAYBACK && !named_sink),
+                                       /* A disabled rig retains its graph identity and
+                                        * connections, but every owned block is inactive.
+                                        * Re-enabling restores the saved topology. */
+                                       .stale = !rig->backend_enabled,
                                        .ports = pins};
          if (slot == SB_RIG) {
             /* This is the CAT/control backend, not a second audio path.
