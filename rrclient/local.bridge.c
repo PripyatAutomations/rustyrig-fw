@@ -2149,6 +2149,23 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    kiwi_session_settings_t *prior = !strcmp(driver, "kiwi") ? kiwi_settings_for(url, FALSE) : NULL;
    uint64_t start_hz = prior && prior->hz ? prior->hz : bridge_plugin_initial_frequency(driver);
    const char *start_mode = prior && *prior->mode ? prior->mode : bridge_plugin_initial_mode(driver);
+   /* A new HF receiver can start at the currently monitored frequency
+    * without retuning the existing receiver. Do not copy FM broadcast
+    * or unsupported demodulation settings into an HF receiver. */
+   bridge_instance *active = bridge_active();
+   if (!strcmp(driver, "ubersdr") && active && active != b && active->online &&
+       active->frequency_hz >= 10000 && active->frequency_hz <= 60000000) {
+      static const char *const modes[] = {"USB", "LSB", "AM", "SAM", "FM", "NFM", "CW", "CWN", "CWU", "CWL"};
+      for (size_t i = 0; i < G_N_ELEMENTS(modes); i++) {
+         if (!g_ascii_strcasecmp(active->mode, modes[i])) {
+            start_hz = active->frequency_hz;
+            start_mode = modes[i];
+            break;
+         }
+      }
+   }
+   Log(LOG_INFO, "local.bridge.lifecycle", "%s driver=%s requested initial frequency=%" G_GUINT64_FORMAT " mode=%s",
+       b->stream, driver, start_hz, start_mode);
    const receiver_directory_entry_t *manual_entry = receiver_directory_find_url(url);
    const char *lookup_url = manual_entry ? manual_entry->url : url;
    const char *password = !strcmp(driver, "kiwi") ? receiver_directory_manual_password(lookup_url) : NULL;
