@@ -16,6 +16,8 @@
 #define RR_FMDX_SWEEP_MAX_POINTS 4096u
 #define RR_FMDX_SWEEP_MAX_TEXT (128u * 1024u)
 
+/* The optional plugin can scan LW/MW/SW and OIRT with supported hardware;
+ * do not enforce the FM-only tuning range on its separately acquired data. */
 /* Resample a completed, strictly increasing RF sweep. Relative signal
  * levels are visualization only, not calibrated dBm or dBFS. */
 static inline bool rr_fmdx_sweep_row(const char *csv, rr_bridge_spectrum_row *out) {
@@ -32,7 +34,7 @@ static inline bool rr_fmdx_sweep_row(const char *csv, rr_bridge_spectrum_row *ou
       char *end = NULL;
       errno = 0;
       unsigned long long khz = strtoull(p, &end, 10);
-      if (errno || end == p || khz < 65000u || khz > 110000u || *end != '=') return false;
+      if (errno || end == p || khz < 1u || khz > 110000u || *end != '=') return false;
       p = end + 1;
       errno = 0;
       double level = strtod(p, &end);
