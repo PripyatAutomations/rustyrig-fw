@@ -46,8 +46,18 @@ int main(void) {
    uint8_t tail[]={2,3,4};
    assert(write(p[1],tail,sizeof(tail))==3);
    pcm_poll(&r);
-   assert(!r.pcm_tail_valid && received_n==2);
+   assert(!r.pcm_tail_valid && received_n==0 && r.pcm_used==2);
+   assert(r.pcm_queue[0]==0x0201 && r.pcm_queue[1]==0x0403);
+   /* A burst must not reach the downstream mixer all at once. */
+   int16_t zeros[FMDX_PCM_PREFILL]={0};
+   pcm_enqueue(&r, zeros, G_N_ELEMENTS(zeros));
+   pcm_playout(&r, 1000000);
+   assert(received_n==FMDX_PCM_TICK);
    assert(received[0]==0x0201 && received[1]==0x0403);
+   pcm_playout(&r, 1010000);
+   assert(received_n==FMDX_PCM_TICK);
+   pcm_playout(&r, 1020000);
+   assert(received_n==2*FMDX_PCM_TICK);
    close(p[0]);close(p[1]);
    /* FFmpeg may return up to 4096 samples in one pipe read. A raw
     * callback of that size exceeds the 2048-sample IPC message limit. */
