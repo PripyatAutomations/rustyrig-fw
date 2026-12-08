@@ -3,6 +3,6 @@
 ui.add(dict { kind="panel"; id="settings"; label="Server settings"; spacing=12; });
 
 ui.add(dict { kind="label"; id="intro"; parent="settings";
-    label="Current effective settings reported by rrserver. Values shown here are read-only until the corresponding server configuration API supports safe persistence and reload."; });
+    label="These settings are loaded from the server. Save each changed value explicitly. Changes are persisted for the next rrserver start; the current running value is shown separately."; });
 
 ui.add(dict { kind="column"; id="values"; parent="settings"; action="settings"; spacing=8; });
