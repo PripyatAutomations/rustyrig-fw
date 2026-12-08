@@ -714,6 +714,7 @@ static const rr_gtk_graph_port_t routing_voltage_input_ports[] = {{"0-10 V", RR_
  * their placement is presentation metadata: moving a block never changes
  * the running DSP pipeline. Older layouts default to Page 1. */
 static GHashTable *routing_block_pages;
+static gboolean routing_saved_room_identity(const char *profile, const char *room, char out[64]);
 static const char *routing_page_identity(const char *id, char canonical[64]) {
    unsigned slot = 0;
    char tail = 0;
@@ -721,6 +722,14 @@ static const char *routing_page_identity(const char *id, char canonical[64]) {
       g_snprintf(canonical, 64, "modem%u.rx", slot);
       return canonical;
    }
+   /* A room's page survives process-local client-rx-N ID changes too. */
+   if (g_str_has_prefix(id, "client-rx-") || g_str_has_prefix(id, "saved.rx."))
+      for (guint i = 0; graph_snapshot && i < graph_snapshot->node_count; i++) {
+         const rr_ag_view_node_t *node = &graph_snapshot->nodes[i];
+         if (!strcmp(id, node->id) &&
+             routing_saved_room_identity(node->stream_profile, node->stream_room, canonical))
+            return canonical;
+      }
    return id;
 }
 static uint32_t routing_block_page(const char *id) {
