@@ -35,6 +35,12 @@ bool wz_ready() {
         return false
     }
 
+    dict catalog = state.get("wz.catalog")
+    if (catalog == null || !catalog.persistent) {
+        wz_status("This server is file-managed or has not supplied its configuration.")
+        return false
+    }
+
     if (!state.get("wz.graphvalid")) {
         wz_status("No valid saved graph revision. Close and reopen the wizard.")
         return false
@@ -208,10 +214,10 @@ void wz_rig_form(int i, dict rig, bool create) {
 
     string rx = "none"
     string tx = "none"
-    if (!create && rig.capture_runtime != "unwired") {
+    if (!create && (rig.capture_runtime == "ready" || rig.capture_runtime == "opening" || rig.capture_runtime == "failed")) {
         rx = wz_card_index(rig.capture_device, true)
     }
-    if (!create && rig.playback_runtime != "unwired") {
+    if (!create && (rig.playback_runtime == "ready" || rig.playback_runtime == "opening" || rig.playback_runtime == "failed")) {
         tx = wz_card_index(rig.playback_device, false)
     }
 
@@ -232,7 +238,7 @@ void wz_rigs(string parent) {
 }
 
 void wz_add_rig() {
-    if (!wz_ready()) {
+    if (!wz_ready() || state.get("wz.rigs.parent") == "") {
         return
     }
 
@@ -368,6 +374,9 @@ void wz_settings(string parent) {
 
 void wz_page(int index) {
     auto pages = state.get("wz.pages")
+    if (pages == null) {
+        return
+    }
     int count = ui.wizard.count(pages)
     if (index < 0 || index >= count) {
         return
@@ -493,6 +502,8 @@ void wz_open(string profile, string scope) {
     state.set("wz.catalog", null)
     state.set("wz.graph", "")
     state.set("wz.graphvalid", false)
+    state.set("wz.pages", null)
+    state.set("wz.page", 0)
     state.set("wz.rig.count", 0)
     state.set("wz.device.count", 0)
     state.set("wz.setting.count", 0)
@@ -540,8 +551,10 @@ event script.init {
 }
 
 event script.fini {
-    wz_close()
-    ui.destroy("wz_prompt")
+    if (hotkeys.gui()) {
+        wz_close()
+        ui.destroy("wz_prompt")
+    }
 }
 
 event client.server.config.catalog {
