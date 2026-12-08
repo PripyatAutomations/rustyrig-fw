@@ -1056,6 +1056,7 @@ static void macro_destroy(GtkWidget *widget, gpointer unused) {
 void gtk_scripts_macro_open(void) {
    if (macro_window) {
       gtk_window_present(GTK_WINDOW(macro_window));
+      event_emit("client.logic.macro.command", NULL, "status");
       return;
    }
    macro_window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
