@@ -11385,7 +11385,8 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
          }
          continue;
       }
-      if (graph_snapshot->nodes[i].type != RR_AG_SOURCE) {
+      if (graph_snapshot->nodes[i].type != RR_AG_SOURCE &&
+          strcmp(graph_snapshot->nodes[i].id,"hq.mix")) {
          continue;
       }
       gboolean inactive = graph_missing_since[i] != 0;
@@ -11879,6 +11880,9 @@ static gboolean routing_disconnect_link(guint index, gint channel) {
       g_strlcpy(req.source, src, sizeof(req.source));
       g_strlcpy(req.property, link->control_pin == 0 ? "frequency" : link->control_pin == 1 ? "level" : "waveform", sizeof(req.property));
       audio_request_oscillator_control(&req);
+   } else if (!strcmp(src,"hq.mix") && g_str_has_prefix(dst,"mix.sink.client.")) {
+      /* An exclusive hardware destination has no half-connected state. */
+      audio_request_device_mixer("sink.client.dsp0","hq.mix",'H');
    } else if (g_str_has_prefix(dst, "mix.sink.client.")) {
       unsigned mask = (link->dst_channels & ~(channel ? RR_AG_CHANNEL_RIGHT : RR_AG_CHANNEL_LEFT));
       char board_source[64];
@@ -14673,7 +14677,8 @@ static void routing_graph_commit_connected_target(gint source_index) {
                g_snprintf(board_source, sizeof(board_source), "%s.%c", source, graph_drag_board_port ? 'R' : 'L');
                source = board_source;
             }
-            audio_request_device_mixer(graph_drag_device_mixer, source, mask == 3 ? 'S' : mask == 1 ? 'L' : 'R');
+            audio_request_device_mixer(graph_drag_device_mixer, source,
+                                       !strcmp(source,"hq.mix") ? 'H' : mask == 3 ? 'S' : mask == 1 ? 'L' : 'R');
             routing_queue();
          }
       } else if (graph_drag_dest_channel == 2) {
