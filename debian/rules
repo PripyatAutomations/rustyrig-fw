@@ -298,9 +298,9 @@ ifeq ($(RR_BUILD_SERVER),yes)
 	# One canonical script. Stage a regular file only for debhelper's named
 	# init integration, then remove it even if dh_installinit fails.
 	set -e; init=debian/rustyrig-server.rrserver.init; \
-	    rm -f "$init"; \
-	    trap 'rm -f "$init"' EXIT HUP INT TERM; \
-	    install -m755 packaging/rrserver.rc "$init"; \
+	    rm -f "$$init"; \
+	    trap 'rm -f "$init"' EXIT; trap 'exit 1' HUP INT TERM; \
+	    install -m755 packaging/rrserver.rc "$$init"; \
 	    dh_installinit -p rustyrig-server --name=rrserver --no-enable --no-start --no-stop-on-upgrade
 else
 	:
