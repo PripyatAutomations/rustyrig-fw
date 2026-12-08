@@ -96,6 +96,13 @@ int main(int argc, char **argv) {
    assert(ear_volume[0] && ear_volume[1]);
    assert(show_token && snapshot_token && graph_token && routes_token);
 
+   /* A mono source can terminate at L, R or the center Y socket. Test
+    * the actual routing geometry, not a hardcoded screen coordinate. */
+   const double yl=RR_GTK_GRAPH_PIN_L_Y,yr=RR_GTK_GRAPH_PIN_R_Y;
+   assert(routing_mono_stereo_drop(yl)==0);
+   assert(routing_mono_stereo_drop((yl+yr)*.5)==2);
+   assert(routing_mono_stereo_drop(yr)==1);
+   assert(routing_stereo_drop_y(2)==(yl+yr)*.5);
    /* A stopped block is still part of the editor's saved view. Hiding
     * inactive blocks must affect visibility only, not the graph itself. */
    rr_audio_graph_snapshot_t *saved_view = graph_snapshot;
