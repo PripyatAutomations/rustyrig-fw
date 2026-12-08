@@ -1,87 +1,118 @@
-# rustyrig-server-gpiod: optional GPIO provider and graph integration
+# rustyrig-server-gpiod: optional server GPIO and external devices
 
-GPIO is a **host hardware provider**, not CAT and not a way to change a
-server's or client's display brightness by default. Display backlights might
-use sysfs, DDC, a mixer, GPIO/PWM or radio CAT. The actual backend advertises
-its capabilities; no provider should impersonate another one.
+GPIO is **server-owned**, not CAT and not a generic display-brightness
+control. The GTK client never opens /dev/gpiochip* or loads libgpiod.
+The selected server owns all device discovery, leases, output writes and
+observed state. Brightness can separately be CAT, sysfs, DDC, PWM, etc.
+and must be advertised by its actual device driver.
 
-## Implemented foundation
+## Runtime and packaging
 
-- An independently buildable `rustyrig-server-gpiod.so` using **libgpiod v2**.
-  The package `rustyrig-server-gpiod` installs the module in rrserver's module
-  search directory only; rrclient never loads or claims GPIO. A missing module must be ordinary.
-- `inc/rrgpio/provider.h` is a versioned, process-local API for enumerating
-  chips and lines (chip path/name/label, line offset/name, owner/used state,
-  active-low status). It never opens or claims a line for discovery.
-- `rrgpio_provider_claim()` revalidates the line, rejects already-claimed
-  lines and delegates to the existing `rrgpio/line.c` exclusive lease,
-  active-low, safe startup and safe release implementation.
-- Only canonical `/dev/gpiochipN` paths and chip-relative line offsets are
-  accepted by this provider.
-- The module is now loaded and registered by rrserver when installed. It
-  does **not** register network commands or script natives and claims no pins
-  merely because it was loaded.
+- Optional Debian package **rustyrig-server-gpiod** installs
+  `rustyrig-server-gpiod.so` in the rrserver module directory.
+  No libgpiod SDK is required to compile the rrclient or the server core.
+- rrserver probes and loads the module on startup when installed. It
+  registers `RRGPIO_PROVIDER_ABI` and exposes libgpiod-v2 chip/line
+  enumeration, claims, logical read/write and safe release via a versioned
+  function-pointer table.
+- Existing `[gpio:alias]` configuration mappings and the
+  `rr_hardware` registry continue to own their old workers' lines.
+  Their libgpiod operations now use the module adapter, not a second
+  duplicated lease registry. Existing mappings appear **read-only** in
+  SrvRouting; they cannot be commandeered through the new admin API.
+- Fresh remote devices use `server_gpio_blocks` SQLite records (name,
+  canonical chip path, chip-relative line offset, input/output, active-low,
+  logical safe value, device class and graph position). The server owns
+  an exclusive `srv-routing` lease for each available device.
+- Output restore always begins at configured safe value; SQLite never
+  restores previous ON states. A single bounded worker serializes GPIO
+  reads and writes, including a periodic observation readback.
 
-The existing server `features.gpio` implementation has *not* yet migrated
-to this module: `rrserver/gpio.c` and the existing named hardware mappings
-still use the statically linked adapter when that feature is enabled.
-Do not remove that implementation until the new provider is tested and its
-hardware-registry ownership has been transferred without regressions.
+## SrvRouting
 
-## Intended shared patchbay behavior (not yet implemented)
+`Add > External` contains a disabled **Placeholders** heading, separator,
+**GPIO Line**, **Relay**, **LED**, **Transistor**, **MOSFET** and **Buzzer**.
+Each entry opens a Properties dialog listing the selected server's
+available chips and unclaimed numbered lines with kernel-provided names
+and consumers. Existing blocks show chip/line, polarity, direction and
+safe value read-only. Remove/recreate a mapping to change its claimed
+physical line. Changes require the server's owner/superadmin privilege;
+listing requires admin or owner and respects remote-admin access.
 
-`SrvRouting > Add > Devices > GPIO` binds to the **selected server**,
-with inventory returned from that server rather than scanning the client's
-machine. `Routing` has no GPIO device block. No hard-coded chip names or
-implicit mapping of /dev/gpiochip0 between hosts.
+Blocks show `SET` (Boolean input, only for configured outputs),
+`VALUE` (observed Boolean output), and `FAULT` (Boolean output).
+Relay blocks additionally expose inferred logical `NO` and `NC`
+Boolean state ports. The drawn relay contact/coil and small pin LEDs
+indicate **observed logical GPIO level**, not physical contact continuity:
+a real contact-feedback wire needs a separate GPIO input and driver.
+LED/transistor/MOSFET/buzzer glyphs are illustrative symbols; selecting
+them does not grant extra GPIO current, PWM, SPI or I²C capabilities.
+Use an appropriate relay driver/flyback protection, FET gate driver and
+current-limiting resistor. A GPIO output must not drive an inductive
+load or high-current display directly.
 
-Double-click / right-click > Properties should present:
-- Host/server, named block ID and descriptive label
-- Discovered chip list (path + kernel label) and the selected chip's
-  enumerated numbered lines with name/consumer/busy flags
-- Input/output direction, active-low, output safe value and read-only state
-- Current observed value and a clear hardware error/unavailable indicator
+GPIO block positions are stored on the server rather than in rrclient's
+local audio graph. The client receives a read-only state snapshot every
+two seconds while SrvRouting is visible. A separate full inventory
+query is made when opening/refreshing the editor, not on each state tick.
 
-Pins should be typed: **VALUE** (boolean output, observed input state),
-**SET** (boolean input for configured outputs only) and **FAULT** (boolean
-output). Optional edge notifications need a bounded event queue, not a busy
-poll in the GTK render thread. GPIO values are discrete, not 0–100 sliders.
-Block configuration persists, but a reopen must *never* implicitly assert
-a previous output value. A lost device, failure, unload, disconnect or graph
-change must de-energize to the configured safe state when physically possible.
+### GPIO Boolean links
 
-## Authorized script API contract (not yet implemented)
+`VALUE` or a relay `NO`/`NC` logical contact may be patched to
+another configured GPIO output's `SET`. Links are stored separately
+in `server_gpio_links` and executed on rrserver's GPIO worker,
+with one incoming link per sink and cycle rejection. If a source is
+unknown/faulted the destination is sent its configured safe value.
+Disconnect also requests the safe value. Saved cables cannot claim
+a new line or bypass backend PTT authorization.
 
-Expose the same stable, host-qualified block identifiers to RustyScript:
+This initial executor carries **Boolean GPIO-to-GPIO signals only**.
+The display/relay glyphs cannot yet switch arbitrary audio, serial,
+numeric or text payloads. The existing audio A/B processor is separately
+labelled **Switch, A/B, Audio**. Generic typed A/B switching already has
+host-independent primitives in librustyscript
+(`rr_signal_ab_select`, `rrs_patch_ab_switch_add`), but connecting
+those into SrvRouting's executable server-owned non-PCM signal fabric
+remains work; don't present a fake working generic switch.
 
-- `gpio.list(host)` — enumerated configured blocks, not arbitrary chips
-- `gpio.get(host, id)` — returns observed VALUE/FAULT or unavailable
-- `gpio.set(host, id, value)` — boolean output write (authorized and
-  acknowledged); never opens a raw path
-- `gpio.watch(host, id, callback)` — rate-limited change/fault events
+## RustyScript (rrserver only)
 
-GPIO calls execute only on rrserver's hardware executor. Client-originated
-requests traverse the authenticated rrprotocol permission path; server-local
-scripts must still be constrained to explicitly configured blocks. Untrusted scripts cannot select arbitrary `/dev` paths,
-claim new lines, bypass a block's permissions or key PTT. GPIO graph edges
-do not grant transmit permissions. Define the native API in the shared
-RustyScript registration layer rather than inventing a GTK-only parser.
+```c
+gpio.list()                // array of names for configured server GPIO blocks
+gpio.get("status_led")     // observed bool or null if unknown/faulted
+gpio.set("status_led",true) // request accepted into worker queue, not HW ACK
+```
 
-Hardware block grants should be independent of rig TX authority. Treat
-`SCRAM`, PA inhibit and other critical outputs as restricted/safety-critical
-with dedicated fail-safe enforcement, not generic script-writable GPIO.
+A script cannot specify a raw `/dev` path, claim new GPIO hardware, or
+address rig-owned legacy mappings. Names are script-safe and stable.
+`gpio.watch`, per-block runtime script authorization and hardware
+completion callbacks are **not yet implemented**.
 
-## Remaining integration work
+## Protocol and safety
 
-- Register the provider with rrserver and move server hardware mappings to
-  it before removing existing statically linked libgpiod support.
-- Add an authorized chip/line inventory and configured-block control protocol,
-  tied to the owning host and an immutable block UUID.
-- Add reusable GPIO block model, typed ports, persistence and Properties editor
-  in librustyui, instantiated exclusively by the SrvRouting editor.
-- Wire the RustyScript natives to authenticated block operations and supply
-  mocked-device tests (including denial, busy, unplug and safe-release cases).
-- Add CI packaging/build tests with libgpiod v2. Hardware tests need a GPIO
-  simulator or loopback board and explicit opt-in.
+Read-only `gpio-list` and `gpio-status` use the existing authenticated
+admin transport. Owner/superadmin-only `gpio-configure`, `gpio-remove`,
+`gpio-set`, `gpio-move`, `gpio-connect` and `gpio-disconnect`
+are server-owned operations. An acknowledged command means it was queued,
+**not** that the hardware changed state. The worker readback supplies
+observed values, faults and availability. The physical line's owner
+remains solely the server.
 
-A successful `rr_module_init()` is **not** evidence these features are live.
+Do not use a normal generic GPIO output for safety-critical SCRAM, PA
+inhibit or interlock controls without an independent fail-safe hardware
+path. Safe release is attempted, but a power failure or disconnected
+controller cannot be guaranteed to de-energize externally.
+
+## Validation status and remaining work
+
+- A mock GPIO host ABI/lease test exists in `rrgpio/tests/host_mock.c`
+  (`make test-gpio-host`) with GitHub Actions smoke workflow.
+- `make test-gpio-provider` exercises provider discovery when the
+  libgpiod-v2 SDK is installed; it never intentionally drives GPIO.
+- **Not yet compiled or physically verified** as part of this change
+  set. Test on a GPIO simulator before driving a relay.
+- Need end-to-end tests for server admin privileges, stale readback,
+  reconnects, force release, hotplug and persistence under error.
+- Need the general non-PCM typed control/switch executor and adapter
+  blocks for I²C/SPI/PWM displays and other non-Boolean devices, plus
+  genuine device-feedback sensors to verify relay contacts.
