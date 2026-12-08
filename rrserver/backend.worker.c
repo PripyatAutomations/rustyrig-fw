@@ -771,7 +771,7 @@ void rr_backend_worker_drain(rr_backend_t *backend) {
             Log(LOG_WARN,"backend","Rig %s VFO %s %s following hardware capability probe",
                 rr_backend_instance_alias(backend),rr_server_vfo_alias(job->vfo),
                 cache->supported ? "enabled" : "disabled");
-            if (rrserver_rig_room_add(backend->owner))
+            if (rrserver_rig_room_refresh_capabilities(backend->owner))
                Log(LOG_WARN,"backend","Rig %s: unable to update room VFO availability",
                    rr_backend_instance_alias(backend));
          }
