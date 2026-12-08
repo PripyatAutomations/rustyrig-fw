@@ -1948,6 +1948,11 @@ void rrserver_objects_fini(void) {
 // PARITY: rrclient/objects.c and rustyrig-www/js/webui.objects.js consume one
 // connection-local stream. Owner property versions remain per target/property.
 void rrserver_objects_remote(rrconn_t *client, dict *d) {
+   /* Relayed catalog objects are not necessarily in the local model registry. */
+   const char *cmd = d ? dict_get(d, "object.cmd", "") : "";
+   if (!client && (!strcmp(cmd, "added") || !strcmp(cmd, "removed") || !strcmp(cmd, "descriptor"))) {
+      inventory_watch_mark_dirty();
+   }
    if (!epoch) {
       epoch = g_uuid_string_random();
    }
