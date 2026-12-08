@@ -149,9 +149,16 @@ static bool ws_txtframe_dispatch(rrconn_t *cptr, dict *d) {
          dict_add(request, "msg.type", "cap");
          dict_add(request, "cap.cmd", "req");
          dict_add_int(request, "cap.version", RR_PROTOCOL_VERSION);
-         dict_add(request, "cap.features", cfg_get_bool("server.cap.optional-meta", true) &&
-                     rr_wire_feature_has(features, RR_WIRE_OPTIONAL_FEATURE) ?
-                     RR_WIRE_BASE_FEATURES " " RR_WIRE_OPTIONAL_FEATURE : RR_WIRE_BASE_FEATURES);
+         GString *selected = g_string_new(RR_WIRE_BASE_FEATURES);
+         if (cfg_get_bool("server.cap.optional-meta", true) &&
+             rr_wire_feature_has(features, RR_WIRE_OPTIONAL_FEATURE)) {
+            g_string_append(selected, " " RR_WIRE_OPTIONAL_FEATURE);
+         }
+         if (rr_wire_feature_has(features, RR_WIRE_INVENTORY_DELTA_FEATURE)) {
+            g_string_append(selected, " " RR_WIRE_INVENTORY_DELTA_FEATURE);
+         }
+         dict_add(request, "cap.features", selected->str);
+         g_string_free(selected, TRUE);
          bool sent = ws_send_dict(NULL, cptr, request, WEBSOCKET_OP_TEXT);
          dict_free(request);
          return sent;
@@ -173,7 +180,7 @@ static bool ws_txtframe_dispatch(rrconn_t *cptr, dict *d) {
       if (!login_user) {
          return false;
       }
-      unsigned allowed = required | (cfg_get_bool("server.cap.optional-meta", true) ? RR_WIRE_FEATURE_OPTIONAL_META : 0);
+      unsigned allowed = required | RR_WIRE_FEATURE_INVENTORY_DELTA | (cfg_get_bool("server.cap.optional-meta", true) ? RR_WIRE_FEATURE_OPTIONAL_META : 0);
       rr_wire_peer_set(cptr, offered & allowed);
       Log(LOG_INFO, "ws.cap", "Negotiated capabilities: %s", features);
       ws_send_hello(cptr);
