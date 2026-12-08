@@ -1470,19 +1470,24 @@ static rrs_value_t *native_debug_trace(rrs_vm_t *vm, int argc, const rrs_value_t
 /* Ordinary client scripts use the same layered policy as layout scripts.
  * Server scripts remain restricted to the administrator's configured root. */
 static char *script_path(rrscript_host_t *host, const char *name) {
-   char *local = g_build_filename(host->root, name, NULL);
+   /* Wizard pages live in the existing UI override hierarchy. */
+   char *wizard = g_str_has_prefix(name, "cfgwizard/")
+      ? g_build_filename("ui", name, NULL) : g_strdup(name);
+   char *local = g_build_filename(host->root, wizard, NULL);
    if (!host->client || g_file_test(local, G_FILE_TEST_EXISTS)) {
       return local;
    }
    const char *roots[] = {"/etc/rustyrig/scripts/client", "/usr/share/rustyrig/scripts/client"};
    for (unsigned i = 0; i < G_N_ELEMENTS(roots); i++) {
-      char *path = g_build_filename(roots[i], name, NULL);
+      char *path = g_build_filename(roots[i], wizard, NULL);
       if (g_file_test(path, G_FILE_TEST_IS_REGULAR)) {
          g_free(local);
+         g_free(wizard);
          return path;
       }
       g_free(path);
    }
+   g_free(wizard);
    return local;
 }
 static char *resolve_name(rrscript_host_t *host, const char *requested) {
@@ -1726,7 +1731,7 @@ static GPtrArray *script_names(rrscript_host_t *host, bool autoload_only) {
       collect_script_names(roots[i], "autoload/", seen);
       if (host->client) {
          collect_script_names(roots[i], "rackbay/", seen);
-         collect_script_names(roots[i], "cfgwizard/", seen);
+         /* Wizard pages are separately listed by UI discovery. */
       }
    }
    GPtrArray *names = g_ptr_array_new_with_free_func(g_free);
