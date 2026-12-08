@@ -968,7 +968,7 @@ static void audio_local_sdr_publish_saved(const char *key, const char *value, vo
    char id[64];
    memcpy(id, start, len - 6);
    id[len - 6] = 0;
-   if (!audio_local_sdr_source_id(id) || audio_stream_engine(id)) {
+   if (!audio_local_sdr_source_id(id)) {
       return;
    }
    /* No PCM registration: the graph endpoint is silent until its real
@@ -985,6 +985,45 @@ static void audio_local_sdr_publish_saved(const char *key, const char *value, vo
    if (mask) {
       rr_audio_graph_add_channel_link(graph, id, "rx.mix", RR_AG_NORMAL, mask);
    }
+}
+/* Older clients saved an offline SDR only in the view blueprint. Import
+ * its last intended route once, without overwriting any core settings.
+ * There is no worker or permission implied by this migration. */
+static void audio_local_sdr_import_blueprint(void) {
+   static bool done;
+   if (done) {
+      return;
+   }
+   done = true;
+   char *saved = rrclient_database_setting_get("audio.graph.saved-topology.v1");
+   if (!saved) {
+      return;
+   }
+   GKeyFile *file = g_key_file_new();
+   if (strlen(saved) <= 512 * 1024 &&
+       g_key_file_load_from_data(file, saved, -1, G_KEY_FILE_NONE, NULL)) {
+      int nodes = g_key_file_get_integer(file, "graph", "nodes", NULL);
+      for (int i = 0; i < nodes && i < RR_AUDIO_GRAPH_MAX_NODES; ++i) {
+         char section[32];
+         g_snprintf(section, sizeof(section), "node.%d", i);
+         char *id = g_key_file_get_string(file, section, "id", NULL);
+         int route = g_key_file_get_integer(file, section, "route", NULL);
+         if (audio_local_sdr_source_id(id) &&
+             g_key_file_get_integer(file, section, "type", NULL) == RR_AG_SOURCE &&
+             route > 0 && route <= 127 && strchr("LRSM", route)) {
+            char *key = g_strdup_printf(LOCAL_SDR_ROUTE_PREFIX "%s.route", id);
+            char *existing = rrclient_database_setting_get(key);
+            if (!existing) {
+               audio_local_sdr_save_route(id, (char)route);
+            }
+            g_free(existing);
+            g_free(key);
+         }
+         g_free(id);
+      }
+   }
+   g_key_file_unref(file);
+   g_free(saved);
 }
 static char audio_local_sdr_route(const char *id) {
    if (!id || !g_str_has_prefix(id, "local.sdr.")) {
@@ -1443,6 +1482,9 @@ static void recording_playback_pcm(const int16_t *pcm, size_t frames) {
    rr_local_modem_feed(RECORDING_PLAYBACK_ID, mono, frames);
    rr_local_modem_feed(RECORDING_PLAYBACK_L, left, frames);
    rr_local_modem_feed(RECORDING_PLAYBACK_R, right, frames);
+   const rr_pcm_stream_format_t stereo = {16000, 2, RR_PCM_S16LE};
+   rr_audio_utility_feed_format(RECORDING_PLAYBACK_ID, pcm, frames, &stereo);
+   audio_secondary_feed(RECORDING_PLAYBACK_ID, pcm, frames, &stereo);
    rr_audio_engine_push(rx_engine, RECORDING_PLAYBACK_L, left, frames);
    rr_audio_engine_push(rx_engine, RECORDING_PLAYBACK_R, right, frames);
 }
@@ -2626,6 +2668,8 @@ static bool audio_extra_mixer_enable(rr_client_extra_audio_t *ep) {
          rr_audio_engine_t *owner = audio_stream_engine((const char *)key);
          if (!strcmp((const char *)key,"hq.mix"))
             format=(rr_pcm_stream_format_t){audio_hq_output_rate(),2,RR_PCM_S16LE};
+         else if (!strcmp((const char *)key, RECORDING_PLAYBACK_ID))
+            format.channels = 2;
          else if (owner)
             rr_audio_engine_stream_format(owner, (const char *)key, &format);
          if (rr_audio_engine_add_stream_format(engine, key, &format)) {
@@ -5565,6 +5609,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
    }
 
    /* Retain SDR identity and desired wires while its worker is offline. */
+   audio_local_sdr_import_blueprint();
    rrclient_database_setting_foreach_prefix(LOCAL_SDR_ROUTE_PREFIX, audio_local_sdr_publish_saved, graph);
 
    /* Every named script PCM output is an independent patchable source.
@@ -6910,7 +6955,8 @@ static void audio_control_request(const rr_event_message_t *message, void *unuse
                   break;
                }
             }
-            if (!valid && (audio_stream_engine(source) || audio_local_sdr_source_id(source))) {
+            if (!valid && (audio_stream_engine(source) || audio_local_sdr_source_id(source) ||
+                           !strcmp(source, RECORDING_PLAYBACK_ID))) {
                valid = true;
             }
             unsigned osc_slot = 0;
@@ -6948,7 +6994,9 @@ static void audio_control_request(const rr_event_message_t *message, void *unuse
                   g_hash_table_replace(ep->sources, g_strdup(source), GINT_TO_POINTER((gint)req->output));
                   rr_pcm_stream_format_t fmt = {16000, 1, RR_PCM_S16LE};
                   rr_audio_engine_t *owner = audio_stream_engine(source);
-                  if (owner) {
+                  if (!strcmp(source, RECORDING_PLAYBACK_ID)) {
+                     fmt.channels = 2;
+                  } else if (owner) {
                      rr_audio_engine_stream_format(owner, source, &fmt);
                   }
                   rr_pcm_stream_format_t registered = {0};
