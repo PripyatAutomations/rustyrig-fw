@@ -5,6 +5,7 @@
 #include <inttypes.h>
 #include <glib.h>
 #include <rrclient/resource.context.h>
+#include <rrclient/logic.model.h>
 #include <rrclient/objects.h>
 #include <rrclient/receiver.directory.h>
 #include <rrclient/connman.h>
@@ -1040,6 +1041,7 @@ static void explorer_control_set(const char *event, const char *payload, rrconn_
 }
 
 void rrclient_objects_register_events(void) {
+   rr_logic_macro_register_events();
    event_on_domain_token("client.resources.control-set", explorer_control_set, NULL, "core");
    event_on_domain_token("client.resources.property-request", explorer_property_request, NULL, "core");
    event_on_domain_token("client.resources.status-request", resource_status_request, NULL, "core");
