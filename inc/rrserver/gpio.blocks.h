@@ -12,6 +12,7 @@
 typedef struct {
    const char *id, *chip, *owner, *source, *device_class;
    unsigned offset;
+   double x, y; /* server-owned patchbay location */
    bool output, active_low, safe, online, observed, fault;
    int value; /* logical 0/1 when observed, otherwise -1 */
 } rr_gpio_block_info_t;
@@ -21,6 +22,7 @@ bool rr_gpio_blocks_add(sqlite3 *database, rr_hardware_t *hardware,
                         const char *name, const char *chip, const char *device_class, unsigned offset,
                         bool output, bool active_low, bool safe);
 bool rr_gpio_blocks_remove(sqlite3 *database, rr_hardware_t *hardware, const char *name);
+bool rr_gpio_blocks_move(sqlite3 *database,const char *name,double x,double y);
 void rr_gpio_blocks_foreach(rr_hardware_t *hardware, rr_gpio_block_visitor_t visitor, void *user);
 size_t rr_gpio_blocks_count(void);
 const char *rr_gpio_blocks_name(size_t index);
