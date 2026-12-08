@@ -175,7 +175,7 @@ GPtrArray *rr_directory_sources_load(void) {
       g_ptr_array_add(items, preset("kiwi", "KiwiSDR", "kiwi", "https://cdn.aethersdr.com/kiwi.json", true, 100));
       g_ptr_array_add(items, preset("openwebrx", "OpenWebRX", "openwebrx", "", false, 90));
       g_ptr_array_add(items, preset("spyserver", "Airspy SpyServer", "auto", "https://airspy.com/directory/status.json", true, 80));
-      /* Browser-only public sources, refreshed with per-provider daily caching. */
+      /* Native JSON directories; refresh through separate bounded daily provider caches. */
       g_ptr_array_add(items, preset("ubersdr", "UberSDR Directory", "ubersdr", "https://instances.ubersdr.org/api/instances", true, 70));
       g_ptr_array_add(items, preset("fmdx", "FM-DX Webservers", "fmdx", "https://servers.fmdx.org/api/", true, 60));
       g_ptr_array_add(items, preset("sdrlist", "SDR List (PhantomSDR+, NovaSDR, UberSDR, etc.)",
