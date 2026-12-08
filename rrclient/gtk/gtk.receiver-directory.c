@@ -3944,6 +3944,10 @@ static void add_sdr_clicked(GtkButton *button, gpointer unused) {
          "Confirm that external clients are permitted. This creates a separate Kiwi entry.");
    }
    gtk_label_set_xalign(GTK_LABEL(notice), 0.);
+   gtk_label_set_line_wrap(GTK_LABEL(notice), TRUE);
+   gtk_label_set_line_wrap_mode(GTK_LABEL(notice), PANGO_WRAP_WORD_CHAR);
+   gtk_label_set_max_width_chars(GTK_LABEL(notice), 56);
+   gtk_widget_set_hexpand(notice, TRUE);
    gtk_grid_attach(GTK_GRID(grid), notice, 0, 11, 2, 1);
    gtk_widget_show_all(dialog);
    while (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
