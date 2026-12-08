@@ -19,19 +19,23 @@
 #include <stdbool.h>
 #include <dlfcn.h>
 #include <curl/curl.h>
+#include <zlib.h>
+#include <rrbridge/spectrum.row.h>
 
 #define UBER_RETRIES 5
 #define UBER_MAX_FRAME (64u * 1024u)
+#define UBER_SPEC_MAX_BINS 8192u
+#define UBER_SPEC_RETRIES 4u
 typedef struct {
    rrp_sdr_host_t host;
-   rr_transport_t *ws;
+   rr_transport_t *ws,*spectrum_ws;
    CURLM *multi;
    CURL *registration;
    struct curl_slist *registration_headers;
    char registration_url[512], registration_body[256], registration_reply[4096];
    size_t registration_length;
    bool registered;
-   char url[1024], mode[16], wanted_mode[16];
+   char url[1024], spectrum_url[1024], mode[16], wanted_mode[16];
    uint64_t frequency, wanted, request, deadline, retry, last_audio, last_ts;
    unsigned attempts, rate, channels;
    uint64_t audio_packets, decoded_samples, binary_packets, ws_disconnects;
@@ -39,6 +43,11 @@ typedef struct {
    unsigned pings_sent, pongs_seen;
    bool started, stopping, online, metadata, failed;
    bool registration_denied, terminal_reported;
+   bool waterfall_enabled, waterfall_ready;
+   unsigned waterfall_zoom, waterfall_attempts, spectrum_bins;
+   uint64_t waterfall_center, waterfall_retry, waterfall_sent_at, waterfall_rows;
+   double bin_bandwidth;
+   uint8_t spectrum_data[UBER_SPEC_MAX_BINS];
    void *opus_lib, *opus;
    void *(*opus_create)(int,int,int *);
    int (*opus_decode)(void *, const unsigned char *, int, short *, int, int);
@@ -322,6 +331,11 @@ static void destroy(void *instance) {
    uber *r=instance;
    if (!r) return;
    r->stopping=true;
+   if (r->spectrum_ws) {
+      rr_transport_close(r->spectrum_ws);
+      rr_transport_poll(r->spectrum_ws,0);
+      if (rr_transport_state(r->spectrum_ws)==RR_TRANSPORT_CLOSED) rr_transport_wss_release(r->spectrum_ws);
+   }
    if (r->ws) {
       rr_transport_close(r->ws);
       rr_transport_poll(r->ws,0);
@@ -333,7 +347,8 @@ static void destroy(void *instance) {
 }
 static bool capabilities(void *instance,rrp_sdr_capabilities_t *out) {
    if (!instance || !out) return false;
-   *out=(rrp_sdr_capabilities_t){.rx=true,.rx_audio=true,.rx_waterfall=false,
+   *out=(rrp_sdr_capabilities_t){.rx=true,.rx_audio=true,.rx_waterfall=true,
+      .waterfall_zoom=true,.waterfall_zoom_min=0,.waterfall_zoom_max=12,
       .rx_min_hz=10000,.rx_max_hz=60000000,.rx_modes="USB LSB AM SAM FM NFM CW CWN CWU CWL"};
    return true;
 }
@@ -366,8 +381,12 @@ static bool start(void *instance) {
    int n=snprintf(r->url,sizeof(r->url),
       "%s://%s:%lu/ws?frequency=%" PRIu64 "&mode=%s&format=opus&version=4&user_session_id=%s&bandwidthLow=%d&bandwidthHigh=%d",
       tls?"wss":"ws",host,p,r->frequency,r->mode,encoded,lo,hi);
+   int sn=snprintf(r->spectrum_url,sizeof(r->spectrum_url),
+      "%s://%s:%lu/ws/user-spectrum?user_session_id=%s&mode=binary8&version=1&frequency=%" PRIu64 "&bin_bandwidth=%.1f",
+      tls?"wss":"ws",host,p,encoded,r->frequency,2500.0);
    g_free(encoded);g_free(session);
-   if (n<0 || (size_t)n>=sizeof(r->url) || reg<0 || (size_t)reg>=sizeof(r->registration_url) || body<0 || (size_t)body>=sizeof(r->registration_body)) return false;
+   if (sn<0 || (size_t)sn>=sizeof(r->spectrum_url) || n<0 || (size_t)n>=sizeof(r->url) || reg<0 || (size_t)reg>=sizeof(r->registration_url) || body<0 || (size_t)body>=sizeof(r->registration_body)) return false;
+   r->bin_bandwidth=2500.0;
    r->started=true;
    return true;
 }
