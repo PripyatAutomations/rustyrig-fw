@@ -1158,7 +1158,7 @@ static rrs_value_t *native_server_audio(rrs_vm_t *vm, int argc, const rrs_value_
       const bool valid = rr_audio_route_document_parse(snapshot, document, problem, sizeof(problem));
       g_free(document);
       if (!valid) {
-         rrs_vm_raise(vm, problem[0] ? problem : "Invalid v5 server audio routing snapshot");
+         rrs_vm_raise(vm, problem[0] ? problem : "Invalid v6 server audio routing snapshot");
          return NULL;
       }
       g_snprintf(revision, sizeof(revision), "%" G_GINT64_FORMAT, (gint64)rrs_value_int(args[1]));
