@@ -41,6 +41,7 @@
 #include "gtk.channel-presets.h"
 #include "gtk.audio-routing.h"
 #include "gtk.profile.h"
+#include "gtk.scripts.h"
 extern GtkWidget *main_window;
 
 extern dict *cfg;
@@ -3499,12 +3500,23 @@ static void debug_current_refresh(GtkWidget *widget, gpointer data) {
    gtk_label_set_text(GTK_LABEL(label), def->type == DEFCONFIG_PASSWORD ? "********" : value ? value : def->val ? def->val : "");
 }
 
+static void debug_open_script_debugger(GtkButton *button, gpointer user) {
+   (void)button;
+   gtk_popover_popdown(GTK_POPOVER(user));
+   gtk_scripts_debug_open();
+}
 static void debug_popover_refresh(GtkWidget *popover, gpointer unused) {
    (void)unused;
    GtkWidget *old = gtk_bin_get_child(GTK_BIN(popover));
    if (old) gtk_widget_destroy(old);
    GtkWidget *body = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
    gtk_container_set_border_width(GTK_CONTAINER(body), 8);
+   GtkWidget *debugger = rr_icon_button("script-debugger");
+   gtk_button_set_label(GTK_BUTTON(debugger), "Script Debugger");
+   gtk_widget_set_halign(debugger, GTK_ALIGN_START);
+   gtk_widget_set_tooltip_text(debugger, "Open the RustyScript debugger");
+   g_signal_connect(debugger, "clicked", G_CALLBACK(debug_open_script_debugger), popover);
+   gtk_box_pack_start(GTK_BOX(body), debugger, FALSE, FALSE, 0);
    GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
    gtk_widget_set_size_request(scroll, 720, 320);
