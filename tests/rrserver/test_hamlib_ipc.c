@@ -97,6 +97,13 @@ int main(void) {
     * or a verified PTT state. */
    response[0] = 2;
    assert(response[0] != 0 && response[0] != 1);
+   /* A separate PTT-query limitation must preserve RX while forbidding
+    * inferred key-up or an automatic transmit lease. */
+   response[0] = 3;
+   response[1] = 1; /* unknown is not verified OFF */
+   rr_hamlib_ipc_put32(response + 4, 7074000);
+   assert(response[0] == 3 && response[1] != 0);
+   assert(rr_hamlib_ipc_get32(response + 4) == 7074000);
    close(fd[0]);
    close(fd[1]);
    return 0;
