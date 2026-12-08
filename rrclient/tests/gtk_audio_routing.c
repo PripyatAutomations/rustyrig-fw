@@ -96,6 +96,26 @@ int main(int argc, char **argv) {
    assert(ear_volume[0] && ear_volume[1]);
    assert(show_token && snapshot_token && graph_token && routes_token);
 
+   /* A stopped block is still part of the editor's saved view. Hiding
+    * inactive blocks must affect visibility only, not the graph itself. */
+   rr_audio_graph_snapshot_t *saved_view = graph_snapshot;
+   rr_audio_graph_snapshot_t *inactive_view = g_new0(rr_audio_graph_snapshot_t, 1);
+   inactive_view->node_count = 1;
+   g_strlcpy(inactive_view->nodes[0].id, "test.inactive.audio", sizeof(inactive_view->nodes[0].id));
+   inactive_view->nodes[0].type = RR_AG_SOURCE;
+   inactive_view->nodes[0].health = RR_AG_STOPPED;
+   graph_snapshot = inactive_view;
+   gint64 previous_missing = graph_missing_since[0];
+   graph_missing_since[0] = g_get_monotonic_time() - (60 * G_USEC_PER_SEC);
+   routing_show_inactive_blocks = TRUE;
+   assert(routing_pcm_node_visible(&graph_snapshot->nodes[0]));
+   routing_show_inactive_blocks = FALSE;
+   assert(!routing_pcm_node_visible(&graph_snapshot->nodes[0]));
+   routing_show_inactive_blocks = TRUE;
+   graph_missing_since[0] = previous_missing;
+   graph_snapshot = saved_view;
+   g_free(inactive_view);
+
    /* Reentrant initialization must not create a second panel or event hooks. */
    GtkWidget *first_panel = routing_window;
    gtk_audio_routing_init();
