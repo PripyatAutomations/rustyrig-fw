@@ -19,6 +19,7 @@ indent:
 
 deb debs:
 	${FAKEROOT} dpkg-buildpackage -us -uc -b -j$(DEB_JOBS)
+	sh debian/clean-generated.sh
 
 rpm rpms:
 	@echo "Sorry, rpm packaging isn't ready yet"
