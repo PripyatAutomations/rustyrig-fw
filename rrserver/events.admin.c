@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <glib.h>
 #include <errno.h>
+#include <limits.h>
 
 #include <librustyaxe/core.h>
 #include <librustyaxe/audio.host.h>
@@ -38,6 +39,9 @@
 #include <rrserver/sdr.local.h>
 #include <rrserver/hardware.watch.h>
 #include <rrserver/globalstate.h>
+#include <rrserver/gpio.blocks.h>
+#include <rrserver/gpio.h>
+#include <rrgpio/host.h>
 #include <rrserver/ptt.h>
 #include <rrserver/supervision.h>
 #include <rrserver/acl.h>
@@ -350,6 +354,24 @@ static void rrserver_sdr_discovery_error(rrconn_t *client, const char *reason) {
    dict_free(row);
 }
 /* Route editor failures back to its table, rather than only the chat error stream. */
+static void admin_gpio_block_row(const rr_gpio_block_info_t *info,void *user) {
+   rrconn_t *client=user;
+   dict *row=dict_new();
+   dict_add(row,"id",info->id);
+   dict_add(row,"chip",info->chip);
+   dict_add(row,"owner",info->owner?info->owner:"");
+   dict_add(row,"source",info->source?info->source:"");
+   dict_add_int(row,"offset",info->offset);
+   dict_add_bool(row,"output",info->output);
+   dict_add_bool(row,"active_low",info->active_low);
+   dict_add_bool(row,"safe",info->safe);
+   dict_add_bool(row,"online",info->online);
+   dict_add_bool(row,"observed",info->observed);
+   dict_add_bool(row,"fault",info->fault);
+   dict_add_int(row,"value",info->value);
+   rrserver_admin_send(client,"server-gpio","block",row);
+   dict_free(row);
+}
 static void admin_user_error(rrconn_t *client, const char *message) {
    dict *row = dict_new();
 
@@ -3479,6 +3501,98 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
    }
    /* Node controls are exported through one generic, typed namespace. The old /admin backlight spelling remains an alias for clients that have not yet switched
     * to /admin control display.brightness. */
+   /* GPIO is always owned by rrserver, never by the remote GTK process.
+    * Read-only inventory requires admin; changes require owner/superadmin.
+    * Only configured line IDs are writable, never arbitrary chip paths. */
+   if (g_str_has_prefix(action, "gpio-")) {
+      const bool write = strcmp(action, "gpio-list") != 0;
+      if (write && !admin_actor_has_priv(client, "owner|superadmin")) {
+         ws_send_error(client, "Owner permission required for GPIO changes");
+         dict_free(request); return;
+      }
+      if (!strcmp(action, "gpio-list")) {
+         rrserver_admin_send(client, "server-gpio", "begin", NULL);
+         for (unsigned i=0; i<64; i++) {
+            rrgpio_chip_info chip;
+            if (!rrgpio_host_chip(i,&chip)) {
+               if (errno != ENOENT)
+                  Log(LOG_WARN,"hardware.gpio","chip discovery index=%u: %s",i,strerror(errno));
+               break;
+            }
+            dict *item=dict_new();
+            dict_add(item,"path",chip.path);
+            dict_add(item,"name",chip.name);
+            dict_add(item,"label",chip.label);
+            dict_add_int(item,"lines",chip.lines);
+            rrserver_admin_send(client,"server-gpio","chip",item);
+            dict_free(item);
+            for (unsigned offset=0; offset<chip.lines && offset<512; ++offset) {
+               rrgpio_line_info line;
+               if (!rrgpio_host_line(chip.path,offset,&line)) continue;
+               dict *row=dict_new();
+               dict_add(row,"chip",chip.path);
+               dict_add_int(row,"offset",offset);
+               dict_add(row,"name",line.name);
+               dict_add(row,"consumer",line.consumer);
+               dict_add_bool(row,"used",line.used);
+               dict_add_bool(row,"active_low",line.active_low);
+               rrserver_admin_send(client,"server-gpio","line",row);
+               dict_free(row);
+            }
+         }
+         rr_gpio_blocks_foreach(rig.hardware, admin_gpio_block_row, client);
+         dict *end=dict_new();
+         dict_add_bool(end,"available",rrgpio_host_available());
+         rrserver_admin_send(client,"server-gpio","end",end);
+         dict_free(end);
+      } else if (!strcmp(action,"gpio-configure")) {
+         dict *arg=json2dict(dict_get(request,"talk.data",""));
+         const char *name=arg?dict_get(arg,"name",""):"";
+         const char *chip=arg?dict_get(arg,"chip",""):"";
+         const char *offset=arg?dict_get(arg,"offset",""):"";
+         char *last=NULL;
+         errno=0;
+         unsigned long number=strtoul(offset,&last,10);
+         bool valid=arg && *name && *chip && *offset && g_ascii_isdigit(*offset) &&
+                    last && !*last && !errno && number<=UINT_MAX;
+         bool ok=valid && rr_gpio_blocks_add(masterdb,rig.hardware,name,chip,(unsigned)number,
+                         dict_get_bool(arg,"output",false),
+                         dict_get_bool(arg,"active_low",false),
+                         dict_get_bool(arg,"safe",false));
+         if (!ok) ws_send_error(client,"GPIO configuration rejected: %s",strerror(errno));
+         else {
+            Log(LOG_AUDIT,"hardware.gpio","user=%s configured %s",client->chatname,name);
+            rrserver_admin_send(client,"server-gpio","changed",NULL);
+         }
+         dict_free(arg);
+      } else if (!strcmp(action,"gpio-remove")) {
+         const char *name=dict_get(request,"talk.data","");
+         if (!rr_gpio_blocks_remove(masterdb,rig.hardware,name))
+            ws_send_error(client,"GPIO removal rejected: %s",strerror(errno));
+         else {
+            Log(LOG_AUDIT,"hardware.gpio","user=%s removed %s",client->chatname,name);
+            rrserver_admin_send(client,"server-gpio","changed",NULL);
+         }
+      } else if (!strcmp(action,"gpio-set")) {
+         dict *arg=json2dict(dict_get(request,"talk.data",""));
+         const char *name=arg?dict_get(arg,"name",""):"";
+         bool ok=arg && (dict_get_type(arg,"value")==VAL_BOOL ||
+                           !strcmp(dict_get(arg,"value",""),"0") ||
+                           !strcmp(dict_get(arg,"value",""),"1")) &&
+                 rr_gpio_blocks_set(name,dict_get_bool(arg,"value",false));
+         if (!ok) ws_send_error(client,"GPIO set rejected (unconfigured, input or busy)");
+         else {
+            Log(LOG_AUDIT,"hardware.gpio","user=%s queued block=%s value=%u",
+                client->chatname,name,dict_get_bool(arg,"value",false));
+            rrserver_admin_send(client,"server-gpio","queued",NULL);
+         }
+         dict_free(arg);
+      } else {
+         ws_send_error(client,"Unknown GPIO admin action");
+      }
+      dict_free(request);
+      return;
+   }
    const char *admin_data = dict_get(request, "talk.data", "");
    if (!strcmp(admin_data, "audio-devices") || !strcmp(action, "audio-devices-list") || !strcmp(action, "audio-devices-rescan")) {
       admin_audio_devices_list(client, !strcmp(action, "audio-devices-rescan"));
