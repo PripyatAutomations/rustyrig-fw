@@ -1,11 +1,216 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// Executable RustyScript wizard page: GUI, events and saves belong here.
+// The controller supplies wz.page.root and the current server snapshot.
 
-ui.add(dict { kind="panel"; id="soundcards"; label="Sound devices"; spacing=12; });
+string wz_profile() {
+    return state.get("wz.profile")
+}
 
-ui.add(dict { kind="label"; id="directions"; parent="soundcards";
-    label="RX: audio FROM the radio into the server's capture (mic/line-in) device. TX: audio TO the radio from the server's playback (speaker/line-out) device."; });
+void wz_status(string message) {
+    ui.set("wz_status", message)
+    log.info("Setup wizard: " + message)
+}
 
-ui.add(dict { kind="label"; id="inventory"; parent="soundcards";
-    label="Use the server's enumerated ALSA or Pulse/PipeWire endpoints, not the sound devices on this workstation. A device may have only one direction."; });
+void wz_label(string parent, string id, string value) {
+    ui.add(parent, "label", id, value)
+    ui.wrap(id, true)
+}
 
-ui.add(dict { kind="column"; id="cards"; parent="soundcards"; action="soundcards"; spacing=8; });
+void wz_entry(string parent, string id, string label, string value) {
+    wz_label(parent, id + "_label", label)
+    ui.add(parent, "entry", id, label, value)
+}
+
+void wz_pending(string kind) {
+    state.set("wz.pending", kind)
+    timer.cancel("wz-timeout")
+    if (kind != "") {
+        timer.after("wz-timeout", 30000)
+    }
+}
+
+bool wz_ready() {
+    if (state.get("wz.pending") != "") {
+        wz_status("A server request is still pending.")
+        return false
+    }
+
+    dict catalog = state.get("wz.catalog")
+    if (catalog == null || !catalog.persistent) {
+        wz_status("This server is file-managed or has not supplied its configuration.")
+        return false
+    }
+
+    if (!state.get("wz.graphvalid")) {
+        wz_status("No valid saved graph revision. Close and reopen the wizard.")
+        return false
+    }
+
+    return true
+}
+
+bool wz_admin_ready() {
+    if (state.get("wz.pending") != "") {
+        wz_status("Wait for the current server request.")
+        return false
+    }
+    if (state.get("wz.adminvalid") != true) {
+        wz_status("Reload the wizard to obtain current server values.")
+        return false
+    }
+    return true
+}
+
+void wz_card_list(string parent, string id) {
+    ui.destroy(id)
+    ui.add(parent, "column", id, "")
+    auto cards = server.config.audio.cards(state.get("wz.graph"))
+
+    if (cards == null || ui.wizard.count(cards) == 0) {
+        wz_label(id, id + "_empty", "No configured physical sound devices.")
+        return
+    }
+
+    int i = 0
+    while (i < ui.wizard.count(cards)) {
+        dict card = ui.wizard.at(cards, i)
+        string label = "Card " + string.str(i + 1)
+        wz_label(id, id + "_head_" + string.str(i), label)
+        wz_label(id, id + "_rx_" + string.str(i), "RX: " + card.capture)
+        wz_label(id, id + "_tx_" + string.str(i), "TX: " + card.playback)
+        ui.add(id, "separator", id + "_sep_" + string.str(i), "")
+        i++
+    }
+}
+
+void wz_refresh_card_lists() {
+    string parent = state.get("wz.card.parent")
+    if (parent != "") {
+        wz_card_list(parent, "wz_cards_saved")
+    }
+
+    parent = state.get("wz.rig.cards.parent")
+    if (parent != "") {
+        wz_card_list(parent, "wz_rig_cards")
+    }
+}
+
+void wz_soundcards(string parent) {
+    state.set("wz.card.parent", parent)
+    wz_card_list(parent, "wz_cards_saved")
+
+    ui.add(parent, "frame", "wz_card_form", "Add sound device")
+    wz_entry("wz_card_form", "wz_card_rx", "RX capture URI (or none)", "none")
+    wz_entry("wz_card_form", "wz_card_tx", "TX playback URI (or none)", "none")
+    wz_label("wz_card_form", "wz_card_rate_label", "Sample rate")
+    ui.add("wz_card_form", "combo", "wz_card_rate", "", "48000,44100")
+    wz_label("wz_card_form", "wz_card_rc_label", "Capture channels")
+    ui.add("wz_card_form", "combo", "wz_card_rc", "", "2,1")
+    wz_label("wz_card_form", "wz_card_tc_label", "Playback channels")
+    ui.add("wz_card_form", "combo", "wz_card_tc", "", "2,4,6,8")
+    ui.add("wz_card_form", "button", "wz_card_add", "Add and apply sound device")
+
+    wz_label(parent, "wz_inventory_title", "Detected server devices")
+    int n = state.get("wz.device.count")
+    int i = 0
+    while (i < n) {
+        dict d = state.get("wz.device.d" + string.str(i))
+        string id = "wz_dev_" + string.str(i)
+        if (d.direction == "capture" || d.direction == "playback") {
+            ui.add(parent, "column", id, "")
+            wz_label(id, id + "_name", d.description + " (" + d.backend + ")")
+            wz_label(id, id + "_uri", d.uri)
+            string button = "Use for RX capture"
+            if (d.direction == "playback") {
+                button = "Use for TX playback"
+            }
+            ui.add(id, "button", id + "_pick", button)
+            ui.add(id, "separator", id + "_sep", "")
+        }
+        i++
+    }
+}
+
+void wz_save_card() {
+    if (!wz_ready()) {
+        return
+    }
+
+    auto next = server.config.audio.add(state.get("wz.graph"),
+        ui.val("wz_card_rx"), ui.val("wz_card_tx"),
+        string.int(ui.val("wz_card_rate")),
+        string.int(ui.val("wz_card_rc")),
+        string.int(ui.val("wz_card_tc")))
+
+    if (next == null) {
+        wz_status("Cannot add card: check device URI, duplicate endpoints and capacity.")
+        return
+    }
+
+    wz_pending("card")
+    if (!routing.server.audio.save(wz_profile(), state.get("wz.revision"), next)) {
+        wz_pending("")
+        wz_status("Unable to submit sound device changes.")
+    } else {
+        wz_status("Sound device submitted; awaiting server confirmation.")
+    }
+}
+event script.init {
+    if (!ui.wizard.attach()) {
+        log.warn("Wizard page cannot attach to its controller.")
+        return
+    }
+    string root = state.get("wz.page.root")
+    if (root == "") {
+        return
+    }
+    wz_label(root, "wz_cards_intro", "RX is audio FROM the radio into server capture (mic/line-in). TX is audio TO the radio through server playback (speaker/line-out).")
+    wz_label(root, "wz_cards_help", "Select an enumerated ALSA/Pulse device on rrserver, not this computer. It is safe to configure one direction at a time.")
+    wz_soundcards(root)
+}
+
+event ui.click {
+    if (state.get("wz.active") != true) return
+    if (event.id == "wz_card_add") {
+        wz_save_card()
+        return
+    }
+    int i = 0
+    while (i < state.get("wz.device.count")) {
+        if (event.id == "wz_dev_" + string.str(i) + "_pick") {
+            dict device = state.get("wz.device.d" + string.str(i))
+            if (device.direction == "capture") ui.set("wz_card_rx", device.uri)
+            if (device.direction == "playback") ui.set("wz_card_tx", device.uri)
+            return
+        }
+        i++
+    }
+}
+event client.server.config.routing {
+    if (state.get("wz.active") != true || event.profile != wz_profile() ||
+        state.get("wz.pending") != "card") return
+    if (event.action == "rejected") {
+        wz_pending("")
+        state.set("wz.graphvalid", false)
+        wz_status("Server rejected sound device: " + event.message)
+    } else if (event.action == "snapshot" && (event.saved == true || event.saved == "true")) {
+        state.set("wz.graph", event.data)
+        state.set("wz.revision", string.int(event.revision))
+        wz_pending("")
+        wz_refresh_card_lists()
+        if (event.applied == false || event.applied == "false") {
+            wz_status("Graph saved, but runtime activation failed. Check server logs.")
+        } else {
+            wz_status("Sound device saved and confirmed.")
+        }
+    }
+}
+event ui.timer {
+    if (event.id == "wz-timeout" && state.get("wz.active") == true &&
+        (state.get("wz.pending") == "card")) {
+        wz_pending("")
+        state.set("wz.graphvalid", false)
+        state.set("wz.adminvalid", false)
+        wz_status("No server acknowledgment. Reopen to verify saved values.")
+    }
+}
