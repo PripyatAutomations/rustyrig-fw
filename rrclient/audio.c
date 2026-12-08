@@ -752,6 +752,10 @@ static char recording_playback_route = 'S';
 static GMutex rx_sink_lock;
 static int rx_sink_fd = -1;
 static unsigned rx_sink_channels = 2, rx_sink_left_channel = 0, rx_sink_right_channel = 1;
+/* -1 = primary dsp0, otherwise one configured secondary speaker mixer.
+ * Protected by rx_sink_lock because HQ PCM runs on a mixer worker. */
+static gint hq_output_extra = -1;
+#define HQ_OUTPUT_KEY "audio.graph.hq.output"
 /* Counters incremented on audio threads, inspected/reset on the core timer. No logging or formatting is allowed in a real-time PCM callback. */
 static volatile gint rx_legacy_pcm_blocks, rx_muted_pcm_blocks;
 static volatile gint rx_bridge_pcm_blocks, rx_hq_pcm_blocks;
@@ -813,6 +817,13 @@ static void rx_sink_output(const int16_t *pcm, size_t frames, void *user) {
    int16_t interleaved[960u * RR_AUDIO_MAX_DEVICE_CHANNELS];
    const int16_t *device_pcm = pcm;
    g_mutex_lock(&rx_sink_lock);
+   if (hq_output_extra >= 0 && (unsigned)hq_output_extra < extra_audio_count) {
+      rr_client_extra_audio_t *ep=&extra_audio[hq_output_extra];
+      if (ep->mixer && ep->started)
+         rr_audio_engine_push_pcm(ep->mixer,"hq.mix",pcm,frames);
+      g_mutex_unlock(&rx_sink_lock);
+      return; /* Exclusive destination: do not also play on dsp0. */
+   }
    const unsigned channels = rx_sink_channels;
    if (channels != 2 || rx_sink_left_channel != 0 || rx_sink_right_channel != 1) {
       const rr_audio_channel_edge_t edges[] = {
@@ -2540,9 +2551,10 @@ static bool audio_extra_mixer_enable(rr_client_extra_audio_t *ep) {
       while (g_hash_table_iter_next(&iter, &key, &value)) {
          rr_pcm_stream_format_t format = legacy;
          rr_audio_engine_t *owner = audio_stream_engine((const char *)key);
-         if (owner) {
+         if (!strcmp((const char *)key,"hq.mix"))
+            format=(rr_pcm_stream_format_t){audio_hq_output_rate(),2,RR_PCM_S16LE};
+         else if (owner)
             rr_audio_engine_stream_format(owner, (const char *)key, &format);
-         }
          if (rr_audio_engine_add_stream_format(engine, key, &format)) {
             rr_audio_engine_route(engine, key, (char)GPOINTER_TO_INT(value));
          }
@@ -2578,8 +2590,12 @@ static void audio_extra_mixer_disable(rr_client_extra_audio_t *ep) {
       return;
    }
    audio_extra_deactivate(ep);
+   g_mutex_lock(&rx_sink_lock);
+   if (hq_output_extra >= 0 && extra_audio &&
+       &extra_audio[hq_output_extra] == ep) hq_output_extra=-1;
    rr_audio_engine_free(ep->mixer);
    ep->mixer = NULL;
+   g_mutex_unlock(&rx_sink_lock);
    if (ep->sink_lock_ready) {
       g_mutex_lock(&ep->sink_lock);
       if (ep->sink_fd >= 0) {
@@ -7064,6 +7080,19 @@ bool audio_init(void) {
    bool mic_ok = audio_client_capture_start();
    bool speaker_ok = audio_client_playback_start();
    audio_extra_start();
+   /* Restore the selected physical HQ sink. The secondary's graph and
+    * stereo 48/44.1-kHz input must already exist before the mixer starts. */
+   char *hq_saved=rrclient_database_setting_get(HQ_OUTPUT_KEY);
+   if (hq_saved && strcmp(hq_saved,"sink.client.dsp0")) {
+      for (unsigned i=0;i<extra_audio_count;i++)
+         if (!extra_audio[i].capture && !strcmp(hq_saved,extra_audio[i].id) &&
+             extra_audio[i].mixer && extra_audio[i].sources &&
+             g_hash_table_contains(extra_audio[i].sources,"hq.mix")) {
+            hq_output_extra=(gint)i;
+            break;
+         }
+   }
+   g_free(hq_saved);
 
    /* TX capture and RX playback are independent. Failure to open a microphone must never disable received audio or its sound card. A failed speaker endpoint
     * starts with fd=-1 and is retried by the core maintenance timer while the mixing engines keep running. */
