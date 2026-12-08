@@ -817,7 +817,8 @@ static rrs_value_t *script_gui_pack(rrs_vm_t *vm, int argc,
             g_string_free(encoded, TRUE);
             return NULL;
       }
-      if (strpbrk(value, ";=\\\n\\r") || strlen(value) >= 35) {
+      if (strchr(value, ';') || strchr(value, '=') ||
+          strchr(value, 10) || strchr(value, 13) || strlen(value) >= 35) {
          rrs_vm_raise(vm, "Invalid packing property");
          g_string_free(encoded, TRUE);
          return NULL;
@@ -840,7 +841,9 @@ static rrs_value_t *script_gui_pack(rrs_vm_t *vm, int argc,
 
 static rrs_value_t *script_gui_value(rrs_vm_t *vm, int argc, const rrs_value_t *const argv[], void *user) {
    (void)user;
-   if (argc != 1 || rrs_value_type(argv[0]) != RRS_STRING || !script_gui_identifier(rrs_value_string(argv[0]))) {
+   if (argc != 1 || (rrs_value_type(argv[0]) != RRS_STRING &&
+       rrs_value_type(argv[0]) != RRS_WIDGET) ||
+       !script_gui_identifier(rrs_value_string(argv[0]))) {
       rrs_vm_raise(vm, "control.val(id) expects a widget ID");
       return NULL;
    }
