@@ -282,7 +282,7 @@ bool rrserver_rig_room_refresh_capabilities(rr_server_rig_t *radio) {
    if (independent) {
       tuning_mask=0;
       char *save=NULL;
-      for (char *id=strtok_r(independent,", \\t",&save);id;id=strtok_r(NULL,", \\t",&save)) {
+      for (char *id=strtok_r(independent,", \t",&save);id;id=strtok_r(NULL,", \t",&save)) {
          char native[2]={(char)toupper((unsigned char)id[0]),0};
          rr_server_vfo_t *vfo=!id[1]?rr_server_vfo_find_alias(radio,native):NULL;
          rr_vfo_t index;
