@@ -3,6 +3,7 @@
  * Its callbacks retain the established rr_backend_t interface.
  */
 #include <stdint.h>
+#include <pthread.h>
 #include <time.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +19,9 @@
 
 typedef struct {
    rr_hamlib_transport_t transport;
+   pthread_mutex_t caps_mutex;
+   rr_hamlib_caps_snapshot_t capabilities; /* latest successful discovery */
+   bool capabilities_known;
    rr_vfo_data_t state[MAX_VFOS];
    bool known[MAX_VFOS];
    bool transmitting[MAX_VFOS];
@@ -33,6 +37,18 @@ typedef struct {
 
 static hamlib_proxy_t *proxy(rr_backend_t *b) {
    return rr_backend_instance_data(b);
+}
+/* Read the last successfully discovered capabilities on the server thread.
+ * A dead CAT link does not turn stale metadata into authority for a write. */
+bool rr_backend_hamlib_capabilities(const rr_backend_t *backend,rr_hamlib_caps_snapshot_t *out) {
+   if (!backend || backend->type!=&rr_backend_hamlib_subprocess || !out) return false;
+   hamlib_proxy_t *p=rr_backend_instance_data(backend);
+   if (!p) return false;
+   pthread_mutex_lock(&p->caps_mutex);
+   bool known=p->capabilities_known;
+   if (known) *out=p->capabilities;
+   pthread_mutex_unlock(&p->caps_mutex);
+   return known;
 }
 static bool index_of(rr_server_vfo_t *v, rr_vfo_t *index) {
    return v && rr_server_vfo_native_index(v, index) && *index >= VFO_A && *index < MAX_VFOS;
@@ -144,6 +160,19 @@ static bool hp_connect(rr_backend_t *b, hamlib_proxy_t *p) {
                   device && *device ? "" : " (default endpoint: hamlib.device missing/empty)");
    bool opened = rr_hamlib_transport_open(&p->transport, worker, model, target, baud, timeout);
    p->transport_active = opened;
+   if (opened) {
+      pthread_mutex_lock(&p->caps_mutex);
+      p->capabilities=p->transport.capabilities;
+      p->capabilities_known=true;
+      pthread_mutex_unlock(&p->caps_mutex);
+      rr_backend_log(b,LOG_INFO,"backend.hamlib",
+                     "%s: discovered Hamlib capabilities: model=%u %s %s VFOs=0x%llx RX bands=%u TX bands=%u filters=%u steps=%u",
+                     rr_backend_instance_alias(b),p->transport.capabilities.model_id,
+                     p->transport.capabilities.manufacturer,p->transport.capabilities.model,
+                     (unsigned long long)p->transport.capabilities.bits[0],
+                     p->transport.capabilities.rx_count,p->transport.capabilities.tx_count,
+                     p->transport.capabilities.filter_count,p->transport.capabilities.step_count);
+   }
    free(path);
    free(device);
    return opened;
@@ -211,6 +240,10 @@ static bool hp_create(rr_backend_t *b) {
    if (!p) {
       return true;
    }
+   if (pthread_mutex_init(&p->caps_mutex,NULL)) {
+      free(p);
+      return true;
+   }
    bool connected = hp_connect(b, p);
    rr_backend_instance_set_data(b, p);
    if (!connected) {
@@ -235,6 +268,7 @@ static void hp_destroy(rr_backend_t *b) {
    if (p->transport_active) {
       rr_hamlib_transport_close(&p->transport);
    }
+   pthread_mutex_destroy(&p->caps_mutex);
    free(p);
    rr_backend_instance_set_data(b, NULL);
 }
