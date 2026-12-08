@@ -10202,10 +10202,11 @@ static gboolean routing_compact_drag_release(double x, double y) {
             }
          }
       }
-      /* Compact numeric controls are real NUMBER sources. Previously their
-       * drag handler only recognized oscillator/LV2/gain targets; the Beep
-       * Buster REDUCE dB socket was numeric, but could not be dropped on.
-       * Use the same utility 'C' binding as an ordinary numeric source. */
+      /* Basic slider/knob controls publish NUMBER values, independent of
+       * the target device. Utility inputs accepting control values bind
+       * through the same typed 'C' operation (including Beep Buster dB).
+       * Boolean control inputs use the DSP control threshold, not a PCM wire.
+       * Do not treat arbitrary serial/text/PTT inputs as numeric controls. */
       if (graph_snapshot && strcmp(item->kind, "enum")) {
          for (guint j = 0; j < graph_snapshot->node_count; j++) {
             const rr_ag_view_node_t *node = &graph_snapshot->nodes[j];
@@ -10218,7 +10219,15 @@ static gboolean routing_compact_drag_release(double x, double y) {
             guint count = 0;
             const rr_gtk_graph_port_t *ports = routing_utility_ports(info.kind, slot, &count);
             for (guint k = 0; k < count; k++) {
-               if (ports[k].output || ports[k].signal != RR_GTK_GRAPH_SIGNAL_NUMBER ||
+               /* A generic control may feed the utility's numeric or
+                * boolean CONTROL socket. Other boolean pins (PTT/COS etc)
+                * are not generic writable controls and remain protected. */
+               const gboolean compatible =
+                  ports[k].signal == RR_GTK_GRAPH_SIGNAL_NUMBER ||
+                  (ports[k].signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN &&
+                   ports[k].name && (!strcmp(ports[k].name, "CONTROL") ||
+                                      !strcmp(ports[k].name, "ENABLE")));
+               if (ports[k].output || !compatible ||
                    hypot(x - routing_node_x(node) - ports[k].x,
                          y - routing_node_y(node) - ports[k].y) > routing_pin_radius() + 4.)
                   continue;
