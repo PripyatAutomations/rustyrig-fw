@@ -1,35 +1,55 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Shared manager: GTK form, terminal command fallback.
+// Shared manager: paged GTK controls (one reset per action), TUI commands.
 void hk_refresh() {
-    ui.set("hk_list", hotkeys.text(ui.val("hk_filter")))
-}
-void hk_load() {
-    auto row = hotkeys.get(ui.val("hk_id"))
-    if (row == null) {
-        ui.set("hk_status", "Unknown action ID")
-        return
+    int offset = state.get("hk.offset")
+    int i = 0
+    while (i < 6) {
+        auto suffix = string.str(i)
+        auto row = hotkeys.at(ui.val("hk_filter"), offset + i)
+        if (row == null) {
+            state.set("hk.row." + suffix, "")
+            ui.set("hk_label_" + suffix, "")
+            ui.set("hk_keys_" + suffix, "")
+            ui.set("hk_windows_" + suffix, "")
+        } else {
+            state.set("hk.row." + suffix, row.id)
+            auto warning = ""
+            if (row.conflict) { warning = " [possible conflict]" }
+            ui.set("hk_label_" + suffix, row.name + " (" + row.id + ")" + warning)
+            ui.set("hk_keys_" + suffix, row.keys)
+            ui.set("hk_windows_" + suffix, row.windows)
+        }
+        i++
     }
-    ui.set("hk_keys", row.keys)
-    ui.set("hk_windows", row.windows)
-    ui.set("hk_status", row.name + " | defaults: " + row.default_keys + " | " + row.default_windows)
+    ui.set("hk_page", "Actions " + string.str(offset + 1) + "–" + string.str(offset + 6))
 }
 void hk_open() {
     ui.destroy("hk_manager")
     ui.panel("hk_manager", "Hotkey Manager")
-    ui.size("hk_manager", 850, 600)
+    ui.size("hk_manager", 850, 660)
     ui.add("hk_manager", "column", "hk_form", "")
     ui.add("hk_form", "entry", "hk_filter", "Filter actions")
-    ui.add("hk_form", "readonly", "hk_list", "Registered actions")
-    ui.add("hk_form", "entry", "hk_id", "Action ID")
-    ui.add("hk_form", "entry", "hk_keys", "Keys (; separated; _ Shift, & Alt, ^ Ctrl, @ Super)")
-    ui.add("hk_form", "entry", "hk_windows", "Window regex (empty = all)")
-    ui.add("hk_form", "row", "hk_buttons", "")
-    ui.add("hk_buttons", "button", "hk_load", "Load action")
-    ui.add("hk_buttons", "button", "hk_apply", "Apply")
-    ui.add("hk_buttons", "button", "hk_reset", "Reset action")
-    ui.add("hk_buttons", "button", "hk_refresh", "Refresh")
-    ui.add("hk_form", "label", "hk_status", "")
-    ui.set("hk_list", hotkeys.text())
+    ui.add("hk_form", "label", "hk_hint", "_ Shift, & Alt, ^ Ctrl, @ Super; semicolon = alternate key; empty = unbound")
+    int i = 0
+    while (i < 6) {
+        auto suffix = string.str(i)
+        ui.add("hk_form", "label", "hk_label_" + suffix, "")
+        auto row = "hk_row_" + suffix
+        ui.add("hk_form", "row", row, "")
+        ui.add(row, "entry", "hk_keys_" + suffix, "Keys")
+        ui.add(row, "entry", "hk_windows_" + suffix, "Window regex")
+        ui.add(row, "button", "hk_apply_" + suffix, "Apply")
+        ui.add(row, "button", "hk_reset_" + suffix, "Reset")
+        i++
+    }
+    ui.add("hk_form", "row", "hk_nav", "")
+    ui.add("hk_nav", "button", "hk_prev", "Previous")
+    ui.add("hk_nav", "label", "hk_page", "")
+    ui.add("hk_nav", "button", "hk_next", "Next")
+    ui.add("hk_nav", "button", "hk_refresh", "Refresh")
+    ui.add("hk_form", "label", "hk_status", "Empty window regex = all windows")
+    state.set("hk.offset", 0)
+    hk_refresh()
     ui.show("hk_manager")
 }
 script("/hotkeys", "List, edit or reset registered hotkeys", {
@@ -48,19 +68,37 @@ script("/hotkeys", "List, edit or reset registered hotkeys", {
     }
 })
 event ui.change {
-    if (event.id == "hk_filter") { hk_refresh() }
+    if (event.id == "hk_filter") { state.set("hk.offset", 0); hk_refresh() }
 }
 event ui.click {
     if (event.id == "hk_refresh") { hk_refresh() }
-    if (event.id == "hk_load") { hk_load() }
-    if (event.id == "hk_apply") {
-        if (hotkeys.set(ui.val("hk_id"), ui.val("hk_keys"), ui.val("hk_windows"))) {
-            hk_load()
-            hk_refresh()
-        } else { ui.set("hk_status", "Invalid action, binding, regex or save failed") }
+    if (event.id == "hk_prev") {
+        int offset = state.get("hk.offset")
+        if (offset > 0) { state.set("hk.offset", offset - 6); hk_refresh() }
     }
-    if (event.id == "hk_reset") {
-        if (hotkeys.reset(ui.val("hk_id"))) { hk_load(); hk_refresh() }
-        else { ui.set("hk_status", "Reset failed") }
+    if (event.id == "hk_next") {
+        int offset = state.get("hk.offset")
+        if (hotkeys.at(ui.val("hk_filter"), offset + 6) != null) {
+            state.set("hk.offset", offset + 6)
+            hk_refresh()
+        }
+    }
+    int i = 0
+    while (i < 6) {
+        auto suffix = string.str(i)
+        auto id = state.get("hk.row." + suffix)
+        if (id != null && id != "") {
+            if (event.id == "hk_apply_" + suffix) {
+                if (hotkeys.set(id, ui.val("hk_keys_" + suffix), ui.val("hk_windows_" + suffix))) {
+                    ui.set("hk_status", "Saved " + id)
+                    hk_refresh()
+                } else { ui.set("hk_status", "Invalid binding or regex, or save failed") }
+            }
+            if (event.id == "hk_reset_" + suffix) {
+                if (hotkeys.reset(id)) { ui.set("hk_status", "Restored defaults: " + id); hk_refresh() }
+                else { ui.set("hk_status", "Reset failed") }
+            }
+        }
+        i++
     }
 }

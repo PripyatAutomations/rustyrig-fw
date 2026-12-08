@@ -4,6 +4,9 @@
 #include <rrscript/sequence.h>
 #include <rrscript/audio.h>
 #include <rrclient/script.gui.h>
+#ifdef __RRCLI
+#include <rrclient/hotkeys.h>
+#endif
 #include <librustyscript/runtime.h>
 /* Optional accessor: an installed older -dev header must not break the
  * compilation of rrclient. The new runtime is still required to load the
@@ -1194,6 +1197,9 @@ static void release_script(gpointer data) {
    /* On unload/reload, retire all widgets this VM created. Opaque lifetime
     * token is used only for routing, never exposed as a script-side pointer. */
    if (script->gui_owner[0]) {
+#ifdef __RRCLI
+      if (script->client) rr_hotkey_unregister_owner(script->gui_owner);
+#endif
       rr_script_gui_command_t command = {.version = RR_SCRIPT_GUI_PROTOCOL_VERSION, .action = RR_GUI_RELEASE};
       g_strlcpy(command.owner, script->gui_owner, sizeof(command.owner));
       rr_event_message_t message = {.name = RR_SCRIPT_GUI_COMMAND, .payload = &command, .length = sizeof(command)};

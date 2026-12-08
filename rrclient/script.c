@@ -2572,6 +2572,18 @@ static rrs_value_t *hotkey_value(const rr_hotkey_info_t *v) {
 }
 static rrs_value_t *native_hotkeys(rrs_vm_t *vm,int argc,const rrs_value_t *const args[],void *data) {
    unsigned op=GPOINTER_TO_UINT(data);
+   if(op==12 && argc==2 && rrs_value_type(args[0])==RRS_STRING && rrs_value_type(args[1])==RRS_INT) {
+      const char *filter=rrs_value_string(args[0]);
+      int64_t index=rrs_value_int(args[1]);
+      GPtrArray *list=rr_hotkey_list(NULL,NULL);
+      rrs_value_t *out=NULL;
+      for(unsigned i=0;index>=0&&i<list->len;i++) {
+         rr_hotkey_info_t *v=g_ptr_array_index(list,i);
+         if(*filter&&!g_strrstr(v->id,filter)&&!g_strrstr(v->label,filter)) continue;
+         if(index--==0) {out=hotkey_value(v);break;}
+      }
+      g_ptr_array_unref(list);return out?out:rrs_null();
+   }
    for(int i=0;i<argc;i++) if(rrs_value_type(args[i])!=RRS_STRING) goto invalid;
    const char *a=argc?rrs_value_string(args[0]):NULL;
    const char *b=argc>1?rrs_value_string(args[1]):NULL;
@@ -2606,7 +2618,7 @@ static rrs_value_t *native_hotkeys(rrs_vm_t *vm,int argc,const rrs_value_t *cons
    }
    if((op==8 || op==9) && argc<=1) {
       char *scope=op==9?rr_hotkey_active_context():NULL;
-      GPtrArray *list=rr_hotkey_list(scope,NULL);
+      GPtrArray *list=rr_hotkey_list(scope&&g_str_has_prefix(scope,"main/")?"main":scope,scope);
       GString *out=g_string_new("");
       for(unsigned i=0;i<list->len;i++) {
          rr_hotkey_info_t *v=g_ptr_array_index(list,i);
@@ -2651,6 +2663,7 @@ static bool register_window_api(rrs_vm_t *vm) {
           rrs_vm_register_native(vm,"hotkeys.active",native_hotkeys,GINT_TO_POINTER(9)) &&
           rrs_vm_register_native(vm,"hotkeys.get",native_hotkeys,GINT_TO_POINTER(10)) &&
           rrs_vm_register_native(vm,"hotkeys.command",native_hotkeys,GINT_TO_POINTER(11)) &&
+          rrs_vm_register_native(vm,"hotkeys.at",native_hotkeys,GINT_TO_POINTER(12)) &&
           rrs_vm_register_native(vm, "api.version", native_script_api, GINT_TO_POINTER(1)) &&
           rrs_vm_register_native(vm, "api.capabilities", native_script_api, GINT_TO_POINTER(2)) &&
           rrs_vm_register_native(vm, "api.supports", native_script_api, GINT_TO_POINTER(3)) &&

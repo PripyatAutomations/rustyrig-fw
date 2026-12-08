@@ -569,6 +569,16 @@ bool ptt_button_hotkey_release(void) {
    return true;
 }
 
+/* A focus loss is not a tap: do not leave a held shortcut transmitting. */
+void ptt_button_hotkey_cancel(void) {
+   bool held = ptt_hotkey_held;
+   ptt_hotkey_held = false;
+   ptt_hotkey_ack = false;
+   ptt_hotkey_pressed_at = 0;
+   if (held && ptt_button && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(ptt_button)))
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(ptt_button), FALSE);
+}
+
 GtkWidget *ptt_button_create(void) {
    GtkWidget *ptt_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
    ptt_button = gtk_toggle_button_new_with_label("PTT OFF");

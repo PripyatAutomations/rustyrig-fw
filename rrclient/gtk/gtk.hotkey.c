@@ -423,8 +423,21 @@ static gboolean gui_global_hotkey_release_cb(GtkWidget *widget, GdkEventKey *eve
 static gboolean gtk_registry_accel(GtkAccelGroup *group, GObject *object, guint keyval, GdkModifierType modifiers, gpointer unused) {
    (void)group; (void)unused;
    if (!GTK_IS_WIDGET(object)) return FALSE;
-   GdkEventKey event = {.type=GDK_KEY_PRESS,.keyval=keyval,.state=modifiers};
-   return gtk_dispatch_key(GTK_WIDGET(object), &event);
+   (void)keyval; (void)modifiers;
+   GdkEvent *event = gtk_get_current_event();
+   if (!event) return FALSE;
+   gboolean handled = event->type == GDK_KEY_PRESS && gtk_dispatch_key(GTK_WIDGET(object), &event->key);
+   gdk_event_free(event);
+   return handled;
+}
+static gboolean gtk_hotkey_focus_out(GtkWidget *widget, GdkEventFocus *event, gpointer unused) {
+   (void)widget; (void)event; (void)unused;
+   if (ptt_held) {
+      ptt_held = FALSE; ptt_held_key = 0;
+      ptt_button_hotkey_cancel();
+   }
+   gtk_escape_prefix = FALSE;
+   return FALSE;
 }
 bool gui_hotkey_register(GtkWidget *widget) {
    if (!widget) return true;
@@ -438,6 +451,8 @@ bool gui_hotkey_register(GtkWidget *widget) {
       gtk_window_add_accel_group(GTK_WINDOW(widget), accels);
       g_object_unref(accels);
    }
+   if (GTK_IS_WINDOW(widget))
+      g_signal_connect(widget, "focus-out-event", G_CALLBACK(gtk_hotkey_focus_out), NULL);
    g_signal_connect(widget, "key-press-event", G_CALLBACK(gui_global_hotkey_cb), widget);
    g_signal_connect(widget, "key-release-event", G_CALLBACK(gui_global_hotkey_release_cb), widget);
    return false;

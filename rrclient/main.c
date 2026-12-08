@@ -2436,7 +2436,7 @@ static bool rrclient_tui_dispatch(tui_window_t *win,const char *key,unsigned mod
    bool shift=!!(mods&TERMKEY_KEYMOD_SHIFT);
    if ((mods&TERMKEY_KEYMOD_ALT) && key[0]>='A' && key[0]<='Z' && !key[1]) shift=true;
    char *seq=rr_hotkey_sequence(key,shift,!!(mods&TERMKEY_KEYMOD_ALT),!!(mods&TERMKEY_KEYMOD_CTRL),false);
-   char *scope=g_strdup_printf("main/%s",win&&win->title?win->title:"status");
+   char *scope=g_strdup_printf("main/%s",win?win->title:"status");
    bool handled=rr_hotkey_dispatch(seq,"main",scope,win);
    g_free(scope);g_free(seq);
 #ifdef RR_HAVE_RUSTYSCRIPT
