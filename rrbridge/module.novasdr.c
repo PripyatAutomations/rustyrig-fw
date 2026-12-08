@@ -48,7 +48,16 @@ static const char *setting(nova *r, const char *key) {
    return r->host.setting ? r->host.setting(r->host.user, key) : NULL;
 }
 static void fail(nova *r, const char *reason) {
-   if (!r->failed) status(r, reason);
+   if (!r->failed) {
+      status(r, reason);
+      /* Surface the same transport failure in directory dialogs and logs.
+       * rrbridge's local host forwards this bounded metadata unchanged. */
+      if (r->host.metadata) {
+         char detail[240];
+         snprintf(detail,sizeof(detail),"%.230s",reason?reason:"NovaSDR connection failed");
+         r->host.metadata(r->host.user,"connection.failure",detail);
+      }
+   }
    r->failed = true;
    if (r->online && r->host.state) r->host.state(r->host.user, false, 0, NULL);
    r->online = false;
