@@ -134,6 +134,28 @@ Wizard pages appear in Scripts Manager as **Wizard page · Packaged**,
 The catalog is not a relay/mesh object and does not contain credentials.
 Configuration discovery does not change anything. Each explicit save
 is separate; a rejected or timed-out operation requires reloading
-authoritative values before retrying. General settings are initially
-read-only; the user administration page directs users to existing Admin
-controls. Additional validated setting and module editing APIs are needed.
+authoritative values before retrying. The general settings and module pages now use typed, allowlisted
+`server.config.setting.save(profile,fields)` requests with the original
+saved value (compare-and-set). Settings are persisted in
+`server_setup_settings` in master.db and take effect on the next rrserver
+start, not mid-session. File-managed servers are read-only for these
+settings. Station identity and secrets are not writable through this API.
+The GPSD and NMEA modules have install-aware toggles; required and
+backend-dependent modules retain their existing lifecycle.
+
+The Users page uses `server.config.user.add(profile,fields)` and
+`server.config.user.save(profile,fields)`. These require a local owner
+and share the existing temporary-password and partial-account-edit paths.
+The current account is protected; no password is included in the catalog
+or acknowledgment. Privileges, session limits and enabled state can be
+edited, using compare-and-set against the original values. Advanced
+resource grants, groups, account removal and password resets remain in
+Admin.
+
+Open the server wizard from Panels > Connections > Server Configuration
+Wizard, or SrvRouting > Setup Wizard for that tab's selected server.
+A fresh-server TLS protocol regression is in
+`rrserver/tests/server_setup_live.py`; run it with
+`bash rrserver/tests/test_server_routing_live.sh` after building rrserver
+and rrhashpass. Full interactive GTK testing also requires installed
+client/server packages and their shared libraries.
