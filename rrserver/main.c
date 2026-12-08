@@ -61,6 +61,7 @@ void rrserver_script_shutdown(void);
 #include <librustyaxe/audio.host.h>
 #include <rrserver/gpio.h>
 #include <rrgpio/host.h>
+#include <rrserver/gpio.blocks.h>
 #include <rrserver/cfg.radio.h>
 #include <rrserver/si5351.h>
 #include <rrserver/network.h>
@@ -900,6 +901,11 @@ int main(int argc, char **argv) {
 
       return EXIT_FAILURE;
    }
+#ifdef USE_SQLITE
+   if (!rr_gpio_blocks_restore(masterdb, rig.hardware)) {
+      Log(LOG_WARN, "hardware.gpio", "GPIO block store unavailable; no remote GPIO blocks restored");
+   }
+#endif
    Log(LOG_INFO, "hardware", "Registered %zu attached hardware resources", rr_hardware_count(rig.hardware));
 
 #ifdef USE_EEPROM
@@ -1198,6 +1204,7 @@ int main(int argc, char **argv) {
    rrserver_objects_fini();
 
    rr_backend_fini();
+   rr_gpio_blocks_shutdown(); /* Drain GPIO worker before releasing line leases. */
    rr_hardware_free(rig.hardware);
    rig.hardware = NULL;
 
