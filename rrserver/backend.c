@@ -204,6 +204,13 @@ static bool rr_configure_vfos(rr_server_rig_t *radio, const char *alias) {
 
 static void rr_backend_publish_worker(rr_backend_t *, rr_server_vfo_t *, rr_vfo_data_t *);
 static bool rr_backend_start_one(rr_server_rig_t *radio, void *unused) {
+   (void)unused;
+   const char *alias = rr_rig_registry_alias(rig.rigs, radio);
+   if (alias && !rr_rig_config_get_bool(alias, "enabled", true)) {
+      rr_rig_set_halted(radio, true);
+      Log(LOG_INFO, "backend", "Rig %s disabled (enabled=false): backend worker not started", alias);
+      return false;
+   }
    return rr_backend_worker_start(rr_server_rig_backend(radio), rr_backend_publish_worker);
 }
 
@@ -400,6 +407,10 @@ bool rr_backend_add_rig_live(const char *alias) {
       Log(LOG_WARN, "backend", "Hot-add %s: cannot read committed backend settings", alias);
       return false;
    }
+   if (!rr_rig_config_get_bool(alias, "enabled", true)) {
+      Log(LOG_WARN, "backend", "Hot-add %s rejected: enabled=false", alias);
+      return false;
+   }
    const char *backend_name = rr_rig_config_get(alias, "backend");
    const rr_backend_type_t *type = rr_backend_type_find(backend_name);
    /* Legacy Hamlib is an explicitly loaded module, not automatically
@@ -519,6 +530,12 @@ bool rr_backend_reconfigure_rig_live(const char *alias) {
    if (!rr_rig_config_refresh_alias(alias)) {
       Log(LOG_CRIT, "backend", "Rig %s: reload could not refresh saved configuration; TX stays halted", alias);
       return false;
+   }
+   if (!rr_rig_config_get_bool(alias, "enabled", true)) {
+      /* Preserve the rig UUID and patchbay topology as disabled placeholders,
+       * but do not create a backend or start any worker. */
+      Log(LOG_AUDIT, "backend", "Rig %s disabled live: backend stopped, PTT inhibited; graph retained", alias);
+      return true;
    }
    const char *name = rr_rig_config_get(alias, "backend");
    const char *vfos = rr_rig_config_get(alias, "vfos");
