@@ -24,7 +24,7 @@ ${BUILD_DIR}/rrserver/receiver.spyserver.o: CFLAGS_RRSERVER += $(shell pkg-confi
 ${BUILD_DIR}/rrserver/receiver.public.o: CFLAGS_RRSERVER += $(shell pkg-config --cflags libcurl sqlite3)
 CFLAGS_RRSERVER += -DRRSERVER
 rrserver := bin/rrserver
-rrserver_objs += gpio.host.o
+rrserver_objs += gpio.host.o gpio.blocks.o
 rrserver_objs += cfg.files.o files.o objects.o serial.o gps.o hardware.o hardware.dummy.o cfg.radio.o backend.internal-parts.o cfg.gpio.o si5351.o hardware.si5351.o cfg.si5351.o
 # GPIO SDK lives in rustyrig-server-gpiod.so. The daemon exports only the
 # small host-provider registration ABI, no direct libgpiod dependency.
