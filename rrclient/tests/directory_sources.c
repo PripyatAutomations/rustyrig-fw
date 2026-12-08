@@ -14,6 +14,12 @@ int main(void) {
    assert(!rr_sdr_source_visible("spyserver", "sdrx", FALSE, all & ~RR_SDR_SOURCE_SPYSERVER));
    assert(rr_sdr_source_visible("openwebrx", "receiverbook", FALSE, all));
    assert(!rr_sdr_source_visible("openwebrx", "receiverbook", FALSE, all & ~RR_SDR_SOURCE_RECEIVERBOOK));
+   assert(rr_sdr_source_visible("kiwi","cqdx",FALSE,all));
+   assert(!rr_sdr_source_visible("kiwi","cqdx",FALSE,all & ~RR_SDR_SOURCE_CQDX));
+   assert(!rr_sdr_source_visible("kiwi","cqdx",FALSE,all & ~RR_SDR_SOURCE_KIWI));
+   assert(rr_sdr_source_visible("kiwi","receiverbook-kiwi",FALSE,all));
+   assert(!rr_sdr_source_visible("kiwi","receiverbook-kiwi",FALSE,
+                                 all & ~RR_SDR_SOURCE_RECEIVERBOOK_KIWI));
    assert(rr_sdr_source_visible("novasdr", "sdrlist", FALSE, all));
    assert(!rr_sdr_source_visible("novasdr", "sdrlist", FALSE, all & ~RR_SDR_SOURCE_NOVASDR));
    assert(!rr_sdr_source_visible("novasdr", "sdrlist", FALSE, all & ~RR_SDR_SOURCE_SDRLIST));
