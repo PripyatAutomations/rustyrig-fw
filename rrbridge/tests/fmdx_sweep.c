@@ -18,6 +18,11 @@ int main(void) {
    assert(!rr_fmdx_sweep_row("87500=1, 89000=inf", &r));
    assert(!rr_fmdx_sweep_row("87500=1, 89000=2; rm -rf /", &r));
    assert(rr_fmdx_sweep_row("87500=-50,89000=-50", &r));
+   /* Spectrum Graph also supports lower bands with suitable firmware. */
+   assert(rr_fmdx_sweep_row("150=18,200=29,260=11", &r));
+   assert(r.low_hz == 150000 && r.high_hz == 260000);
+   assert(rr_fmdx_sweep_row("7000=2,7100=12,7200=3", &r));
+   assert(r.low_hz == 7000000 && r.high_hz == 7200000);
    puts("PASS: passive FM-DX RF band scan conversion, bounds, corrupted rows");
    return 0;
 }
