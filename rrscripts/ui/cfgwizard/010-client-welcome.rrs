@@ -6,7 +6,9 @@ event script.init {
         return
     }
     string root = state.get("wz.page.root")
-    if (root == "") return
+    if (root == "") {
+        return
+    }
     ui.add(root, "label", "wz_client_intro",
         "Client configuration is separate from the remote server. Set local capture and playback cards in Routing, and configure server profiles in the Servers window.")
     ui.wrap("wz_client_intro", true)
