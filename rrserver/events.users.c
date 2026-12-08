@@ -214,6 +214,63 @@ bool rrserver_user_reload_database(rrconn_t *cptr) {
    return true;
 }
 
+/* Shared account creation for /user add and the configuration wizard.
+ * The temporary credential stays on the existing private notice path;
+ * it is not returned through a catalog or a script event. */
+bool rrserver_user_create_temp(rrconn_t *client, const char *name, const char *privileges,
+                               const char *email, const char *real_name, const char *phone, int sessions) {
+   if (!client || !client->authenticated || !client->user || !masterdb ||
+       !has_priv(client->user->uid, "admin|owner") ||
+       !user_name_valid(name) || http_getuid(name) >= 0 ||
+       !rrserver_user_privilege_list_valid(privileges, true) ||
+       (!has_priv(client->user->uid, "owner") && rrserver_user_privilege_has_elevated(privileges)) ||
+       sessions < 1 || sessions > HTTP_MAX_SESSIONS ||
+       !email || !real_name || !phone ||
+       strlen(email) >= 254 || strpbrk(email, "\r\n") ||
+       strlen(real_name) > 128 || strpbrk(real_name, "\r\n") ||
+       strlen(phone) > 64 || strpbrk(phone, "\r\n")) {
+      return false;
+   }
+   int uid = db_user_next_uid(masterdb);
+   if (uid < 1 || uid >= HTTP_MAX_USERS) {
+      return false;
+   }
+   char password[25];
+   if (!user_temp_password(password, sizeof(password))) {
+      return false;
+   }
+   char *hash = auth_password_hash_argon2id(password);
+   bool ok = hash && sqlite3_exec(masterdb, "BEGIN IMMEDIATE", NULL, NULL, NULL) == SQLITE_OK;
+   if (ok) {
+      ok = db_user_create(masterdb, uid, name, true, hash, email, sessions,
+                          !strcasecmp(privileges, "none") ? "" : privileges, true, now + 7 * 86400);
+      if (ok) {
+         dict *fields = dict_new();
+         if (fields) {
+            dict_add(fields, "real_name", real_name);
+            dict_add(fields, "phone", phone);
+            ok = db_user_edit(masterdb, name, fields);
+            dict_free(fields);
+         } else {
+            ok = false;
+         }
+      }
+      if (ok) {
+         ok = sqlite3_exec(masterdb, "COMMIT", NULL, NULL, NULL) == SQLITE_OK;
+      }
+      if (!ok) {
+         sqlite3_exec(masterdb, "ROLLBACK", NULL, NULL, NULL);
+      }
+   }
+   free(hash);
+   if (ok) {
+      Log(LOG_AUDIT, "auth.users", "%s added user %s with privileges %s", client->chatname, name, privileges);
+      ws_send_notice(client, "USER: added %s with temporary password %s (password change required at next login)", name, password);
+      ok = rrserver_user_reload_database(client);
+   }
+   return ok;
+}
+
 /* Disconnect active local sessions belonging to a changed account. */
 static void user_disconnect_sessions(const http_user_t *target, const char *reason) {
    if (!target) {
@@ -396,64 +453,9 @@ static void rrserver_handle_user_cmd(const char *event, const char *data, rrconn
 
          return;
       }
-      int uid = db_user_next_uid(masterdb);
-
-      if (uid < 1 || uid >= HTTP_MAX_USERS) {
-         ws_send_notice(cptr, "USER: no user slots are available");
-
-         return;
+      if (!rrserver_user_create_temp(cptr, argv[1], privileges, profile_email, profile_real, profile_phone, (int)requested_sessions)) {
+         ws_send_notice(cptr, "USER: failed to add %s; check account, privileges and available slots", argv[1]);
       }
-      char password[25];
-      char *password_hash = NULL;
-      bool ok = user_temp_password(password, sizeof(password));
-
-      if (ok) {
-         password_hash = auth_password_hash_argon2id(password);
-      }
-      bool profile_ok = strlen(profile_email) < 254 && !strpbrk(profile_email, "\r\n") && !strpbrk(profile_real, "\r\n") && !strpbrk(profile_phone, "\r\n");
-
-      if (profile_ok && password_hash && ok) {
-         ok = sqlite3_exec(masterdb, "BEGIN IMMEDIATE", NULL, NULL, NULL) == SQLITE_OK;
-
-         if (ok) {
-            ok = db_user_create(masterdb, uid, argv[1], true, password_hash, *profile_email ? profile_email : "", (int)requested_sessions, privileges, true,
-                                now + 7 * 86400);
-
-            if (ok) {
-               dict *fields = dict_new();
-
-               if (!fields) {
-                  ok = false;
-               } else {
-                  dict_add(fields, "real_name", profile_real);
-                  dict_add(fields, "phone", profile_phone);
-                  ok = db_user_edit(masterdb, argv[1], fields);
-                  dict_free(fields);
-               }
-            }
-
-            if (ok) {
-               ok = sqlite3_exec(masterdb, "COMMIT", NULL, NULL, NULL) == SQLITE_OK;
-            }
-
-            if (!ok) {
-               sqlite3_exec(masterdb, "ROLLBACK", NULL, NULL, NULL);
-            }
-         }
-      } else {
-         ok = false;
-      }
-      free(password_hash);
-
-      if (!ok) {
-         ws_send_notice(cptr, "USER: failed to add %s", argv[1]);
-
-         return;
-      }
-      Log(LOG_AUDIT, "auth.users", "%s added user %s with privileges %s", cptr->chatname, argv[1], privileges);
-      ws_send_notice(cptr, "USER: added %s with temporary password %s (password change required at next login)", argv[1], password);
-
-      rrserver_user_reload_database(cptr);
 
       return;
    }
