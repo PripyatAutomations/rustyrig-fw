@@ -3285,7 +3285,25 @@ static void admin_setup_catalog(rrconn_t *client, bool full) {
       if (graph_valid) {
          dict *row = dict_new();
          if (row) {
+            sqlite3 *db = rr_server_config_db();
+            sqlite3_stmt *stmt = NULL;
+            sqlite3_int64 revision = 0;
+            bool revision_valid = db && sqlite3_prepare_v2(db,
+               "SELECT revision FROM server_routing_graphs WHERE name='audio'", -1, &stmt, NULL) == SQLITE_OK;
+            if (revision_valid) {
+               int rc = sqlite3_step(stmt);
+               if (rc == SQLITE_ROW) {
+                  revision = sqlite3_column_int64(stmt, 0);
+               } else if (rc != SQLITE_DONE) {
+                  revision_valid = false;
+               }
+            }
+            sqlite3_finalize(stmt);
             dict_add(row, "data", snapshot);
+            char rev[32];
+            g_snprintf(rev, sizeof(rev), "%" G_GINT64_FORMAT, (gint64)revision);
+            dict_add(row, "revision", rev);
+            dict_add_bool(row, "revision_valid", revision_valid);
             rrserver_admin_send(client, "server-config-catalog", "graph", row);
             dict_free(row);
          }
