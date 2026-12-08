@@ -12,4 +12,7 @@ bool rr_gpio_configure(rr_hardware_t *registry);
 /* Only the worker holding the device lease may call these. Logical values respect active-low. Read returns -1 on error, otherwise zero or one. */
 int rr_gpio_read(const rr_hardware_device_t *device);
 bool rr_gpio_write(const rr_hardware_device_t *device, bool active);
+/* Physical metadata for server-owned GPIO graph descriptors. No GPIO IO. */
+bool rr_gpio_metadata(const rr_hardware_device_t *device, unsigned *offset,
+                      bool *output, bool *active_low, bool *safe);
 #endif
