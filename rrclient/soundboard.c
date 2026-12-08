@@ -660,7 +660,16 @@ static void board_apply(const rr_soundboard_request_t *req) {
          return;
       }
       board->trigger_high = false;
+      char voices_key[96];
+      board_key(voices_key, sizeof(voices_key), req->board, "voice-limit");
+      char *voices_saved = rrclient_database_setting_get(voices_key);
+      const unsigned limit = voices_saved && atoi(voices_saved) >= 1 ?
+         CLAMP((unsigned)atoi(voices_saved), 1u, RR_SOUNDBOARD_VOICES_MAX) :
+         RR_SOUNDBOARD_VOICES_DEFAULT;
+      g_free(voices_saved);
+      rr_soundboard_voices_set_limit(&board->voices, limit);
       board->info = (rr_soundboard_info_t){.board = req->board,
+                                           .voice_limit = (uint8_t)limit,
                                            .columns = req->columns ? CLAMP(req->columns, 1, 8) : 4,
                                            .rows = req->rows ? CLAMP(req->rows, 1, 8) : 4,
                                            .selected = 1,
@@ -706,6 +715,11 @@ static void board_apply(const rr_soundboard_request_t *req) {
       event_emit("client.audio.route.changed", NULL, NULL);
       return;
    }
+   if (req->action == 'Q') {
+      if (req->pad >= 1 && req->pad <= RR_SOUNDBOARD_PADS)
+         rr_soundboard_voices_stop_pad(&board->voices, req->pad);
+      return;
+   }
    if (req->action == 'D') {
       board_stop(board);
       for (unsigned pad = 0; pad < RR_SOUNDBOARD_PADS; pad++)
@@ -729,6 +743,15 @@ static void board_apply(const rr_soundboard_request_t *req) {
       memset(&board->info, 0, sizeof(board->info));
       event_emit("client.audio.route.changed", NULL, NULL);
       board_notify(req->board, "remove");
+   } else if (req->action == 'V') {
+      if (req->voice_limit < 1 || req->voice_limit > RR_SOUNDBOARD_VOICES_MAX)
+         return;
+      board->info.voice_limit = req->voice_limit;
+      rr_soundboard_voices_set_limit(&board->voices, req->voice_limit);
+      char value[12];
+      g_snprintf(value, sizeof(value), "%u", req->voice_limit);
+      board_persist(board, "voice-limit", value);
+      board_notify(req->board, "voices");
    } else if (req->action == 'S') {
       board->info.columns = CLAMP(req->columns, 1, 8);
       board->info.rows = CLAMP(req->rows, 1, 8);
@@ -751,9 +774,18 @@ static void board_apply(const rr_soundboard_request_t *req) {
       }
       char field[40];
       snprintf(field, sizeof(field), "pad.%u.file", req->pad);
-      if (board->playing_pad == req->pad &&
-          g_strcmp0(board->pads[req->pad - 1].path, req->path))
-         board_stop(board);
+      /* Assigned-pad voices retain their own clip references. Fade just
+       * the affected pad; other pads on this board keep playing. */
+      rr_soundboard_voices_stop_pad(&board->voices, req->pad);
+      if (board->player && board->playing_pad == req->pad) {
+         /* The uncached compatibility decoder is the only single-player
+          * source. The regular prepared pad voices are unaffected. */
+         board->generation++;
+         g_atomic_int_inc(&board_play_epoch[board - boards]);
+         g_subprocess_force_exit(board->player);
+         g_clear_object(&board->player);
+         board->playing_pad = 0;
+      }
       board_persist(board, field, req->path);
       /* Reassigning the same file explicitly is a reload operation too:
        * a user may have updated its contents without changing its path. */
