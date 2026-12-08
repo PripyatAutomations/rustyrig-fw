@@ -826,7 +826,6 @@ enum {
    SB_TX_SRC,
    SB_TX_HQ,
    SB_PLAYBACK,
-   SB_AUTH_PTT,
    SB_COUNT
 };
 typedef struct {
@@ -848,8 +847,7 @@ static const server_block_spec_t server_specs[SB_COUNT] = {{"rig", "Rig controls
                                                            {"mix.tx.16", "TX 16k mixer", 390., 560., RR_GTK_GRAPH_IO_BOTH},
                                                            {"src.tx", "TX 16k → HQ SRC", 740., 560., RR_GTK_GRAPH_IO_BOTH},
                                                            {"mix.tx.hq", "TX HQ mixer", 1090., 560., RR_GTK_GRAPH_IO_BOTH},
-                                                           {"device.tx.hq", "Sound card playback (TX)", 1440., 560., RR_GTK_GRAPH_IO_SINK},
-                                                           {"control.ptt", "Authorized PTT", 40., 820., RR_GTK_GRAPH_IO_SOURCE}};
+                                                           {"device.tx.hq", "Sound card playback (TX)", 1440., 560., RR_GTK_GRAPH_IO_SINK}};
 typedef struct {
    rr_gtk_graph_node_t *nodes;
    rr_gtk_graph_port_t *ports;
@@ -1966,16 +1964,13 @@ static gboolean audio_link_on(const rr_audio_route_state_t *r, guint src, guint 
    if (src == SB_TX_SRC && dst == SB_TX_HQ) {
       return TRUE;
    }
-   if (src == SB_AUTH_PTT && dst == SB_RIG) {
-      return r->ptt_control_enabled;
-   }
    if (src == SB_TX_HQ && dst == SB_PLAYBACK) {
       return r->playback_to_device;
    }
    return FALSE;
 }
 static gboolean audio_link_supported(guint src, guint dst) {
-   return (src == SB_AUTH_PTT && dst == SB_RIG) || (src == SB_CAPTURE && dst == SB_RX_HQ) ||
+   return (src == SB_CAPTURE && dst == SB_RX_HQ) ||
           (src == SB_RX_16 && (dst == SB_GAIN_CODEC || dst == SB_GAIN_SERIAL)) || (src == SB_SERIAL && (dst == SB_GAIN_CODEC || dst == SB_TX_16)) ||
           (src == SB_NET_TX && (dst == SB_TX_16 || dst == SB_GAIN_SERIAL)) || (src == SB_TX_HQ && dst == SB_PLAYBACK) ||
           (src == SB_GAIN_SERIAL && dst == SB_SERIAL) || (src == SB_RX_HQ && dst == SB_TX_HQ);
@@ -1990,9 +1985,7 @@ static gboolean audio_link_edit(guint rig_index, guint src, guint dst, gboolean 
       return FALSE;
    }
    rr_audio_route_state_t before = rig->state;
-   if (src == SB_AUTH_PTT && dst == SB_RIG) {
-      rig->state.ptt_control_enabled = enable;
-   } else if (src == SB_CAPTURE) {
+   if (src == SB_CAPTURE) {
       if (!view->has_rx) {
          return FALSE;
       }
@@ -2190,16 +2183,11 @@ static void server_audio_motion_clear(void) {
    }
 }
 static void server_audio_edge(server_audio_view_t *v, guint rig_index, guint src, guint dst) {
-   if (src == SB_AUTH_PTT && dst == SB_RIG) {
-      /* This is an authorized PTT *gate*, not PCM or a request to key TX.
-       * Bind the Boolean source directly to backend input pin PTT.
-       * The former generic PCM cable landed at invented block coordinates. */
-      v->edges[v->edge_count++] = (rr_gtk_graph_edge_t){
-         .from = rig_index * SB_COUNT + src, .to = rig_index * SB_COUNT + dst,
-         .kind = RR_GTK_GRAPH_CONTROL, .exact_ports = TRUE, .from_port = 0, .to_port = 0};
-   } else {
-      v->edges[v->edge_count++] = (rr_gtk_graph_edge_t){.from = rig_index * SB_COUNT + src, .to = rig_index * SB_COUNT + dst, .kind = RR_GTK_GRAPH_NORMAL};
-   }
+   v->edges[v->edge_count++] = (rr_gtk_graph_edge_t){
+      .from = rig_index * SB_COUNT + src,
+      .to = rig_index * SB_COUNT + dst,
+      .kind = RR_GTK_GRAPH_NORMAL
+   };
 }
 /* The editor retains disconnected/offline sound-card blocks for repair.
  * Only mark a card stale when the server has supplied a complete inventory;
@@ -2252,7 +2240,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
    static const guint topology[][2] = {{SB_CAPTURE, SB_RX_HQ},      {SB_RX_HQ, SB_RX_SRC},       {SB_RX_SRC, SB_RX_16},      {SB_RX_16, SB_GAIN_CODEC},
                                        {SB_SERIAL, SB_GAIN_CODEC},  {SB_SERIAL, SB_TX_16},       {SB_GAIN_CODEC, SB_NET_RX}, {SB_RX_16, SB_GAIN_SERIAL},
                                        {SB_GAIN_SERIAL, SB_SERIAL}, {SB_NET_TX, SB_GAIN_SERIAL}, {SB_RX_HQ, SB_TX_HQ},       {SB_NET_TX, SB_TX_16},
-                                       {SB_TX_16, SB_TX_SRC},       {SB_TX_SRC, SB_TX_HQ},       {SB_TX_HQ, SB_PLAYBACK},    {SB_AUTH_PTT, SB_RIG}};
+                                       {SB_TX_16, SB_TX_SRC},       {SB_TX_SRC, SB_TX_HQ},       {SB_TX_HQ, SB_PLAYBACK}};
    for (guint i = 0; i < rigs; i++) {
       const rr_server_audio_rig_view_t *rig = g_ptr_array_index(audio_rigs, i);
       rr_audio_route_state_t state = audio_rig_state(rig->id);
@@ -2340,10 +2328,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                         * indices reserved for backward-compatible v5 graph layouts. */
                                        .hidden = (slot == SB_CAPTURE && !pink_generator) || (slot == SB_PLAYBACK && !named_sink),
                                        .ports = pins};
-         if (slot == SB_AUTH_PTT) {
-            pins[0] = (rr_gtk_graph_port_t){.name = "AUTHORIZED", .signal = RR_GTK_GRAPH_SIGNAL_BOOLEAN, .output = TRUE, .x = RR_GTK_GRAPH_NODE_W, .y = 74.};
-            node->port_count = 1;
-         } else if (slot == SB_RIG) {
+         if (slot == SB_RIG) {
             /* This is the CAT/control backend, not a second audio path.
              * PTT/COS/FREQ/MODE are typed control pins; PCM belongs to
              * the separate src.audio and sink.audio device blocks. */
@@ -4680,6 +4665,29 @@ static void audio_menu_item_data(GtkWidget *item, guint rig_index, guint slot) {
    g_object_set_data(G_OBJECT(item), "rig", GUINT_TO_POINTER(rig_index + 1));
    g_object_set_data(G_OBJECT(item), "slot", GUINT_TO_POINTER(slot + 1));
 }
+/* The PTT gate is a backend property. No synthetic source block or cable.
+ * The server still requires an authorized PTT lease and safety interlocks. */
+static void audio_menu_ptt_gate(GtkMenuItem *item, gpointer unused) {
+   (void)unused;
+   guint rig_index = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item), "rig")) - 1u;
+   if (!audio_editable || !audio_loaded || !audio_rigs || rig_index >= audio_rigs->len)
+      return;
+   const rr_server_audio_rig_view_t *view = g_ptr_array_index(audio_rigs, rig_index);
+   rr_audio_route_rig_t *rig = audio_edit_override(view->id);
+   if (!rig)
+      return;
+   rr_audio_route_state_t before = rig->state;
+   rig->state.ptt_control_enabled = !before.ptt_control_enabled;
+   rr_audio_route_matrix_t matrix;
+   if (!rr_audio_route_compile_matrix(&rig->state, &matrix)) {
+      rig->state = before;
+      audio_status_set("PTT gate change rejected by routing validation.");
+      return;
+   }
+   audio_dirty = TRUE;
+   gtk_widget_queue_draw(audio_canvas);
+   audio_status_set("Rig PTT gate staged; APPLY to change the live server.");
+}
 static void audio_block_menu(GdkEventButton *event, guint rig_index, guint slot) {
    if (!audio_editable || !audio_loaded || !audio_rigs || rig_index >= audio_rigs->len || slot >= SB_COUNT) {
       return;
@@ -4696,8 +4704,6 @@ static void audio_block_menu(GdkEventButton *event, guint rig_index, guint slot)
       src = SB_RX_HQ;
    } else if (slot == SB_PLAYBACK) {
       src = SB_TX_HQ;
-   } else if (slot == SB_RIG) {
-      src = SB_AUTH_PTT;
    }
    if (src < SB_COUNT) {
       const rr_server_audio_rig_view_t *rig = g_ptr_array_index(audio_rigs, rig_index);
@@ -4708,6 +4714,15 @@ static void audio_block_menu(GdkEventButton *event, guint rig_index, guint slot)
       g_object_set_data(G_OBJECT(item), "dst", GUINT_TO_POINTER(slot + 1));
       g_signal_connect(item, "activate", G_CALLBACK(audio_menu_toggle), NULL);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+   }
+   if (slot == SB_RIG) {
+      const rr_server_audio_rig_view_t *view = g_ptr_array_index(audio_rigs, rig_index);
+      rr_audio_route_state_t state = audio_rig_state(view->id);
+      GtkWidget *gate = gtk_menu_item_new_with_label(state.ptt_control_enabled
+         ? "Disable authorized PTT gate" : "Enable authorized PTT gate");
+      audio_menu_item_data(gate, rig_index, slot);
+      g_signal_connect(gate, "activate", G_CALLBACK(audio_menu_ptt_gate), NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu), gate);
    }
    if (slot == SB_GAIN_CODEC) {
       const rr_server_audio_rig_view_t *view = g_ptr_array_index(audio_rigs, rig_index);
@@ -5510,9 +5525,6 @@ static gboolean audio_server_link_edit(const server_audio_view_t *v, guint from,
       if (source_pin >= offset) {
          accepted = audio_physical_capture_link(ci, source_pin - offset, (guint)to / SB_COUNT, target_pin == 2, enable);
       }
-   } else if ((guint)from < fixed && (guint)to < fixed && from / SB_COUNT == to / SB_COUNT && from % SB_COUNT == SB_AUTH_PTT && to % SB_COUNT == SB_RIG &&
-              v->nodes[from].ports[0].signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN && v->nodes[to].ports[target_pin].signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN) {
-      accepted = audio_link_edit((guint)from / SB_COUNT, SB_AUTH_PTT, SB_RIG, enable);
    } else if ((guint)from < fixed && (guint)from % SB_COUNT == SB_GAIN_SERIAL && (guint)to >= fixed && (guint)to < sink_base) {
       guint owner = 0;
       double mx, my;
@@ -6195,8 +6207,8 @@ static gboolean audio_canvas_press(GtkWidget *widget, GdkEventButton *event, gpo
    } else if (hit.on_port && slot == SB_RIG) {
       /* VFO_OUT/MODE_OUT -> FREQ/MODE and SDR slice inputs are
        * executable server PCM-document control edges. Never infer PTT
-       * authority from these observational pins; PTT remains the
-       * independently authorized SB_AUTH_PTT -> backend input path. */
+       * authority from these observational pins; PTT remains
+       * an independently authorized input on the rig backend. */
       const rr_gtk_graph_port_t *port = &v.nodes[hit.node].ports[hit.port];
       if (port->output) {
          audio_drag_source = (gint)hit.node;
