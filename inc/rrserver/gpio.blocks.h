@@ -10,7 +10,7 @@
  * UI-only discovery never claims a device. Script/wire operations address
  * the block id, not a kernel GPIO path or arbitrary line number. */
 typedef struct {
-   const char *id, *chip, *owner, *source;
+   const char *id, *chip, *owner, *source, *device_class;
    unsigned offset;
    bool output, active_low, safe, online, observed, fault;
    int value; /* logical 0/1 when observed, otherwise -1 */
@@ -18,7 +18,7 @@ typedef struct {
 typedef void (*rr_gpio_block_visitor_t)(const rr_gpio_block_info_t *, void *);
 bool rr_gpio_blocks_restore(sqlite3 *database, rr_hardware_t *hardware);
 bool rr_gpio_blocks_add(sqlite3 *database, rr_hardware_t *hardware,
-                        const char *name, const char *chip, unsigned offset,
+                        const char *name, const char *chip, const char *device_class, unsigned offset,
                         bool output, bool active_low, bool safe);
 bool rr_gpio_blocks_remove(sqlite3 *database, rr_hardware_t *hardware, const char *name);
 void rr_gpio_blocks_foreach(rr_hardware_t *hardware, rr_gpio_block_visitor_t visitor, void *user);
