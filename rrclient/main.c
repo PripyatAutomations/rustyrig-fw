@@ -42,7 +42,6 @@
 #include <librrprotocol/rtp.h>
 #include <librustyaxe/cfg.modules.h>
 #include <librustyaxe/audio.host.h>
-#include <rrgpio/host.h>
 #include <libfwdspmgr/fwdsp-mgr.h>
 #include <glib.h>
 #ifndef _WIN32
@@ -2652,7 +2651,6 @@ bool rrclient_cleanup(void) {
    rr_channel_preset_events_shutdown();
    rr_audio_host_inventory_shutdown();
    /* Unload optional backend modules after audio consumers have stopped. */
-   if (rr_find_loaded_module("rustyrig-gpio")) rr_unload_module("rustyrig-gpio");
    if (rr_find_loaded_module("librustyaxe-pulse")) {
       rr_unload_module("librustyaxe-pulse");
    }
@@ -3167,18 +3165,6 @@ int main(int argc, char *argv[]) {
    //    rrclient-gtk.so=
    bool pulse_loaded = rr_autoload_optional_module("librustyaxe-pulse");
    bool alsa_loaded = rr_autoload_optional_module("librustyaxe-alsa");
-   /* GPIO is optional. Load before GTK so both the editor and scripts can
-    * discover the host-local provider. Loading claims no physical lines. */
-   const char *gpio_modules = cfg_get("path.modules");
-   if (gpio_modules && *gpio_modules) {
-      char *gpio_module = g_build_filename(gpio_modules, "rustyrig-gpio.so", NULL);
-      if (g_file_test(gpio_module, G_FILE_TEST_IS_REGULAR) && !rr_find_loaded_module("rustyrig-gpio")) {
-         if (!rr_load_module("rustyrig-gpio"))
-            Log(LOG_WARN, "hardware.gpio", "Installed GPIO provider could not register: %s", gpio_module);
-      }
-      g_free(gpio_module);
-   }
-   Log(LOG_INFO, "hardware.gpio", "Client GPIO provider: %s", rrgpio_host_available() ? "loaded" : "unavailable");
 
    Log(pulse_loaded || alsa_loaded ? LOG_INFO : LOG_WARN, "audio.device",
        "Host audio discovery: pulse=%s alsa=%s; path.audio-modules=%s. "
