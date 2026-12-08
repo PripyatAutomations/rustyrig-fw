@@ -369,7 +369,7 @@ static rr_vfo_data_t *hp_poll(rr_backend_t *b, rr_server_vfo_t *v) {
    p->known[index] = true;
    /* Result 3 means RX observations are valid, but rigctld could not
     * independently read this VFO's PTT state. Never infer OFF. */
-   p->transmitting[index] = result[0] == 3 || result[1] != 0;
+   p->transmitting[index] = result[0] != 3 && result[1] != 0;
    p->ptt_known[index] = result[0] != 3;
    if (result[0] == 3) p->tx_inhibit = true;
    dict_value_t observed = {.l = (long)state->freq};
