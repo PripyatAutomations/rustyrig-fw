@@ -26,6 +26,17 @@ on:
       - 'rrclient/logic.model.c'
       - 'rrclient/control.graph.codec.c'
       - 'rrclient/script.c'
+      - 'rrclient/ui.layout.c'
+      - 'rrclient/events.c'
+      - 'rrclient/gtk/gtk.script-gui.c'
+      - 'rrclient/gtk/gtk.window.c'
+      - 'rrscripts/cfgwizard.rrs'
+      - 'rrscripts/ui/cfgwizard/**'
+      - 'rrserver/cfg.rig.c'
+      - 'rrserver/main.c'
+      - 'rrserver/events.users.c'
+      - 'rrserver/tests/server_setup_live.py'
+      - 'rrclient/tests/script_examples.c'
       - 'rrclient/gtk/gtk.audio-routing.c'
       - 'rrclient/gtk/gtk.channel-presets.c'
       - 'rrclient/gtk/gtk.control-graph.c'
@@ -146,7 +157,11 @@ jobs:
             -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
             $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) \
             rrserver/backend.c
-          python3 -m py_compile rrserver/tests/server_routing_live.py
+          python3 -m py_compile rrserver/tests/server_routing_live.py rrserver/tests/server_setup_live.py
+          cc -std=gnu2x -fsyntax-only -Wall -Wextra -Werror -Wno-unused-parameter -include build/build_config.h \
+            -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
+            $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) \
+            rrserver/cfg.rig.c rrserver/events.users.c
           cc -std=gnu2x -fsyntax-only -Wno-unused-parameter -include build/build_config.h \
             -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
             $(pkg-config --cflags glib-2.0 gio-2.0 openssl) \
@@ -200,6 +215,15 @@ jobs:
             -Wl,-rpath,"$PWD/deps/librustyaxe/build/script" \
             -lm -o /tmp/test-listener-script
           /tmp/test-listener-script
+          cc -std=gnu2x -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter \
+            -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
+            rrclient/tests/script_examples.c \
+            -Ldeps/librustyaxe/build/script -Ldeps/librustyaxe/build \
+            -lrustyscript -lrustyaxe \
+            -Wl,-rpath,"$PWD/deps/librustyaxe/build" \
+            -Wl,-rpath,"$PWD/deps/librustyaxe/build/script" \
+            -lm -o /tmp/test-setup-script
+          /tmp/test-setup-script rrscripts/cfgwizard.rrs --parse-only
       - name: Verify stereo listener autoload script syntax and core utility state
         run: |
           test -f rrscripts/listener-routing.rrs
