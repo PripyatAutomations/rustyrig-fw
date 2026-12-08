@@ -115,6 +115,9 @@ static inline uint32_t rr_hamlib_ipc_get32(const uint8_t *p) {
 #define RR_HAMLIB_CAPS_FILTERS 32u
 #define RR_HAMLIB_CAPS_STEPS 32u
 #define RR_HAMLIB_CAPS_SIZE (224u + 2u*RR_HAMLIB_CAPS_RANGES*24u + (RR_HAMLIB_CAPS_FILTERS+RR_HAMLIB_CAPS_STEPS)*16u)
+#if RR_HAMLIB_CAPS_SIZE > RR_HAMLIB_IPC_MAX_PAYLOAD
+#error Hamlib capabilities exceed private IPC payload limit
+#endif
 typedef struct { uint64_t start_hz,end_hz,modes; } rr_hamlib_caps_range_t;
 typedef struct { uint64_t modes,frequency_hz; } rr_hamlib_caps_item_t;
 typedef struct rr_hamlib_caps_snapshot {
