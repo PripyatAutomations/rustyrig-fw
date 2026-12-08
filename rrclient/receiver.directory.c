@@ -89,6 +89,7 @@ static void changed(void) {
 static void receiver_free(gpointer value) {
    receiver_directory_entry_t *r = value;
    g_free(r->url);
+   g_free(r->catalog);
    g_free(r->name);
    g_free(r->description);
    g_free(r->location);
@@ -1081,7 +1082,9 @@ static void reload_records(void) {
 
       if (entry && entry->len == 1) {
          receiver_directory_entry_t *r = g_ptr_array_steal_index(entry, 0);
-         r->manual = !g_strcmp0((const char *)sqlite3_column_text(statement, 4), "manual");
+         const char *provider = (const char *)sqlite3_column_text(statement, 4);
+         r->catalog = g_strdup(provider ? provider : "");
+         r->manual = !g_strcmp0(provider, "manual");
          r->last_seen = sqlite3_column_int64(statement, 1);
          r->deleted = sqlite3_column_int(statement, 2);
          r->offline = sqlite3_column_int(statement, 3);
