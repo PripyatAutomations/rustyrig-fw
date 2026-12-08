@@ -82,12 +82,14 @@ promise receiver connections that its native bridges cannot make:
    independent protocol families, **not** a promise that a given station's
    audio/FFT bridge is implemented. An `OpenWebRX` custom normalized JSON
    mirror is accepted when the operator supplies a trustworthy feed.
-2. **Documented alternate Kiwi public API:** CQDX publishes
-   `https://cqdx.io/api/v1/receivers/kiwisdr` (6-hour snapshots,
-   unprivileged GET); this is largely the *same* Kiwi public network
-   as Aether, not hundreds of genuinely new stations. Potential
-   fallback/independent health reference, not a new default source until
-   its envelope is normalized and receiver/operator policies are checked.
+2. **Integrated alternative Kiwi public catalogs:** CQDX publishes
+   `https://cqdx.io/api/v1/receivers/kiwisdr` (six-hour upstream snapshots,
+   unprivileged GET). RustyRig normalizes this feed and the Receiverbook
+   Kiwi map into the shared daily cached catalog, with separate source
+   presets and visibility filters. These largely overlap the *same*
+   Kiwi network as Aether; canonical receiver URLs merge, rather than
+   counting duplicate listings as new stations. Receiverbook's embedded
+   map JSON remains an experimental, undocumented integration.
 3. **Browsable reference directories without a verified, reusable bulk
    metadata API:** `https://swiss-sdr.ch/en/receivers` (curated Swiss
    KiwiSDR, OpenWebRX(+), Web-888, UberSDR),
