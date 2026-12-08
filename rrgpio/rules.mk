@@ -14,7 +14,7 @@ $(BUILD_DIR)/rrgpio/%.o: rrgpio/%.c inc/rrgpio/provider.h inc/rrgpio/line.h $(BU
 bin/rustyrig-server-gpiod.so: $(rrgpio_objects)
 	@mkdir -p bin
 	@echo "[link] $@"
-	@$(CC) $(LIB_LDFLAGS) -o $@ $^ $(RRGPIO_LIBS) -lrustyaxe
+	@$(CC) $(LIB_LDFLAGS) -o $@ $(rrgpio_objects) $(RRGPIO_LIBS) -lrustyaxe
 .PHONY: test-gpio-provider
 test-gpio-provider: bin/rustyrig-server-gpiod.so
 	@mkdir -p $(BUILD_DIR)/rrgpio
