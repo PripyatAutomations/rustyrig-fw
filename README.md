@@ -6,18 +6,24 @@ RustyRig is a GPLv2-licensed, open-source, multi-user amateur-radio platform. Op
 
 RustyRig is under active development. The current releases are for testing; features and configuration can change.
 
-WebUI will be returning in v2.0! The v1.x series is focusing on improving
-transport reliability by adding RTP (done!), mesh server links (almost done), 
-and multihome client connections (pending).
+**Current protocol:** the wire schema declares `rustyrig.v2` and
+negotiates mandatory baseline capabilities, with optional features separately
+gated. This is the *wire protocol version*, not a promise about the next
+application release number. Version-1 peers cannot connect to version-2
+endpoints; mixed-version support and browser parity are still being tested.
+See [protocol v2 and compatibility](https://github.com/PripyatAutomations/librrprotocol/blob/main/doc/wire-v2.md).
 
-Currently this is NOT usable out of the box on non-linux hosts, we'll revisit that soon with libmongoose!
+The GTK and terminal clients are actively developed on Linux. The separate
+browser WebUI is not yet validated against the current protocol and should
+not be treated as an equivalent supported client. Non-Linux native desktop
+builds also remain experimental.
 
 ## What you can do
 
 - **Operate together.** Join radio rooms, see who's online, chat, and coordinate transmitter access.
 - **Control more than one radio.** Work with supported Hamlib radios and networked rig-control backends.
 - **Listen and transmit remotely.** Route receive and transmit audio over the network, with codec selection and per-stream controls.
-- **Choose your interface.** Use the Linux GTK desktop client, terminal client, or browser interface.
+- **Choose your interface.** Use the Linux GTK desktop or terminal client. The separate browser WebUI is experimental and still needs protocol-v2 parity testing.
 - **Connect stations.** Link servers to access authorized remote rooms and station resources.
 - **Explore SDR receivers.** Browse and connect to supported remote receivers through the SDR Directory.
 
@@ -88,6 +94,9 @@ The dependency helper prints the installation command for your selected build pr
 | --- | --- |
 | [Quickstart](QUICKSTART.txt) | First installation, login, and connection |
 | [Operator guide](doc/operator-guide.md) | Tuning, audio, rooms, SDRs and troubleshooting |
+| [First-run server setup wizard](doc/server-setup-quickstart.md) | First-time radio/audio/user configuration through RustyScript |
+| [RustyScript language and UI API](https://github.com/PripyatAutomations/librustyaxe/blob/main/rustyscript/UI-API.md) | Widget handles, packing and script-owned windows |
+| [Documentation inventory and handbook sources](doc/HANDBOOK-SOURCES.md) | Canonical chapters, verified references and future documentation migration |
 | [Troubleshooting & diagnostics](TROUBLESHOOTING.md) | Logging, profiling, diagnostic exports and actionable bug reports |
 | [Installation and packaging](doc/INSTALLING) | Package and service installation |
 | [Radio rooms](doc/rig-rooms.md) | Multiple rigs, room access, and VFO/audio behavior |
