@@ -6595,6 +6595,13 @@ static gboolean audio_canvas_motion(GtkWidget *widget, GdkEventMotion *event, gp
                   modem->placed = true;
                   audio_dirty = TRUE;
                }
+            } else if (srvgpio_blocks && n>=audio_trunk_base()+audio_document->trunk_count*2u &&
+                       n<audio_trunk_base()+audio_document->trunk_count*2u+srvgpio_blocks->len) {
+               srvgpio_block_t *b=g_ptr_array_index(srvgpio_blocks,
+                                 n-(audio_trunk_base()+audio_document->trunk_count*2u));
+               b->x=CLAMP(before_x[n]+move_dx,0.,audio_drag_limit_x);
+               b->y=CLAMP(before_y[n]+move_dy,0.,audio_drag_limit_y);
+               b->moved=TRUE;
             } else if (n >= audio_trunk_base()) {
                guint relative = n - audio_trunk_base();
                guint ti = relative / 2u, side = relative % 2u;
@@ -6730,6 +6737,7 @@ static gboolean audio_canvas_release(GtkWidget *widget, GdkEventButton *event, g
    if (audio_drag_node >= 0) {
       audio_size_canvas();
    }
+   srvgpio_flush_positions();
    audio_drag_node = -1;
    server_audio_motion_clear();
    g_clear_pointer(&audio_group_controller, rrui_patch_group_free);
