@@ -535,6 +535,7 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
     * dump_state overrides. No CAT write/probe, and never TX authorization. */
    rr_hamlib_caps_snapshot_t caps={0};
    caps.bits[0]=(uint64_t)(unsigned)rig->state.vfo_list;
+   if (!caps.bits[0] && rig->caps) caps.bits[0]=(uint64_t)(unsigned)rig->caps->vfo_list;
    caps.bits[1]=(uint64_t)rig->state.mode_list;
    caps.bits[2]=(uint64_t)rig->state.has_get_func;
    caps.bits[3]=(uint64_t)rig->state.has_set_func;
@@ -547,11 +548,14 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
    caps.bits[10]=(uint64_t)(unsigned)rig->state.targetable_vfo;
    caps.model_id=(uint32_t)rig->state.rig_model;
    snprintf(caps.manufacturer,sizeof(caps.manufacturer),"%s",
-            rig->state.mfg_name ? rig->state.mfg_name : "");
+            rig->state.mfg_name ? rig->state.mfg_name :
+            rig->caps && rig->caps->mfg_name ? rig->caps->mfg_name : "");
    snprintf(caps.model,sizeof(caps.model),"%s",
-            rig->state.model_name ? rig->state.model_name : "");
+            rig->state.model_name ? rig->state.model_name :
+            rig->caps && rig->caps->model_name ? rig->caps->model_name : "");
    snprintf(caps.version,sizeof(caps.version),"%s",
-            rig->state.version ? rig->state.version : "");
+            rig->state.version ? rig->state.version :
+            rig->caps && rig->caps->version ? rig->caps->version : "");
    for (unsigned i=0;i<HAMLIB_FRQRANGESIZ;i++) {
       const freq_range_t *rx=&rig->state.rx_range_list[i];
       const freq_range_t *tx=&rig->state.tx_range_list[i];
@@ -566,7 +570,7 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
          if (hi>caps.tx_max_hz) caps.tx_max_hz=hi;
       }
    }
-   for (unsigned i=0;i<HAMLIB_FRQRANGESIZ && i<RR_HAMLIB_CAPS_RANGES;i++) {
+   for (unsigned i=0;i<(unsigned)HAMLIB_FRQRANGESIZ && i<RR_HAMLIB_CAPS_RANGES;i++) {
       const freq_range_t *rx=&rig->state.rx_range_list[i];
       const freq_range_t *tx=&rig->state.tx_range_list[i];
       if (rx->startf>0 && rx->endf>=rx->startf) {
@@ -582,13 +586,13 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
          r->modes=(uint64_t)tx->modes;
       }
    }
-   for (unsigned i=0;i<HAMLIB_FLTLSTSIZ && i<RR_HAMLIB_CAPS_FILTERS;i++) {
+   for (unsigned i=0;i<(unsigned)HAMLIB_FLTLSTSIZ && i<RR_HAMLIB_CAPS_FILTERS;i++) {
       if (RIG_IS_FLT_END(rig->state.filters[i])) break;
       rr_hamlib_caps_item_t *item=&caps.filters[caps.filter_count++];
       item->modes=(uint64_t)rig->state.filters[i].modes;
       item->frequency_hz=(uint64_t)rig->state.filters[i].width;
    }
-   for (unsigned i=0;i<HAMLIB_TSLSTSIZ && i<RR_HAMLIB_CAPS_STEPS;i++) {
+   for (unsigned i=0;i<(unsigned)HAMLIB_TSLSTSIZ && i<RR_HAMLIB_CAPS_STEPS;i++) {
       if (RIG_IS_TS_END(rig->state.tuning_steps[i])) break;
       rr_hamlib_caps_item_t *item=&caps.steps[caps.step_count++];
       item->modes=(uint64_t)rig->state.tuning_steps[i].modes;
