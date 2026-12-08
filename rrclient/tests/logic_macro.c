@@ -163,19 +163,7 @@ int main(void) {
    assert(!rr_logic_find(id) && rr_logic_wire_count == 0);
    g_free(source);
    gate_view_t *constant = rr_logic_add(RR_GATE_AND, 0, true, false);
-   assert(constant);
-   gboolean constant_ok = rr_logic_constant_set(constant->id, TRUE);
-   if (!constant_ok) {
-      GError *diagnostic = NULL;
-      GVariant *arg = g_variant_ref_sink(g_variant_new("(sb)", constant->id, TRUE));
-      rrui_actions_invoke(actions, "routing.logic.constant.set", arg, &diagnostic);
-      fprintf(stderr, "constant set failed: id=%s present=%d level=%d error=%s\\n",
-              constant->id, rr_logic_find(constant->id) != NULL, constant->level,
-              diagnostic ? diagnostic->message : "(none)");
-      g_clear_error(&diagnostic);
-      g_variant_unref(arg);
-   }
-   assert(constant_ok);
+   assert(constant && rr_logic_constant_set(constant->id, TRUE));
    bool valid = false, high = false;
    assert(rr_logic_output(constant->id, &valid, &high) && valid && high);
    assert(rrui_actions_step(actions, FALSE, NULL));
