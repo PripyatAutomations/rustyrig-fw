@@ -24,12 +24,14 @@ void review_refresh() {
     if (card_count == 0 || rig_count == 0) {
         ui.set("wz_review_result",
             "Setup is incomplete. Go Back to add a physical sound device and a rig.")
-    } else if (state.get("wz.graphvalid") != true) {
-        ui.set("wz_review_result",
-            "Routing revision is unconfirmed. Reopen setup and inspect server logs.")
     } else {
-        ui.set("wz_review_result",
-            "Hardware is configured. Test receive audio and CAT before enabling transmit.")
+        if (state.get("wz.graphvalid") != true) {
+            ui.set("wz_review_result",
+                "Routing revision is unconfirmed. Reopen setup and inspect server logs.")
+        } else {
+            ui.set("wz_review_result",
+                "Hardware is configured. Test receive audio and CAT before enabling transmit.")
+        }
     }
 }
 
