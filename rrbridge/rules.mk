@@ -51,7 +51,7 @@ ${BUILD_DIR}/rrbridge/module.ubersdr.o: rrbridge/module.ubersdr.c ${BUILD_HEADER
 	@${CC} ${MEDIA_CFLAGS} -fPIC -c -o $@ $<
 bin/rrbridge-ubersdr.so: ${BUILD_DIR}/rrbridge/module.ubersdr.o ${librrprotocol} ${librustyaxe}
 	@mkdir -p bin
-	@${CC} ${LIB_LDFLAGS} -o $@ $< -lrrprotocol -lrustyaxe -ldl -lcurl ${MEDIA_LDFLAGS}
+	@${CC} ${LIB_LDFLAGS} -o $@ $< -lrrprotocol -lrustyaxe -ldl -lcurl -lz ${MEDIA_LDFLAGS}
 # Native SpyServer v2 complex IQ and on-demand RF waterfall.
 extra_clean += ${BUILD_DIR}/rrbridge/module.spyserver.o
 ${BUILD_DIR}/rrbridge/module.spyserver.o: rrbridge/module.spyserver.c ${BUILD_HEADERS} ${OBJECT_ORDER_ONLY}
