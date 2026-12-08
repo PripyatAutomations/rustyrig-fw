@@ -421,11 +421,11 @@ graph remains live and revision-checked.
 
 For operators who prefer file-based configuration, put
 `core.dynamic-config=false` in `rrserver.cfg` or the site-local include.
-Optionally set `audio.routing.file=/absolute/path/to/server-audio-routing-v5.ini`
-to load an executable v5 graph directly from disk. The same strict parser
+Optionally set `audio.routing.file=/absolute/path/to/server-audio-routing-v6.ini`
+to load an executable v6 graph directly from disk. The same strict parser
 and revision-independent runtime graph are used, so no format conversion is
 required. The sample in
-[`config/examples/server-audio-routing-v5.ini`](../config/examples/server-audio-routing-v5.ini)
+[`config/examples/server-audio-routing-v6.ini`](../config/examples/server-audio-routing-v6.ini)
 demonstrates the file layout. An unreadable or invalid graph file produces
 an invalid routing-load result rather than silently using unrelated saved
 SQLite state. When dynamic configuration remains enabled, the file is the
