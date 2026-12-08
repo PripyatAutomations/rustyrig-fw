@@ -610,7 +610,7 @@ int main(void) {
    rr_gtk_graph_node_t eight_channel = {.ports = eight, .port_count = 8};
    assert(rr_gtk_graph_node_height(&eight_channel) == audio_card_visual_height(8, 2));
    /* Snapshot transport must round-trip and reject code injection headlessly. */
-   const char *fixture = "[audio-routing]\nversion=5\n";
+   const char *fixture = "[audio-routing]\nversion=6\n";
    gchar *encoded = rr_gtk_patchbay_script_export("server-audio", fixture);
    assert(encoded);
    gchar *decoded = rr_gtk_patchbay_script_import("server-audio", encoded);
@@ -1158,7 +1158,7 @@ int main(void) {
    allow_confirmation = TRUE;
    audio_save(NULL, NULL);
    assert(requests == 2 && !strcmp(last_action, "audio-routing-put"));
-   assert(strstr(last_tail, "version=5"));
+   assert(strstr(last_tail, "version=6"));
    assert(strstr(last_tail, "talkback_to_codec=true"));
    assert(strstr(last_tail, "talkback_to_serial=false"));
    assert(strstr(last_tail, "capture_monitor=false"));
