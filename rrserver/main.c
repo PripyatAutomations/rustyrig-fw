@@ -1178,7 +1178,8 @@ int main(int argc, char **argv) {
          continue;
       }
       // Backend code remains mapped until its workers and instances are gone.
-      if (!strcmp(module, "rrserver-hamlib") || !strcmp(module, "rrserver-hamlib.so")) {
+      if (!strcmp(module, "rrserver-hamlib") || !strcmp(module, "rrserver-hamlib.so") ||
+          !strcmp(module, "rustyrig-server-gpiod") || !strcmp(module, "rustyrig-server-gpiod.so")) {
          continue;
       }
 
