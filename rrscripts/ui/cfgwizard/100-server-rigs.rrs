@@ -114,7 +114,9 @@ string wz_card_index(string device, bool capture) {
 string wz_card_choices(bool capture) {
     string choices = "none"
     auto cards = server.config.audio.cards(state.get("wz.graph"))
-    if (cards == null) return choices
+    if (cards == null) {
+        return choices
+    }
 
     int i = 0
     while (i < ui.wizard.count(cards)) {
@@ -338,7 +340,9 @@ event script.init {
 }
 
 event ui.click {
-    if (state.get("wz.active") != true) return
+    if (state.get("wz.active") != true) {
+        return
+    }
     if (event.id == "wz_rigs_add") {
         wz_add_rig()
         return
@@ -353,7 +357,9 @@ event ui.click {
     }
 }
 event client.server.config.routing {
-    if (state.get("wz.active") != true || event.profile != wz_profile()) return
+    if (state.get("wz.active") != true || event.profile != wz_profile()) {
+        return
+    }
     string pending = state.get("wz.pending")
     if (event.action == "snapshot" && pending == "" &&
         (event.saved == "true" || event.saved == true)) {
@@ -362,7 +368,9 @@ event client.server.config.routing {
         wz_card_list(state.get("wz.rig.cards.parent"), "wz_rig_cards")
         return
     }
-    if (pending != "rig" && pending != "rig-graph" && pending != "wire") return
+    if (pending != "rig" && pending != "rig-graph" && pending != "wire") {
+        return
+    }
     if ((event.action == "backend-failed" && pending == "rig") ||
         (event.action == "rejected" && pending == "wire")) {
         wz_pending("")
@@ -376,7 +384,9 @@ event client.server.config.routing {
         string key = string.str(i)
         state.set("wz.rig.new.r" + key, false)
         state.set("wz.rig.alias.r" + key, event.alias)
-        if (event.id != null && event.id != "") state.set("wz.rig.uuid.r" + key, event.id)
+        if (event.id != null && event.id != "") {
+            state.set("wz.rig.uuid.r" + key, event.id)
+        }
         wz_pending("rig-graph")
         if (!routing.server.audio.refresh(wz_profile())) {
             wz_pending("")
@@ -385,9 +395,13 @@ event client.server.config.routing {
         }
         return
     }
-    if (event.action != "snapshot") return
+    if (event.action != "snapshot") {
+        return
+    }
     if (pending == "wire") {
-        if (event.saved != true && event.saved != "true") return
+        if (event.saved != true && event.saved != "true") {
+            return
+        }
         state.set("wz.graph", event.data)
         state.set("wz.revision", string.int(event.revision))
         wz_pending("")
@@ -432,7 +446,9 @@ event ui.timer {
 
 event ui.wizard.page {
     if (event.page != "cfgwizard/100-server-rigs.rrs" ||
-        event.action != "validate") return
+        event.action != "validate") {
+        return
+    }
     int i = 0
     while (i < state.get("wz.rig.count")) {
         if (state.get("wz.rig.new.r" + string.str(i)) == true) {
