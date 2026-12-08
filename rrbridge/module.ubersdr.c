@@ -304,6 +304,10 @@ static void ws_event(rr_transport_t *t,enum rr_transport_event event,
                   char message[160];
                   snprintf(message,sizeof(message),"UberSDR tune confirmed: %" PRIu64 " Hz %s",r->frequency,r->mode);
                   status(r,message);
+                  if (r->waterfall_enabled && !r->waterfall_center)
+                     r->waterfall_center=r->frequency;
+                  if (r->spectrum_ws && r->waterfall_enabled)
+                     spectrum_view(r);
                   if (r->host.complete) r->host.complete(r->host.user,r->request,true);
                   r->request=0;
                }
@@ -557,6 +561,29 @@ static void poll_receiver(void *instance) {
       return;
    }
    if (!r->registered) return;
+   /* Waterfall never participates in audio connection health or retry
+    * accounting. A spectrum rejection cannot disconnect demodulated RX. */
+   if (r->spectrum_ws) {
+      rr_transport_poll(r->spectrum_ws,0);
+      if (rr_transport_state(r->spectrum_ws)==RR_TRANSPORT_CLOSED) {
+         rr_transport_wss_release(r->spectrum_ws);
+         r->spectrum_ws=NULL;
+         r->waterfall_ready=false;
+         r->spectrum_bins=0;
+         r->waterfall_retry=now+UINT64_C(3000000)*(UINT64_C(1)<<(r->waterfall_attempts ? r->waterfall_attempts-1 : 0));
+      }
+   }
+   if (r->waterfall_enabled && !r->spectrum_ws &&
+       r->waterfall_attempts<UBER_SPEC_RETRIES && now>=r->waterfall_retry && r->online) {
+      r->waterfall_attempts++;
+      const char *proxy=setting(r,"proxy");
+      rr_wss_client_options_proxy_t opts={.secure={.user_agent="RustyRig/rrbridge-ubersdr"},.proxy_url=proxy};
+      r->spectrum_ws=proxy && *proxy ?
+         rr_transport_wss_connect_proxy(r->spectrum_url,&opts,spectrum_event,r) :
+         rr_transport_wss_connect(r->spectrum_url,(const rr_wss_client_options_t *)&opts,spectrum_event,r);
+      if (!r->spectrum_ws)
+         r->waterfall_retry=now+UINT64_C(3000000)*(UINT64_C(1)<<(r->waterfall_attempts-1));
+   }
    /* After five failed WebSocket/audio sessions, return this receiver to
     * the directory as UNREACHABLE rather than occupying a yellow slot. */
    if (!r->ws && r->attempts>=UBER_RETRIES && !r->terminal_reported) {
@@ -679,7 +706,7 @@ static bool set_receiver(void *instance,uint64_t request,uint64_t hz,const char 
 static const rrp_sdr_driver_t driver={
    .abi_version=RRP_SDR_ABI_VERSION,.name="ubersdr",.create=create,.destroy=destroy,
    .capabilities=capabilities,.start=start,.poll=poll_receiver,
-   .set_receiver=set_receiver,.tune=tune_command
+   .set_receiver=set_receiver,.tune=tune_command,.set_waterfall=set_waterfall
 };
 rr_module_event_t modexports[]={{0}};
 bool rr_module_init(void) {return rrp_sdr_register(&driver);}
