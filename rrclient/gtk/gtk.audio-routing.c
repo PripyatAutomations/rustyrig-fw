@@ -4363,12 +4363,13 @@ static gboolean routing_source_can_feed_mix(const rr_ag_view_node_t *source, con
 /* Mono output dropped on a stereo input: top=L, middle=both,
  * bottom=R. The center is deliberately wide enough to select at zoom. */
 static gint routing_mono_stereo_drop(double local_y) {
-   if (local_y < 65.5) {
-      return 0;
-   }
-   if (local_y > 73.5) {
-      return 1;
-   }
+   /* Do not hardcode the midpoint at 69.5px: shared RustyUI pin
+    * geometry changes with the block layout. Use equal L/Y/R zones. */
+   const double left=RR_GTK_GRAPH_PIN_L_Y, right=RR_GTK_GRAPH_PIN_R_Y;
+   const double middle=(left+right)*.5;
+   const double margin=(right-left)*.20;
+   if (local_y < middle-margin) return 0;
+   if (local_y > middle+margin) return 1;
    return 2;
 }
 /* The listener shows each stereo input as adjacent L/R rings. One extra
@@ -11468,6 +11469,18 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
          continue;
       }
 
+      /* Middle socket is the mono-to-stereo Y input. It starts a
+       * reverse drag from the paired L/R destination, not an arbitrary
+       * 'R' drag. Keep its hit area separate from the ordinary pins. */
+      if (node->channels == 2 &&
+          hypot(x-routing_node_x(node),
+                y-routing_node_y(node)-routing_stereo_drop_y(2))<=radius*.75 &&
+          routing_mono_stereo_drop(y-routing_node_y(node))==2) {
+         *source=-(gint)i-1;
+         *channel=2;
+         *mixer=TRUE;
+         return TRUE;
+      }
       gint closest = -1;
       double best = radius;
 
