@@ -163,7 +163,7 @@ static char *normalize_receiverbook(const char *html, bool kiwi) {
          char *u=directory_json_fragment(url),*n=directory_json_fragment(label),*v=directory_json_fragment(version);
          if (u && n && v) {
             g_string_append_printf(out,
-               "%s{\"url\":\"%s\",\"driver\":\"openwebrx\","
+               "%s{\"url\":\"%s\",\"driver\":\"%s\","
                "\"name\":\"%s\",\"description\":\"%s %s\","
                "\"ext_api\":1,\"offline\":false}",added?",":"",u,kiwi?"kiwi":"openwebrx",n,kiwi?"KiwiSDR":"OpenWebRX",v);
             ++added;
