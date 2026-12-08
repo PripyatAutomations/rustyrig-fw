@@ -111,12 +111,20 @@ static inline uint32_t rr_hamlib_ipc_get32(const uint8_t *p) {
  * separately versioned records later.
  */
 #define RR_HAMLIB_CAPS_FIELDS 11u
-#define RR_HAMLIB_CAPS_SIZE 224u
+#define RR_HAMLIB_CAPS_RANGES 30u
+#define RR_HAMLIB_CAPS_FILTERS 32u
+#define RR_HAMLIB_CAPS_STEPS 32u
+#define RR_HAMLIB_CAPS_SIZE (224u + 2u*RR_HAMLIB_CAPS_RANGES*24u + (RR_HAMLIB_CAPS_FILTERS+RR_HAMLIB_CAPS_STEPS)*16u)
+typedef struct { uint64_t start_hz,end_hz,modes; } rr_hamlib_caps_range_t;
+typedef struct { uint64_t modes,frequency_hz; } rr_hamlib_caps_item_t;
 typedef struct {
    uint64_t bits[RR_HAMLIB_CAPS_FIELDS];
    uint64_t rx_min_hz,rx_max_hz,tx_min_hz,tx_max_hz;
    char manufacturer[32],model[32],version[24];
    uint32_t model_id,flags;
+   uint16_t rx_count,tx_count,filter_count,step_count;
+   rr_hamlib_caps_range_t rx[RR_HAMLIB_CAPS_RANGES],tx[RR_HAMLIB_CAPS_RANGES];
+   rr_hamlib_caps_item_t filters[RR_HAMLIB_CAPS_FILTERS],steps[RR_HAMLIB_CAPS_STEPS];
 } rr_hamlib_caps_snapshot_t;
 static inline void rr_hamlib_ipc_put64(uint8_t *p,uint64_t v) {
    rr_hamlib_ipc_put32(p,(uint32_t)(v>>32));
@@ -137,12 +145,35 @@ static inline bool rr_hamlib_caps_encode(uint8_t *out,size_t size,const rr_hamli
    memcpy(out+184,c->version,24);
    rr_hamlib_ipc_put32(out+208,c->model_id);
    rr_hamlib_ipc_put32(out+212,c->flags);
-   memset(out+216,0,8);
-   return true;
+   if (c->rx_count>RR_HAMLIB_CAPS_RANGES||c->tx_count>RR_HAMLIB_CAPS_RANGES||
+       c->filter_count>RR_HAMLIB_CAPS_FILTERS||c->step_count>RR_HAMLIB_CAPS_STEPS) return false;
+   rr_hamlib_ipc_put16(out+216,c->rx_count);
+   rr_hamlib_ipc_put16(out+218,c->tx_count);
+   rr_hamlib_ipc_put16(out+220,c->filter_count);
+   rr_hamlib_ipc_put16(out+222,c->step_count);
+   size_t off=224;
+   for (unsigned i=0;i<RR_HAMLIB_CAPS_RANGES;i++,off+=24) {
+      rr_hamlib_ipc_put64(out+off,c->rx[i].start_hz);
+      rr_hamlib_ipc_put64(out+off+8,c->rx[i].end_hz);
+      rr_hamlib_ipc_put64(out+off+16,c->rx[i].modes);
+   }
+   for (unsigned i=0;i<RR_HAMLIB_CAPS_RANGES;i++,off+=24) {
+      rr_hamlib_ipc_put64(out+off,c->tx[i].start_hz);
+      rr_hamlib_ipc_put64(out+off+8,c->tx[i].end_hz);
+      rr_hamlib_ipc_put64(out+off+16,c->tx[i].modes);
+   }
+   for (unsigned i=0;i<RR_HAMLIB_CAPS_FILTERS;i++,off+=16) {
+      rr_hamlib_ipc_put64(out+off,c->filters[i].modes);
+      rr_hamlib_ipc_put64(out+off+8,c->filters[i].frequency_hz);
+   }
+   for (unsigned i=0;i<RR_HAMLIB_CAPS_STEPS;i++,off+=16) {
+      rr_hamlib_ipc_put64(out+off,c->steps[i].modes);
+      rr_hamlib_ipc_put64(out+off+8,c->steps[i].frequency_hz);
+   }
+   return off==RR_HAMLIB_CAPS_SIZE;
 }
 static inline bool rr_hamlib_caps_decode(rr_hamlib_caps_snapshot_t *c,const uint8_t *in,size_t size) {
-   if (!c || !in || size!=RR_HAMLIB_CAPS_SIZE || in[216] || in[217] || in[218] || in[219] ||
-       in[220] || in[221] || in[222] || in[223]) return false;
+   if (!c || !in || size!=RR_HAMLIB_CAPS_SIZE) return false;
    memset(c,0,sizeof(*c));
    for (unsigned i=0;i<RR_HAMLIB_CAPS_FIELDS;i++) c->bits[i]=rr_hamlib_ipc_get64(in+i*8);
    c->rx_min_hz=rr_hamlib_ipc_get64(in+88);
@@ -155,7 +186,32 @@ static inline bool rr_hamlib_caps_decode(rr_hamlib_caps_snapshot_t *c,const uint
    if (!memchr(c->manufacturer,0,32)||!memchr(c->model,0,32)||!memchr(c->version,0,24)) return false;
    c->model_id=rr_hamlib_ipc_get32(in+208);
    c->flags=rr_hamlib_ipc_get32(in+212);
-   return true;
+   c->rx_count=rr_hamlib_ipc_get16(in+216);
+   c->tx_count=rr_hamlib_ipc_get16(in+218);
+   c->filter_count=rr_hamlib_ipc_get16(in+220);
+   c->step_count=rr_hamlib_ipc_get16(in+222);
+   if (c->rx_count>RR_HAMLIB_CAPS_RANGES||c->tx_count>RR_HAMLIB_CAPS_RANGES||
+       c->filter_count>RR_HAMLIB_CAPS_FILTERS||c->step_count>RR_HAMLIB_CAPS_STEPS) return false;
+   size_t off=224;
+   for (unsigned i=0;i<RR_HAMLIB_CAPS_RANGES;i++,off+=24) {
+      c->rx[i].start_hz=rr_hamlib_ipc_get64(in+off);
+      c->rx[i].end_hz=rr_hamlib_ipc_get64(in+off+8);
+      c->rx[i].modes=rr_hamlib_ipc_get64(in+off+16);
+   }
+   for (unsigned i=0;i<RR_HAMLIB_CAPS_RANGES;i++,off+=24) {
+      c->tx[i].start_hz=rr_hamlib_ipc_get64(in+off);
+      c->tx[i].end_hz=rr_hamlib_ipc_get64(in+off+8);
+      c->tx[i].modes=rr_hamlib_ipc_get64(in+off+16);
+   }
+   for (unsigned i=0;i<RR_HAMLIB_CAPS_FILTERS;i++,off+=16) {
+      c->filters[i].modes=rr_hamlib_ipc_get64(in+off);
+      c->filters[i].frequency_hz=rr_hamlib_ipc_get64(in+off+8);
+   }
+   for (unsigned i=0;i<RR_HAMLIB_CAPS_STEPS;i++,off+=16) {
+      c->steps[i].modes=rr_hamlib_ipc_get64(in+off);
+      c->steps[i].frequency_hz=rr_hamlib_ipc_get64(in+off+8);
+   }
+   return off==RR_HAMLIB_CAPS_SIZE;
 }
 static inline bool rr_hamlib_ipc_encode(uint8_t *dst, size_t size, const rr_hamlib_ipc_header_t *h) {
    if (!dst || size < RR_HAMLIB_IPC_HEADER_SIZE || !rr_hamlib_ipc_valid(h)) {
