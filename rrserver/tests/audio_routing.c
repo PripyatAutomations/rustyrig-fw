@@ -263,7 +263,7 @@ static void live_per_rig_routes(void) {
    assert(defaults->defaults.capture_to_rx && defaults->defaults.tx_playback);
    g_free(file_snapshot);
    char *prior = g_strdup(rrserver_audio_routing_default());
-   char *version = strstr(prior, "version=5");
+   char *version = strstr(prior, "version=6");
    assert(version);
    memcpy(version + 8, "4", 1);
    assert(!rr_audio_route_document_parse(prior, defaults, schema_error, sizeof(schema_error)));
@@ -335,7 +335,7 @@ static void live_per_rig_routes(void) {
    rig->x[0] = 271.5;
    rig->y[0] = 116.25;
    char *text = rr_audio_route_document_format(doc);
-   assert(text && strstr(text, "version=5"));
+   assert(text && strstr(text, "version=6"));
    rr_audio_route_document_t *parsed = g_new0(rr_audio_route_document_t, 1);
    char error[256];
    assert(rr_audio_route_document_parse(text, parsed, error, sizeof(error)));
