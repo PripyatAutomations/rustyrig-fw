@@ -1,14 +1,18 @@
 RustyRig installation
 ======================
 
-For a first station and client connection, follow QUICKSTART.txt in the
-repository root. This page covers source builds and Debian packages.
+For a first station and client connection, follow [the current quickstart](../QUICKSTART.txt)
+and [first-run wizard](server-setup-quickstart.md). For a standard Debian
+deployment, prefer the [rrpk packaging toolkit](https://github.com/PripyatAutomations/rrpk/blob/master/README.txt)
+and its root `./reinstall.sh` frontend. This page additionally covers
+low-level source builds and Debian packages.
 Package installation and physical-radio combinations may need additional
 testing on your distribution.
 
 Debian packages
 ---------------
-Build packages from this source checkout against **installed** separate\nlibrustyaxe, librustyirc and librrprotocol development packages:
+Build packages from this source checkout against **installed** separate
+librustyaxe, librustyirc and librrprotocol development packages:
 
     sudo apt update
     sudo apt install jq fakeroot dpkg-dev debhelper librustyaxe-dev librrprotocol-dev librustyirc-dev
@@ -40,11 +44,16 @@ Configure /etc/rustyrig/rrserver.cfg before starting:
     sudo systemctl enable --now rustyrig-server
     sudo journalctl -u rustyrig-server -f
 
-The service runs as rustyrig, with /var/lib/rustyrig as its working directory.
+On systemd distributions, the packaged service normally runs as rustyrig
+with /var/lib/rustyrig as its working directory. Devuan/SysVinit desktop and
+service-session setup differs: see [SERVER_SETUP.md](SERVER_SETUP.md) before
+assuming that `systemctl` or a user PulseAudio session is available.
 Database: /var/lib/rustyrig/db/master.db.
 Native config: /etc/rustyrig/rrclient.cfg.
 Modules: /usr/lib/rustyrig/modules/rrserver and .../rrclient.
-WebUI: /var/lib/rustyrig/www.
+Legacy WebUI assets may be installed separately; browser protocol-v2 parity
+is not yet verified. Do not treat a file under /var/lib/rustyrig/www as a
+supported client merely because the package installs it.
 Grant the service account access to the specific audio/serial devices required
 by your station. Keep code/module directories owned by root.
 
@@ -70,6 +79,9 @@ Upgrades
 --------
 Back up configuration and the database using SQLite's backup facility before
 upgrading. Preserve accounts, quota/audit history and your pipeline/device
-settings. Upgrade server, libraries, native client and served WebUI together;
-old wire-protocol compatibility is not provided. Check path.modules in existing
+settings. Upgrade server, libraries and native client together. The current wire
+schema requires `rustyrig.v2`; v1 peers cannot connect, and v2 optional
+capabilities need negotiation. Independently built browser WebUI versions
+need separate v2 compatibility testing. See
+[wire-v2](https://github.com/PripyatAutomations/librrprotocol/blob/main/doc/wire-v2.md). Check path.modules in existing
 configs after upgrades, then repeat login, receive-audio and PTT-off checks.
