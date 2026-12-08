@@ -41,7 +41,7 @@ static rrs_value_t *stub(rrs_vm_t *vm, int argc, const rrs_value_t *const args[]
       return value ? rrs_value_copy(value) : rrs_null();
    }
    if (!strcmp(kind, "state_set")) {
-      assert(argc == 2);
+      assert(argc == 2 || (argc == 3 && !strcmp(argv[2], "--parse-only")));
       assert(rrs_dict_put(test_state, rrs_value_string(args[0]), args[1]));
       return rrs_boolean(true);
    }
@@ -74,8 +74,18 @@ int main(int argc, char **argv) {
 
    rrs_vm_t *vm = rrs_vm_new();
    assert(vm);
-   assert(rrs_vm_load(vm, source));
+   if (!rrs_vm_load(vm, source)) {
+      fprintf(stderr, "%s: %s\n", argv[1], rrs_vm_error(vm));
+      free(source);
+      rrs_vm_free(vm);
+      return 1;
+   }
    free(source);
+   if (argc == 3) {
+      rrs_vm_free(vm);
+      printf("RustyScript parsed: %s\n", argv[1]);
+      return 0;
+   }
    test_state = rrs_dictionary();
    assert(test_state);
    static char data[] = "data", generic[] = "generic", add[] = "add", regex[] = "regex";
