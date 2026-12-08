@@ -270,7 +270,7 @@ static bool uber_observe_status(uber *r,uint64_t hz,const char *mode) {
    bool changed=r->frequency!=hz || strcasecmp(r->mode,mode);
    r->frequency=hz;
    snprintf(r->mode,sizeof(r->mode),"%s",mode);
-   for (char *c=r->mode;*c;c++) *c=(char)g_ascii_tolower(*c);
+   for (char *c=r->mode;*c;c++) *c=(char)tolower((unsigned char)*c);
    if (changed && r->online && r->host.state)
       r->host.state(r->host.user,true,r->frequency,r->mode);
    if (r->request && r->wanted==r->frequency && !strcasecmp(r->wanted_mode,r->mode)) {
