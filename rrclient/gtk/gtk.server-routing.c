@@ -76,6 +76,8 @@ static gboolean server_annotations_visible = TRUE;
 /* Must precede the annotation persistence helpers. */
 static char audio_profile[128];
 static char *audio_last_status;
+static void audio_status_set(const char *message);
+#include "gtk.server-gpio.inc"
 /* Route the existing UI status messages to the normal client log, without
  * flooding it with identical progress text on repeated redraw/refresh. */
 static void audio_status_set(const char *message) {
@@ -2073,6 +2075,10 @@ static void audio_size_canvas(void) {
          }
       }
    }
+   if (srvgpio_blocks) for (guint i=0;i<srvgpio_blocks->len;i++) {
+      width=MAX(width,120.+(i%5u)*320.+RR_GTK_GRAPH_NODE_W+50.);
+      height=MAX(height,200.+(i/5u)*250.+RR_GTK_GRAPH_NODE_H+100.);
+   }
    rr_marks_bounds(server_marks, &width, &height);
    if (audio_document) {
       for (unsigned i = 0; i < audio_document->sink_count; i++) {
@@ -2228,7 +2234,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
    }
    const guint existing = rigs * SB_COUNT + modems + sdrs * 3u + captures;
    const guint trunks = audio_document ? audio_document->trunk_count : 0;
-   v->count = existing + trunks * 2u;
+   v->count = existing + trunks * 2u + (srvgpio_blocks ? srvgpio_blocks->len : 0);
    v->nodes = g_new0(rr_gtk_graph_node_t, MAX(v->count, 1u));
    v->ports = g_new0(rr_gtk_graph_port_t, MAX(v->count, 1u) * 32u);
    v->port_labels = g_new0(gchar *, MAX(v->count, 1u) * 32u);
@@ -2864,6 +2870,46 @@ static void server_audio_view_build(server_audio_view_t *v) {
                (rr_gtk_graph_edge_t){.from = out_block, .to = destination, .exact_ports = TRUE, .from_port = k, .to_port = ch->destination_pin};
          }
       }
+   }
+   /* Physical GPIO blocks are appended after trunk pairs so the fixed
+    * rig/SDR/audio indices never change when hardware is added or removed. */
+   for (guint i=0; srvgpio_blocks && i<srvgpio_blocks->len; i++) {
+      const srvgpio_block_t *b=g_ptr_array_index(srvgpio_blocks,i);
+      guint n=existing+trunks*2u+i;
+      rr_gtk_graph_port_t *pins=&v->ports[n*32u];
+      v->ids[n]=g_strdup_printf("gpio.%s",b->id);
+      v->titles[n]=g_strdup_printf("%s · %s",b->klass,b->id);
+      v->details[n]=g_strdup_printf("%s:%u • %s • %s%s",b->chip,b->offset,
+                         b->output?"OUTPUT":"INPUT",b->online?"AVAILABLE":"OFFLINE",
+                         b->fault?" • FAULT":"");
+      gboolean high=b->observed && b->value>0 && !b->fault;
+      gboolean low=b->observed && b->value==0 && !b->fault;
+      pins[0]=(rr_gtk_graph_port_t){.name="SET",.signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN,
+            .output=FALSE,.disabled=!b->output,.x=0.,.y=72.};
+      pins[1]=(rr_gtk_graph_port_t){.name=high?"VALUE ●":"VALUE ○",
+            .signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN,.output=TRUE,
+            .x=RR_GTK_GRAPH_NODE_W,.y=72.};
+      pins[2]=(rr_gtk_graph_port_t){.name=b->fault?"FAULT ●":"FAULT ○",
+            .signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN,.output=TRUE,
+            .x=RR_GTK_GRAPH_NODE_W,.y=110.};
+      guint ports=3;
+      if (!g_strcmp0(b->klass,"relay")) {
+         pins[3]=(rr_gtk_graph_port_t){.name=high?"NO ●":"NO ○",
+               .signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN,.output=TRUE,
+               .x=RR_GTK_GRAPH_NODE_W,.y=146.};
+         pins[4]=(rr_gtk_graph_port_t){.name=low?"NC ●":"NC ○",
+               .signal=RR_GTK_GRAPH_SIGNAL_BOOLEAN,.output=TRUE,
+               .x=RR_GTK_GRAPH_NODE_W,.y=182.};
+         ports=5;
+      }
+      const char *subtitle=!g_strcmp0(b->klass,"relay")?
+              (high?"Relay · NO closed":low?"Relay · NC closed":"Relay · UNKNOWN"):
+              high?"ACTIVE":low?"INACTIVE":"UNKNOWN";
+      v->nodes[n]=(rr_gtk_graph_node_t){.x=120.+(i%5u)*320.,
+            .y=200.+(i/5u)*250.,.title=v->titles[n],.subtitle=subtitle,
+            .detail=v->details[n],.shape=RR_GTK_GRAPH_SHAPE_RECT,
+            .io=RR_GTK_GRAPH_IO_BOTH,.ports=pins,.port_count=ports,
+            .stale=!b->online,.failed=b->fault};
    }
    /* Page selection changes visibility only. Preserve original indices so
     * the staged executor and pointer hit tests never confuse node identity. */
@@ -4611,6 +4657,17 @@ static GtkWidget *audio_add_menu_items(void) {
    rr_gtk_graph_menu_item(audio, rrui_patch_audio_device_label(RRUI_PATCH_AUDIO_PHYSICAL), G_CALLBACK(audio_add_soundcard_menu), NULL);
    rr_gtk_graph_menu_item(audio, rrui_patch_audio_device_label(RRUI_PATCH_AUDIO_VIRTUAL), G_CALLBACK(audio_add_virtual_sound_menu), NULL);
    rr_gtk_graph_menu_item(audio, "Manage Sound Devices", G_CALLBACK(audio_add_devices_menu), NULL);
+   GtkWidget *external = rr_gtk_graph_menu_category(menu, "External");
+   GtkWidget *placeholder = gtk_menu_item_new_with_label("Placeholders");
+   gtk_widget_set_sensitive(placeholder, FALSE);
+   gtk_menu_shell_append(GTK_MENU_SHELL(external), placeholder);
+   gtk_menu_shell_append(GTK_MENU_SHELL(external), gtk_separator_menu_item_new());
+   rr_gtk_graph_menu_item(external, "GPIO Line", G_CALLBACK(srvgpio_add_menu), "gpio");
+   rr_gtk_graph_menu_item(external, "Relay", G_CALLBACK(srvgpio_add_menu), "relay");
+   rr_gtk_graph_menu_item(external, "LED", G_CALLBACK(srvgpio_add_menu), "led");
+   rr_gtk_graph_menu_item(external, "Transistor", G_CALLBACK(srvgpio_add_menu), "transistor");
+   rr_gtk_graph_menu_item(external, "MOSFET", G_CALLBACK(srvgpio_add_menu), "mosfet");
+   rr_gtk_graph_menu_item(external, "Buzzer", G_CALLBACK(srvgpio_add_menu), "buzzer");
    GtkWidget *routing = rr_gtk_graph_menu_category(menu, "Routing");
    rr_gtk_graph_menu_item(routing, "Trunk Pair", G_CALLBACK(audio_add_trunk), NULL);
    rr_gtk_graph_annotations_menu(menu, G_CALLBACK(server_annotation_menu_action), NULL);
@@ -6176,6 +6233,24 @@ static gboolean audio_canvas_press(GtkWidget *widget, GdkEventButton *event, gpo
       gtk_widget_queue_draw(audio_canvas);
       return TRUE;
    }
+   const guint gpio_base=audio_trunk_base()+
+          (audio_document ? audio_document->trunk_count*2u : 0);
+   if (hit.node >= gpio_base && srvgpio_blocks &&
+       hit.node < gpio_base+srvgpio_blocks->len) {
+      const guint gpio_index=hit.node-gpio_base;
+      if ((event->button==GDK_BUTTON_SECONDARY && !hit.on_port) ||
+          (event->button==GDK_BUTTON_PRIMARY && event->type==GDK_2BUTTON_PRESS && !hit.on_port)) {
+         server_audio_view_clear(&v);
+         srvgpio_block_menu(event,gpio_index);
+         return TRUE;
+      }
+      if (event->button==GDK_BUTTON_PRIMARY && !hit.on_port)
+         (void)rrui_patch_selection_index(audio_selected_nodes,
+                 MIN(v.count,G_N_ELEMENTS(audio_selected_nodes)),hit.node,FALSE,FALSE);
+      server_audio_view_clear(&v);
+      if (audio_canvas) gtk_widget_queue_draw(audio_canvas);
+      return TRUE;
+   }
    /* SDR continuation nodes live after the modem list and before
     * independent sound cards; they have no sound-card sink indices. */
    if (hit.node >= audio_rigs->len * SB_COUNT + (audio_modems ? audio_modems->len : 0)) {
@@ -7160,6 +7235,7 @@ static void audio_fetch(GtkButton *button, gpointer unused) {
    audio_devices_pending = FALSE;
    audio_devices_refresh_after_pending = FALSE;
    gtk_widget_set_sensitive(audio_save_button, FALSE);
+   srvgpio_refresh();
    if (gtk_admin_command_event(audio_status, profile, "audio-routing-get", "", NULL, NULL)) {
       audio_status_set( "Loading live server PCM graph…");
    } else {
@@ -8276,6 +8352,7 @@ GtkWidget *gtk_server_routing_page(void) {
 }
 
 gboolean gtk_server_routing_result(const char *table, const char *action, dict *row, const char *profile) {
+   if (!g_strcmp0(table, "server-gpio")) return srvgpio_result(action,row,profile);
    if (!g_strcmp0(table, "audio-devices")) {
       return audio_devices_result(action, row, profile);
    }
