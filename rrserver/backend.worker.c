@@ -12,6 +12,7 @@
 #include <time.h>
 #include <rrserver/backend.worker.h>
 #include <rrserver/rig.registry.h>
+#include <rrserver/rig.rooms.h>
 
 #define BACKEND_QUEUE_LIMIT 64
 
@@ -46,7 +47,7 @@ typedef struct backend_job {
    char *text;
    rr_backend_completion_fn complete;
    void *user;
-   bool failed, cancelled, observed, ptt;
+   bool failed, cancelled, observed, ptt, supported;
    long long queued_ms;
    float power, power_max;
    rr_vfo_data_t state;
@@ -369,6 +370,9 @@ halted_done:
                      (int)job->index, total_ms - control_ms, total_ms);
    }
    job->ptt = api->ptt_get && api->ptt_get(backend, job->vfo);
+   /* A backend can discover a missing VFO only after probing hardware.
+    * Snapshot on the hardware thread; apply cache + room changes on main. */
+   job->supported = !api->vfo_supported || api->vfo_supported(backend,job->vfo);
    worker->keyed[job->index] = job->ptt;
    running_job = NULL;
 }
@@ -760,9 +764,20 @@ void rr_backend_worker_drain(rr_backend_t *backend) {
       backend_cache_t *cache = &worker->cache[job->index];
 
       if (!job->cancelled) {
+         bool support_changed=cache->supported!=job->supported;
+         cache->supported=job->supported;
+         if (support_changed) {
+            cache->known=false;
+            Log(LOG_WARN,"backend","Rig %s VFO %s %s following hardware capability probe",
+                rr_backend_instance_alias(backend),rr_server_vfo_alias(job->vfo),
+                cache->supported ? "enabled" : "disabled");
+            if (rrserver_rig_room_add(backend->owner))
+               Log(LOG_WARN,"backend","Rig %s: unable to update room VFO availability",
+                   rr_backend_instance_alias(backend));
+         }
          cache->ptt = job->ptt;
 
-         if (job->observed) {
+         if (job->observed && cache->supported) {
             cache->known = true;
             cache->state = job->state;
             cache->power = job->power;
@@ -787,7 +802,7 @@ void rr_backend_worker_drain(rr_backend_t *backend) {
             }
          }
 
-         if (job->observed && worker->publish) {
+         if (job->observed && cache->supported && worker->publish) {
             worker->publish(backend, job->vfo, &job->state);
          }
       }
