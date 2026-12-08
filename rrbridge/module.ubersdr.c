@@ -31,7 +31,7 @@ typedef struct {
    char registration_url[512], registration_body[256], registration_reply[4096];
    size_t registration_length;
    bool registered;
-   char url[1024], mode[16];
+   char url[1024], mode[16], wanted_mode[16];
    uint64_t frequency, wanted, request, deadline, retry, last_audio, last_ts;
    unsigned attempts, rate, channels;
    uint64_t audio_packets, decoded_samples, binary_packets, ws_disconnects;
@@ -66,7 +66,9 @@ static bool valid_rate(unsigned rate) {
 static bool valid_mode(const char *mode) {
    return mode && (!strcasecmp(mode,"USB") || !strcasecmp(mode,"LSB") ||
       !strcasecmp(mode,"AM") || !strcasecmp(mode,"SAM") ||
-      !strcasecmp(mode,"FM") || !strcasecmp(mode,"CWU") || !strcasecmp(mode,"CWL"));
+      !strcasecmp(mode,"FM") || !strcasecmp(mode,"NFM") ||
+      !strcasecmp(mode,"CW") || !strcasecmp(mode,"CWN") ||
+      !strcasecmp(mode,"CWU") || !strcasecmp(mode,"CWL"));
 }
 static const char *setting(uber *r,const char *key) {
    return r->host.setting ? r->host.setting(r->host.user,key) : NULL;
@@ -239,10 +241,6 @@ static bool opus_frame(uber *r,const uint8_t *data,size_t len) {
       if (r->host.state) r->host.state(r->host.user,true,r->frequency,*r->mode?r->mode:"USB");
       status(r,"UberSDR online (native Opus receive audio)");
    }
-   if (r->request) {
-      if (r->host.complete) r->host.complete(r->host.user,r->request,true);
-      r->request=0;
-   }
    return true;
 }
 static void ws_event(rr_transport_t *t,enum rr_transport_event event,
@@ -265,10 +263,32 @@ static void ws_event(rr_transport_t *t,enum rr_transport_event event,
             r->pongs_seen++;
          } else if (!strcmp(type,"error")) {
             const char *why=dict_get(d,"error","UberSDR rejected operation");
-            fail(r,why);
+            char message[320];
+            snprintf(message,sizeof(message),"UberSDR server error: %s",why);
+            status(r,message);
+            /* A rejected tune does not mean the WebSocket or receiver failed. */
+            if (r->request) {
+               if (r->host.complete) r->host.complete(r->host.user,r->request,false);
+               r->request=0;
+            }
          } else if (!strcmp(type,"status")) {
             int64_t hz=dict_get_llong(d,"frequency",0);
-            if (hz>0) r->frequency=(uint64_t)hz;
+            const char *mode=dict_get(d,"mode",NULL);
+            if (hz>0 && valid_mode(mode)) {
+               bool changed=r->frequency!=(uint64_t)hz || strcasecmp(r->mode,mode);
+               r->frequency=(uint64_t)hz;
+               snprintf(r->mode,sizeof(r->mode),"%s",mode);
+               for (char *c=r->mode;*c;c++) *c=(char)g_ascii_tolower(*c);
+               if (changed && r->online && r->host.state)
+                  r->host.state(r->host.user,true,r->frequency,r->mode);
+               if (r->request && r->wanted==r->frequency && !strcasecmp(r->wanted_mode,r->mode)) {
+                  char message[160];
+                  snprintf(message,sizeof(message),"UberSDR tune confirmed: %" PRIu64 " Hz %s",r->frequency,r->mode);
+                  status(r,message);
+                  if (r->host.complete) r->host.complete(r->host.user,r->request,true);
+                  r->request=0;
+               }
+            }
          }
          dict_free(d);
       }
@@ -439,6 +459,10 @@ static void poll_receiver(void *instance) {
       if (r->ws) rr_transport_close(r->ws);
    }
    if (r->request && now>r->deadline) {
+      char message[200];
+      snprintf(message,sizeof(message),"UberSDR tune timed out waiting for status: requested=%" PRIu64 " Hz %s; observed=%" PRIu64 " Hz %s",
+          r->wanted,r->wanted_mode,r->frequency,r->mode);
+      status(r,message);
       if (r->host.complete) r->host.complete(r->host.user,r->request,false);
       r->request=0;
    }
@@ -453,19 +477,25 @@ static bool set_receiver(void *instance,uint64_t request,uint64_t hz,const char 
    if (!r || !r->online || r->request || !request || !valid_mode(mode) ||
        hz<10000 || hz>60000000 || !r->ws) return false;
    char message[240];
-   int lo=!strcasecmp(mode,"LSB") ? -2700 : !strcasecmp(mode,"AM") || !strcasecmp(mode,"SAM") || !strcasecmp(mode,"FM") ? -4000 : 0;
-   int hi=!strcasecmp(mode,"CWU") || !strcasecmp(mode,"CWL") ? 600 :
-      !strcasecmp(mode,"AM") || !strcasecmp(mode,"SAM") || !strcasecmp(mode,"FM") ? 4000 : 2700;
+   int lo=!strcasecmp(mode,"LSB") ? -2700 :
+      !strcasecmp(mode,"AM") || !strcasecmp(mode,"SAM") || !strcasecmp(mode,"FM") || !strcasecmp(mode,"NFM") ? -4000 :
+      !strcasecmp(mode,"CWL") || !strcasecmp(mode,"CWN") ? -600 : 100;
+   int hi=!strcasecmp(mode,"LSB") ? -100 :
+      !strcasecmp(mode,"CWU") || !strcasecmp(mode,"CW") ? 600 :
+      !strcasecmp(mode,"CWL") || !strcasecmp(mode,"CWN") ? -100 :
+      !strcasecmp(mode,"AM") || !strcasecmp(mode,"SAM") || !strcasecmp(mode,"FM") || !strcasecmp(mode,"NFM") ? 4000 : 2700;
    char lowercase[16]; snprintf(lowercase,sizeof(lowercase),"%s",mode);
    for (char *c=lowercase; *c; ++c) *c=(char)g_ascii_tolower(*c);
    int n=snprintf(message,sizeof(message),
       "{\"type\":\"tune\",\"frequency\":%" PRIu64 ",\"mode\":\"%s\",\"bandwidthLow\":%d,\"bandwidthHigh\":%d}",hz,lowercase,lo,hi);
    if (n<0 || (size_t)n>=sizeof(message) ||
        rr_transport_send_message(r->ws,message,(size_t)n)!=RR_TRANSPORT_OK) return false;
-   r->frequency=hz;
-   snprintf(r->mode,sizeof(r->mode),"%s",mode);
-   for (char *c=r->mode; *c; ++c) *c=(char)g_ascii_tolower(*c);
+   r->wanted=hz;
+   snprintf(r->wanted_mode,sizeof(r->wanted_mode),"%s",lowercase);
    r->request=request;r->deadline=mono_us()+UINT64_C(8000000);
+   char notice[160];
+   snprintf(notice,sizeof(notice),"UberSDR tune sent: %" PRIu64 " Hz %s; waiting for receiver status",hz,lowercase);
+   status(r,notice);
    return true;
 }
 static const rrp_sdr_driver_t driver={
