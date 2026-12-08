@@ -513,7 +513,7 @@ static bool admin_all_rooms_access(const char *username, const char *host, bool 
 }
 
 /* Partial account edits are atomic. Account identity and credential hashes are never editable here. */
-static void admin_user_edit(rrconn_t *client, dict *request) {
+static bool admin_user_edit(rrconn_t *client, dict *request) {
    const char *name = dict_get(request, "talk.target", "");
    int uid = http_getuid(name);
    dict *fields = json2dict(dict_get(request, "talk.data", "{}"));
@@ -522,14 +522,14 @@ static void admin_user_edit(rrconn_t *client, dict *request) {
       admin_user_error(client, "Account unavailable or invalid editor request");
       dict_free(fields);
 
-      return;
+      return false;
    }
 
    if (!rrserver_user_target_allowed(client->user, &http_users[uid], false)) {
       admin_user_error(client, "Only owners may edit protected accounts (including admin accounts)");
       dict_free(fields);
 
-      return;
+      return false;
    }
    const char *email = dict_get(fields, "email", http_users[uid].email);
    const char *privs = dict_get(fields, "permissions", http_users[uid].privs);
@@ -545,7 +545,7 @@ static void admin_user_edit(rrconn_t *client, dict *request) {
       admin_user_error(client, "Only owners may grant protected privileges: owner, admin, bridge.admin, websdr.connect, websdr.admin");
       dict_free(fields);
 
-      return;
+      return false;
    }
    /* Validate only supplied fields; unchanged legacy account data must not
     * prevent a partial edit. Authorization checks above remain mandatory. */
@@ -584,7 +584,7 @@ static void admin_user_edit(rrconn_t *client, dict *request) {
          snprintf(message, sizeof(message), "Privilege list too long: %zu bytes (maximum %d)", strlen(privs), USER_PRIV_LEN);
          admin_user_error(client, message);
          dict_free(fields);
-         return;
+         return false;
       }
       if (!rrserver_user_privilege_list_valid(privs, true)) {
          error = "Invalid privilege list: use comma-separated privilege names without spaces";
@@ -593,7 +593,7 @@ static void admin_user_edit(rrconn_t *client, dict *request) {
    if (error) {
       admin_user_error(client, error);
       dict_free(fields);
-      return;
+      return false;
    }
    const char *rig_option = dict_get(fields, "full_rig_access", NULL);
    bool change_rig = rig_option != NULL;
@@ -603,7 +603,7 @@ static void admin_user_edit(rrconn_t *client, dict *request) {
       admin_user_error(client, "Only owners may change Full Rig Access (0 or 1)");
       dict_free(fields);
 
-      return;
+      return false;
    }
    dict_del(fields, "full_rig_access");
    bool ok = db_user_edit(masterdb, name, fields);
@@ -639,11 +639,13 @@ static void admin_user_edit(rrconn_t *client, dict *request) {
          rrserver_admin_send(client, "users", "changed", NULL);
       } else {
          admin_user_error(client, "Account saved to SQLite, but reloading active account state failed; refresh before retrying");
+         ok = false;
       }
    } else {
       admin_user_error(client, "Unable to save account to SQLite; see the server database log");
    }
    dict_free(fields);
+   return ok;
 }
 
 #endif
@@ -3369,6 +3371,71 @@ static void admin_setup_setting_put(rrconn_t *client, dict *request) {
    dict_free(fields);
 }
 
+/* This endpoint intentionally shares the existing local-account hierarchy
+ * and edit path, and never allows the wizard to lock its own operator out.
+ * CAS protects against overwriting edits made by a second administrator. */
+static void admin_setup_user_put(rrconn_t *client, dict *request, bool create) {
+   dict *fields = json2dict(dict_get(request, "talk.data", "{}"));
+   const char *name = fields ? dict_get(fields, "name", "") : "";
+   bool allowed = admin_setup_catalog_allowed(client) && !rr_relay_remote_for(client) &&
+      has_priv(client->user->uid, "owner");
+   bool ok = false;
+   if (allowed && fields && *name) {
+      const char *privileges = dict_get(fields, "permissions", NULL);
+      const char *sessions = dict_get(fields, "maxsessions", "");
+      char *end = NULL;
+      errno = 0;
+      long n = strtol(sessions, &end, 10);
+      bool valid = *sessions && !*end && !errno && n >= 1 && n <= HTTP_MAX_SESSIONS &&
+         rrserver_user_privilege_list_valid(privileges, true);
+      int uid = http_getuid(name);
+      if (create && valid && uid < 0) {
+         ok = rrserver_user_create_temp(client, name, privileges, "", "", "", (int)n);
+      } else if (!create && valid && uid >= 0 && uid != client->user->uid &&
+                 rrserver_user_target_allowed(client->user, &http_users[uid], false)) {
+         const http_user_t *u = &http_users[uid];
+         const char *enabled = dict_get(fields, "enabled", "");
+         const char *old_enabled = dict_get(fields, "expected_enabled", "");
+         const char *old_privileges = dict_get(fields, "expected_permissions", NULL);
+         const char *old_sessions = dict_get(fields, "expected_maxsessions", "");
+         char *old_end = NULL;
+         errno = 0;
+         long old_n = strtol(old_sessions, &old_end, 10);
+         if (old_privileges && !strcmp(old_privileges, u->privs) &&
+             !strcmp(old_enabled, u->enabled ? "1" : "0") &&
+             *old_sessions && !*old_end && !errno && old_n == u->max_sessions &&
+             (!strcmp(enabled, "0") || !strcmp(enabled, "1"))) {
+            dict *edit = dict_new();
+            dict *envelope = dict_new();
+            if (edit && envelope) {
+               if (strcmp(privileges, u->privs)) {
+                  dict_add(edit, "permissions", privileges);
+               }
+               if (n != u->max_sessions) {
+                  dict_add(edit, "maxsessions", sessions);
+               }
+               if (strcmp(enabled, old_enabled)) {
+                  dict_add(edit, "enabled", enabled);
+               }
+               char *json = dict2json(edit);
+               if (json) {
+                  dict_add(envelope, "talk.target", name);
+                  dict_add(envelope, "talk.data", json);
+                  ok = admin_user_edit(client, envelope);
+                  free(json);
+               }
+            }
+            dict_free(edit);
+            dict_free(envelope);
+         }
+      }
+   }
+   admin_setup_reply(client, "user-result", name, ok,
+      ok ? (create ? "Account created; temporary password sent in a private server notice." : "Account saved.") :
+      "Account request rejected or could not be confirmed. Reload before retrying.");
+   dict_free(fields);
+}
+
 static void admin_setup_login(const char *event, const char *data, rrconn_t *client, void *user) {
    (void)event;
    (void)data;
@@ -3514,6 +3581,11 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       return;
    }
    const char *action = dict_get(request, "talk.action", "");
+   if (!strcmp(action, "server-config-user-put") || !strcmp(action, "server-config-user-add")) {
+      admin_setup_user_put(client, request, !strcmp(action, "server-config-user-add"));
+      dict_free(request);
+      return;
+   }
    if (!strcmp(action, "server-config-setting-put")) {
       admin_setup_setting_put(client, request);
       dict_free(request);
