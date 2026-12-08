@@ -1347,7 +1347,7 @@ gboolean rr_logic_import(const char *serialized) {
       logic_timers_arm_persistent();
       rrclient_database_setting_set(LOGIC_STORE, serialized);
       g_free(logic_committed_snapshot);
-      logic_committed_snapshot = g_strdup(serialized);
+      logic_committed_snapshot = logic_serialize();
       if (logic_actions && g_thread_self() == logic_actions_owner) {
          rrui_actions_invalidate_history(logic_actions);
       }
