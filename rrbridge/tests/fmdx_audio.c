@@ -3,6 +3,12 @@
 #include "../module.fmdx.c"
 #include <assert.h>
 #include <stdio.h>
+/* Diagnostic output is not needed in this isolated decoder test. */
+void Log(logpriority_t priority, const char *subsys, const char *fmt, ...) {
+   (void)priority;
+   (void)subsys;
+   (void)fmt;
+}
 long long mono_us(void) { return 123456LL; }
 static int16_t received[8192];
 static size_t received_n, receive_calls, max_packet;
