@@ -18,6 +18,8 @@ unsigned rr_logic_block_count, rr_logic_wire_count;
 static unsigned rr_logic_serial;
 rr_control_graph_t *rr_logic_model;
 static rr_pages_t *logic_pages;
+/* Last completed model edit, independent of database availability. */
+static gchar *logic_committed_snapshot;
 
 gate_view_t *rr_logic_find(const char *id) {
    if (!id) {
@@ -332,7 +334,7 @@ gate_view_t *rr_logic_add_timer(unsigned mode, guint milliseconds, unsigned seco
    rr_logic_timer_start(id);
    return b;
 }
-void rr_logic_save(void) {
+static gchar *logic_serialize(void) {
    GKeyFile *k = g_key_file_new();
    g_key_file_set_integer(k, "control", "version", 2);
    g_key_file_set_integer(k, "control", "gates", (int)rr_logic_block_count);
@@ -400,11 +402,16 @@ void rr_logic_save(void) {
       g_key_file_set_string(k, group, "to_port", in_port);
    }
    gchar *value = g_key_file_to_data(k, NULL, NULL);
+   g_key_file_unref(k);
+   return value;
+}
+void rr_logic_save(void) {
+   gchar *value = logic_serialize();
    if (value) {
       rrclient_database_setting_set(LOGIC_STORE, value);
-      g_free(value);
+      g_free(logic_committed_snapshot);
+      logic_committed_snapshot = value;
    }
-   g_key_file_unref(k);
 }
 gboolean rr_logic_connect(const char *src, const char *dst, unsigned pin, gboolean save) {
    char parent_id[RR_CONTROL_NAME_LEN];
@@ -701,6 +708,10 @@ void rr_logic_model_init(void) {
    }
    g_free(saved);
    migrate_legacy_onair();
+   /* A new graph has a real empty baseline even before the first edit is
+    * persisted. Invalid old settings are not undo candidates. */
+   g_free(logic_committed_snapshot);
+   logic_committed_snapshot = logic_serialize();
 }
 gboolean rr_logic_output(const char *name, bool *valid, bool *high) {
    return rr_logic_model && rr_control_graph_output(rr_logic_model, name, valid, high);
@@ -1079,11 +1090,9 @@ gboolean rr_logic_page_remove(uint32_t id) {
 }
 
 gchar *rr_logic_export(void) {
-   /* Stable versioned keyfile syntax; no GTK pointer or PTT state. */
-   if (!rr_logic_model) {
-      return NULL;
-   }
-   return rrclient_database_setting_get(LOGIC_STORE);
+   /* The last completed edit, not an in-progress drag or stale DB value. */
+   rr_logic_model_init();
+   return g_strdup(logic_committed_snapshot);
 }
 gboolean rr_logic_import(const char *serialized) {
    /* Import validates the complete topology first, then stages a separate
@@ -1129,6 +1138,8 @@ gboolean rr_logic_import(const char *serialized) {
       rr_pages_free(old_pages);
       logic_timers_arm_persistent();
       rrclient_database_setting_set(LOGIC_STORE, serialized);
+      g_free(logic_committed_snapshot);
+      logic_committed_snapshot = g_strdup(serialized);
    } else {
       rr_control_graph_free(rr_logic_model);
       rr_logic_model = old;
