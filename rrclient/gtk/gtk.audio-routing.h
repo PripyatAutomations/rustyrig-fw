@@ -39,6 +39,8 @@ void rr_gtk_routing_shadows_get(double *block_size, double *block_offset,
                                  double *wire_size, double *wire_offset);
 void rr_gtk_routing_shadows_set(double block_size, double block_offset,
                                  double wire_size, double wire_offset);
+gboolean rr_gtk_routing_shadows_enabled_get(void);
+void rr_gtk_routing_shadows_enabled_set(gboolean enabled);
 /* Client-wide preference shared by local and server Patchbay views. */
 gboolean rr_gtk_routing_auto_highlight_get(void);
 void rr_gtk_routing_auto_highlight_set(gboolean enabled);
