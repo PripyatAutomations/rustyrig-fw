@@ -1708,9 +1708,19 @@ static bool tuning_group_set_target(const char *member, const char *assignment) 
 }
 static void tuning_group_assign(const char *member, const char *id) {
    GKeyFile *file = tuning_groups_get();
-   if (!id || !*id) g_key_file_set_string(file, "members", member, "none");
-   else if (g_key_file_has_group(file, id)) {
+   if (!id || !*id) {
+      if (g_str_has_prefix(member, "rf-spectrum") && rf_tracks_group(member)) {
+         rrclient_vfo_panel_state_t state;
+         if (gtk_tuning_group_state(member, &state)) {
+            char *target = extra_vfo_id(&state.target);
+            g_key_file_set_string(file, "rf-targets", member, target);
+            g_free(target);
+         }
+      }
+      g_key_file_set_string(file, "members", member, "none");
+   } else if (g_key_file_has_group(file, id)) {
       g_key_file_set_string(file, "members", member, id);
+      g_key_file_remove_key(file, "rf-track", member, NULL);
       /* The first VFO establishes the group's target. An RF or AF display
        * never guesses a tuning target from a PCM cable. */
       if (!g_key_file_has_key(file, id, "target", NULL)) {
@@ -1735,7 +1745,16 @@ void gtk_tuning_group_remove_member(const char *member) {
    if (changed) tuning_groups_save();
 }
 static void tuning_group_delete(const char *id) {
-   rr_tuning_group_delete(tuning_groups_get(), id);
+   GKeyFile *file = tuning_groups_get();
+   gsize count = 0;
+   char **members = g_key_file_get_keys(file, "members", &count, NULL);
+   for (gsize i = 0; i < count; i++) {
+      char *group = g_key_file_get_string(file, "members", members[i], NULL);
+      if (!g_strcmp0(group, id)) g_key_file_set_string(file, "members", members[i], "none");
+      g_free(group);
+   }
+   g_strfreev(members);
+   rr_tuning_group_delete(file, id);
    tuning_groups_save();
 }
 static char *tuning_group_name_dialog(const char *title, const char *name, const char *exclude) {
@@ -1887,9 +1906,16 @@ static void rf_track_toggled(GtkCheckMenuItem *item, gpointer unused) {
    if (gtk_check_menu_item_get_active(item)) {
       g_key_file_remove_key(file, "rf-track", member, NULL);
    } else {
-      if (!g_key_file_has_key(file, "rf-targets", member, NULL)) {
+      rrclient_vfo_panel_state_t state;
+      if (gtk_tuning_group_state(member, &state)) {
+         char *target = extra_vfo_id(&state.target);
+         g_key_file_set_string(file, "rf-targets", member, target);
+         g_free(target);
+      } else {
          char *target = tuning_group_assignment(member);
-         if (target && *target) g_key_file_set_string(file, "rf-targets", member, target);
+         if (target && *target && strcmp(target, "follow"))
+            g_key_file_set_string(file, "rf-targets", member, target);
+         else g_key_file_remove_key(file, "rf-targets", member, NULL);
          g_free(target);
       }
       g_key_file_set_boolean(file, "rf-track", member, false);
@@ -2235,7 +2261,7 @@ static void extra_vfo_add_menu(GtkMenuItem *item, gpointer unused) {
    (void)item; (void)unused;
    gtk_vfo_instance_add();
 }
-#define EXTRA_RF_LIMIT 16
+#define EXTRA_RF_LIMIT RR_AUDIO_UTILITY_MAX
 typedef struct { RRFloatPanel *panel; GtkWidget *view; unsigned slot; } ExtraRf;
 static ExtraRf *extra_rf[EXTRA_RF_LIMIT];
 static void extra_rf_id(unsigned slot, char id[64]) { g_snprintf(id, 64, "rf-spectrum-instance-%u", slot + 1); }
