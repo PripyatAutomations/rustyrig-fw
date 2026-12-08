@@ -149,24 +149,52 @@ static void bridge_flush_logs(void) {
    early_count = 0;
 }
 
+/* All SDR drivers share this output boundary. The seqpacket PCM wire
+ * accepts <=2048 samples per record; decoders such as FFmpeg, Opus and
+ * OpenWebRX can legally hand us much bigger bursts. Packetize HERE so
+ * oversized valid audio never becomes a fatal worker error. */
 static void audio(void *user, const int16_t *samples, size_t count, unsigned rate) {
    struct bridge_host *host = user;
-
-   if (rrp_bridge_media_send(RRP_BRIDGE_MEDIA_FD, samples, count, rate) < 0) {
+   if (!host || !samples || !count) return;
+   if (rate < 8000 || rate > 48000) {
       host->stats_errors++;
+      Log(LOG_WARN,"rrbridge.audio","driver=%s bridge=%s unsupported PCM rate=%u Hz",
+          host->driver,host->name,rate);
       host->failed = true;
-   } else {
+      return;
+   }
+   for (size_t offset = 0; offset < count; ) {
+      const size_t length = count - offset > RRP_BRIDGE_MEDIA_SAMPLES ?
+         RRP_BRIDGE_MEDIA_SAMPLES : count - offset;
+      const int sent = rrp_bridge_media_send(RRP_BRIDGE_MEDIA_FD, samples + offset, length, rate);
+      if (sent < 0) {
+         const int saved_errno = errno;
+         host->stats_errors++;
+         Log(LOG_WARN,"rrbridge.audio",
+             "driver=%s bridge=%s PCM IPC send failed rate=%u samples=%zu offset=%zu errno=%d (%s)",
+             host->driver,host->name,rate,length,offset,saved_errno,
+             saved_errno ? strerror(saved_errno) : "invalid bridge media frame");
+         host->failed = true;
+         return;
+      }
+      if (sent == 0) {
+         /* Backpressure is an expected lossy-media condition, not a
+          * closed worker. Do not falsely count dropped frames as sent. */
+         offset += length;
+         continue;
+      }
       host->stats_pcm_frames++;
-      host->stats_pcm_bytes += count * sizeof(*samples);
-      if (!host->pcm_flowing && count) {
-         host->pcm_flowing=true;
-         host->first_media_us=mono_us();
+      host->stats_pcm_bytes += length * sizeof(*samples);
+      if (!host->pcm_flowing) {
+         host->pcm_flowing = true;
+         host->first_media_us = mono_us();
          Log(LOG_INFO,"rrbridge.audio",
              "driver=%s bridge=%s PCM audio flow started rate=%u Hz samples=%zu first-frame-after-ready=%llums",
-             host->driver,host->name,rate,count,
+             host->driver,host->name,rate,length,
              (unsigned long long)(host->media_ready_since && host->first_media_us>=host->media_ready_since
                  ? (host->first_media_us-host->media_ready_since)/1000 : 0));
       }
+      offset += length;
    }
 }
 
