@@ -26,7 +26,7 @@ typedef struct {
    bool reconnecting;
    bool transport_active;
    bool warned_unavailable; /* first failure WARN, repeated retries DEBUG */
-   bool vfo_b_unsupported; /* per-connection capability, never a global FT-891 rule */
+   uint32_t unsupported_vfos; /* CAT-probed; per connection, not model hardcoding */
    bool tx_inhibit;      /* latched on ambiguity or recovery; explicit verified PTT OFF clears */
    int64_t recovered_ms; /* old queued control jobs cannot rearm new worker */
 } hamlib_proxy_t;
@@ -192,7 +192,7 @@ static bool hp_reconnect(rr_backend_t *b, hamlib_proxy_t *p) {
    p->reconnecting = false;
    if (opened) {
       p->warned_unavailable = false;
-      p->vfo_b_unsupported = false; /* New CAT session may expose more capabilities. */
+      p->unsupported_vfos = 0; /* New CAT session may expose more capabilities. */
       /* Require an explicit verified key-up before rearming TX after
        * recovery. Queued/stale key-down jobs must never cross sessions.
        */
@@ -253,8 +253,8 @@ static void hp_idle(rr_backend_t *b) {
 static bool hp_supported(rr_backend_t *b, rr_server_vfo_t *v) {
    rr_vfo_t index;
    hamlib_proxy_t *p=proxy(b);
-   return index_of(v,&index) && (index==VFO_A ||
-          (index==VFO_B && !(p && p->vfo_b_unsupported)));
+   return index_of(v,&index) && (index==VFO_A || index==VFO_B) &&
+          !(p && (p->unsupported_vfos & (UINT32_C(1) << index)));
 }
 static rr_vfo_data_t *hp_poll(rr_backend_t *b, rr_server_vfo_t *v) {
    hamlib_proxy_t *p = proxy(b);
@@ -306,14 +306,14 @@ static rr_vfo_data_t *hp_poll(rr_backend_t *b, rr_server_vfo_t *v) {
       }
       return NULL;
    }
-   if (result[0] == 2 && index == VFO_B) {
-      /* Explicit unsupported VFO B response. Disable only this instance;
-       * keep the worker, VFO A and its TX watchdog intact. */
-      if (!p->vfo_b_unsupported)
+   if (result[0] == 2) {
+      /* Explicit unsupported VFO capability: disable this VFO only. Other
+       * VFOs, worker liveness and the TX watchdog remain independent. */
+      if (!(p->unsupported_vfos & (UINT32_C(1) << index)))
          rr_backend_log(b,LOG_WARN,"backend.hamlib",
-            "%s: rigctld cannot read VFO B mode; disabling VFO B for this CAT session (VFO A unaffected)",
-            rr_backend_instance_alias(b));
-      p->vfo_b_unsupported=true;
+            "%s: VFO %c unsupported by rigctld CAT probe; disabling for this session",
+            rr_backend_instance_alias(b),'A'+index);
+      p->unsupported_vfos |= UINT32_C(1) << index;
       p->known[index]=false;
       p->ptt_known[index]=false;
       p->transmitting[index]=false;
