@@ -383,7 +383,7 @@ In GTK, use **Routing → Add → Audio** for:
   clipper selection. No lookahead, intersample true-peak or oversampling
 - **Comfort Noise**: independent noise source with optional numeric ENABLE
   and audio OUT
-- **A/B Switch**: audio A/B, numeric SELECT, audio OUT; 0.4/0.6 hysteresis,
+- **Switch, A/B, Audio**: audio A/B, numeric SELECT, audio OUT; 0.4/0.6 hysteresis,
   short fade. The secondary side is a bounded latest-frame cache, not
   sample-synchronized mixing; stale B PCM expires after 120ms
 - **PulseAudio / PipeWire Device**: opens the existing native PulseAudio
