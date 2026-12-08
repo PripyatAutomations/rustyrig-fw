@@ -45,7 +45,7 @@ static const rr_sdr_source_option_t rr_sdr_source_options[] = {
    {"sdrlist", "SDR List", RR_SDR_SOURCE_SDRLIST},
    {"sdrx", "SDRx", RR_SDR_SOURCE_SDRX},
    {"receiverbook", "Receiverbook OpenWebRX", RR_SDR_SOURCE_RECEIVERBOOK},
-   {"receiverbook-kiwi", "Receiverbook KiwiSDR", RR_SDR_SOURCE_RECEIVERBOOK_KIWI},
+   {"rbkiwi", "Receiverbook KiwiSDR", RR_SDR_SOURCE_RECEIVERBOOK_KIWI},
    {"cqdx", "CQDX KiwiSDR", RR_SDR_SOURCE_CQDX},
    {"novasdr", "NovaSDR", RR_SDR_SOURCE_NOVASDR},
    {"phantomsdr", "PhantomSDR", RR_SDR_SOURCE_PHANTOMSDR},
@@ -171,7 +171,7 @@ static inline guint rr_sdr_source_for(const char *driver, gboolean manual) {
    if (!strcmp(driver, "sdrlist")) return RR_SDR_SOURCE_SDRLIST;
    if (!strcmp(driver, "sdrx")) return RR_SDR_SOURCE_SDRX;
    if (!strcmp(driver, "receiverbook")) return RR_SDR_SOURCE_RECEIVERBOOK;
-   if (!strcmp(driver, "receiverbook-kiwi")) return RR_SDR_SOURCE_RECEIVERBOOK_KIWI;
+   if (!strcmp(driver, "rbkiwi")) return RR_SDR_SOURCE_RECEIVERBOOK_KIWI;
    if (!strcmp(driver, "cqdx")) return RR_SDR_SOURCE_CQDX;
    if (!strcmp(driver, "novasdr")) return RR_SDR_SOURCE_NOVASDR;
    if (!strcmp(driver, "phantomsdr")) return RR_SDR_SOURCE_PHANTOMSDR;
