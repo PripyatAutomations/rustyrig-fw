@@ -41,7 +41,15 @@ int main(void) {
    off=0;
    assert(!uvar(one,1,&off,&value));
    assert(valid_rate(12000) && valid_rate(48000) && !valid_rate(12345));
-   assert(valid_mode("USB") && valid_mode("cwl") && !valid_mode("IQ"));
+   assert(valid_mode("USB") && valid_mode("cwl") && valid_mode("NFM") &&
+          valid_mode("CW") && !valid_mode("IQ"));
+   int lo=0,hi=0;
+   uber_passband("LSB",&lo,&hi);
+   assert(lo==-2700 && hi==-100);
+   uber_passband("USB",&lo,&hi);
+   assert(lo==100 && hi==2700);
+   uber_passband("CWN",&lo,&hi);
+   assert(lo==-600 && hi==-100);
    uber r={0};
    uint8_t frame[]={0x02,0,0,0,0,0,0,0,0,0x80,0xf7,0x02,0x01,0x00};
    /* Metadata: absolute timestamp, 48kHz uvarint, mono, 1-byte payload.
@@ -84,6 +92,6 @@ int main(void) {
    assert(received_n==G_N_ELEMENTS(samples));
    assert(calls==3 && largest==RRP_BRIDGE_MEDIA_SAMPLES);
    for (size_t i=0;i<received_n;i++) assert(received[i]==samples[i]);
-   puts("PASS: UberSDR v4 Opus metadata, signed-varint framing, mode/rate guards, bounded 5760-frame host PCM, monotonic watchdog, confirmed retunes and nonfatal tune errors");
+   puts("PASS: UberSDR v4 Opus metadata, signed-varint framing, mode/rate guards, bounded 5760-frame host PCM, monotonic watchdog, shared mode passbands, confirmed retunes and nonfatal tune errors");
    return 0;
 }
