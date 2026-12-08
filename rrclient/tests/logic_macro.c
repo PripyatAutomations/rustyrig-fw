@@ -38,6 +38,10 @@ bool rrscript_timer_solar_altitude_utc(int64_t day, double lat, double lon, bool
    (void)out;
    return false;
 }
+static gpointer foreign_registry_lookup(gpointer unused) {
+   (void)unused;
+   return rr_logic_actions();
+}
 static gboolean apply(rrui_actions_t *actions, const char *id, const char *second, double x, double y) {
    GVariantBuilder rows;
    g_variant_builder_init(&rows, G_VARIANT_TYPE("a(sdddd)"));
@@ -57,6 +61,10 @@ int main(void) {
    rrui_actions_t *actions = rr_logic_actions();
    assert(actions);
    g_unsetenv("RRCLIENT_GTK_THREAD_EXPERIMENT");
+   assert(rr_logic_actions() == actions);
+   /* A second thread must not receive or recreate the mutable registry. */
+   GThread *worker = g_thread_new("macro-foreign", foreign_registry_lookup, NULL);
+   assert(g_thread_join(worker) == NULL);
    assert(rr_logic_actions() == actions);
    gate_view_t *note = rr_logic_add_note("private note text");
    gate_view_t *gate = rr_logic_add(RR_GATE_AND, 2, false, false);
