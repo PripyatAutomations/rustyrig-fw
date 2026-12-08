@@ -57,7 +57,7 @@ bool rr_audio_route_matrix_connected(const rr_audio_route_matrix_t *plan, rr_aud
 /* Version-5 development routing: one executable policy per rig plus
  * independent physical sound-card nodes and per-channel PCM cables. */
 #define RR_AUDIO_ROUTE_MAX_RIGS 128u
-#define RR_AUDIO_ROUTE_RIG_BLOCKS 15u
+#define RR_AUDIO_ROUTE_RIG_BLOCKS 14u
 typedef struct {
    char uuid[64];
    /* Empty inherits the rig's configured device; "default" selects
