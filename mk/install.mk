@@ -83,9 +83,12 @@ install-assets:
 	install -Dm644 config/radio.channels.json "$(DESTDIR)$(PREFIX)/share/rustyrig/channels/radio.channels.json"
 	install -Dm644 packaging/org.rustyrig.set-system-time.policy "$(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.rustyrig.set-system-time.policy"
 	install -d "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/autoload"
-	install -m644 rrscripts/soundboard.rrs rrscripts/rack-keyboard.rrs rrscripts/callsign-az.rrs rrscripts/wire-sag.rrs rrscripts/listener-routing.rrs rrscripts/voltmeter.rrs rrscripts/annotation-editor.rrs rrscripts/hotkey-manager.rrs "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/autoload/"
+	install -m644 rrscripts/soundboard.rrs rrscripts/rack-keyboard.rrs rrscripts/callsign-az.rrs rrscripts/wire-sag.rrs rrscripts/listener-routing.rrs rrscripts/voltmeter.rrs rrscripts/annotation-editor.rrs rrscripts/hotkey-manager.rrs rrscripts/cfgwizard.rrs "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/autoload/"
 	install -d "$(DESTDIR)$(UI_SCRIPT_DIR)"
 	install -m644 rrscripts/ui/*.rrs rrscripts/ui/default.theme "$(DESTDIR)$(UI_SCRIPT_DIR)/"
+	install -d "$(DESTDIR)$(UI_SCRIPT_DIR)/cfgwizard"
+	install -m644 rrscripts/ui/cfgwizard/*.rrs "$(DESTDIR)$(UI_SCRIPT_DIR)/cfgwizard/"
+	install -d "$(DESTDIR)$(CONF_DIR)/scripts/client/ui/cfgwizard"
 	install -d "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/rackbay"
 	install -m644 rrscripts/rackbay/*.rrs "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/rackbay/"
 	install -d "$(DESTDIR)$(CONF_DIR)/scripts/client/ui"
@@ -161,6 +164,8 @@ uninstall:
 	done
 	@set -e; for src in $(LOG_TOOLS); do rm -f "$(DESTDIR)$(BINDIR)/$$(basename "$$src")"; done
 	@for src in rrscripts/ui/*.rrs rrscripts/ui/default.theme; do rm -f "$(DESTDIR)$(UI_SCRIPT_DIR)/${src##*/}"; done
+	@for src in rrscripts/ui/cfgwizard/*.rrs; do rm -f "$(DESTDIR)$(UI_SCRIPT_DIR)/cfgwizard/${src##*/}"; done
+	rm -f "$(DESTDIR)$(PREFIX)/share/rustyrig/scripts/client/autoload/cfgwizard.rrs"
 	rm -f "$(DESTDIR)$(CONF_DIR)/rrclient.css"
 	rm -f "$(DESTDIR)$(PREFIX)/lib/rustyrig/rrhashpass"
 	rm -f "$(DESTDIR)$(PREFIX)/share/icons/hicolor/48x48/apps/rustyrig.png"
