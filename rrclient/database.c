@@ -18,6 +18,8 @@ extern dict *cfg;
 
 static sqlite3 *client_db;
 static rr_db_vacuum_t client_vacuum;
+static GMutex client_vacuum_lock;
+static int client_vacuum_interval, client_vacuum_restarts;
 static int startup_schema_version = -1;
 static bool startup_db_existed;
 /* SQLite's profile callback fires after execution without requiring callers
@@ -715,6 +717,8 @@ bool rrclient_database_restore_sql(const char *sql, size_t length) {
       sqlite3_finalize(check);
    }
 
+   g_mutex_lock(&client_vacuum_lock);
+   rr_db_vacuum_stop(&client_vacuum);
    if (ok) {
       sqlite3_backup *restore = sqlite3_backup_init(client_db, "main", incoming, "main");
       ok = restore != NULL;
@@ -735,6 +739,7 @@ bool rrclient_database_restore_sql(const char *sql, size_t length) {
          backup_imported = true;
       }
    }
+   g_mutex_unlock(&client_vacuum_lock);
 
    return ok;
 }
@@ -880,13 +885,19 @@ bool rrclient_database_compact(gint64 *bytes_before, gint64 *bytes_after, char *
    sqlite3_finalize(stmt);
    /* VACUUM compacts the main database without throwing away unplugged
     * devices, saved connections, or historical user preferences. */
+   g_mutex_lock(&client_vacuum_lock);
+   rr_db_vacuum_stop(&client_vacuum);
    int rc = sqlite3_exec(client_db, "VACUUM", NULL, NULL, NULL);
    if (rc != SQLITE_OK) {
       if (reason) {
          *reason = g_strdup(sqlite3_errmsg(client_db));
       }
+      g_mutex_unlock(&client_vacuum_lock);
       return false;
    }
+   if (!rr_db_vacuum_mark(client_db))
+      Log(LOG_WARN, "db.vacuum", "Manual VACUUM succeeded but maintenance timestamp could not be saved");
+   g_mutex_unlock(&client_vacuum_lock);
    if (sqlite3_prepare_v2(client_db, "PRAGMA page_count", -1, &stmt, NULL) == SQLITE_OK && sqlite3_step(stmt) == SQLITE_ROW) {
       after = sqlite3_column_int64(stmt, 0);
    }
@@ -896,8 +907,6 @@ bool rrclient_database_compact(gint64 *bytes_before, gint64 *bytes_after, char *
       after *= sqlite3_column_int64(stmt, 0);
    }
    sqlite3_finalize(stmt);
-   if (!rr_db_vacuum_mark(client_db))
-      Log(LOG_WARN, "db.vacuum", "Manual VACUUM succeeded but maintenance timestamp could not be saved");
    if (bytes_before) {
       *bytes_before = before;
    }
@@ -906,16 +915,29 @@ bool rrclient_database_compact(gint64 *bytes_before, gint64 *bytes_after, char *
    }
    return true;
 }
+void rrclient_database_vacuum_configure(void) {
+   g_mutex_lock(&client_vacuum_lock);
+   client_vacuum_interval = rr_db_vacuum_interval("db.vacuum.interval", "3h");
+   client_vacuum_restarts = MAX(0, cfg_get_int("db.vacuum.restarts", 3));
+   client_vacuum.next_check = 0;
+   g_mutex_unlock(&client_vacuum_lock);
+}
 void rrclient_database_vacuum_startup(void) {
-   rr_db_vacuum_startup(client_db, rr_db_vacuum_interval("db.vacuum.interval", "3h"),
-                        MAX(0, cfg_get_int("db.vacuum.restarts", 3)), true);
+   rrclient_database_vacuum_configure();
+   rr_db_vacuum_startup(client_db, client_vacuum_interval, client_vacuum_restarts, true);
 }
 void rrclient_database_vacuum_poll(bool allowed) {
-   rr_db_vacuum_poll(&client_vacuum, client_db, rr_db_vacuum_interval("db.vacuum.interval", "3h"),
-                     MAX(0, cfg_get_int("db.vacuum.restarts", 3)), allowed && !backup_imported);
+   /* Explicit compact/import may own the scheduler; don't block transport
+    * servicing while a user-requested maintenance operation runs. */
+   if (!g_mutex_trylock(&client_vacuum_lock)) return;
+   rr_db_vacuum_poll(&client_vacuum, client_db, client_vacuum_interval,
+                     client_vacuum_restarts, allowed && !backup_imported);
+   g_mutex_unlock(&client_vacuum_lock);
 }
 void rrclient_database_vacuum_stop(void) {
+   g_mutex_lock(&client_vacuum_lock);
    rr_db_vacuum_stop(&client_vacuum);
+   g_mutex_unlock(&client_vacuum_lock);
 }
 void rrclient_database_shutdown(void) {
    rrclient_database_vacuum_stop();

@@ -47,6 +47,8 @@
 #ifdef USE_SQLITE
 #include <rustyrig/db.vacuum.h>
 static rr_db_vacuum_t server_vacuum;
+static int server_vacuum_interval;
+extern rrconn_t *http_client_list;
 #endif
 #ifdef RR_HAVE_RUSTYSCRIPT
 #include <rrscript/host.h>
@@ -111,6 +113,10 @@ int cfg_tick_interval = 100;
 /* Refresh server settings which are consumed from globals by timers and protection code. Config reload replaces the dictionary atomically; this callback keeps
  * those long-lived mirrors in step with it. */
 static bool rrserver_config_refresh(const char *key) {
+#ifdef USE_SQLITE
+   server_vacuum_interval = rr_db_vacuum_interval("db.vacuum.interval", "6h");
+   server_vacuum.next_check = 0;
+#endif
    cfg_backend_poll_interval = cfg_get_int("backend.poll-interval", 1000);
 
    if (cfg_backend_poll_interval < 1) {
@@ -255,6 +261,19 @@ static gboolean rr_timer_tick_cb(gpointer data) {
 
    return G_SOURCE_CONTINUE;
 }
+
+#ifdef USE_SQLITE
+static void vacuum_remote_session(rrconn_t *client, void *user) {
+   (void)client;
+   *(bool *)user = true;
+}
+static bool vacuum_server_idle(void) {
+   if (http_client_list || rig.ptt || whos_talking()) return false;
+   bool remote = false;
+   rrserver_relay_visit_sessions(vacuum_remote_session, &remote);
+   return !remote;
+}
+#endif
 
 static bool mesh_token_b64(const char *value, gsize expected) {
    if (!value || strlen(value) != ((expected + 2) / 3) * 4) {
@@ -884,7 +903,8 @@ int main(int argc, char **argv) {
    ws_set_authoritative_vfo_mask(default_vfo_mask);
    free((void *)masterdb_path);
    audit_init(); // Store LOG_AUDIT level Log() messages in the db (audit.c)
-   rr_db_vacuum_startup(masterdb, rr_db_vacuum_interval("db.vacuum.interval", "6h"), 0, false);
+   server_vacuum_interval = rr_db_vacuum_interval("db.vacuum.interval", "6h");
+   rr_db_vacuum_startup(masterdb, server_vacuum_interval, 0, false);
 #endif           // USE_SQLITE
 
    /* Authentication belongs to the protocol, not the HTTP listener backend. Native-only servers must load users before accepting any WS sessions. */
@@ -1154,8 +1174,8 @@ int main(int argc, char **argv) {
 #ifdef USE_SQLITE
       /* A VACUUM takes SQLite's writer lock. Do not start it with active
        * client sessions or TX; cancel promptly when a client connects. */
-      rr_db_vacuum_poll(&server_vacuum, masterdb, rr_db_vacuum_interval("db.vacuum.interval", "6h"), 0,
-                        !http_client_list && !whos_talking() && !rig.ptt);
+      if (server_vacuum.thread || (server_vacuum_interval > 0 && g_get_monotonic_time() >= server_vacuum.next_check))
+         rr_db_vacuum_poll(&server_vacuum, masterdb, server_vacuum_interval, 0, vacuum_server_idle());
 #endif
       extern void rrserver_objects_poll(void);
       rr_backend_drain_all();

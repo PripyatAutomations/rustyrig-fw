@@ -335,6 +335,7 @@ static char *active_logfile;
  * reload. */
 static bool rrclient_config_refresh(const char *key) {
    (void)key;
+   rrclient_database_vacuum_configure();
    /* Config reloads (including SIGHUP and DB overlays) may change log.file.
     * Never reset the logger: preserve subscribers, event queues and filters. */
    if (active_logfile) {
@@ -2500,7 +2501,6 @@ static gboolean tui_clock_cb_real(gpointer user_data) {
    if (dying) {
       rrclient_rrr_shutdown();
       rrclient_cleanup();
-      rrclient_database_shutdown();
 
       return G_SOURCE_REMOVE;
    }
@@ -2727,7 +2727,6 @@ bool rrclient_cleanup(void) {
 
    free((void *)cfg_log_audio);
    cfg_log_audio = NULL;
-   cfg_fini();
 
    if (ui_mode == UI_MODE_TUI) {
       sdr_shutdown();
@@ -2739,6 +2738,7 @@ bool rrclient_cleanup(void) {
 
    rrclient_database_shutdown();
    logger_end();
+   cfg_fini();
    g_clear_pointer(&active_logfile, g_free);
    exit(0);
 

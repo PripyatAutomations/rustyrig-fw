@@ -34,6 +34,7 @@ bool rrclient_database_compact_selected(unsigned flags, gint64 *before, gint64 *
 /* Destructive standalone CLI maintenance; returns EXIT_SUCCESS/EXIT_FAILURE. */
 int rrclient_database_reset(void);
 void rrclient_database_shutdown(void);
+void rrclient_database_vacuum_configure(void);
 void rrclient_database_vacuum_startup(void);
 void rrclient_database_vacuum_poll(bool allowed);
 void rrclient_database_vacuum_stop(void);
