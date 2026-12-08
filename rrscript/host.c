@@ -75,7 +75,8 @@ bool rrscript_host_wizard_attach(rrs_vm_t *vm) {
    if (page && page->client && g_str_has_prefix(page->name, "cfgwizard/")) {
       for (guint i = 0; i < page->host->scripts->len; i++) {
          script_file_t *controller = g_ptr_array_index(page->host->scripts, i);
-         if (!strcmp(controller->name, "cfgwizard.rrs") && controller->activated) {
+         if ((!strcmp(controller->name, "cfgwizard.rrs") ||
+              !strcmp(controller->name, "autoload/cfgwizard.rrs")) && controller->activated) {
             g_strlcpy(page->gui_owner, controller->gui_owner, sizeof(page->gui_owner));
             page->borrowed_gui_owner = true;
             ok = true;
@@ -1470,24 +1471,35 @@ static rrs_value_t *native_debug_trace(rrs_vm_t *vm, int argc, const rrs_value_t
 /* Ordinary client scripts use the same layered policy as layout scripts.
  * Server scripts remain restricted to the administrator's configured root. */
 static char *script_path(rrscript_host_t *host, const char *name) {
-   /* Wizard pages live in the existing UI override hierarchy. */
-   char *wizard = g_str_has_prefix(name, "cfgwizard/")
-      ? g_build_filename("ui", name, NULL) : g_strdup(name);
-   char *local = g_build_filename(host->root, wizard, NULL);
+   if (host->client && g_str_has_prefix(name, "cfgwizard/")) {
+      /* Match rrclient_ui_wizard_pages' user/system/package paths exactly. */
+      char *local = g_build_filename(g_get_user_config_dir(), "rustyrig",
+         "scripts", "client", "ui", name, NULL);
+      if (g_file_test(local, G_FILE_TEST_IS_REGULAR)) return local;
+      g_free(local);
+      const char *roots[] = {"/etc/rustyrig/scripts/client/ui",
+                              "/usr/share/rustyrig/scripts/client/ui"};
+      for (unsigned i = 0; i < G_N_ELEMENTS(roots); i++) {
+         char *path = g_build_filename(roots[i], name, NULL);
+         if (g_file_test(path, G_FILE_TEST_IS_REGULAR)) return path;
+         g_free(path);
+      }
+      return g_build_filename(g_get_user_config_dir(), "rustyrig",
+         "scripts", "client", "ui", name, NULL);
+   }
+   char *local = g_build_filename(host->root, name, NULL);
    if (!host->client || g_file_test(local, G_FILE_TEST_EXISTS)) {
       return local;
    }
    const char *roots[] = {"/etc/rustyrig/scripts/client", "/usr/share/rustyrig/scripts/client"};
    for (unsigned i = 0; i < G_N_ELEMENTS(roots); i++) {
-      char *path = g_build_filename(roots[i], wizard, NULL);
+      char *path = g_build_filename(roots[i], name, NULL);
       if (g_file_test(path, G_FILE_TEST_IS_REGULAR)) {
          g_free(local);
-         g_free(wizard);
          return path;
       }
       g_free(path);
    }
-   g_free(wizard);
    return local;
 }
 static char *resolve_name(rrscript_host_t *host, const char *requested) {
