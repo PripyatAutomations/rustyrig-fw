@@ -4,6 +4,8 @@
 // The /text WebSocket carries the server's shared tuning state and commands.
 #include <librrprotocol/bridge.sdr.h>
 #include <librrprotocol/bridge.media.h>
+#include <rrbridge/fmdx.sweep.h>
+#include <curl/curl.h>
 #include <librustyaxe/core.h>
 #include <librustyaxe/module.h>
 #include <librustyaxe/transport.wss.h>
@@ -30,10 +32,21 @@ extern char **environ;
 #define FMDX_MAX_FRAME (256u * 1024u)
 #define FMDX_PENDING_MAX (256u * 1024u)
 #define FMDX_RETRY_MAX 4u
+#define FMDX_WF_HTTP_MAX (128u * 1024u)
+#define FMDX_WF_POLL_US UINT64_C(20000000)
+#define FMDX_WF_RETRY_US UINT64_C(90000000)
 typedef struct {
    rrp_sdr_host_t host;
    rr_transport_t *audio, *control;
-   char audio_url[640], text_url[640];
+   char audio_url[640], text_url[640], spectrum_url[640];
+   CURLM *wf_multi;
+   CURL *wf_easy;
+   struct curl_slist *wf_headers;
+   char wf_body[FMDX_WF_HTTP_MAX + 1u];
+   size_t wf_length;
+   uint64_t wf_due, wf_last_update;
+   unsigned wf_antenna, wf_sequence;
+   bool waterfall_enabled, waterfall_reported, waterfall_missing;
    bool started, stopping, online, audio_open, control_open, failed;
    unsigned attempts;
    uint64_t retry, deadline, last_audio, hz, wanted_hz, request, pcm_bytes;
@@ -53,6 +66,134 @@ static const char *setting(fmdx_receiver *r, const char *key) {
 }
 static void report(fmdx_receiver *r, const char *message) {
    if (r->host.status) r->host.status(r->host.user, message);
+}
+/* Spectrum Graph scans are read-only cached RF samples, never native live
+ * FFT. The plug-in endpoint returns cached sd="kHz=signal,..." pairs.
+ * It must NEVER receive a scan or tuning command from this path. */
+static size_t spectrum_recv(char *ptr, size_t size, size_t nmemb, void *opaque) {
+   fmdx_receiver *r = opaque;
+   if (!r || (size && nmemb > SIZE_MAX / size)) return 0;
+   size_t len = size * nmemb;
+   if (len > FMDX_WF_HTTP_MAX - r->wf_length) return 0;
+   memcpy(r->wf_body + r->wf_length, ptr, len);
+   r->wf_length += len;
+   r->wf_body[r->wf_length] = 0;
+   return len;
+}
+static void spectrum_close(fmdx_receiver *r) {
+   if (r->wf_easy) {
+      if (r->wf_multi) curl_multi_remove_handle(r->wf_multi, r->wf_easy);
+      curl_easy_cleanup(r->wf_easy);
+      r->wf_easy = NULL;
+   }
+   if (r->wf_multi) {
+      curl_multi_cleanup(r->wf_multi);
+      r->wf_multi = NULL;
+   }
+   curl_slist_free_all(r->wf_headers);
+   r->wf_headers = NULL;
+   r->wf_length = 0;
+}
+static bool spectrum_start(fmdx_receiver *r) {
+   if (!r->waterfall_enabled || r->wf_easy || !r->spectrum_url[0]) return false;
+   if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) return false;
+   r->wf_multi = curl_multi_init();
+   r->wf_easy = curl_easy_init();
+   r->wf_headers = curl_slist_append(NULL, "X-Plugin-Name: SpectrumGraphPlugin");
+   if (!r->wf_multi || !r->wf_easy || !r->wf_headers) {
+      spectrum_close(r);
+      return false;
+   }
+   r->wf_length = 0;
+   r->wf_body[0] = 0;
+   curl_easy_setopt(r->wf_easy, CURLOPT_URL, r->spectrum_url);
+   curl_easy_setopt(r->wf_easy, CURLOPT_HTTPHEADER, r->wf_headers);
+   curl_easy_setopt(r->wf_easy, CURLOPT_USERAGENT, "RustyRig/rrbridge-fmdx");
+   curl_easy_setopt(r->wf_easy, CURLOPT_WRITEFUNCTION, spectrum_recv);
+   curl_easy_setopt(r->wf_easy, CURLOPT_WRITEDATA, r);
+   curl_easy_setopt(r->wf_easy, CURLOPT_NOSIGNAL, 1L);
+   curl_easy_setopt(r->wf_easy, CURLOPT_FOLLOWLOCATION, 0L);
+   curl_easy_setopt(r->wf_easy, CURLOPT_CONNECTTIMEOUT_MS, 3000L);
+   curl_easy_setopt(r->wf_easy, CURLOPT_TIMEOUT_MS, 5000L);
+   const char *proxy = setting(r, "proxy");
+   if (proxy && *proxy) curl_easy_setopt(r->wf_easy, CURLOPT_PROXY, proxy);
+   if (curl_multi_add_handle(r->wf_multi, r->wf_easy) != CURLM_OK) {
+      spectrum_close(r);
+      return false;
+   }
+   return true;
+}
+static void spectrum_poll(fmdx_receiver *r, uint64_t now) {
+   if (!r->waterfall_enabled) {
+      if (r->wf_easy || r->wf_multi) spectrum_close(r);
+      return;
+   }
+   if (!r->wf_easy) {
+      if (now < r->wf_due) return;
+      r->wf_due = now + FMDX_WF_RETRY_US;
+      (void)spectrum_start(r);
+      return;
+   }
+   int running = 0;
+   CURLMcode code = curl_multi_perform(r->wf_multi, &running);
+   if (code == CURLM_OK && running) return;
+   CURLMsg *message = NULL;
+   int remaining = 0;
+   CURLcode result = CURLE_FAILED_INIT;
+   while (r->wf_multi && (message = curl_multi_info_read(r->wf_multi, &remaining))) {
+      if (message->msg == CURLMSG_DONE && message->easy_handle == r->wf_easy)
+         result = message->data.result;
+   }
+   long status = 0;
+   if (code == CURLM_OK && result == CURLE_OK)
+      curl_easy_getinfo(r->wf_easy, CURLINFO_RESPONSE_CODE, &status);
+   if (status == 200 && r->wf_length) {
+      dict *json = json2dict(r->wf_body);
+      if (json) {
+         long long update = dict_get_llong(json, "lastUpdate", 0);
+         long long server = dict_get_llong(json, "serverTime", 0);
+         unsigned antenna = (unsigned)dict_get_llong(json, "ad", 0);
+         const char *csv = dict_get(json, "sd", "");
+         char key[24];
+         /* Spectrum Graph supports multiple antenna inventories. */
+         if (antenna < 4u) {
+            snprintf(key, sizeof(key), "sd%u", antenna);
+            const char *per_antenna = dict_get(json, key, "");
+            if (*per_antenna) {
+               csv = per_antenna;
+               snprintf(key, sizeof(key), "lastUpdate%u", antenna);
+               update = dict_get_llong(json, key, update);
+            }
+         }
+         /* Never represent a weeks-old cached band scan as a live waterfall.
+          * Send a row once per new scan; do not synthesize fake updates. */
+         if (server > 0 && update > 0 && server >= update &&
+             server - update <= 900 && (r->wf_last_update != (uint64_t)update ||
+                                         r->wf_antenna != antenna)) {
+            rr_bridge_spectrum_row row = {0};
+            if (rr_fmdx_sweep_row(csv, &row)) {
+               row.sequence = ++r->wf_sequence;
+               if (rr_bridge_spectrum_send(RR_BRIDGE_SPECTRUM_FD, &row) == 1) {
+                  r->wf_last_update = (uint64_t)update;
+                  r->wf_antenna = antenna;
+                  if (!r->waterfall_reported) {
+                     report(r, "FM-DX RF band-scan spectrum available (Spectrum Graph plugin; read-only snapshot, not continuous FFT)");
+                     r->waterfall_reported = true;
+                  }
+               }
+            }
+         }
+         dict_free(json);
+      }
+      r->wf_due = now + FMDX_WF_POLL_US;
+   } else {
+      r->wf_due = now + FMDX_WF_RETRY_US;
+      if (!r->waterfall_missing && status == 404) {
+         report(r, "FM-DX RF spectrum unavailable: optional Spectrum Graph plugin not installed on this receiver");
+         r->waterfall_missing = true;
+      }
+   }
+   spectrum_close(r);
 }
 static void mark_offline(fmdx_receiver *r, const char *why) {
    if (!r->failed) report(r, why);
@@ -288,12 +429,13 @@ static void fmdx_destroy(void *instance) {
    if (!r) return;
    r->stopping = true;
    close_ws(&r->audio); close_ws(&r->control);
+   spectrum_close(r);
    decoder_stop(r);
    free(r);
 }
 static bool fmdx_capabilities(void *instance, rrp_sdr_capabilities_t *out) {
    if (!instance || !out) return false;
-   *out = (rrp_sdr_capabilities_t){.rx = true, .rx_audio = true, .rx_waterfall = false,
+   *out = (rrp_sdr_capabilities_t){.rx = true, .rx_audio = true, .rx_waterfall = true,
       .rx_min_hz = FMDX_MIN_HZ, .rx_max_hz = FMDX_MAX_HZ, .rx_modes = "WFM"};
    return true;
 }
@@ -315,6 +457,13 @@ static bool fmdx_start(void *instance) {
    if (n < 1 || (size_t)n >= sizeof(r->audio_url)) return false;
    n = snprintf(r->text_url, sizeof(r->text_url), "%s://%s:%lu/text", tls ? "wss" : "ws", host, p);
    if (n < 1 || (size_t)n >= sizeof(r->text_url)) return false;
+   n = snprintf(r->spectrum_url, sizeof(r->spectrum_url),
+                "%s://%s:%lu/spectrum-graph-plugin", tls ? "https" : "http", host, p);
+   if (n < 1 || (size_t)n >= sizeof(r->spectrum_url)) return false;
+   const char *waterfall = setting(r, "waterfall");
+   r->waterfall_enabled = waterfall &&
+      (!strcmp(waterfall, "1") || !strcasecmp(waterfall, "true") ||
+       !strcasecmp(waterfall, "yes"));
    if (frequency && *frequency) {
       uint64_t hz = strtoull(frequency, &end, 10);
       if (end == frequency || *end || hz < FMDX_MIN_HZ || hz > FMDX_MAX_HZ) return false;
@@ -378,6 +527,7 @@ static void fmdx_poll(void *instance) {
    }
    pcm_poll(r);
    decoder_flush(r);
+   spectrum_poll(r, now);
    /* A timeout must close the stale session, not merely update status:
     * otherwise r->audio stays non-NULL and no reconnect can ever occur. */
    if (!r->online && fmdx_audio_stalled(r, now)) {
@@ -427,11 +577,20 @@ static bool fmdx_set_receiver(void *instance, uint64_t request, uint64_t hz, con
    r->deadline = mono_us() + UINT64_C(7000000);
    return true;
 }
+static bool fmdx_set_waterfall(void *instance, bool enabled, unsigned zoom, uint64_t center_hz) {
+   fmdx_receiver *r = instance;
+   (void)zoom; (void)center_hz; /* Scan spans come from the upstream plugin. */
+   if (!r) return false;
+   r->waterfall_enabled = enabled;
+   if (enabled) r->wf_due = 0;
+   else spectrum_close(r);
+   return true;
+}
 static const rrp_sdr_driver_t fmdx_driver = {
    .abi_version = RRP_SDR_ABI_VERSION, .name = "fmdx", .create = fmdx_create,
    .destroy = fmdx_destroy, .capabilities = fmdx_capabilities,
    .start = fmdx_start, .poll = fmdx_poll, .set_receiver = fmdx_set_receiver,
-   .tune = fmdx_tune
+   .tune = fmdx_tune, .set_waterfall = fmdx_set_waterfall
 };
 rr_module_event_t modexports[] = {{0}};
 bool rr_module_init(void) { return rrp_sdr_register(&fmdx_driver); }
