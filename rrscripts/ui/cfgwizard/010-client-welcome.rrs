@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+ui.add(dict { kind="panel"; id="client_welcome"; label="Client setup"; spacing=12; });
+
+ui.add(dict { kind="label"; id="intro"; parent="client_welcome";
+    label="Client configuration is separate from the remote server. Choose local sound devices in Routing and configure server profiles in the Servers window."; });
