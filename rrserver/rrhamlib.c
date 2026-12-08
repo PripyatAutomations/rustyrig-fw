@@ -224,8 +224,17 @@ static void execute_command(RIG *rig, tx_watchdog_t *watch, const uint8_t *comma
             fprintf(stderr, "rrhamlib: poll VFO %c frequency failed: %s (Hz=%.0f)\n", index == 0 ? 'A' : 'B', rigerror(rc), (double)freq);
             return;
          }
+         /* Once rigctld reports VFO B mode unsupported, avoid repeatedly
+          * triggering an unsupported CAT query on every RX poll. */
+         static bool vfob_mode_unavailable;
+         if (index == 1 && vfob_mode_unavailable) {
+            rr_hamlib_ipc_put32(reply + 4, (uint32_t)freq);
+            reply[0] = 2;
+            return;
+         }
          rc = rig_get_mode(rig, vfo, &mode, &width);
          if (rc == -RIG_ENAVAIL && index == 1) {
+            vfob_mode_unavailable = true;
             /* rigctld may expose VFO B frequency but not its independent
              * mode. This is a capability limitation, not a lost CAT link.
              * Return a partial RX observation; PTT remains UNKNOWN. */
