@@ -1,11 +1,25 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // A multi-select "Directories" popup. Changes only receiver visibility.
 ui.add(dict {kind="dialog";id="sdr-sources";label="Directories shown";});
-ui.add(dict {kind="checkbox";id="kiwi";parent="sdr-sources";label="KiwiSDR";});
+ui.add(dict {kind="checkbox";id="kiwi";parent="sdr-sources";label="KiwiSDR / AetherSDR";});
 ui.add(dict {kind="checkbox";id="openwebrx";parent="sdr-sources";label="OpenWebRX / OpenWebRX+";});
+ui.add(dict {kind="checkbox";id="spyserver";parent="sdr-sources";label="SpyServer / Airspy";});
+ui.add(dict {kind="checkbox";id="fmdx";parent="sdr-sources";label="FM-DX Webserver";});
+ui.add(dict {kind="checkbox";id="ubersdr";parent="sdr-sources";label="UberSDR";});
+ui.add(dict {kind="checkbox";id="sdrlist";parent="sdr-sources";label="SDR List";});
+ui.add(dict {kind="checkbox";id="sdrx";parent="sdr-sources";label="SDRx";});
+ui.add(dict {kind="checkbox";id="receiverbook";parent="sdr-sources";label="Receiverbook";});
+ui.add(dict {kind="checkbox";id="novasdr";parent="sdr-sources";label="NovaSDR";});
+ui.add(dict {kind="checkbox";id="phantomsdr";parent="sdr-sources";label="PhantomSDR";});
+ui.add(dict {kind="checkbox";id="web888";parent="sdr-sources";label="Web-888";});
+ui.add(dict {kind="checkbox";id="websdr";parent="sdr-sources";label="WebSDR";});
+ui.add(dict {kind="checkbox";id="vertexsdr";parent="sdr-sources";label="VertexSDR";});
+ui.add(dict {kind="checkbox";id="rtl_tcp";parent="sdr-sources";label="rtl_tcp";});
+ui.add(dict {kind="checkbox";id="sdrpp";parent="sdr-sources";label="SDR++ Server";});
+ui.add(dict {kind="checkbox";id="soapyremote";parent="sdr-sources";label="SoapyRemote";});
+ui.add(dict {kind="checkbox";id="ka9q";parent="sdr-sources";label="KA9Q-radio";});
 ui.add(dict {kind="checkbox";id="manual";parent="sdr-sources";label="Manual / Local";});
 ui.add(dict {kind="checkbox";id="cluster";parent="sdr-sources";label="Cluster (shared receivers)";});
-ui.add(dict {kind="checkbox";id="other";parent="sdr-sources";label="Other providers";});
 ui.add(dict {kind="row";id="actions";parent="sdr-sources";layout="flow";});
 ui.add(dict {kind="button";id="apply";parent="actions";label="Apply";action="apply";});
 ui.add(dict {kind="button";id="all";parent="actions";label="Show all";action="all";});
