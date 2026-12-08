@@ -3035,6 +3035,20 @@ struct room_route {
    struct room_route *next;
 };
 static struct room_route *room_routes;
+/* A room's identity survives reconnects; client-rx-N stream IDs do not.
+ * Hash normalized provider/room into a bounded SQLite setting key. */
+static char *audio_room_route_key(const char *server, const char *room) {
+   if (!server || !*server || !room || !*room || strlen(server) >= 128 || strlen(room) >= 128)
+      return NULL;
+   char *folded = g_ascii_strdown(room, -1);
+   char *identity = g_strdup_printf("%s\n%s", server, folded);
+   char *hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, identity, -1);
+   char *key = g_strdup_printf("audio.graph.room-route.%s", hash);
+   g_free(hash);
+   g_free(identity);
+   g_free(folded);
+   return key;
+}
 size_t audio_rx_streams(struct rrclient_rx_stream *streams, size_t capacity) {
    size_t count = 0;
 
@@ -3180,6 +3194,12 @@ bool audio_set_rx_stream_route(const char *id, char output) {
          audio_lv2_route_source(id, output);
 
          if (r->output != output) {
+            const char *profile = rrclient_connection_name(r->connection);
+            char *key = audio_room_route_key(profile, r->room);
+            const char choice[2] = {output, 0};
+            if (key && !rrclient_database_setting_set(key, choice))
+               Log(LOG_WARN, "audio.routing", "Unable to persist RX room route for %s", r->room);
+            g_free(key);
             r->output = output;
             rx_pcm_clear(r);
 
@@ -3212,13 +3232,25 @@ char audio_room_route(const char *server, const char *room) {
       }
    }
 
-   return audio_graph_auto_plumb() ? 'S' : 'M';
+   char *key = audio_room_route_key(server, room);
+   char *saved = key ? rrclient_database_setting_get(key) : NULL;
+   g_free(key);
+   char output = saved && strlen(saved) == 1 && strchr("LRSM", saved[0])
+                 ? saved[0] : (audio_graph_auto_plumb() ? 'S' : 'M');
+   g_free(saved);
+   return output;
 }
 
 bool audio_set_room_route(const char *server, const char *room, char output) {
-   if (!server || !room || !strchr("LRSM", output) || !output) {
+   if (!server || !room || !*room || !output || !strchr("LRSM", output)) {
       return false;
    }
+   char *key = audio_room_route_key(server, room);
+   const char value[2] = {output, 0};
+   const bool persisted = key && rrclient_database_setting_set(key, value);
+   g_free(key);
+   if (!persisted)
+      return false;
    struct room_route *r = room_routes;
    while (r && (strcmp(r->server, server) || strcasecmp(r->room, room))) {
       r = r->next;
@@ -6480,6 +6512,12 @@ static void audio_control_request(const rr_event_message_t *message, void *unuse
          }
          break;
       }
+      case RR_AUDIO_CONTROL_ROOM_ROUTE: {
+         if (memchr(req->server_profile, 0, sizeof(req->server_profile)) &&
+             memchr(req->room_name, 0, sizeof(req->room_name)))
+            (void)audio_set_room_route(req->server_profile, req->room_name, req->output);
+         break;
+      }
       case RR_AUDIO_CONTROL_PORT_GAIN: {
          if (!rx_engine || !memchr(req->stream, 0, sizeof(req->stream)) || req->channel > 1 || !isfinite(req->gain_db) || req->gain_db < -60. ||
              req->gain_db > 12.) {
@@ -6879,6 +6917,17 @@ void audio_request_rx_stream_route(const char *id, char output) {
    }
    rr_audio_control_request_t req = {.kind = RR_AUDIO_CONTROL_STREAM, .output = output};
    g_strlcpy(req.stream, id, sizeof(req.stream));
+   audio_submit_control(&req);
+}
+
+void audio_request_room_route(const char *profile, const char *room, char output) {
+   if (!profile || !*profile || strlen(profile) >= sizeof(((rr_audio_control_request_t *)0)->server_profile) ||
+       !room || !*room || strlen(room) >= sizeof(((rr_audio_control_request_t *)0)->room_name) ||
+       !output || !strchr("LRSM", output))
+      return;
+   rr_audio_control_request_t req = {.kind = RR_AUDIO_CONTROL_ROOM_ROUTE, .output = output};
+   g_strlcpy(req.server_profile, profile, sizeof(req.server_profile));
+   g_strlcpy(req.room_name, room, sizeof(req.room_name));
    audio_submit_control(&req);
 }
 
