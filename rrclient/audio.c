@@ -6744,10 +6744,13 @@ static void audio_control_request(const rr_event_message_t *message, void *unuse
             }
             const rr_pcm_stream_format_t fmt={audio_hq_output_rate(),2,RR_PCM_S16LE};
             rr_pcm_stream_format_t current={0};
-            if (rr_audio_engine_stream_format(ep->mixer,"hq.mix",&current) &&
-                (current.sample_rate_hz!=fmt.sample_rate_hz || current.channels!=2 || current.format!=RR_PCM_S16LE))
+            bool already=rr_audio_engine_stream_format(ep->mixer,"hq.mix",&current);
+            if (already && (current.sample_rate_hz!=fmt.sample_rate_hz ||
+                            current.channels!=2 || current.format!=RR_PCM_S16LE)) {
                rr_audio_engine_remove_stream(ep->mixer,"hq.mix");
-            if (!rr_audio_engine_add_stream_format(ep->mixer,"hq.mix",&fmt) ||
+               already=false;
+            }
+            if ((!already && !rr_audio_engine_add_stream_format(ep->mixer,"hq.mix",&fmt)) ||
                 !rr_audio_engine_route(ep->mixer,"hq.mix",'S')) {
                Log(LOG_WARN,"audio.routing","Cannot connect HQ stereo bus to %s",ep->device);
                break;
