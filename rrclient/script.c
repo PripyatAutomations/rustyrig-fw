@@ -1525,6 +1525,56 @@ static rrs_value_t *native_server_config(rrs_vm_t *vm, int argc, const rrs_value
    return rrs_boolean(true);
 }
 
+/* Narrow setup write transport: caller supplies original values for CAS.
+ * No passwords, arbitrary config keys, paths or module code are accepted. */
+static rrs_value_t *native_setup_put(rrs_vm_t *vm, int argc, const rrs_value_t *const args[], void *user) {
+   const unsigned op = GPOINTER_TO_UINT(user);
+   if (argc != 2 || rrs_value_type(args[0]) != RRS_STRING || rrs_value_type(args[1]) != RRS_DICT) {
+      rrs_vm_raise(vm, "server.config.setting.save(profile,fields) / server.config.user.save(profile,fields) / server.config.user.add(profile,fields)");
+      return NULL;
+   }
+   const char *profile = rrs_value_string(args[0]);
+   if (!profile || !*profile || strlen(profile) >= 128) {
+      return rrs_boolean(false);
+   }
+   static const char *const setting_keys[] = {"key", "expected", "value"};
+   static const char *const user_keys[] = {"name", "permissions", "enabled", "maxsessions",
+       "expected_permissions", "expected_enabled", "expected_maxsessions"};
+   const char *const *keys = op == 0 ? setting_keys : user_keys;
+   size_t count = op == 0 ? G_N_ELEMENTS(setting_keys) : G_N_ELEMENTS(user_keys);
+   dict *fields = dict_new();
+   dict *request = dict_new();
+   bool ok = fields && request;
+   for (size_t i = 0; ok && i < count; i++) {
+      const rrs_value_t *v = rrs_value_field(args[1], keys[i]);
+      if (!v || rrs_value_type(v) == RRS_NULL) {
+         continue;
+      }
+      if (rrs_value_type(v) != RRS_STRING || strlen(rrs_value_string(v)) > 4096) {
+         ok = false;
+         break;
+      }
+      dict_add(fields, keys[i], rrs_value_string(v));
+   }
+   char *json = ok ? dict2json(fields) : NULL;
+   if (json) {
+      char *id = g_uuid_string_random();
+      dict_add(request, "profile", profile);
+      dict_add(request, "client.request.id", id);
+      dict_add(request, "command", op == 0 ? "server-config-setting-put" :
+         op == 1 ? "server-config-user-put" : "server-config-user-add");
+      dict_add(request, "tail", json);
+      dict_add(request, "target", "");
+      event_emit_dict("client.admin.command-request", NULL, request);
+      g_free(id);
+   }
+   ok = json != NULL;
+   free(json);
+   dict_free(fields);
+   dict_free(request);
+   return rrs_boolean(ok);
+}
+
 /* SrvRouting's rig-group name is a script identifier, NOT a remote rig
  * identity. Read-only and per server profile; editing these annotations
  * never grants PTT authority or changes the server graph. */
@@ -3087,6 +3137,9 @@ static bool register_window_api(rrs_vm_t *vm) {
           rrs_vm_register_native(vm, "server.config.profile", native_server_config, GINT_TO_POINTER(0)) &&
           rrs_vm_register_native(vm, "server.config.refresh", native_server_config, GINT_TO_POINTER(1)) &&
           rrs_vm_register_native(vm, "server.config.rig.save", native_server_config, GINT_TO_POINTER(2)) &&
+          rrs_vm_register_native(vm, "server.config.setting.save", native_setup_put, NULL) &&
+          rrs_vm_register_native(vm, "server.config.user.save", native_setup_put, GINT_TO_POINTER(1)) &&
+          rrs_vm_register_native(vm, "server.config.user.add", native_setup_put, GINT_TO_POINTER(2)) &&
           rrs_vm_register_native(vm, "server.config.audio.cards", native_config_audio, NULL) &&
           rrs_vm_register_native(vm, "server.config.audio.add", native_config_audio, GINT_TO_POINTER(1)) &&
           rrs_vm_register_native(vm, "server.config.audio.wire", native_config_audio, GINT_TO_POINTER(2)) &&
