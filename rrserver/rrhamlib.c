@@ -531,17 +531,48 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
    }
    uint8_t packet[MAX_PACKET];
    rr_hamlib_ipc_header_t h;
-   /* Advertise static Hamlib VFO capability bits; rigctld can overstate
-    * support, so live CAT probes remain authoritative. No key-down here. */
-   uint8_t advertised[4] = {0};
-   uint32_t vfo_mask = 0;
-   if (rig->caps) {
-      if (rig->caps->vfo_list & RIG_VFO_A) vfo_mask |= 1u;
-      if (rig->caps->vfo_list & RIG_VFO_B) vfo_mask |= 2u;
+   /* Snapshot the connected rig's Hamlib state, including rigctld's
+    * dump_state overrides. No CAT write/probe, and never TX authorization. */
+   rr_hamlib_caps_snapshot_t caps={0};
+   caps.bits[0]=(uint64_t)(unsigned)rig->state.vfo_list;
+   caps.bits[1]=(uint64_t)rig->state.mode_list;
+   caps.bits[2]=(uint64_t)rig->state.has_get_func;
+   caps.bits[3]=(uint64_t)rig->state.has_set_func;
+   caps.bits[4]=(uint64_t)rig->state.has_get_level;
+   caps.bits[5]=(uint64_t)rig->state.has_set_level;
+   caps.bits[6]=(uint64_t)rig->state.has_get_parm;
+   caps.bits[7]=(uint64_t)rig->state.has_set_parm;
+   caps.bits[8]=(uint64_t)rig->state.vfo_ops;
+   caps.bits[9]=(uint64_t)rig->state.scan_ops;
+   caps.bits[10]=(uint64_t)(unsigned)rig->state.targetable_vfo;
+   caps.model_id=(uint32_t)rig->state.rig_model;
+   snprintf(caps.manufacturer,sizeof(caps.manufacturer),"%s",
+            rig->state.mfg_name ? rig->state.mfg_name : "");
+   snprintf(caps.model,sizeof(caps.model),"%s",
+            rig->state.model_name ? rig->state.model_name : "");
+   snprintf(caps.version,sizeof(caps.version),"%s",
+            rig->state.version ? rig->state.version : "");
+   for (unsigned i=0;i<HAMLIB_FRQRANGESIZ;i++) {
+      const freq_range_t *rx=&rig->state.rx_range_list[i];
+      const freq_range_t *tx=&rig->state.tx_range_list[i];
+      if (rx->startf>0 && rx->endf>=rx->startf) {
+         uint64_t lo=(uint64_t)rx->startf,hi=(uint64_t)rx->endf;
+         if (!caps.rx_min_hz || lo<caps.rx_min_hz) caps.rx_min_hz=lo;
+         if (hi>caps.rx_max_hz) caps.rx_max_hz=hi;
+      }
+      if (tx->startf>0 && tx->endf>=tx->startf) {
+         uint64_t lo=(uint64_t)tx->startf,hi=(uint64_t)tx->endf;
+         if (!caps.tx_min_hz || lo<caps.tx_min_hz) caps.tx_min_hz=lo;
+         if (hi>caps.tx_max_hz) caps.tx_max_hz=hi;
+      }
    }
-   rr_hamlib_ipc_put32(advertised,vfo_mask);
-   fprintf(stderr,"rrhamlib: Hamlib caps VFO hints A=%s B=%s (live CAT polling verifies support)\n",
-           vfo_mask & 1u ? "yes" : "unspecified",vfo_mask & 2u ? "yes" : "unspecified");
+   uint8_t advertised[RR_HAMLIB_CAPS_SIZE];
+   if (!rr_hamlib_caps_encode(advertised,sizeof(advertised),&caps)) goto disconnected;
+   fprintf(stderr,"rrhamlib: capabilities model=%u %s %s VFOs=0x%llx modes=0x%llx RX=%llu..%llu Hz TX=%llu..%llu Hz (hints; live CAT validates)\n",
+           caps.model_id,caps.manufacturer,caps.model,
+           (unsigned long long)caps.bits[0],(unsigned long long)caps.bits[1],
+           (unsigned long long)caps.rx_min_hz,(unsigned long long)caps.rx_max_hz,
+           (unsigned long long)caps.tx_min_hz,(unsigned long long)caps.tx_max_hz);
    if (send_packet(fd, RR_HAMLIB_IPC_HELLO, 0, advertised, sizeof(advertised))) {
       goto disconnected;
    }
