@@ -19,6 +19,8 @@
 #include <rrclient/irc.stats.h>
 #include <librustyaxe/json.h>
 #include <librrprotocol/ws.mediachan.h>
+#include <librrprotocol/wire.h>
+#include <rustyrig/inventory.delta.h>
 static rr_object_cache_t *cache;
 static unsigned inventory_request;
 static const char *object_subscription = "Not subscribed";
@@ -107,6 +109,186 @@ static void inventory_emit_graphical(dict *d, bool entry) {
       dict_add(d, "client.serial.state", attachment.state);
    }
    event_emit_dict("client.resources.row", NULL, d);
+}
+
+/* Core-owned, connection-local inventory stream. Frontends only see a
+ * complete committed projection; an incomplete delta cannot change it.
+ * This is deliberately separate from the property cache's sequence space. */
+typedef struct {
+   char request[48];
+   uint64_t revision, pending_revision, ordinal;
+   guint expected;
+   size_t bytes;
+   gint64 deadline;
+   GPtrArray *rows, *pending;
+} client_inventory_watch_t;
+static GHashTable *inventory_watches;
+static void client_inventory_watch_free(gpointer ptr) {
+   client_inventory_watch_t *w = ptr;
+   g_clear_pointer(&w->rows, g_ptr_array_unref);
+   g_clear_pointer(&w->pending, g_ptr_array_unref);
+   g_free(w);
+}
+static client_inventory_watch_t *client_inventory_watch(rrconn_t *conn) {
+   return inventory_watches && conn ? g_hash_table_lookup(inventory_watches, conn) : NULL;
+}
+bool rrclient_inventory_watch_active(rrconn_t *conn) {
+   client_inventory_watch_t *w = client_inventory_watch(conn);
+   return w && conn->authenticated && (rr_wire_peer_features(conn) & RR_WIRE_FEATURE_INVENTORY_DELTA) &&
+          (!w->deadline || w->deadline > g_get_monotonic_time());
+}
+static void client_inventory_forget(rrconn_t *conn) {
+   if (inventory_watches && conn) {
+      g_hash_table_remove(inventory_watches, conn);
+   }
+}
+static void client_inventory_show(rrconn_t *conn, const char *id) {
+   rrclient_resource_view_t view = {.online = true};
+   g_strlcpy(view.kind, "object", sizeof(view.kind));
+   g_strlcpy(view.request, id, sizeof(view.request));
+   g_strlcpy(view.profile, rrclient_connection_name(conn), sizeof(view.profile));
+   event_emit_binary(RRCLIENT_RESOURCE_VIEW_EVENT, NULL, &view, sizeof(view));
+}
+static bool client_inventory_start(rrconn_t *conn) {
+   client_inventory_forget(conn);
+   if (!inventory_watches) {
+      inventory_watches = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, client_inventory_watch_free);
+   }
+   client_inventory_watch_t *w = g_new0(client_inventory_watch_t, 1);
+   char *uuid = g_uuid_string_random();
+   g_snprintf(w->request, sizeof(w->request), "watch-%s", uuid);
+   g_free(uuid);
+   w->rows = g_ptr_array_new_with_free_func(g_free);
+   w->deadline = g_get_monotonic_time() + 60 * G_USEC_PER_SEC;
+   dict *d = dict_new();
+   if (!d) {
+      client_inventory_watch_free(w);
+      return false;
+   }
+   dict_add(d, "msg.type", "object");
+   dict_add(d, "object.cmd", "inventory-watch");
+   dict_add(d, "request.id", w->request);
+   g_hash_table_insert(inventory_watches, conn, w);
+   client_inventory_show(conn, w->request);
+   bool sent = ws_send_dict(NULL, conn, d, WEBSOCKET_OP_TEXT);
+   dict_free(d);
+   if (!sent) {
+      client_inventory_forget(conn);
+   }
+   return sent;
+}
+static void client_inventory_publish(rrconn_t *conn, client_inventory_watch_t *w, dict *end) {
+   /* Existing GTK/TUI consumers receive their same local immutable
+    * complete snapshot. Only the network transport is incremental.
+    * No updates are projected on partial or unchanged batches. */
+   client_inventory_show(conn, w->request);
+   for (guint i = 0; i < w->rows->len; i++) {
+      dict *row = json2dict(g_ptr_array_index(w->rows, i));
+      if (row) {
+         dict_add(row, "request.id", w->request);
+         inventory_emit_graphical(row, true);
+         dict_free(row);
+      }
+   }
+   inventory_emit_graphical(end, false);
+}
+static bool client_inventory_receive(rrconn_t *conn, dict *d) {
+   if (strcmp(dict_get(d, "msg.type", ""), "object")) {
+      return false;
+   }
+   const char *cmd = dict_get(d, "object.cmd", "");
+   const char *id = dict_get(d, "request.id", "");
+   if (!g_str_has_prefix(id, "watch-")) {
+      return false;
+   }
+   client_inventory_watch_t *w = client_inventory_watch(conn);
+   if (!w || strcmp(w->request, id)) {
+      return true; /* Obsolete subscription, including queued old rows. */
+   }
+   if (!strcmp(cmd, "result")) {
+      Log(LOG_WARN, "objects", "Inventory watch failed: %s", dict_get(d, "result.code", "unknown"));
+      inventory_emit_graphical(d, false);
+      client_inventory_forget(conn);
+      return true;
+   }
+   uint64_t revision, ordinal;
+   if (!rr_object_seq_get(d, "inventory.revision", &revision) ||
+       !rr_object_seq_get(d, "stream.seq", &ordinal)) {
+      goto invalid;
+   }
+   if (!strcmp(cmd, "inventory-begin")) {
+      uint64_t base;
+      guint count = dict_get_uint(d, "inventory.count", G_MAXUINT);
+      if (w->pending || ordinal != 1 || !rr_object_seq_get(d, "inventory.base", &base) ||
+          base != w->revision || base == UINT64_MAX || revision != base + 1 ||
+          count > RR_INVENTORY_ROWS_MAX) {
+         goto invalid;
+      }
+      w->pending = g_ptr_array_new_with_free_func(g_free);
+      w->bytes = 0;
+      for (guint i = 0; i < w->rows->len; i++) {
+         const char *row = g_ptr_array_index(w->rows, i);
+         w->bytes += strlen(row) + 1;
+         g_ptr_array_add(w->pending, g_strdup(row));
+      }
+      w->expected = count;
+      w->pending_revision = revision;
+      w->ordinal = ordinal;
+   } else {
+      if (!w->pending || revision != w->pending_revision || ordinal != w->ordinal + 1 ||
+          ordinal > RR_INVENTORY_ROWS_MAX * 4u + 2u) {
+         goto invalid;
+      }
+      w->ordinal = ordinal;
+      if (!strcmp(cmd, "inventory-end")) {
+         if (w->pending->len != w->expected ||
+             dict_get_uint(d, "inventory.count", G_MAXUINT) != w->expected) {
+            goto invalid;
+         }
+         g_ptr_array_unref(w->rows);
+         w->rows = w->pending;
+         w->pending = NULL;
+         w->revision = revision;
+         w->deadline = 0;
+         client_inventory_publish(conn, w, d);
+         return true;
+      }
+      guint index = dict_get_uint(d, "inventory.index", G_MAXUINT);
+      if (!strcmp(cmd, "inventory-remove")) {
+         if (index >= w->pending->len) {
+            goto invalid;
+         }
+         w->bytes -= strlen(g_ptr_array_index(w->pending, index)) + 1;
+         g_ptr_array_remove_index(w->pending, index);
+      } else if (!strcmp(cmd, "inventory-entry")) {
+         if (index > w->pending->len || w->pending->len >= RR_INVENTORY_ROWS_MAX ||
+             !*dict_get(d, "inventory.kind", "") || dict_get_uint(d, "inventory.depth", G_MAXUINT) > 4) {
+            goto invalid;
+         }
+         dict_del(d, "request.id");
+         dict_del(d, "stream.seq");
+         dict_del(d, "inventory.index");
+         dict_del(d, "inventory.revision");
+         char *row = dict2json(d);
+         if (!row || strlen(row) + 1 > RR_INVENTORY_BYTES_MAX - w->bytes) {
+            free(row);
+            goto invalid;
+         }
+         w->bytes += strlen(row) + 1;
+         g_ptr_array_insert(w->pending, index, row);
+      } else {
+         goto invalid;
+      }
+   }
+   w->deadline = g_get_monotonic_time() + 60 * G_USEC_PER_SEC;
+   return true;
+invalid:
+   Log(LOG_WARN, "objects", "Rejected incomplete/stale inventory changeset; requesting fresh baseline");
+   /* The status timer (or TUI recovery tick) will request a new watch.
+    * Do not recursively issue a resync for each malformed frame. */
+   client_inventory_forget(conn);
+   event_emit("client.resources.request-failed", NULL, rrclient_connection_name(conn));
+   return true;
 }
 
 // PARITY: rustyrig-www/js/webui.objects.js rrInventoryMessage.
@@ -240,7 +422,7 @@ static void learn_receiver_metadata(dict *message) {
 static void receive(const char *event, const char *data, rrconn_t *client, void *user) {
    dict *d = json2dict(data);
 
-   if (d && inventory_message(d)) {
+   if (d && (client_inventory_receive(client, d) || inventory_message(d))) {
       dict_free(d);
 
       return;
@@ -295,6 +477,7 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
 static void connection(const char *event, const char *data, rrconn_t *client, void *user) {
    (void)data;
    (void)user;
+   client_inventory_forget(client ? client : rrclient_connection_context());
    const char *profile = client                          ? rrclient_connection_name(client)
                          : rrclient_connection_context() ? rrclient_connection_name(rrclient_connection_context())
                                                          : NULL;
@@ -512,6 +695,13 @@ static void resource_refresh_request(const char *event, const char *profile, rrc
 
 static void resource_refresh_core(void *data) {
    const char *profile = data;
+   rrconn_t *conn = rrclient_connection_find(profile);
+   if (conn && (rr_wire_peer_features(conn) & RR_WIRE_FEATURE_INVENTORY_DELTA)) {
+      if (!client_inventory_start(conn)) {
+         event_emit("client.resources.request-failed", NULL, profile);
+      }
+      return;
+   }
    char *args[] = {(char *)"object"};
    bool previous = explorer_inventory_request;
    explorer_inventory_request = true;
@@ -521,8 +711,6 @@ static void resource_refresh_core(void *data) {
    if (failed) {
       event_emit("client.resources.request-failed", NULL, profile);
    }
-   rrconn_t *conn = rrclient_connection_find(profile);
-
    if (conn && conn->authenticated && conn->is_ws) {
       rrclient_media_refresh(conn);
    }
@@ -798,6 +986,7 @@ static void resource_status_request(const char *event, const char *ignored, rrco
       dict_add(d, "state", state == 1 ? "online" : state < 0 ? "connecting" : "offline");
       dict_add(d, "authenticated", active && active->authenticated ? "true" : "false");
       dict_add(d, "subscription", rrclient_objects_subscription());
+      dict_add_bool(d, "inventory-push", rrclient_inventory_watch_active(active));
       char *payload = dict2json(d);
 
       if (payload) {
