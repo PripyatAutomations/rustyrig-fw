@@ -334,6 +334,8 @@ static void execute_command(RIG *rig, tx_watchdog_t *watch, const uint8_t *comma
       default:
          return;
    }
+   if (reply[0] == 3 && operation == RR_HAMLIB_OP_POLL)
+      return; /* valid RX, explicitly unknown PTT */
    reply[0] = rc == RIG_OK ? 0 : 1;
 }
 /* CAT I/O runs separately from the IPC reader. Serial timeouts must never
