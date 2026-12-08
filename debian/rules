@@ -22,6 +22,7 @@ PKG_CONFIG ?= pkg-config
 # GPIO uses the v2 SDK; an absent or older SDK must not block packaging.
 DEB_GPIO := $(shell $(PKG_CONFIG) --atleast-version=2.0 libgpiod 2>/dev/null && echo true || echo false)
 DEB_GPIO_FLAGS := USE_GPIO=$(DEB_GPIO)
+GPIO_DH_EXCLUDE := $(if $(filter true,$(DEB_GPIO)),,-Nrustyrig-gpio)
 USE_RTLSDR ?= $(if $(filter pkg.rustyrig.no-rtlsdr,$(DEB_BUILD_PROFILES)),false,true)
 DEB_RTL_FLAGS := USE_RTLSDR=$(USE_RTLSDR)
 # A client-only build must not require the server's optional Hamlib SDK.
@@ -83,7 +84,7 @@ $(error Invalid build job count '$(DEB_BUILD_JOBS)'; use DEB_BUILD_JOBS=N or DEB
 endif
 
 %:
-	dh $@ $(OPTIONAL_DH_EXCLUDES) $(MODEMS_DH_EXCLUDE)
+	dh $@ $(OPTIONAL_DH_EXCLUDES) $(MODEMS_DH_EXCLUDE) $(GPIO_DH_EXCLUDE)
 
 # Keep package builds independent of the optional hardware/integration test suite.
 override_dh_auto_test:
@@ -99,13 +100,13 @@ override_dh_auto_clean:
 # installed package's description. Missing libgpiod-v2 disables GPIO.
 override_dh_gencontrol:
 	@printf 'gpiod:Description=%s\n' '$(if $(filter true,$(DEB_GPIO)),enabled (libgpiod v2),disabled (libgpiod v2 development files unavailable))' >> debian/rustyrig-server.substvars
-	dh_gencontrol $(OPTIONAL_DH_EXCLUDES) $(MODEMS_DH_EXCLUDE)
+	dh_gencontrol $(OPTIONAL_DH_EXCLUDES) $(MODEMS_DH_EXCLUDE) $(GPIO_DH_EXCLUDE)
 
 override_dh_auto_build:
 	@echo "Optional modules enabled: $(ENABLED_OPTIONAL_MODULES); skipped: $(DISABLED_OPTIONAL_MODULES)"
 	# Binary destinations are shared; force outputs to match their profile even
 	# when packaging follows a prior developer build of a different profile.
-	rm -f bin/rrhashpass bin/rrserver bin/rrhashpass bin/rrserver-gps-nmea.so bin/rrserver-gpsd.so bin/rrserver-hamlib.so bin/rrhamlib bin/rr-dds-si5351 bin/fwdsp bin/rrbridge bin/rrbridge-kiwi.so bin/rrbridge-openwebrx.so bin/rrbridge-rtl_tcp.so bin/rrbridge-spyserver.so bin/rrbridge-fmdx.so bin/rrbridge-novasdr.so bin/rrbridge-ubersdr.so bin/rrbridge-rtlsdr.so bin/rrsdr libfwdspmgr.so
+	rm -f bin/rrhashpass bin/rrserver bin/rrhashpass bin/rrserver-gps-nmea.so bin/rrserver-gpsd.so bin/rrserver-hamlib.so bin/rrhamlib bin/rr-dds-si5351 bin/fwdsp bin/rrbridge bin/rrbridge-kiwi.so bin/rrbridge-openwebrx.so bin/rrbridge-rtl_tcp.so bin/rrbridge-spyserver.so bin/rrbridge-fmdx.so bin/rrbridge-novasdr.so bin/rrbridge-ubersdr.so bin/rrbridge-rtlsdr.so bin/rrsdr bin/rustyrig-gpio.so libfwdspmgr.so
 	# Compile server-side binaries and shared helpers with their own profile.
 	$(MAKE) -j$(DEB_BUILD_JOBS) PROFILE=$(PROFILE) $(if $(filter no,$(RR_BUILD_SERVER)),BUILD_RRSERVER=false WITH_HAMLIB=no,) $(DEB_TRANSPORT_FLAGS) $(DEB_GPIO_FLAGS) $(DEB_RTL_FLAGS) $(DEB_HOST_AUDIO_FLAGS) WITH_MODEMS=$(WITH_MODEMS) WITH_SSTV=$(WITH_SSTV) $(if $(filter yes,$(RR_BUILD_SERVER)),$(OPTIONAL_MAKE_FLAGS),)
 ifeq ($(RR_BUILD_CLIENT),yes)
@@ -128,6 +129,12 @@ ifeq ($(RR_BUILD_SERVER),yes)
 	install -Dm755 packaging/seed-remote-admin.py debian/rustyrig-server/usr/lib/rustyrig/seed-remote-admin
 	install -Dm755 packaging/configure-site.py debian/rustyrig-server/usr/lib/rustyrig/configure-site
 endif
+ifeq ($(DEB_GPIO),true)
+	install -Dm755 bin/rustyrig-gpio.so debian/rustyrig-gpio$(MODULEDIR)/rrclient/rustyrig-gpio.so
+	install -Dm755 bin/rustyrig-gpio.so debian/rustyrig-gpio$(MODULEDIR)/rrserver/rustyrig-gpio.so
+endif
+	install -Dm644 inc/rrgpio/provider.h debian/rustyrig-dev/usr/include/rrgpio/provider.h
+	install -Dm644 inc/rrgpio/line.h debian/rustyrig-dev/usr/include/rrgpio/line.h
 	install -Dm755 bin/rrbridge debian/rustyrig-rrbridge$(LIBEXECDIR)/rrbridge
 	install -Dm755 bin/rrbridge-kiwi.so debian/rustyrig-rrbridge$(MODULEDIR)/rrbridge/rrbridge-kiwi.so
 	install -Dm755 bin/rrbridge-openwebrx.so debian/rustyrig-rrbridge$(MODULEDIR)/rrbridge/rrbridge-openwebrx.so
