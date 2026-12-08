@@ -324,7 +324,7 @@ static void destroy(void *instance) {
 static bool capabilities(void *instance,rrp_sdr_capabilities_t *out) {
    if (!instance || !out) return false;
    *out=(rrp_sdr_capabilities_t){.rx=true,.rx_audio=true,.rx_waterfall=false,
-      .rx_min_hz=10000,.rx_max_hz=60000000,.rx_modes="USB LSB AM SAM FM CWU CWL"};
+      .rx_min_hz=10000,.rx_max_hz=60000000,.rx_modes="USB LSB AM SAM FM NFM CW CWN CWU CWL"};
    return true;
 }
 static bool start(void *instance) {
@@ -477,7 +477,8 @@ static bool set_receiver(void *instance,uint64_t request,uint64_t hz,const char 
    if (!r || !r->online || r->request || !request || !valid_mode(mode) ||
        hz<10000 || hz>60000000 || !r->ws) return false;
    /* A no-op retune does not elicit a new status frame upstream. */
-   if (hz==r->frequency && !strcasecmp(mode,r->mode)) {
+   const char *wire_mode=!strcasecmp(mode,"CW") ? "cwu" : !strcasecmp(mode,"CWN") ? "cwl" : mode;
+   if (hz==r->frequency && !strcasecmp(wire_mode,r->mode)) {
       if (r->host.complete) r->host.complete(r->host.user,request,true);
       return true;
    }
@@ -489,15 +490,15 @@ static bool set_receiver(void *instance,uint64_t request,uint64_t hz,const char 
       !strcasecmp(mode,"CWU") || !strcasecmp(mode,"CW") ? 600 :
       !strcasecmp(mode,"CWL") || !strcasecmp(mode,"CWN") ? -100 :
       !strcasecmp(mode,"AM") || !strcasecmp(mode,"SAM") || !strcasecmp(mode,"FM") || !strcasecmp(mode,"NFM") ? 4000 : 2700;
-   char lowercase[16]; snprintf(lowercase,sizeof(lowercase),"%s",mode);
+   char lowercase[16]; snprintf(lowercase,sizeof(lowercase),"%s",wire_mode);
    for (char *c=lowercase; *c; ++c) *c=(char)g_ascii_tolower(*c);
-   /* RustyRig exposes CW/CWN; UberSDR's wire modes are CWU/CWL. */
-   if (!strcmp(lowercase,"cw")) snprintf(lowercase,sizeof(lowercase),"cwu");
-   else if (!strcmp(lowercase,"cwn")) snprintf(lowercase,sizeof(lowercase),"cwl");
    int n=snprintf(message,sizeof(message),
       "{\"type\":\"tune\",\"frequency\":%" PRIu64 ",\"mode\":\"%s\",\"bandwidthLow\":%d,\"bandwidthHigh\":%d}",hz,lowercase,lo,hi);
    if (n<0 || (size_t)n>=sizeof(message) ||
-       rr_transport_send_message(r->ws,message,(size_t)n)!=RR_TRANSPORT_OK) return false;
+       rr_transport_send_message(r->ws,message,(size_t)n)!=RR_TRANSPORT_OK) {
+      status(r,"UberSDR tune could not be queued to upstream WebSocket");
+      return false;
+   }
    r->wanted=hz;
    snprintf(r->wanted_mode,sizeof(r->wanted_mode),"%s",lowercase);
    r->request=request;r->deadline=mono_us()+UINT64_C(8000000);
