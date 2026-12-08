@@ -8,6 +8,7 @@ void gtk_receiver_directory_shutdown(void);
 /* Handle the server-issued cluster slice room ACK in the same GTK thread
  * that owns the directory widget. */
 #include <glib.h>
+void gtk_receiver_directory_connect(const char *url, const char *driver, gboolean save);
 #include <librustyaxe/dict.h>
 gboolean gtk_receiver_directory_sdr_result(const char *table, const char *action, dict *row, const char *profile);
 #endif

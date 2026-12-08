@@ -3309,87 +3309,60 @@ done:
    g_free(profile);
    g_free(serial);
 }
-static void connect_clicked(GtkButton *button, gpointer save) {
-   (void)button;
-   const receiver_directory_entry_t *r = selected_receiver();
-
-   if (!r) {
-      GtkTreeModel *model = NULL;
-      GtkTreeIter iter;
-      guint index = G_MAXUINT;
-      if (directory_primary_iter(&model, &iter)) {
-         gtk_tree_model_get(model, &iter, COL_INDEX, &index, -1);
-      }
-      if (index == G_MAXUINT - 2) {
-         /* A local USB receiver is opened by rrsdr, never by rrbridge.
-          * Its local room is UI-local and has no remote JOIN target. */
-         gtk_local_sdr_dialog_show();
-         if (rrclient_sdr_local_running()) {
-            gtk_chat_room_add("&local-sdr");
-         }
-         selection_changed(NULL, NULL);
-      } else if (index == G_MAXUINT - 1) {
-         directory_request_cluster_slice();
-      } else if (index == DIRECTORY_CLUSTER_ROOM_INDEX) {
-         char *profile = NULL, *room = NULL;
-         gtk_tree_model_get(model, &iter, COL_PROFILE, &profile, COL_URL, &room, -1);
-         if (profile && *profile && room && g_str_has_prefix(room, "#sdr-")) {
-            gboolean joined = rrclient_room_is_joined_on_server(profile, room);
-            gboolean ok = joined ? rrclient_room_request_part_on_server(profile, room) : rrclient_room_request_join_on_server(profile, room);
-            if (directory_status) {
-               char *message = ok ? g_strdup_printf(joined ? "Leaving %s on %s…" : "Joining %s on %s…", room, profile)
-                                  : g_strdup_printf("Unable to %s %s on %s; check server access.", joined ? "leave" : "join", room, profile);
-               gtk_label_set_text(GTK_LABEL(directory_status), message);
-               g_free(message);
-            }
-         }
-         g_free(profile);
-         g_free(room);
-      }
-      return;
-   }
-
-   if (!GPOINTER_TO_INT(save) && (rrclient_local_bridge_ui_connected(r->url) || rrclient_local_bridge_ui_connecting(r->url))) {
-      receiver_local_lifecycle(r->url, NULL, TRUE);
-      directory_disconnect_pending(r->url);
+/* Shared public receiver action: both the directory and map use this path.
+ * Own the URL and driver across the nested room dialog, where snapshots may refresh. */
+static void receiver_connect_selected(const char *url, const char *driver, gboolean save) {
+   if (!save && (rrclient_local_bridge_ui_connected(url) || rrclient_local_bridge_ui_connecting(url))) {
+      receiver_local_lifecycle(url, NULL, TRUE);
+      directory_disconnect_pending(url);
       DirectoryDisconnectWatch *watch = g_new0(DirectoryDisconnectWatch, 1);
-      watch->url = g_strdup(r->url);
+      watch->url = g_strdup(url);
       g_timeout_add(250, directory_disconnect_watch, watch);
 
       return;
    }
-   if (GPOINTER_TO_INT(save) && !proxy_server_online()) {
-      gtk_label_set_text(GTK_LABEL(directory_status), "Remote SDR connection requires an online rrserver");
+   if (save && !proxy_server_online()) {
+      if (directory_status) {
+         gtk_label_set_text(GTK_LABEL(directory_status), "Remote SDR connection requires an online rrserver");
+      } else {
+         Log(LOG_WARN, "gtk.receiver-directory", "Remote SDR connection requires an online rrserver");
+      }
 
       return;
    }
 
-   if (!GPOINTER_TO_INT(save) && !directory_rrbridge_enabled()) {
+   if (!save && !directory_rrbridge_enabled()) {
       /* Create the destination before the bridge emits its connecting message. */
       gtk_chat_room_add("&local-sdr");
 
-      receiver_local_lifecycle(r->url, r->driver, FALSE);
-      selection_changed(NULL, NULL);
+      receiver_local_lifecycle(url, driver, FALSE);
+      if (directory_page && directory_tree) {
+         selection_changed(NULL, NULL);
+      }
 
       return;
    }
 
-   if (!GPOINTER_TO_INT(save) && rrclient_receiver_is_connected(r->url)) {
-      if (rrclient_receiver_disconnect(r->url)) {
-         directory_disconnect_pending(r->url);
+   if (!save && rrclient_receiver_is_connected(url)) {
+      if (rrclient_receiver_disconnect(url)) {
+         directory_disconnect_pending(url);
       }
 
       return;
    }
 
    if (!proxy_server_online()) {
-      gtk_label_set_text(GTK_LABEL(directory_status), "Proxy rrbridge requires an online rrserver");
+      if (directory_status) {
+         gtk_label_set_text(GTK_LABEL(directory_status), "Proxy rrbridge requires an online rrserver");
+      } else {
+         Log(LOG_WARN, "gtk.receiver-directory", "Proxy rrbridge requires an online rrserver");
+      }
 
       return;
    }
 
-   if (GPOINTER_TO_INT(save)) {
-      receiver_connect_request(r->url, TRUE, NULL, FALSE);
+   if (save) {
+      receiver_connect_request(url, TRUE, NULL, FALSE);
 
       return;
    }
@@ -3458,13 +3431,71 @@ static void connect_clicked(GtkButton *button, gpointer save) {
       const char *room = existing ? existing : NULL;
 
       if (selected == 0 || (room && ws_room_name_valid(room))) {
-         receiver_connect_request(r->url, FALSE, room, selected == 0);
+         receiver_connect_request(url, FALSE, room, selected == 0);
       } else {
+         if (directory_status) {
          gtk_label_set_text(GTK_LABEL(directory_status), "Invalid existing room name.");
+      } else {
+         Log(LOG_WARN, "gtk.receiver-directory", "Invalid existing room name.");
+      }
       }
       g_free(existing);
    }
    gtk_widget_destroy(dialog);
+}
+
+void gtk_receiver_directory_connect(const char *url, const char *driver, gboolean save) {
+   if (!url || !*url || !driver || !*driver) {
+      return;
+   }
+   char *owned_url = g_strdup(url);
+   char *owned_driver = g_strdup(driver);
+   receiver_connect_selected(owned_url, owned_driver, save);
+   g_free(owned_driver);
+   g_free(owned_url);
+}
+
+static void connect_clicked(GtkButton *button, gpointer save) {
+   (void)button;
+   const receiver_directory_entry_t *r = selected_receiver();
+
+   if (!r) {
+      GtkTreeModel *model = NULL;
+      GtkTreeIter iter;
+      guint index = G_MAXUINT;
+      if (directory_primary_iter(&model, &iter)) {
+         gtk_tree_model_get(model, &iter, COL_INDEX, &index, -1);
+      }
+      if (index == G_MAXUINT - 2) {
+         /* A local USB receiver is opened by rrsdr, never by rrbridge.
+          * Its local room is UI-local and has no remote JOIN target. */
+         gtk_local_sdr_dialog_show();
+         if (rrclient_sdr_local_running()) {
+            gtk_chat_room_add("&local-sdr");
+         }
+         selection_changed(NULL, NULL);
+      } else if (index == G_MAXUINT - 1) {
+         directory_request_cluster_slice();
+      } else if (index == DIRECTORY_CLUSTER_ROOM_INDEX) {
+         char *profile = NULL, *room = NULL;
+         gtk_tree_model_get(model, &iter, COL_PROFILE, &profile, COL_URL, &room, -1);
+         if (profile && *profile && room && g_str_has_prefix(room, "#sdr-")) {
+            gboolean joined = rrclient_room_is_joined_on_server(profile, room);
+            gboolean ok = joined ? rrclient_room_request_part_on_server(profile, room) : rrclient_room_request_join_on_server(profile, room);
+            if (directory_status) {
+               char *message = ok ? g_strdup_printf(joined ? "Leaving %s on %s…" : "Joining %s on %s…", room, profile)
+                                  : g_strdup_printf("Unable to %s %s on %s; check server access.", joined ? "leave" : "join", room, profile);
+               gtk_label_set_text(GTK_LABEL(directory_status), message);
+               g_free(message);
+            }
+         }
+         g_free(profile);
+         g_free(room);
+      }
+      return;
+   }
+
+   gtk_receiver_directory_connect(r->url, r->driver, GPOINTER_TO_INT(save));
 }
 
 static void receiver_failed(const char *event, const char *data, rrconn_t *connection, void *unused) {
