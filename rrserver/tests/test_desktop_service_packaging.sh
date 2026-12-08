@@ -27,7 +27,7 @@ assert 'ExecStart=/usr/bin/rrserver -f /etc/rustyrig/rrserver.cfg' in unit
 assert 'WantedBy=default.target' in unit
 assert 'systemctl disable --now rustyrig-server.service' in setup
 assert 'update-rc.d rrserver disable' in setup
-assert 'install -m755 packaging/rrserver.rc "$$init"' in rules
+assert 'install -m755 packaging/rrserver.rc debian/rustyrig-server.rrserver.init' in rules
 assert 'dh_installinit -p rustyrig-server --name=rrserver --no-enable --no-start --no-stop-on-upgrade' in rules
 assert not Path('debian/rustyrig-server.rrserver.init').is_symlink()
 assert not Path('debian/rustyrig-server.rrserver.init').exists()
