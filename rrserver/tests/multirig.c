@@ -480,6 +480,22 @@ int main(void) {
    rr_backend_fini();
    assert(!rig.rigs && !rig.default_cat && live_backends == 0);
 
+   /* A disabled configured rig must not execute its constructor, even if
+    * that constructor would fail or contact unavailable physical hardware. */
+   dict_add(cfg, "rig:second.fail-create", "true");
+   dict_add(cfg, "rig:second.enabled", "false");
+   assert(!rr_backend_init());
+   rr_server_rig_t *disabled = rr_rig_registry_find_alias(rig.rigs, "second");
+   assert(disabled && rr_rig_halted(disabled) && !rr_server_rig_backend(disabled));
+   assert(rr_server_vfo_count(disabled) == 1);
+   assert(live_backends == 1);
+   rr_backend_drain_all();
+   (void)rr_backend_poll_all();
+   rr_backend_fini();
+   assert(live_backends == 0);
+   dict_del(cfg, "rig:second.enabled");
+   dict_del(cfg, "rig:second.fail-create");
+
    /* Duplicate aliases and invalid backend names are deterministic startup failures and always tear down partially constructed instances. */
    dict_add(cfg, "rig.instances", "first first");
    assert(rr_backend_init());
