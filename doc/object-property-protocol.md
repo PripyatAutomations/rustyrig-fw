@@ -1,7 +1,17 @@
-# UUID object/property protocol (Phase 4)
+# UUID object/property protocol (historical Phase 4 implementation notes)
 
-Status: implemented on `multirig`. Live WebSockets require the single
-`rustyrig.v1` compact wire format; there is no old-protocol compatibility.
+> **December 2026 compatibility update:** The current
+> [librrprotocol wire schema](https://github.com/PripyatAutomations/librrprotocol/blob/main/wire-schema.json)
+> declares `rustyrig.v2`, not `rustyrig.v1`; it has baseline
+> capability negotiation and optional descriptor metadata. This
+> document's original Phase 4 implementation narrative predates those
+> commits. Treat its browser parity and original-branch assertions as
+> historical until revalidated. The authoritative current wire and CAP
+> contract is in [wire-v2](https://github.com/PripyatAutomations/librrprotocol/blob/main/doc/wire-v2.md).
+
+Original status snapshot: implemented on the former `multirig` branch;
+the current source of truth is `main`. Wire-major v1 is incompatible
+with v2; protocol-downgrade compatibility is not provided.
 
 ## Ownership and implementation
 
