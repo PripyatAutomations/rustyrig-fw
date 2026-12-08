@@ -197,6 +197,7 @@ typedef struct {
    GBytes *pcm;
    unsigned channels;
    guint64 frames;
+   char failure_reason[256];
 } rr_board_prepare_t;
 static void board_pad_drop_pcm(rr_board_pad_t *pad) {
    if (pad->pcm) {
@@ -240,8 +241,9 @@ static gboolean board_prepare_done(gpointer data) {
                 job->pad, job->slot + 1, RR_BOARD_CACHE_BUDGET / (1024u * 1024u));
          }
       } else {
-         Log(LOG_WARN, "soundboard", "Soundboard %u pad %u could not predecode %s; using streaming fallback",
-             job->slot + 1, job->pad, job->path);
+         Log(LOG_WARN, "soundboard", "Soundboard %u pad %u could not predecode %s: %s; using streaming fallback",
+             job->slot + 1, job->pad, job->path,
+             job->failure_reason[0] ? job->failure_reason : "decoder produced no usable PCM");
       }
    }
    g_clear_pointer(&job->pcm, g_bytes_unref);
@@ -322,6 +324,21 @@ static void board_prepare_worker(gpointer data, gpointer unused) {
       }
    }
 done:
+   if (!job->pcm && !g_atomic_int_get(&board_prepare_shutdown)) {
+      if (error)
+         g_snprintf(job->failure_reason,sizeof(job->failure_reason),"%s",error->message);
+      else if (!decoder)
+         g_snprintf(job->failure_reason,sizeof(job->failure_reason),"GStreamer decoder did not start (check gst-launch-1.0 and plugins)");
+      else if (!job->channels)
+         g_snprintf(job->failure_reason,sizeof(job->failure_reason),"GStreamer returned no valid 16 kHz PCM WAV header (check decoder plugins)");
+      else if (total >= RR_BOARD_CACHE_FILE_LIMIT)
+         g_snprintf(job->failure_reason,sizeof(job->failure_reason),"decoded clip exceeds %u MiB file limit",
+             (unsigned)(RR_BOARD_CACHE_FILE_LIMIT/(1024u*1024u)));
+      else if (!g_subprocess_get_successful(decoder))
+         g_snprintf(job->failure_reason,sizeof(job->failure_reason),"GStreamer exited unsuccessfully (status=%d)",g_subprocess_get_exit_status(decoder));
+      else
+         g_snprintf(job->failure_reason,sizeof(job->failure_reason),"incomplete decoded PCM (bytes=%" G_GUINT64_FORMAT ", channels=%u)",total,job->channels);
+   }
    if (fd >= 0) close(fd);
    if (temporary) {
       g_unlink(temporary);
