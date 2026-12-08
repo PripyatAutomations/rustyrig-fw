@@ -27,6 +27,8 @@ bool rr_object_cache_dump_selected(rr_object_cache_t *, const char *reference, r
 bool rr_object_cache_dump_context(rr_object_cache_t *, const char *reference, const char *room, rr_object_cache_dump_fn, void *);
 bool rr_object_cache_in_context(rr_object_cache_t *, const char *uuid, const char *room);
 void rrclient_objects_register_events(void);
+/* Core owner only: an active negotiated inventory subscription. */
+bool rrclient_inventory_watch_active(rrconn_t *conn);
 const char *rrclient_objects_subscription(void);
 bool rrclient_object_dump_selected(const char *reference, rr_object_cache_dump_fn emit, void *user);
 bool cmd_rig(int argc, char **args);
