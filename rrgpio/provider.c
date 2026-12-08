@@ -5,7 +5,16 @@
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
+#include <ctype.h>
 
+static bool chip_path(const char *path) {
+   static const char prefix[] = "/dev/gpiochip";
+   if (!path || strncmp(path, prefix, sizeof(prefix)-1)) return false;
+   path += sizeof(prefix)-1;
+   if (!isdigit((unsigned char)*path)) return false;
+   for (; *path; ++path) if (!isdigit((unsigned char)*path)) return false;
+   return true;
+}
 static void copy(char *dst, size_t cap, const char *src) {
    snprintf(dst, cap, "%s", src ? src : "");
 }
@@ -38,7 +47,7 @@ bool rrgpio_provider_chip(unsigned index, rrgpio_chip_info *out) {
 }
 
 bool rrgpio_provider_line(const char *path, unsigned offset, rrgpio_line_info *out) {
-   if (!path || !out || strncmp(path, "/dev/gpiochip", 13)) {
+   if (!out || !chip_path(path)) {
       errno = EINVAL;
       return false;
    }
@@ -59,7 +68,7 @@ bool rrgpio_provider_line(const char *path, unsigned offset, rrgpio_line_info *o
 }
 rrgpio_line *rrgpio_provider_claim(const char *chip, unsigned offset, bool output,
                                     bool active_low, bool safe, const char *consumer) {
-   if (!chip || strncmp(chip, "/dev/gpiochip", 13)) {
+   if (!chip_path(chip)) {
       errno = EINVAL;
       return NULL;
    }
