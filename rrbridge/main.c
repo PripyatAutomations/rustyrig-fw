@@ -80,6 +80,7 @@ struct bridge_host {
    void *instance;
    rrp_bridge_ipc_message_t caps;
    uint64_t stats_ipc_in, stats_ipc_out, stats_pcm_bytes, stats_pcm_frames, stats_errors;
+   uint64_t pcm_ipc_dropped_samples, pcm_ipc_drop_report_at;
    uint64_t iq_frames, iq_samples, iq_drops, iq_sequence;
 };
 static void message(struct bridge_host *host, rrp_bridge_ipc_message_t *m, uint32_t type) {
@@ -188,6 +189,13 @@ static void audio(void *user, const int16_t *samples, size_t count, unsigned rat
       if (sent == 0) {
          /* Backpressure is an expected lossy-media condition, not a
           * closed worker. Do not falsely count dropped frames as sent. */
+         host->pcm_ipc_dropped_samples += length;
+         uint64_t now = mono_us();
+         if (!host->pcm_ipc_drop_report_at || now - host->pcm_ipc_drop_report_at >= UINT64_C(5000000)) {
+            Log(LOG_WARN, "rrbridge.audio", "driver=%s bridge=%s PCM IPC backpressure: cumulative dropped samples=%llu rate=%u",
+                host->driver, host->name, (unsigned long long)host->pcm_ipc_dropped_samples, rate);
+            host->pcm_ipc_drop_report_at = now;
+         }
          offset += length;
          continue;
       }
