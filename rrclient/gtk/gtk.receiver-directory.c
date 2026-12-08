@@ -2760,6 +2760,7 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
        (!strcmp(r->driver, "sdrlist") &&
         ((r->description && (g_strrstr(r->description, "Web-888") || g_strrstr(r->description, "PhantomSDR"))) ||
          (r->name && g_strrstr(r->name, "PhantomSDR")))));
+   GtkWidget *kiwi_compat = NULL;
    if (kiwi_candidate) {
       GUri *uri = g_uri_parse(r->url, G_URI_FLAGS_NONE, NULL);
       const char *host = uri ? g_uri_get_host(uri) : NULL;
@@ -2774,12 +2775,11 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
          /* Web-888 and PhantomSDR Kiwi emulation normally uses the public
           * receiver's own port; UberSDR exposes it on the optional 8073 port. */
          char *target = g_strdup(r->url);
-         GtkWidget *compat = gtk_menu_item_new_with_label("Add Kiwi-compatible connection (operator-enabled)…");
-         g_object_set_data_full(G_OBJECT(compat), "kiwi-compatible-url", target, g_free);
-         g_object_set_data_full(G_OBJECT(compat), "kiwi-compatible-name",
+         kiwi_compat = gtk_menu_item_new_with_label("Add Kiwi-compatible connection (operator-enabled)…");
+         g_object_set_data_full(G_OBJECT(kiwi_compat), "kiwi-compatible-url", target, g_free);
+         g_object_set_data_full(G_OBJECT(kiwi_compat), "kiwi-compatible-name",
                                 g_strdup(r->name ? r->name : "SDR"), g_free);
-         g_signal_connect(compat, "activate", G_CALLBACK(add_sdr_clicked), NULL);
-         gtk_menu_shell_append(GTK_MENU_SHELL(menu), compat);
+         g_signal_connect(kiwi_compat, "activate", G_CALLBACK(add_sdr_clicked), NULL);
       }
       if (uri) g_uri_unref(uri);
    }
@@ -2865,6 +2865,11 @@ static gboolean directory_context_menu(GtkWidget *widget, GdkEventButton *event,
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), sequential);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), random);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), cancel);
+   if (kiwi_compat) {
+      /* Optional protocol emulation is an advanced fallback, not a primary action. */
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu), kiwi_compat);
+   }
    gtk_widget_show_all(menu);
    g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
    gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
