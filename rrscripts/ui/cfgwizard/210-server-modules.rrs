@@ -181,3 +181,25 @@ event ui.timer {
         wz_status("No server acknowledgment. Reopen to verify saved values.")
     }
 }
+
+event ui.wizard.page {
+    if (event.page != "cfgwizard/210-server-modules.rrs" ||
+        event.action != "validate") return
+    int i = 0
+    while (i < state.get("wz.setting.count")) {
+        dict row = state.get("wz.setting.s" + string.str(i))
+        if (row.action == "module" && row.writable) {
+            string id = "wz_setting_" + string.str(i) + "_value"
+            string value = ui.val(id)
+            if (row.kind == "bool") {
+                value = ui.val(id) ? "true" : "false"
+            }
+            if (value != state.get("wz.setting.expected.s" + string.str(i))) {
+                state.set("wz.validation",
+                    "Save the changed settings before leaving this page.")
+                return
+            }
+        }
+        i++
+    }
+}
