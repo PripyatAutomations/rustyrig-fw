@@ -1,6 +1,16 @@
-# RustyScript client API audit — pre-public review
+# RustyScript client API audit — historical pre-public review
 
-**Status:** experimental (2026-12-04). This is a source-based audit,
+> **Historical audit; not the current API reference.** The original
+> baseline below was collected on December 4, 2026. Subsequent
+> December 8 changes introduced first-class `widget` values, typed
+> factories, packing, and shared RustyUI layout-VM factories.
+> For current implementation and argument signatures, use the
+> [canonical RustyScript UI API](https://github.com/PripyatAutomations/librustyaxe/blob/main/rustyscript/UI-API.md)
+> and [RustyRig UI host API](RUSTYSCRIPT-UI.md). Other audit
+> findings below are **not automatically resolved** by those additions.
+> See [documentation audit](DOCUMENTATION-AUDIT-2026-12-08.md).
+
+**Status of original audit:** experimental (2026-12-04). This is a source-based audit,
 not a promise of stable compatibility. Client bindings live in
 `rrclient/script.c`; shared registration in `rrscript/host.c` and
 server bindings must be reviewed separately. Existing packaged scripts
