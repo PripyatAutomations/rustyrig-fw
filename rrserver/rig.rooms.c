@@ -249,6 +249,62 @@ bool rrserver_rig_room_add(rr_server_rig_t *radio) {
    return configure_room(radio, NULL);
 }
 
+/* A live Hamlib capability probe must never re-provision the room, erase
+ * unrelated VFO bindings, or touch PCM routing. Change only the affected
+ * rig's bindings and availability masks on the main server thread. */
+typedef struct {
+   rr_server_rig_t *radio;
+   const char *room;
+   uint32_t mask;
+} runtime_vfo_refresh_t;
+static bool runtime_vfo_refresh(rr_server_vfo_t *vfo,void *data) {
+   runtime_vfo_refresh_t *ctx=data;
+   rr_vfo_t index;
+   if (!rr_server_vfo_native_index(vfo,&index) || index<0 || index>=32) return false;
+   bool available=rr_backend_vfo_supported(ctx->radio,vfo);
+   if (available) ctx->mask|=UINT32_C(1)<<index;
+#ifdef USE_SQLITE
+   if (!(available ? db_room_vfo_add(masterdb,ctx->room,rr_server_vfo_id(vfo)) :
+                      db_room_vfo_remove(masterdb,ctx->room,rr_server_vfo_id(vfo))))
+      return true;
+#endif
+   return false;
+}
+bool rrserver_rig_room_refresh_capabilities(rr_server_rig_t *radio) {
+   if (!radio || !rig.rigs) return true;
+   const char *room=rr_rig_registry_room(rig.rigs,radio);
+   if (!room || !*room) return true;
+   runtime_vfo_refresh_t ctx={.radio=radio,.room=room};
+   if (rr_server_vfo_foreach(radio,runtime_vfo_refresh,&ctx)) return true;
+   const char *alias=rr_rig_registry_alias(rig.rigs,radio);
+   uint32_t tuning_mask=rr_rig_config_get_bool(alias,"rx-independent-tuning",false) ? ctx.mask : 0;
+   char *independent=rr_rig_config_get_exp(alias,"rx-independent-vfos");
+   if (independent) {
+      tuning_mask=0;
+      char *save=NULL;
+      for (char *id=strtok_r(independent,", \\t",&save);id;id=strtok_r(NULL,", \\t",&save)) {
+         char native[2]={(char)toupper((unsigned char)id[0]),0};
+         rr_server_vfo_t *vfo=!id[1]?rr_server_vfo_find_alias(radio,native):NULL;
+         rr_vfo_t index;
+         if (vfo && rr_server_vfo_native_index(vfo,&index) &&
+             index>=0 && index<32 && rr_backend_vfo_supported(radio,vfo))
+            tuning_mask|=UINT32_C(1)<<index;
+      }
+   }
+   free(independent);
+   bool ok=ws_room_set_vfo_mask(room,ctx.mask) &&
+           ws_room_set_rx_tuning_mask(room,tuning_mask);
+#ifdef USE_SQLITE
+   ok=ok && db_room_ensure(masterdb,room,true,ctx.mask,"server");
+#endif
+   if (ok && radio==rr_rig_registry_default(rig.rigs))
+      ws_set_authoritative_vfo_mask(ctx.mask);
+   if (ok)
+      Log(LOG_INFO,"rig.rooms","Rig %s runtime VFO capability mask=0x%x RX tunable=0x%x (room %s)",
+          alias?alias:"(unknown)",ctx.mask,tuning_mask,room);
+   return !ok;
+}
+
 #ifdef USE_SQLITE
 /* Old temporary bridges left station-rigN bootstrap rooms in SQLite. Keep only rooms claimed by an actual rig on this startup. */
 static bool prune_unclaimed_rig_rooms(void) {
