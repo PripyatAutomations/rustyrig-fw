@@ -172,7 +172,9 @@ event script.init {
 }
 
 event ui.click {
-    if (state.get("wz.active") != true) return
+    if (state.get("wz.active") != true) {
+        return
+    }
     if (event.id == "wz_card_add") {
         wz_save_card()
         return
@@ -181,8 +183,12 @@ event ui.click {
     while (i < state.get("wz.device.count")) {
         if (event.id == "wz_dev_" + string.str(i) + "_pick") {
             dict device = state.get("wz.device.d" + string.str(i))
-            if (device.direction == "capture") ui.set("wz_card_rx", device.uri)
-            if (device.direction == "playback") ui.set("wz_card_tx", device.uri)
+            if (device.direction == "capture") {
+                ui.set("wz_card_rx", device.uri)
+            }
+            if (device.direction == "playback") {
+                ui.set("wz_card_tx", device.uri)
+            }
             return
         }
         i++
@@ -190,7 +196,9 @@ event ui.click {
 }
 event client.server.config.routing {
     if (state.get("wz.active") != true || event.profile != wz_profile() ||
-        state.get("wz.pending") != "card") return
+        state.get("wz.pending") != "card") {
+        return
+    }
     if (event.action == "rejected") {
         wz_pending("")
         state.set("wz.graphvalid", false)
@@ -221,7 +229,9 @@ event ui.timer {
 
 event ui.wizard.page {
     if (event.page != "cfgwizard/050-server-soundcards.rrs" ||
-        event.action != "validate") return
+        event.action != "validate") {
+        return
+    }
     if (ui.val("wz_card_rx") != "none" || ui.val("wz_card_tx") != "none") {
         state.set("wz.validation",
             "Choose Add and apply sound device, or clear the unfinished selection.")
