@@ -50,6 +50,8 @@ static gboolean valid_script_name(const char *name) {
    const char *base = name;
    if (g_str_has_prefix(name, "autoload/")) {
       base = name + strlen("autoload/");
+   } else if (g_str_has_prefix(name, "client/ui/cfgwizard/")) {
+      base = name + strlen("client/ui/cfgwizard/");
    } else if (g_str_has_prefix(name, "client/ui/")) {
       base = name + strlen("client/ui/");
    } else if (g_str_has_prefix(name, "rackbay/")) {
@@ -217,6 +219,7 @@ static void script_catalog(GPtrArray *files, gpointer unused) {
       script_catalog_scan(roots[i], "autoload", "autoload/", seen);
       script_catalog_scan(roots[i], "rackbay", "rackbay/", seen);
       script_catalog_scan(i ? roots[i] : user, "ui", "client/ui/", seen);
+      script_catalog_scan(i ? roots[i] : user, "ui/cfgwizard", "client/ui/cfgwizard/", seen);
    }
    GHashTableIter iter;
    gpointer key;
@@ -264,6 +267,9 @@ static const char *script_status(const char *name, gpointer unused) {
    }
    g_free(path);
    if (script_is_layout(name)) {
+      if (g_str_has_prefix(name, "client/ui/cfgwizard/")) {
+         return layer == 0 ? "Wizard page · User" : layer == 1 ? "Wizard page · System" : "Wizard page · Packaged";
+      }
       return layer == 0 ? "UI layout · User" : layer == 1 ? "UI layout · System" : "UI layout · Packaged";
    }
    if (!rrclient_script_host) {
@@ -385,7 +391,9 @@ static void script_unload(GtkWidget *browser, const char *name, gpointer unused)
 static void script_reload(GtkWidget *browser, const char *name, gpointer unused) {
    (void)unused;
    if (script_is_layout(name)) {
-      script_message(browser, "Layout saved", name, "reopen the TUI view or restart the TUI for persistent workspace layouts");
+      script_message(browser, "Layout saved", name, g_str_has_prefix(name, "client/ui/cfgwizard/")
+         ? "Reopen the configuration wizard to reload its pages."
+         : "Reopen the TUI view or restart the TUI for persistent workspace layouts");
       return;
    }
    script_runtime_action(browser, name, "reload");
