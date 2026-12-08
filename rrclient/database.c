@@ -23,15 +23,15 @@ static int client_vacuum_interval, client_vacuum_restarts;
 static int startup_schema_version = -1;
 static bool startup_db_existed;
 /* SQLite's profile callback fires after execution without requiring callers
- * to sprinkle stopwatches through hundreds of prepared statements. Never
- * log SQL text or bound parameter values (they can contain user secrets). */
+ * to sprinkle stopwatches through hundreds of prepared statements. SQL
+ * tracing is opt-in; literals are masked by default, and bindings never expanded. */
 static int client_sql_profile(unsigned type, void *user, void *statement, void *duration) {
    (void)user;
    if (type == SQLITE_TRACE_STMT && statement) {
       if (cfg_get_bool("debug.db.show-sql", false)) {
-         char *safe = rr_sql_trace_safe_statement(statement);
-         Log(LOG_INFO, "debug.db", "Client SQL: %s", safe);
-         g_free(safe);
+         char *sql = rr_sql_trace_statement(statement, cfg_get_bool("debug.db.show-sql-unredacted", false));
+         Log(LOG_INFO, "debug.db", "Client SQL: %s", sql);
+         g_free(sql);
       }
       return 0;
    }
