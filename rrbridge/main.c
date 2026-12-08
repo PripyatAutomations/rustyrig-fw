@@ -91,6 +91,14 @@ static void message(struct bridge_host *host, rrp_bridge_ipc_message_t *m, uint3
 static void send_message(struct bridge_host *host, const rrp_bridge_ipc_message_t *m) {
    // No unbounded output queue. A stalled parent forces a clean reconnect.
    if (!rrp_bridge_ipc_send(RRP_BRIDGE_IPC_FD, m)) {
+      const int saved_errno = errno;
+      const bool valid = rrp_bridge_ipc_valid(m);
+      /* Avoid Log(): its forwarding callback uses this exact IPC and
+       * could recursively fail without exposing the first error. */
+      fprintf(stderr, "rrbridge IPC send failed: driver=%s type=%u valid=%s errno=%d (%s)\n",
+              host->driver, m->type, valid ? "yes" : "no",
+              saved_errno, saved_errno ? strerror(saved_errno) : "validation failed");
+      fflush(stderr);
       host->stats_errors++;
       host->failed = true;
    } else {
@@ -335,8 +343,10 @@ static void state(void *user, bool available, uint64_t hz, const char *mode) {
 
    if (available) {
       if (!capability_message(host, &m)) {
+         fprintf(stderr, "rrbridge capabilities invalid: driver=%s receiver state online\n", host->driver);
+         fflush(stderr);
+         host->stats_errors++;
          host->failed = true;
-
          return;
       }
 
@@ -377,8 +387,11 @@ static void complete(void *user, uint64_t request, bool success) {
    struct bridge_host *host = user;
 
    if (!request || request != host->pending) {
+      fprintf(stderr, "rrbridge completion mismatch: driver=%s request=%llu pending=%llu\n",
+              host->driver,(unsigned long long)request,(unsigned long long)host->pending);
+      fflush(stderr);
+      host->stats_errors++;
       host->failed = true;
-
       return;
    }
    rrp_bridge_ipc_message_t m;
@@ -533,6 +546,10 @@ int main(int argc, char **argv) {
             }
 
             if (got < 0 || strcmp(command.name, name) || strcmp(command.driver, driver_name)) {
+               fprintf(stderr, "rrbridge IPC receive invalid: driver=%s recv=%d type=%u name=%s\n",
+                       driver_name, got, got > 0 ? command.type : 0,
+                       got > 0 ? command.name : "(unreadable)");
+               fflush(stderr);
                host.stats_errors++;
                host.failed = true;
                break;
@@ -560,6 +577,10 @@ int main(int argc, char **argv) {
             }
 
             if (command.type != RRP_BRIDGE_IPC_SET || host.pending) {
+               fprintf(stderr, "rrbridge unexpected IPC command: driver=%s type=%u pending=%llu\n",
+                       driver_name,command.type,(unsigned long long)host.pending);
+               fflush(stderr);
+               host.stats_errors++;
                host.failed = true;
                break;
             }
