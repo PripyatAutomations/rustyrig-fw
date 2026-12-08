@@ -103,5 +103,5 @@ A provider/plugin registers a stable block class and instance name, e.g.
 
 `gtk.map.c` now offers a persistent **75–250% label-size slider** under
 Map > Layers & Filters. It scales country/city labels, gridsquares,
-decodes, markers and legend without changing geographic zoom; collision
+decodes and user markers without changing geographic zoom. The compact\nlegend keeps its fixed UI layout; collision
 metrics respond to the larger text. It remains a per-client display setting.
