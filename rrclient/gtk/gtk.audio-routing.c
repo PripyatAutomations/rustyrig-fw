@@ -8551,7 +8551,10 @@ static void routing_send_to_page(GtkMenuItem *item, gpointer unused) {
       uint32_t left = move_src ? destination : routing_block_page(src);
       uint32_t right = move_dst ? destination : routing_block_page(dst);
       if (left != right) {
-         problem = src;
+         problem = move_src ? dst : src;
+         Log(LOG_WARN,"gtk.routing",
+             "Page move %u refused: cross-page PCM edge %s -> %s (moving source=%s destination=%s; final pages %u/%u)",
+             destination,src,dst,move_src?"yes":"no",move_dst?"yes":"no",left,right);
          break;
       }
    }
@@ -8591,7 +8594,9 @@ static void routing_send_to_page(GtkMenuItem *item, gpointer unused) {
          uint32_t page_a = a ? destination : routing_block_page(src->id);
          uint32_t page_b = b ? destination : routing_block_page(dst->id);
          if (page_a != page_b) {
-            problem = src->id;
+            problem = a ? dst->id : src->id;
+            Log(LOG_WARN,"gtk.routing","Page move %u refused: serial link %s -> %s would span pages %u/%u",
+                destination,src->id,dst->id,page_a,page_b);
          }
       }
    }
