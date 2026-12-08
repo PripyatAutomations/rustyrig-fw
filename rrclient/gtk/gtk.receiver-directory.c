@@ -579,6 +579,7 @@ static void snapshot_received(const rr_event_message_t *message, void *unused) {
       receiver_directory_entry_t *e = &entries[i];
 #define VIEW_FIELD(name) e->name = r->name
       VIEW_FIELD(driver);
+      VIEW_FIELD(catalog);
       VIEW_FIELD(url);
       VIEW_FIELD(name);
       VIEW_FIELD(description);
@@ -1573,7 +1574,7 @@ static gboolean visible_receiver(GtkTreeModel *model, GtkTreeIter *iter, gpointe
              directory_pending_local(r->url);
    if (receiver_directory_entry_web_only(r) &&
        (!show_web_only || !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(show_web_only)))) return FALSE;
-   if (!user_branch && !rr_sdr_source_visible(r->driver, r->manual, directory_sources_mask)) return FALSE;
+   if (!user_branch && !rr_sdr_source_visible(r->driver, r->catalog, r->manual, directory_sources_mask)) return FALSE;
    if (!favorite_branch && !user_branch && !receiver_directory_entry_web_only(r) && show_unavailable &&
        !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(show_unavailable)) &&
        !(show_unreachable_pref && rrclient_local_bridge_ui_failed(r->url)) &&
