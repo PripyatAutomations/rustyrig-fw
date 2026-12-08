@@ -32,6 +32,41 @@ Passwords/session bypass are not yet supported by that dialog. Existing
 KiwiSDR operator opt-outs remain enforced. FM-DX uses its experimental
 MP3 receive decoder, which requires ffmpeg at runtime.
 
+## Two additional playable KiwiSDR directories
+
+The server-wide public catalog now includes **CQDX KiwiSDR** (published
+machine-readable JSON at
+`https://cqdx.io/api/v1/receivers/kiwisdr`) and the **Receiverbook
+KiwiSDR** map (`https://www.receiverbook.de/map?type=kiwisdr`) in addition
+to the existing Aether Kiwi and Receiverbook OpenWebRX feeds.
+
+- Both use the **existing native KiwiSDR transport**. No additional
+  `rrbridge` module is needed.
+- Each gets a separate source preset in **Edit Directories**, separate
+  independent display filter, and the same 24-hour bounded server-side
+  cache with last-good snapshot recovery.
+- The CQDX adapter uses the documented `source/updatedAt/receivers`
+  envelope, validates the base URL, frequency-range units (kHz to Hz),
+  latitude/longitude and user counts. Its published counts are from the
+  last six-hour source refresh, **not live occupancy**. Attribution is
+  `CQDX (cqdx.io)`; https://cqdx.io/terms applies.
+- Receiverbook's map embeds a read-only JSON snapshot of listed
+  receivers. This is an unsupported HTML integration and may change.
+  Never crawl its paginated site or probe individual receivers.
+- The platform driver and directory provider are separate: CQDX and
+  Receiverbook Kiwi entries are `driver=kiwi`, allowing the usual
+  audio, waterfall and operator permission checks. A source listing
+  does not override an individual receiver's access settings.
+- The existing receiver records use canonical URLs as keys; overlapping
+  Aether/CQDX/Receiverbook stations **merge instead of appearing
+  several times**. This expands discovery/fallback coverage, not a
+  guaranteed count of unique new online receivers.
+
+Both can be disabled independently; existing source-file profiles gain
+one-time new presets without losing custom sources or preferences.
+The CQDX integration does not scrape the protected Kiwi upstream list
+or bypass any operator/site restrictions.
+
 ## Receiver directory expansion (December 2026)
 
 We distinguish three cases so the public directory does not silently
