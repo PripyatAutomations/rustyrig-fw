@@ -593,7 +593,8 @@ bool rr_audio_engine_stream_status(rr_audio_engine_t *e, const char *id, rr_audi
                                            .queued_frames = s->count,
                                            .dropped_frames = s->dropped_frames,
                                            .starvation_events = s->starvation_events,
-                                           .resampling = s->fir != NULL};
+                                           .resampling = s->fir != NULL,
+                                           .route = s->route};
    }
    g_mutex_unlock(&e->lock);
 
