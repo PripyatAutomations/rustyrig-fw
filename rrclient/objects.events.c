@@ -629,6 +629,20 @@ static void explorer_property_snapshot_run(void *data) {
       dict_add(snapshot->reply, "value", dict_get((dict *)state, "property.value", ""));
       dict_add(snapshot->reply, "version", dict_get((dict *)state, "property.version", ""));
    }
+   /* Preserve the server's native constraints and write capability. Never
+    * manufacture a 0..100 slider for a discrete CAT control. */
+   const dict *schema = cache ? rr_object_cache_property(cache, snapshot->uuid, snapshot->property, true) : NULL;
+   if (schema) {
+      dict_add(snapshot->reply, "type", dict_get((dict *)schema, "property.type", ""));
+      dict_add_bool(snapshot->reply, "writable", dict_get_bool((dict *)schema, "property.writable", false));
+      const char *keys[] = {"minimum", "maximum", "step", "enum", "unit"};
+      for (size_t i = 0; i < G_N_ELEMENTS(keys); ++i) {
+         char source[64];
+         snprintf(source, sizeof(source), "property.%s", keys[i]);
+         const char *value = dict_get((dict *)schema, source, NULL);
+         if (value) dict_add(snapshot->reply, keys[i], value);
+      }
+   }
 }
 
 static void explorer_property_request(const char *event, const char *payload, rrconn_t *connection, void *unused) {
