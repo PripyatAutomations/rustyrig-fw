@@ -6711,6 +6711,51 @@ static void audio_control_request(const rr_event_message_t *message, void *unuse
                break;
             }
          }
+         if (req->output == 'H') {
+            /* hq.mix -> one output device, chosen without changing the
+             * engine's sample clock or touching TX. Default is dsp0. */
+            if (!strcmp(sink,"sink.client.dsp0")) {
+               g_mutex_lock(&rx_sink_lock);
+               hq_output_extra=-1;
+               g_mutex_unlock(&rx_sink_lock);
+               rrclient_database_setting_set(HQ_OUTPUT_KEY,"sink.client.dsp0");
+               Log(LOG_INFO,"audio.routing","HQ mixer output switched to primary dsp0");
+               event_emit("client.audio.route.changed",NULL,NULL);
+               break;
+            }
+            if (!ep || ep->capture || !audio_extra_mixer_enable(ep)) {
+               Log(LOG_WARN,"audio.routing","Cannot select %s for HQ playback: sound device or mixer unavailable",sink);
+               break;
+            }
+            const rr_pcm_stream_format_t fmt={audio_hq_output_rate(),2,RR_PCM_S16LE};
+            rr_pcm_stream_format_t current={0};
+            if (rr_audio_engine_stream_format(ep->mixer,"hq.mix",&current) &&
+                (current.sample_rate_hz!=fmt.sample_rate_hz || current.channels!=2 || current.format!=RR_PCM_S16LE))
+               rr_audio_engine_remove_stream(ep->mixer,"hq.mix");
+            if (!rr_audio_engine_add_stream_format(ep->mixer,"hq.mix",&fmt) ||
+                !rr_audio_engine_route(ep->mixer,"hq.mix",'S')) {
+               Log(LOG_WARN,"audio.routing","Cannot connect HQ stereo bus to %s",ep->device);
+               break;
+            }
+            if (!ep->sources) ep->sources=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
+            g_hash_table_replace(ep->sources,g_strdup("hq.mix"),GINT_TO_POINTER((gint)'S'));
+            if (!audio_extra_activate(ep)) {
+               Log(LOG_WARN,"audio.routing","HQ destination %s failed to open; keeping previous speaker",ep->device);
+               break;
+            }
+            char *enabled_key=audio_device_mixer_key(ep);
+            char *route_key=audio_device_route_key(ep,"hq.mix");
+            rrclient_database_setting_set(enabled_key,"true");
+            rrclient_database_setting_set(route_key,"S:hq.mix");
+            rrclient_database_setting_set(HQ_OUTPUT_KEY,ep->id);
+            g_free(route_key);g_free(enabled_key);
+            g_mutex_lock(&rx_sink_lock);
+            hq_output_extra=(gint)(ep-extra_audio);
+            g_mutex_unlock(&rx_sink_lock);
+            Log(LOG_INFO,"audio.routing","HQ mixer output switched to %s (%s); primary dsp0 silenced",ep->id,ep->device);
+            event_emit("client.audio.route.changed",NULL,NULL);
+            break;
+         }
          if (!ep) {
             break;
          }
