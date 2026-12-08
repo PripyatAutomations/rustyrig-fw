@@ -62,6 +62,7 @@ typedef struct {
    double center_lat, center_lon;
    gdouble zoom, pan_x, pan_y, render_offset_x;
    double label_scale; /* User preference, independent of geographic zoom. */
+   guint label_size_save_source;
    gboolean dragging;
    gdouble drag_x, drag_y;
    rr_event_token_t token;
@@ -78,13 +79,22 @@ static MapView map_view;
 static double map_label_font(const MapView *v, double points) {
    return points * CLAMP(v->label_scale, .75, 2.50);
 }
-static void map_label_size_changed(GtkRange *range, gpointer data) {
+static gboolean map_label_size_save(gpointer data) {
    MapView *v = data;
-   unsigned percent = (unsigned)CLAMP(lround(gtk_range_get_value(range)), MAP_LABEL_MIN, MAP_LABEL_MAX);
-   v->label_scale = percent / 100.;
+   v->label_size_save_source = 0;
+   unsigned percent = (unsigned)CLAMP(lround(v->label_scale * 100.), MAP_LABEL_MIN, MAP_LABEL_MAX);
    char text[12];
    g_snprintf(text, sizeof(text), "%u", percent);
    (void)rrclient_database_setting_set(MAP_LABEL_SIZE_KEY, text);
+   return G_SOURCE_REMOVE;
+}
+static void map_label_size_changed(GtkRange *range, gpointer data) {
+   MapView *v = data;
+   unsigned percent = (unsigned)CLAMP(lround(gtk_range_get_value(range)), MAP_LABEL_MIN, MAP_LABEL_MAX);
+   if (fabs(v->label_scale - percent / 100.) < .001) return;
+   v->label_scale = percent / 100.;
+   if (v->label_size_save_source) g_source_remove(v->label_size_save_source);
+   v->label_size_save_source = g_timeout_add(250, map_label_size_save, v);
    if (v->canvas) gtk_widget_queue_draw(v->canvas);
 }
 #define MAP_USER_MARKER_LIMIT 512
@@ -2897,6 +2907,10 @@ void rr_gtk_map_show(void) {
 }
 void rr_gtk_map_shutdown(void) {
    MapView *v = &map_view;
+   if (v->label_size_save_source) {
+      g_source_remove(v->label_size_save_source);
+      map_label_size_save(v);
+   }
    if (v->token) {
       event_off_token(v->token);
    }
