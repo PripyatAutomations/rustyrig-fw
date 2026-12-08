@@ -6266,9 +6266,21 @@ static gboolean audio_canvas_press(GtkWidget *widget, GdkEventButton *event, gpo
          else srvgpio_block_menu(event,gpio_index);
          return TRUE;
       }
-      if (event->button==GDK_BUTTON_PRIMARY && !hit.on_port)
-         (void)rrui_patch_selection_index(audio_selected_nodes,
-                 MIN(v.count,G_N_ELEMENTS(audio_selected_nodes)),hit.node,FALSE,FALSE);
+      if (event->button==GDK_BUTTON_PRIMARY && event->type==GDK_BUTTON_PRESS) {
+         if (hit.on_port && audio_editable) {
+            if (v.nodes[hit.node].ports[hit.port].output) {
+               audio_drag_source=(gint)hit.node;
+               audio_drag_source_pin=hit.port;
+            } else {
+               audio_drag_target=(gint)hit.node;
+               audio_drag_target_pin=hit.port;
+            }
+         } else if (!hit.on_port) {
+            (void)rrui_patch_selection_index(audio_selected_nodes,
+                     MIN(v.count,G_N_ELEMENTS(audio_selected_nodes)),hit.node,FALSE,FALSE);
+         }
+         audio_drag_x=x; audio_drag_y=y;
+      }
       server_audio_view_clear(&v);
       if (audio_canvas) gtk_widget_queue_draw(audio_canvas);
       return TRUE;
