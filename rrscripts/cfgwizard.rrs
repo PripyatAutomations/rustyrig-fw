@@ -1,0 +1,767 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// The wizard is an ordinary client RustyScript. Each page is a separately
+// discovered layout script. Only server APIs validate and persist changes.
+
+string wz_profile() {
+    return state.get("wz.profile")
+}
+
+void wz_status(string message) {
+    ui.set("wz_status", message)
+    log.info("Setup wizard: " + message)
+}
+
+void wz_label(string parent, string id, string value) {
+    ui.add(parent, "label", id, value)
+    ui.wrap(id, true)
+}
+
+void wz_entry(string parent, string id, string label, string value) {
+    wz_label(parent, id + "_label", label)
+    ui.add(parent, "entry", id, label, value)
+}
+
+void wz_pending(string kind) {
+    state.set("wz.pending", kind)
+    timer.cancel("wz-timeout")
+    if (kind != "") {
+        timer.after("wz-timeout", 30000)
+    }
+}
+
+bool wz_ready() {
+    if (state.get("wz.pending") != "") {
+        wz_status("A server request is still pending.")
+        return false
+    }
+
+    if (!state.get("wz.graphvalid")) {
+        wz_status("No valid saved graph revision. Close and reopen the wizard.")
+        return false
+    }
+
+    return true
+}
+
+void wz_card_list(string parent, string id) {
+    ui.destroy(id)
+    ui.add(parent, "column", id, "")
+    auto cards = server.config.audio.cards(state.get("wz.graph"))
+
+    if (cards == null || ui.wizard.count(cards) == 0) {
+        wz_label(id, id + "_empty", "No configured physical sound devices.")
+        return
+    }
+
+    int i = 0
+    while (i < ui.wizard.count(cards)) {
+        dict card = ui.wizard.at(cards, i)
+        string label = "Card " + string.str(i + 1)
+        wz_label(id, id + "_head_" + string.str(i), label)
+        wz_label(id, id + "_rx_" + string.str(i), "RX: " + card.capture)
+        wz_label(id, id + "_tx_" + string.str(i), "TX: " + card.playback)
+        ui.add(id, "separator", id + "_sep_" + string.str(i), "")
+        i++
+    }
+}
+
+void wz_refresh_card_lists() {
+    string parent = state.get("wz.card.parent")
+    if (parent != "") {
+        wz_card_list(parent, "wz_cards_saved")
+    }
+
+    parent = state.get("wz.rig.cards.parent")
+    if (parent != "") {
+        wz_card_list(parent, "wz_rig_cards")
+    }
+}
+
+void wz_soundcards(string parent) {
+    state.set("wz.card.parent", parent)
+    wz_card_list(parent, "wz_cards_saved")
+
+    ui.add(parent, "frame", "wz_card_form", "Add sound device")
+    wz_entry("wz_card_form", "wz_card_rx", "RX capture URI (or none)", "none")
+    wz_entry("wz_card_form", "wz_card_tx", "TX playback URI (or none)", "none")
+    wz_label("wz_card_form", "wz_card_rate_label", "Sample rate")
+    ui.add("wz_card_form", "combo", "wz_card_rate", "", "48000,44100")
+    wz_label("wz_card_form", "wz_card_rc_label", "Capture channels")
+    ui.add("wz_card_form", "combo", "wz_card_rc", "", "2,1")
+    wz_label("wz_card_form", "wz_card_tc_label", "Playback channels")
+    ui.add("wz_card_form", "combo", "wz_card_tc", "", "2,4,6,8")
+    ui.add("wz_card_form", "button", "wz_card_add", "Add and apply sound device")
+
+    wz_label(parent, "wz_inventory_title", "Detected server devices")
+    int n = state.get("wz.device.count")
+    int i = 0
+    while (i < n) {
+        dict d = state.get("wz.device.d" + string.str(i))
+        string id = "wz_dev_" + string.str(i)
+        if (d.direction == "capture" || d.direction == "playback") {
+            ui.add(parent, "column", id, "")
+            wz_label(id, id + "_name", d.description + " (" + d.backend + ")")
+            wz_label(id, id + "_uri", d.uri)
+            string button = "Use for RX capture"
+            if (d.direction == "playback") {
+                button = "Use for TX playback"
+            }
+            ui.add(id, "button", id + "_pick", button)
+            ui.add(id, "separator", id + "_sep", "")
+        }
+        i++
+    }
+}
+
+void wz_save_card() {
+    if (!wz_ready()) {
+        return
+    }
+
+    auto next = server.config.audio.add(state.get("wz.graph"),
+        ui.val("wz_card_rx"), ui.val("wz_card_tx"),
+        string.int(ui.val("wz_card_rate")),
+        string.int(ui.val("wz_card_rc")),
+        string.int(ui.val("wz_card_tc")))
+
+    if (next == null) {
+        wz_status("Cannot add card: check device URI, duplicate endpoints and capacity.")
+        return
+    }
+
+    wz_pending("card")
+    if (!routing.server.audio.save(wz_profile(), state.get("wz.revision"), next)) {
+        wz_pending("")
+        wz_status("Unable to submit sound device changes.")
+    } else {
+        wz_status("Sound device submitted; awaiting server confirmation.")
+    }
+}
+
+string wz_rig_prefix(int i) {
+    return "wz_rig_" + string.str(i)
+}
+
+string wz_card_index(string device, bool capture) {
+    if (device == "" || device == "none") {
+        return "none"
+    }
+
+    auto cards = server.config.audio.cards(state.get("wz.graph"))
+    if (cards == null) {
+        return "none"
+    }
+
+    int i = 0
+    while (i < ui.wizard.count(cards)) {
+        dict card = ui.wizard.at(cards, i)
+        if ((capture && card.capture == device) ||
+            (!capture && card.playback == device)) {
+            return string.str(i + 1)
+        }
+        i++
+    }
+
+    return "none"
+}
+
+void wz_rig_form(int i, dict rig, bool create) {
+    string id = wz_rig_prefix(i)
+    string parent = state.get("wz.rigs.parent")
+    ui.add(parent, "frame", id, "Rig " + rig.alias)
+    state.set("wz.rig.new.r" + string.str(i), create)
+    state.set("wz.rig.alias.r" + string.str(i), rig.alias)
+    state.set("wz.rig.uuid.r" + string.str(i), rig.id)
+
+    if (create) {
+        wz_entry(id, id + "_alias", "Unique rig alias", rig.alias)
+    } else {
+        wz_label(id, id + "_alias", "Alias: " + rig.alias)
+    }
+
+    wz_entry(id, id + "_name", "Display name", rig.rig_name)
+    wz_label(id, id + "_type_label", "Rig backend")
+    ui.add(id, "combo", id + "_type", "", "internal,hamlib,hamlib-legacy,yaesu")
+    ui.set(id + "_type", rig.backend_type)
+
+    wz_entry(id, id + "_device", "CAT device or host:port", rig.backend_device)
+    wz_entry(id, id + "_model", "Hamlib model number or native model", rig.backend_model)
+    wz_entry(id, id + "_baud", "Serial baud", rig.backend_baud)
+    wz_entry(id, id + "_vfos", "VFO IDs", rig.backend_vfos)
+    ui.add(id, "check", id + "_tx", "Enable Hamlib TX", rig.backend_tx_enabled)
+
+    wz_entry(id, id + "_reconnect", "Reconnect interval (seconds)", rig.reconnect_interval)
+    wz_entry(id, id + "_state", "State update interval (seconds)", rig.state_interval)
+    wz_entry(id, id + "_timeout", "Hamlib timeout (ms)", rig.hamlib_timeout)
+    ui.add(id, "check", id + "_independent", "Independent RX tuning", rig.rx_independent)
+    ui.add(id, "check", id + "_pervfo", "Separate audio channels per VFO", rig.audio_per_vfo)
+
+    wz_label(id, id + "_backend_label", "Audio provider")
+    ui.add(id, "combo", id + "_backend", "", "alsa,pulse")
+    ui.set(id + "_backend", rig.audio_backend)
+    wz_label(id, id + "_rate_label", "Rig audio rate")
+    ui.add(id, "combo", id + "_rate", "", "48000,44100")
+    ui.set(id + "_rate", rig.audio_rate)
+    wz_label(id, id + "_mode_label", "Audio pipeline mode")
+    ui.add(id, "combo", id + "_mode", "", "generated,configured")
+    ui.set(id + "_mode", rig.audio_mode)
+
+    string rx = "none"
+    string tx = "none"
+    if (!create && rig.capture_runtime != "unwired") {
+        rx = wz_card_index(rig.capture_device, true)
+    }
+    if (!create && rig.playback_runtime != "unwired") {
+        tx = wz_card_index(rig.playback_device, false)
+    }
+
+    wz_entry(id, id + "_rxcard", "RX card number (or none)", rx)
+    wz_entry(id, id + "_txcard", "TX card number (or none)", tx)
+    wz_label(id, id + "_route_help", "Use the card numbers above. None leaves existing wiring untouched. Custom routes must be edited in SrvRouting.")
+    ui.add(id, "button", id + "_save", "Save rig and selected connections")
+    ui.add(parent, "separator", id + "_space", "")
+}
+
+void wz_rigs(string parent) {
+    state.set("wz.rigs.parent", parent)
+    int i = 0
+    while (i < state.get("wz.rig.count")) {
+        wz_rig_form(i, state.get("wz.rig.r" + string.str(i)), false)
+        i++
+    }
+}
+
+void wz_add_rig() {
+    if (!wz_ready()) {
+        return
+    }
+
+    int i = state.get("wz.rig.count")
+    dict catalog = state.get("wz.catalog")
+    if (i >= catalog.max_rigs) {
+        wz_status("Maximum supported rig count reached.")
+        return
+    }
+
+    string alias = "rig" + string.str(i)
+    int n = i
+    bool used = true
+    while (used) {
+        used = false
+        int j = 0
+        while (j < i) {
+            if (state.get("wz.rig.alias.r" + string.str(j)) == alias) {
+                used = true
+            }
+            j++
+        }
+        if (used) {
+            n++
+            alias = "rig" + string.str(n)
+        }
+    }
+
+    dict rig = dict {
+        alias=alias; id=""; rig_name=alias;
+        backend_type="hamlib"; backend_device="127.0.0.1:4532";
+        backend_model="2"; backend_baud="38400"; backend_vfos="A B";
+        backend_tx_enabled="false"; reconnect_interval="30";
+        state_interval="15"; hamlib_timeout="250"; rx_independent="false";
+        audio_per_vfo="false"; audio_backend="alsa"; audio_rate="48000";
+        audio_mode="generated"; capture_runtime="unwired"; playback_runtime="unwired";
+    };
+
+    wz_rig_form(i, rig, true)
+    state.set("wz.rig.count", i + 1)
+}
+
+auto wz_card_endpoint(string index, bool capture) {
+    if (index == "" || index == "none") {
+        return ""
+    }
+
+    if (!string.regex(index, "^[0-9]+$")) {
+        return null
+    }
+
+    int i = string.int(index) - 1
+    auto cards = server.config.audio.cards(state.get("wz.graph"))
+    if (cards == null || i < 0 || i >= ui.wizard.count(cards)) {
+        return null
+    }
+
+    dict card = ui.wizard.at(cards, i)
+    if (capture && card.capture != "") {
+        return card.capture
+    }
+    if (!capture && card.playback != "") {
+        return card.playback
+    }
+
+    return null
+}
+
+void wz_save_rig(int i) {
+    if (!wz_ready()) {
+        return
+    }
+
+    string id = wz_rig_prefix(i)
+    string key = string.str(i)
+    bool create = state.get("wz.rig.new.r" + key)
+    string alias = state.get("wz.rig.alias.r" + key)
+    if (create) {
+        alias = ui.val(id + "_alias")
+    }
+
+    auto rx = wz_card_endpoint(ui.val(id + "_rxcard"), true)
+    auto tx = wz_card_endpoint(ui.val(id + "_txcard"), false)
+
+    if (rx == null || tx == null) {
+        wz_status("Choose valid card numbers with the required RX/TX direction.")
+        return
+    }
+
+    if ((rx != "" || tx != "") && ui.val(id + "_mode") != "generated") {
+        wz_status("Automatic wiring requires Generated audio mode.")
+        return
+    }
+
+    dict fields = dict {
+        alias=alias; create=create; name=ui.val(id + "_name");
+        type=ui.val(id + "_type"); device=ui.val(id + "_device");
+        model=ui.val(id + "_model"); baud=ui.val(id + "_baud");
+        vfos=ui.val(id + "_vfos"); tx_enabled=ui.val(id + "_tx");
+        reconnect_interval=ui.val(id + "_reconnect");
+        state_interval=ui.val(id + "_state");
+        hamlib_timeout=ui.val(id + "_timeout");
+        rx_independent=ui.val(id + "_independent");
+        audio_per_vfo=ui.val(id + "_pervfo");
+        audio_backend=ui.val(id + "_backend");
+        audio_rate=ui.val(id + "_rate"); audio_mode=ui.val(id + "_mode");
+    };
+
+    state.set("wz.pending.rig", i)
+    state.set("wz.pending.alias", alias)
+    state.set("wz.pending.rx", rx)
+    state.set("wz.pending.tx", tx)
+    wz_pending("rig")
+    if (!server.config.rig.save(wz_profile(), fields)) {
+        wz_pending("")
+        wz_status("Unable to submit rig configuration.")
+    } else {
+        wz_status("Rig configuration sent; awaiting server confirmation.")
+    }
+}
+
+void wz_settings(string parent) {
+    int i = 0
+    while (i < state.get("wz.setting.count")) {
+        dict row = state.get("wz.setting.s" + string.str(i))
+        string id = "wz_setting_" + string.str(i)
+        wz_label(parent, id + "_key", row.key)
+        wz_label(parent, id + "_value", row.value)
+        ui.add(parent, "separator", id + "_space", "")
+        i++
+    }
+}
+
+void wz_page(int index) {
+    auto pages = state.get("wz.pages")
+    int count = ui.wizard.count(pages)
+    if (index < 0 || index >= count) {
+        return
+    }
+
+    int i = 0
+    while (i < count) {
+        if (i != index) {
+            ui.hide("wz_page_" + string.str(i))
+        }
+        i++
+    }
+
+    dict page = ui.wizard.at(pages, index)
+    ui.show("wz_page_" + string.str(index))
+    state.set("wz.page", index)
+    ui.set("wz_position", string.str(index + 1) + " / " +
+        string.str(count) + "   " + page.title)
+    if (index == count - 1) {
+        ui.set("wz_next", "Finish")
+    } else {
+        ui.set("wz_next", "Next")
+    }
+}
+
+void wz_build() {
+    auto pages = ui.wizard.pages(state.get("wz.scope"))
+    state.set("wz.pages", pages)
+    int count = ui.wizard.count(pages)
+
+    if (count == 0) {
+        wz_status("No valid cfgwizard pages were found.")
+        return
+    }
+
+    state.set("wz.card.parent", "")
+    state.set("wz.rig.cards.parent", "")
+    state.set("wz.rigs.parent", "")
+    ui.destroy("wz_scroll")
+    ui.add("wz_body", "scroll", "wz_scroll", "")
+    int i = 0
+    while (i < count) {
+        dict page = ui.wizard.at(pages, i)
+        string root = "wz_page_" + string.str(i)
+        ui.add("wz_scroll", "column", root, "")
+        wz_label(root, root + "_title", page.title)
+        ui.text_style(root + "_title", "B")
+
+        int j = 0
+        while (j < ui.wizard.count(page.fields)) {
+            dict field = ui.wizard.at(page.fields, j)
+            string id = root + "_" + field.id
+            string parent = root
+            if (field.parent != page.id) {
+                parent = root + "_" + field.parent
+            }
+
+            if (field.kind == "label") {
+                wz_label(parent, id, field.label)
+            } else {
+                ui.add(parent, field.kind, id, field.label, field.value)
+            }
+
+            if (field.action == "summary") {
+                dict catalog = state.get("wz.catalog")
+                if (catalog != null) {
+                    ui.set(id, "Station: " + catalog.station +
+                        " | Rigs: " + string.str(catalog.rig_count) +
+                        " | Sound devices: " + string.str(catalog.sound_device_count))
+                }
+            }
+
+            if (field.action == "soundcards") {
+                wz_soundcards(id)
+            }
+            if (field.action == "cardlist") {
+                state.set("wz.rig.cards.parent", id)
+                wz_card_list(id, "wz_rig_cards")
+            }
+            if (field.action == "rigs") {
+                wz_rigs(id)
+            }
+            if (field.action == "settings") {
+                wz_settings(id)
+            }
+            if (field.kind == "button") {
+                state.set("wz.action.p" + string.str(i) + ".f" + string.str(j), field.action)
+            }
+
+            j++
+        }
+        i++
+    }
+
+    wz_page(0)
+    wz_status("Configuration loaded. Changes require explicit Save or Apply.")
+}
+
+void wz_close() {
+    state.set("wz.active", false)
+    wz_pending("")
+    ui.destroy("wz_dialog")
+}
+
+void wz_open(string profile, string scope) {
+    if (!hotkeys.gui()) {
+        chat.print("The configuration wizard requires the graphical script UI.")
+        return
+    }
+    if (scope == "server" && profile == "") {
+        chat.print("Connect to a RustyRig server first.")
+        return
+    }
+    if (state.get("wz.active") == true && state.get("wz.pending") != "") {
+        wz_status("Wait for the pending server result before reopening.")
+        return
+    }
+
+    wz_close()
+    state.set("wz.profile", profile)
+    state.set("wz.scope", scope)
+    state.set("wz.active", true)
+    state.set("wz.catalog", null)
+    state.set("wz.graph", "")
+    state.set("wz.graphvalid", false)
+    state.set("wz.rig.count", 0)
+    state.set("wz.device.count", 0)
+    state.set("wz.setting.count", 0)
+
+    ui.dialog("wz_dialog", "Configuration Wizard — " + profile)
+    ui.size("wz_dialog", 540, 520)
+    ui.add("wz_dialog", "column", "wz_body", "")
+    ui.add("wz_body", "scroll", "wz_scroll", "")
+    ui.add("wz_dialog", "row", "wz_nav", "")
+    ui.add("wz_nav", "button", "wz_back", "Back")
+    ui.add("wz_nav", "label", "wz_position", "")
+    ui.add("wz_nav", "button", "wz_next", "Next")
+    wz_label("wz_dialog", "wz_status", "Loading current configuration…")
+    ui.show("wz_dialog")
+
+    if (scope == "client") {
+        wz_build()
+        return
+    }
+
+    wz_pending("catalog")
+    if (!server.config.refresh(profile)) {
+        wz_pending("")
+        wz_status("Unable to request the private server configuration catalog.")
+    }
+}
+
+script("/server-setup", "Open the selected server configuration wizard", {
+    string profile = event.args
+    if (profile == "") {
+        profile = server.config.profile()
+    }
+    wz_open(profile, "server")
+})
+
+script("/client-setup", "Open the client configuration wizard", {
+    wz_open("", "client")
+})
+
+event script.init {
+    state.set("wz.active", false)
+    state.set("wz.pending", "")
+    state.set("wz.prompt.profile", "")
+    state.set("wz.prompt.last", "")
+}
+
+event script.fini {
+    wz_close()
+    ui.destroy("wz_prompt")
+}
+
+event client.server.config.catalog {
+    if (event.action == "status") {
+        if (event.setup_needed && hotkeys.gui() &&
+            state.get("wz.active") != true &&
+            state.get("wz.prompt.last") != event.profile) {
+            state.set("wz.prompt.profile", event.profile)
+            state.set("wz.prompt.last", event.profile)
+            ui.message("wz_prompt", "Set up " + event.profile,
+                "This server has no configured hardware station. Run the setup wizard? You can reopen it with /server-setup.", "yesno")
+        }
+        return
+    }
+
+    if (state.get("wz.active") != true || event.profile != wz_profile() ||
+        state.get("wz.pending") != "catalog") {
+        return
+    }
+
+    if (event.action == "begin") {
+        state.set("wz.catalog", event)
+        state.set("wz.rig.count", 0)
+        state.set("wz.device.count", 0)
+        state.set("wz.setting.count", 0)
+    } else if (event.action == "rig") {
+        int i = state.get("wz.rig.count")
+        state.set("wz.rig.r" + string.str(i), event)
+        state.set("wz.rig.count", i + 1)
+    } else if (event.action == "device") {
+        int i = state.get("wz.device.count")
+        state.set("wz.device.d" + string.str(i), event)
+        state.set("wz.device.count", i + 1)
+    } else if (event.action == "setting") {
+        int i = state.get("wz.setting.count")
+        state.set("wz.setting.s" + string.str(i), event)
+        state.set("wz.setting.count", i + 1)
+    } else if (event.action == "graph") {
+        state.set("wz.graph", event.data)
+        state.set("wz.revision", string.int(event.revision))
+        state.set("wz.graphvalid", event.revision_valid)
+    } else if (event.action == "end") {
+        wz_pending("")
+        wz_build()
+    }
+}
+
+event client.server.config.routing {
+    if (state.get("wz.active") != true || event.profile != wz_profile()) {
+        return
+    }
+
+    string pending = state.get("wz.pending")
+    if (pending == "") {
+        return
+    }
+
+    if ((event.action == "backend-failed" && pending == "rig") ||
+        (event.action == "rejected" && (pending == "card" || pending == "wire"))) {
+        wz_pending("")
+        state.set("wz.graphvalid", false)
+        wz_status("Server rejected configuration: " + event.message + ". Reopen to reload current values.")
+        return
+    }
+
+    if (event.action == "backend-staged" && pending == "rig" &&
+        event.alias == state.get("wz.pending.alias")) {
+        int i = state.get("wz.pending.rig")
+        string key = string.str(i)
+        state.set("wz.rig.new.r" + key, false)
+        state.set("wz.rig.alias.r" + key, event.alias)
+        if (event.id != null && event.id != "") {
+            state.set("wz.rig.uuid.r" + key, event.id)
+        }
+
+        wz_pending("rig-graph")
+        if (!routing.server.audio.refresh(wz_profile())) {
+            wz_pending("")
+            state.set("wz.graphvalid", false)
+            wz_status("Rig saved. Reopen to refresh its routing graph.")
+        }
+        return
+    }
+
+    if (event.action != "snapshot") {
+        return
+    }
+
+    if (pending == "card" || pending == "wire") {
+        if (event.saved != "true" && event.saved != true) {
+            return
+        }
+        state.set("wz.graph", event.data)
+        state.set("wz.revision", string.int(event.revision))
+        wz_pending("")
+        wz_refresh_card_lists()
+        if (event.applied == "false" || event.applied == false) {
+            wz_status("Graph saved but runtime activation failed. Check server logs.")
+        } else {
+            wz_status("Server confirmed configuration.")
+        }
+        return
+    }
+
+    if (pending == "rig-graph") {
+        state.set("wz.graph", event.data)
+        state.set("wz.revision", string.int(event.revision))
+        string rx = state.get("wz.pending.rx")
+        string tx = state.get("wz.pending.tx")
+        int i = state.get("wz.pending.rig")
+        string uuid = state.get("wz.rig.uuid.r" + string.str(i))
+        if (rx == "" && tx == "") {
+            wz_pending("")
+            wz_status("Rig saved without changing physical audio routes.")
+            return
+        }
+        auto next = server.config.audio.wire(event.data, uuid, rx, tx)
+        if (next == null) {
+            wz_pending("")
+            wz_status("Rig saved. Audio wiring not changed: check custom routes or card capacity in SrvRouting.")
+            return
+        }
+        wz_pending("wire")
+        if (!routing.server.audio.save(wz_profile(), state.get("wz.revision"), next)) {
+            wz_pending("")
+            wz_status("Rig saved, but audio routing could not be submitted.")
+        } else {
+            wz_status("Rig saved. Waiting for server audio routing acknowledgment.")
+        }
+    }
+}
+
+event ui.response {
+    if (event.id == "wz_prompt" && event.answer == "yes") {
+        wz_open(state.get("wz.prompt.profile"), "server")
+    }
+    if (event.id == "wz_dialog") {
+        wz_close()
+    }
+}
+
+event ui.timer {
+    if (event.id == "wz-timeout" && state.get("wz.active") == true) {
+        wz_pending("")
+        state.set("wz.graphvalid", false)
+        wz_status("No server acknowledgment. Reopen to verify what was saved before retrying.")
+    }
+}
+
+event ui.click {
+    if (state.get("wz.active") != true) {
+        return
+    }
+    if (event.id == "wz_card_add") {
+        wz_save_card()
+        return
+    }
+    if (event.id == "wz_back") {
+        wz_page(state.get("wz.page") - 1)
+        return
+    }
+    if (event.id == "wz_next") {
+        auto pages = state.get("wz.pages")
+        if (pages == null) {
+            return
+        }
+        int i = state.get("wz.page")
+        if (i + 1 >= ui.wizard.count(pages)) {
+            if (state.get("wz.pending") == "") {
+                wz_close()
+            } else {
+                wz_status("Wait for the pending server result before finishing.")
+            }
+        } else {
+            wz_page(i + 1)
+        }
+        return
+    }
+
+    int i = 0
+    while (i < state.get("wz.device.count")) {
+        if (event.id == "wz_dev_" + string.str(i) + "_pick") {
+            dict device = state.get("wz.device.d" + string.str(i))
+            if (device.direction == "capture") {
+                ui.set("wz_card_rx", device.uri)
+            } else if (device.direction == "playback") {
+                ui.set("wz_card_tx", device.uri)
+            }
+            return
+        }
+        i++
+    }
+
+    i = 0
+    while (i < state.get("wz.rig.count")) {
+        if (event.id == wz_rig_prefix(i) + "_save") {
+            wz_save_rig(i)
+            return
+        }
+        i++
+    }
+
+    auto pages = state.get("wz.pages")
+    if (pages == null) {
+        return
+    }
+    int page_index = state.get("wz.page")
+    dict page = ui.wizard.at(pages, page_index)
+    i = 0
+    while (i < ui.wizard.count(page.fields)) {
+        dict field = ui.wizard.at(page.fields, i)
+        if (event.id == "wz_page_" + string.str(page_index) + "_" + field.id &&
+            field.kind == "button") {
+            if (field.action == "add-rig") {
+                wz_add_rig()
+            } else if (string.regex(field.action, "^/")) {
+                command.run(field.action)
+            }
+            return
+        }
+        i++
+    }
+}
