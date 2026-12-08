@@ -3239,6 +3239,7 @@ static void admin_setup_catalog(rrconn_t *client, bool full) {
    if (status) {
       dict_add_bool(status, "setup_needed", fresh);
       dict_add_bool(status, "persistent", persistent);
+      dict_add_bool(status, "users_writable", !rr_relay_remote_for(client) && has_priv(client->user->uid, "owner"));
       dict_add_bool(status, "graph_valid", graph_valid);
       dict_add_uint(status, "rig_count", inventory.count);
       dict_add_uint(status, "sound_device_count", graph_valid ? document->capture_count : 0);
@@ -3251,29 +3252,59 @@ static void admin_setup_catalog(rrconn_t *client, bool full) {
       dict_free(status);
    }
    if (full) {
-      /* Explicit allowlist: never dump cfg or send passwords, keys, tokens,
-       * private script contents, arbitrary environment or secret files. */
-      static const char *const keys[] = {
-         "station.description", "station.location", "station.gps.position",
-         "gpsd.target", "gpsd.url", "gpsd.device", "gps.output",
-         "audio.device-backend", "audio.device-rate", "audio.pipeline-mode",
-         "audio.routing.auto", "audio.test-mode", "serial.enable",
-         "media.direct.enabled", "record.rx", "record.tx", "bridge.proxy-enabled",
-         "net.mesh-linking"
-      };
-      for (size_t i = 0; i < G_N_ELEMENTS(keys); i++) {
+      for (unsigned i = 0;; i++) {
+         const rr_server_setup_setting_t *spec = rr_server_setup_setting_at(i);
+         if (!spec) {
+            break;
+         }
          dict *row = dict_new();
          if (!row) {
             break;
          }
-         const char *value = cfg_get(keys[i]);
-         dict_add(row, "key", keys[i]);
-         dict_add(row, "value", value ? value : "");
-         /* These are discovery-only until an individual validated setting
-          * mutation and its reload policy are implemented. */
-         dict_add_bool(row, "writable", false);
-         rrserver_admin_send(client, "server-config-catalog", "setting", row);
+         char *saved = NULL, *active = NULL;
+         bool ok = rr_server_setup_setting_read(spec, &saved, &active);
+         bool available = true;
+         if (spec->module) {
+            char *path = rr_find_module(spec->module);
+            available = path && g_file_test(path, G_FILE_TEST_IS_REGULAR);
+            free(path);
+            dict_add_bool(row, "installed", available);
+            dict_add_bool(row, "loaded", rr_find_loaded_module(spec->module) != NULL);
+         }
+         dict_add(row, "key", spec->key);
+         dict_add(row, "label", spec->label);
+         dict_add(row, "kind", spec->kind);
+         dict_add(row, "choices", spec->choices ? spec->choices : "");
+         dict_add(row, "value", saved ? saved : "");
+         dict_add(row, "active", active ? active : "");
+         dict_add_bool(row, "writable", ok && persistent && (available || !strcmp(saved ? saved : "", "true")));
+         dict_add_bool(row, "restart_required", g_strcmp0(saved, active) != 0);
+         rrserver_admin_send(client, "server-config-catalog", spec->module ? "module" : "setting", row);
+         g_free(saved);
+         g_free(active);
          dict_free(row);
+      }
+      /* Local account administration has stricter rules than general
+       * setup. Do not export another site's users or credential records. */
+      if (!rr_relay_remote_for(client) && has_priv(client->user->uid, "owner")) {
+         for (int i = 0; i < HTTP_MAX_USERS; i++) {
+            const http_user_t *u = &http_users[i];
+            if (!u->name[0]) {
+               continue;
+            }
+            dict *row = dict_new();
+            if (!row) {
+               break;
+            }
+            dict_add(row, "name", u->name);
+            dict_add(row, "permissions", u->privs);
+            dict_add_bool(row, "enabled", u->enabled);
+            dict_add_uint(row, "maxsessions", u->max_sessions);
+            dict_add_bool(row, "writable", i != client->user->uid &&
+               rrserver_user_target_allowed(client->user, u, false));
+            rrserver_admin_send(client, "server-config-catalog", "user", row);
+            dict_free(row);
+         }
       }
       if (rig.rigs) {
          rr_server_rig_catalog_t catalog = {.client = client, .configuration_only = true};
@@ -3312,6 +3343,30 @@ static void admin_setup_catalog(rrconn_t *client, bool full) {
    }
    g_free(snapshot);
    g_free(document);
+}
+
+static void admin_setup_reply(rrconn_t *client, const char *action, const char *key, bool ok, const char *message) {
+   dict *row = dict_new();
+   if (row) {
+      dict_add(row, "key", key ? key : "");
+      dict_add_bool(row, "ok", ok);
+      dict_add(row, "message", message);
+      rrserver_admin_send(client, "server-config-catalog", action, row);
+      dict_free(row);
+   }
+}
+static void admin_setup_setting_put(rrconn_t *client, dict *request) {
+   dict *fields = json2dict(dict_get(request, "talk.data", "{}"));
+   const char *key = fields ? dict_get(fields, "key", "") : "";
+   bool ok = admin_setup_catalog_allowed(client) && fields &&
+      rr_server_setup_setting_save(key, dict_get(fields, "expected", NULL), dict_get(fields, "value", NULL));
+   if (ok) {
+      Log(LOG_AUDIT, "config.setup", "%s staged server setting %s for restart", client->chatname, key);
+   }
+   admin_setup_reply(client, "setting-result", key, ok, ok ?
+      "Saved for next server start; no live change made." :
+      "Setting rejected, stale, unavailable, or not writable. Reload before retrying.");
+   dict_free(fields);
 }
 
 static void admin_setup_login(const char *event, const char *data, rrconn_t *client, void *user) {
@@ -3459,6 +3514,11 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       return;
    }
    const char *action = dict_get(request, "talk.action", "");
+   if (!strcmp(action, "server-config-setting-put")) {
+      admin_setup_setting_put(client, request);
+      dict_free(request);
+      return;
+   }
    if (!strcmp(action, "server-config-catalog-get")) {
       if (admin_setup_catalog_allowed(client)) {
          admin_setup_catalog(client, true);
