@@ -397,3 +397,10 @@ bin/rrclient: ${BUILD_HEADERS} ${libmongoose} ${rrclient_real_objs} ${libfwdspmg
 	@ls -a1ls $@
 	@file $@
 	@size $@
+
+# Shared hotkey registry smoke test: mock persistent settings, no GTK/TUI.
+.PHONY: test-client-hotkeys
+test-client-hotkeys:
+	@mkdir -p $(BUILD_DIR)/rrclient
+	@$(CC) $(CFLAGS) -Iinc -o $(BUILD_DIR)/rrclient/test-hotkeys rrclient/tests/hotkeys.c rrclient/hotkeys.c $(GLIB_LIBS) $(AXE_SYSTEM_LDFLAGS) -lrustyaxe
+	@$(BUILD_DIR)/rrclient/test-hotkeys
