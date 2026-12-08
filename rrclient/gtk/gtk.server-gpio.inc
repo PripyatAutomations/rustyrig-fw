@@ -13,6 +13,8 @@ typedef struct {
 typedef struct {
    char id[72], chip[256], klass[24], source[24], owner[64];
    unsigned offset;
+   double x,y;
+   gboolean moved;
    gboolean output, active_low, safe, online, observed, fault;
    int value;
 } srvgpio_block_t;
@@ -68,6 +70,9 @@ static gboolean srvgpio_result(const char *action,dict *row,const char *profile)
       g_strlcpy(item->source,dict_get(row,"source",""),sizeof(item->source));
       g_strlcpy(item->owner,dict_get(row,"owner",""),sizeof(item->owner));
       item->offset=(unsigned)g_ascii_strtoull(dict_get(row,"offset","0"),NULL,10);
+      item->x=g_ascii_strtod(dict_get(row,"x","120"),NULL);
+      item->y=g_ascii_strtod(dict_get(row,"y","200"),NULL);
+      if (!isfinite(item->x) || !isfinite(item->y)) {item->x=120.;item->y=200.;}
       item->output=dict_get_bool(row,"output",FALSE);
       item->active_low=dict_get_bool(row,"active_low",FALSE);
       item->safe=dict_get_bool(row,"safe",FALSE);
@@ -213,6 +218,20 @@ static void srvgpio_toggle_menu(GtkMenuItem *item,gpointer data) {
    char *json=dict2json(arg);
    (void)srvgpio_send("gpio-set",json);
    free(json);dict_free(arg);
+}
+static void srvgpio_flush_positions(void) {
+   for (guint i=0;srvgpio_blocks && i<srvgpio_blocks->len;i++) {
+      srvgpio_block_t *b=g_ptr_array_index(srvgpio_blocks,i);
+      if (!b->moved || strcmp(b->source,"routing")) continue;
+      dict *data=dict_new();
+      dict_add(data,"name",b->id);
+      dict_add_double(data,"x",b->x);
+      dict_add_double(data,"y",b->y);
+      char *json=dict2json(data);
+      if (srvgpio_send("gpio-move",json)) b->moved=FALSE;
+      else audio_status_set("Unable to save GPIO graph position on server");
+      free(json);dict_free(data);
+   }
 }
 static gboolean srvgpio_link_edit(guint from,unsigned from_pin,guint to,unsigned to_pin,
                                     gboolean enable) {
