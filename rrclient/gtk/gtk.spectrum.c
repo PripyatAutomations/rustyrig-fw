@@ -1160,7 +1160,7 @@ static void rf_clear_history(rf_strip_t *p) {
  * receiver. A missing or ambiguous match is blank, never a random receiver.
  * Group membership is not an audio routing decision. */
 static void rf_sync_group(rf_strip_t *p) {
-   bool grouped = gtk_tuning_group_member(p->member);
+   bool grouped = gtk_tuning_rf_bound(p->member);
    bool was_grouped = p->grouped;
    if (!grouped) {
       if (p->owner_required) {
@@ -1175,7 +1175,7 @@ static void rf_sync_group(rf_strip_t *p) {
          p->selector_refreshing = true;
          if (g_strcmp0(gtk_combo_box_get_active_id(GTK_COMBO_BOX(p->vfo_select)), "unbound")) {
             gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(p->vfo_select));
-            gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(p->vfo_select), "unbound", "Assign a tuning group");
+            gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(p->vfo_select), "unbound", "Choose a VFO or tuning group");
             gtk_combo_box_set_active_id(GTK_COMBO_BOX(p->vfo_select), "unbound");
          }
          p->selector_refreshing = false;
@@ -1194,7 +1194,7 @@ static void rf_sync_group(rf_strip_t *p) {
       return;
    }
    rrclient_vfo_panel_state_t state = {0};
-   bool online = gtk_tuning_group_state(p->member, &state);
+   bool online = gtk_tuning_rf_state(p->member, &state);
    char remote[256] = "";
    char local = 0;
    if (online && state.local) {
@@ -2313,7 +2313,7 @@ void rr_gtk_spectrum_set_member(GtkWidget *view, const char *member) {
 void rr_gtk_spectrum_refresh_group(GtkWidget *view) {
    if (!view) return;
    rf_strip_t *rf = g_object_get_data(G_OBJECT(view), "rr-rf-spectrum");
-   if (rf && (rf->owner_required || rf->grouped || gtk_tuning_group_member(rf->member))) rf_refresh_selector(rf);
+   if (rf && (rf->owner_required || rf->grouped || gtk_tuning_rf_bound(rf->member))) rf_refresh_selector(rf);
 }
 
 void rr_gtk_spectrum_bind_af_input(GtkWidget *view, const char *block) {
