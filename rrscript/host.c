@@ -1162,6 +1162,51 @@ static void script_lifecycle(script_file_t *script, const char *name) {
    run(script, RRSCRIPT_EVENT, name, context);
    rrs_value_free(context);
 }
+/* Invoke page lifecycle synchronously. The ordinary core event bus queues
+ * deliveries, which is unsuitable for validation immediately before Next. */
+bool rrscript_host_wizard_signal(rrs_vm_t *vm, const char *page_name, const char *action) {
+   if (!vm || !page_name || !action || (strcmp(action, "enter") &&
+       strcmp(action, "leave") && strcmp(action, "validate")) ||
+       !g_str_has_prefix(page_name, "cfgwizard/")) {
+      return false;
+   }
+   script_file_t *controller = script_vm_lookup(vm);
+   if (!controller || !controller->client ||
+       (strcmp(controller->name, "autoload/cfgwizard.rrs") &&
+        strcmp(controller->name, "cfgwizard.rrs"))) {
+      return false;
+   }
+   for (guint i = 0; i < controller->host->scripts->len; i++) {
+      script_file_t *page = g_ptr_array_index(controller->host->scripts, i);
+      if (!page->activated || strcmp(page->name, page_name) ||
+          !page->borrowed_gui_owner ||
+          strcmp(page->gui_owner, controller->gui_owner)) continue;
+      bool present = false;
+      const char *handler = "ui.wizard.page";
+      for (size_t j = 0; j < rrs_vm_binding_count(page->vm); j++) {
+         const rrscript_binding_t *b = rrs_vm_binding(page->vm, j);
+         if (b && b->kind == RRSCRIPT_EVENT &&
+             b->name_length == strlen(handler) &&
+             !strncmp(b->name, handler, b->name_length)) {
+            present = true;
+            break;
+         }
+      }
+      if (!present) return true; /* Optional page lifecycle handler. */
+      rrs_value_t *ev = rrs_dictionary();
+      if (!ev) return false;
+      rrs_value_t *value = rrs_string(page_name);
+      rrs_dict_put(ev, "page", value);
+      rrs_value_free(value);
+      value = rrs_string(action);
+      rrs_dict_put(ev, "action", value);
+      rrs_value_free(value);
+      run(page, RRSCRIPT_EVENT, handler, ev);
+      rrs_value_free(ev);
+      return true;
+   }
+   return false;
+}
 static void event_received(const char *name, const char *payload, rrconn_t *connection, void *user) {
    (void)connection;
    event_subscription_t *sub = user;
@@ -1268,7 +1313,9 @@ static void release_script(gpointer data) {
 }
 static bool install_event(script_file_t *script, const rrscript_binding_t *b) {
    /* Lifecycle events never join the global bus. */
-   if ((b->name_length == 11 && !strncmp(b->name, "script.init", 11)) || (b->name_length == 11 && !strncmp(b->name, "script.fini", 11))) {
+   if ((b->name_length == 11 && !strncmp(b->name, "script.init", 11)) ||
+       (b->name_length == 11 && !strncmp(b->name, "script.fini", 11)) ||
+       (b->name_length == 14 && !strncmp(b->name, "ui.wizard.page", 14))) {
       return true;
    }
    /* One event-bus token per (script,event), even with several handlers. */
