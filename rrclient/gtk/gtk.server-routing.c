@@ -5136,6 +5136,9 @@ static gboolean audio_wire_disconnect(const server_audio_view_t *v, guint index)
       return FALSE;
    }
    const rr_gtk_graph_edge_t *edge = &v->edges[index];
+   const guint gpio_base=audio_trunk_base()+(audio_document?audio_document->trunk_count*2u:0u);
+   if (edge->exact_ports && edge->from>=gpio_base && edge->to>=gpio_base)
+      return srvgpio_link_edit(edge->from,edge->from_port,edge->to,edge->to_port,FALSE);
    if (edge->exact_ports && audio_rig_control_link_edit(edge->from, edge->from_port, edge->to, edge->to_port, FALSE)) {
       return TRUE;
    }
@@ -5849,11 +5852,12 @@ static gboolean audio_trunk_disconnect(const server_audio_view_t *view, guint ed
    const rr_gtk_graph_edge_t *wire = &view->edges[edge];
    guint base = audio_trunk_base(), node = view->count, channel = 0;
    gboolean disconnect_source = FALSE;
-   if (wire->to >= base && wire->to < view->count) {
+   const guint trunk_end=base+audio_document->trunk_count*2u;
+   if (wire->to >= base && wire->to < trunk_end) {
       node = wire->to;
       channel = wire->to_port;
       disconnect_source = TRUE;
-   } else if (wire->from >= base && wire->from < view->count) {
+   } else if (wire->from >= base && wire->from < trunk_end) {
       node = wire->from;
       channel = wire->from_port;
    } else {
@@ -5946,7 +5950,8 @@ static void audio_trunk_menu_action(GtkMenuItem *item, gpointer unused) {
    }
 }
 static void audio_trunk_menu(GdkEventButton *event, guint node) {
-   if (!audio_document || !audio_editable || node < audio_trunk_base()) {
+   if (!audio_document || !audio_editable || node < audio_trunk_base() ||
+       node >= audio_trunk_base()+audio_document->trunk_count*2u) {
       return;
    }
    guint relative = node - audio_trunk_base();
@@ -6783,8 +6788,10 @@ static gchar *audio_edge_hover_details(const server_audio_view_t *v,guint i) {
    const rr_gtk_graph_edge_t *e=&v->edges[i];
    if (e->from>=v->count || e->to>=v->count) return NULL;
    guint base=audio_trunk_base();
-   if (e->from>=base || e->to>=base)
-      return audio_trunk_hover_details(((e->from>=base?e->from:e->to)-base)/2u);
+   const guint trunk_end=base+(audio_document?audio_document->trunk_count*2u:0u);
+   if ((e->from>=base && e->from<trunk_end) ||
+       (e->to>=base && e->to<trunk_end))
+      return audio_trunk_hover_details(((e->from>=base && e->from<trunk_end?e->from:e->to)-base)/2u);
    const rr_gtk_graph_node_t *a=&v->nodes[e->from],*z=&v->nodes[e->to];
    const rr_gtk_graph_port_t *ap=e->exact_ports && e->from_port<a->port_count?
       &a->ports[e->from_port]:audio_wire_port(a,TRUE,e->src_pin==RR_GTK_GRAPH_PIN_RIGHT);
@@ -6822,7 +6829,8 @@ static gboolean audio_canvas_tooltip(GtkWidget *widget, gint px, gint py, gboole
    server_audio_view_build(&graph);
    rr_gtk_graph_hit_t hit;
    gboolean found = rr_gtk_graph_hit(graph.nodes, graph.count, px / audio_zoom, py / audio_zoom, 11., &hit);
-   if (found && hit.node>=audio_trunk_base() && audio_document) {
+   if (found && audio_document && hit.node>=audio_trunk_base() &&
+       hit.node<audio_trunk_base()+audio_document->trunk_count*2u) {
       gchar *details=audio_trunk_hover_details((hit.node-audio_trunk_base())/2u);
       if (details) rrui_gtk_wire_tooltip(tip,details);
       g_free(details);
