@@ -17,6 +17,7 @@
 #include <librustyui/termkey.h>
 #include <librrprotocol/rrprotocol.h>
 #include <rrclient/cmd.help.h>
+#include <rrclient/hotkeys.h>
 #include <rrclient/gtk/gtk.core.h>
 #include <rrclient/gtk/gtk.serverpick.h>
 #include <rrclient/gtk/gtk.freqentry.h>
@@ -189,381 +190,255 @@ static gboolean gtk_server_cycle_hotkey(void) {
    return TRUE;
 }
 
-/* GtkWindow accelerators precede GtkNotebook's key/focus bindings and work with focus in any Admin tree, status input, or shared tool view. */
-static gboolean gtk_server_cycle_accel(GtkAccelGroup *group, GObject *object, guint keyval, GdkModifierType modifiers, gpointer unused) {
-   (void)group;
-   (void)object;
-   (void)keyval;
-   (void)modifiers;
-   (void)unused;
+/* Native actions are registered once. The key parser and window matching
+ * live in the shared client registry; GTK only translates the input. */
+typedef enum {
+   HK_HELP, HK_GENERAL, HK_SERVER, HK_COPY, HK_PTT, HK_FULLSCREEN,
+   HK_PREVIOUS, HK_NEXT, HK_PICKER, HK_RESOURCES, HK_DIRECTORY,
+   HK_CHAT, HK_MODE, HK_FREQUENCY, HK_RF_GAIN, HK_COMMAND_HELP,
+   HK_POWER, HK_RX_CODEC, HK_TX_CODEC, HK_USERS, HK_VOLUME, HK_WIDTH,
+   HK_ZOOM_IN, HK_ZOOM_OUT, HK_WIDGET_IN, HK_WIDGET_OUT, HK_ZOOM_RESET,
+   HK_ADMIN_PREV, HK_ADMIN_NEXT, HK_TAB, HK_ADMIN_TAB, HK_PREFIX
+} gtk_action_t;
+typedef struct {
+   const char *id, *label, *keys, *windows;
+   gtk_action_t action;
+   int argument;
+} gtk_binding_t;
+typedef struct {
+   GtkWidget *widget;
+   GdkEventKey *event;
+} gtk_input_t;
+static guint ptt_held_key;
+static gboolean ptt_held;
 
-   return gtk_server_cycle_hotkey();
-}
-
-// XXX: We need to rewrite this so that it can build/quickly search a list of hotkeys relevant to
-// XXX: the currently active context
-static gboolean gui_global_hotkey_cb(GtkWidget *widget, GdkEventKey *event, gpointer user_data) {
-   if (!event) {
-      return FALSE;
-   }
-
-   /* Dispatch contextual help BEFORE page-local handlers (notably
-    * graph zoom and chat history), which may consume punctuation keys. */
-   GdkModifierType help_modifiers = event->state & gtk_accelerator_get_default_mod_mask();
-   if (event->type == GDK_KEY_PRESS && (help_modifiers & GDK_MOD1_MASK) && !(help_modifiers & (GDK_CONTROL_MASK | GDK_SUPER_MASK)) &&
-       (event->keyval == GDK_KEY_question || event->keyval == GDK_KEY_slash)) {
-      gtk_escape_prefix = FALSE;
-      gtk_help_toggle();
-      return TRUE;
-   }
-
-   if (event->type == GDK_KEY_PRESS && (event->keyval == GDK_KEY_Tab || event->keyval == GDK_KEY_KP_Tab) && (event->state & GDK_CONTROL_MASK) &&
-       !(event->state & (GDK_MOD1_MASK | GDK_SHIFT_MASK))) {
-      return gtk_server_cycle_hotkey();
-   }
-
-   if (event->type == GDK_KEY_PRESS && gtk_ui_zoom_key(widget, event, user_data)) {
-      gtk_escape_prefix = FALSE;
-
-      return TRUE;
-   }
-
-   if (gtk_chat_history_keypress(widget, event)) {
-      return TRUE;
-   }
-
-   bool admin_active = GTK_IS_NOTEBOOK(main_notebook) && admin_tab &&
-                       gtk_notebook_get_nth_page(GTK_NOTEBOOK(main_notebook), gtk_notebook_get_current_page(GTK_NOTEBOOK(main_notebook))) == admin_tab;
-
+static bool gtk_action(const char *id, void *input, void *data) {
+   (void)id;
+   const gtk_binding_t *b = data;
+   gtk_input_t *in = input;
+   if (!in || !in->event) return false;
    gui_window_t *wp = gui_find_window(NULL, "main");
    GtkWidget *main_win = wp ? wp->gtk_win : NULL;
-
-   if (!event) {
-      return false;
-   }
-
-   GdkModifierType modifiers = event->state & gtk_accelerator_get_default_mod_mask();
-
-   if (event->type == GDK_KEY_PRESS && (event->keyval == GDK_KEY_c || event->keyval == GDK_KEY_C) &&
-       (modifiers & (GDK_CONTROL_MASK | GDK_SHIFT_MASK)) == (GDK_CONTROL_MASK | GDK_SHIFT_MASK) && !(modifiers & GDK_MOD1_MASK)) {
-      return gtk_chat_copy_selection();
-   }
-
-   if (!main_notebook) {
+   gtk_escape_prefix = FALSE;
+   switch (b->action) {
+   case HK_HELP: gtk_help_toggle(); return true;
+   case HK_GENERAL: gtk_help_show_general(); return true;
+   case HK_SERVER: return gtk_server_cycle_hotkey();
+   case HK_COPY: return gtk_chat_copy_selection();
+   case HK_PTT:
+      if (ptt_held) return true;
+      if (!ptt_button_hotkey_press()) return false;
+      ptt_held = TRUE;
+      ptt_held_key = in->event->hardware_keycode;
       return true;
+   case HK_FULLSCREEN: gui_fullscreen_toggle(); return true;
+   case HK_PREVIOUS: case HK_NEXT:
+      if (!main_notebook) return false;
+      gtk_chat_set_navigation_only(true);
+      gtk_tabs_step(GTK_NOTEBOOK(main_notebook), b->action == HK_PREVIOUS ? -1 : 1);
+      gtk_chat_set_navigation_only(false);
+      return true;
+   case HK_PICKER:
+      if (!gtk_server_picker_toggle()) show_server_chooser();
+      return true;
+   case HK_RESOURCES:
+      if (!gtk_shortcut_close_window("resources", main_win)) event_emit("client.resources.open", NULL, NULL);
+      return true;
+   case HK_DIRECTORY: event_emit("client.receiver-directory.show", NULL, NULL); return true;
+   case HK_CHAT: if (chat_entry) gtk_widget_grab_focus(GTK_WIDGET(chat_entry)); return true;
+   case HK_MODE:
+      if (mode_combo) { gtk_widget_grab_focus(GTK_WIDGET(mode_combo)); gtk_combo_box_popup(GTK_COMBO_BOX(mode_combo)); }
+      return true;
+   case HK_FREQUENCY:
+      if (freq_entry) {
+         GtkWidget *digit = gtk_freq_entry_last_touched_digit(GTK_FREQ_ENTRY(freq_entry));
+         if (digit) gtk_widget_grab_focus(digit);
+         else gtk_freq_entry_focus_digit(GTK_FREQ_ENTRY(freq_entry), gtk_freq_entry_num_digits(GTK_FREQ_ENTRY(freq_entry)));
+      }
+      return true;
+   case HK_RF_GAIN: if (rx_rig_vol_slider) gtk_widget_grab_focus(GTK_WIDGET(rx_rig_vol_slider)); return true;
+   case HK_COMMAND_HELP: cmd_help(0, NULL); return true;
+   case HK_POWER: if (tx_power_slider) gtk_widget_grab_focus(GTK_WIDGET(tx_power_slider)); return true;
+   case HK_RX_CODEC:
+      if (rx_combo) { gtk_widget_grab_focus(GTK_WIDGET(rx_combo)); gtk_combo_box_popup(GTK_COMBO_BOX(rx_combo)); }
+      return true;
+   case HK_TX_CODEC:
+      if (tx_combo) { gtk_widget_grab_focus(GTK_WIDGET(tx_combo)); gtk_combo_box_popup(GTK_COMBO_BOX(tx_combo)); }
+      return true;
+   case HK_USERS: on_toggle_userlist_clicked(NULL, NULL); return true;
+   case HK_VOLUME: if (rx_vol_slider) gtk_widget_grab_focus(GTK_WIDGET(rx_vol_slider)); return true;
+   case HK_WIDTH:
+      if (width_combo) { gtk_widget_grab_focus(GTK_WIDGET(width_combo)); gtk_combo_box_popup(GTK_COMBO_BOX(width_combo)); }
+      return true;
+   case HK_ZOOM_IN: case HK_ZOOM_OUT: case HK_WIDGET_IN: case HK_WIDGET_OUT: case HK_ZOOM_RESET: {
+      GdkEventKey e = *in->event;
+      e.state = b->action == HK_WIDGET_IN || b->action == HK_WIDGET_OUT ? GDK_MOD1_MASK : GDK_CONTROL_MASK;
+      e.keyval = b->action == HK_ZOOM_RESET ? GDK_KEY_0 :
+                 b->action == HK_ZOOM_IN || b->action == HK_WIDGET_IN ? GDK_KEY_equal : GDK_KEY_minus;
+      return gtk_ui_zoom_key(in->widget, &e, NULL);
    }
-
-   if (event->type == GDK_KEY_PRESS && event->keyval == GDK_KEY_Escape) {
-      if (gtk_help_is_open()) {
-         gtk_help_hide();
-         gtk_escape_prefix = FALSE;
-
-         return TRUE;
-      }
-      gtk_escape_prefix = TRUE;
-
-      /* Let GTK's normal Escape handling close menus and popups. */
-      return FALSE;
-   }
-
-   if (gtk_escape_prefix && event->type == GDK_KEY_PRESS) {
-      gtk_escape_prefix = FALSE;
-      int digit = -1;
-
-      if (event->keyval >= GDK_KEY_0 && event->keyval <= GDK_KEY_9) {
-         digit = (int)(event->keyval - GDK_KEY_0);
-      } else if (event->keyval >= GDK_KEY_KP_0 && event->keyval <= GDK_KEY_KP_9) {
-         digit = (int)(event->keyval - GDK_KEY_KP_0);
-      }
-
-      if (digit < 0 && event->type == GDK_KEY_PRESS) {
-         int letter_window = gtk_letter_window(event);
-
-         if (letter_window >= 11 && gtk_switch_tab_digit(letter_window, main_win)) {
-            return TRUE;
-         }
-      }
-
-      if (digit >= 0 && accept_tab_digit(digit, main_win)) {
-         return TRUE;
-      }
-   }
-
-   if (event->type == GDK_KEY_PRESS && pending_tab_timer) {
-      int digit = -1;
-
-      if (event->keyval >= GDK_KEY_0 && event->keyval <= GDK_KEY_9) {
-         digit = (int)(event->keyval - GDK_KEY_0);
-      } else if (event->keyval >= GDK_KEY_KP_0 && event->keyval <= GDK_KEY_KP_9) {
-         digit = (int)(event->keyval - GDK_KEY_KP_0);
-      }
-
-      if (digit >= 0) {
-         return accept_tab_digit(digit, main_win);
-      }
-   }
-
-   // GTK provides key-release events, allowing PTT shortcuts to distinguish a
-   // quick toggle tap from a held push-to-talk key.
-   if ((event->state & GDK_CONTROL_MASK) && event->keyval == GDK_KEY_space) {
-      if (event->type == GDK_KEY_PRESS) {
-         return ptt_button_hotkey_press();
-      }
-
-      return ptt_button_hotkey_release();
-   }
-
-   if (event->type == GDK_KEY_PRESS && event->keyval == GDK_KEY_F1 && !modifiers) {
-      gtk_escape_prefix = FALSE;
-      gtk_help_show_general();
-
-      return TRUE;
-   }
-
-   // F11 toggles fullscreen
-   if ((event->keyval == GDK_KEY_F11)) {
-      gui_fullscreen_toggle();
-
-      return TRUE;
-   }
-
-   /* Ctrl navigation stays inside Admin; Alt navigation selects main tabs. */
-   if (admin_active && event->type == GDK_KEY_PRESS && modifiers == GDK_CONTROL_MASK) {
-      int digit = -1;
-
-      if (event->keyval >= GDK_KEY_0 && event->keyval <= GDK_KEY_9) {
-         digit = (int)(event->keyval - GDK_KEY_0);
-      } else if (event->keyval >= GDK_KEY_KP_0 && event->keyval <= GDK_KEY_KP_9) {
-         digit = (int)(event->keyval - GDK_KEY_KP_0);
-      }
-
-      if (digit >= 0) {
-         int page = digit == 0 ? 9 : digit - 1;
-
-         if (page < gtk_notebook_get_n_pages(GTK_NOTEBOOK(admin_view))) {
-            gtk_notebook_set_current_page(GTK_NOTEBOOK(admin_view), page);
-         }
-
-         return TRUE;
-      }
-
-      if (event->keyval == GDK_KEY_Left || event->keyval == GDK_KEY_KP_Left || event->keyval == GDK_KEY_Right || event->keyval == GDK_KEY_KP_Right) {
+   case HK_ADMIN_PREV: case HK_ADMIN_NEXT: case HK_ADMIN_TAB:
+      if (!GTK_IS_NOTEBOOK(admin_view)) return false;
+      if (b->action == HK_ADMIN_TAB) {
+         if (b->argument < gtk_notebook_get_n_pages(GTK_NOTEBOOK(admin_view)))
+            gtk_notebook_set_current_page(GTK_NOTEBOOK(admin_view), b->argument);
+      } else {
          int pages = gtk_notebook_get_n_pages(GTK_NOTEBOOK(admin_view));
          int current = gtk_notebook_get_current_page(GTK_NOTEBOOK(admin_view));
-         bool previous = event->keyval == GDK_KEY_Left || event->keyval == GDK_KEY_KP_Left;
+         if (pages > 0) gtk_notebook_set_current_page(GTK_NOTEBOOK(admin_view),
+             (current + (b->action == HK_ADMIN_PREV ? pages - 1 : 1)) % pages);
+      }
+      return true;
+   case HK_TAB:
+      if (pending_tab_timer) {
+         g_source_remove(pending_tab_timer); pending_tab_timer = 0; pending_tab_digit = -1;
+      }
+      return gtk_switch_tab_digit(b->argument, main_win);
+   case HK_PREFIX:
+      if (gtk_help_is_open()) { gtk_help_hide(); return true; }
+      gtk_escape_prefix = TRUE;
+      return false;
+   }
+   return false;
+}
+#define B(id,label,keys,scope,action) {id,label,keys,scope,action,0}
+#define TAB(n,k) {"window.tab." #n,"Select tab " #n,"&" k,"",HK_TAB,n}
+#define ADMIN(n,k) {"admin.tab." #n,"Select Admin page " #n,"^" k,"^main/Admin$",HK_ADMIN_TAB,n-1}
+static gtk_binding_t gtk_bindings[] = {
+   B("help.context","Context help","&question;_&question;&slash;_&slash","",HK_HELP),
+   B("help.general","General help","F1","",HK_GENERAL),
+   B("server.next","Next server","^Tab","^main(/.*)?$",HK_SERVER),
+   B("chat.copy","Copy chat selection","_^C","",HK_COPY),
+   B("radio.ptt","Push to talk","&Return;^space","",HK_PTT),
+   B("window.fullscreen","Toggle fullscreen","F11","",HK_FULLSCREEN),
+   B("window.previous","Previous tab","&Left","",HK_PREVIOUS),
+   B("window.next","Next tab","&Right","",HK_NEXT),
+   B("server.picker","Server picker","&X","",HK_PICKER),
+   B("window.resources","Resource explorer","&O","",HK_RESOURCES),
+   B("sdr.directory","SDR Directory","&Z","",HK_DIRECTORY),
+   B("chat.focus","Focus chat input","&C","",HK_CHAT),
+   B("radio.mode","Focus mode selector","&D","",HK_MODE),
+   B("radio.frequency","Focus frequency","&F","",HK_FREQUENCY),
+   B("radio.rf_gain","Focus rig gain","&G","",HK_RF_GAIN),
+   B("help.commands","Command help","&H","",HK_COMMAND_HELP),
+   B("radio.power","Focus TX power","&P","",HK_POWER),
+   B("radio.rx_codec","RX codec selector","&R","",HK_RX_CODEC),
+   B("radio.tx_codec","TX codec selector","&T","",HK_TX_CODEC),
+   B("chat.users","Toggle user list","&U","",HK_USERS),
+   B("audio.controls","Focus RX volume","&V","",HK_VOLUME),
+   B("radio.width","Filter width selector","&W","",HK_WIDTH),
+   B("zoom.in","Zoom in","^equal;^plus;_^plus;&^equal;&^plus","",HK_ZOOM_IN),
+   B("zoom.out","Zoom out","^minus;&^minus","",HK_ZOOM_OUT),
+   B("zoom.widgets_in","Increase widget scale","&equal;&plus;_&plus","",HK_WIDGET_IN),
+   B("zoom.widgets_out","Decrease widget scale","&minus","",HK_WIDGET_OUT),
+   B("zoom.reset","Reset zoom","^0","",HK_ZOOM_RESET),
+   B("admin.previous","Previous Admin page","^Left","^main/Admin$",HK_ADMIN_PREV),
+   B("admin.next","Next Admin page","^Right","^main/Admin$",HK_ADMIN_NEXT),
+   B("window.escape_prefix","Escape tab prefix / close help","Escape","",HK_PREFIX),
+   TAB(1,"1"), TAB(2,"2"), TAB(3,"3"), TAB(4,"4"), TAB(5,"5"),
+   TAB(6,"6"), TAB(7,"7"), TAB(8,"8"), TAB(9,"9"), TAB(10,"0"),
+   ADMIN(1,"1"), ADMIN(2,"2"), ADMIN(3,"3"), ADMIN(4,"4"), ADMIN(5,"5"),
+   ADMIN(6,"6"), ADMIN(7,"7"), ADMIN(8,"8"), ADMIN(9,"9"), ADMIN(10,"0")
+};
+#undef B
+#undef TAB
+#undef ADMIN
 
-         if (pages > 0) {
-            gtk_notebook_set_current_page(GTK_NOTEBOOK(admin_view), (current + (previous ? pages - 1 : 1)) % pages);
-         }
-
-         return TRUE;
+static void gtk_register_actions(void) {
+   static gboolean registered;
+   if (registered) return;
+   registered = TRUE;
+   for (unsigned i = 0; i < G_N_ELEMENTS(gtk_bindings); i++) {
+      gtk_binding_t *b = &gtk_bindings[i];
+      if (!rr_hotkey_register(b->id, b->label, b->keys, b->windows, NULL, gtk_action, b))
+         Log(LOG_WARN, "gtk.hotkey", "Cannot register %s", b->id);
+   }
+}
+static gboolean gtk_dispatch_key(GtkWidget *widget, GdkEventKey *event) {
+   GtkWidget *top = gtk_widget_get_toplevel(widget);
+   gui_window_t *window = GTK_IS_WINDOW(top) ? gui_find_window(top, NULL) : NULL;
+   const char *context = window ? window->name : top == main_window ? "main" : "dialog";
+   char *page_context = NULL;
+   if (top == main_window && GTK_IS_NOTEBOOK(main_notebook)) {
+      GtkWidget *page = gtk_notebook_get_nth_page(main_notebook, gtk_notebook_get_current_page(main_notebook));
+      const char *name = page == admin_tab ? "Admin" : page ? gtk_notebook_get_tab_label_text(main_notebook, page) : NULL;
+      if (name && *name) page_context = g_strdup_printf("main/%s", name);
+   }
+   GdkModifierType mods = event->state & gtk_accelerator_get_default_mod_mask();
+   char *seq = rr_hotkey_sequence(gdk_keyval_name(event->keyval),
+        !!(mods & GDK_SHIFT_MASK), !!(mods & GDK_MOD1_MASK),
+        !!(mods & GDK_CONTROL_MASK), !!(mods & (GDK_SUPER_MASK | GDK_META_MASK)));
+   gtk_input_t in = {widget, event};
+   gboolean handled = rr_hotkey_dispatch(seq, context, page_context, &in);
+   g_free(page_context);
+   g_free(seq);
+   return handled;
+}
+static gboolean gui_global_hotkey_cb(GtkWidget *widget, GdkEventKey *event, gpointer user_data) {
+   if (!event || event->type != GDK_KEY_PRESS) return FALSE;
+   if (ptt_held && event->hardware_keycode == ptt_held_key) return TRUE;
+   /* Escape-prefixed navigation retains the existing optional two-digit
+    * sequence and physical keyboard position behavior. */
+   if (gtk_escape_prefix || pending_tab_timer) {
+      gboolean prefix = gtk_escape_prefix;
+      gtk_escape_prefix = FALSE;
+      gui_window_t *wp = gui_find_window(NULL, "main");
+      GtkWidget *main_win = wp ? wp->gtk_win : NULL;
+      int digit = event->keyval >= GDK_KEY_0 && event->keyval <= GDK_KEY_9 ? (int)(event->keyval - GDK_KEY_0) :
+                  event->keyval >= GDK_KEY_KP_0 && event->keyval <= GDK_KEY_KP_9 ? (int)(event->keyval - GDK_KEY_KP_0) : -1;
+      if (digit >= 0 && accept_tab_digit(digit, main_win)) return TRUE;
+      if (prefix && main_win) {
+         int letter = gtk_letter_window(event);
+         if (letter >= 11 && gtk_switch_tab_digit(letter, main_win)) return TRUE;
       }
    }
-
+   if (gtk_dispatch_key(widget, event)) return TRUE;
+   if (gtk_chat_history_keypress(widget, event)) return TRUE;
 #ifdef RR_HAVE_RUSTYSCRIPT
-   /* Script hotkeys are dispatched after critical built-ins such as PTT,
-    * zoom and global navigation. Modifiers use _=Shift, &=Alt, ^=Ctrl.
-    * Always normalize alphabetic key names independently of shift state. */
-   if (event->type == GDK_KEY_PRESS) {
-      guint keyval = gdk_keyval_to_upper(event->keyval);
-      const char *keyname = gdk_keyval_name(keyval);
-      if (keyname && strlen(keyname) < 40) {
-         char sequence[48] = "";
-         if (modifiers & GDK_SHIFT_MASK) {
-            strcat(sequence, "_");
-         }
-         if (modifiers & GDK_MOD1_MASK) {
-            strcat(sequence, "&");
-         }
-         if (modifiers & GDK_CONTROL_MASK) {
-            strcat(sequence, "^");
-         }
-         strcat(sequence, keyname);
-         if (rrclient_script_hotkey(sequence)) {
-            return TRUE;
-         }
+   /* Legacy script hotkey declarations remain compatible. */
+   GdkModifierType mods = event->state & gtk_accelerator_get_default_mod_mask();
+   if (!(mods & (GDK_SUPER_MASK | GDK_META_MASK))) {
+      const char *name = gdk_keyval_name(gdk_keyval_to_upper(event->keyval));
+      if (name) {
+         char *sequence = g_strdup_printf("%s%s%s%s", mods&GDK_SHIFT_MASK?"_":"",
+            mods&GDK_MOD1_MASK?"&":"",mods&GDK_CONTROL_MASK?"^":"",name);
+         gboolean handled = rrclient_script_hotkey(sequence);
+         g_free(sequence);
+         if (handled) return TRUE;
       }
    }
 #endif
-   // ALT-* keys
-   if ((event->state & GDK_MOD1_MASK)) {
-      if (!main_win) {
-         Log(LOG_DEBUG, "gtk", "main_win is null in alt-# handler");
-
-         return TRUE;
-      }
-      // raise main window if a tab is selected
-      int digit = -1;
-
-      if (event->keyval >= GDK_KEY_0 && event->keyval <= GDK_KEY_9) {
-         digit = (int)(event->keyval - GDK_KEY_0);
-      } else if (event->keyval >= GDK_KEY_KP_0 && event->keyval <= GDK_KEY_KP_9) {
-         digit = (int)(event->keyval - GDK_KEY_KP_0);
-      }
-
-      if (digit >= 0) {
-         /* Alt+number switches immediately; only Esc+number waits for the optional second digit. */
-         if (pending_tab_timer) {
-            g_source_remove(pending_tab_timer);
-            pending_tab_timer = 0;
-            pending_tab_digit = -1;
-         }
-
-         return gtk_switch_tab_digit(digit, main_win);
-      }
-
-      switch (event->keyval) {
-         case GDK_KEY_Left:
-         case GDK_KEY_KP_Left: {
-            gtk_chat_set_navigation_only(true);
-            gtk_tabs_step(GTK_NOTEBOOK(main_notebook), -1);
-            gtk_chat_set_navigation_only(false);
-
-            return TRUE;
-         }
-         case GDK_KEY_Right:
-         case GDK_KEY_KP_Right: {
-            gtk_chat_set_navigation_only(true);
-            gtk_tabs_step(GTK_NOTEBOOK(main_notebook), 1);
-            gtk_chat_set_navigation_only(false);
-
-            return TRUE;
-         }
-         case GDK_KEY_Return: {
-            return ptt_button_hotkey_press();
-         }
-         case GDK_KEY_X:
-         case GDK_KEY_x: {
-            if (!gtk_server_picker_toggle()) {
-               show_server_chooser();
-            }
-
-            return TRUE;
-         }
-         case GDK_KEY_O:
-         case GDK_KEY_o: {
-            if (!gtk_shortcut_close_window("resources", main_win)) {
-               event_emit("client.resources.open", NULL, NULL);
-            }
-
-            return TRUE;
-         }
-         case GDK_KEY_Z:
-         case GDK_KEY_z: {
-            event_emit("client.receiver-directory.show", NULL, NULL);
-
-            return TRUE;
-         }
-         case GDK_KEY_C:
-         case GDK_KEY_c: {
-            gtk_widget_grab_focus(GTK_WIDGET(chat_entry));
-            break;
-         }
-         case GDK_KEY_D:
-         case GDK_KEY_d: {
-            gtk_widget_grab_focus(GTK_WIDGET(mode_combo));
-            gtk_combo_box_popup(GTK_COMBO_BOX(mode_combo));
-            break;
-         }
-         case GDK_KEY_F:
-         case GDK_KEY_f: {
-            GtkWidget *wp = gtk_freq_entry_last_touched_digit(GTK_FREQ_ENTRY(freq_entry));
-
-            if (wp) {
-               Log(LOG_CRAZY, "gtk.hotkey", "Switching to digit at <%p>", wp);
-               gtk_widget_grab_focus(wp);
-            } else {
-               Log(LOG_CRAZY, "gtk.hotkey", "No last digit saved, defaulting to left-most");
-               int digits = gtk_freq_entry_num_digits(GTK_FREQ_ENTRY(freq_entry));
-               gtk_freq_entry_focus_digit(GTK_FREQ_ENTRY(freq_entry), digits);
-            }
-            break;
-         }
-         case GDK_KEY_G:
-         case GDK_KEY_g: {
-            gtk_widget_grab_focus(GTK_WIDGET(rx_rig_vol_slider));
-            break;
-         }
-         case GDK_KEY_H:
-         case GDK_KEY_h: {
-            cmd_help(0, NULL);
-            break;
-         }
-         case GDK_KEY_P:
-         case GDK_KEY_p: {
-            gtk_widget_grab_focus(GTK_WIDGET(tx_power_slider));
-            break;
-         }
-         case GDK_KEY_R:
-         case GDK_KEY_r: {
-            gtk_widget_grab_focus(GTK_WIDGET(rx_combo));
-            gtk_combo_box_popup(GTK_COMBO_BOX(rx_combo));
-            break;
-         }
-         case GDK_KEY_T:
-         case GDK_KEY_t: {
-            gtk_widget_grab_focus(GTK_WIDGET(tx_combo));
-            gtk_combo_box_popup(GTK_COMBO_BOX(tx_combo));
-            break;
-         }
-         case GDK_KEY_U:
-         case GDK_KEY_u: {
-            /* Keep the hotkey in sync with the button, including the docked-pane state. */
-            on_toggle_userlist_clicked(NULL, NULL);
-            break;
-         }
-         case GDK_KEY_V:
-         case GDK_KEY_v: {
-            gtk_widget_grab_focus(GTK_WIDGET(rx_vol_slider));
-            break;
-         }
-         case GDK_KEY_W:
-         case GDK_KEY_w: {
-            gtk_widget_grab_focus(GTK_WIDGET(width_combo));
-            gtk_combo_box_popup(GTK_COMBO_BOX(width_combo));
-            break;
-         }
-      }
-
-      return TRUE;
-   }
-
+   (void)user_data;
    return FALSE;
 }
-
 static gboolean gui_global_hotkey_release_cb(GtkWidget *widget, GdkEventKey *event, gpointer user_data) {
-   (void)widget;
-   (void)user_data;
-
-   if (!event) {
-      return FALSE;
-   }
-
-   if (event->keyval == GDK_KEY_Return || event->keyval == GDK_KEY_KP_Enter || event->keyval == GDK_KEY_space) {
+   if (event && ptt_held && event->hardware_keycode == ptt_held_key) {
+      ptt_held = FALSE; ptt_held_key = 0;
       return ptt_button_hotkey_release();
    }
-
    return gtk_ui_zoom_key_release(widget, event, user_data);
 }
-
+/* Keep Ctrl-Tab ahead of GTK notebook traversal, but consult the registry
+ * rather than a second hardcoded server-cycle action. */
+static gboolean gtk_registry_accel(GtkAccelGroup *group, GObject *object, guint keyval, GdkModifierType modifiers, gpointer unused) {
+   (void)group; (void)unused;
+   if (!GTK_IS_WIDGET(object)) return FALSE;
+   GdkEventKey event = {.type=GDK_KEY_PRESS,.keyval=keyval,.state=modifiers};
+   return gtk_dispatch_key(GTK_WIDGET(object), &event);
+}
 bool gui_hotkey_register(GtkWidget *widget) {
-   if (!widget) {
-      return true;
-   }
-
-   if (g_object_get_data(G_OBJECT(widget), "rr-global-hotkeys")) {
-      return false;
-   }
+   if (!widget) return true;
+   if (g_object_get_data(G_OBJECT(widget), "rr-global-hotkeys")) return false;
+   gtk_register_actions();
    g_object_set_data(G_OBJECT(widget), "rr-global-hotkeys", GINT_TO_POINTER(1));
-
    if (GTK_IS_WINDOW(widget) && widget == main_window) {
       GtkAccelGroup *accels = gtk_accel_group_new();
-      gtk_accel_group_connect(accels, GDK_KEY_Tab, GDK_CONTROL_MASK, GTK_ACCEL_LOCKED, g_cclosure_new(G_CALLBACK(gtk_server_cycle_accel), NULL, NULL));
+      gtk_accel_group_connect(accels, GDK_KEY_Tab, GDK_CONTROL_MASK, GTK_ACCEL_LOCKED,
+                              g_cclosure_new(G_CALLBACK(gtk_registry_accel), NULL, NULL));
       gtk_window_add_accel_group(GTK_WINDOW(widget), accels);
       g_object_unref(accels);
    }
    g_signal_connect(widget, "key-press-event", G_CALLBACK(gui_global_hotkey_cb), widget);
    g_signal_connect(widget, "key-release-event", G_CALLBACK(gui_global_hotkey_release_cb), widget);
-
    return false;
 }

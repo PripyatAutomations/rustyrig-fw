@@ -6,6 +6,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //
 #include <rrclient/database.h>
+#include <rrclient/hotkeys.h>
 #include <rrclient/channel.presets.h>
 #include <reset.files.h>
 #include <rrclient/backup.h>
@@ -2414,6 +2415,55 @@ static bool rrclient_ptt_hotkey(tui_window_t *win, unsigned key, unsigned modifi
    return true;
 }
 
+/* The terminal adapter shares action IDs and saved bindings with GTK.
+ * Terminal PTT is a toggle; terminals cannot report portable key release. */
+typedef enum { TUI_HK_NEXT_SERVER, TUI_HK_PREV_SERVER, TUI_HK_AUDIO, TUI_HK_PICKER, TUI_HK_DIRECTORY, TUI_HK_PTT } tui_hotkey_action_t;
+static bool rrclient_tui_action(const char *id, void *input, void *data) {
+   (void)id;
+   tui_window_t *win = input;
+   switch (GPOINTER_TO_INT(data)) {
+   case TUI_HK_NEXT_SERVER: return rrclient_server_hotkey(win, 's', TERMKEY_KEYMOD_ALT, NULL);
+   case TUI_HK_PREV_SERVER: return rrclient_server_hotkey(win, 'S', TERMKEY_KEYMOD_ALT|TERMKEY_KEYMOD_SHIFT, NULL);
+   case TUI_HK_AUDIO: return rrclient_tui_audio_hotkey(win,0,0,NULL);
+   case TUI_HK_PICKER: return rrclient_tui_server_picker_hotkey(win,0,0,NULL);
+   case TUI_HK_DIRECTORY: return rrclient_sdr_hotkey(win,0,0,NULL);
+   case TUI_HK_PTT: return rrclient_ptt_hotkey(win,0,0,NULL);
+   }
+   return false;
+}
+static bool rrclient_tui_dispatch(tui_window_t *win,const char *key,unsigned mods,void *unused) {
+   (void)unused;
+   bool shift=!!(mods&TERMKEY_KEYMOD_SHIFT);
+   if ((mods&TERMKEY_KEYMOD_ALT) && key[0]>='A' && key[0]<='Z' && !key[1]) shift=true;
+   char *seq=rr_hotkey_sequence(key,shift,!!(mods&TERMKEY_KEYMOD_ALT),!!(mods&TERMKEY_KEYMOD_CTRL),false);
+   char *scope=g_strdup_printf("main/%s",win&&win->title?win->title:"status");
+   bool handled=rr_hotkey_dispatch(seq,"main",scope,win);
+   g_free(scope);g_free(seq);
+#ifdef RR_HAVE_RUSTYSCRIPT
+   if (!handled) {
+      extern bool rrclient_script_hotkey(const char *);
+      char *upper=g_utf8_strup(key,-1);
+      char *legacy=g_strdup_printf("%s%s%s%s",shift?"_":"",mods&TERMKEY_KEYMOD_ALT?"&":"",mods&TERMKEY_KEYMOD_CTRL?"^":"",upper);
+      handled=rrclient_script_hotkey(legacy);
+      g_free(legacy);g_free(upper);
+   }
+#endif
+   return handled;
+}
+static void rrclient_tui_hotkeys_init(void) {
+   const struct {const char *id,*label,*keys; tui_hotkey_action_t action;} actions[]={
+      {"server.next","Next server","&S",TUI_HK_NEXT_SERVER},
+      {"server.previous","Previous server","_&S",TUI_HK_PREV_SERVER},
+      {"audio.controls","Audio controls","&V;_&V",TUI_HK_AUDIO},
+      {"server.picker","Server picker","&X;_&X",TUI_HK_PICKER},
+      {"sdr.directory","SDR Directory","&Z;_&Z",TUI_HK_DIRECTORY},
+      {"radio.ptt","Push to talk (toggle)","&Return;^space",TUI_HK_PTT}
+   };
+   for(unsigned i=0;i<G_N_ELEMENTS(actions);i++)
+      rr_hotkey_register(actions[i].id,actions[i].label,actions[i].keys,"",NULL,rrclient_tui_action,GINT_TO_POINTER(actions[i].action));
+   tui_set_key_dispatcher(rrclient_tui_dispatch,NULL);
+}
+
 void shutdown_app(int signum) {
    if (signum > 0) {
       Log(LOG_INFO, "core", "Shutting down due to signal %d", signum);
@@ -3233,18 +3283,7 @@ int main(int argc, char *argv[]) {
       logger_set_tui_mode(true);
       tui_set_completion_handler(rrclient_tui_chat_completion);
       tui_set_completion_describer(client_cmd_completion_describe);
-      /* Terminal-portable server switching: Alt+S next, Shift+Alt+S previous. */
-      tui_hotkey_register('s', TERMKEY_KEYMOD_ALT, rrclient_server_hotkey, NULL);
-      tui_hotkey_register('S', TERMKEY_KEYMOD_ALT, rrclient_server_hotkey, NULL);
-      tui_hotkey_register('v', TERMKEY_KEYMOD_ALT, rrclient_tui_audio_hotkey, NULL);
-      tui_hotkey_register('V', TERMKEY_KEYMOD_ALT, rrclient_tui_audio_hotkey, NULL);
-      tui_hotkey_register('x', TERMKEY_KEYMOD_ALT, rrclient_tui_server_picker_hotkey, NULL);
-      tui_hotkey_register('X', TERMKEY_KEYMOD_ALT, rrclient_tui_server_picker_hotkey, NULL);
-      tui_hotkey_register('z', TERMKEY_KEYMOD_ALT, rrclient_sdr_hotkey, NULL);
-      tui_hotkey_register('Z', TERMKEY_KEYMOD_ALT, rrclient_sdr_hotkey, NULL);
-      tui_hotkey_register(TERMKEY_SYM_ENTER, TERMKEY_KEYMOD_ALT, rrclient_ptt_hotkey, NULL);
-      tui_hotkey_register(' ', TERMKEY_KEYMOD_CTRL, rrclient_ptt_hotkey, NULL);
-      tui_hotkey_register(0, TERMKEY_KEYMOD_CTRL, rrclient_ptt_hotkey, NULL);
+      rrclient_tui_hotkeys_init();
       tui_input_blocked_cb = rrclient_chat_input_blocked;
       tui_readline_cb = parse_chat_input_real;
       tui_set_topline_renderer(rrclient_tui_topline);
