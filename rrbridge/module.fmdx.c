@@ -155,6 +155,16 @@ static void decoder_queue(fmdx_receiver *r, const uint8_t *data, size_t len) {
    r->pending_len += len;
    decoder_flush(r);
 }
+/* Keep the same transport packet size as every other rrbridge driver.
+ * This helper is also exercised by rrbridge/tests/fmdx_audio.c. */
+static void fmdx_pcm_emit(fmdx_receiver *r, const int16_t *pcm, size_t samples) {
+   if (!r->host.audio_pcm16) return;
+   for (size_t offset = 0; offset < samples; ) {
+      const size_t count = MIN(samples - offset, (size_t)RRP_BRIDGE_MEDIA_SAMPLES);
+      r->host.audio_pcm16(r->host.user, pcm + offset, count, FMDX_RATE);
+      offset += count;
+   }
+}
 static void pcm_poll(fmdx_receiver *r) {
    if (r->decoder_out < 0) return;
    int16_t pcm[4096];
@@ -183,12 +193,7 @@ static void pcm_poll(fmdx_receiver *r) {
           * (count > RRP_BRIDGE_MEDIA_SAMPLES), terminating the receiver
           * immediately after its first successful audio frame. */
          if (start) memmove(pcm, raw + start, even);
-         const size_t samples = even / sizeof(int16_t);
-         for (size_t offset = 0; offset < samples; ) {
-            const size_t count = MIN(samples - offset, (size_t)RRP_BRIDGE_MEDIA_SAMPLES);
-            r->host.audio_pcm16(r->host.user, pcm + offset, count, FMDX_RATE);
-            offset += count;
-         }
+         fmdx_pcm_emit(r, pcm, even / sizeof(int16_t));
       }
       if (start + even < bytes) {
          r->pcm_tail = raw[start + even];
