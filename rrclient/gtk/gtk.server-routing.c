@@ -44,6 +44,7 @@ static gboolean pipeline_result(const char *action, dict *row, const char *profi
 static void set_status(const char *message);
 static void rig_visual_menu(GtkWidget *menu, const char *node);
 static GtkWidget *audio_append_wire_actions(GtkWidget *menu, guint node);
+static void audio_wire_choices_append(GtkWidget *wires, GPtrArray *choices);
 static void audio_arrange_menu(GtkWidget *menu);
 
 /* Server PCM graph state is staged in the v5 document, not in local
