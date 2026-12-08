@@ -1631,7 +1631,7 @@ static gboolean poll_local(gpointer unused) {
    /* Apply a final bounded deadline to every local SDR adapter, not just
     * Kiwi. An unsuccessful child must not reserve a slot indefinitely. */
    if (!b->ever_online && b->connect_started_us && g_get_monotonic_time() - b->connect_started_us > 30 * G_USEC_PER_SEC) {
-      char *notice = g_strdup_printf("%s: connection timed out after 30 seconds%s%s", b->stream, b->connection_error[0] ? ": " : "",
+      char *notice = g_strdup_printf("%s: connection timed out after 30 seconds: %s", b->stream,
                                      b->connection_error[0] ? b->connection_error : "No receiver response");
       Log(LOG_WARN, "local.bridge", "%s", notice);
       bridge_terminal_failure(b,notice);
