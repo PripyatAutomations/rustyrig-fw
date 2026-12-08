@@ -8523,6 +8523,10 @@ static void routing_send_to_page(GtkMenuItem *item, gpointer unused) {
    if (!destination || !ids || !ids->len) {
       return;
    }
+   /* Load the authoritative trunk graph BEFORE testing visible PCM
+    * endpoints. A paired trunk is an intentional cross-page bridge;
+    * validating before lazy initialization mistakes it for a direct wire. */
+   routing_trunks_ensure();
    GHashTable *moving = g_hash_table_new(g_str_hash, g_str_equal);
    for (guint i = 0; i < ids->len; i++) {
       g_hash_table_add(moving, g_ptr_array_index(ids, i));
