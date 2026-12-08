@@ -20,7 +20,8 @@ ft8-upstream:
 	@touch "$(FT8_STAMP)"
 
 rrmodem-ft8: ft8-worker.c slot-time.h ft8-upstream
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -o $@ ft8-worker.c $(LIBS)
+	@echo "[compile] ft8-worker.c => $@"
+	$(if $(filter 1,$(V)),,@)$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -o $@ ft8-worker.c $(LIBS)
 
 # One binary, two identities chosen by argv[0]; no duplicate upstream builds.
 rrmodem-ft4: rrmodem-ft8
