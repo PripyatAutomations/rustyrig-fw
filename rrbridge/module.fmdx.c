@@ -3,6 +3,7 @@
 // MP3 fallback, decoded by an optional ffmpeg subprocess into RustyRig PCM.
 // The /text WebSocket carries the server's shared tuning state and commands.
 #include <librrprotocol/bridge.sdr.h>
+#include <librrprotocol/bridge.media.h>
 #include <librustyaxe/core.h>
 #include <librustyaxe/module.h>
 #include <librustyaxe/transport.wss.h>
@@ -176,9 +177,18 @@ static void pcm_poll(fmdx_receiver *r) {
       }
       size_t even = (bytes - start) & ~(size_t)1;
       if (even && r->host.audio_pcm16) {
-         /* After a carried byte, raw+1 is not necessarily aligned to int16_t. */
+         /* The local rrbridge PCM channel has a hard per-message ceiling.
+          * FFmpeg's nonblocking pipe may return 4096+ samples at once.
+          * Sending the whole read previously made bridge.media_send() fail
+          * (count > RRP_BRIDGE_MEDIA_SAMPLES), terminating the receiver
+          * immediately after its first successful audio frame. */
          if (start) memmove(pcm, raw + start, even);
-         r->host.audio_pcm16(r->host.user, pcm, even / 2, FMDX_RATE);
+         const size_t samples = even / sizeof(int16_t);
+         for (size_t offset = 0; offset < samples; ) {
+            const size_t count = MIN(samples - offset, (size_t)RRP_BRIDGE_MEDIA_SAMPLES);
+            r->host.audio_pcm16(r->host.user, pcm + offset, count, FMDX_RATE);
+            offset += count;
+         }
       }
       if (start + even < bytes) {
          r->pcm_tail = raw[start + even];
