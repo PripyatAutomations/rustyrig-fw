@@ -3296,6 +3296,10 @@ invalid:
    return NULL;
 }
 static bool register_window_api(rrs_vm_t *vm) {
+   rrui_actions_t *actions = rr_logic_actions();
+   if (actions && !rrui_actions_bind(actions, vm)) {
+      return false;
+   }
    return rrs_vm_register_native(vm,"hotkeys.list",native_hotkeys,GINT_TO_POINTER(1)) &&
           rrs_vm_register_native(vm,"hotkeys.register",native_hotkeys,GINT_TO_POINTER(2)) &&
           rrs_vm_register_native(vm,"hotkeys.set",native_hotkeys,GINT_TO_POINTER(3)) &&
