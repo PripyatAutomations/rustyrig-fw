@@ -508,7 +508,7 @@ copy of the user's audio in `client.db`. There is no `/dev/snd` direct
 access, shell expansion, or implicit PTT. GStreamer decodebin plugins
 provide WAV, Ogg/Vorbis and MP3 support.
 
-Run `sh rrclient/tests/test_soundboard_mix.sh` for GTK-free tests of
+Run `bash rrclient/tests/test_soundboard_mix.sh` for GTK-free tests of
 simultaneous voices, retriggering, pad-local stop, oldest-voice replacement,
 stereo, and soft limiting. Run `python3 rrclient/tests/soundboard_decode.py`
 to smoke-test the GStreamer decode path without starting a radio or keying PTT.
