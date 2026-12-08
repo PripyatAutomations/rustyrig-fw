@@ -43,7 +43,8 @@ enum {
    RR_GUI_BACKGROUND,
    RR_GUI_FONT,
    RR_GUI_TEXT_STYLE,
-   RR_GUI_WRAP
+   RR_GUI_WRAP,
+   RR_GUI_PACK /* parent=id, id=child; packed options in value */
 };
 typedef struct rr_script_gui_command {
    uint32_t version;
