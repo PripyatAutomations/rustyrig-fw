@@ -7,13 +7,16 @@
 long long mono_us(void) { return 123456LL; }
 static unsigned frames;
 static unsigned sample_rate_seen;
-static size_t sample_count;
+static size_t sample_count, total_samples, largest_packet;
 static void pcm(void *unused,const int16_t *data,size_t samples,unsigned rate) {
    (void)unused;
    assert(data && samples && rate);
    frames++;
    sample_rate_seen=rate;
    sample_count=samples;
+   total_samples+=samples;
+   if (samples>largest_packet) largest_packet=samples;
+   assert(samples<=RRP_BRIDGE_MEDIA_SAMPLES);
 }
 int main(void) {
    int16_t pcm_out[8]={0};
@@ -39,10 +42,18 @@ int main(void) {
    packet[sizeof(packet)-1]=0xaa;
    audio_packet(&r,packet,sizeof(packet));
    assert(frames==1 && sample_count==3 && sample_rate_seen==12000);
+   /* Emulate a 120 ms 48 kHz Opus decode without requiring libopus. */
+   int16_t decoded[5760]={0};
+   r.sample_rate=48000;
+   total_samples=largest_packet=frames=0;
+   novasdr_pcm_emit(&r,decoded,G_N_ELEMENTS(decoded));
+   assert(total_samples==G_N_ELEMENTS(decoded));
+   assert(frames==3 && largest_packet<=RRP_BRIDGE_MEDIA_SAMPLES);
+   r.sample_rate=12000;
    packet[sizeof(packet)-1]=0;
    audio_packet(&r,packet,sizeof(packet));
-   assert(frames==2); /* Valid data must decode even when trailer is bad;
+   assert(frames==4); /* Valid data must decode even when trailer is bad;
                          malformed trailer is diagnosed after the frame. */
-   puts("PASS: NovaSDR ADPCM, frame decoding, bounds and trailer checks");
+   puts("PASS: NovaSDR ADPCM, bounded Opus PCM packetization, frame validation and trailer checks");
    return 0;
 }
