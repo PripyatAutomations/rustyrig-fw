@@ -2242,7 +2242,8 @@ static void server_audio_view_build(server_audio_view_t *v) {
    v->details = g_new0(gchar *, MAX(v->count, 1u));
    v->titles = g_new0(gchar *, MAX(v->count, 1u));
    v->edges = g_new0(rr_gtk_graph_edge_t, MAX(rigs * 20u + modems * 5u + sdrs * 3u + (audio_document ? audio_document->sink_edge_count : 0) +
-                                                 (audio_document ? audio_document->capture_edge_count : 0) + trunks * (RR_AUDIO_ROUTE_TRUNK_MAX_CIRCUITS * 2u + 1u),
+                                                 (audio_document ? audio_document->capture_edge_count : 0) + trunks * (RR_AUDIO_ROUTE_TRUNK_MAX_CIRCUITS * 2u + 1u) +
+                                                 (srvgpio_links ? srvgpio_links->len : 0),
                                               1u));
    static const guint topology[][2] = {{SB_CAPTURE, SB_RX_HQ},      {SB_RX_HQ, SB_RX_SRC},       {SB_RX_SRC, SB_RX_16},      {SB_RX_16, SB_GAIN_CODEC},
                                        {SB_SERIAL, SB_GAIN_CODEC},  {SB_SERIAL, SB_TX_16},       {SB_GAIN_CODEC, SB_NET_RX}, {SB_RX_16, SB_GAIN_SERIAL},
@@ -2910,6 +2911,20 @@ static void server_audio_view_build(server_audio_view_t *v) {
             .detail=v->details[n],.shape=RR_GTK_GRAPH_SHAPE_RECT,
             .io=RR_GTK_GRAPH_IO_BOTH,.ports=pins,.port_count=ports,
             .stale=!b->online,.failed=b->fault};
+   }
+   /* Persisted logical GPIO wiring is not PCM and does not touch TX.
+    * Render only server-confirmed connections; a queued request is not ACK. */
+   for (guint k=0;srvgpio_links && k<srvgpio_links->len;k++) {
+      const srvgpio_link_t *l=g_ptr_array_index(srvgpio_links,k);
+      guint from=v->count,to=v->count;
+      for (guint i=0;srvgpio_blocks && i<srvgpio_blocks->len;i++) {
+         const srvgpio_block_t *b=g_ptr_array_index(srvgpio_blocks,i);
+         if (!strcmp(b->id,l->source)) from=existing+trunks*2u+i;
+         if (!strcmp(b->id,l->target)) to=existing+trunks*2u+i;
+      }
+      if (from<v->count && to<v->count && l->pin<v->nodes[from].port_count)
+         v->edges[v->edge_count++]=(rr_gtk_graph_edge_t){
+             .from=from,.to=to,.exact_ports=TRUE,.from_port=l->pin,.to_port=0u};
    }
    /* Page selection changes visibility only. Preserve original indices so
     * the staged executor and pointer hit tests never confuse node identity. */
@@ -5641,6 +5656,10 @@ static gboolean audio_server_link_edit(const server_audio_view_t *v, guint from,
                                    (unsigned)v->nodes[to].ports[target_pin].signal + 1u, v->nodes[to].ports[target_pin].output)) {
       return FALSE;
    }
+   const guint gpio_base=audio_trunk_base()+
+      (audio_document ? audio_document->trunk_count*2u : 0u);
+   if (from>=gpio_base || to>=gpio_base)
+      return srvgpio_link_edit(from,source_pin,to,target_pin,enable);
    gboolean accepted = FALSE;
    const guint fixed = audio_rigs->len * SB_COUNT;
    const guint sink_base = fixed + (audio_modems ? audio_modems->len : 0);
@@ -6241,7 +6260,9 @@ static gboolean audio_canvas_press(GtkWidget *widget, GdkEventButton *event, gpo
       if ((event->button==GDK_BUTTON_SECONDARY && !hit.on_port) ||
           (event->button==GDK_BUTTON_PRIMARY && event->type==GDK_2BUTTON_PRESS && !hit.on_port)) {
          server_audio_view_clear(&v);
-         srvgpio_block_menu(event,gpio_index);
+         if (event->button==GDK_BUTTON_PRIMARY && event->type==GDK_2BUTTON_PRESS)
+            srvgpio_dialog(NULL,g_ptr_array_index(srvgpio_blocks,gpio_index));
+         else srvgpio_block_menu(event,gpio_index);
          return TRUE;
       }
       if (event->button==GDK_BUTTON_PRIMARY && !hit.on_port)
