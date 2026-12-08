@@ -1,3 +1,16 @@
+# RustyScript UI API — RustyRig client and reusable RustyUI
+
+> **Reference status:** experimental, source-based (December 2026). See the
+> [canonical widget/packing API chapter in librustyscript](https://github.com/PripyatAutomations/librustyaxe/blob/main/rustyscript/UI-API.md)
+> for exact factory signatures, handle methods, ownership, and the
+> **difference between executable client scripts and declarative RustyUI
+> layout files**. This document covers RustyRig's concrete frontend features,
+> widget kinds, events and examples. Both are intended as handbook sources.
+>
+> [Language reference](https://github.com/PripyatAutomations/librustyaxe/blob/main/rustyscript/README.md) ·
+> [RustyRig API](RUSTYSCRIPT.md) · [Getting started](RUSTYSCRIPT-START-HERE.md) ·
+> [Handbook source map](HANDBOOK-SOURCES.md)
+
 ## First-class widget handles and packing
 
 RustyScript now supports the `widget` value type for script-owned windows
@@ -16,6 +29,11 @@ column.pack(save, dict { expand=false; fill=false; align="end"; padding=6; })
 save.text = "Apply"
 win.show()
 ```
+
+**Executable client scripts:** `ui.widget.create` takes positional arguments.
+**Declarative `rrscripts/ui/*.rrs` models:** the shared RustyUI layout loader
+uses `ui.widget.create(dict { kind=...; id=...; parent=...; })` instead.
+The syntax is **not interchangeable**; see the [dedicated API chapter](https://github.com/PripyatAutomations/librustyaxe/blob/main/rustyscript/UI-API.md#declarative-rustyui-layout-files-different-api).
 
 Use `ui.widget.create(parent,type,id,label[,value])` for arbitrary widget
 kinds, or `ui.row.create`, `ui.column.create`, `ui.button.create`,
@@ -369,9 +387,10 @@ any local regular file in RustyRig’s reusable editor.
 `ui.val(id)` (also `control.val(id)`) returns the last known logical value: boolean for
 checkboxes, numeric for slider/spin, string for other value controls.
 `ui.set(id, value)` (also `control.set(id, value)`) changes the value. Both use script-local IDs; a
-script cannot access another script's controls. The shorthand
-`control.val()` on a first-class control object can be introduced once
-the language implements user-facing handle values.
+script cannot access another script's controls. Typed widget handles already implement `widget.val()` and
+`widget.value`, both of which delegate to the last known UI value; these
+are **not live GTK pointer reads**. The legacy `control.val(id)` alias
+remains for string-ID scripts.
 
 Creating widgets and setting values is asynchronous: the core sends an
 owned message to the active frontend rather than directly manipulating
