@@ -822,6 +822,17 @@ rrui_actions_t *rr_logic_actions(void) {
 
 /* The recorder's state and generated script belong to the core action
  * registry. Replies are immutable JSON on the GTK event domain. */
+static void logic_macro_notify(rrui_actions_t *actions) {
+   dict *reply = dict_new();
+   if (reply) {
+      dict_add(reply, "operation", "status");
+      dict_add_bool(reply, "ok", actions != NULL);
+      dict_add_bool(reply, "available", actions != NULL);
+      dict_add_int(reply, "state", actions ? rrui_actions_record_state(actions) : RRUI_RECORD_IDLE);
+      event_emit_dict("client.logic.macro.reply", NULL, reply);
+      dict_free(reply);
+   }
+}
 static void logic_macro_command(const char *event, const char *payload, rrconn_t *conn, void *user) {
    (void)event;
    (void)conn;
@@ -847,6 +858,7 @@ static void logic_macro_command(const char *event, const char *payload, rrconn_t
    if (reply) {
       dict_add(reply, "operation", op);
       dict_add_bool(reply, "ok", ok);
+      dict_add_bool(reply, "available", actions != NULL);
       dict_add_int(reply, "state", actions ? rrui_actions_record_state(actions) : RRUI_RECORD_IDLE);
       if (source) {
          dict_add(reply, "source", source);
@@ -870,6 +882,7 @@ static void logic_macro_observe(const char *event, const char *payload, rrconn_t
    }
    if (!strcmp(event, "client.logic.macro.invalidate")) {
       rrui_actions_invalidate_history(actions);
+      logic_macro_notify(actions);
       return;
    }
    dict *d = payload ? json2dict(payload) : NULL;
@@ -887,6 +900,7 @@ static void logic_macro_observe(const char *event, const char *payload, rrconn_t
    g_clear_pointer(&forward, g_variant_unref);
    g_clear_pointer(&inverse, g_variant_unref);
    dict_free(d);
+   logic_macro_notify(actions);
 }
 
 void rr_logic_macro_register_events(void) {
