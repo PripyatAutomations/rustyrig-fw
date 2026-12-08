@@ -1,9 +1,13 @@
 # Compact RustyRig wire protocol
 
-The live C/native/browser WebSocket transports use the compact codec in
-`librrprotocol/wire.c` and `www/js/webui.wire.js`. The handshake requires the
-single WebSocket subprotocol `rustyrig.v2`; missing or different versions receive
-HTTP 426. Native clients check the server's selected version before login.
+The **native C** WebSocket transports use the compact codec in
+`librrprotocol/wire.c`. The browser WebUI maintains a separate
+`rustyrig-www/js/webui.wire.js` implementation, but complete v2
+browser compatibility and live media/handshake parity are **not yet
+verified**; see the [v2 interoperability checklist](https://github.com/PripyatAutomations/librrprotocol/blob/main/doc/wire-v2.md).
+The native handshake requires the WebSocket subprotocol
+`rustyrig.v2`; missing or different majors are rejected with HTTP 426.
+Native clients check the server-selected version before login.
 The version defines the mandatory baseline; CAP LS/REQ/ACK selects optional
 features independently. There is no downgrade to an older major or unrestricted
 internal-envelope decoder.
