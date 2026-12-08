@@ -60,6 +60,7 @@ void rrserver_script_shutdown(void);
 #include <librustyaxe/cfg.modules.h>
 #include <librustyaxe/audio.host.h>
 #include <rrserver/gpio.h>
+#include <rrgpio/host.h>
 #include <rrserver/cfg.radio.h>
 #include <rrserver/si5351.h>
 #include <rrserver/network.h>
@@ -878,6 +879,18 @@ int main(int argc, char **argv) {
    reload_event_add(NULL, rrserver_config_refresh, "refresh cached server settings after config reload");
    rrserver_config_refresh(NULL);
    timer_init();
+   /* Must precede configured GPIO mapping registration. The provider only
+    * advertises its ABI at load time and never claims a line implicitly. */
+   if (module_dir && *module_dir) {
+      char *gpio_module = g_build_filename(module_dir, "rustyrig-gpio.so", NULL);
+      if (g_file_test(gpio_module, G_FILE_TEST_IS_REGULAR) && !rr_find_loaded_module("rustyrig-gpio")) {
+         if (!rr_load_module("rustyrig-gpio"))
+            Log(LOG_WARN, "hardware.gpio", "Installed GPIO provider could not register: %s", gpio_module);
+      }
+      g_free(gpio_module);
+   }
+   Log(LOG_INFO, "hardware.gpio", "Server GPIO provider: %s", rrgpio_host_available() ? "loaded" : "unavailable");
+
    rig.hardware = rr_hardware_new();
 
    if (!rr_gpio_discover(rig.hardware) || !rr_gpio_configure(rig.hardware) || !rr_si5351_configure(rig.hardware) || !rr_radio_hardware_register(rig.hardware)) {
@@ -1204,6 +1217,7 @@ int main(int argc, char **argv) {
    if (rr_find_loaded_module("rrserver-hamlib")) {
       rr_unload_module("rrserver-hamlib");
    }
+   if (rr_find_loaded_module("rustyrig-gpio")) rr_unload_module("rustyrig-gpio");
    /* Audio modules may have been discovered without a config stanza. */
    if (rr_find_loaded_module("librustyaxe-pulse")) {
       rr_unload_module("librustyaxe-pulse");
