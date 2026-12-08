@@ -136,12 +136,18 @@ static void rrserver_handle_rigctlmsg(const char *event, const char *data, rrcon
    }
 
    if (strcasecmp(rc_cmd, "ptt") == 0) {
-      if (rc_ptt) {
-         rig.ptt_rig = radio;
-      }
-      // Key/dekey the rig (from the PTT button in the client)
-      Log(LOG_AUDIT, "rigctl", "user=%s room=%s rig=%s vfo=%s PTT request=%s", rc_from, room, radio ? rr_rig_registry_public_alias(rig.rigs, radio) : "unknown",
-          rc_vfo, rc_ptt ? "on" : "off");
+      /*
+       * Both edges must target the rig resolved from the authorized control
+       * room. Previously only key-down selected it, so a later key-up could
+       * operate on whichever rig was left in the global PTT selector.
+       * Keep the selection sticky for delayed worker completion, TOT and
+       * disconnect release, which currently share that selector.
+       */
+      rr_server_rig_t *previous_ptt_rig = rig.ptt_rig;
+      rig.ptt_rig = radio;
+      Log(LOG_AUDIT, "rigctl", "user=%s room=%s rig=%s vfo=%s PTT request=%s previous_rig=%s", rc_from, room,
+          rr_rig_registry_public_alias(rig.rigs, radio), rc_vfo, rc_ptt ? "on" : "off",
+          previous_ptt_rig ? rr_rig_registry_public_alias(rig.rigs, previous_ptt_rig) : "(none)");
 
       if (rr_ptt_request(vfo, rc_ptt, rc_ptt ? "key-down" : "released") && cptr) {
          // The wire handler announced the request optimistically. Restore
