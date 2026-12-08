@@ -3955,7 +3955,7 @@ static gboolean audio_page_move_group(const char *id, unsigned page) {
    gboolean *moving = g_new0(gboolean, MAX(1u, view.count));
    gboolean group = clicked < G_N_ELEMENTS(audio_selected_nodes) && audio_selected_nodes[clicked];
    for (guint i = 0; i < view.count; i++) {
-      moving[i] = !view.nodes[i].hidden && (i == clicked || (group && i < G_N_ELEMENTS(audio_selected_nodes) && audio_selected_nodes[i]));
+      moving[i] = i == clicked || (group && i < G_N_ELEMENTS(audio_selected_nodes) && audio_selected_nodes[i]);
    }
    const char *missing = NULL;
    /* Validate the FINAL page of every affected physical connection. A
@@ -3965,6 +3965,14 @@ static gboolean audio_page_move_group(const char *id, unsigned page) {
       if (wire->trunk_pair || wire->from >= view.count || wire->to >= view.count || (!moving[wire->from] && !moving[wire->to])) {
          continue;
       }
+      /* Internal read-only links between a rig's built-in processing
+       * stages are runtime topology, not user-authored patch cables.
+       * They must not prevent moving an explicitly selected group. */
+      const guint fixed=audio_rigs ? audio_rigs->len*SB_COUNT : 0;
+      if (wire->from<fixed && wire->to<fixed &&
+          wire->from/SB_COUNT==wire->to/SB_COUNT &&
+          !audio_link_supported(wire->from%SB_COUNT,wire->to%SB_COUNT))
+         continue;
       /* A fully connected trunk makes the engine's direct route
        * logically continuous, but its visible physical cables end at
        * A and B. Do not treat that engine edge as cross-page wiring. */
