@@ -150,7 +150,7 @@ jobs:
           cc -std=gnu11 -Wall -Wextra -Werror -fsyntax-only -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 libcurl) rrbridge/module.ubersdr.c
       - name: Test UberSDR Opus frame parser
         run: |
-          cc -std=gnu11 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 libcurl) rrbridge/tests/ubersdr_audio.c -o /tmp/rr-ubersdr-audio -ldl -lcurl
+          cc -std=gnu11 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild $(pkg-config --cflags glib-2.0 gio-2.0 libcurl) rrbridge/tests/ubersdr_audio.c -o /tmp/rr-ubersdr-audio -ldl -lcurl -lz
           /tmp/rr-ubersdr-audio
       - name: Verify source autodetect, profiles, and priority
         run: |
