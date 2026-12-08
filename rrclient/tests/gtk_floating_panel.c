@@ -65,6 +65,20 @@ int main(int argc, char **argv) {
    g_assert_cmpint(second_width, >, 0);
    g_assert_cmpint(second_height, >, 0);
 
+   /* Test the actual drag target without requiring the mouse to enter
+    * an often-unreachable narrow dock hit-zone. */
+   RRChatDocks geometry_docks = {0};
+   geometry_docks.root = overlay;
+   int min_x, min_y, max_x, max_y;
+   panel_hard_bounds(first, first_width, first_height, &min_x, &min_y, &max_x, &max_y);
+   first->start_x = first->start_y = 0;
+   first->drag_x = first->drag_y = 0;
+   g_assert_cmpint(panel_drag_dock_target(first, &geometry_docks, 150, min_y - DOCK_PUSH_DISTANCE), ==, RR_DOCK_TOP);
+   g_assert_cmpint(panel_drag_dock_target(first, &geometry_docks, 150, max_y + DOCK_PUSH_DISTANCE), ==, RR_DOCK_BOTTOM);
+   g_assert_cmpint(panel_drag_dock_target(first, &geometry_docks, min_x - DOCK_PUSH_DISTANCE, 180), ==, RR_DOCK_LEFT);
+   g_assert_cmpint(panel_drag_dock_target(first, &geometry_docks, max_x + DOCK_PUSH_DISTANCE, 180), ==, RR_DOCK_RIGHT);
+   g_assert_cmpint(panel_drag_dock_target(first, &geometry_docks, 150, min_y), ==, -1);
+
    /* A modal may be hidden without destruction (or closed through its
     * default response path). Neither its input grab nor its full-window
     * scrim may survive, including after a later parent show_all(). */
