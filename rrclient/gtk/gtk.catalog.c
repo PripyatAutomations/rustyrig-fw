@@ -1557,6 +1557,10 @@ static void resource_show(const char *event, const void *data, size_t length, rr
       g_free(uuid);
       g_free(name);
    }
+   /* Subsequent commits from the same watch are pushed changesets, not
+    * user-requested or network-initiated full refreshes. */
+   branch->quiet_update = branch->loaded && branch->inventory_push && branch->request &&
+                          !strcmp(branch->request, request->request);
    g_free(branch->request);
    branch->request = g_strdup(request->request);
    branch->loading = true;
@@ -1574,7 +1578,9 @@ static void resource_show(const char *event, const void *data, size_t length, rr
    /* Keep the previous snapshot visible until the response completes. */
    memset(branch->valid, 0, sizeof(branch->valid));
    branch->local_site_seen = false;
-   gtk_label_set_text(GTK_LABEL(browser->status), "Refreshing resources…");
+   if (!branch->quiet_update) {
+      gtk_label_set_text(GTK_LABEL(browser->status), "Refreshing resources…");
+   }
 }
 
 /* Resolve explicit inventory ownership independent of contributor emission order. This also handles linked sites whose rows share one connection. */
