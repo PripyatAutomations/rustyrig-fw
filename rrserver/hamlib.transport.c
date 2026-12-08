@@ -238,13 +238,21 @@ bool rr_hamlib_transport_open(rr_hamlib_transport_t *t, const char *path, int mo
       goto fail;
    }
    if (hello.type != RR_HAMLIB_IPC_HELLO || hello.sequence != 0 ||
-       hello.payload_size != 4 || !send_frame(t, RR_HAMLIB_IPC_HELLO_ACK, 0, NULL, 0)) {
-      fprintf(stderr, "rrhamlib: worker pid=%ld invalid HELLO or failed acknowledgement\n", (long)t->pid);
+       !rr_hamlib_caps_decode(&t->capabilities,packet+HEADER,hello.payload_size) ||
+       !send_frame(t, RR_HAMLIB_IPC_HELLO_ACK, 0, NULL, 0)) {
+      fprintf(stderr, "rrhamlib: worker pid=%ld invalid capability HELLO or failed acknowledgement\n", (long)t->pid);
       goto fail;
    }
-   t->advertised_vfos = rr_hamlib_ipc_get32(packet + HEADER) & 3u;
-   fprintf(stderr,"rrhamlib: worker reported Hamlib VFO caps mask=0x%x (CAT probes verify actual availability)\n",
-           t->advertised_vfos);
+   fprintf(stderr,"rrhamlib: worker capabilities model=%u %s %s vfos=0x%llx modes=0x%llx functions=0x%llx/0x%llx levels=0x%llx/0x%llx parameters=0x%llx/0x%llx\n",
+           t->capabilities.model_id,t->capabilities.manufacturer,t->capabilities.model,
+           (unsigned long long)t->capabilities.bits[0],
+           (unsigned long long)t->capabilities.bits[1],
+           (unsigned long long)t->capabilities.bits[2],
+           (unsigned long long)t->capabilities.bits[3],
+           (unsigned long long)t->capabilities.bits[4],
+           (unsigned long long)t->capabilities.bits[5],
+           (unsigned long long)t->capabilities.bits[6],
+           (unsigned long long)t->capabilities.bits[7]);
    atomic_store(&t->running, true);
    atomic_store(&t->connected, true);
    if (pthread_create(&t->heartbeat, NULL, heartbeat_main, t)) {
