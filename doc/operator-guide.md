@@ -1,8 +1,8 @@
 # RustyRig operator guide
 
-RustyRig lets several people use radio and station resources over a network. You can use the GTK desktop interface, terminal client (`rrclient -T`) or WebUI. What you can control depends on the connected server, radio hardware, and your account permissions.
+RustyRig lets several people use radio and station resources over a network. The currently documented native operator interfaces are the Linux GTK desktop client and terminal client (`rrclient -T`). The separate browser WebUI needs protocol-v2 interoperability verification and is **not** a tested alternative for this guide. What you can control depends on the connected server, radio hardware, and your account permissions.
 
-For installation and your first login, start with the [quickstart](../QUICKSTART.txt).
+For installation and your first login, start with the [quickstart](../QUICKSTART.txt). For a new station's radio, soundcard and user setup, follow the [configuration wizard quickstart](server-setup-quickstart.md).
 
 ## Connect to a station
 
