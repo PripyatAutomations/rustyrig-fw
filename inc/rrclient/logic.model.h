@@ -6,6 +6,7 @@
 #include <glib.h>
 #include <rrclient/control.graph.h>
 #include <librustyaxe/patchbay.pages.h>
+#include <librustyui/action.h>
 #define MAX_UI_GATES RR_CONTROL_MAX_GATES
 #define MAX_UI_WIRES RR_CONTROL_MAX_WIRES
 typedef struct {
@@ -49,6 +50,9 @@ extern wire_view_t rr_logic_wires[MAX_UI_WIRES];
 extern unsigned rr_logic_block_count, rr_logic_wire_count;
 extern rr_control_graph_t *rr_logic_model;
 void rr_logic_model_init(void);
+/* Borrowed process-lifetime registry on the shared core/GUI owner context.
+ * NULL when the experimental split-thread frontend is enabled. */
+rrui_actions_t *rr_logic_actions(void);
 gate_view_t *rr_logic_find(const char *id);
 void rr_logic_save(void);
 gboolean rr_logic_connect(const char *src, const char *dst, unsigned pin, gboolean save);
