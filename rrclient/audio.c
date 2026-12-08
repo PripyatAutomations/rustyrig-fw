@@ -938,6 +938,54 @@ bool audio_graph_auto_plumb(void) {
 /* Standalone USB SDR slices have independent persisted listening routes,
  * just like streamed receiver sources. Never affect the hardware RF center. */
 static char local_rx_routes[26]; /* zero means default Stereo */
+#define LOCAL_SDR_ROUTE_PREFIX "audio.graph.local-sdr."
+bool audio_local_sdr_source_id(const char *id) {
+   if (!id || !g_str_has_prefix(id, "local.sdr.")) {
+      return false;
+   }
+   const char *name = id + 10;
+   return *name && strlen(name) < 32 &&
+          strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == strlen(name);
+}
+static bool audio_local_sdr_save_route(const char *id, char route) {
+   char *key = g_strdup_printf(LOCAL_SDR_ROUTE_PREFIX "%s.route", id);
+   const char value[2] = {route, 0};
+   bool ok = rrclient_database_setting_set(key, value);
+   g_free(key);
+   if (ok && id[10] >= 'A' && id[10] <= 'Z' && !id[11]) {
+      local_rx_routes[id[10] - 'A'] = route;
+   }
+   return ok;
+}
+static void audio_local_sdr_publish_saved(const char *key, const char *value, void *user) {
+   rr_audio_graph_t *graph = user;
+   const char *start = key + strlen(LOCAL_SDR_ROUTE_PREFIX);
+   size_t len = strlen(start);
+   if (len <= 6 || len - 6 >= 64 || !g_str_has_suffix(start, ".route") ||
+       !value || strlen(value) != 1 || !strchr("LRSM", value[0])) {
+      return;
+   }
+   char id[64];
+   memcpy(id, start, len - 6);
+   id[len - 6] = 0;
+   if (!audio_local_sdr_source_id(id) || audio_stream_engine(id)) {
+      return;
+   }
+   /* No PCM registration: the graph endpoint is silent until its real
+    * producer starts. Both SDR providers supply 16 kHz mono S16LE. */
+   if (!rr_audio_graph_add_node(graph, id, RR_AG_SOURCE)) {
+      return;
+   }
+   rr_audio_graph_set_pcm_rates(graph, id, 0, 16000);
+   rr_audio_graph_set_health(graph, id, RR_AG_STOPPED);
+   rr_audio_graph_set_route(graph, id, value[0]);
+   unsigned mask = value[0] == 'L' ? RR_AG_CHANNEL_LEFT :
+                   value[0] == 'R' ? RR_AG_CHANNEL_RIGHT :
+                   value[0] == 'S' ? RR_AG_CHANNEL_STEREO : 0;
+   if (mask) {
+      rr_audio_graph_add_channel_link(graph, id, "rx.mix", RR_AG_NORMAL, mask);
+   }
+}
 static char audio_local_sdr_route(const char *id) {
    if (!id || !g_str_has_prefix(id, "local.sdr.")) {
       return 'M';
@@ -966,7 +1014,11 @@ bool audio_local_rx_start_format(const char *id, const rr_pcm_stream_format_t *f
       return false;
    }
    if (!existing && g_str_has_prefix(id, "local.sdr.")) {
-      rr_audio_engine_route(target, id, audio_local_sdr_route(id));
+      char route = audio_local_sdr_route(id);
+      rr_audio_engine_route(target, id, route);
+      if (!audio_local_sdr_save_route(id, route)) {
+         Log(LOG_WARN, "audio.routing", "Could not remember SDR source %s", id);
+      }
    } else if (!existing && !audio_graph_auto_plumb()) {
       rr_audio_engine_route(target, id, 'M');
    }
@@ -3201,34 +3253,14 @@ bool audio_set_rx_stream_route(const char *id, char output) {
       return true;
    }
 
-   if (g_str_has_prefix(id, "local.sdr.") && !(id[10] >= 'A' && id[10] <= 'Z' && !id[11])) {
+   if (audio_local_sdr_source_id(id)) {
       rr_audio_engine_t *owner = audio_stream_engine(id);
-      if (!owner || !rr_audio_engine_route(owner, id, output)) {
+      if (!audio_local_sdr_save_route(id, output)) {
          return false;
       }
-      char *key = g_strdup_printf("audio.graph.local-sdr.%s.route", id);
-      const char value[2] = {output, 0};
-      rrclient_database_setting_set(key, value);
-      g_free(key);
-      audio_lv2_route_source(id, output);
-      event_emit("client.audio.route.changed", NULL, NULL);
-      return true;
-   }
-   if (!strncmp(id, "local.sdr.", 10) && id[10] >= 'A' && id[10] <= 'Z' && !id[11]) {
-      unsigned slot = (unsigned)(id[10] - 'A');
-
-      /* A disconnected direct cable must remain disconnected when
-       * rrbridge's decoder or audio engine re-registers the stream.
-       * Previously the in-memory route was lost and auto-plumb silently
-       * restored Stereo playback. */
-      char *key = g_strdup_printf("audio.graph.local-sdr.%s.route", id);
-      const char value[2] = {output, 0};
-      const bool persisted = rrclient_database_setting_set(key, value);
-      g_free(key);
-      if (!persisted) return false;
-      rr_audio_engine_t *owner = audio_stream_engine(id);
-      if (owner && !rr_audio_engine_route(owner, id, output)) return false;
-      local_rx_routes[slot] = output;
+      if (owner && !rr_audio_engine_route(owner, id, output)) {
+         return false;
+      }
       audio_lv2_route_source(id, output);
       event_emit("client.audio.route.changed", NULL, NULL);
       return true;
@@ -3451,6 +3483,9 @@ static gboolean audio_lv2_would_cycle(guint destination, const char *source) {
 }
 
 static gboolean audio_lv2_source_present(const char *id) {
+   if (audio_local_sdr_source_id(id)) {
+      return TRUE; /* The saved RX tap is silent until a producer connects. */
+   }
    if (audio_oscillator_source_present(id)) {
       return TRUE;
    }
@@ -5474,7 +5509,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
    rr_audio_graph_set_health(graph, "legacy.speaker", rx_engine ? RR_AG_HEALTHY : RR_AG_FAILED);
    rr_audio_graph_set_route(graph, "legacy.speaker", 'S');
    rr_audio_graph_add_link(graph, "legacy.speaker", "rx.mix", RR_AG_NORMAL);
-   rr_audio_graph_set_health(graph, RECORDING_PLAYBACK_ID, rx_engine ? (rr_recordings_play_busy() ? RR_AG_HEALTHY : RR_AG_STOPPED) : RR_AG_FAILED);
+   rr_audio_graph_set_health(graph, RECORDING_PLAYBACK_ID, rx_engine ? RR_AG_HEALTHY : RR_AG_FAILED);
    rr_audio_graph_set_route(graph, RECORDING_PLAYBACK_ID, recording_playback_route);
    unsigned play_channels = recording_playback_route == 'L'   ? RR_AG_CHANNEL_LEFT
                             : recording_playback_route == 'R' ? RR_AG_CHANNEL_RIGHT
@@ -5528,6 +5563,9 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
          rr_audio_graph_add_channel_link(graph, id, owner == hq_engine ? "hq.mix" : "rx.mix", RR_AG_NORMAL, channels);
       }
    }
+
+   /* Retain SDR identity and desired wires while its worker is offline. */
+   rrclient_database_setting_foreach_prefix(LOCAL_SDR_ROUTE_PREFIX, audio_local_sdr_publish_saved, graph);
 
    /* Every named script PCM output is an independent patchable source.
     * Port IDs persist even though the producing VM may be reloaded. */
@@ -6201,6 +6239,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
          }
 
          if (!strcmp(node->id, RECORDING_PLAYBACK_ID)) {
+            node->pcm_output = true;
             node->rate_hz = rr_audio_engine_sample_rate(rx_engine);
             node->channels = 2;
             node->sample_format = RR_PCM_S16LE;
@@ -6210,7 +6249,14 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
             continue;
          }
          if (g_str_has_prefix(node->id, "local.sdr.")) {
-            g_snprintf(node->rig, sizeof(node->rig), "Local RTL-SDR slice: %.72s", node->id + 10);
+            g_snprintf(node->rig, sizeof(node->rig), "Local SDR: %.72s", node->id + 10);
+            if (!audio_stream_engine(node->id)) {
+               node->health = RR_AG_STOPPED;
+               node->pcm_output = true;
+               node->rate_hz = node->downstream_rate_hz = 16000;
+               node->channels = 1;
+               node->sample_format = RR_PCM_S16LE;
+            }
          }
          rr_audio_stream_status_t status = {0};
          rr_audio_engine_t *owner = audio_stream_engine(node->id);
@@ -6864,7 +6910,7 @@ static void audio_control_request(const rr_event_message_t *message, void *unuse
                   break;
                }
             }
-            if (!valid && audio_stream_engine(source)) {
+            if (!valid && (audio_stream_engine(source) || audio_local_sdr_source_id(source))) {
                valid = true;
             }
             unsigned osc_slot = 0;
