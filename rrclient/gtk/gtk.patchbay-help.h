@@ -108,26 +108,28 @@ static GtkWidget *rr_gtk_help_section(GtkWidget *column, const char *title) {
    return box;
 }
 static GtkWidget *rr_gtk_patchbay_help_build(void) {
-   GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
-   gtk_style_context_add_class(gtk_widget_get_style_context(scroll), "rr-help-compact");
-   gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(scroll), 270);
-   gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(scroll), 140);
-   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+   /* The outer panel supplies scrolling; a nested viewport hides the
+    * legend's full natural requisition from the panel manager. */
    GtkWidget *outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
+   gtk_style_context_add_class(gtk_widget_get_style_context(outer), "rr-help-compact");
    gtk_container_set_border_width(GTK_CONTAINER(outer), 6);
-   gtk_container_add(GTK_CONTAINER(scroll), outer);
    GtkWidget *intro = gtk_label_new("Shape = block kind  •  tinted strip = I/O direction  •  pin and cable color = signal type");
    gtk_label_set_xalign(GTK_LABEL(intro), 0.);
    gtk_label_set_line_wrap(GTK_LABEL(intro), TRUE);
    gtk_box_pack_start(GTK_BOX(outer), intro, FALSE, FALSE, 4);
-   /* A wide two-column legend dictates an enormous floating-panel minimum.
-    * Use a single narrow stack and allow vertical scrolling instead. */
-   GtkWidget *columns = gtk_box_new(GTK_ORIENTATION_VERTICAL, 3);
+   gtk_label_set_max_width_chars(GTK_LABEL(intro), 70);
+   /* Two columns when space permits, one on narrow viewports. */
+   GtkWidget *columns = gtk_flow_box_new();
+   gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(columns), GTK_SELECTION_NONE);
+   gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(columns), 1);
+   gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(columns), 2);
+   gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(columns), 4);
+   gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(columns), 3);
    gtk_box_pack_start(GTK_BOX(outer), columns, FALSE, FALSE, 0);
    GtkWidget *left = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
    GtkWidget *right = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
-   gtk_box_pack_start(GTK_BOX(columns), left, FALSE, FALSE, 0);
-   gtk_box_pack_start(GTK_BOX(columns), right, FALSE, FALSE, 0);
+   gtk_container_add(GTK_CONTAINER(columns), left);
+   gtk_container_add(GTK_CONTAINER(columns), right);
    GtkWidget *shapes = rr_gtk_help_section(left, "BLOCK SHAPES");
    for (unsigned i = 0; i < RRUI_PATCH_SHAPE_LEGEND_COUNT; i++) {
       gchar *label = g_strdup_printf("%s — %s", rrui_patch_shape_legend[i].name, rrui_patch_shape_legend[i].examples);
@@ -151,8 +153,9 @@ static GtkWidget *rr_gtk_patchbay_help_build(void) {
                                     "Alt+? toggles context help; Escape closes it.");
    gtk_label_set_xalign(GTK_LABEL(label), 0.);
    gtk_label_set_line_wrap(GTK_LABEL(label), TRUE);
+   gtk_label_set_max_width_chars(GTK_LABEL(label), 38);
    gtk_box_pack_start(GTK_BOX(actions), label, FALSE, FALSE, 5);
-   return scroll;
+   return outer;
 }
 static void rr_gtk_patchbay_help_css_install(void) {
    static gboolean installed;

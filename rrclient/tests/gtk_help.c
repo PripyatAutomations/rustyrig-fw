@@ -69,7 +69,7 @@ int main(int argc, char **argv) {
    unsigned flags = 0;
    assert(rr_floating_panel_capabilities("client-help", &flags));
    assert(flags & RR_WINDOW_FLAG_RESIZABLE);
-   assert(!(flags & RR_WINDOW_FLAG_SHRINKWRAP));
+   assert(flags & RR_WINDOW_FLAG_SHRINKWRAP);
    gtk_help_show_general();
    assert(GTK_IS_WINDOW(help_general_window));
    assert(gtk_window_get_resizable(GTK_WINDOW(help_general_window)));

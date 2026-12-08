@@ -40,6 +40,9 @@ gboolean rr_floating_panel_root_overlay(RRFloatPanel *panel, GtkOverlay *overlay
 void rr_floating_panel_set_resizable(RRFloatPanel *panel, gboolean resizable);
 /* Follow the controls' natural size; zoom only, never manual border resizing. */
 void rr_floating_panel_set_content_sized(RRFloatPanel *panel);
+/* Fit visible contents until the user drags a border. Reselect
+ * Shrinkwrap to restore automatic sizing. */
+void rr_floating_panel_set_auto_fit(RRFloatPanel *panel);
 /* Transient artwork/progress panels must not display content scrollbars. */
 void rr_floating_panel_set_never_scroll(RRFloatPanel *panel);
 /* Explicit outer-panel size after shrinkwrap, in pixels. */

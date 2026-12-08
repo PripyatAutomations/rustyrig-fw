@@ -161,11 +161,9 @@ void gtk_help_show(void) {
       if (!help_panel) {
          return;
       }
-      /* A readable initial viewport, not a permanent size constraint.
-       * Resize at any edge; the shared panel manager saves geometry and
-       * lets the user choose shrinkwrap from its menu if preferred. */
-      rr_floating_panel_set_resizable(help_panel, TRUE);
-      rr_floating_panel_set_default_dimensions(help_panel, 420, 260);
+      /* Follow the active help page until an explicit border resize.
+       * The outer panel alone provides viewport-bounded scrolling. */
+      rr_floating_panel_set_auto_fit(help_panel);
       rr_floating_panel_enable_maximize(help_panel, TRUE);
       /* Keep context help independent of docks hidden by page policies. */
       rr_floating_panel_set_floating_only(help_panel);
@@ -179,7 +177,7 @@ void gtk_help_show(void) {
       gtk_stack_set_hhomogeneous(GTK_STACK(help_stack), FALSE);
       gtk_stack_set_vhomogeneous(GTK_STACK(help_stack), FALSE);
       gtk_style_context_add_class(gtk_widget_get_style_context(help_stack), "rr-help-compact");
-      gtk_stack_set_transition_type(GTK_STACK(help_stack), GTK_STACK_TRANSITION_TYPE_CROSSFADE);
+      gtk_stack_set_transition_type(GTK_STACK(help_stack), GTK_STACK_TRANSITION_TYPE_NONE);
       gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(help_panel)), help_stack, TRUE, TRUE, 0);
       gtk_stack_add_named(GTK_STACK(help_stack), rr_gtk_patchbay_help_build(), "patchbay");
       GtkWidget *context = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
@@ -192,12 +190,14 @@ void gtk_help_show(void) {
       help_context_intro = gtk_label_new(NULL);
       gtk_label_set_xalign(GTK_LABEL(help_context_intro), 0.);
       gtk_label_set_line_wrap(GTK_LABEL(help_context_intro), TRUE);
+      gtk_label_set_max_width_chars(GTK_LABEL(help_context_intro), 48);
       gtk_box_pack_start(GTK_BOX(context_card), help_context_title, FALSE, FALSE, 0);
       gtk_box_pack_start(GTK_BOX(context_card), help_context_intro, FALSE, FALSE, 0);
       gtk_box_pack_start(GTK_BOX(context), context_card, FALSE, FALSE, 0);
       GtkWidget *hint = gtk_label_new("Alt+? toggles this contextual panel. F1 or /help opens the general reference.");
       gtk_label_set_xalign(GTK_LABEL(hint), 0.);
       gtk_label_set_line_wrap(GTK_LABEL(hint), TRUE);
+      gtk_label_set_max_width_chars(GTK_LABEL(hint), 48);
       gtk_box_pack_start(GTK_BOX(context), hint, FALSE, FALSE, 0);
       gtk_stack_add_named(GTK_STACK(help_stack), context, "context");
 

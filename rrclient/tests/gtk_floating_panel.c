@@ -262,6 +262,25 @@ int main(int argc, char **argv) {
    g_assert_cmpint(gtk_scrolled_window_get_min_content_width(GTK_SCROLLED_WINDOW(compact->content_scroller)), ==, 160);
    rr_floating_panel_destroy(compact);
 
+   /* Auto-fit exposes resize grips while following natural geometry. */
+   RRFloatPanel *auto_fit = rr_floating_panel_new(GTK_OVERLAY(overlay), GTK_NOTEBOOK(tabs), "auto-fit-test", "Auto fit");
+   GtkWidget *auto_content = gtk_drawing_area_new();
+   gtk_widget_set_size_request(auto_content, 240, 180);
+   gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(auto_fit)), auto_content, FALSE, FALSE, 0);
+   rr_floating_panel_set_auto_fit(auto_fit);
+   rr_floating_panel_show(auto_fit);
+   drain_events();
+   g_assert_true(auto_fit->resizable && auto_fit->content_sized);
+   g_assert_cmpint(gtk_widget_get_allocated_height(auto_fit->frame), >=, 180);
+   gtk_widget_set_size_request(auto_content, 240, 260);
+   drain_events();
+   g_assert_cmpint(gtk_widget_get_allocated_height(auto_fit->frame), >=, 260);
+   GdkEventButton resize_event = {.type = GDK_BUTTON_PRESS, .button = GDK_BUTTON_PRIMARY};
+   g_assert_true(panel_resize_press(auto_fit->resize_targets[0], &resize_event, auto_fit));
+   g_assert_true(auto_fit->resizable && !auto_fit->content_sized);
+   auto_fit->resizing = FALSE;
+   rr_floating_panel_destroy(auto_fit);
+
    /* Roll-up hides the complete body and releases its height request.
     * Roll-down restores the expanded dimensions. */
    gtk_widget_set_size_request(first_frame, 300, 260);

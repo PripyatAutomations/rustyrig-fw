@@ -21,6 +21,7 @@ struct rr_floating_panel {
    GtkWidget *min_width_widget;
    GtkWidget *script_zoom_scale, *script_opacity_scale, *menu_maximize;
    gboolean fit_content, content_sized, floating_only, never_scroll;
+   gboolean resize_from_content; /* opt-in natural sizing with resize grips */
    gboolean maximize_enabled, maximized;
    gint restore_x, restore_y, restore_width, restore_height;
    unsigned property_mask, property_values, property_baseline;
@@ -1563,7 +1564,7 @@ static void panel_layout_apply(RRFloatPanel *p, guint bucket) {
       panel_position_save(p, x, y);
    }
 
-   if (p->ever_shown && !p->rolled && p->resizable) {
+   if (p->ever_shown && !p->rolled && p->resizable && !p->content_sized) {
       gtk_widget_set_size_request(p->frame, p->saved_width > 1 ? p->saved_width : -1, p->saved_height > 1 ? p->saved_height : -1);
    }
    p->last_saved_valid = FALSE;
@@ -1969,7 +1970,9 @@ static void panel_enforce_viewport(RRFloatPanel *p) {
        * Keep natural sizing until the controls exceed the viewport. */
       gint child_min_w = 0, child_nat_w = 0, child_min_h = 0, child_nat_h = 0;
       gtk_widget_get_preferred_width(p->scale_wrapper, &child_min_w, &child_nat_w);
-      gtk_widget_get_preferred_height(p->scale_wrapper, &child_min_h, &child_nat_h);
+      /* Wrapped content needs measuring at its actual available width. */
+      gint fit_w = MAX(1, MIN(child_nat_w, max_w - 24));
+      gtk_widget_get_preferred_height_for_width(p->scale_wrapper, fit_w, &child_min_h, &child_nat_h);
       gint header_min = 0, header_nat = 0, header_min_w = 0, header_nat_w = 0;
       gtk_widget_get_preferred_height(p->header_scale_wrapper, &header_min, &header_nat);
       gtk_widget_get_preferred_width(p->header_scale_wrapper, &header_min_w, &header_nat_w);
@@ -3149,6 +3152,15 @@ static gboolean panel_resize_press(GtkWidget *widget, GdkEventButton *event, gpo
    p->resize_edges = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(widget), "rr-resize-edges"));
    if (!p->resize_edges) {
       return FALSE;
+   }
+   /* Dragging a border switches auto-fit to persistent manual geometry. */
+   if (p->content_sized && p->resize_from_content) {
+      gint w = gtk_widget_get_allocated_width(p->frame);
+      gint h = gtk_widget_get_allocated_height(p->frame);
+      rr_floating_panel_set_dimensions(p, CLAMP(w, 60, 4096), CLAMP(h, 60, 4096));
+      char *key = g_strdup_printf("ui.panel.shrinkwrap.%s", p->id);
+      rrclient_database_setting_set(key, "false");
+      g_free(key);
    }
    p->resizing = TRUE;
    p->snapped_x = p->snapped_y = FALSE;
@@ -4669,12 +4681,18 @@ void rr_floating_panel_set_never_scroll(RRFloatPanel *p) {
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(p->content_scroller), GTK_POLICY_NEVER, GTK_POLICY_NEVER);
 }
 
+void rr_floating_panel_set_auto_fit(RRFloatPanel *p) {
+   if (!p) return;
+   p->resize_from_content = TRUE;
+   rr_floating_panel_set_content_sized(p);
+}
+
 void rr_floating_panel_set_content_sized(RRFloatPanel *p) {
    if (!p || !p->frame) {
       return;
    }
    p->content_sized = TRUE;
-   p->resizable = FALSE;
+   p->resizable = p->resize_from_content;
    if (p->menu_shrinkwrap && !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(p->menu_shrinkwrap))) {
       /* Avoid recursively applying policy during the sync signal. */
       g_signal_handler_block(p->menu_shrinkwrap, p->shrinkwrap_toggled_handler);
