@@ -97,6 +97,7 @@ The dependency helper prints the installation command for your selected build pr
 | [First-run server setup wizard](doc/server-setup-quickstart.md) | First-time radio/audio/user configuration through RustyScript |
 | [RustyScript language and UI API](https://github.com/PripyatAutomations/librustyaxe/blob/main/rustyscript/UI-API.md) | Widget handles, packing and script-owned windows |
 | [Documentation inventory and handbook sources](doc/HANDBOOK-SOURCES.md) | Canonical chapters, verified references and future documentation migration |
+| [Documentation currency audit (December 2026)](doc/DOCUMENTATION-AUDIT-2026-12-08.md) | Source/commit-history drift, corrected guidance, and rustyrig-doc migration priorities |
 | [Troubleshooting & diagnostics](TROUBLESHOOTING.md) | Logging, profiling, diagnostic exports and actionable bug reports |
 | [Installation and packaging](doc/INSTALLING) | Package and service installation |
 | [Radio rooms](doc/rig-rooms.md) | Multiple rigs, room access, and VFO/audio behavior |
