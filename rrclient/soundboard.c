@@ -446,9 +446,66 @@ static gpointer board_read_pcm(gpointer data) {
    g_main_context_invoke_full(rrclient_core_context(), G_PRIORITY_DEFAULT, board_done_core, reader, NULL);
    return NULL;
 }
+static void board_stop(rr_board_t *board);
+/* The board's PCM ports were registered when the board was added. A warm
+ * pad needs only this lightweight core-context clock: no process spawn,
+ * GStreamer negotiation, or disk read on the playback control path. */
+static gboolean board_cached_tick(gpointer data) {
+   rr_board_t *board = data;
+   if (!board->info.board || !board->active_pcm || board->cached_cursor >= board->cached_frames)
+      goto finished;
+   rr_board_pcm_t chunk = {0};
+   chunk.channels = board->cached_channels;
+   chunk.frames = (guint)MIN((guint64)320, board->cached_frames - board->cached_cursor);
+   chunk.final = board->cached_cursor + chunk.frames == board->cached_frames;
+   const guint8 *raw = g_bytes_get_data(board->active_pcm, NULL);
+   const gsize bytes_per_frame = board->cached_channels * sizeof(int16_t);
+   const guint8 *samples = raw + board->cached_cursor * bytes_per_frame;
+   memcpy(chunk.pcm, samples, chunk.frames * bytes_per_frame);
+   for (guint i = 0; i < chunk.frames * chunk.channels; i++)
+      chunk.pcm[i] = GINT16_FROM_LE(chunk.pcm[i]);
+   board_feed_pcm(board, &chunk);
+   board->cached_cursor += chunk.frames;
+   if (!chunk.final) return G_SOURCE_CONTINUE;
+finished:
+   if (board->cached_source) {
+      g_source_unref(board->cached_source);
+      board->cached_source = NULL;
+   }
+   g_clear_pointer(&board->active_pcm, g_bytes_unref);
+   board->info.playing = false;
+   board->playing_pad = 0;
+   event_emit("client.audio.route.changed", NULL, NULL);
+   return G_SOURCE_REMOVE;
+}
+static void board_start_cached(rr_board_t *board, unsigned pad, const rr_board_pad_t *clip) {
+   board_stop(board);
+   board->playing_pad = pad;
+   board->fade_position = 0;
+   board->cached_cursor = 0;
+   board->cached_frames = clip->frames;
+   board->cached_channels = clip->channels;
+   board->active_pcm = g_bytes_ref(clip->pcm);
+   board->info.playing = true;
+   board->cached_source = g_timeout_source_new(20);
+   g_source_set_priority(board->cached_source, G_PRIORITY_HIGH);
+   g_source_set_callback(board->cached_source, board_cached_tick, board, NULL);
+   g_source_attach(board->cached_source, rrclient_core_context());
+   /* Write the first faded chunk immediately; don't wait for one interval. */
+   board_cached_tick(board);
+}
 static void board_stop(rr_board_t *board) {
    board->generation++;
    board_release(board);
+   if (board->cached_source) {
+      g_source_destroy(board->cached_source);
+      g_source_unref(board->cached_source);
+      board->cached_source = NULL;
+   }
+   g_clear_pointer(&board->active_pcm, g_bytes_unref);
+   board->cached_cursor = board->cached_frames = 0;
+   board->cached_channels = 0;
+   board->playing_pad = 0;
    if (board->player) {
       g_subprocess_force_exit(board->player);
       g_clear_object(&board->player);
@@ -467,19 +524,14 @@ static gboolean board_supported_audio(const char *path) {
    const char *dot = path ? strrchr(path, '.') : NULL;
    return dot && (!g_ascii_strcasecmp(dot, ".ogg") || !g_ascii_strcasecmp(dot, ".wav") || !g_ascii_strcasecmp(dot, ".mp3"));
 }
-static void board_play(rr_board_t *board, unsigned pad) {
+static void board_play_live(rr_board_t *board, unsigned pad, const char *path) {
    if (!pad || pad > (unsigned)board->info.columns * board->info.rows) {
       return;
    }
-   char field[40], key[96];
-   snprintf(field, sizeof(field), "pad.%u.file", pad);
-   board_key(key, sizeof(key), board->info.board, field);
-   char *path = rrclient_database_setting_get(key);
-   if (!path || !g_path_is_absolute(path) || !g_file_test(path, G_FILE_TEST_IS_REGULAR) || !board_supported_audio(path)) {
-      g_free(path);
+   if (!path || !g_path_is_absolute(path) || !g_file_test(path, G_FILE_TEST_IS_REGULAR) || !board_supported_audio(path))
       return;
-   }
    board_stop(board);
+   board->playing_pad = pad;
    board->fade_position = 0;
    char *location = g_strdup_printf("location=%s", path);
    const char *args[] = {"gst-launch-1.0",
@@ -515,7 +567,21 @@ static void board_play(rr_board_t *board, unsigned pad) {
       g_thread_unref(thread);
    }
    g_free(location);
-   g_free(path);
+}
+static void board_play(rr_board_t *board, unsigned pad) {
+   if (!board || !pad || pad > (unsigned)board->info.columns * board->info.rows)
+      return;
+   rr_board_pad_t *clip = &board->pads[pad - 1];
+   if (!clip->path || !*clip->path)
+      return;
+   if (clip->pcm && clip->channels && clip->frames) {
+      board_start_cached(board, pad, clip);
+      return;
+   }
+   /* First playback before asynchronous preparation completes (or an
+    * uncachable large file) still works via the old streaming decoder. */
+   board_pad_prepare(board, pad);
+   board_play_live(board, pad, clip->path);
 }
 /* Notify scripted frontends only after the authoritative board state changes. */
 static void board_notify(unsigned slot, const char *action) {
