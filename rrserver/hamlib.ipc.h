@@ -14,9 +14,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
+#include <string.h>
 
 #define RR_HAMLIB_IPC_MAGIC UINT32_C(0x5252484c) /* RRHL */
-#define RR_HAMLIB_IPC_VERSION UINT16_C(3)
+#define RR_HAMLIB_IPC_VERSION UINT16_C(4)
 #define RR_HAMLIB_IPC_MAX_PAYLOAD 4096u
 
 typedef enum {
@@ -68,6 +69,63 @@ enum rr_hamlib_ipc_mode {
 #define RR_HAMLIB_IPC_COMMAND_SIZE 12u
 #define RR_HAMLIB_IPC_RESULT_SIZE 16u
 
+/* Private HELLO payload: versioned bounded snapshot, no native structs or
+ * pointer values on the wire. All scalar fields are big-endian.
+ * Capability masks are descriptive only, never grants for TX/control.
+ *
+ * Bits: 0 vfos, 1 modes, 2/3 functions get/set, 4/5 levels get/set,
+ * 6/7 parameters get/set, 8 VFO operations, 9 scan operations,
+ * 10 direct-VFO targeting. Ranges are aggregate Hz bounds, NOT per-band
+ * transmit authorization. The full range/filter tables can be added as
+ * separately versioned records later.
+ */
+#define RR_HAMLIB_CAPS_FIELDS 11u
+#define RR_HAMLIB_CAPS_SIZE 224u
+typedef struct {
+   uint64_t bits[RR_HAMLIB_CAPS_FIELDS];
+   uint64_t rx_min_hz,rx_max_hz,tx_min_hz,tx_max_hz;
+   char manufacturer[32],model[32],version[24];
+   uint32_t model_id,flags;
+} rr_hamlib_caps_snapshot_t;
+static inline void rr_hamlib_ipc_put64(uint8_t *p,uint64_t v) {
+   rr_hamlib_ipc_put32(p,(uint32_t)(v>>32));
+   rr_hamlib_ipc_put32(p+4,(uint32_t)v);
+}
+static inline uint64_t rr_hamlib_ipc_get64(const uint8_t *p) {
+   return ((uint64_t)rr_hamlib_ipc_get32(p)<<32)|rr_hamlib_ipc_get32(p+4);
+}
+static inline bool rr_hamlib_caps_encode(uint8_t *out,size_t size,const rr_hamlib_caps_snapshot_t *c) {
+   if (!out || size<RR_HAMLIB_CAPS_SIZE || !c) return false;
+   for (unsigned i=0;i<RR_HAMLIB_CAPS_FIELDS;i++) rr_hamlib_ipc_put64(out+i*8,c->bits[i]);
+   rr_hamlib_ipc_put64(out+88,c->rx_min_hz);
+   rr_hamlib_ipc_put64(out+96,c->rx_max_hz);
+   rr_hamlib_ipc_put64(out+104,c->tx_min_hz);
+   rr_hamlib_ipc_put64(out+112,c->tx_max_hz);
+   memcpy(out+120,c->manufacturer,32);
+   memcpy(out+152,c->model,32);
+   memcpy(out+184,c->version,24);
+   rr_hamlib_ipc_put32(out+208,c->model_id);
+   rr_hamlib_ipc_put32(out+212,c->flags);
+   memset(out+216,0,8);
+   return true;
+}
+static inline bool rr_hamlib_caps_decode(rr_hamlib_caps_snapshot_t *c,const uint8_t *in,size_t size) {
+   if (!c || !in || size!=RR_HAMLIB_CAPS_SIZE || in[216] || in[217] || in[218] || in[219] ||
+       in[220] || in[221] || in[222] || in[223]) return false;
+   memset(c,0,sizeof(*c));
+   for (unsigned i=0;i<RR_HAMLIB_CAPS_FIELDS;i++) c->bits[i]=rr_hamlib_ipc_get64(in+i*8);
+   c->rx_min_hz=rr_hamlib_ipc_get64(in+88);
+   c->rx_max_hz=rr_hamlib_ipc_get64(in+96);
+   c->tx_min_hz=rr_hamlib_ipc_get64(in+104);
+   c->tx_max_hz=rr_hamlib_ipc_get64(in+112);
+   memcpy(c->manufacturer,in+120,32);
+   memcpy(c->model,in+152,32);
+   memcpy(c->version,in+184,24);
+   if (!memchr(c->manufacturer,0,32)||!memchr(c->model,0,32)||!memchr(c->version,0,24)) return false;
+   c->model_id=rr_hamlib_ipc_get32(in+208);
+   c->flags=rr_hamlib_ipc_get32(in+212);
+   return true;
+}
 #define RR_HAMLIB_IPC_HEADER_SIZE 20u
 typedef struct {
    uint32_t magic;
