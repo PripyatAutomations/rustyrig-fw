@@ -579,6 +579,7 @@ static rrs_value_t *script_gui_native(rrs_vm_t *vm, int argc, const rrs_value_t 
    }
    for (int i = 0; i < argc; i++) {
       if (rrs_value_type(argv[i]) != RRS_STRING &&
+          rrs_value_type(argv[i]) != RRS_WIDGET &&
           !((action == RR_GUI_SET || action == RR_GUI_WRAP) && i == 1 && (action == RR_GUI_SET || rrs_value_type(argv[i]) == RRS_BOOL))) {
          rrs_vm_raise(vm, "GUI arguments must be strings (set also accepts numbers and booleans)");
          return NULL;
