@@ -3270,6 +3270,7 @@ static gboolean audio_draw(GtkWidget *widget, cairo_t *cr, gpointer user) {
    gboolean previous_rackbay = rr_gtk_graph_rackbay_style();
    rr_gtk_graph_set_rackbay_style(server_rackbay_view);
    rr_gtk_graph_draw_foreground(cr, graph->nodes, graph->count, graph->edges, graph->edge_count);
+   srvgpio_symbols_draw(cr,graph);
    GHashTable *roots = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
    if (server_wire_highlights) {
       GHashTableIter iter;
