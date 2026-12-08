@@ -76,7 +76,7 @@ void sb_draw_columns(int slot, int columns, int y, int x, auto row) {
     while (x < columns) {
         pad = y * columns + x + 1
         id = "sb_" + string.str(slot) + "_pad_" + string.str(pad)
-        ui.add(row, "button", id, string.str(pad))
+        widget rr_ui_auto_79 = ui.widget.create(row, "button", id, string.str(pad))
         sb_color(pad, id)
         x++
     }
@@ -85,7 +85,7 @@ void sb_draw_rows(int slot, int columns, int rows, int y, auto pads) {
     auto row = ""
     while (y < rows) {
         row = "sb_" + string.str(slot) + "_row_" + string.str(y)
-        ui.add(pads, "row", row, "")
+        widget rr_ui_auto_88 = ui.widget.create(pads, "row", row, "")
         sb_draw_columns(slot, columns, y, 0, row)
         y++
     }
@@ -102,21 +102,21 @@ void sb_show(int slot, int columns, int rows) {
     ui.size(panel, 440, 420)
     widget layout = ui.column.create(ui.widget.get(panel), prefix + "layout")
     ui.pack(panel, layout, dict { fit_width=true; padding=4; })
-    ui.add(prefix + "layout", "row", prefix + "options", "")
-    ui.add(prefix + "options", "spin", prefix + "columns", "Columns", "1:8:1:" + string.str(columns))
-    ui.add(prefix + "options", "spin", prefix + "rows", "Rows", "1:8:1:" + string.str(rows))
-    ui.add(prefix + "options", "button", prefix + "resize", "Apply size")
-    ui.add(prefix + "layout", "column", prefix + "pads", "")
+    widget rr_ui_auto_105 = ui.widget.create(prefix + "layout", "row", prefix + "options", "")
+    widget rr_ui_auto_106 = ui.widget.create(prefix + "options", "spin", prefix + "columns", "Columns", "1:8:1:" + string.str(columns))
+    widget rr_ui_auto_107 = ui.widget.create(prefix + "options", "spin", prefix + "rows", "Rows", "1:8:1:" + string.str(rows))
+    widget rr_ui_auto_108 = ui.widget.create(prefix + "options", "button", prefix + "resize", "Apply size")
+    widget rr_ui_auto_109 = ui.widget.create(prefix + "layout", "column", prefix + "pads", "")
     sb_draw_rows(slot, columns, rows, 0, prefix + "pads")
-    ui.add(prefix + "layout", "row", prefix + "controls", "")
-    ui.add(prefix + "controls", "spin", prefix + "selected", "Pad", "1:64:1:1")
-    ui.add(prefix + "controls", "button", prefix + "select", "Select")
-    ui.add(prefix + "controls", "button", prefix + "trigger", "Trigger")
+    widget rr_ui_auto_111 = ui.widget.create(prefix + "layout", "row", prefix + "controls", "")
+    widget rr_ui_auto_112 = ui.widget.create(prefix + "controls", "spin", prefix + "selected", "Pad", "1:64:1:1")
+    widget rr_ui_auto_113 = ui.widget.create(prefix + "controls", "button", prefix + "select", "Select")
+    widget rr_ui_auto_114 = ui.widget.create(prefix + "controls", "button", prefix + "trigger", "Trigger")
     auto sounds = env.data_dir() + "/rustyrig/sounds"
     file.mkdir(sounds)
-    ui.add(prefix + "layout", "filelist", prefix + "browser", "Search audio files", sounds)
-    ui.add(prefix + "layout", "button", prefix + "assign", "Assign selected file")
-    ui.add(prefix + "layout", "label", prefix + "hint", "Click: play    Shift-click: select pad for assignment")
+    widget rr_ui_auto_117 = ui.widget.create(prefix + "layout", "filelist", prefix + "browser", "Search audio files", sounds)
+    widget rr_ui_auto_118 = ui.widget.create(prefix + "layout", "button", prefix + "assign", "Assign selected file")
+    widget rr_ui_auto_119 = ui.widget.create(prefix + "layout", "label", prefix + "hint", "Click: play    Shift-click: select pad for assignment")
     ui.show(panel)
 }
 
