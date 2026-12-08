@@ -1663,16 +1663,25 @@ static char *extra_vfo_label(const rrclient_vfo_panel_target_t *t) {
 static bool tuning_target_state(const char *assignment, rrclient_vfo_panel_state_t *state) {
    bool found = false;
    if (assignment && *assignment) {
+      const rrclient_vfo_panel_state_t *sole = NULL;
+      unsigned count = 0;
+      bool follow = !strcmp(assignment, "follow");
       for (guint i = 0; extra_vfo_rows && i < extra_vfo_rows->len; i++) {
          const rrclient_vfo_panel_state_t *row = &g_array_index(extra_vfo_rows, rrclient_vfo_panel_state_t, i);
          if (!row->target.room[0]) continue;
+         sole = row;
+         count++;
          char *id = extra_vfo_id(&row->target);
-         found = !strcmp(assignment, "follow") ? row->active : !strcmp(assignment, id);
+         found = follow ? row->active : !strcmp(assignment, id);
          g_free(id);
          if (found) {
             if (state) *state = *row;
             break;
          }
+      }
+      if (!found && follow && count == 1) {
+         if (state) *state = *sole;
+         found = true;
       }
    }
    return found;
@@ -1688,7 +1697,7 @@ static bool rf_tracks_group(const char *member) {
       !g_key_file_has_key(tuning_groups_get(), "rf-track", member, NULL);
 }
 bool gtk_tuning_rf_bound(const char *member) {
-   return member && *member && (rf_tracks_group(member) ||
+   return member && *member && (gtk_tuning_group_member(member) ||
       g_key_file_has_key(tuning_groups_get(), "rf-targets", member, NULL));
 }
 bool gtk_tuning_rf_state(const char *member, rrclient_vfo_panel_state_t *state) {
@@ -2175,11 +2184,11 @@ static gboolean extra_vfo_tick(gpointer unused) {
 }
 static void extra_vfo_snapshot(const char *event, const void *data, size_t size, rrconn_t *conn, void *unused) {
    (void)event; (void)conn; (void)unused;
-   if (!data || !size || size % sizeof(rrclient_vfo_panel_state_t) ||
+   if ((size && !data) || size % sizeof(rrclient_vfo_panel_state_t) ||
        size / sizeof(rrclient_vfo_panel_state_t) > RRCLIENT_VFO_PANEL_TARGET_MAX) return;
    if (!extra_vfo_rows) extra_vfo_rows = g_array_new(FALSE, FALSE, sizeof(rrclient_vfo_panel_state_t));
    g_array_set_size(extra_vfo_rows, 0);
-   g_array_append_vals(extra_vfo_rows, data, size / sizeof(rrclient_vfo_panel_state_t));
+   if (size) g_array_append_vals(extra_vfo_rows, data, size / sizeof(rrclient_vfo_panel_state_t));
    tuning_groups_refresh();
 }
 static bool extra_vfo_create(unsigned slot, const char *assignment) {
