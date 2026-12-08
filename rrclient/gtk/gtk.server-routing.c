@@ -6681,7 +6681,10 @@ static gboolean audio_canvas_release(GtkWidget *widget, GdkEventButton *event, g
             rrui_patch_wire_compatible((unsigned)v.nodes[from].ports[source_pin].signal + 1u, v.nodes[from].ports[source_pin].output,
                                        (unsigned)v.nodes[to].ports[target_pin].signal + 1u, v.nodes[to].ports[target_pin].output);
          const guint trunk_base = audio_trunk_base();
-         if (from >= 0 && to >= 0 && ((guint)from >= trunk_base || (guint)to >= trunk_base)) {
+         const guint trunk_end=trunk_base+(audio_document?audio_document->trunk_count*2u:0u);
+         if (from >= 0 && to >= 0 &&
+             (((guint)from>=trunk_base && (guint)from<trunk_end) ||
+              ((guint)to>=trunk_base && (guint)to<trunk_end))) {
             guint trunk = (guint)from >= trunk_base ? (guint)from : (guint)to;
             guint endpoint = trunk == (guint)from ? (guint)to : (guint)from;
             guint trunk_pin = trunk == (guint)from ? source_pin : target_pin;
@@ -6693,9 +6696,11 @@ static gboolean audio_canvas_release(GtkWidget *widget, GdkEventButton *event, g
          } else if (from >= 0 && to >= 0 && compatible_direction) {
             gboolean accepted = audio_server_link_edit(&v, (guint)from, source_pin, (guint)to, target_pin, !(event->state & GDK_CONTROL_MASK));
             if (audio_status) {
+               const gboolean gpio_live=(guint)from>=trunk_end && (guint)to>=trunk_end;
                audio_status_set(
-                                  accepted ? "Cable staged. Click APPLY to update the live server."
-                                           : "Unsupported or unsafe cable; no routing changes staged.");
+                  accepted ? (gpio_live ? "GPIO cable requested; server will apply after authorization." :
+                                           "Cable staged. Click APPLY to update the live server.")
+                           : "Unsupported or unsafe cable; no routing changes staged.");
             }
          } else if (audio_status) {
             audio_status_set( "Sockets must have matching signal types and opposite IN/OUT directions.");
