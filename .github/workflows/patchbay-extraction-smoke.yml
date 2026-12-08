@@ -11,6 +11,8 @@ on:
       - 'rrclient/gtk/gtk.logview.c'
       - 'rrclient/gtk/gtk.logview.h'
       - 'rrclient/gtk/gtk.syslog.c'
+      - 'rrclient/gtk/gtk.scripts.c'
+      - 'rrclient/gtk/gtk.scripts.h'
       - '.github/workflows/patchbay-extraction-smoke.yml'
   workflow_dispatch:
 
@@ -49,7 +51,7 @@ jobs:
         shell: bash
         run: |
           set -euxo pipefail
-          for src in rrclient/gtk/gtk.audio-routing.c rrclient/gtk/gtk.server-routing.c rrclient/gtk/gtk.file-editor.c rrclient/gtk/gtk.logview.c rrclient/gtk/gtk.syslog.c; do
+          for src in rrclient/gtk/gtk.audio-routing.c rrclient/gtk/gtk.server-routing.c rrclient/gtk/gtk.file-editor.c rrclient/gtk/gtk.logview.c rrclient/gtk/gtk.syslog.c rrclient/gtk/gtk.scripts.c; do
             cc -std=gnu2x -Wall -Wextra -Wno-unused-parameter \
               -Wno-missing-field-initializers -fsyntax-only \
               -I. -Iinc -Ideps -Ideps/librustyaxe -Ideps/librrprotocol -Ibuild -Ibuild/rrclient \
