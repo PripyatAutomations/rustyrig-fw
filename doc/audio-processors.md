@@ -467,11 +467,19 @@ an optional example and no longer auto-creates a second panel. Newly opened
 boards begin with a 4×4 grid of small numeric-only pads, with no library
 table in the main view; the pad grid expands to occupy the available window
 area, while the floating-panel zoom and saved manual resize remain intact.
-The Settings gear contains grid dimensions and output route. Right-click
+The Settings gear contains grid dimensions, output route, and a
+**Simultaneous voices** control (default 16, range 1–32). Right-click
 a pad for the cached, searchable audio library and to import multiple
 files with GTK's system chooser. Each pad stores one assigned file.
-Clicking a pad starts playback, replacing any previous file on that board;
-separate boards can play concurrently.
+**Each click adds an independent voice**, so different pads can overlap,
+a music bed can continue under sound effects, and clicking the same pad
+again layers another copy without interrupting the first. Every board
+sums its active voices into its existing L/R PCM outputs, with bounded
+soft limiting to avoid signed-16-bit wrap. Once the limit is reached,
+triggering a new sound gently replaces the oldest active voice. Up to
+eight soundboards remain independently playable. **Stop** in the pad
+panel always stops every active clip on every soundboard; releasing a
+held pad only releases that pad's voices.
 
 Pad paths, dimensions, output route and numeric/boolean bindings persist
 in `client.db`. Up to eight soundboards are supported. Assigned clips
@@ -487,7 +495,10 @@ a board releases the previous cache. Pads outside the currently visible
 grid are prepared too.
 
 If playback is requested before background preparation completes, the
-previous streaming decoder remains a compatibility fallback. Cache storage
+previous streaming decoder remains a compatibility fallback. Prepared
+voices keep playing when an uncached fallback starts; the fallback is
+mixed into the same output and clock, but only **one uncached streaming
+fallback per board** is supported at a time. Cache storage
 is bounded to 256 MiB per file and 512 MiB total; excessive/undecodable
 clips continue using the fallback and emit a `soundboard` log warning.
 The compatibility reader uses bounded backpressure rather than dropping
@@ -497,8 +508,10 @@ copy of the user's audio in `client.db`. There is no `/dev/snd` direct
 access, shell expansion, or implicit PTT. GStreamer decodebin plugins
 provide WAV, Ogg/Vorbis and MP3 support.
 
-Run `python3 rrclient/tests/soundboard_decode.py` to smoke-test
-the GStreamer decode path without starting a radio or keying PTT.
+Run `sh rrclient/tests/test_soundboard_mix.sh` for GTK-free tests of
+simultaneous voices, retriggering, pad-local stop, oldest-voice replacement,
+stereo, and soft limiting. Run `python3 rrclient/tests/soundboard_decode.py`
+to smoke-test the GStreamer decode path without starting a radio or keying PTT.
 A full GTK/client build and a live soundboard listening test are still
 needed to verify startup and end-of-file latency on target hardware.
 
