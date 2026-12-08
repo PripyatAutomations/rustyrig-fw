@@ -25,7 +25,7 @@ void hk_refresh() {
 }
 void hk_open() {
     ui.destroy("hk_manager")
-    ui.panel("hk_manager", "Hotkey Manager")
+    widget rr_ui_window_28 = ui.panel.create("hk_manager", "Hotkey Manager")
     ui.size("hk_manager", 850, 660)
     widget form = ui.column.create(ui.widget.get("hk_manager"), "hk_form")
     ui.pack("hk_manager", form, dict { fit_width=true; padding=5; })

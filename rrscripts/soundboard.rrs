@@ -97,7 +97,7 @@ void sb_show(int slot, int columns, int rows) {
     auto prefix = "sb_" + string.str(slot) + "_"
     auto panel = prefix + "panel"
     ui.destroy(panel)
-    ui.panel(panel, "Soundboard " + string.str(slot))
+    widget rr_ui_window_100 = ui.panel.create(panel, "Soundboard " + string.str(slot))
     ui.root(panel, "patchbay")
     ui.size(panel, 440, 420)
     widget layout = ui.column.create(ui.widget.get(panel), prefix + "layout")

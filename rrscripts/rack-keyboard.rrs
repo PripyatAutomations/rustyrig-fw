@@ -86,7 +86,7 @@ void rk_stop() {
 }
 void rk_open() {
     ui.destroy("rk_panel")
-    ui.panel("rk_panel", "RackBay Virtual MIDI Keyboard")
+    widget rr_ui_window_89 = ui.panel.create("rk_panel", "RackBay Virtual MIDI Keyboard")
     ui.root("rk_panel", "patchbay")
     ui.size("rk_panel", 870, 245)
     widget layout = ui.column.create(ui.widget.get("rk_panel"), "rk_layout")

@@ -124,7 +124,7 @@ event ui.timer {
 }
 
 script("/artwork", "Open ASCII and color-art manager", {
-    ui.utility("artwork", "IRC Artwork / Macros")
+    widget rr_ui_window_127 = ui.utility.create("artwork", "IRC Artwork / Macros")
     widget rr_ui_auto_128 = ui.widget.create("artwork", "column", "artwork_layout", "")
     widget rr_ui_auto_129 = ui.widget.create("artwork_layout", "row", "artwork_content", "")
     widget rr_ui_auto_130 = ui.widget.create("artwork_content", "filelist", "artwork_files", "Select a .mac file",

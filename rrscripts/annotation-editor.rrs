@@ -51,7 +51,7 @@ void ann_remove() {
 }
 void ann_open(string id) {
     ui.destroy("ann_panel")
-    ui.panel("ann_panel", "Routing Annotation Editor")
+    widget rr_ui_window_54 = ui.panel.create("ann_panel", "Routing Annotation Editor")
     ui.root("ann_panel", "patchbay")
     ui.size("ann_panel", 460, 435)
     widget form = ui.column.create(ui.widget.get("ann_panel"), "ann_form")

@@ -63,7 +63,7 @@ void hf_display(char xml) {
     hf_row(xml, "hf_b12", "12m-10m")
 }
 script("/hf", "Show HF propagation conditions", {
-    ui.panel("hf_conditions", "HF Conditions")
+    widget rr_ui_window_66 = ui.panel.create("hf_conditions", "HF Conditions")
     widget rr_ui_auto_67 = ui.widget.create("hf_conditions", "row", "hf_indices", "")
     widget rr_ui_auto_68 = ui.widget.create("hf_indices", "label", "hf_sfi", "SFI --")
     widget rr_ui_auto_69 = ui.widget.create("hf_indices", "label", "hf_k", "K --")

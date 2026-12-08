@@ -15,7 +15,7 @@ void vm_refresh() {
 }
 void vm_open() {
     ui.destroy("vm_panel")
-    ui.panel("vm_panel", "RackBay 0–10 V Voltmeter")
+    widget rr_ui_window_18 = ui.panel.create("vm_panel", "RackBay 0–10 V Voltmeter")
     ui.root("vm_panel", "patchbay")
     ui.size("vm_panel", 255, 115)
     widget panel = ui.widget.get("vm_panel")
