@@ -56,8 +56,8 @@ static volatile gint board_play_epoch[RR_SOUNDBOARD_MAX];
 static GThreadPool *board_prepare_pool;
 static volatile gint board_prepare_shutdown;
 static gsize board_cache_used; /* Core thread only. */
-/* Five milliseconds at the board's fixed 16-kHz PCM rate. */
-#define RR_BOARD_FADE_FRAMES 80u
+/* Ten milliseconds at the board's fixed 16-kHz PCM rate. */
+#define RR_BOARD_FADE_FRAMES 160u
 static rr_event_token_t board_request_token;
 typedef struct {
    unsigned slot;
