@@ -510,6 +510,7 @@ finished:
 
 // For CAT to call
 bool rr_ptt_request(rr_vfo_t vfo, bool ptt, const char *reason) {
+   if (ptt && dying) return true;
    if (vfo < VFO_A || vfo >= MAX_VFOS) {
       Log(LOG_WARN,"ptt","PTT request rejected: invalid VFO index=%d requested=%s",(int)vfo,ptt ? "ON" : "OFF");
       return true;

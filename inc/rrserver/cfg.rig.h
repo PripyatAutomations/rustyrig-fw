@@ -13,6 +13,8 @@
 /* Only configuration tables use this handle. Auth/audit always use masterdb.
  * In file-only mode the handle lives in RAM until server shutdown. */
 sqlite3 *rr_server_config_db(void);
+/* Release the separate in-memory config DB (not masterdb) and cached overrides. */
+bool rr_server_config_db_close(void);
 #endif
 
 extern bool rr_rig_config_init(void);

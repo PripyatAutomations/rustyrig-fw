@@ -100,12 +100,29 @@ def run():
         except OSError: time.sleep(.025)
     raise RuntimeError('server did not start')
 
-def stop(process):
-    for client in clients: client.socket.close()
-    clients.clear()
-    if process.poll() is None: os.killpg(process.pid, signal.SIGTERM)
-    try: process.wait(timeout=10)
-    except subprocess.TimeoutExpired: os.killpg(process.pid, signal.SIGKILL); process.wait()
+def stop(process, signum=signal.SIGTERM, verify=False):
+    # Signal only rrserver, leaving children and active clients for its
+    # own teardown. Process-group SIGKILL is failure recovery only.
+    if process.poll() is None:
+        process.send_signal(signum)
+    try:
+        rc = process.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+        if verify:
+            raise AssertionError('rrserver failed to shut down gracefully')
+        rc = process.returncode
+    finally:
+        for client in clients: client.socket.close()
+        clients.clear()
+    if verify:
+        console.flush()
+        assert rc == 0, (signum, rc)
+        assert 'master database closed cleanly' in (work / 'console.log').read_text()
+        with sqlite3.connect(work / 'master.db') as db:
+            assert db.execute('PRAGMA integrity_check').fetchone() == ('ok',)
+        print(f'PASS: {signal.Signals(signum).name} orderly shutdown and SQLite integrity')
 
 with (work / 'console.log').open('w') as console:
     process = run()
@@ -147,11 +164,12 @@ with (work / 'console.log').open('w') as console:
         assert not idle['error'], idle
         time.sleep(2.2)
         assert not request(connector, 'http://next.invalid:8073/')['error'], 'idle temporary rig did not release its slot'
-        stop(process)
+        stop(process, signal.SIGTERM, verify=True)
         process = run()
         listener = login('LISTENER')
         assert not request(listener, arbitrary)['error'], 'saved config did not survive restart'
         print('PASS: configured/temporary/admin WebSDR permissions, no eager connection, endpoint validation, limits, deduplication, demand and config restart')
+        stop(process, signal.SIGINT, verify=True)
     except BaseException:
         print((work / 'console.log').read_text()[-12000:], file=sys.stderr)
         if (work / 'server.log').exists(): print((work / 'server.log').read_text()[-12000:], file=sys.stderr)

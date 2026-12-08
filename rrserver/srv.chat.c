@@ -63,6 +63,10 @@ static void callsign_lookup_stop(void) {
    callsign_lookup_reply_len = 0;
 }
 
+void rrserver_callsign_shutdown(void) {
+   callsign_lookup_stop();
+}
+
 static bool callsign_lookup_readline(char *line, size_t len, int timeout_ms) {
    return subproc_read_line(&callsign_lookup_process, line, len, timeout_ms);
 }
@@ -841,10 +845,7 @@ static bool ws_chat_cmd_die(rrconn_t *cptr, const char *reason) {
       prepare_msg(msgbuf, sizeof(msgbuf), "Shutting down due to /die \"%s\" from %s (uid: %d with privs %s)", (reason ? reason : "No reason given"),
                   cptr->chatname, cptr->user->uid, cptr->user->privs);
       send_global_alert("***SERVER***", msgbuf);
-      // Throw a shutdown event
-      event_emit("shutdown", NULL, NULL);
-
-      // XXX: This should move to the shutdown event handler?
+      // The main loop publishes shutdown once for every stop reason.
       dying = 1;
    } else {
       ws_chat_err_noprivs(cptr, "DIE");

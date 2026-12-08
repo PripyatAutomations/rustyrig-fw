@@ -52,6 +52,27 @@ sqlite3 *rr_server_config_db(void) {
  * transaction. Restart is required after an admin update. */
 static GHashTable *backend_overrides;
 static bool backend_overrides_loaded;
+
+/* Called only once all config consumers and queued audit writers stopped. */
+bool rr_server_config_db_close(void) {
+   g_mutex_lock(&transient_config_mutex);
+   bool ok = true;
+   if (transient_config_db) {
+      int rc = sqlite3_close(transient_config_db);
+      if (rc != SQLITE_OK) {
+         fprintf(stderr, "rrserver: transient config database close failed: %s (%d)\n",
+                 sqlite3_errmsg(transient_config_db), rc);
+         ok = false;
+      } else {
+         transient_config_db = NULL;
+      }
+   }
+   g_clear_pointer(&backend_overrides, g_hash_table_destroy);
+   backend_overrides_loaded = false;
+   g_mutex_unlock(&transient_config_mutex);
+   return ok;
+}
+
 static void backend_overrides_load(void) {
    if (backend_overrides_loaded) {
       return;

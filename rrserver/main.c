@@ -152,9 +152,19 @@ static uint32_t load_defaults(void) {
 }
 
 void shutdown_rig(uint32_t signum) {
-   Log(LOG_CRIT, "core", "Shutting down by signal %d", signum);
-   dying = 1;
-   rr_ptt_set_all_off();
+   if (!dying)
+      Log(LOG_INFO, "core", "Shutdown requested (reason %u)", signum);
+   dying = true;
+}
+
+/* Unlike the shared POSIX signal handler, this runs on the main context.
+ * Keep the sources installed during teardown: repeated TERM/INT must not
+ * interrupt database and hardware finalization. */
+static gboolean rrserver_stop_signal(gpointer user) {
+   const int signum = GPOINTER_TO_INT(user);
+   restarting = false;
+   shutdown_rig((uint32_t)signum);
+   return G_SOURCE_CONTINUE;
 }
 
 /* GLib delivers SIGHUP on the main context, never from an unsafe
@@ -162,22 +172,21 @@ void shutdown_rig(uint32_t signum) {
  * privileged /rehash requests, with the exact originating reason. */
 static gboolean rrserver_sighup(gpointer user) {
    (void)user;
+   if (dying) return G_SOURCE_CONTINUE;
    Log(LOG_INFO, "core", "SIGHUP received; requesting rehash");
    event_emit("rehash", NULL, "SIGHUP received");
    return G_SOURCE_CONTINUE;
 }
 
 void restart_rig(void) {
-   Log(LOG_CRIT, "core", "Restarting process...");
-   host_cleanup();
-   rrserver_files_fini();
+   fprintf(stderr, "rrserver: restarting process after orderly shutdown\n");
 
    // Ensure argv is NULL-terminated (it should be, but defensively set it so...)
    my_argv[my_argc] = NULL;
    execv(my_argv[0], my_argv);
 
    // If execv fails
-   Log(LOG_CRIT, "core", "restart_rig failed in execve(): %d: %s", errno, strerror(errno));
+   fprintf(stderr, "rrserver: restart exec failed: %s\n", strerror(errno));
    exit(EXIT_FAILURE);
 }
 
@@ -607,8 +616,7 @@ int main(int argc, char **argv) {
 
    event_init();
    rrserver_register_events();
-   /* Keep installed for the lifetime of the main GLib context. */
-   g_unix_signal_add(SIGHUP, rrserver_sighup, NULL);
+
 
    enum rr_maintenance_action maintenance = RR_MAINT_NONE;
    bool mesh_join = false;
@@ -836,6 +844,11 @@ int main(int argc, char **argv) {
 
    srand((unsigned int)now);
    host_init();
+   /* Install AFTER host_init, which otherwise replaces these dispositions.
+    * The standalone RustyAxe POSIX handler may call exit directly. */
+   g_unix_signal_add(SIGINT, rrserver_stop_signal, GINT_TO_POINTER(SIGINT));
+   g_unix_signal_add(SIGTERM, rrserver_stop_signal, GINT_TO_POINTER(SIGTERM));
+   g_unix_signal_add(SIGHUP, rrserver_sighup, NULL);
 
    Log(LOG_INFO, "core", "rustyrig radio firmware v%s starting...", VERSION);
    memset(&rig, 0, sizeof(struct GlobalState));
@@ -1088,11 +1101,13 @@ int main(int argc, char **argv) {
           "and fwdsp failures are reported separately under routing/audio.device");
    }
    /* Application timers are transport independent. */
-   g_timeout_add(1000, rr_timer_clock_cb, NULL);
-   g_timeout_add(300000, rr_timer_profile_cb, NULL);
-   g_timeout_add(150, rr_timer_faults_cb, NULL);
-   g_timeout_add(MAX(1, cfg_backend_poll_interval), rr_timer_backend_cb, NULL);
-   g_timeout_add(MAX(1, cfg_tick_interval), rr_timer_tick_cb, NULL);
+   guint app_timers[] = {
+      g_timeout_add(1000, rr_timer_clock_cb, NULL),
+      g_timeout_add(300000, rr_timer_profile_cb, NULL),
+      g_timeout_add(150, rr_timer_faults_cb, NULL),
+      g_timeout_add(MAX(1, cfg_backend_poll_interval), rr_timer_backend_cb, NULL),
+      g_timeout_add(MAX(1, cfg_tick_interval), rr_timer_tick_cb, NULL)
+   };
 
    Log(LOG_INFO, "core", "Radio initialization completed. Enjoy!");
 
@@ -1130,7 +1145,10 @@ int main(int argc, char **argv) {
    }
 
    // Main loop
-   while (1) {
+   while (!dying) {
+      /* Process pending signal sources before servicing more requests. */
+      rr_reactor_dispatch_ready(NULL);
+      if (dying) break;
       extern void rrserver_objects_poll(void);
       rr_backend_drain_all();
       rrserver_bridges_poll();
@@ -1149,6 +1167,7 @@ int main(int argc, char **argv) {
       /* This dispatch also services GLib timers, queued logs and fd watches, with a 64-callback cap. Do not drain the same context again in an unbounded
        * while(pending) loop: a permanently ready fd can starve the rest of the server. */
       rr_reactor_dispatch_ready(NULL);
+      if (dying) break;
       rrserver_links_poll();
 
       if (dying) {
@@ -1160,10 +1179,30 @@ int main(int argc, char **argv) {
       g_usleep(5000);
 #endif
    }
+   Log(LOG_INFO, "core", "Orderly shutdown: inhibiting TX and releasing PTT");
+   for (guint i = 0; i < G_N_ELEMENTS(app_timers); i++)
+      if (app_timers[i]) g_source_remove(app_timers[i]);
+   rr_ptt_set_blocked(true);
+   if (rr_ptt_set_all_off_reason("server-shutdown"))
+      Log(LOG_WARN, "ptt", "Shutdown PTT release request incomplete; backend finalizers will attempt hardware release");
+   event_emit("shutdown", NULL, NULL);
+
    /* Stop accepting clients and gracefully detach peers while the event bus, relay state and module callbacks are still alive. In particular, do not destroy a
     * backend while a remote session can still call into it. */
    Log(LOG_INFO, "core", "Stopping native listeners and closing mesh/client sessions before backend teardown");
    rr_mesh_native_listener_stop();
+#ifdef USE_MONGOOSE
+   mg_mgr_free(&mg_mgr);
+#endif
+   /* Session-close accounting and file cleanup still have a live database. */
+   rrserver_links_fini();
+   rrserver_relay_fini();
+   rrserver_files_fini();
+   extern void rrserver_callsign_shutdown(void);
+   rrserver_callsign_shutdown();
+#ifdef RR_HAVE_RUSTYSCRIPT
+   rrserver_script_shutdown();
+#endif
    extern void rrserver_objects_fini(void);
 
    // Unload configured modules while the event bus and transports still exist.
@@ -1233,27 +1272,35 @@ int main(int argc, char **argv) {
    if (rr_find_loaded_module("librustyaxe-alsa")) {
       rr_unload_module("librustyaxe-alsa");
    }
-   host_cleanup();
-
    rrserver_receiver_public_shutdown();
    rrserver_receiver_spyserver_shutdown();
    rrserver_receiver_openwebrx_shutdown();
    rrserver_receiver_directory_shutdown();
-#ifdef USE_MONGOOSE
-   mg_mgr_free(&mg_mgr);
-#endif
-   rrserver_links_fini();
-   rrserver_relay_fini();
-
-#ifdef RR_HAVE_RUSTYSCRIPT
-   rrserver_script_shutdown();
-#endif
    event_shutdown();
+   Log(LOG_INFO, "core", "Orderly shutdown: workers stopped; flushing log and database");
+   /* logger_end drains queued audit callbacks. Keep SQLite and config
+    * alive until that drain completes; never close underneath a worker. */
+   logger_end();
+   bool closed = true;
+#ifdef USE_SQLITE
+   closed = rr_server_config_db_close();
+   if (masterdb) {
+      int rc = sqlite3_close(masterdb);
+      if (rc != SQLITE_OK) {
+         fprintf(stderr, "rrserver: master database close failed: %s (%d)\n", sqlite3_errmsg(masterdb), rc);
+         closed = false;
+      } else {
+         masterdb = NULL;
+         fprintf(stderr, "rrserver: master database closed cleanly\n");
+      }
+   }
+#endif
    cfg_fini();
+   host_cleanup();
 
-   if (restarting) {
+   if (restarting && closed) {
       restart_rig();
    }
 
-   return 0;
+   return closed ? EXIT_SUCCESS : EXIT_FAILURE;
 }
