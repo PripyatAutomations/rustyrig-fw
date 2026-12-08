@@ -3708,11 +3708,15 @@ static void audio_card_configure_for_rig(gint edit_index, const char *rig_uuid, 
       return;
    }
    if (!editing && audio_document->capture_count >= RR_AUDIO_ROUTE_MAX_CAPTURES) {
+      if (rig_card) {
+         audio_status_set("Rig created without a sound device: physical device block capacity reached.");
+      }
       return;
    }
    const rr_audio_route_capture_node_t *before = editing ? &audio_document->captures[edit_index] : NULL;
    const rr_audio_route_sink_node_t *old_sink = before && before->sink_ref ? &audio_document->sinks[before->sink_ref - 1] : NULL;
-   GtkWidget *dialog = gtk_dialog_new_with_buttons(editing ? "Configure physical sound device" : "Add physical sound device", NULL, GTK_DIALOG_MODAL, "_Cancel", GTK_RESPONSE_CANCEL,
+   GtkWidget *dialog = gtk_dialog_new_with_buttons(editing ? "Configure physical sound device" : "Add physical sound device", NULL, GTK_DIALOG_MODAL,
+                                                   rig_card ? "_Skip" : "_Cancel", GTK_RESPONSE_CANCEL,
                                                    "_Refresh Devices", GTK_RESPONSE_APPLY, editing ? "_OK" : "_Add", GTK_RESPONSE_ACCEPT, NULL);
    double *reveal_card = NULL;
    gtk_window_set_default_size(GTK_WINDOW(dialog), 790, -1);
@@ -3721,7 +3725,7 @@ static void audio_card_configure_for_rig(gint edit_index, const char *rig_uuid, 
    gtk_container_set_border_width(GTK_CONTAINER(body), 8);
    gtk_box_set_spacing(GTK_BOX(body), 5);
    GtkWidget *note = gtk_label_new(rig_card
-      ? "Choose the new rig's sound device. Capture is wired to its RX path and playback to its TX path. Click APPLY in SrvRouting to activate the changes."
+      ? "Choose the new rig's sound device. Capture is wired to its RX path and playback to its TX path. Click APPLY in SrvRouting to activate the changes. Skip keeps the new rig without a sound device; you can wire one later."
       : "Choose a server device below, or enter an address manually. Click APPLY in SrvRouting to activate the changes.");
    gtk_label_set_xalign(GTK_LABEL(note), 0.);
    gtk_label_set_line_wrap(GTK_LABEL(note), TRUE);
@@ -3845,8 +3849,13 @@ static void audio_card_configure_for_rig(gint edit_index, const char *rig_uuid, 
        * a new hardware scan on every Add temporarily hides valid choices. */
       audio_devices_fetch(NULL, NULL);
    }
+   gboolean skipped = FALSE;
    for (;;) {
       const gint response = gtk_dialog_run(GTK_DIALOG(dialog));
+      if (rig_card && response != GTK_RESPONSE_ACCEPT && response != GTK_RESPONSE_APPLY) {
+         skipped = TRUE;
+         break;
+      }
       if (rig_card && (!audio_loaded || !audio_editable || !audio_document ||
                        strcmp(dialog_profile, audio_profile) || strcmp(dialog_profile, selected()) ||
                        dialog_revision != audio_revision || audio_card_rig_index(rig_uuid) < 0)) {
@@ -4091,6 +4100,15 @@ static void audio_card_configure_for_rig(gint edit_index, const char *rig_uuid, 
    audio_picker_speaker_uri = NULL;
    audio_picker_notice = NULL;
    gtk_widget_destroy(dialog);
+   if (skipped) {
+      if (!strcmp(dialog_profile, audio_profile) && !strcmp(dialog_profile, selected())) {
+         audio_status_set("Rig created without a physical sound device. Add or wire a sound device later.");
+      } else {
+         Log(LOG_INFO, "gtk.server-routing",
+             "SrvRouting [%s]: sound device skipped for newly created rig %s",
+             dialog_profile, rig_uuid);
+      }
+   }
    if (reveal_card) {
       g_idle_add(audio_reveal_staged_card, reveal_card);
    }
