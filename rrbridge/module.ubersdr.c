@@ -339,6 +339,12 @@ static bool start(void *instance) {
    r->started=true;
    return true;
 }
+/* Receive callbacks can update last_audio after a poll snapshot was taken.
+ * Do not subtract a newer monotonic timestamp from an older one. */
+static bool uber_audio_stalled(const uber *r,uint64_t now) {
+   return r->online && r->last_audio && now>=r->last_audio &&
+      now-r->last_audio>UINT64_C(15000000);
+}
 static void poll_receiver(void *instance) {
    uber *r=instance;
    if (!r || !r->started || r->stopping) return;
@@ -391,10 +397,12 @@ static void poll_receiver(void *instance) {
          r->retry=now+UINT64_C(3000000)*(UINT64_C(1)<<(r->attempts ? r->attempts-1 : 0));
       }
    }
+   /* Refresh after callbacks: they can receive PCM and update last_audio. */
+   now=mono_us();
    /* UberSDR's supported client sends JSON application keepalives. Keep
     * them on this nonblocking receiver poll, without a separate thread. */
    if (r->ws && rr_transport_state(r->ws)==RR_TRANSPORT_OPEN &&
-       (!r->last_ping || now-r->last_ping >= UINT64_C(10000000))) {
+       (!r->last_ping || (now>=r->last_ping && now-r->last_ping >= UINT64_C(10000000)))) {
       static const char ping[]="{\"type\":\"ping\"}";
       if (rr_transport_send_message(r->ws,ping,sizeof(ping)-1)==RR_TRANSPORT_OK) {
          r->pings_sent++;
@@ -413,11 +421,12 @@ static void poll_receiver(void *instance) {
       fail(r,message);
       rr_transport_close(r->ws);
    }
-   if (r->online && r->last_audio && now-r->last_audio<UINT64_C(15000000) &&
+   if (r->online && r->last_audio && now>=r->last_audio &&
+       now-r->last_audio<UINT64_C(15000000) && now>=r->connection_started &&
        now-r->connection_started>UINT64_C(60000000)) {
       r->attempts=0; /* Healthy minute of audio: subsequent drop starts at short retry. */
    }
-   if (r->online && r->last_audio && now-r->last_audio>UINT64_C(15000000)) {
+   if (uber_audio_stalled(r,now)) {
       char message[248];
       snprintf(message,sizeof(message),
           "UberSDR audio stalled: silent=%llums Opus=%llu samples=%llu binary=%llu ping/pong=%u/%u socket=%d; reconnecting",
