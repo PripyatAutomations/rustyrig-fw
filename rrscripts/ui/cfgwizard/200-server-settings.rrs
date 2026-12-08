@@ -1,8 +1,183 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// Executable RustyScript wizard page: GUI, events and saves belong here.
+// The controller supplies wz.page.root and the current server snapshot.
 
-ui.add(dict { kind="panel"; id="settings"; label="Server settings"; spacing=12; });
+string wz_profile() {
+    return state.get("wz.profile")
+}
 
-ui.add(dict { kind="label"; id="intro"; parent="settings";
-    label="These settings are loaded from the server. Save each changed value explicitly. Changes are persisted for the next rrserver start; the current running value is shown separately."; });
+void wz_status(string message) {
+    ui.set("wz_status", message)
+    log.info("Setup wizard: " + message)
+}
 
-ui.add(dict { kind="column"; id="values"; parent="settings"; action="settings"; spacing=8; });
+void wz_label(string parent, string id, string value) {
+    ui.add(parent, "label", id, value)
+    ui.wrap(id, true)
+}
+
+void wz_entry(string parent, string id, string label, string value) {
+    wz_label(parent, id + "_label", label)
+    ui.add(parent, "entry", id, label, value)
+}
+
+void wz_pending(string kind) {
+    state.set("wz.pending", kind)
+    timer.cancel("wz-timeout")
+    if (kind != "") {
+        timer.after("wz-timeout", 30000)
+    }
+}
+
+bool wz_ready() {
+    if (state.get("wz.pending") != "") {
+        wz_status("A server request is still pending.")
+        return false
+    }
+
+    dict catalog = state.get("wz.catalog")
+    if (catalog == null || !catalog.persistent) {
+        wz_status("This server is file-managed or has not supplied its configuration.")
+        return false
+    }
+
+    if (!state.get("wz.graphvalid")) {
+        wz_status("No valid saved graph revision. Close and reopen the wizard.")
+        return false
+    }
+
+    return true
+}
+
+bool wz_admin_ready() {
+    if (state.get("wz.pending") != "") {
+        wz_status("Wait for the current server request.")
+        return false
+    }
+    if (state.get("wz.adminvalid") != true) {
+        wz_status("Reload the wizard to obtain current server values.")
+        return false
+    }
+    return true
+}
+
+void wz_setting_form(string parent, int i, dict row) {
+    string id = "wz_setting_" + string.str(i)
+    state.set("wz.setting.expected.s" + string.str(i), row.value)
+    ui.add(parent, "frame", id, row.label)
+    wz_label(id, id + "_key", row.key)
+    if (!row.writable) {
+        wz_label(id, id + "_value", row.value)
+        wz_label(id, id + "_note", "Read-only or module not installed.")
+    } else {
+        if (row.kind == "bool") {
+            ui.add(id, "check", id + "_value", "Enabled", row.value)
+        } else if (row.kind == "choice") {
+            ui.add(id, "combo", id + "_value", "", row.choices)
+            ui.set(id + "_value", row.value)
+        } else {
+            ui.add(id, "entry", id + "_value", row.label, row.value)
+        }
+        ui.add(id, "button", id + "_save", "Save for next restart")
+        wz_label(id, id + "_note", "Active: " + row.active + " | Saved: " + row.value)
+    }
+    ui.add(parent, "separator", id + "_space", "")
+}
+
+void wz_settings(string parent, bool modules) {
+    int i = 0
+    while (i < state.get("wz.setting.count")) {
+        dict row = state.get("wz.setting.s" + string.str(i))
+        if ((modules && row.action == "module") ||
+            (!modules && row.action == "setting")) {
+            wz_setting_form(parent, i, row)
+        }
+        i++
+    }
+}
+
+void wz_save_setting(int i) {
+    if (!wz_admin_ready()) {
+        return
+    }
+    dict row = state.get("wz.setting.s" + string.str(i))
+    if (!row.writable) {
+        return
+    }
+    string value = ""
+    string id = "wz_setting_" + string.str(i)
+    if (row.kind == "bool") {
+        value = ui.val(id + "_value") ? "true" : "false"
+    } else {
+        value = ui.val(id + "_value")
+    }
+    string expected = state.get("wz.setting.expected.s" + string.str(i))
+    if (value == expected) {
+        wz_status("No changes to save.")
+        return
+    }
+    dict fields = dict { key=row.key; expected=expected; value=value; };
+    state.set("wz.pending.setting", i)
+    state.set("wz.pending.key", row.key)
+    state.set("wz.pending.value", value)
+    wz_pending("setting")
+    if (!server.config.setting.save(wz_profile(), fields)) {
+        wz_pending("")
+        wz_status("Unable to submit setting.")
+    } else {
+        wz_status("Awaiting server confirmation.")
+    }
+}
+event script.init {
+    if (!ui.wizard.attach()) {
+        log.warn("Wizard page cannot attach to its controller.")
+        return
+    }
+    string root = state.get("wz.page.root")
+    if (root == "") {
+        return
+    }
+    wz_label(root, "wz_setting_intro", "Edit saved server settings here. Each change is submitted individually and becomes active on the next server restart. Server identity and credentials stay protected.")
+    wz_settings(root, false)
+}
+
+event ui.click {
+    if (state.get("wz.active") != true) return
+    int i = 0
+    while (i < state.get("wz.setting.count")) {
+        if (event.id == "wz_setting_" + string.str(i) + "_save") {
+            dict row = state.get("wz.setting.s" + string.str(i))
+            if (row.action == "setting") wz_save_setting(i)
+            return
+        }
+        i++
+    }
+}
+event client.server.config.catalog {
+    if (state.get("wz.active") != true || event.profile != wz_profile() ||
+        event.action != "setting-result" || state.get("wz.pending") != "setting" ||
+        event.key != state.get("wz.pending.key")) return
+    int i = state.get("wz.pending.setting")
+    dict row = state.get("wz.setting.s" + string.str(i))
+    if (row.action != "setting") return
+    wz_pending("")
+    if (!event.ok) {
+        state.set("wz.adminvalid", false)
+        wz_status(event.message)
+        return
+    }
+    string value = state.get("wz.pending.value")
+    state.set("wz.setting.expected.s" + string.str(i), value)
+    ui.set("wz_setting_" + string.str(i) + "_note",
+        "Active: " + row.active + " | Saved: " + value)
+    wz_status(event.message)
+}
+event ui.timer {
+    if (event.id == "wz-timeout" && state.get("wz.active") == true &&
+        (state.get("wz.pending") == "setting")) {
+        wz_pending("")
+        state.set("wz.graphvalid", false)
+        state.set("wz.adminvalid", false)
+        wz_status("No server acknowledgment. Reopen to verify saved values.")
+    }
+}
