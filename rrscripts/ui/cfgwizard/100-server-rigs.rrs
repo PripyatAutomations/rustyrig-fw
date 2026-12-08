@@ -110,6 +110,24 @@ string wz_card_index(string device, bool capture) {
     return "none"
 }
 
+// The dropdown only contains configured cards with the correct direction.
+string wz_card_choices(bool capture) {
+    string choices = "none"
+    auto cards = server.config.audio.cards(state.get("wz.graph"))
+    if (cards == null) return choices
+
+    int i = 0
+    while (i < ui.wizard.count(cards)) {
+        dict card = ui.wizard.at(cards, i)
+        if ((capture && card.capture != "") ||
+            (!capture && card.playback != "")) {
+            choices = choices + "," + string.str(i + 1)
+        }
+        i++
+    }
+    return choices
+}
+
 void wz_rig_form(int i, dict rig, bool create) {
     string id = wz_rig_prefix(i)
     string parent = state.get("wz.rigs.parent")
@@ -153,15 +171,17 @@ void wz_rig_form(int i, dict rig, bool create) {
 
     string rx = "none"
     string tx = "none"
-    if (!create && (rig.capture_runtime == "ready" || rig.capture_runtime == "opening" || rig.capture_runtime == "failed")) {
+    if (!create) {
         rx = wz_card_index(rig.capture_device, true)
-    }
-    if (!create && (rig.playback_runtime == "ready" || rig.playback_runtime == "opening" || rig.playback_runtime == "failed")) {
         tx = wz_card_index(rig.playback_device, false)
     }
 
-    wz_entry(id, id + "_rxcard", "RX card number (or none)", rx)
-    wz_entry(id, id + "_txcard", "TX card number (or none)", tx)
+    wz_label(id, id + "_rxcard_label", "RX capture soundcard")
+    ui.add(id, "combo", id + "_rxcard", "", wz_card_choices(true))
+    ui.set(id + "_rxcard", rx)
+    wz_label(id, id + "_txcard_label", "TX playback soundcard")
+    ui.add(id, "combo", id + "_txcard", "", wz_card_choices(false))
+    ui.set(id + "_txcard", tx)
     wz_label(id, id + "_route_help", "Use the card numbers above. None leaves existing wiring untouched. Custom routes must be edited in SrvRouting.")
     ui.add(id, "button", id + "_save", "Save rig and selected connections")
     ui.add(parent, "separator", id + "_space", "")
