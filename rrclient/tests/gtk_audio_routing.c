@@ -111,10 +111,28 @@ int main(int argc, char **argv) {
    assert(routing_pcm_node_visible(&graph_snapshot->nodes[0]));
    routing_show_inactive_blocks = FALSE;
    assert(!routing_pcm_node_visible(&graph_snapshot->nodes[0]));
+   /* Hidden blocks still reserve their exact location for later restarts. */
+   assert(routing_pcm_node_reserved(&graph_snapshot->nodes[0]));
    routing_show_inactive_blocks = TRUE;
+   /* Explicit Delete can retire an offline placeholder and its intended
+    * cables, but must refuse to delete a live worker via the view model. */
+   inactive_view->node_count = 2;
+   rr_ag_view_node_t *live = &inactive_view->nodes[1];
+   g_strlcpy(live->id, "test.running.audio", sizeof(live->id));
+   live->type = RR_AG_SOURCE;
+   live->health = RR_AG_HEALTHY;
+   inactive_view->link_count = 1;
+   inactive_view->links[0].src = 0;
+   inactive_view->links[0].dst = 1;
+   inactive_view->links[0].kind = RR_AG_NORMAL;
+   graph_missing_since[1] = 0;
+   assert(!routing_forget_inactive_block("test.running.audio"));
+   assert(routing_forget_inactive_block("test.inactive.audio"));
+   assert(graph_snapshot->node_count == 1 && graph_snapshot->link_count == 0);
+   assert(!strcmp(graph_snapshot->nodes[0].id, "test.running.audio"));
+   g_free(graph_snapshot);
    graph_missing_since[0] = previous_missing;
    graph_snapshot = saved_view;
-   g_free(inactive_view);
 
    /* Reentrant initialization must not create a second panel or event hooks. */
    GtkWidget *first_panel = routing_window;
