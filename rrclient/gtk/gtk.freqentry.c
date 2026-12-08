@@ -183,7 +183,7 @@ static void freqentry_clear_from(GtkFreqEntry *fe, int idx) {
    gtk_freq_entry_set_value(fe, value);
    fe->updating_digits = FALSE;
    fe->editing = TRUE;
-   poll_block_expire = now + 1;
+   if (!fe->tune_callback) poll_block_expire = now + 1;
    freqentry_finalize(fe);
 }
 static gboolean freqentry_hold_timeout(gpointer user_data) {
@@ -248,7 +248,7 @@ static void freqentry_bump_digit(GtkFreqEntry *fe, int idx, int delta) {
    }
    Log(LOG_DEBUG, "gtk.freqentry", "digit bump: %lu -> %lu (digit=%d step=%d)", previous, value, idx, delta);
    fe->editing = true;
-   poll_block_expire = now + 1;
+   if (!fe->tune_callback) poll_block_expire = now + 1;
    freqentry_finalize(fe);
 }
 
@@ -358,7 +358,7 @@ static gboolean on_digit_key_press(GtkWidget *widget, GdkEventKey *event, gpoint
 
       return TRUE;
    } else if (event->keyval == GDK_KEY_Return || event->keyval == GDK_KEY_KP_Enter) {
-      poll_block_expire = 0;
+      if (!fe->tune_callback) poll_block_expire = 0;
 
       return TRUE;
    } else if (event->keyval == GDK_KEY_Tab || event->keyval == GDK_KEY_ISO_Left_Tab) {
@@ -393,7 +393,7 @@ static gboolean on_digit_key_press(GtkWidget *widget, GdkEventKey *event, gpoint
       if (idx + 1 < fe->num_digits) {
          gtk_widget_grab_focus(fe->digits[idx + 1]);
       }
-      poll_block_expire = now + 1;
+      if (!fe->tune_callback) poll_block_expire = now + 1;
       freqentry_finalize(fe);
 
       // Prevent default GTK insertion
@@ -459,7 +459,7 @@ static void freqentry_finalize(GtkFreqEntry *fe) {
       // The rig takes a moment to apply the change; the next poll echo may
       // still carry the OLD frequency. Suppress UI updates briefly so the
       // entry doesn't get stomped back to the stale value.
-      freqentry_last_send = now;
+      if (!fe->tune_callback) freqentry_last_send = now;
    }
 }
 
@@ -479,7 +479,7 @@ static void on_freq_digit_activate(GtkWidget *entry, gpointer user_data) {
    if (!fe) {
       return;
    }
-   poll_block_expire = now + 3;
+   if (!fe->tune_callback) poll_block_expire = now + 3;
    freqentry_finalize(fe);
 }
 
@@ -519,7 +519,7 @@ static gboolean freqentry_focus_left_idle(gpointer user_data) {
    freqentry_hold_cancel(fe);
    /* This echo suppression belongs to the frequency editor, not to the
     * receiver: once the editor is unfocused, incoming VFO state may paint. */
-   freqentry_last_send = 0;
+   if (!fe->tune_callback) freqentry_last_send = 0;
    return G_SOURCE_REMOVE;
 }
 
@@ -533,7 +533,7 @@ static gboolean on_freq_focus_out(GtkWidget *entry, GdkEventFocus *event, gpoint
    /* Preserve the existing commit-on-blur behavior before releasing edit
     * state. An idle check distinguishes leaving the widget from changing
     * focus between its digit entries. */
-   poll_block_expire = now + 1;
+   if (!fe->tune_callback) poll_block_expire = now + 1;
    freqentry_finalize(fe);
    g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, freqentry_focus_left_idle, g_object_ref(fe), g_object_unref);
    return FALSE;

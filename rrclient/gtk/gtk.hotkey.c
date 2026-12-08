@@ -221,6 +221,8 @@ static bool gtk_action(const char *id, void *input, void *data) {
    gui_window_t *wp = gui_find_window(NULL, "main");
    GtkWidget *main_win = wp ? wp->gtk_win : NULL;
    gtk_escape_prefix = FALSE;
+   GtkWidget *focused = GTK_IS_WINDOW(main_win) ? gtk_window_get_focus(GTK_WINDOW(main_win)) : NULL;
+   if (gtk_vfo_instance_hotkey(id, focused)) return true;
    switch (b->action) {
    case HK_HELP: gtk_help_toggle(); return true;
    case HK_GENERAL: gtk_help_show_general(); return true;

@@ -2101,6 +2101,7 @@ void gtk_frontend_stop(void) {
    gtk_connecting_shutdown();
    gtk_clock_shutdown();
    gtk_audio_routing_shutdown();
+   gtk_vfo_instances_shutdown();
    gtk_ui_zoom_shutdown();
 
    // No logger callback may point into this module after dlclose().

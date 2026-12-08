@@ -21,6 +21,7 @@
 #include <string.h>
 #include <time.h>
 #include <math.h>
+#include <limits.h>
 #include <librustyaxe/core.h>
 #include <librustyaxe/maidenhead.h>
 #include <librrprotocol/rrprotocol.h>
@@ -1583,6 +1584,324 @@ static void room_vfo_follow_changed(GtkCheckMenuItem *item, gpointer unused) {
    }
 }
 
+/* Independent panels have no borrowed global radio widget references.
+ * Their fixed assignments are saved independently from the current tab. */
+#define EXTRA_VFO_LIMIT 32
+typedef struct {
+   unsigned slot;
+   RRFloatPanel *panel;
+   GtkWidget *body, *selector, *frequency, *mode, *width, *power, *status;
+   char *assignment, *model_signature;
+   rrclient_vfo_panel_state_t state;
+   bool updating, online, closing;
+   gint64 edit_until;
+} ExtraVfo;
+static ExtraVfo *extra_vfos[EXTRA_VFO_LIMIT];
+static GArray *extra_vfo_rows;
+static guint extra_vfo_timer;
+
+static char *extra_vfo_id(const rrclient_vfo_panel_target_t *t) {
+   return g_strdup_printf("%s\n%s\n%c\n%s", t->profile, t->room, t->vfo, t->uuid);
+}
+static char *extra_vfo_label(const rrclient_vfo_panel_target_t *t) {
+   return g_strdup_printf("%s / %s — VFO %c", t->profile[0] ? t->profile : "Local", t->room, t->vfo);
+}
+static void extra_vfo_key(unsigned slot, char key[64]) {
+   g_snprintf(key, 64, "ui.vfo.instance.%u", slot + 1);
+}
+static bool extra_vfo_send(ExtraVfo *p, rrclient_vfo_panel_action_t action, uint64_t number, const char *value) {
+   if (!p || p->closing || p->updating || !p->online || p->state.transmitting) return false;
+   rrclient_vfo_panel_control_t request = {.target = p->state.target, .action = action, .number = number};
+   if (value) g_strlcpy(request.value, value, sizeof(request.value));
+   rr_event_message_t msg = {.name = RRCLIENT_VFO_PANEL_CONTROL, .payload = &request, .length = sizeof(request)};
+   event_emit_message(&msg);
+   p->edit_until = g_get_monotonic_time() + 2 * G_USEC_PER_SEC;
+   return true;
+}
+static bool extra_vfo_tune(unsigned long hz, void *user) {
+   return extra_vfo_send(user, RR_VFO_PANEL_FREQUENCY, hz, NULL);
+}
+static void extra_vfo_mode_changed(GtkComboBoxText *combo, gpointer user) {
+   ExtraVfo *p = user;
+   char *mode = gtk_combo_box_text_get_active_text(combo);
+   if (mode) extra_vfo_send(p, RR_VFO_PANEL_MODE, 0, mode);
+   g_free(mode);
+}
+static void extra_vfo_width_changed(GtkComboBoxText *combo, gpointer user) {
+   ExtraVfo *p = user;
+   char *width = gtk_combo_box_text_get_active_text(combo);
+   if (width) extra_vfo_send(p, RR_VFO_PANEL_WIDTH, 0, width);
+   g_free(width);
+}
+static void extra_vfo_power_apply(GtkButton *button, gpointer user) {
+   (void)button;
+   ExtraVfo *p = user;
+   extra_vfo_send(p, RR_VFO_PANEL_POWER, gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(p->power)), NULL);
+}
+static void extra_vfo_refresh(ExtraVfo *p) {
+   if (!p || p->closing) return;
+   p->updating = true;
+   const rrclient_vfo_panel_state_t *row = NULL;
+   GString *signature = g_string_new("");
+   bool fixed = strcmp(p->assignment, "follow") != 0, found = false;
+   for (guint i = 0; extra_vfo_rows && i < extra_vfo_rows->len; i++) {
+      const rrclient_vfo_panel_state_t *r = &g_array_index(extra_vfo_rows, rrclient_vfo_panel_state_t, i);
+      if (!r->target.room[0]) continue;
+      char *id = extra_vfo_id(&r->target);
+      g_string_append(signature, id);
+      g_string_append_c(signature, '\r');
+      if (fixed && !strcmp(id, p->assignment)) {
+         found = true;
+         row = r;
+      } else if (!fixed && r->active) {
+         row = r;
+      }
+      g_free(id);
+   }
+   if (fixed && !found) g_string_append(signature, p->assignment);
+   if (g_strcmp0(p->model_signature, signature->str)) {
+      gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(p->selector));
+      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(p->selector), "follow", "Follow active rig");
+      for (guint i = 0; extra_vfo_rows && i < extra_vfo_rows->len; i++) {
+         const rrclient_vfo_panel_state_t *r = &g_array_index(extra_vfo_rows, rrclient_vfo_panel_state_t, i);
+         if (!r->target.room[0]) continue;
+         char *id = extra_vfo_id(&r->target), *label = extra_vfo_label(&r->target);
+         gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(p->selector), id, label);
+         g_free(id);
+         g_free(label);
+      }
+      if (fixed && !found) {
+         char **parts = g_strsplit(p->assignment, "\n", 4);
+         char *offline = g_strv_length(parts) >= 3 ?
+            g_strdup_printf("%s / %s — VFO %s (offline)", *parts[0] ? parts[0] : "Local", parts[1], parts[2]) : g_strdup("Assigned rig (offline)");
+         gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(p->selector), p->assignment, offline);
+         g_free(offline);
+         g_strfreev(parts);
+      }
+      g_free(p->model_signature);
+      p->model_signature = g_strdup(signature->str);
+   }
+   g_string_free(signature, TRUE);
+   gtk_combo_box_set_active_id(GTK_COMBO_BOX(p->selector), p->assignment);
+   bool changed = row && (!p->online || strcmp(row->target.profile, p->state.target.profile) ||
+                  strcmp(row->target.room, p->state.target.room) || strcmp(row->target.uuid, p->state.target.uuid) ||
+                  row->target.vfo != p->state.target.vfo);
+   p->online = row != NULL;
+   if (row) {
+      p->state = *row;
+      if (changed) {
+         p->edit_until = 0;
+         gtk_freq_entry_set_unavailable(GTK_FREQ_ENTRY(p->frequency));
+      }
+      bool paint = changed || g_get_monotonic_time() >= p->edit_until;
+      if (paint && !gtk_freq_entry_is_editing(GTK_FREQ_ENTRY(p->frequency))) {
+         if (row->frequency && row->frequency <= ULONG_MAX) {
+            if (gtk_freq_entry_get_frequency(GTK_FREQ_ENTRY(p->frequency)) != row->frequency)
+               gtk_freq_entry_set_frequency(GTK_FREQ_ENTRY(p->frequency), (unsigned long)row->frequency);
+         } else gtk_freq_entry_set_unavailable(GTK_FREQ_ENTRY(p->frequency));
+      }
+      if (paint) {
+         /* Reuse the common mode list, including newly observed modes. */
+         if (row->mode[0]) set_combo_box_text_active_by_string(GTK_COMBO_BOX_TEXT(p->mode), row->mode);
+         else gtk_combo_box_set_active(GTK_COMBO_BOX(p->mode), -1);
+         char width[32];
+         if (row->width > 0) {
+            g_snprintf(width, sizeof(width), "%d Hz", row->width);
+            if (gtk_tree_model_iter_n_children(gtk_combo_box_get_model(GTK_COMBO_BOX(p->width)), NULL) > 3)
+               gtk_combo_box_text_remove(GTK_COMBO_BOX_TEXT(p->width), 3);
+            gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(p->width), width);
+            gtk_combo_box_set_active(GTK_COMBO_BOX(p->width), 3);
+         } else gtk_combo_box_set_active(GTK_COMBO_BOX(p->width), -1);
+         if (row->power > 0 && row->power <= 100 && !gtk_widget_has_focus(p->power))
+            gtk_spin_button_set_value(GTK_SPIN_BUTTON(p->power), row->power);
+      }
+      char *label = extra_vfo_label(&row->target);
+      rr_floating_panel_set_title(p->panel, label);
+      g_free(label);
+      gtk_label_set_text(GTK_LABEL(p->status), row->transmitting ? "ON AIR — tuning locked" :
+                         row->sdr ? "Receiver / RX only" : "PTT uses the primary TX controls");
+   } else {
+      memset(&p->state, 0, sizeof(p->state));
+      gtk_freq_entry_set_unavailable(GTK_FREQ_ENTRY(p->frequency));
+      gtk_combo_box_set_active(GTK_COMBO_BOX(p->mode), -1);
+      gtk_combo_box_set_active(GTK_COMBO_BOX(p->width), -1);
+      gtk_label_set_text(GTK_LABEL(p->status), "Assigned rig unavailable");
+      rr_floating_panel_set_title(p->panel, "VFO — offline");
+   }
+   bool tune = row && row->tunable && !row->transmitting;
+   gtk_widget_set_sensitive(p->frequency, tune);
+   gtk_widget_set_sensitive(p->mode, tune);
+   gtk_widget_set_sensitive(p->width, tune && !row->sdr);
+   GtkWidget *power_group = gtk_widget_get_parent(p->power);
+   gtk_widget_set_sensitive(power_group, row && row->tx_control && !row->transmitting);
+   gtk_widget_set_visible(power_group, row && row->tx_control);
+   p->updating = false;
+}
+static void extra_vfo_selected(GtkComboBox *combo, gpointer user) {
+   ExtraVfo *p = user;
+   if (p->updating || p->closing) return;
+   const char *id = gtk_combo_box_get_active_id(combo);
+   if (!id || !strcmp(id, p->assignment)) return;
+   /* An old in-progress frequency edit may never become a command for
+    * the newly selected resource. */
+   gtk_freq_entry_set_unavailable(GTK_FREQ_ENTRY(p->frequency));
+   g_free(p->assignment);
+   p->assignment = g_strdup(id);
+   char key[64];
+   extra_vfo_key(p->slot, key);
+   rrclient_database_setting_set(key, p->assignment);
+   p->online = false;
+   extra_vfo_refresh(p);
+}
+static void extra_vfo_destroy(ExtraVfo *p, bool forget) {
+   if (!p) return;
+   p->closing = true;
+   extra_vfos[p->slot] = NULL;
+   if (forget) {
+      char key[64];
+      extra_vfo_key(p->slot, key);
+      rrclient_database_setting_delete(key);
+   }
+   rr_floating_panel_destroy(p->panel);
+   g_free(p->assignment);
+   g_free(p->model_signature);
+   g_free(p);
+}
+static void extra_vfo_closed(gpointer user) { extra_vfo_destroy(user, true); }
+static gboolean extra_vfo_tick(gpointer unused) {
+   (void)unused;
+   if (!main_notebook) {
+      extra_vfo_timer = 0;
+      return G_SOURCE_REMOVE;
+   }
+   for (unsigned i = 0; i < EXTRA_VFO_LIMIT; i++) {
+      if (extra_vfos[i]) {
+         event_emit(RRCLIENT_VFO_PANELS_REQUEST, NULL, NULL);
+         break;
+      }
+   }
+   return G_SOURCE_CONTINUE;
+}
+static void extra_vfo_snapshot(const char *event, const void *data, size_t size, rrconn_t *conn, void *unused) {
+   (void)event; (void)conn; (void)unused;
+   if (!data || !size || size % sizeof(rrclient_vfo_panel_state_t) ||
+       size / sizeof(rrclient_vfo_panel_state_t) > RRCLIENT_VFO_PANEL_TARGET_MAX) return;
+   if (!extra_vfo_rows) extra_vfo_rows = g_array_new(FALSE, FALSE, sizeof(rrclient_vfo_panel_state_t));
+   g_array_set_size(extra_vfo_rows, 0);
+   g_array_append_vals(extra_vfo_rows, data, size / sizeof(rrclient_vfo_panel_state_t));
+   for (unsigned i = 0; i < EXTRA_VFO_LIMIT; i++) extra_vfo_refresh(extra_vfos[i]);
+}
+static bool extra_vfo_create(unsigned slot, const char *assignment) {
+   if (!main_window || !GTK_IS_NOTEBOOK(main_notebook) || slot >= EXTRA_VFO_LIMIT || extra_vfos[slot]) return false;
+   GtkWidget *root = gtk_bin_get_child(GTK_BIN(main_window));
+   if (!GTK_IS_OVERLAY(root)) return false;
+   ExtraVfo *p = g_new0(ExtraVfo, 1);
+   char id[64];
+   g_snprintf(id, sizeof(id), "rig-vfo-instance-%u", slot + 1);
+   p->slot = slot;
+   p->assignment = g_strdup(assignment && *assignment ? assignment : "follow");
+   p->panel = rr_floating_panel_new(GTK_OVERLAY(root), GTK_NOTEBOOK(main_notebook), id, "VFO");
+   if (!p->panel) {
+      g_free(p->assignment);
+      g_free(p);
+      return false;
+   }
+   extra_vfos[slot] = p;
+   rr_floating_panel_set_auto_fit(p->panel);
+   rr_floating_panel_set_closable(p->panel, TRUE);
+   rr_floating_panel_set_close_callback(p->panel, extra_vfo_closed, p);
+   rr_floating_panel_set_initial_position(p->panel, 40 + (slot % 8) * 28, 60 + (slot % 8) * 28);
+   p->body = rr_floating_panel_body(p->panel);
+   p->selector = gtk_combo_box_text_new();
+   gtk_widget_set_tooltip_text(p->selector, "Choose an independent server / rig / VFO, or follow the active rig");
+   gtk_box_pack_start(GTK_BOX(p->body), p->selector, FALSE, FALSE, 0);
+   p->frequency = gtk_freq_entry_new(-1);
+   gtk_freq_entry_set_tune_callback(GTK_FREQ_ENTRY(p->frequency), extra_vfo_tune, p);
+   gtk_box_pack_start(GTK_BOX(p->body), p->frequency, FALSE, FALSE, 0);
+   rr_floating_panel_set_min_width_widget(p->panel, p->frequency);
+   GtkWidget *selectors = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 3);
+   p->mode = gtk_combo_box_text_new();
+   gtk_modebox_populate_modes(GTK_COMBO_BOX_TEXT(p->mode));
+   p->width = gtk_combo_box_text_new();
+   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(p->width), "NARR");
+   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(p->width), "NORM");
+   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(p->width), "WIDE");
+   gtk_box_pack_start(GTK_BOX(selectors), p->mode, TRUE, TRUE, 0);
+   gtk_box_pack_start(GTK_BOX(selectors), p->width, TRUE, TRUE, 0);
+   gtk_box_pack_start(GTK_BOX(p->body), selectors, FALSE, FALSE, 0);
+   GtkWidget *power_group = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 3);
+   gtk_widget_set_no_show_all(power_group, TRUE);
+   p->power = gtk_spin_button_new_with_range(1, 100, 1);
+   gtk_box_pack_start(GTK_BOX(power_group), gtk_label_new("TX power %"), FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(power_group), p->power, FALSE, FALSE, 0);
+   GtkWidget *apply = gtk_button_new_with_label("Set");
+   gtk_box_pack_start(GTK_BOX(power_group), apply, FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(p->body), power_group, FALSE, FALSE, 0);
+   gtk_widget_show_all(power_group);
+   p->status = gtk_label_new("Assigned rig unavailable");
+   gtk_box_pack_start(GTK_BOX(p->body), p->status, FALSE, FALSE, 0);
+   g_signal_connect(p->selector, "changed", G_CALLBACK(extra_vfo_selected), p);
+   g_signal_connect(p->mode, "changed", G_CALLBACK(extra_vfo_mode_changed), p);
+   g_signal_connect(p->width, "changed", G_CALLBACK(extra_vfo_width_changed), p);
+   g_signal_connect(apply, "clicked", G_CALLBACK(extra_vfo_power_apply), p);
+   gtk_widget_show_all(p->body);
+   extra_vfo_refresh(p);
+   rr_floating_panel_show(p->panel);
+   if (!extra_vfo_timer) extra_vfo_timer = g_timeout_add_seconds(1, extra_vfo_tick, NULL);
+   extra_vfo_tick(NULL);
+   return true;
+}
+void gtk_vfo_instance_add(void) {
+   for (unsigned i = 0; i < EXTRA_VFO_LIMIT; i++) {
+      if (extra_vfos[i]) continue;
+      if (extra_vfo_create(i, "follow")) {
+         char key[64];
+         extra_vfo_key(i, key);
+         rrclient_database_setting_set(key, "follow");
+         rr_floating_panel_present(extra_vfos[i]->panel);
+      }
+      return;
+   }
+   Log(LOG_WARN, "vfo.panel", "All %u additional VFO panels are in use", EXTRA_VFO_LIMIT);
+}
+static void extra_vfo_add_menu(GtkMenuItem *item, gpointer unused) {
+   (void)item; (void)unused;
+   gtk_vfo_instance_add();
+}
+void gtk_vfo_instances_shutdown(void) {
+   if (extra_vfo_timer) {
+      g_source_remove(extra_vfo_timer);
+      extra_vfo_timer = 0;
+   }
+   for (unsigned i = 0; i < EXTRA_VFO_LIMIT; i++) extra_vfo_destroy(extra_vfos[i], false);
+   g_clear_pointer(&extra_vfo_rows, g_array_unref);
+}
+/* Return true for radio hotkeys focused within an independent panel so
+ * none can fall through to a different rig's singleton controls. */
+bool gtk_vfo_instance_hotkey(const char *action, GtkWidget *focus) {
+   if (!focus || !action) return false;
+   for (unsigned i = 0; i < EXTRA_VFO_LIMIT; i++) {
+      ExtraVfo *p = extra_vfos[i];
+      if (!p || (focus != p->body && !gtk_widget_is_ancestor(focus, p->body))) continue;
+      if (!strcmp(action, "radio.frequency")) {
+         if (gtk_widget_get_sensitive(p->frequency))
+            gtk_freq_entry_focus_digit(GTK_FREQ_ENTRY(p->frequency), gtk_freq_entry_num_digits(GTK_FREQ_ENTRY(p->frequency)));
+      } else if (!strcmp(action, "radio.mode") || !strcmp(action, "radio.width")) {
+         GtkWidget *combo = !strcmp(action, "radio.mode") ? p->mode : p->width;
+         if (gtk_widget_get_sensitive(combo)) {
+            gtk_widget_grab_focus(combo);
+            gtk_combo_box_popup(GTK_COMBO_BOX(combo));
+         }
+      } else if (!strcmp(action, "radio.power")) {
+         if (gtk_widget_is_sensitive(p->power)) gtk_widget_grab_focus(p->power);
+      } else if (!strcmp(action, "radio.ptt") || !strcmp(action, "radio.rx_codec") || !strcmp(action, "radio.tx_codec") || !strcmp(action, "radio.rf_gain")) {
+         Log(LOG_INFO, "vfo.panel", "Use primary radio/audio controls for %s; independent TX/audio ownership is not assigned", action);
+      } else return false;
+      return true;
+   }
+   return false;
+}
+
 static gboolean room_vfo_title_clicked(GtkWidget *widget, GdkEventButton *event, gpointer unused) {
    (void)unused;
 
@@ -1591,8 +1910,6 @@ static gboolean room_vfo_title_clicked(GtkWidget *widget, GdkEventButton *event,
    }
    GtkWidget *menu = gtk_menu_new();
    GtkNotebook *notebook = GTK_NOTEBOOK(main_notebook);
-   guint entries = 0;
-
    for (gint page_idx = 0, count = gtk_notebook_get_n_pages(notebook); page_idx < count; page_idx++) {
       GtkWidget *page = gtk_notebook_get_nth_page(notebook, page_idx);
       GtkRoomTab *tab = page ? g_object_get_data(G_OBJECT(page), "rr-room-tab") : NULL;
@@ -1639,15 +1956,12 @@ static gboolean room_vfo_title_clicked(GtkWidget *widget, GdkEventButton *event,
          g_object_set_data_full(G_OBJECT(entry), "rr-vfo-target", target, g_free);
          g_signal_connect(entry, "activate", G_CALLBACK(room_vfo_title_menu_activate), NULL);
          gtk_menu_shell_append(GTK_MENU_SHELL(menu), entry);
-         entries++;
       }
    }
 
-   if (!entries) {
-      gtk_widget_destroy(menu);
-
-      return FALSE;
-   }
+   GtkWidget *add = gtk_menu_item_new_with_label("Add VFO widget");
+   g_signal_connect(add, "activate", G_CALLBACK(extra_vfo_add_menu), NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu), add);
    GtkWidget *separator = gtk_separator_menu_item_new();
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), separator);
    GtkWidget *follow = gtk_check_menu_item_new_with_label("Follow chat room");
@@ -3142,6 +3456,7 @@ bool chat_init(void) {
    rr_module_token_add(event_on_domain_token("client.estop.send-status", estop_send_status, NULL, "gtk"));
    rr_module_token_add(event_on_domain_token("client.zoom", gtk_chat_zoom_event, NULL, "gtk"));
    rr_module_token_add(event_on_binary_domain_token(RRCLIENT_LOCATOR_SNAPSHOT_EVENT, vfo_locator_snapshot_event, NULL, "gtk"));
+   rr_module_token_add(event_on_binary_domain_token(RRCLIENT_VFO_PANELS_SNAPSHOT, extra_vfo_snapshot, NULL, "gtk"));
    room_tabs = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
    status_tab = gtk_box_new(GTK_ORIENTATION_VERTICAL, 3);
    GtkWidget *status_tab_label = gtk_label_new(NULL);
@@ -3227,6 +3542,13 @@ bool chat_init(void) {
    g_timeout_add_seconds(1, vfo_locator_tick, NULL);
    g_timeout_add_seconds(1, room_vfo_title_tick, NULL);
    vfo_locator_tick(NULL);
+   for (unsigned i = 0; i < EXTRA_VFO_LIMIT; i++) {
+      char key[64];
+      extra_vfo_key(i, key);
+      char *assignment = rrclient_database_setting_get(key);
+      if (assignment && *assignment) extra_vfo_create(i, assignment);
+      g_free(assignment);
+   }
    g_signal_connect_after(main_notebook, "switch-page", G_CALLBACK(gtk_chat_select_tab), NULL);
    userlist_redraw_gtk();
 

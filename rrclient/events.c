@@ -30,6 +30,9 @@
 #include <rrclient/vfo.h>
 #include <rrclient/audio.h>
 #include <rrclient/vfo.snapshot.h>
+#include <rrclient/objects.h>
+#include <rrclient/local.bridge.h>
+#include <limits.h>
 #include <rrclient/frontend.h>
 #include <rrclient/supervision.h>
 #include <rrclient/dcc.h>
@@ -2234,7 +2237,181 @@ static void locator_snapshot_core(const char *event, const char *previous, rrcon
    event_emit_binary(RRCLIENT_LOCATOR_SNAPSHOT_EVENT, NULL, &snap, sizeof(snap));
 }
 
+/* Collect a VFO without changing active rig, media selection or chat tabs. */
+static const dict *panel_vfo_observation(const char *uuid, const char *name) {
+   const dict *d = rrclient_object_property(uuid, name);
+   return d && dict_get_bool((dict *)d, "property.known", false) &&
+          dict_get_bool((dict *)d, "property.available", false) ? d : NULL;
+}
+static bool panel_vfo_collect(rrclient_vfo_panel_state_t *out, const char *room, char letter) {
+   if (!room || !*room || strlen(room) >= sizeof(out->target.room) || letter < 'A' || letter > 'Z' ||
+       !rrclient_room_is_joined(room) || rrclient_room_offline(room)) return false;
+   uint32_t frequency = 0;
+   const char *sdr_mode = NULL;
+   out->sdr = rrclient_media_sdr_vfo(room, NULL, 0, &frequency, NULL, &sdr_mode);
+   if (out->sdr && letter != 'A') return false;
+   const char *uuid = out->sdr ? NULL : rrclient_media_vfo_uuid(room, letter);
+   if (!out->sdr && (!uuid || strlen(uuid) != 36)) return false;
+   if (uuid) {
+      const dict *descriptor = rrclient_object_descriptor(uuid);
+      if (!descriptor || strcmp(dict_get((dict *)descriptor, "object.type", ""), "vfo") ||
+          !dict_get_bool((dict *)descriptor, "object.enabled", true)) return false;
+      g_strlcpy(out->target.uuid, uuid, sizeof(out->target.uuid));
+   }
+   g_strlcpy(out->target.room, room, sizeof(out->target.room));
+   out->target.vfo = letter;
+   out->tx_control = !out->sdr && rrclient_room_tx_control(room);
+   uint32_t mask = rrclient_room_rx_tuning_mask(room);
+   out->tunable = out->sdr || ((out->tx_control || rrclient_room_rx_tunable(room)) &&
+                   (!mask || (mask & (UINT32_C(1) << (letter - 'A')))));
+   out->width = out->power = -1;
+   if (out->sdr) {
+      out->frequency = frequency;
+      g_strlcpy(out->mode, sdr_mode ? sdr_mode : "", sizeof(out->mode));
+   } else {
+      const dict *freq = panel_vfo_observation(uuid, "frequency");
+      const dict *mode = panel_vfo_observation(uuid, "mode");
+      const dict *width = panel_vfo_observation(uuid, "width");
+      out->frequency = freq ? dict_get_ullong((dict *)freq, "property.value", 0) : 0;
+      out->width = width ? dict_get_int((dict *)width, "property.value", -1) : -1;
+      g_strlcpy(out->mode, mode ? dict_get((dict *)mode, "property.value", "") : "", sizeof(out->mode));
+      if (!strcasecmp(room, rrclient_media_active_room())) {
+         char vfo[] = {letter, 0};
+         out->power = vfo_state_get_long(vfo, "cat.state.tx-power-percent", -1);
+      }
+      for (const struct rr_user *u = global_userlist; u; u = u->next) {
+         if (u->is_ptt && ws_room_same_rig(room, u->ptt_room)) {
+            out->transmitting = true;
+            break;
+         }
+      }
+   }
+   out->active = rrclient_context_is_selected() &&
+                 !strcasecmp(room, rrclient_media_active_room()) && letter == rrclient_room_active_vfo(room);
+   return true;
+}
+typedef struct {
+   const char *profile;
+   GArray *rows;
+} panel_vfo_collect_context_t;
+static void panel_vfo_collect_server(void *arg) {
+   panel_vfo_collect_context_t *ctx = arg;
+   for (unsigned i = 0; ctx->rows->len < RRCLIENT_VFO_PANEL_TARGET_MAX; i++) {
+      const char *room = rrclient_room_iter(i);
+      if (!room) break;
+      if (!strcmp(room, "&local-sdr")) continue;
+      uint32_t mask = rrclient_room_vfo_mask(room);
+      if (!mask && rrclient_media_sdr_vfo(room, NULL, 0, NULL, NULL, NULL)) mask = 1;
+      if (!mask) continue;
+      for (unsigned bit = 0; bit < 26 && ctx->rows->len < RRCLIENT_VFO_PANEL_TARGET_MAX; bit++) {
+         if (!(mask & (UINT32_C(1) << bit))) continue;
+         rrclient_vfo_panel_state_t row = {0};
+         if (!panel_vfo_collect(&row, room, 'A' + bit)) continue;
+         g_strlcpy(row.target.profile, ctx->profile, sizeof(row.target.profile));
+         g_array_append_val(ctx->rows, row);
+      }
+   }
+}
+static void panel_vfo_snapshot_core(const char *event, const char *data, rrconn_t *ignored, void *unused) {
+   (void)event; (void)data; (void)ignored; (void)unused;
+   GArray *rows = g_array_new(FALSE, FALSE, sizeof(rrclient_vfo_panel_state_t));
+   for (unsigned i = 0; i < 26; i++) {
+      rr_local_bridge_ui_state_t state = {0};
+      char vfo = 'A' + i;
+      if (!rrclient_local_bridge_ui_state_vfo(vfo, &state) || !state.connected) continue;
+      rrclient_vfo_panel_state_t row = {.local = true, .sdr = true, .tunable = true, .frequency = state.frequency_hz, .power = -1, .width = -1};
+      g_strlcpy(row.target.room, "&local-sdr", sizeof(row.target.room));
+      row.target.vfo = vfo;
+      row.active = !strcasecmp(rrclient_media_active_room(), "&local-sdr") && vfo == rrclient_room_active_vfo("&local-sdr");
+      g_strlcpy(row.mode, state.mode, sizeof(row.mode));
+      g_array_append_val(rows, row);
+   }
+   for (unsigned i = 0; rows->len < RRCLIENT_VFO_PANEL_TARGET_MAX; i++) {
+      const char *profile = rrclient_connection_iter(i);
+      if (!profile) break;
+      if (strlen(profile) >= sizeof(((rrclient_vfo_panel_target_t *)0)->profile)) continue;
+      rrconn_t *conn = rrclient_connection_find(profile);
+      if (!conn || !conn->is_ws || !conn->authenticated || rrclient_connection_state(profile) != 1) continue;
+      panel_vfo_collect_context_t ctx = {.profile = profile, .rows = rows};
+      rrclient_connection_dispatch(conn, panel_vfo_collect_server, &ctx);
+   }
+   /* A zero-row snapshot is still delivered, to disable offline controls. */
+   if (!rows->len) {
+      rrclient_vfo_panel_state_t empty = {0};
+      g_array_append_val(rows, empty);
+   }
+   event_emit_binary(RRCLIENT_VFO_PANELS_SNAPSHOT, NULL, rows->data, rows->len * sizeof(rrclient_vfo_panel_state_t));
+   g_array_unref(rows);
+}
+typedef struct {
+   rrclient_vfo_panel_control_t request;
+   bool sent;
+} panel_vfo_command_context_t;
+static void panel_vfo_command_server(void *arg) {
+   panel_vfo_command_context_t *ctx = arg;
+   const rrclient_vfo_panel_control_t *r = &ctx->request;
+   const rrclient_vfo_panel_target_t *t = &r->target;
+   rrclient_vfo_panel_state_t state = {0};
+   if (!panel_vfo_collect(&state, t->room, t->vfo) || strcmp(state.target.uuid, t->uuid) || state.transmitting) return;
+   rrconn_t *conn = rrclient_connection_context();
+   char vfo[] = {t->vfo, 0};
+   if (state.sdr) {
+      if (r->action == RR_VFO_PANEL_FREQUENCY && r->number <= UINT32_MAX)
+         ctx->sent = rrclient_media_sdr_tune(t->room, (uint32_t)r->number, NULL);
+      else if (r->action == RR_VFO_PANEL_MODE)
+         ctx->sent = rrclient_media_sdr_tune(t->room, (uint32_t)state.frequency, r->value);
+      return;
+   }
+   if (r->action == RR_VFO_PANEL_POWER && state.tx_control && r->number >= 1 && r->number <= 100) {
+      dict *d = dict_new();
+      if (d) {
+         dict_add(d, "msg.type", "cat");
+         dict_add(d, "cat.cmd", "power");
+         dict_add(d, "cat.room", t->room);
+         dict_add(d, "cat.vfo", vfo);
+         dict_add_int(d, "cat.power", (int)r->number);
+         dict_add(d, "cat.power-unit", "percent");
+         ctx->sent = ws_send_dict(NULL, conn, d, WEBSOCKET_OP_TEXT);
+         dict_free(d);
+      }
+   } else if (state.tunable) {
+      if (r->action == RR_VFO_PANEL_FREQUENCY && r->number && r->number <= LONG_MAX)
+         ctx->sent = ws_send_freq_cmd_in_room(conn, vfo, (long)r->number, t->room);
+      else if (r->action == RR_VFO_PANEL_MODE && r->value[0])
+         ctx->sent = ws_send_mode_cmd_in_room(conn, vfo, r->value, t->room);
+      else if (r->action == RR_VFO_PANEL_WIDTH && r->value[0])
+         ctx->sent = ws_send_width_cmd_in_room(conn, vfo, r->value, t->room);
+   }
+}
+static void panel_vfo_control_core(const rr_event_message_t *message, void *unused) {
+   (void)unused;
+   if (!message->payload || message->length != sizeof(rrclient_vfo_panel_control_t)) return;
+   panel_vfo_command_context_t ctx = {0};
+   memcpy(&ctx.request, message->payload, sizeof(ctx.request));
+   rrclient_vfo_panel_control_t *r = &ctx.request;
+   rrclient_vfo_panel_target_t *t = &r->target;
+   if (!memchr(t->profile, 0, sizeof(t->profile)) || !memchr(t->room, 0, sizeof(t->room)) ||
+       !memchr(t->uuid, 0, sizeof(t->uuid)) || !memchr(r->value, 0, sizeof(r->value)) || t->vfo < 'A' || t->vfo > 'Z') return;
+   if (!t->profile[0] && !strcmp(t->room, "&local-sdr") && !t->uuid[0]) {
+      rr_local_bridge_ui_state_t local = {0};
+      if (rrclient_local_bridge_ui_state_vfo(t->vfo, &local) && local.connected) {
+         if (r->action == RR_VFO_PANEL_FREQUENCY && r->number)
+            ctx.sent = rrclient_local_bridge_request_tune(RR_LOCAL_TUNE_FREQUENCY, t->vfo, r->number, NULL);
+         else if (r->action == RR_VFO_PANEL_MODE && r->value[0])
+            ctx.sent = rrclient_local_bridge_request_tune(RR_LOCAL_TUNE_MODE, t->vfo, 0, r->value);
+      }
+   } else if (t->profile[0]) {
+      rrconn_t *conn = rrclient_connection_find(t->profile);
+      if (conn && conn->is_ws && conn->authenticated && rrclient_connection_state(t->profile) == 1)
+         rrclient_connection_dispatch(conn, panel_vfo_command_server, &ctx);
+   }
+   if (!ctx.sent)
+      Log(LOG_WARN, "vfo.panel", "Control refused or unavailable for %s / %s VFO %c", t->profile, t->room, t->vfo);
+}
+
 void rrclient_register_events(void) {
+   event_on_domain_token(RRCLIENT_VFO_PANELS_REQUEST, panel_vfo_snapshot_core, NULL, "core");
+   event_on_message_domain_token(RRCLIENT_VFO_PANEL_CONTROL, panel_vfo_control_core, NULL, "core");
    event_on_domain_token(RRCLIENT_LOCATOR_REQUEST_EVENT, locator_snapshot_core, NULL, "core");
    event_on_domain_token("client.estop.send-request", rrclient_estop_core, NULL, "core");
    rr_event_token_t link_token = event_on_message_domain_token(RRCLIENT_UI_CHAT_LINK_EVENT, rrclient_ui_chat_link_join, NULL, "core");

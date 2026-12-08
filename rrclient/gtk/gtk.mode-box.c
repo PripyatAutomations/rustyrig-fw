@@ -277,6 +277,14 @@ void modebox_update_state(const char *mode, int width) {
    g_signal_handler_unblock(width_combo, width_changed_handler_id);
 }
 
+void gtk_modebox_populate_modes(GtkComboBoxText *combo) {
+   static const char *const modes[] = {"AM",  "AMN", "AMW", "QAM",  "SAL",  "SAM", "SAS", "SAU", "CW",  "CWN", "D-L", "D-U",
+                                       "DFM", "FM",  "MFM", "NBFM", "NNFM", "IQ",  "LSB", "LSN", "M-L", "M-U", "USB", "USN"};
+   for (guint i = 0; i < G_N_ELEMENTS(modes); i++) {
+      gtk_combo_box_text_append_text(combo, modes[i]);
+   }
+}
+
 GtkWidget *create_mode_box(void) {
    GtkWidget *mode_combo_wrapper = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
    GtkWidget *mode_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 3);
@@ -286,11 +294,7 @@ GtkWidget *create_mode_box(void) {
    gtk_widget_set_tooltip_text(mode_combo, "Modulation Mode (type a first letter to cycle matching modes)");
    /* Keep related demodulators adjacent, alphabetized within each family.
     * The selected string is still the exact wire/CAT mode identifier. */
-   static const char *const modes[] = {"AM",  "AMN", "AMW", "QAM",  "SAL",  "SAM", "SAS", "SAU", "CW",  "CWN", "D-L", "D-U",
-                                       "DFM", "FM",  "MFM", "NBFM", "NNFM", "IQ",  "LSB", "LSN", "M-L", "M-U", "USB", "USN"};
-   for (guint i = 0; i < G_N_ELEMENTS(modes); i++) {
-      gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_combo), modes[i]);
-   }
+   gtk_modebox_populate_modes(GTK_COMBO_BOX_TEXT(mode_combo));
    gtk_combo_box_set_active(GTK_COMBO_BOX(mode_combo), 0);
 
    gtk_widget_set_can_focus(mode_combo_wrapper, TRUE);
