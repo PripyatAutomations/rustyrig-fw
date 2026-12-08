@@ -16,7 +16,7 @@
 #include <stddef.h>
 
 #define RR_HAMLIB_IPC_MAGIC UINT32_C(0x5252484c) /* RRHL */
-#define RR_HAMLIB_IPC_VERSION UINT16_C(2)
+#define RR_HAMLIB_IPC_VERSION UINT16_C(3)
 #define RR_HAMLIB_IPC_MAX_PAYLOAD 4096u
 
 typedef enum {
@@ -41,7 +41,7 @@ typedef enum {
  */
 /* Fixed-length command payload (12 bytes) and response (16 bytes). VFO
  * indices 0/1 address A/B. All integers are big-endian; no ABI structs on
- * wire. Status 0=success; any other value=error/unknown.
+ * wire. Status 0=success; 1=error/unknown; 2=VFO unsupported.
  * TX_ON requires an independently expiring worker-owned lease. The
  * release path is always available, including when TX is disabled.
  */
