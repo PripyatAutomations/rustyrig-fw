@@ -293,8 +293,15 @@ event ui.click {
         if (pages == null) return
         int i = state.get("wz.page")
         dict page = ui.wizard.at(pages, i)
+        if (state.get("wz.page.loaded.p" + string.str(i)) != true) {
+            wz_status("This wizard page did not load. Check the script log before continuing.")
+            return
+        }
         state.set("wz.validation", "")
-        ui.wizard.signal("validate", page.file)
+        if (!ui.wizard.signal("validate", page.file)) {
+            wz_status("Page validation failed. Check the script log before continuing.")
+            return
+        }
         string problem = state.get("wz.validation")
         if (problem != "") {
             wz_status(problem)
