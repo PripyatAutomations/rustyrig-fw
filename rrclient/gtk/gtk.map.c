@@ -60,6 +60,7 @@ typedef struct {
    gboolean center_pending, manual_pan, follow_rig;
    double center_lat, center_lon;
    gdouble zoom, pan_x, pan_y, render_offset_x;
+   double label_scale; /* User preference, independent of geographic zoom. */
    gboolean dragging;
    gdouble drag_x, drag_y;
    rr_event_token_t token;
@@ -70,6 +71,21 @@ typedef struct {
 static MapView map_view;
 #define MAP_USER_MARKERS_KEY "map.user-markers.v1"
 #define MAP_LEGEND_SETTINGS_KEY "map.legend.v1"
+#define MAP_LABEL_SIZE_KEY "map.labels.size-percent"
+#define MAP_LABEL_MIN 75
+#define MAP_LABEL_MAX 250
+static double map_label_font(const MapView *v, double points) {
+   return points * CLAMP(v->label_scale, .75, 2.50);
+}
+static void map_label_size_changed(GtkRange *range, gpointer data) {
+   MapView *v = data;
+   unsigned percent = (unsigned)CLAMP(lround(gtk_range_get_value(range)), MAP_LABEL_MIN, MAP_LABEL_MAX);
+   v->label_scale = percent / 100.;
+   char text[12];
+   g_snprintf(text, sizeof(text), "%u", percent);
+   (void)rrclient_database_setting_set(MAP_LABEL_SIZE_KEY, text);
+   if (v->canvas) gtk_widget_queue_draw(v->canvas);
+}
 #define MAP_USER_MARKER_LIMIT 512
 static void map_user_markers_save(void) {
    MapView *v = &map_view;
@@ -515,7 +531,7 @@ static void draw_places(MapView *v, cairo_t *cr, int w, int h, int index) {
    MapLabelRect occupied[65];
    guint count = 0;
    map_source(cr, v->palette.text, .95);
-   cairo_set_font_size(cr, 10);
+   cairo_set_font_size(cr, map_label_font(v, 10.));
    for (unsigned pass = 0; pass < (v->zoom >= 8. ? 2u : 1u) && count < max_labels; pass++) {
       char sql[512];
       if (pass == 0) {
@@ -594,7 +610,7 @@ static void draw_countries(MapView *v, cairo_t *cr, int w, int h, int index) {
       return;
    }
    map_source(cr, v->palette.text, .90);
-   cairo_set_font_size(cr, v->zoom >= 2. ? 11. : 10.);
+   cairo_set_font_size(cr, map_label_font(v, v->zoom >= 2. ? 11. : 10.));
    guint count = 0;
    guint limit = MIN(v->zoom >= 2. ? 35u : 18u, (guint)MAX(4, (w * h) / 35000));
    MapLabelRect occupied[35];
@@ -656,9 +672,10 @@ static void draw_world(MapView *v, cairo_t *cr, int w, int h) {
       /* Label visible Maidenhead cells only when there is space to read
        * them. Use their geometric centers, not a callsign position. */
       double lon_step = step, lat_step = step / 2.;
-      if (w * v->zoom * lon_step / 360. >= 42. && h * v->zoom * lat_step / 180. >= 18.) {
+      if (w * v->zoom * lon_step / 360. >= 42. * v->label_scale &&
+          h * v->zoom * lat_step / 180. >= 18. * v->label_scale) {
          map_source(cr, v->palette.grid_text, .66);
-         cairo_set_font_size(cr, 9.);
+         cairo_set_font_size(cr, map_label_font(v, 9.));
          unsigned labels = 0;
          for (unsigned row = 0; row < (unsigned)(180. / lat_step) && labels < 180; row++) {
             for (unsigned col = 0; col < (unsigned)(360. / lon_step) && labels < 180; col++) {
@@ -798,10 +815,10 @@ static void draw_world(MapView *v, cairo_t *cr, int w, int h) {
                } else {
                   g_snprintf(text, sizeof(text), "%s %" G_GINT64_FORMAT "m", call, minutes);
                }
-               cairo_set_font_size(cr, 9.);
+               cairo_set_font_size(cr, map_label_font(v, 9.));
                cairo_text_extents_t ext;
                cairo_text_extents(cr, text, &ext);
-               double left = x + 5., top = y - 16., width = ext.x_advance + 8., height = 15.;
+               double left = x + 5., top = y - ext.height - 7., width = ext.x_advance + 8., height = ext.height + 8.;
                MapLabelRect bounds = {left + v->render_offset_x, top, left + v->render_offset_x + width, top + height};
                if (bounds.x0 >= 2 && bounds.x1 < w - 2 && bounds.y0 >= 2 && bounds.y1 < h - 2) {
                   gboolean clash = FALSE;
@@ -817,7 +834,7 @@ static void draw_world(MapView *v, cairo_t *cr, int w, int h) {
                      cairo_rectangle(cr, left, top, width, height);
                      cairo_fill(cr);
                      map_source(cr, aprs ? v->palette.aprs_text : v->palette.spot_text, opacity);
-                     cairo_move_to(cr, left + 4, top + 11.);
+                     cairo_move_to(cr, left + 4, top + 4. - ext.y_bearing);
                      cairo_show_text(cr, text);
                   }
                }
@@ -999,7 +1016,7 @@ static void map_user_markers_draw(MapView *v, cairo_t *cr, int width, int height
          cairo_set_line_width(cr, 1.);
          cairo_stroke(cr);
          cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-         cairo_set_font_size(cr, 11.);
+         cairo_set_font_size(cr, map_label_font(v, 11.));
          char *caption = NULL;
          if (g_utf8_strlen(m->name, -1) > 28) {
             char *prefix = g_utf8_substring(m->name, 0, 27);
@@ -1202,7 +1219,7 @@ static void map_draw_scale(MapView *v, cairo_t *cr, int w, int h) {
    cairo_line_to(cr, x + pixels, base - 8.);
    cairo_stroke(cr);
    cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
-   cairo_set_font_size(cr, 12.);
+   cairo_set_font_size(cr, map_label_font(v, 12.));
    cairo_move_to(cr, x, base - 15.);
    cairo_show_text(cr, label);
    cairo_restore(cr);
@@ -1220,12 +1237,12 @@ static void map_draw_legend(MapView *v, cairo_t *cr, int w, int h) {
    cairo_rectangle(cr, x, y, width, height);
    cairo_fill(cr);
    cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-   cairo_set_font_size(cr, 13.);
+   cairo_set_font_size(cr, map_label_font(v, 13.));
    cairo_set_source_rgb(cr, 1., 1., 1.);
    cairo_move_to(cr, x + 11., y + 21.);
    cairo_show_text(cr, "Map legend");
    cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
-   cairo_set_font_size(cr, 11.);
+   cairo_set_font_size(cr, map_label_font(v, 11.));
    for (guint i = 0; i < G_N_ELEMENTS(map_band_colors); i++) {
       double px = x + 12. + (i / 9) * 82., py = y + 41. + (i % 9) * 17.;
       GdkRGBA color;
@@ -2457,6 +2474,15 @@ void rr_gtk_map_init(void) {
    v->modem_decodes = TRUE;
    v->legend_visible = FALSE;
    v->legend_corner = 1;
+   v->label_scale = 1.;
+   char *label_setting = rrclient_database_setting_get(MAP_LABEL_SIZE_KEY);
+   if (label_setting) {
+      char *end = NULL;
+      long percent = strtol(label_setting, &end, 10);
+      if (end != label_setting && !*end && percent >= MAP_LABEL_MIN && percent <= MAP_LABEL_MAX)
+         v->label_scale = percent / 100.;
+      g_free(label_setting);
+   }
    char *legend_settings = rrclient_database_setting_get(MAP_LEGEND_SETTINGS_KEY);
    if (legend_settings) {
       unsigned shown = 0, corner = 1;
@@ -2721,6 +2747,17 @@ void rr_gtk_map_show(void) {
       g_signal_connect(cb, "toggled", G_CALLBACK(toggled), GUINT_TO_POINTER(i));
       gtk_box_pack_start(GTK_BOX(filters_box), cb, FALSE, FALSE, 0);
    }
+   GtkWidget *font_label = gtk_label_new("Map label size");
+   gtk_widget_set_halign(font_label, GTK_ALIGN_START);
+   gtk_box_pack_start(GTK_BOX(filters_box), font_label, FALSE, FALSE, 0);
+   GtkWidget *font_slider = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, MAP_LABEL_MIN, MAP_LABEL_MAX, 5);
+   gtk_scale_set_digits(GTK_SCALE(font_slider), 0);
+   gtk_scale_set_value_pos(GTK_SCALE(font_slider), GTK_POS_RIGHT);
+   gtk_range_set_value(GTK_RANGE(font_slider), round(v->label_scale * 100.));
+   gtk_widget_set_size_request(font_slider, 220, -1);
+   gtk_widget_set_tooltip_text(font_slider, "Scale all map labels without changing geographic zoom (75–250%). Saved per client.");
+   g_signal_connect(font_slider, "value-changed", G_CALLBACK(map_label_size_changed), v);
+   gtk_box_pack_start(GTK_BOX(filters_box), font_slider, FALSE, FALSE, 0);
    GtkWidget *divider1 = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
    gtk_box_pack_start(GTK_BOX(filters_box), divider1, FALSE, FALSE, 3);
    GtkWidget *aprs = gtk_check_button_new_with_label("APRS positions");
