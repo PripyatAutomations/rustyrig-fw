@@ -545,8 +545,8 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
    /* Snapshot the connected rig's Hamlib state, including rigctld's
     * dump_state overrides. No CAT write/probe, and never TX authorization. */
    rr_hamlib_caps_snapshot_t caps={0};
+   /* VFO inventory belongs to the live rig_state, not struct rig_caps. */
    caps.bits[0]=(uint64_t)(unsigned)rig->state.vfo_list;
-   if (!caps.bits[0] && rig->caps) caps.bits[0]=(uint64_t)(unsigned)rig->caps->vfo_list;
    caps.bits[1]=(uint64_t)rig->state.mode_list;
    caps.bits[2]=(uint64_t)rig->state.has_get_func;
    caps.bits[3]=(uint64_t)rig->state.has_set_func;
@@ -581,7 +581,9 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
          if (hi>caps.tx_max_hz) caps.tx_max_hz=hi;
       }
    }
-   for (unsigned i=0;i<(unsigned)HAMLIB_FRQRANGESIZ && i<RR_HAMLIB_CAPS_RANGES;i++) {
+   const unsigned range_limit = (unsigned)HAMLIB_FRQRANGESIZ < RR_HAMLIB_CAPS_RANGES
+                                   ? (unsigned)HAMLIB_FRQRANGESIZ : RR_HAMLIB_CAPS_RANGES;
+   for (unsigned i=0;i<range_limit;i++) {
       const freq_range_t *rx=&rig->state.rx_range_list[i];
       const freq_range_t *tx=&rig->state.tx_range_list[i];
       if (rx->startf>0 && rx->endf>=rx->startf) {
@@ -597,13 +599,17 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
          r->modes=(uint64_t)tx->modes;
       }
    }
-   for (unsigned i=0;i<(unsigned)HAMLIB_FLTLSTSIZ && i<RR_HAMLIB_CAPS_FILTERS;i++) {
+   const unsigned filter_limit = (unsigned)HAMLIB_FLTLSTSIZ < RR_HAMLIB_CAPS_FILTERS
+                                    ? (unsigned)HAMLIB_FLTLSTSIZ : RR_HAMLIB_CAPS_FILTERS;
+   for (unsigned i=0;i<filter_limit;i++) {
       if (RIG_IS_FLT_END(rig->state.filters[i])) break;
       rr_hamlib_caps_item_t *item=&caps.filters[caps.filter_count++];
       item->modes=(uint64_t)rig->state.filters[i].modes;
       item->frequency_hz=(uint64_t)rig->state.filters[i].width;
    }
-   for (unsigned i=0;i<(unsigned)HAMLIB_TSLSTSIZ && i<RR_HAMLIB_CAPS_STEPS;i++) {
+   const unsigned step_limit = (unsigned)HAMLIB_TSLSTSIZ < RR_HAMLIB_CAPS_STEPS
+                                  ? (unsigned)HAMLIB_TSLSTSIZ : RR_HAMLIB_CAPS_STEPS;
+   for (unsigned i=0;i<step_limit;i++) {
       if (RIG_IS_TS_END(rig->state.tuning_steps[i])) break;
       rr_hamlib_caps_item_t *item=&caps.steps[caps.step_count++];
       item->modes=(uint64_t)rig->state.tuning_steps[i].modes;
