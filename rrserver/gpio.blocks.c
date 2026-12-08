@@ -56,9 +56,26 @@ static gboolean sql_exec(sqlite3 *db,const char *sql) {
    return TRUE;
 }
 static gboolean ensure_table(sqlite3 *db) {
-   return sql_exec(db,"CREATE TABLE IF NOT EXISTS server_gpio_blocks("
-         "name TEXT PRIMARY KEY, chip TEXT NOT NULL, offset INTEGER NOT NULL, device_class TEXT NOT NULL DEFAULT 'gpio',"
-         "output INTEGER NOT NULL, active_low INTEGER NOT NULL, safe INTEGER NOT NULL)");
+   if (!sql_exec(db,"CREATE TABLE IF NOT EXISTS server_gpio_blocks("
+         "name TEXT PRIMARY KEY, chip TEXT NOT NULL, offset INTEGER NOT NULL,"
+         "device_class TEXT NOT NULL DEFAULT 'gpio',"
+         "output INTEGER NOT NULL, active_low INTEGER NOT NULL, safe INTEGER NOT NULL)"))
+      return FALSE;
+   /* Upgrade the early provider-only schema without destroying configurations. */
+   sqlite3_stmt *st=NULL;
+   gboolean found=FALSE;
+   if (sqlite3_prepare_v2(db,"PRAGMA table_info(server_gpio_blocks)",-1,&st,NULL)!=SQLITE_OK)
+      return FALSE;
+   while (sqlite3_step(st)==SQLITE_ROW)
+      if (!g_strcmp0((const char *)sqlite3_column_text(st,1),"device_class")) found=TRUE;
+   sqlite3_finalize(st);
+   return found || sql_exec(db,"ALTER TABLE server_gpio_blocks ADD COLUMN device_class TEXT NOT NULL DEFAULT 'gpio'");
+}
+static gboolean valid_class(const char *name) {
+   static const char *const names[]={"gpio","relay","led","transistor","mosfet","buzzer"};
+   for (guint i=0;i<G_N_ELEMENTS(names);i++)
+      if (!g_strcmp0(name,names[i])) return TRUE;
+   return FALSE;
 }
 static bool online(const gpio_block_t *b) {
    return b && b->device && !strcmp(rr_hardware_owner(b->device),GPIO_OWNER);
@@ -170,6 +187,7 @@ bool rr_gpio_blocks_restore(sqlite3 *db,rr_hardware_t *hardware) {
       const char *chip=(const char *)sqlite3_column_text(st,1);
       int number=sqlite3_column_int(st,2);
       if (!gpio_name_valid(name) || !chip || strlen(chip)>=256 ||
+          !valid_class((const char *)sqlite3_column_text(st,6)) ||
           number<0 || (block_list && block_list->len>=MAX_GPIO_BLOCKS)) {
          Log(LOG_WARN,"hardware.gpio","Invalid stored GPIO block; refusing to activate");
          continue;
@@ -187,7 +205,7 @@ bool rr_gpio_blocks_restore(sqlite3 *db,rr_hardware_t *hardware) {
 bool rr_gpio_blocks_add(sqlite3 *db,rr_hardware_t *hardware,const char *name,
                         const char *chip,const char *device_class,unsigned offset,bool output,bool active_low,bool safe) {
    if (!ensure_table(db) || !gpio_name_valid(name) || !chip ||
-       !rrgpio_host_available() || find_block(name) ||
+       !rrgpio_host_available() || !valid_class(device_class) || find_block(name) ||
        (block_list && block_list->len>=MAX_GPIO_BLOCKS)) {
       errno=EINVAL; return false;
    }
