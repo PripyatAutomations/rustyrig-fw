@@ -65,6 +65,7 @@ typedef struct bridge_instance {
    gint64 resampler_retry_at, audio_retry_at, iq_report_at, iq_notice_at;
    uint64_t iq_pcm_frames, iq_audio_failures;
    uint64_t rx_pcm_frames, rx_pcm_delivered, rx_pcm_rejected;
+   uint64_t rx_pcm_samples, rx_pcm_lost_samples;
    gint64 rx_pcm_report_at;
    uint64_t pending, serial, frequency_hz, pending_hz;
    uint64_t traffic_rx, traffic_tx;
@@ -1374,22 +1375,25 @@ static void local_pcm(const char *name, const void *pcm, size_t bytes, void *use
 
    if (b && b->online && bytes && !(bytes % sizeof(int16_t))) {
       b->rx_pcm_frames++;
+      b->rx_pcm_samples += bytes / sizeof(int16_t);
       if (audio_local_rx_push(b->stream, pcm, bytes / sizeof(int16_t))) {
          b->rx_pcm_delivered++;
       } else {
          b->rx_pcm_rejected++;
+         b->rx_pcm_lost_samples += bytes / sizeof(int16_t);
       }
       gint64 now_us = g_get_monotonic_time();
-      if (!strcmp(b->driver, "ubersdr") &&
-          (!b->rx_pcm_report_at || now_us-b->rx_pcm_report_at>=10*G_USEC_PER_SEC)) {
-         Log(b->rx_pcm_rejected ? LOG_WARN : LOG_INFO,"local.bridge.audio",
-             "%s UberSDR PCM/10s: callbacks=%llu accepted=%llu rejected=%llu rx-source=%s rate=%u Hz; check Routing connections to playback",
-             b->stream,(unsigned long long)b->rx_pcm_frames,
-             (unsigned long long)b->rx_pcm_delivered,
-             (unsigned long long)b->rx_pcm_rejected,
-             b->audio_ready?"registered":"unavailable",b->rate);
-         b->rx_pcm_frames=b->rx_pcm_delivered=b->rx_pcm_rejected=0;
-         b->rx_pcm_report_at=now_us;
+      if (!b->rx_pcm_report_at) b->rx_pcm_report_at = now_us;
+      if (now_us - b->rx_pcm_report_at >= 10 * G_USEC_PER_SEC) {
+         Log(b->rx_pcm_rejected ? LOG_WARN : LOG_INFO, "local.bridge.audio",
+             "%s [%s] PCM: interval_ms=%lld callbacks=%llu accepted=%llu rejected=%llu samples=%llu rejected_samples=%llu rx-source=%s input_rate=%u Hz",
+             b->stream, b->driver, (long long)((now_us - b->rx_pcm_report_at) / 1000),
+             (unsigned long long)b->rx_pcm_frames, (unsigned long long)b->rx_pcm_delivered,
+             (unsigned long long)b->rx_pcm_rejected, (unsigned long long)b->rx_pcm_samples,
+             (unsigned long long)b->rx_pcm_lost_samples, b->audio_ready ? "registered" : "unavailable", b->rate);
+         b->rx_pcm_frames = b->rx_pcm_delivered = b->rx_pcm_rejected = 0;
+         b->rx_pcm_samples = b->rx_pcm_lost_samples = 0;
+         b->rx_pcm_report_at = now_us;
       }
    }
 }
@@ -1843,6 +1847,17 @@ static gboolean poll_local(gpointer unused) {
          continue;
       }
 
+      /* Native 16 kHz mono already matches the RX bus. Avoid a second
+       * asynchronous DSP process, its pipe backpressure and startup loss. */
+      if (frame.rate == 16000) {
+         if (b->pcm_started) {
+            fwdsp_processor_stop(b->resampler);
+            b->pcm_started = false;
+         }
+         b->rate = frame.rate;
+         local_pcm(b->stream, frame.samples, frame.count * sizeof(int16_t), b);
+         continue;
+      }
       if (!b->pcm_started || b->rate != frame.rate) {
          if (b->pcm_started) {
             fwdsp_processor_stop(b->resampler);
@@ -2375,7 +2390,9 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    g_source_attach(watch, rrclient_core_context());
    g_source_unref(watch);
    b->timer = bridge_core_timer(10, poll_local, b);
-   rrclient_room_set_active_vfo("&local-sdr", (char)('A' + slot));
+   /* Do not replace a working VFO with a merely spawned receiver.
+    * local_room_refresh selects a live slot when the first receiver
+    * comes online or the previously selected receiver disappears. */
    local_bridge_vfo_changed();
    char *description = receiver_directory_display(url);
    /* A historical last_connected timestamp is not an active retry. Each
