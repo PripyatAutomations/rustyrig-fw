@@ -540,7 +540,7 @@ static GPtrArray *parse_kiwi(const char *data, size_t length) {
    }
 
    const char *provider = dict_get(json, "provider", "kiwi");
-   if (integer(json, "schema", -1) != 1 || (strcmp(provider, "kiwi") && strcmp(provider, "openwebrx") && strcmp(provider, "spyserver") && strcmp(provider, "fmdx") && strcmp(provider, "ubersdr") && strcmp(provider, "sdrlist") && strcmp(provider, "receiverbook") && strcmp(provider, "sdrx") && strcmp(provider, "cqdx") && strcmp(provider, "receiverbook-kiwi")) ||
+   if (integer(json, "schema", -1) != 1 || (strcmp(provider, "kiwi") && strcmp(provider, "openwebrx") && strcmp(provider, "spyserver") && strcmp(provider, "fmdx") && strcmp(provider, "ubersdr") && strcmp(provider, "sdrlist") && strcmp(provider, "receiverbook") && strcmp(provider, "sdrx") && strcmp(provider, "cqdx") && strcmp(provider, "rbkiwi")) ||
        !strstr(data, "\"receivers\"")) {
       Log(LOG_WARN, "receiver.directory", "Directory schema rejected: expected schema=1, supported provider and receivers array (schema=%lld, receivers key=%s)", (long long)integer(json, "schema", -1), strstr(data, "\"receivers\"") ? "present" : "absent");
       dict_free(json);
@@ -1862,7 +1862,7 @@ char *receiver_directory_info(void) {
     * catalogs invisible to listeners. Present every provider's cache state
     * without initiating network I/O when the Directory opens. */
    const char *const providers[] = {"openwebrx","spyserver","fmdx","ubersdr",
-                                     "sdrlist","receiverbook","sdrx","cqdx","receiverbook-kiwi"};
+                                     "sdrlist","receiverbook","sdrx","cqdx","rbkiwi"};
    if (cache_db) {
       sqlite3_stmt *query=NULL;
       if (sqlite3_prepare_v2(cache_db,
@@ -2930,7 +2930,7 @@ bool receiver_directory_import_snapshot(const char *data, size_t length, const c
    dict *meta = json2dict(data);
    const char *provider = meta ? dict_get(meta, "provider", "kiwi") : "kiwi";
    bool secondary = !strcmp(provider, "openwebrx") || !strcmp(provider, "spyserver") ||
-                    !strcmp(provider, "fmdx") || !strcmp(provider, "ubersdr") || !strcmp(provider, "sdrlist") || !strcmp(provider, "receiverbook") || !strcmp(provider, "sdrx") || !strcmp(provider, "cqdx") || !strcmp(provider, "receiverbook-kiwi");
+                    !strcmp(provider, "fmdx") || !strcmp(provider, "ubersdr") || !strcmp(provider, "sdrlist") || !strcmp(provider, "receiverbook") || !strcmp(provider, "sdrx") || !strcmp(provider, "cqdx") || !strcmp(provider, "rbkiwi");
    if (secondary) {
       /* Independent provider import: preserve Kiwi cache validators/deadline
        * and any unrelated manual/cluster receivers. */
@@ -2948,7 +2948,7 @@ bool receiver_directory_import_snapshot(const char *data, size_t length, const c
          !strcmp(provider, "sdrlist") ? sdrlist_directory_url() :
          !strcmp(provider, "sdrx") ? sdrx_directory_url() :
          !strcmp(provider, "cqdx") ? rr_directory_source_url("cqdx", "https://cqdx.io/api/v1/receivers/kiwisdr") :
-         !strcmp(provider, "receiverbook-kiwi") ? rr_directory_source_url("receiverbook-kiwi", "https://www.receiverbook.de/map?type=kiwisdr") :
+         !strcmp(provider, "rbkiwi") ? rr_directory_source_url("rbkiwi", "https://www.receiverbook.de/map?type=kiwisdr") :
          g_strdup("https://www.receiverbook.de/map?type=openwebrx");
       if (feed && *feed && directory_url_allowed(feed)) {
          provider_record_attempt(provider, feed, time(NULL) + DIRECTORY_INTERVAL);
