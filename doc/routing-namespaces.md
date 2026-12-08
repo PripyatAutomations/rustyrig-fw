@@ -92,7 +92,7 @@ A PTT request is not proof of RF transmission. Server PTT arbitration,
 authorization, TX timeouts, safety interlocks, and release-on-disconnect must
 remain enforced independently of the visible graph.
 
-Remove redundant `rigN.control.ptt` block provisioning: the backend already
+The redundant `rigN.control.ptt` block has been removed from provisioning (routing snapshot v6): the backend already
 has a typed `PTT` input. A **separate actual source** such as a manual client
 PTT button, modem, timer, or script may remain a distinct graph block when it
 owns independent behavior; there should be no ambiguous generic "PTT Output"
