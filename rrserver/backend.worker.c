@@ -465,18 +465,30 @@ bool rr_backend_worker_submit(rr_backend_t *backend, rr_server_vfo_t *vfo, rr_ba
    rr_vfo_t index;
 
    if (!worker || !vfo_index(vfo, &index) || rr_server_vfo_owner(vfo) != backend->owner) {
+      if (operation != RR_BACKEND_POLL)
+         Log(LOG_WARN,"backend.worker","Rig %s operation %u rejected: %s",
+             rr_backend_instance_alias(backend),(unsigned)operation,
+             !worker ? "worker unavailable" : "invalid VFO or VFO belongs to another rig");
       return true;
    }
    bool release = operation == RR_BACKEND_PTT && !value.i;
 
    if (rr_rig_halted(backend->owner) && operation != RR_BACKEND_POLL && operation != RR_BACKEND_MENU_READ && !release) {
+      Log(LOG_WARN,"backend.worker","Rig %s operation %u rejected: rig halted (PTT release remains permitted)",
+          rr_backend_instance_alias(backend),(unsigned)operation);
       return true;
    }
    pthread_mutex_lock(&worker->mutex);
 
    if (worker->stopping || (worker->outstanding >= BACKEND_QUEUE_LIMIT + MAX_VFOS) || (!release && worker->outstanding >= BACKEND_QUEUE_LIMIT)) {
+      /* Do not log while holding worker mutex, and do not warn for normal polling. */
+      bool stopping=worker->stopping;
+      unsigned outstanding=worker->outstanding;
       pthread_mutex_unlock(&worker->mutex);
-
+      if (operation != RR_BACKEND_POLL)
+         Log(LOG_WARN,"backend.worker","Rig %s operation %u rejected: %s (outstanding=%u limit=%u)",
+             rr_backend_instance_alias(backend),(unsigned)operation,
+             stopping ? "worker stopping" : "worker queue full",outstanding,(unsigned)BACKEND_QUEUE_LIMIT);
       return true;
    }
 
@@ -508,7 +520,8 @@ bool rr_backend_worker_submit(rr_backend_t *backend, rr_server_vfo_t *vfo, rr_ba
 
    if (!job) {
       pthread_mutex_unlock(&worker->mutex);
-
+      Log(LOG_WARN,"backend.worker","Rig %s operation %u rejected: out of memory allocating backend job",
+          rr_backend_instance_alias(backend),(unsigned)operation);
       return true;
    }
    *job = (backend_job_t){.vfo = vfo,
@@ -521,10 +534,11 @@ bool rr_backend_worker_submit(rr_backend_t *backend, rr_server_vfo_t *vfo, rr_ba
                           .queued_ms = worker_ms()};
 
    if ((operation == RR_BACKEND_WIDTH || operation == RR_BACKEND_RIG_CONTROL || operation == RR_BACKEND_MENU_READ || operation == RR_BACKEND_MENU_WRITE) &&
-       !(job->text = strdup(value.s))) {
+       !(job->text = value.s ? strdup(value.s) : NULL)) {
       free(job);
       pthread_mutex_unlock(&worker->mutex);
-
+      Log(LOG_WARN,"backend.worker","Rig %s operation %u rejected: text value missing or allocation failed",
+          rr_backend_instance_alias(backend),(unsigned)operation);
       return true;
    }
 
