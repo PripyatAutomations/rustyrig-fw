@@ -72,7 +72,8 @@ void wz_build() {
     }
 
     ui.destroy("wz_scroll")
-    ui.add("wz_body", "scroll", "wz_scroll", "")
+    widget scroller = ui.widget.create(ui.widget.get("wz_body"), "scroll", "wz_scroll", "")
+    ui.pack("wz_body", scroller, dict { expand=true; fill=true; hexpand=true; vexpand=true; })
     int i = 0
     while (i < count) {
         dict page = ui.wizard.at(pages, i)
@@ -148,16 +149,20 @@ void wz_open(string profile, string scope) {
     if (scope == "client") {
         title = "Client Configuration Wizard"
     }
-    ui.dialog("wz_dialog", title)
-    ui.size("wz_dialog", 540, 520)
-    ui.add("wz_dialog", "column", "wz_body", "")
-    ui.add("wz_body", "scroll", "wz_scroll", "")
-    ui.add("wz_dialog", "row", "wz_nav", "")
-    ui.add("wz_nav", "button", "wz_back", "Back")
-    ui.add("wz_nav", "label", "wz_position", "")
-    ui.add("wz_nav", "button", "wz_next", "Next")
+    widget win = ui.window.create("wz_dialog", title)
+    ui.size(win.id, 540, 520)
+    widget body = ui.column.create(win, "wz_body")
+    widget scroll = ui.widget.create(body, "scroll", "wz_scroll", "")
+    body.pack(scroll, dict { expand=true; fill=true; hexpand=true; vexpand=true; })
+    widget nav = ui.row.create(win, "wz_nav")
+    widget back = ui.button.create(nav, "wz_back", "Back")
+    widget position = ui.widget.create(nav, "label", "wz_position", "")
+    widget next = ui.button.create(nav, "wz_next", "Next")
+    nav.pack(back, dict { side="start"; padding=4; })
+    nav.pack(position, dict { expand=true; fill=true; align="center"; })
+    nav.pack(next, dict { side="end"; padding=4; })
     wz_label("wz_dialog", "wz_status", "Loading current configuration…")
-    ui.show("wz_dialog")
+    win.show()
 
     if (scope == "client") {
         wz_build()
