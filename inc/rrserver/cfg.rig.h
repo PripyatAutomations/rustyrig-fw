@@ -15,6 +15,18 @@
 sqlite3 *rr_server_config_db(void);
 /* Release the separate in-memory config DB (not masterdb) and cached overrides. */
 bool rr_server_config_db_close(void);
+
+/* Allowlisted node-wide settings staged for the next server start. */
+typedef struct {
+   const char *key, *label, *kind, *choices;
+   const char *module; /* non-NULL for optional module enablement */
+   unsigned limit;
+} rr_server_setup_setting_t;
+const rr_server_setup_setting_t *rr_server_setup_setting_at(unsigned index);
+bool rr_server_setup_setting_read(const rr_server_setup_setting_t *spec, char **saved, char **active);
+bool rr_server_setup_setting_save(const char *key, const char *expected, const char *value);
+bool rr_server_setup_settings_start(void);
+void rr_server_setup_settings_reapply(void);
 #endif
 
 extern bool rr_rig_config_init(void);
