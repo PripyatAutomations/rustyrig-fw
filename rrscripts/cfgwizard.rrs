@@ -80,6 +80,7 @@ void wz_build() {
         ui.add("wz_scroll", "column", root, "")
         wz_label(root, root + "_title", page.title)
         ui.text_style(root + "_title", "B")
+        ui.add(root, "separator", root + "_heading_space", "")
         state.set("wz.page.root", root)
         bool loaded = ui.wizard.module(page.file, true)
         state.set("wz.page.loaded.p" + string.str(i), loaded)
