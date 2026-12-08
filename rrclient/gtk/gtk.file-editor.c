@@ -42,6 +42,7 @@
 #include "gtk.audio-routing.h"
 #include "gtk.profile.h"
 #include "gtk.scripts.h"
+#include "gtk.logview.h"
 extern GtkWidget *main_window;
 
 extern dict *cfg;
@@ -3505,6 +3506,11 @@ static void debug_open_script_debugger(GtkButton *button, gpointer user) {
    gtk_popover_popdown(GTK_POPOVER(user));
    gtk_scripts_debug_open();
 }
+static void debug_open_log_settings(GtkButton *button, gpointer user) {
+   (void)button;
+   gtk_popover_popdown(GTK_POPOVER(user));
+   gtk_log_settings_open();
+}
 static void debug_popover_refresh(GtkWidget *popover, gpointer unused) {
    (void)unused;
    GtkWidget *old = gtk_bin_get_child(GTK_BIN(popover));
@@ -3516,7 +3522,14 @@ static void debug_popover_refresh(GtkWidget *popover, gpointer unused) {
    gtk_widget_set_halign(debugger, GTK_ALIGN_START);
    gtk_widget_set_tooltip_text(debugger, "Open the RustyScript debugger");
    g_signal_connect(debugger, "clicked", G_CALLBACK(debug_open_script_debugger), popover);
-   gtk_box_pack_start(GTK_BOX(body), debugger, FALSE, FALSE, 0);
+   GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+   gtk_box_pack_start(GTK_BOX(actions), debugger, FALSE, FALSE, 0);
+   GtkWidget *logs = rr_icon_button("settings");
+   gtk_button_set_label(GTK_BUTTON(logs), "Log Settings");
+   gtk_widget_set_tooltip_text(logs, "Open the Log tab's Logger Settings dialog");
+   g_signal_connect(logs, "clicked", G_CALLBACK(debug_open_log_settings), popover);
+   gtk_box_pack_start(GTK_BOX(actions), logs, FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(body), actions, FALSE, FALSE, 0);
    GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
    gtk_widget_set_size_request(scroll, 720, 320);
