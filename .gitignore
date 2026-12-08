@@ -168,3 +168,6 @@ rrserver/master.db
 
 # Generated package staging trees (directory-only, never *.install or scripts)
 /debian/*-dbgsym/
+
+# Temporary debhelper input copied from packaging/rrserver.rc.
+/debian/rustyrig-server.rrserver.init
