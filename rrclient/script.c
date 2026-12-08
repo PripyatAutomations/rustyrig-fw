@@ -21,6 +21,7 @@
 #include <rrclient/rrclient.h>
 #include <rrclient/ui.h>
 #include <rrclient/ui.layout.h>
+#include <rustyrig/audio-device-uri.h>
 #include <rrclient/connman.h>
 #include <librustyaxe/event-bus.h>
 #include <librrprotocol/rrprotocol.h>
@@ -1266,6 +1267,192 @@ static rrs_value_t *native_wizard_array(rrs_vm_t *vm, int argc, const rrs_value_
    const rrs_value_t *value = index >= 0 && (uint64_t)index < rrs_array_length(args[0])
       ? rrs_array_get(args[0], (size_t)index) : NULL;
    return value ? rrs_value_copy(value) : rrs_null();
+}
+
+/* Graph planning is pure. These operations do not send anything to a
+ * server, claim hardware or modify an existing route. The script submits
+ * the returned document with the normal revision-checked audio.save API. */
+static bool script_card_name(const char *uri, char name[256]) {
+   if (!uri || !*uri || !strcmp(uri, "none")) {
+      name[0] = 0;
+      return true;
+   }
+   if (!rr_audio_device_uri_normalize(uri, name, 256)) {
+      return false;
+   }
+   if (!strcmp(name, "pulse:default")) {
+      g_strlcpy(name, "default", 256);
+   } else if (!strcmp(name, "none")) {
+      name[0] = 0;
+   }
+   return true;
+}
+static rrs_value_t *native_config_audio(rrs_vm_t *vm, int argc, const rrs_value_t *const args[], void *user) {
+   const unsigned op = GPOINTER_TO_UINT(user);
+   if (argc != (op == 0 ? 1 : op == 1 ? 6 : 4) ||
+       rrs_value_type(args[0]) != RRS_STRING) {
+      rrs_vm_raise(vm, "server.config.audio.cards(snapshot), add(snapshot,rx,tx,rate,rx_channels,tx_channels), wire(snapshot,uuid,rx,tx)");
+      return NULL;
+   }
+   rr_audio_route_document_t *doc = g_new0(rr_audio_route_document_t, 1);
+   rrs_value_t *result = NULL;
+   if (!rr_audio_route_document_parse(rrs_value_string(args[0]), doc, NULL, 0)) {
+      goto done;
+   }
+   if (op == 0) {
+      result = rrs_array();
+      for (unsigned i = 0; i < doc->capture_count; i++) {
+         const rr_audio_route_capture_node_t *card = &doc->captures[i];
+         const rr_audio_route_sink_node_t *sink = card->sink_ref && card->sink_ref <= doc->sink_count
+            ? &doc->sinks[card->sink_ref - 1] : NULL;
+         rrs_value_t *row = rrs_dictionary();
+         native_utility_dict_put(row, "capture", rrs_string(card->name));
+         native_utility_dict_put(row, "playback", rrs_string(sink ? sink->name : ""));
+         native_utility_dict_put(row, "capture_channels", rrs_integer(card->channels));
+         native_utility_dict_put(row, "playback_channels", rrs_integer(sink ? sink->channels : 0));
+         native_utility_dict_put(row, "virtual", rrs_boolean(card->virtual_slot != 0));
+         rrs_array_append(result, row);
+         rrs_value_free(row);
+      }
+      goto done;
+   }
+   const unsigned rx_arg = op == 1 ? 1 : 2, tx_arg = rx_arg + 1;
+   char rx[256], tx[256];
+   if (rrs_value_type(args[rx_arg]) != RRS_STRING || rrs_value_type(args[tx_arg]) != RRS_STRING ||
+       !script_card_name(rrs_value_string(args[rx_arg]), rx) || !script_card_name(rrs_value_string(args[tx_arg]), tx) ||
+       (!rx[0] && !tx[0])) {
+      goto done;
+   }
+   int capture = -1, playback = -1;
+   for (unsigned i = 0; i < doc->capture_count; i++) {
+      if (*rx && !strcmp(doc->captures[i].name, rx)) {
+         capture = (int)i;
+      }
+   }
+   for (unsigned i = 0; i < doc->sink_count; i++) {
+      if (*tx && !strcmp(doc->sinks[i].name, tx)) {
+         playback = (int)i;
+      }
+   }
+   if (op == 1) {
+      if (rrs_value_type(args[3]) != RRS_INT || rrs_value_type(args[4]) != RRS_INT || rrs_value_type(args[5]) != RRS_INT) {
+         goto done;
+      }
+      int64_t rate = rrs_value_int(args[3]), rc = rrs_value_int(args[4]), tc = rrs_value_int(args[5]);
+      if ((rate != 44100 && rate != 48000) || (rc != 1 && rc != 2) ||
+          (tc != 2 && tc != 4 && tc != 6 && tc != 8)) {
+         goto done;
+      }
+      /* Existing endpoints are not silently repurposed. */
+      if (capture >= 0 || playback >= 0) {
+         goto done;
+      }
+      if (doc->capture_count >= RR_AUDIO_ROUTE_MAX_CAPTURES ||
+          (*tx && doc->sink_count >= RR_AUDIO_ROUTE_MAX_SINKS)) {
+         goto done;
+      }
+      if (*rx && *tx && (g_str_has_prefix(rx, "alsa:") != g_str_has_prefix(tx, "alsa:"))) {
+         goto done;
+      }
+      unsigned index = doc->capture_count++;
+      rr_audio_route_capture_node_t *card = &doc->captures[index];
+      memset(card, 0, sizeof(*card));
+      card->x = 30.;
+      card->y = 1000. + 260. * index + 850. * doc->rig_count;
+      if (*rx) {
+         g_strlcpy(card->name, rx, sizeof(card->name));
+         card->channels = (unsigned)rc;
+         card->sample_rate_hz = (unsigned)rate;
+      }
+      if (*tx) {
+         unsigned si = doc->sink_count++;
+         rr_audio_route_sink_node_t *sink = &doc->sinks[si];
+         memset(sink, 0, sizeof(*sink));
+         g_strlcpy(sink->name, tx, sizeof(sink->name));
+         sink->channels = (unsigned)tc;
+         sink->sample_rate_hz = (unsigned)rate;
+         sink->x = card->x;
+         sink->y = card->y;
+         card->sink_ref = si + 1;
+      }
+   } else {
+      if (rrs_value_type(args[1]) != RRS_STRING ||
+          (*rx && capture < 0) || (*tx && playback < 0)) {
+         goto done;
+      }
+      const char *uuid = rrs_value_string(args[1]);
+      bool found = false;
+      for (unsigned i = 0; i < doc->rig_count; i++) {
+         if (!g_ascii_strcasecmp(doc->rigs[i].uuid, uuid)) {
+            found = true;
+            break;
+         }
+      }
+      if (!found) {
+         goto done;
+      }
+      /* A wizard may add missing lanes, but must not replace custom
+       * routing or add another physical device to an already wired lane. */
+      bool rx_seen[2] = {false, false}, tx_seen[2] = {false, false};
+      for (unsigned i = 0; capture >= 0 && i < doc->capture_edge_count; i++) {
+         const rr_audio_route_capture_edge_t *e = &doc->capture_edges[i];
+         if (g_ascii_strcasecmp(e->rig_uuid, uuid)) {
+            continue;
+         }
+         if (e->capture_index != (unsigned)capture || e->source_channel != e->target_channel || e->target_channel >= 2) {
+            goto done;
+         }
+         rx_seen[e->target_channel] = true;
+      }
+      for (unsigned i = 0; playback >= 0 && i < doc->sink_edge_count; i++) {
+         const rr_audio_route_sink_edge_t *e = &doc->sink_edges[i];
+         if (g_ascii_strcasecmp(e->rig_uuid, uuid)) {
+            continue;
+         }
+         if (e->sink_index != (unsigned)playback || e->source_channel != e->sink_channel || e->source_channel >= 2) {
+            goto done;
+         }
+         tx_seen[e->source_channel] = true;
+      }
+      for (unsigned ch = 0; capture >= 0 && ch < doc->captures[capture].channels; ch++) {
+         if (rx_seen[ch]) {
+            continue;
+         }
+         if (doc->capture_edge_count >= RR_AUDIO_ROUTE_MAX_CAPTURE_EDGES) {
+            goto done;
+         }
+         rr_audio_route_capture_edge_t *e = &doc->capture_edges[doc->capture_edge_count++];
+         memset(e, 0, sizeof(*e));
+         g_strlcpy(e->rig_uuid, uuid, sizeof(e->rig_uuid));
+         e->capture_index = (unsigned)capture;
+         e->source_channel = e->target_channel = ch;
+         e->gain_percent = 100;
+      }
+      for (unsigned ch = 0; playback >= 0 && ch < 2; ch++) {
+         if (tx_seen[ch]) {
+            continue;
+         }
+         if (doc->sink_edge_count >= RR_AUDIO_ROUTE_MAX_SINK_EDGES) {
+            goto done;
+         }
+         rr_audio_route_sink_edge_t *e = &doc->sink_edges[doc->sink_edge_count++];
+         memset(e, 0, sizeof(*e));
+         g_strlcpy(e->rig_uuid, uuid, sizeof(e->rig_uuid));
+         e->sink_index = (unsigned)playback;
+         e->source_channel = e->sink_channel = ch;
+         e->gain_percent = 100;
+      }
+   }
+   char *snapshot = rr_audio_route_document_format(doc);
+   if (snapshot) {
+      if (rr_audio_route_document_parse(snapshot, doc, NULL, 0)) {
+         result = rrs_string(snapshot);
+      }
+      g_free(snapshot);
+   }
+done:
+   g_free(doc);
+   return result ? result : rrs_null();
 }
 
 /* All requests go through the established authenticated admin transport.
@@ -2900,6 +3087,9 @@ static bool register_window_api(rrs_vm_t *vm) {
           rrs_vm_register_native(vm, "server.config.profile", native_server_config, GINT_TO_POINTER(0)) &&
           rrs_vm_register_native(vm, "server.config.refresh", native_server_config, GINT_TO_POINTER(1)) &&
           rrs_vm_register_native(vm, "server.config.rig.save", native_server_config, GINT_TO_POINTER(2)) &&
+          rrs_vm_register_native(vm, "server.config.audio.cards", native_config_audio, NULL) &&
+          rrs_vm_register_native(vm, "server.config.audio.add", native_config_audio, GINT_TO_POINTER(1)) &&
+          rrs_vm_register_native(vm, "server.config.audio.wire", native_config_audio, GINT_TO_POINTER(2)) &&
           rrs_vm_register_native(vm, "routing.server.audio.refresh", native_server_audio, GINT_TO_POINTER(1)) &&
           rrs_vm_register_native(vm, "routing.server.audio.save", native_server_audio, GINT_TO_POINTER(2)) &&
           rrs_vm_register_native(vm, "routing.server.audio.default", native_server_audio, GINT_TO_POINTER(3)) &&
