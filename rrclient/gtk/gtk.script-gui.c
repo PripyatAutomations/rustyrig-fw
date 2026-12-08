@@ -1149,6 +1149,73 @@ static void script_gui_command(const rr_event_message_t *message, void *unused) 
       gtk_widget_show_all(page);
       return;
    }
+   if (cmd.action == RR_GUI_PACK) {
+      /* Declarative, frontend-neutral options: expand/fill/hexpand/vexpand,
+       * align, padding and minimum size. Unspecified values preserve GTK. */
+      script_widget_t *child = widget_find(cmd.owner, cmd.id);
+      script_widget_t *parent = widget_find(cmd.owner, cmd.parent);
+      if (!child || !parent || !child->widget || !parent->widget) return;
+      GtkWidget *w = child->widget;
+      GtkWidget *packed = gtk_widget_get_parent(w);
+      if (packed && GTK_IS_FRAME(packed)) packed = GTK_WIDGET(packed);
+      GtkWidget *box = gtk_widget_get_parent(packed ? packed : w);
+      if (!GTK_IS_BOX(box)) {
+         /* Usually a direct child of the row/column. */
+         box = gtk_widget_get_parent(w);
+      }
+      if (!GTK_IS_BOX(box)) return;
+      if (parent->widget != box &&
+          gtk_widget_get_parent(box) != parent->widget) return;
+      gchar **fields = g_strsplit(cmd.value, ";", 24);
+      gboolean expand = FALSE, fill = FALSE;
+      guint padding = 0;
+      GtkPackType pack_type = GTK_PACK_START;
+      gtk_box_query_child_packing(GTK_BOX(box), packed ? packed : w,
+          &expand, &fill, &padding, &pack_type);
+      gboolean horizontal = gtk_orientable_get_orientation(GTK_ORIENTABLE(box)) ==
+                            GTK_ORIENTATION_HORIZONTAL;
+      for (guint i = 0; fields[i]; i++) {
+         gchar **pair = g_strsplit(fields[i], "=", 2);
+         if (pair[0] && pair[1]) {
+            const char *k = pair[0], *v = pair[1];
+            gboolean on = !strcmp(v, "true") || !strcmp(v, "1");
+            if (!strcmp(k, "expand")) expand = on;
+            else if (!strcmp(k, "fill")) fill = on;
+            else if (!strcmp(k, "hexpand")) gtk_widget_set_hexpand(w, on);
+            else if (!strcmp(k, "vexpand")) gtk_widget_set_vexpand(w, on);
+            else if (!strcmp(k, "padding")) {
+               guint n = (guint)g_ascii_strtoull(v, NULL, 10);
+               if (n <= 256) padding = n;
+            } else if (!strcmp(k, "align")) {
+               GtkAlign a = !strcmp(v, "start") ? GTK_ALIGN_START :
+                            !strcmp(v, "end") ? GTK_ALIGN_END :
+                            !strcmp(v, "center") ? GTK_ALIGN_CENTER : GTK_ALIGN_FILL;
+               if (horizontal) gtk_widget_set_halign(w, a);
+               else gtk_widget_set_valign(w, a);
+            } else if (!strcmp(k, "min_width") || !strcmp(k, "min_height")) {
+               int n = (int)g_ascii_strtoll(v, NULL, 10);
+               if (n >= 0 && n <= 4096) {
+                  gint width, height;
+                  gtk_widget_get_size_request(w, &width, &height);
+                  if (!strcmp(k, "min_width")) width = n;
+                  else height = n;
+                  gtk_widget_set_size_request(w, width, height);
+               }
+            } else if (!strcmp(k, "position")) {
+               int n = (int)g_ascii_strtoll(v, NULL, 10);
+               if (n >= 0 && n <= 1024)
+                  gtk_box_reorder_child(GTK_BOX(box), packed ? packed : w, n);
+            } else if (!strcmp(k, "side")) {
+               pack_type = !strcmp(v, "end") ? GTK_PACK_END : GTK_PACK_START;
+            }
+         }
+         g_strfreev(pair);
+      }
+      gtk_box_set_child_packing(GTK_BOX(box), packed ? packed : w,
+                                expand, fill, padding, pack_type);
+      g_strfreev(fields);
+      return;
+   }
    if (cmd.action == RR_GUI_ADD) {
       script_gui_add(&cmd);
       return;
