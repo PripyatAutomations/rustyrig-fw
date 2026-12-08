@@ -354,8 +354,9 @@ static void rrserver_sdr_discovery_error(rrconn_t *client, const char *reason) {
    dict_free(row);
 }
 /* Route editor failures back to its table, rather than only the chat error stream. */
-static void admin_gpio_block_row(const rr_gpio_block_info_t *info,void *user) {
-   rrconn_t *client=user;
+typedef struct { rrconn_t *client; const char *action; } admin_gpio_rows_t;
+static void admin_gpio_block_row_as(const rr_gpio_block_info_t *info,
+                                   rrconn_t *client,const char *action) {
    dict *row=dict_new();
    dict_add(row,"id",info->id);
    dict_add(row,"chip",info->chip);
@@ -372,8 +373,14 @@ static void admin_gpio_block_row(const rr_gpio_block_info_t *info,void *user) {
    dict_add_bool(row,"observed",info->observed);
    dict_add_bool(row,"fault",info->fault);
    dict_add_int(row,"value",info->value);
-   rrserver_admin_send(client,"server-gpio","block",row);
+   rrserver_admin_send(client,"server-gpio",action,row);
    dict_free(row);
+}
+static void admin_gpio_block_row(const rr_gpio_block_info_t *info,void *user) {
+   admin_gpio_block_row_as(info,user,"block");
+}
+static void admin_gpio_state_row(const rr_gpio_block_info_t *info,void *user) {
+   admin_gpio_block_row_as(info,user,"state");
 }
 static void admin_gpio_link_row(const char *source,unsigned source_pin,
                                 const char *target,void *user) {
@@ -3518,12 +3525,15 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
     * Read-only inventory requires admin; changes require owner/superadmin.
     * Only configured line IDs are writable, never arbitrary chip paths. */
    if (g_str_has_prefix(action, "gpio-")) {
-      const bool write = strcmp(action, "gpio-list") != 0;
+      const bool write = strcmp(action, "gpio-list") != 0 && strcmp(action,"gpio-status") != 0;
       if (write && !admin_actor_has_priv(client, "owner|superadmin")) {
          ws_send_error(client, "Owner permission required for GPIO changes");
          dict_free(request); return;
       }
-      if (!strcmp(action, "gpio-list")) {
+      if (!strcmp(action,"gpio-status")) {
+         rr_gpio_blocks_foreach(rig.hardware,admin_gpio_state_row,client);
+         rrserver_admin_send(client,"server-gpio","status-end",NULL);
+      } else if (!strcmp(action, "gpio-list")) {
          rrserver_admin_send(client, "server-gpio", "begin", NULL);
          unsigned sent_lines=0;
          bool truncated=false;
