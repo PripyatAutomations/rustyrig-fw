@@ -36,7 +36,7 @@ typedef struct {
    GPtrArray *inventory, *pending_inventory; /* complete and in-flight wire rows */
    GtkTreeIter domain_root, root, parents[5];
    GHashTable *irc_rows, *expanded;
-   bool valid[5], loading, online, loaded, local_site_seen, root_valid, irc, inventory_push;
+   bool valid[5], loading, online, loaded, local_site_seen, root_valid, irc, inventory_push, quiet_update;
    uint64_t requested_at;
    guint generation;
 } resource_branch;
