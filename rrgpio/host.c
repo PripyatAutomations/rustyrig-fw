@@ -67,6 +67,26 @@ bool rrgpio_host_line(const char *path,unsigned offset,rrgpio_line_info *out) {
    if (!driver) { errno=ENOTSUP; return false; }
    return driver->line(path,offset,out);
 }
+rrgpio_line *rrgpio_host_claim_line(const char *chip,unsigned offset,bool output,
+                                   bool active_low,bool safe,const char *consumer) {
+   if (!driver) { errno=ENOTSUP; return NULL; }
+   return driver->claim(chip,offset,output,active_low,safe,consumer);
+}
+int rrgpio_host_read_line(const rrgpio_line *line) {
+   if (!driver) { errno=ENOTSUP; return -1; }
+   return driver->read(line);
+}
+bool rrgpio_host_write_line(rrgpio_line *line,bool value) {
+   if (!driver) { errno=ENOTSUP; return false; }
+   return driver->write(line,value);
+}
+bool rrgpio_host_release_line(rrgpio_line *line) {
+   if (!driver) { errno=ENOTSUP; return false; }
+   return driver->release(line);
+}
+void rrgpio_host_destroy_line(rrgpio_line *line) {
+   if (driver) driver->destroy(line);
+}
 bool rrgpio_host_configure(const char *id,const char *chip,unsigned offset,
                            bool output,bool active_low,bool safe) {
    if (!driver) { errno=ENOTSUP; return false; }
