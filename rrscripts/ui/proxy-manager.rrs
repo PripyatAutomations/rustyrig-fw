@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
-ui.add(dict { kind="dialog"; id="proxy"; label="Proxy Manager"; });
-ui.add(dict { kind="list"; id="proxies"; parent="proxy"; label="Saved proxies"; height_rows=5; action="load"; });
-ui.add(dict { kind="button"; id="load"; parent="proxy"; label="Load selected proxy"; action="load"; });
-ui.add(dict { kind="entry"; id="name"; parent="proxy"; label="Proxy name"; max_length=127; });
-ui.add(dict { kind="entry"; id="url"; parent="proxy"; label="Proxy URL"; max_length=1024; });
-ui.add(dict { kind="label"; id="message"; parent="proxy"; label="";  });
-ui.add(dict { kind="button"; id="save"; parent="proxy"; label="Save"; action="save"; });
-ui.add(dict { kind="button"; id="delete"; parent="proxy"; label="Delete"; action="delete"; });
-ui.add(dict { kind="button"; id="cancel"; parent="proxy"; label="Back"; action="cancel"; });
+widget rr_ui_layout_2 = ui.widget.create(dict { kind="dialog"; id="proxy"; label="Proxy Manager"; });
+widget rr_ui_layout_3 = ui.widget.create(dict { kind="list"; id="proxies"; parent="proxy"; label="Saved proxies"; height_rows=5; action="load"; });
+widget rr_ui_layout_4 = ui.widget.create(dict { kind="button"; id="load"; parent="proxy"; label="Load selected proxy"; action="load"; });
+widget rr_ui_layout_5 = ui.widget.create(dict { kind="entry"; id="name"; parent="proxy"; label="Proxy name"; max_length=127; });
+widget rr_ui_layout_6 = ui.widget.create(dict { kind="entry"; id="url"; parent="proxy"; label="Proxy URL"; max_length=1024; });
+widget rr_ui_layout_7 = ui.widget.create(dict { kind="label"; id="message"; parent="proxy"; label="";  });
+widget rr_ui_layout_8 = ui.widget.create(dict { kind="button"; id="save"; parent="proxy"; label="Save"; action="save"; });
+widget rr_ui_layout_9 = ui.widget.create(dict { kind="button"; id="delete"; parent="proxy"; label="Delete"; action="delete"; });
+widget rr_ui_layout_10 = ui.widget.create(dict { kind="button"; id="cancel"; parent="proxy"; label="Back"; action="cancel"; });
