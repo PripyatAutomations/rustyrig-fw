@@ -162,3 +162,54 @@ Remaining integration work includes:
 - Register published endpoints and negotiate remote-pin payload types via
   rrprotocol; enforce subscriptions, leases, authorization and fail-safe
   invalidation. Never replay PTT authority.
+
+## Semantic action recorder — client control-layout integration
+
+The shared RustyUI registry is now bound into the client RustyScript host
+(`action.list()`, `action.invoke(id, tuple)`, `action.history.*`, and
+`action.macro.*`). The first registered production action is:
+
+| Action ID | Typed GVariant arguments | Result |
+| --- | --- | --- |
+| `routing.logic.layout.set` | `(a(sdddd))` | Atomic batch of existing control-block IDs, x, y, width, height |
+
+Coordinates use graph units. Width and height are zero for non-note blocks.
+For notes the supported dimensions are 120–1200 by 90–900. A batch rejects
+duplicate or missing IDs, invalid geometry and unfinished drag previews; a
+failed database commit rolls back every changed member.
+
+In GTK, open **Debug → Macro Recorder**. Start recording, move existing control
+blocks (including a group), resize an existing note, and stop. Copy the
+generated RustyScript or save it to the user script root (not autoload).
+The recorded source defines `/recorded-macro`; rename that command before
+loading multiple recordings at once. Replay requires the original stable
+block IDs to exist. Saving a file does not execute it.
+
+The same registry is accessible headlessly, for example:
+
+```c
+action.macro.start();
+action.invoke("routing.logic.layout.set",
+              "([('gate.1', 100.0, 200.0, 0.0, 0.0)],)");
+string source = action.macro.stop();
+```
+
+Real GTK/TUI/control-model saves are compared to the preceding committed
+state. Only geometry-only transactions are adopted by the registry; a drag
+preview is not a recording event. No note text, timer parameters, secrets,
+signal values or full graph snapshots are included. Unsupported control
+topology or text edits invalidate unpaused recordings rather than silently
+omitting them. Paused changes intentionally do not enter the macro.
+Other application domains (PCM, server routing, configuration, pages,
+physical devices and annotations outside the shared control model) are
+not captured by this first recorder.
+
+The semantic layout history is independent of the existing Routing snapshot
+history while the latter is being migrated. Imports/restores invalidate
+semantic history; never assume the two histories have matching cursors.
+The experimental split GTK/core mode disables the action registry until
+its legacy shared-model ownership is resolved.
+
+The headless `rrclient/tests/logic_macro.c` regression exercises actual
+model commits, grouped layout transactions, RustyScript replay, validation,
+persistence rollback, privacy and incomplete recordings.
