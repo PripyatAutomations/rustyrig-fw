@@ -2,6 +2,16 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdarg.h>
+/* Standalone headless routing test does not link the full logging runtime.
+ * Production Log() lives in librustyaxe and is unchanged. */
+void Log(logpriority_t priority, const char *subsys, const char *fmt, ...);
+void Log(logpriority_t priority, const char *subsys, const char *fmt, ...) {
+   (void)priority;
+   (void)subsys;
+   (void)fmt;
+}
+
 #include "../audio.routing.h"
 
 static void selected_device_inventory(void) {
