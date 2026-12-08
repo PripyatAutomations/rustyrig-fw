@@ -114,6 +114,7 @@ int cfg_tick_interval = 100;
  * those long-lived mirrors in step with it. */
 static bool rrserver_config_refresh(const char *key) {
 #ifdef USE_SQLITE
+   rr_server_setup_settings_reapply();
    server_vacuum_interval = rr_db_vacuum_interval("db.vacuum.interval", "6h");
    server_vacuum.next_check = 0;
 #endif
@@ -898,6 +899,9 @@ int main(int argc, char **argv) {
       Log(LOG_CRIT, "core", "Cant open master db at %s", masterdb_path);
       free((void *)masterdb_path);
       exit(EXIT_FAILURE);
+   }
+   if (!rr_server_setup_settings_start()) {
+      Log(LOG_WARN, "config.setup", "Unable to load saved setup settings; using file configuration");
    }
    uint32_t default_vfo_mask = rr_rig_config_default_vfo_mask();
    ws_set_authoritative_vfo_mask(default_vfo_mask);
