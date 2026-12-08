@@ -534,7 +534,18 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
    }
    uint8_t packet[MAX_PACKET];
    rr_hamlib_ipc_header_t h;
-   if (send_packet(fd, RR_HAMLIB_IPC_HELLO, 0, NULL, 0)) {
+   /* Advertise static Hamlib VFO capability bits; rigctld can overstate
+    * support, so live CAT probes remain authoritative. No key-down here. */
+   uint8_t advertised[4] = {0};
+   uint32_t vfo_mask = 0;
+   if (rig->caps) {
+      if (rig->caps->vfo_list & RIG_VFO_A) vfo_mask |= 1u;
+      if (rig->caps->vfo_list & RIG_VFO_B) vfo_mask |= 2u;
+   }
+   rr_hamlib_ipc_put32(advertised,vfo_mask);
+   fprintf(stderr,"rrhamlib: Hamlib caps VFO hints A=%s B=%s (live CAT polling verifies support)\n",
+           vfo_mask & 1u ? "yes" : "unspecified",vfo_mask & 2u ? "yes" : "unspecified");
+   if (send_packet(fd, RR_HAMLIB_IPC_HELLO, 0, advertised, sizeof(advertised))) {
       goto disconnected;
    }
    bool accepted = false;
