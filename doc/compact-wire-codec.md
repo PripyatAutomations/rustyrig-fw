@@ -2,9 +2,11 @@
 
 The live C/native/browser WebSocket transports use the compact codec in
 `librrprotocol/wire.c` and `www/js/webui.wire.js`. The handshake requires the
-single WebSocket subprotocol `rustyrig.v1`; missing or different versions receive
+single WebSocket subprotocol `rustyrig.v2`; missing or different versions receive
 HTTP 426. Native clients check the server's selected version before login.
-There is no old-envelope decoder, alias negotiation or version fallback.
+The version defines the mandatory baseline; CAP LS/REQ/ACK selects optional
+features independently. There is no downgrade to an older major or unrestricted
+internal-envelope decoder.
 
 `librrprotocol/wire-schema.json` is the authoritative operation/field registry.
 `librrprotocol/tests/generate_wire.py` generates the matching C and browser tables;
@@ -157,3 +159,21 @@ it. Its unaligned integer read was replaced with memcpy, preserving native
 hash bytes while avoiding alignment/type-aliasing violations. The alignment
 sanitizer reproduced the old failure; the offset-key regression passes after
 this change. Hardware-specific acceleration is not required for this fix.
+
+## Rolling upgrades and constrained clients
+
+The baseline is `wire.json-v2 binframe.v2 object.inventory-v2`. Hardware,
+codecs, GUI features and services are not implied by those format capabilities.
+The first independently negotiated extension is `wire.optional-meta-v1`.
+Set `server.cap.optional-meta=false` in rrclient to request only the baseline.
+Servers omit optional metadata for baseline-only peers. Unknown descriptive
+root fields and explicit vendor extensions are ignored on receive; controls,
+authentication and routing envelopes remain strict. Unknown operations never
+enter application dispatch, and authenticated requests get an unsupported-operation
+error (request correlation for peers that negotiated the extension).
+
+The direct server-link capability exchange is separate; signed catalog and
+control payloads must not be modified while transiting the cluster. A direct
+peer's optional capabilities do not establish support at a multihop destination.
+End-to-end feature advertisement and gates for individual relay services are
+future work; do not use a neighbor's feature mask as destination authority.

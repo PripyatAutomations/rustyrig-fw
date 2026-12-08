@@ -20,11 +20,12 @@ _CANDIDATES = [
 ]
 def schema_supports_live_files(schema):
     """Binary FILE controls are required by the live integration suite."""
-    for group in schema.get("groups", []):
-        if group.get("type") == "file":
-            return (group.get("fields", {}).get("file.binary") == "binary"
-                    and "file.begin" in group.get("operations", {}))
-    return False
+    groups = {g.get("type"): g for g in schema.get("groups", [])}
+    file = groups.get("file", {})
+    return (file.get("fields", {}).get("file.binary") == "binary"
+            and "file.begin" in file.get("operations", {})
+            and groups.get("object", {}).get("fields", {}).get("object.enabled") == "enabled"
+            and groups.get("error", {}).get("fields", {}).get("request.id") == "request.id")
 
 
 # Multiple installed/source copies are common after splitting librrprotocol.
@@ -93,7 +94,7 @@ def transform(message, encode):
     raise ValueError('Unregistered wire operation')
 
 class WebSocket:
-    def __init__(self, port, tls_context=None):
+    def __init__(self, port, tls_context=None, optional_meta=False, negotiate=True):
         self.socket = socket.create_connection(("127.0.0.1", port), timeout=3)
         if tls_context:
             self.socket = tls_context.wrap_socket(self.socket, server_hostname="localhost")
@@ -112,6 +113,18 @@ class WebSocket:
         protocols = [line.split(b":", 1)[1].strip() for line in headers.split(b"\r\n")[1:]
                      if line.split(b":", 1)[0].lower() == b"sec-websocket-protocol"]
         assert protocols == [b"rustyrig.v2"], ("invalid WebSocket subprotocol response", protocols)
+        if negotiate:
+            self.negotiate(optional_meta)
+
+    def negotiate(self, optional_meta=False):
+        baseline = "wire.json-v2 binframe.v2 object.inventory-v2"
+        self.send_payload(b'{"op":"cap.ls","version":2}', 1)
+        offer = self.until(lambda m: m.get("cap", {}).get("cmd") == "ls")["cap"]
+        assert set(baseline.split()) <= set(offer["features"].split()), offer
+        requested = baseline + (" wire.optional-meta-v1" if optional_meta else "")
+        self.send_payload(json.dumps({"op":"cap.req","version":2,"features":requested}).encode(), 1)
+        ack = self.until(lambda m: m.get("cap", {}).get("cmd") in ("ack","nak"))["cap"]
+        assert ack["cmd"] == "ack" and set(ack["features"].split()) == set(requested.split()), ack
 
 
     def exact(self, length):

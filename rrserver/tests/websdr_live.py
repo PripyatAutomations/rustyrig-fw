@@ -73,15 +73,26 @@ pcm-hub=true
 env = dict(os.environ, LD_LIBRARY_PATH=str(ROOT))
 clients = []
 
-def login(name):
-    client = WebSocket(port, tls); clients.append(client)
+def login(name, optional_meta=False):
+    client = WebSocket(port, tls, optional_meta=optional_meta); clients.append(client)
     client.send({'msg': {'type': 'auth'}, 'auth': {'cmd': 'login', 'user': name}})
     challenge = client.until(lambda m: m.get('auth', {}).get('cmd') == 'challenge')['auth']
     assert challenge['method'] == 'tls-password-v1', challenge
     client.send({'msg': {'type': 'auth'}, 'auth': {'cmd': 'pass', 'user': name, 'pass': 'test-password', 'method': challenge['method'], 'token': challenge['token']}})
     client.until(lambda m: m.get('auth', {}).get('cmd') == 'authorized')
     client.send({'msg': {'type': 'object'}, 'object': {'cmd': 'snapshot'}, 'request': {'id': 'initial'}})
-    client.until(lambda m: m.get('object', {}).get('cmd') == 'end')
+    descriptors = []
+    def snapshot_done(m):
+        obj = m.get('object', {})
+        if obj.get('cmd') == 'descriptor' and obj.get('type') in ('rig', 'vfo'):
+            descriptors.append(obj)
+        return obj.get('cmd') == 'end'
+    client.until(snapshot_done)
+    assert descriptors and all(('enabled' in obj) == optional_meta for obj in descriptors), descriptors
+    if optional_meta:
+        client.send_payload(b'{"op":"future.feature","request":{"id":"unsupported-test"}}', 1)
+        error = client.until(lambda m: m.get('error', {}).get('code') == 'unsupported-operation')
+        assert error.get('request', {}).get('id') == 'unsupported-test', error
     return client
 
 def request(client, endpoint, action='connect'):
@@ -129,7 +140,7 @@ def stop(process, signum=signal.SIGTERM, verify=False):
 with (work / 'console.log').open('w') as console:
     process = run()
     try:
-        listener = login('LISTENER'); connector = login('CONNECTOR'); manager = login('MANAGER')
+        listener = login('LISTENER'); connector = login('CONNECTOR'); manager = login('MANAGER', optional_meta=True)
         configured = f'http://127.0.0.1:{fixture.port}/'
         arbitrary = f'http://127.0.0.1:{second.port}/'
         assert not request(listener, configured)['error']

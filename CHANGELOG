@@ -1,5 +1,9 @@
 rustyrig-fw (1.0.8) testing; urgency=medium
 
+  * Negotiate v2 baseline and optional metadata features before WebSocket login;
+    downgrade descriptors for baseline peers, classify unsupported operations,
+    and track capabilities for authenticated direct mesh neighbors.
+
   * Schedule SQLite VACUUM on server and native client with persistent last-success\n    and client restart counters; accept dhms durations (bare minutes), check at\n    startup, and preserve manual compaction as a successful maintenance run.\n
   * Open the normal canvas context menu from an unmodified blank-area
     double-click in both Routing and SrvRouting patchbay/rackbay views.
@@ -42,7 +46,7 @@ rustyrig-fw (1.0.8) testing; urgency=medium
 
   * Prepare rustyrig-fw 1.0.8 release.
 
- -- Pripyat Automations <dangerousdevices@istabpeople.com>  Tue, 08 Dec 2026 13:49:09 +0000
+ -- Pripyat Automations <dangerousdevices@istabpeople.com>  Tue, 08 Dec 2026 14:20:00 +0000
 
 rustyrig-fw (1.0.7) testing; urgency=medium
 

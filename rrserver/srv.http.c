@@ -636,35 +636,8 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
          dict_add(answer, "cap.cmd", "ls");
          dict_add(answer, "cap.features", RR_WIRE_BASE_FEATURES " " RR_WIRE_OPTIONAL_FEATURE);
       } else if (!strcmp(cmd, "req")) {
-         /* v2 baseline features can be negotiated individually. Unknown names are rejected, never silently treated as supported. */
-         const char *supported[] = {"wire.json-v2", "binframe.v2", "object.inventory-v2", RR_WIRE_OPTIONAL_FEATURE};
-         bool valid = dict_get_int(d, "cap.version", 0) == RR_PROTOCOL_VERSION &&
-                      rr_wire_feature_has(requested, "wire.json-v2") &&
-                      rr_wire_feature_has(requested, "binframe.v2") &&
-                      rr_wire_feature_has(requested, "object.inventory-v2");
-         char *copy = strdup(requested), *save = NULL;
-
-         if (!copy) {
-            dict_free(answer);
-            goto cleanup;
-         }
-
-         for (char *item = strtok_r(copy, " ", &save); item; item = strtok_r(NULL, " ", &save)) {
-            bool known = false;
-
-            for (unsigned i = 0; i < sizeof(supported) / sizeof(supported[0]); i++) {
-               if (!strcmp(item, supported[i])) {
-                  known = true;
-                  break;
-               }
-            }
-
-            if (!known) {
-               valid = false;
-            }
-         }
-
-         free(copy);
+         bool valid = rr_wire_feature_request_valid(dict_get_int(d, "cap.version", 0), requested,
+                                                    RR_WIRE_FEATURE_BASELINE | RR_WIRE_FEATURE_OPTIONAL_META);
          accepted = valid && *requested;
          dict_add(answer, "cap.cmd", accepted ? "ack" : "nak");
          dict_add(answer, "cap.features", requested);
@@ -678,7 +651,7 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
       }
       result = ws_send_dict(NULL, cptr, answer, WEBSOCKET_OP_TEXT);
       if (!strcmp(cmd, "req") && result && accepted)
-         rr_wire_peer_set(cptr, rr_wire_feature_has(requested, RR_WIRE_OPTIONAL_FEATURE) ? RR_WIRE_FEATURE_OPTIONAL_META : 0);
+         rr_wire_peer_set(cptr, rr_wire_feature_mask(requested));
       dict_free(answer);
    } else if (!strcmp(msg_type, "object") || !strcmp(msg_type, "property")) {
       extern bool rr_object_server_request(rrconn_t *, dict *);
@@ -918,6 +891,14 @@ bool ws_handle_payload(rrconn_t *cptr, const void *data, size_t len, bool binary
       }
       ws_send_error(cptr, "Invalid RustyRig wire message");
 
+      return false;
+   }
+   const char *family = dict_get(d, "msg.type", "");
+   const char *auth = dict_get(d, "auth.cmd", "");
+   if (!strcmp(family, "auth") && (!strcmp(auth, "login") || !strcmp(auth, "pass")) &&
+       (rr_wire_peer_features(cptr) & RR_WIRE_FEATURE_BASELINE) != RR_WIRE_FEATURE_BASELINE) {
+      ws_send_error(cptr, "Required protocol capabilities must be negotiated before login");
+      dict_free(d);
       return false;
    }
    bool accepted = ws_process_dict(cptr, d);

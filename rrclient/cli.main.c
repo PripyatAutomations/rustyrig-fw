@@ -138,9 +138,11 @@ static bool ws_txtframe_dispatch(rrconn_t *cptr, dict *d) {
    if (msg_type && !strcmp(msg_type, "cap")) {
       const char *cmd = dict_get(d, "cap.cmd", "");
       const char *features = dict_get(d, "cap.features", "");
-      bool baseline = dict_get_int(d, "cap.version", 0) == RR_PROTOCOL_VERSION &&
-                      rr_wire_feature_has(features, "wire.json-v2") && rr_wire_feature_has(features, "binframe.v2") &&
-                      rr_wire_feature_has(features, "object.inventory-v2");
+      unsigned required = rr_wire_required_features(dict_get_int(d, "cap.version", 0));
+      unsigned offered = rr_wire_feature_mask(features);
+      bool baseline = required && (offered & required) == required;
+      /* An authenticated session may not be restarted by a late CAP ACK. */
+      if (cptr->sent_login || cptr->authenticated) return true;
       if (!strcmp(cmd, "ls") && baseline && !cptr->authenticated) {
          dict *request = dict_new();
          if (!request) return false;
@@ -171,14 +173,13 @@ static bool ws_txtframe_dispatch(rrconn_t *cptr, dict *d) {
       if (!login_user) {
          return false;
       }
-      rr_wire_peer_set(cptr, cfg_get_bool("server.cap.optional-meta", true) &&
-                       rr_wire_feature_has(features, RR_WIRE_OPTIONAL_FEATURE) ? RR_WIRE_FEATURE_OPTIONAL_META : 0);
-      if (cptr->authenticated) return true;
+      unsigned allowed = required | (cfg_get_bool("server.cap.optional-meta", true) ? RR_WIRE_FEATURE_OPTIONAL_META : 0);
+      rr_wire_peer_set(cptr, offered & allowed);
       Log(LOG_INFO, "ws.cap", "Negotiated capabilities: %s", features);
       ws_send_hello(cptr);
-      ws_send_login(cptr, login_user);
+      cptr->sent_login = ws_send_login(cptr, login_user);
 
-      return true;
+      return cptr->sent_login;
    }
 
    if (msg_type &&
