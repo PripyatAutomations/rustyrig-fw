@@ -156,13 +156,33 @@ static gboolean resource_control_snapshot_poll(gpointer data) {
       return G_SOURCE_CONTINUE;
    }
 
-   if (!dict_get_bool((dict *)snapshot, "found", false) || !dict_get_bool((dict *)snapshot, "known", false)) {
+   if (!dict_get_bool((dict *)snapshot, "found", false) || !dict_get_bool((dict *)snapshot, "known", false) ||
+       !dict_get_bool((dict *)snapshot, "available", false)) {
       gtk_label_set_text(GTK_LABEL(edit->label), "The current value is not available from this rig.");
       edit->timer = 0;
-
       return G_SOURCE_REMOVE;
    }
-   edit->original = CLAMP(atoi(dict_get((dict *)snapshot, "value", "50")), 0, 100);
+   const char *type = dict_get((dict *)snapshot, "type", "");
+   const char *enum_values = dict_get((dict *)snapshot, "enum", "");
+   if ((strcmp(type, "integer") && strcmp(type, "int") && strcmp(type, "boolean") && strcmp(type, "bool")) || *enum_values) {
+      gtk_label_set_text(GTK_LABEL(edit->label), "This control needs a native type/enum editor; no unsafe slider write will be sent.");
+      edit->timer = 0;
+      return G_SOURCE_REMOVE;
+   }
+   const gboolean boolean = !strcmp(type, "boolean") || !strcmp(type, "bool");
+   const int minimum = boolean ? 0 : atoi(dict_get((dict *)snapshot, "minimum", "0"));
+   const int maximum = boolean ? 1 : atoi(dict_get((dict *)snapshot, "maximum", "100"));
+   const int step = boolean ? 1 : MAX(1, atoi(dict_get((dict *)snapshot, "step", "1")));
+   if (minimum >= maximum || maximum - (long long)minimum > 1000000) {
+      gtk_label_set_text(GTK_LABEL(edit->label), "Invalid control range advertised by the server.");
+      edit->timer = 0;
+      return G_SOURCE_REMOVE;
+   }
+   gtk_range_set_range(GTK_RANGE(edit->scale), minimum, maximum);
+   gtk_range_set_increments(GTK_RANGE(edit->scale), step, MAX(step, (maximum - minimum) / 10));
+   gtk_range_set_round_digits(GTK_RANGE(edit->scale), 0);
+   edit->read_only = edit->read_only || !dict_get_bool((dict *)snapshot, "writable", false);
+   edit->original = CLAMP(atoi(dict_get((dict *)snapshot, "value", "")), minimum, maximum);
    edit->known = true;
    edit->suppress = TRUE;
    gtk_range_set_value(GTK_RANGE(edit->scale), edit->original);
