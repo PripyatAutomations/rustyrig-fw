@@ -4,6 +4,10 @@
 end-user **RustyRig User Handbook** and scripting developer reference.
 **Status:** proposed publication structure; the handbook generator is not
 implemented yet. This is a documentation manifest, not generated output.
+For confirmed stale docs, correction history, unverified claims and the
+planned `rustyrig-doc` destination, consult the
+[December 8 cross-repository documentation audit](DOCUMENTATION-AUDIT-2026-12-08.md).
+No files have been moved to the future repository.
 
 ## Canonical documentation and ownership
 
