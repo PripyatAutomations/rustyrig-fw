@@ -4123,12 +4123,11 @@ static void audio_physical_capture_menu(GdkEventButton *event, guint index) {
    GtkWidget *menu = gtk_menu_new();
    const gboolean exported = audio_document && index < audio_document->capture_count &&
                                audio_document->captures[index].virtual_slot != 0;
-   server_audio_view_t activation_view;
-   server_audio_view_build(&activation_view);
-   guint activation_node=audio_capture_base()+index;
-   gboolean inactive=activation_node<activation_view.count &&
-      (activation_view.nodes[activation_node].stale || activation_view.nodes[activation_node].failed);
-   server_audio_view_clear(&activation_view);
+   server_audio_view_t view;
+   server_audio_view_build(&view);
+   guint node=audio_capture_base()+index;
+   gboolean inactive=node<view.count &&
+      (view.nodes[node].stale || view.nodes[node].failed);
    if (inactive && audio_card_can_activate(index)) {
       GtkWidget *activate=gtk_menu_item_new_with_label("Activate block");
       g_object_set_data(G_OBJECT(activate),"capture-index",GUINT_TO_POINTER(index+1u));
@@ -4146,9 +4145,6 @@ static void audio_physical_capture_menu(GdkEventButton *event, guint index) {
    g_object_set_data(G_OBJECT(remove), "capture-index", GUINT_TO_POINTER(index + 1u));
    g_signal_connect(remove, "activate", G_CALLBACK(audio_remove_physical_capture), NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), remove);
-   server_audio_view_t view;
-   server_audio_view_build(&view);
-   guint node = audio_capture_base() + index;
    if (node < view.count) {
       audio_page_menu_append(menu, view.ids[node]);
       rig_visual_menu(menu, view.ids[node]);
