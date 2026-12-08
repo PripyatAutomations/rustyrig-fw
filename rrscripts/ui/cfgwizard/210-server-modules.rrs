@@ -64,7 +64,8 @@ bool wz_admin_ready() {
 void wz_setting_form(string parent, int i, dict row) {
     string id = "wz_setting_" + string.str(i)
     state.set("wz.setting.expected.s" + string.str(i), row.value)
-    ui.add(parent, "frame", id, row.label)
+    widget frame = ui.widget.create(ui.widget.get(parent), "frame", id, row.label)
+    ui.pack(parent, frame, dict { fill=true; hexpand=true; padding=4; })
     wz_label(id, id + "_key", row.key)
     if (!row.writable) {
         wz_label(id, id + "_value", row.value)
