@@ -477,6 +477,16 @@ static void script_gui_core_command(const rr_event_message_t *message, void *unu
    if (!script_gui_values) {
       return;
    }
+   if (cmd.action == RR_GUI_ADD) {
+      /* ui.val() must be usable immediately after create(), before GTK has
+       * processed its queued command or the user has edited the control. */
+      const char *initial = cmd.value;
+      if (!strcmp(cmd.kind, "label") || !strcmp(cmd.kind, "button") ||
+          !strcmp(cmd.kind, "frame")) {
+         initial = cmd.text;
+      }
+      script_gui_save(cmd.owner, cmd.id, cmd.kind, initial);
+   }
    if (cmd.action == RR_GUI_DESTROY) {
       char *key = script_gui_key(cmd.owner, cmd.id);
       g_hash_table_remove(script_gui_values, key);
