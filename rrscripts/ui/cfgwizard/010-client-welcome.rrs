@@ -1,6 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-only
-
-ui.add(dict { kind="panel"; id="client_welcome"; label="Client setup"; spacing=12; });
-
-ui.add(dict { kind="label"; id="intro"; parent="client_welcome";
-    label="Client configuration is separate from the remote server. Choose local sound devices in Routing and configure server profiles in the Servers window."; });
+// Client-side wizard: ordinary RustyScript page, no remote server writes.
+event script.init {
+    if (!ui.wizard.attach()) {
+        log.warn("Client setup page could not attach to the wizard.")
+        return
+    }
+    string root = state.get("wz.page.root")
+    if (root == "") return
+    ui.add(root, "label", "wz_client_intro",
+        "Client configuration is separate from the remote server. Set local capture and playback cards in Routing, and configure server profiles in the Servers window.")
+    ui.wrap("wz_client_intro", true)
+    ui.add(root, "label", "wz_client_help",
+        "For a remote station, run /server-setup while connected to that server. Physical audio devices on rrserver are not the same as your local laptop or desktop devices.")
+    ui.wrap("wz_client_help", true)
+}
