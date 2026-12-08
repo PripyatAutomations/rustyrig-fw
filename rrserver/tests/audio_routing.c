@@ -2,10 +2,9 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include <stdarg.h>
+#include <librustyaxe/logger.h>
 /* Standalone headless routing test does not link the full logging runtime.
  * Production Log() lives in librustyaxe and is unchanged. */
-void Log(logpriority_t priority, const char *subsys, const char *fmt, ...);
 void Log(logpriority_t priority, const char *subsys, const char *fmt, ...) {
    (void)priority;
    (void)subsys;
