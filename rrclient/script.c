@@ -1250,6 +1250,24 @@ static rrs_value_t *native_wizard_pages(rrs_vm_t *vm, int argc, const rrs_value_
    return pages;
 }
 
+/* Bounded arrays are values in RustyScript. Expose safe inspection for
+ * scripts that build arbitrary numbers of controls from catalog data. */
+static rrs_value_t *native_wizard_array(rrs_vm_t *vm, int argc, const rrs_value_t *const args[], void *user) {
+   const bool at = GPOINTER_TO_INT(user) != 0;
+   if (argc != (at ? 2 : 1) || rrs_value_type(args[0]) != RRS_ARRAY ||
+       (at && rrs_value_type(args[1]) != RRS_INT)) {
+      rrs_vm_raise(vm, "ui.wizard.count(array) / ui.wizard.at(array,index)");
+      return NULL;
+   }
+   if (!at) {
+      return rrs_integer(rrs_array_length(args[0]));
+   }
+   int64_t index = rrs_value_int(args[1]);
+   const rrs_value_t *value = index >= 0 && (uint64_t)index < rrs_array_length(args[0])
+      ? rrs_array_get(args[0], (size_t)index) : NULL;
+   return value ? rrs_value_copy(value) : rrs_null();
+}
+
 /* All requests go through the established authenticated admin transport.
  * No generic remote configuration setter or privileged script VM. */
 static rrs_value_t *native_server_config(rrs_vm_t *vm, int argc, const rrs_value_t *const args[], void *user) {
@@ -2877,6 +2895,8 @@ static bool register_window_api(rrs_vm_t *vm) {
           rrs_vm_register_native(vm, "routing.utility.open", native_routing_utility, GINT_TO_POINTER(10)) &&
           rrs_vm_register_native(vm, "routing.utility.listener", native_routing_utility, GINT_TO_POINTER(11)) &&
           rrs_vm_register_native(vm, "ui.wizard.pages", native_wizard_pages, NULL) &&
+          rrs_vm_register_native(vm, "ui.wizard.count", native_wizard_array, NULL) &&
+          rrs_vm_register_native(vm, "ui.wizard.at", native_wizard_array, GINT_TO_POINTER(1)) &&
           rrs_vm_register_native(vm, "server.config.profile", native_server_config, GINT_TO_POINTER(0)) &&
           rrs_vm_register_native(vm, "server.config.refresh", native_server_config, GINT_TO_POINTER(1)) &&
           rrs_vm_register_native(vm, "server.config.rig.save", native_server_config, GINT_TO_POINTER(2)) &&
