@@ -480,8 +480,8 @@ decode workers), both when files are assigned and when boards are restored
 on restart. Each pad retains an immutable, file-backed mapped 16 kHz S16LE
 mono/stereo PCM clip. Normal pad playback uses the already-running
 soundboard mixer sources and a lightweight 20 ms core clock: **it does
-not launch a new decoder per click**. A five-millisecond attack/release
-fade removes hard start/stop discontinuities. Stopping a pad leaves its
+not launch a new decoder per click**. A ten-millisecond attack/release
+fade reduces start/stop discontinuities. Stopping a pad leaves its
 prepared clip ready for another press; replacing/clearing a file or deleting
 a board releases the previous cache. Pads outside the currently visible
 grid are prepared too.
