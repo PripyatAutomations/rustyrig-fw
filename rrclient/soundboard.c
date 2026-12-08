@@ -457,24 +457,47 @@ static gpointer board_read_pcm(gpointer data) {
    return NULL;
 }
 static void board_stop(rr_board_t *board);
-/* A single core timer mixes ALL active pad voices to the board's two
- * existing output streams. No pad owns an audio device, DSP engine, or timer.
- * Separate per-voice attack/release prevents clicky overlaps/retriggers. */
+/* A single core-owned 20 ms mixer handles warmed voices AND compatibility
+ * streaming PCM. Never push them independently into the output FIFO. */
 static gboolean board_cached_tick(gpointer data) {
    rr_board_t *board = data;
-   if (!board->info.board || !rr_soundboard_voices_active(&board->voices))
+   const gboolean voices = rr_soundboard_voices_active(&board->voices);
+   rr_board_pcm_t *stream = g_queue_pop_head(&board->stream_pending);
+   if (!voices && !stream) {
+      if (board->player) return G_SOURCE_CONTINUE;
       goto finished;
-   bool right_connected = audio_soundboard_has_consumer(board->right_id);
+   }
+   gboolean right_connected = audio_soundboard_has_consumer(board->right_id);
    for (unsigned bus = 0; bus < 3; bus++)
       right_connected |= board->info.mixer_mask[1][bus] != 0;
-   gint16 left[320], right[320];
-   if (!rr_soundboard_voices_mix(&board->voices, left, right, G_N_ELEMENTS(left), right_connected))
-      goto finished;
+   gint16 left[320] = {0}, right[320] = {0};
+   if (voices)
+      rr_soundboard_voices_mix(&board->voices, left, right, G_N_ELEMENTS(left), right_connected);
+   if (stream) {
+      for (unsigned i = 0; i < stream->frames; i++) {
+         const gint32 l = stream->pcm[i * stream->channels];
+         const gint32 r = stream->channels == 2 ? stream->pcm[i * 2 + 1] : 0;
+         const gint32 mono = stream->channels == 2 && !right_connected ? (l + r) / 2 : l;
+         const unsigned elapsed = board->fade_position++;
+         const unsigned remaining = stream->frames - i;
+         const float attack = elapsed < RR_BOARD_FADE_FRAMES ?
+            (float)elapsed / RR_BOARD_FADE_FRAMES : 1.f;
+         const float release = stream->final && remaining <= RR_BOARD_FADE_FRAMES ?
+            (float)(remaining - 1) / RR_BOARD_FADE_FRAMES : 1.f;
+         const float gain = fminf(attack, release);
+         left[i] = rr_soundboard_limit_sample((gint64)left[i] + lrintf(mono * gain));
+         right[i] = rr_soundboard_limit_sample((gint64)right[i] + lrintf(r * gain));
+      }
+      if (stream->final) board->fade_position = 0;
+      g_atomic_int_add(&board_pending[stream->slot], -1);
+      g_free(stream);
+   }
    audio_soundboard_feed(board->id, left, G_N_ELEMENTS(left));
    audio_soundboard_feed(board->right_id, right, G_N_ELEMENTS(right));
    board->last_left = left[G_N_ELEMENTS(left) - 1];
    board->last_right = right[G_N_ELEMENTS(right) - 1];
-   board->last_valid = rr_soundboard_voices_active(&board->voices);
+   board->last_valid = rr_soundboard_voices_active(&board->voices) ||
+                       !g_queue_is_empty(&board->stream_pending) || board->player != NULL;
    if (board->last_valid) return G_SOURCE_CONTINUE;
 finished:
    if (board->cached_source) {
@@ -483,44 +506,55 @@ finished:
       board->cached_source = NULL;
    }
    board->last_valid = FALSE;
-   board->info.playing = board->player != NULL;
+   board->info.playing = FALSE;
    event_emit("client.audio.route.changed", NULL, NULL);
    return G_SOURCE_REMOVE;
 }
+static void board_mixer_start(rr_board_t *board) {
+   if (board->cached_source || !board->info.board) return;
+   board->cached_source = g_timeout_source_new(20);
+   g_source_set_priority(board->cached_source, G_PRIORITY_HIGH);
+   g_source_set_callback(board->cached_source, board_cached_tick, board, NULL);
+   g_source_attach(board->cached_source, rrclient_core_context());
+   /* Pre-roll two buffers; a subsequent trigger never advances an already
+    * running mixer clock. */
+   board_cached_tick(board);
+   if (board->cached_source) board_cached_tick(board);
+}
 static void board_start_cached(rr_board_t *board, unsigned pad, const rr_board_pad_t *clip) {
-   const gboolean was_running = rr_soundboard_voices_active(&board->voices);
    if (!rr_soundboard_voices_start(&board->voices, pad, clip->pcm, clip->channels, clip->frames))
       return;
    board->info.playing = TRUE;
-   if (!board->cached_source) {
-      board->cached_source = g_timeout_source_new(20);
-      g_source_set_priority(board->cached_source, G_PRIORITY_HIGH);
-      g_source_set_callback(board->cached_source, board_cached_tick, board, NULL);
-      g_source_attach(board->cached_source, rrclient_core_context());
+   board_mixer_start(board);
+}
+/* Retire only the single uncached fallback decoder. Prepared voices
+ * continue uninterrupted, and old asynchronous chunks are invalidated. */
+static void board_stream_stop(rr_board_t *board) {
+   const unsigned slot = (unsigned)(board - boards);
+   board->generation++;
+   g_atomic_int_inc(&board_play_epoch[slot]);
+   if (board->player) {
+      g_subprocess_force_exit(board->player);
+      g_clear_object(&board->player);
    }
-   /* Only prime an empty output. When playing already, triggering another
-    * voice must not advance the entire board's audio clock. */
-   if (!was_running) {
-      board_cached_tick(board);
-      if (board->cached_source) board_cached_tick(board);
+   rr_board_pcm_t *chunk;
+   while ((chunk = g_queue_pop_head(&board->stream_pending))) {
+      g_atomic_int_add(&board_pending[chunk->slot], -1);
+      g_free(chunk);
    }
+   board->fade_position = 0;
+   board->playing_pad = 0;
 }
 static void board_stop(rr_board_t *board) {
-   board->generation++;
-   g_atomic_int_inc(&board_play_epoch[board - boards]);
    board_release(board);
+   board_stream_stop(board);
    if (board->cached_source) {
       g_source_destroy(board->cached_source);
       g_source_unref(board->cached_source);
       board->cached_source = NULL;
    }
    rr_soundboard_voices_clear(&board->voices);
-   board->playing_pad = 0;
-   if (board->player) {
-      g_subprocess_force_exit(board->player);
-      g_clear_object(&board->player);
-   }
-   board->info.playing = false;
+   board->info.playing = FALSE;
 }
 static void board_key(char *key, size_t capacity, unsigned board, const char *field) {
    snprintf(key, capacity, "audio.soundboard.%u.%s", board, field);
