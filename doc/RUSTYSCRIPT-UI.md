@@ -1,3 +1,57 @@
+## First-class widget handles and packing
+
+RustyScript now supports the `widget` value type for script-owned windows
+and controls. Handles contain an opaque widget ID, not a GTK pointer;
+the script VM's GUI owner continues to isolate widgets from other scripts.
+The existing string-ID APIs (`ui.add`, `ui.set`, `ui.val`) remain supported.
+
+```c
+widget win = ui.window.create("audio_window", "Audio")
+widget column = ui.column.create(win, "audio_controls")
+widget entry = ui.entry.create(column, "rig_name", "Rig name", "rig0")
+widget save = ui.button.create(column, "rig_save", "Save")
+
+column.pack(entry, dict { expand=true; fill=true; hexpand=true; padding=6; })
+column.pack(save, dict { expand=false; fill=false; align="end"; padding=6; })
+save.text = "Apply"
+win.show()
+```
+
+Use `ui.widget.create(parent,type,id,label[,value])` for arbitrary widget
+kinds, or `ui.row.create`, `ui.column.create`, `ui.button.create`,
+`ui.entry.create`, and `ui.window.create`. Existing controls can be
+referenced with `ui.widget.get(id)`. A window may have its own ID, and
+one script can own multiple windows. `widget.id` returns the stable ID;
+`widget.text` and `widget.value` read current cached values and can
+be assigned, while `.show()`, `.hide()`, `.destroy()`, `.set(value)`,
+`.val()`, and `.pack(child[,options])` dispatch existing UI requests.
+
+A `widget` is a typed value: it compares equal to its ID string, which
+allows handlers such as `if (event.id == save)`. References may be placed
+in arrays and dictionaries. UI mutations still run asynchronously on the
+GTK thread. Do not use a handle after destroying its widget, and do not
+assume that assigning a value automatically makes it a RustyScript global.
+
+Packing uses GTK-like *expand* versus *fill* semantics, but is represented
+independently of GTK:
+
+| Key | Meaning |
+| --- | --- |
+| `expand` | Allocate additional space along the parent's box axis |
+| `fill` | Fill the allocated box slot |
+| `hexpand`, `vexpand` | Request extra horizontal/vertical space |
+| `align` | `start`, `center`, `end`, `fill` on the cross axis |
+| `padding` | Box packing pixels, 0–256 |
+| `min_width`, `min_height` | Minimum pixel size, 0–4096 |
+| `position` | Position within the box, starting at zero |
+| `side` | `start` (default) or `end` |
+
+`ui.pack(parent,child[,dict])` also accepts string IDs, so existing scripts
+can incrementally opt into packing. Unspecified values keep the existing
+widget defaults. These packing properties currently apply to GTK row and
+column containers; non-GTK backends can implement the same protocol without
+changing script source.
+
 **Getting started:** [RustyScript illustrated guide](RUSTYSCRIPT-START-HERE.md).
 
 # RustyScript script-defined user interfaces
