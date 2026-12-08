@@ -244,8 +244,20 @@ static gboolean server_mark_release(GdkEventButton *event) {
 
 static GtkWidget *audio_wire_sag_spin;
 static gulong audio_wire_sag_handler;
-static GtkWidget *audio_shadow_spins[4];
+static GtkWidget *audio_shadow_spins[4], *audio_shadows_enabled;
 static gboolean audio_shadow_updating;
+static void audio_shadows_enabled_toggled(GtkToggleButton *toggle, gpointer unused) {
+   (void)unused;
+   if (!audio_shadow_updating)
+      rr_gtk_routing_shadows_enabled_set(gtk_toggle_button_get_active(toggle));
+}
+void gtk_server_routing_shadows_enabled_sync(gboolean enabled) {
+   audio_shadow_updating = TRUE;
+   if (GTK_IS_TOGGLE_BUTTON(audio_shadows_enabled))
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(audio_shadows_enabled), enabled);
+   audio_shadow_updating = FALSE;
+   if (audio_canvas) gtk_widget_queue_draw(audio_canvas);
+}
 static void audio_wire_sag_changed(GtkSpinButton *, gpointer);
 static void audio_shadows_changed(GtkSpinButton *spin, gpointer unused) {
    (void)spin; (void)unused;
@@ -8000,7 +8012,11 @@ GtkWidget *gtk_server_routing_page(void) {
                                &wire_shadow_size, &wire_shadow_offset);
    rrui_gtk_patch_wire_settings_t wire_controls = rrui_gtk_patch_wire_settings(
       settings_body, rr_gtk_routing_wire_sag_get(), gtk_patchbay_wire_knob_visible(),
-      block_shadow_size, block_shadow_offset, wire_shadow_size, wire_shadow_offset);
+      block_shadow_size, block_shadow_offset, wire_shadow_size, wire_shadow_offset,
+      rr_gtk_routing_shadows_enabled_get());
+   audio_shadows_enabled = wire_controls.shadows_enabled;
+   g_object_add_weak_pointer(G_OBJECT(wire_controls.shadows_enabled), (gpointer *)&audio_shadows_enabled);
+   g_signal_connect(wire_controls.shadows_enabled, "toggled", G_CALLBACK(audio_shadows_enabled_toggled), NULL);
    audio_wire_sag_spin = wire_controls.sag;
    g_object_add_weak_pointer(G_OBJECT(wire_controls.sag), (gpointer *)&audio_wire_sag_spin);
    g_signal_connect(wire_controls.knob, "toggled", G_CALLBACK(server_wire_knob_toggled), NULL);
