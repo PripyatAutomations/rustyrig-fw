@@ -80,6 +80,7 @@ bool rrserver_admin_send(rrconn_t *client, const char *table, const char *action
 typedef struct {
    rrconn_t *client;
    unsigned count;
+   const char *table;
 } rr_admin_audio_scan_t;
 static void admin_host_audio_row(const rr_audio_host_device_t *device, void *userdata) {
    rr_admin_audio_scan_t *scan = userdata;
@@ -115,7 +116,7 @@ static void admin_host_audio_row(const rr_audio_host_device_t *device, void *use
       dict_add(row, "saved_profile", saved_profile);
       dict_add(row, "active_profile", device->state);
    }
-   if (rrserver_admin_send(scan->client, "audio-devices", "row", row)) {
+   if (rrserver_admin_send(scan->client, scan->table ? scan->table : "audio-devices", scan->table ? "device" : "row", row)) {
       scan->count++;
    }
    dict_free(row);
@@ -135,7 +136,7 @@ static void admin_host_audio_profile(const rr_audio_host_profile_t *profile, voi
    dict_add(row, "name", profile->name);
    dict_add(row, "description", profile->description);
    dict_add_bool(row, "active", profile->active);
-   if (rrserver_admin_send(scan->client, "audio-devices", "row", row)) {
+   if (rrserver_admin_send(scan->client, scan->table ? scan->table : "audio-devices", scan->table ? "device" : "row", row)) {
       scan->count++;
    }
    dict_free(row);
@@ -2606,6 +2607,7 @@ static void handle_script_admin(rrconn_t *client, dict *request, const char *act
  * output is applied by receiving, editing or saving a workspace snapshot. */
 typedef struct {
    rrconn_t *client;
+   bool configuration_only;
 } rr_server_rig_catalog_t;
 static bool rr_server_audio_send_port(rrconn_t *client, const rr_audio_route_port_descriptor_t *port) {
    if (!client || !port || !port->block_id) {
@@ -2846,8 +2848,11 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio, void *userdata)
       mode = cfg_get("audio.pipeline-mode");
    }
    dict_add(item, "device_backend", mode && !g_ascii_strcasecmp(mode, "generated") ? "pulse" : "configured");
-   rrserver_admin_send(ctx->client, "server-audio-routing", "rig", item);
+   rrserver_admin_send(ctx->client, ctx->configuration_only ? "server-config-catalog" : "server-audio-routing", "rig", item);
    dict_free(item);
+   if (ctx->configuration_only) {
+      return false;
+   }
    rr_server_audio_modem_catalog_t modems = {.client = ctx->client, .rig_id = id, .rig_alias = alias};
    rrserver_serial_modem_pcm_foreach(rr_server_audio_modem_describe, &modems);
    rrscript_audio_foreach(rr_server_script_audio_catalog, &modems);
@@ -3189,6 +3194,115 @@ static void admin_routing_config(rrconn_t *client, dict *request, const char *ac
    g_free(existing);
 }
 
+/* Private, node-local setup catalog. Never publish these rows as mesh
+ * relay objects: even device names and local configuration paths are
+ * privileged information. Each request is independently authorized. */
+typedef struct {
+   unsigned count;
+   bool factory_only;
+} rr_setup_rig_inventory_t;
+static bool admin_setup_count_rig(rr_server_rig_t *radio, void *user) {
+   rr_setup_rig_inventory_t *inventory = user;
+   const char *alias = rr_rig_registry_alias(rig.rigs, radio);
+   inventory->count++;
+   if (!alias || strcmp(alias, "rig0") ||
+       g_strcmp0(rr_rig_config_get(alias, "backend"), "internal") ||
+       g_strcmp0(rr_rig_config_get(alias, "audio.source"), "src.pink") ||
+       g_strcmp0(rr_rig_config_get(alias, "audio.sink"), "sink.null")) {
+      inventory->factory_only = false;
+   }
+   return false;
+}
+
+static bool admin_setup_catalog_allowed(rrconn_t *client) {
+   return client && client->authenticated && client->user &&
+      admin_actor_has_priv(client, "owner|superadmin");
+}
+
+static void admin_setup_catalog(rrconn_t *client, bool full) {
+   if (!admin_setup_catalog_allowed(client)) {
+      return;
+   }
+   rr_setup_rig_inventory_t inventory = {.factory_only = true};
+   if (rig.rigs) {
+      rr_rig_registry_foreach(rig.rigs, admin_setup_count_rig, &inventory);
+   }
+   char *snapshot = rrserver_audio_routing_snapshot();
+   rr_audio_route_document_t *document = g_new0(rr_audio_route_document_t, 1);
+   bool graph_valid = snapshot && rr_audio_route_document_parse(snapshot, document, NULL, 0);
+   bool persistent = cfg_get_bool("core.dynamic-config", true);
+   /* A stock test rig is not a configured hardware station. Do not prompt
+    * on invalid/unknown graph state or a file-managed installation. */
+   bool fresh = persistent && graph_valid && inventory.factory_only &&
+      inventory.count <= 1 && !document->capture_count && !document->sink_count;
+   dict *status = dict_new();
+   if (status) {
+      dict_add_bool(status, "setup_needed", fresh);
+      dict_add_bool(status, "persistent", persistent);
+      dict_add_bool(status, "graph_valid", graph_valid);
+      dict_add_uint(status, "rig_count", inventory.count);
+      dict_add_uint(status, "sound_device_count", graph_valid ? document->capture_count : 0);
+      dict_add_uint(status, "max_rigs", RR_AUDIO_ROUTE_MAX_RIGS);
+      dict_add_uint(status, "max_sound_devices", RR_AUDIO_ROUTE_MAX_CAPTURES);
+      dict_add_uint(status, "max_playback_devices", RR_AUDIO_ROUTE_MAX_SINKS);
+      dict_add(status, "station", cfg_get("station.name") ? cfg_get("station.name") : "");
+      dict_add(status, "schema", "1");
+      rrserver_admin_send(client, "server-config-catalog", full ? "begin" : "status", status);
+      dict_free(status);
+   }
+   if (full) {
+      /* Explicit allowlist: never dump cfg or send passwords, keys, tokens,
+       * private script contents, arbitrary environment or secret files. */
+      static const char *const keys[] = {
+         "station.description", "station.location", "station.gps.position",
+         "gpsd.target", "gpsd.url", "gpsd.device", "gps.output",
+         "audio.device-backend", "audio.device-rate", "audio.pipeline-mode",
+         "audio.routing.auto", "audio.test-mode", "serial.enable",
+         "media.direct.enabled", "record.rx", "record.tx", "bridge.proxy-enabled",
+         "net.mesh-linking"
+      };
+      for (size_t i = 0; i < G_N_ELEMENTS(keys); i++) {
+         dict *row = dict_new();
+         if (!row) {
+            break;
+         }
+         const char *value = cfg_get(keys[i]);
+         dict_add(row, "key", keys[i]);
+         dict_add(row, "value", value ? value : "");
+         /* These are discovery-only until an individual validated setting
+          * mutation and its reload policy are implemented. */
+         dict_add_bool(row, "writable", false);
+         rrserver_admin_send(client, "server-config-catalog", "setting", row);
+         dict_free(row);
+      }
+      if (rig.rigs) {
+         rr_server_rig_catalog_t catalog = {.client = client, .configuration_only = true};
+         rr_rig_registry_foreach(rig.rigs, rr_server_audio_rig_describe, &catalog);
+      }
+      rr_admin_audio_scan_t scan = {.client = client, .table = "server-config-catalog"};
+      rr_audio_host_inventory_foreach(admin_host_audio_row, &scan);
+      rr_audio_host_inventory_profiles(admin_host_audio_profile, &scan);
+      if (graph_valid) {
+         dict *row = dict_new();
+         if (row) {
+            dict_add(row, "data", snapshot);
+            rrserver_admin_send(client, "server-config-catalog", "graph", row);
+            dict_free(row);
+         }
+      }
+      rrserver_admin_send(client, "server-config-catalog", "end", NULL);
+   }
+   g_free(snapshot);
+   g_free(document);
+}
+
+static void admin_setup_login(const char *event, const char *data, rrconn_t *client, void *user) {
+   (void)event;
+   (void)data;
+   (void)user;
+   admin_setup_catalog(client, false);
+}
+
 #endif /* USE_SQLITE */
 
 #ifdef USE_SQLITE
@@ -3327,6 +3441,15 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       return;
    }
    const char *action = dict_get(request, "talk.action", "");
+   if (!strcmp(action, "server-config-catalog-get")) {
+      if (admin_setup_catalog_allowed(client)) {
+         admin_setup_catalog(client, true);
+      } else {
+         ws_send_error(client, "Owner or superadmin privilege required for server configuration catalog");
+      }
+      dict_free(request);
+      return;
+   }
    /* A graph editor explicitly subscribes only while its tab is mapped.
     * Authentication was checked above; subscriptions do not authorize edits
     * or transmit audio. */
@@ -4337,5 +4460,6 @@ void rrserver_events_admin_register(void) {
    event_on("server.poll", requested_sdr_poll, NULL);
    event_on("protocol.session.closed", rr_server_audio_live_closed, NULL);
    event_on("server.poll", rr_server_audio_live_poll, NULL);
+   event_on("send-cat-state", admin_setup_login, NULL);
 #endif
 }
