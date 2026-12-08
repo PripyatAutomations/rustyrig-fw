@@ -224,7 +224,7 @@ bool ws_send_dict(rrconn_t *sender, rrconn_t *dest, dict *d, int data_type) {
       /* Non-WebSocket transports must be handled by the embedding app above. */
       return false;
    }
-   const char *jp = rr_wire_encode(d);
+   const char *jp = rr_wire_encode_peer(d, dest);
 
    if (!jp) {
       Log(LOG_WARN, "rrproto.srv", "Send rejected: wire serialization failed (destination=%p, type=%s)", (void *)dest, dict_get(d, "msg.type", "(missing)"));

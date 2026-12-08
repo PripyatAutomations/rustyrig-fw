@@ -630,14 +630,18 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
       }
       dict_add(answer, "msg.type", "cap");
       dict_add_int(answer, "cap.version", RR_PROTOCOL_VERSION);
+      bool accepted = false;
 
       if (!strcmp(cmd, "ls")) {
          dict_add(answer, "cap.cmd", "ls");
-         dict_add(answer, "cap.features", "wire.json-v2 binframe.v2 object.inventory-v2");
+         dict_add(answer, "cap.features", RR_WIRE_BASE_FEATURES " " RR_WIRE_OPTIONAL_FEATURE);
       } else if (!strcmp(cmd, "req")) {
          /* v2 baseline features can be negotiated individually. Unknown names are rejected, never silently treated as supported. */
-         const char *supported[] = {"wire.json-v2", "binframe.v2", "object.inventory-v2"};
-         bool valid = dict_get_int(d, "cap.version", 0) == RR_PROTOCOL_VERSION;
+         const char *supported[] = {"wire.json-v2", "binframe.v2", "object.inventory-v2", RR_WIRE_OPTIONAL_FEATURE};
+         bool valid = dict_get_int(d, "cap.version", 0) == RR_PROTOCOL_VERSION &&
+                      rr_wire_feature_has(requested, "wire.json-v2") &&
+                      rr_wire_feature_has(requested, "binframe.v2") &&
+                      rr_wire_feature_has(requested, "object.inventory-v2");
          char *copy = strdup(requested), *save = NULL;
 
          if (!copy) {
@@ -661,7 +665,8 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
          }
 
          free(copy);
-         dict_add(answer, "cap.cmd", valid && *requested ? "ack" : "nak");
+         accepted = valid && *requested;
+         dict_add(answer, "cap.cmd", accepted ? "ack" : "nak");
          dict_add(answer, "cap.features", requested);
 
          if (!valid || !*requested) {
@@ -672,6 +677,8 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
          goto cleanup;
       }
       result = ws_send_dict(NULL, cptr, answer, WEBSOCKET_OP_TEXT);
+      if (!strcmp(cmd, "req") && result && accepted)
+         rr_wire_peer_set(cptr, rr_wire_feature_has(requested, RR_WIRE_OPTIONAL_FEATURE) ? RR_WIRE_FEATURE_OPTIONAL_META : 0);
       dict_free(answer);
    } else if (!strcmp(msg_type, "object") || !strcmp(msg_type, "property")) {
       extern bool rr_object_server_request(rrconn_t *, dict *);
@@ -889,9 +896,26 @@ bool ws_handle_payload(rrconn_t *cptr, const void *data, size_t len, bool binary
    char buf[HTTP_WS_MAX_MSG + 1];
    memcpy(buf, data, len);
    buf[len] = '\0';
-   dict *d = rr_wire_decode(buf);
+   rr_wire_diagnostic_t diagnostic;
+   dict *d = rr_wire_decode_ex(buf, &diagnostic);
 
    if (!d) {
+      if (diagnostic.status == RR_WIRE_UNSUPPORTED) {
+         /* No arbitrary fields reach dispatch. Only authenticated clients
+          * receive an unsupported-operation reply. */
+         if (cptr->authenticated) {
+            dict *reply = dict_new();
+            if (reply) {
+               dict_add(reply, "msg.type", "error");
+               dict_add(reply, "error.code", "unsupported-operation");
+               dict_add(reply, "error.msg", "Operation is not supported by this server");
+               if (diagnostic.request[0]) dict_add(reply, "request.id", diagnostic.request);
+               ws_send_dict(NULL, cptr, reply, WEBSOCKET_OP_TEXT);
+               dict_free(reply);
+            }
+         }
+         return false;
+      }
       ws_send_error(cptr, "Invalid RustyRig wire message");
 
       return false;

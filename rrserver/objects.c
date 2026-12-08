@@ -510,7 +510,7 @@ void rrserver_objects_poll(void) {
             /* Backpressure is retryable, an invalid wire frame is not.
              * Never advertise a truncated snapshot as complete or spam
              * the same invalid descriptor on every server poll. */
-            char *encoded = rr_wire_encode(d);
+            char *encoded = rr_wire_encode_peer(d, s->client);
             if (encoded) {
                free(encoded);
                break;

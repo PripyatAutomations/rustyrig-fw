@@ -27,6 +27,7 @@
 #endif
 
 #include <librrprotocol/rrprotocol.h>
+#include <librrprotocol/wire.h>
 #include <librrprotocol/objects.h>
 #include <librrprotocol/link.wire.h>
 #include <librrprotocol/server.events.h>
@@ -1193,10 +1194,16 @@ void handle_frame(struct link_session *session, const char *data, size_t length)
       } else {
          Log(LOG_INFO, "link", "Peer %s [%s] protocol %s capabilities: %s", session->peer->site, session->node, version, features);
 
-         if (!strstr(features, "identity.spki-binding-v1")) {
+         if (!rr_wire_feature_has(features, "identity.spki-binding-v1")) {
             fail(session, "Peer lacks mandatory signed TLS identity capability; upgrade all linked servers");
          } else {
-            /* Identity proof already exchanged before topology admission. */
+            /* Identity proof already exchanged before topology admission.
+             * Keep optional direct-neighbor capabilities distinct from
+             * the mandatory identity baseline. */
+            session->capabilities = (rr_wire_feature_has(features, "rig.menu") ? 1u : 0u) |
+                                    (rr_wire_feature_has(features, "object.model") ? 2u : 0u) |
+                                    (rr_wire_feature_has(features, "relay.files") ? 4u : 0u) |
+                                    (rr_wire_feature_has(features, "hostlog.stream") ? 8u : 0u);
          }
       }
    } else if (session->established && !strcmp(op, "link.introduce")) {

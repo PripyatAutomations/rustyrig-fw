@@ -111,7 +111,7 @@ bool ws_send_dict(rrconn_t *sender, rrconn_t *dest, dict *d, int opcode) {
    if (!dest || !d || opcode != WEBSOCKET_OP_TEXT || !dest->native_transport || rr_transport_state(dest->native_transport) != RR_TRANSPORT_OPEN) {
       return false;
    }
-   const char *encoded = rr_wire_encode(d);
+   const char *encoded = rr_wire_encode_peer(d, dest);
 
    if (!encoded) {
       return false;

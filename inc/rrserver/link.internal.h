@@ -57,6 +57,7 @@ struct link_session {
    long long revocation_depart_after, revocation_depart_deadline;
    unsigned generation;
    char node[37];
+   unsigned capabilities; /* Direct peer's advertised optional link features. */
    bool outbound, dedicated, hello, snapshot, admitted, ready, established;
    bool identity_sent, identity_seen;
 };

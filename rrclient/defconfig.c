@@ -97,6 +97,7 @@ defconfig_t defcfg[] = {
    {"dcc.audio.mute", "false", "Mute microphone on client-to-client DCC audio sessions", DEFCONFIG_BOOL, NULL},
    {"voice.audio.mute", "false", "Mute microphone on rrprotocol peer voice calls", DEFCONFIG_BOOL, NULL},
    {"media.direct.prefer", "true", "Prefer authenticated direct RTP audio when available", DEFCONFIG_BOOL, NULL},
+   {"server.cap.optional-meta", "true", "Negotiate optional object metadata extensions (false selects the v2 baseline)", DEFCONFIG_BOOL, NULL},
    {"server.login-timeout", "120", "Maximum seconds for each RustyRig login attempt including initial catalog synchronization; 0 uses 120", DEFCONFIG_UINT, NULL},
    {"server.reconnect-interval", "1", "Initial reconnect delay (1-59 seconds; legacy 60 resets to 1), doubles to 60; server profiles may override"},
    {"server.proxy", "", "Native SOCKS5 proxy URL; empty connects directly"},

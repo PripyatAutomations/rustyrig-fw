@@ -1457,6 +1457,7 @@ static void rrclient_transport_handler(struct mg_connection *c, int ev, void *da
    dispatch_depth--;
 
    if (ev == MG_EV_CLOSE) {
+      rr_wire_peer_forget(cptr);
       if (cptr->is_ws) rrclient_connect_progress(s->name, RR_CONNECT_PHASE_FAILED);
       s->domain[0] = '\0';
       s->server_uuid[0] = '\0';
@@ -1602,9 +1603,8 @@ static void native_event(rr_transport_t *transport, enum rr_transport_event even
 
       if (cap) {
          dict_add(cap, "msg.type", "cap");
-         dict_add(cap, "cap.cmd", "req");
+         dict_add(cap, "cap.cmd", "ls");
          dict_add_int(cap, "cap.version", RR_PROTOCOL_VERSION);
-         dict_add(cap, "cap.features", "wire.json-v2 binframe.v2 object.inventory-v2");
          ws_send_dict(NULL, cptr, cap, WEBSOCKET_OP_TEXT);
          dict_free(cap);
       }
@@ -1707,6 +1707,7 @@ static void native_event(rr_transport_t *transport, enum rr_transport_event even
          event_emit("http.error", cptr, NULL);
       }
    } else if (event == RR_TRANSPORT_EVENT_CLOSE) {
+      rr_wire_peer_forget(cptr);
       /* This callback still owns the profile, unlike deferred disconnect
        * events which may run after the transport has been detached. */
       if (!native->irc) rrclient_connect_progress(s->name, RR_CONNECT_PHASE_FAILED);
@@ -1776,6 +1777,7 @@ void rrclient_poll_events_reconnect(void) {
          }
 
          if (native->closed || rr_transport_state(native->transport) == RR_TRANSPORT_CLOSED) {
+            rr_wire_peer_forget(&native->connection);
             if (!native->irc) rrclient_connect_progress(s->name, RR_CONNECT_PHASE_FAILED);
             if (native->irc) {
                rr_transport_tcp_release(native->transport);
@@ -2696,6 +2698,7 @@ void connman_shutdown(void) {
    }
    while (servers) {
       client_server_t *next = servers->next;
+      rr_wire_peer_forget(servers->connection);
       nick_prompt_close(servers);
 
       if (rrclient_rooms_context_free) {

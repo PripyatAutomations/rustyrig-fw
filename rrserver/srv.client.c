@@ -23,6 +23,7 @@
 #include <librrprotocol/rrprotocol.h>
 #include <librrprotocol/server.events.h>
 #include <librrprotocol/transport.h>
+#include <librrprotocol/wire.h>
 #include "hardware.watch.h"
 
 extern time_t now;
@@ -120,6 +121,7 @@ void http_client_free_resources(rrconn_t *cptr) {
    if (!cptr) {
       return;
    }
+   rr_wire_peer_forget(cptr);
    rrserver_hardware_audio_subscribe(cptr, false);
    event_emit("protocol.object.close", cptr, "");
    free(cptr->user_agent);

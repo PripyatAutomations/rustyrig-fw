@@ -138,8 +138,23 @@ static bool ws_txtframe_dispatch(rrconn_t *cptr, dict *d) {
    if (msg_type && !strcmp(msg_type, "cap")) {
       const char *cmd = dict_get(d, "cap.cmd", "");
       const char *features = dict_get(d, "cap.features", "");
-      bool agreed =
-         !strcmp(cmd, "ack") && dict_get_int(d, "cap.version", 0) == RR_PROTOCOL_VERSION && strstr(features, "wire.json-v2") && strstr(features, "binframe.v2");
+      bool baseline = dict_get_int(d, "cap.version", 0) == RR_PROTOCOL_VERSION &&
+                      rr_wire_feature_has(features, "wire.json-v2") && rr_wire_feature_has(features, "binframe.v2") &&
+                      rr_wire_feature_has(features, "object.inventory-v2");
+      if (!strcmp(cmd, "ls") && baseline && !cptr->authenticated) {
+         dict *request = dict_new();
+         if (!request) return false;
+         dict_add(request, "msg.type", "cap");
+         dict_add(request, "cap.cmd", "req");
+         dict_add_int(request, "cap.version", RR_PROTOCOL_VERSION);
+         dict_add(request, "cap.features", cfg_get_bool("server.cap.optional-meta", true) &&
+                     rr_wire_feature_has(features, RR_WIRE_OPTIONAL_FEATURE) ?
+                     RR_WIRE_BASE_FEATURES " " RR_WIRE_OPTIONAL_FEATURE : RR_WIRE_BASE_FEATURES);
+         bool sent = ws_send_dict(NULL, cptr, request, WEBSOCKET_OP_TEXT);
+         dict_free(request);
+         return sent;
+      }
+      bool agreed = !strcmp(cmd, "ack") && baseline;
 
       if (!agreed) {
          Log(LOG_WARN, "ws.cap", "Server rejected required v2 capabilities (%s)", cmd);
@@ -156,6 +171,9 @@ static bool ws_txtframe_dispatch(rrconn_t *cptr, dict *d) {
       if (!login_user) {
          return false;
       }
+      rr_wire_peer_set(cptr, cfg_get_bool("server.cap.optional-meta", true) &&
+                       rr_wire_feature_has(features, RR_WIRE_OPTIONAL_FEATURE) ? RR_WIRE_FEATURE_OPTIONAL_META : 0);
+      if (cptr->authenticated) return true;
       Log(LOG_INFO, "ws.cap", "Negotiated capabilities: %s", features);
       ws_send_hello(cptr);
       ws_send_login(cptr, login_user);
@@ -207,7 +225,8 @@ bool rrclient_native_text_receive(rrconn_t *cptr, const uint8_t *data, size_t le
    while (*root == ' ' || *root == '\t' || *root == '\r' || *root == '\n') {
       root++;
    }
-   dict *message = *root == '{' ? rr_wire_decode(buf) : NULL;
+   rr_wire_diagnostic_t diagnostic = {0};
+   dict *message = *root == '{' ? rr_wire_decode_ex(buf, &diagnostic) : NULL;
    bool ok = false;
 
    if (message) {
@@ -216,6 +235,9 @@ bool rrclient_native_text_receive(rrconn_t *cptr, const uint8_t *data, size_t le
       }
       ok = ws_txtframe_dispatch(cptr, message);
       dict_free(message);
+   } else if (diagnostic.status == RR_WIRE_UNSUPPORTED) {
+      Log(LOG_DEBUG, "ws", "Ignoring unsupported server operation %s", diagnostic.operation);
+      ok = true;
    } else {
       /* Wire-schema rejection is not a malformed WebSocket frame. Only print JSON key names; values may contain passwords or tokens. */
       dict *raw = json2dict(buf);
@@ -444,9 +466,8 @@ void http_handler(struct mg_connection *c, int ev, void *ev_data) {
 
       if (cap) {
          dict_add(cap, "msg.type", "cap");
-         dict_add(cap, "cap.cmd", "req");
+         dict_add(cap, "cap.cmd", "ls");
          dict_add_int(cap, "cap.version", RR_PROTOCOL_VERSION);
-         dict_add(cap, "cap.features", "wire.json-v2 binframe.v2 object.inventory-v2");
          ws_send_dict(NULL, cptr, cap, WEBSOCKET_OP_TEXT);
          dict_free(cap);
       }
@@ -488,8 +509,10 @@ void http_handler(struct mg_connection *c, int ev, void *ev_data) {
          while (*root == ' ' || *root == '\t' || *root == '\r' || *root == '\n') {
             root++;
          }
-         dict *d = *root == '{' ? rr_wire_decode(buf) : NULL;
+         rr_wire_diagnostic_t diagnostic = {0};
+         dict *d = *root == '{' ? rr_wire_decode_ex(buf, &diagnostic) : NULL;
 
+         if (!d && diagnostic.status == RR_WIRE_UNSUPPORTED) return;
          if (!d) {
             Log(LOG_WARN, "http", "ws_handle_cli: invalid text frame len=%zu flags=0x%02x", msg_data.len, wm->flags);
          }
