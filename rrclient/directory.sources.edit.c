@@ -41,7 +41,7 @@ rr_directory_source_t *rr_directory_source_clone(const rr_directory_source_t *r)
    return copy;
 }
 static bool valid_provider(const char *s) {
-   const char *const allowed[] = {"auto", "kiwi", "openwebrx", "spyserver", "ubersdr", "fmdx", "sdrlist", "receiverbook", "sdrx", "websdr", "phantomsdr", "novasdr", "web888", "sdrpp", "soapyremote", "rtl_tcp", "ka9q"};
+   const char *const allowed[] = {"auto", "kiwi", "openwebrx", "spyserver", "ubersdr", "fmdx", "sdrlist", "receiverbook", "sdrx", "cqdx", "receiverbook-kiwi", "websdr", "phantomsdr", "novasdr", "web888", "sdrpp", "soapyremote", "rtl_tcp", "ka9q"};
    for (unsigned i = 0; i < G_N_ELEMENTS(allowed); i++) {
       if (!g_strcmp0(s, allowed[i])) {
          return true;
@@ -73,6 +73,8 @@ const char *rr_directory_source_detect(const char *url, const char *body) {
             if (!strncmp(start, "\"ubersdr\"", 9)) return "ubersdr";
             if (!strncmp(start, "\"fmdx\"", 6)) return "fmdx";
             if (!strncmp(start, "\"sdrlist\"", 9)) return "sdrlist";
+            if (!strncmp(start, "\"cqdx\"", 6)) return "cqdx";
+            if (!strncmp(start, "\"receiverbook-kiwi\"", 19)) return "receiverbook-kiwi";
          }
       }
    }
@@ -92,6 +94,8 @@ const char *rr_directory_source_detect(const char *url, const char *body) {
       found = "sdrlist";
    } else if (host && !g_ascii_strcasecmp(host, "sdrx.io") && path && !strcmp(path, "/stations.json")) {
       found = "sdrx";
+   } else if (host && !g_ascii_strcasecmp(host, "cqdx.io") && path && !strcmp(path, "/api/v1/receivers/kiwisdr")) {
+      found = "cqdx";
    } else if (host && !g_ascii_strcasecmp(host, "instances.ubersdr.org")) {
       found = "ubersdr";
    } else if (host && !g_ascii_strcasecmp(host, "servers.fmdx.org")) {
@@ -103,6 +107,8 @@ const char *rr_directory_source_detect(const char *url, const char *body) {
       const char *query = g_uri_get_query(uri);
       if (query && strstr(query, "type=openwebrx")) {
          found = "openwebrx";
+      } else if (query && strstr(query, "type=kiwisdr")) {
+         found = "receiverbook-kiwi";
       } else if (query && strstr(query, "type=kiwi")) {
          found = "kiwi";
       }
@@ -191,6 +197,10 @@ GPtrArray *rr_directory_sources_load(void) {
                                     "sdrx", "https://sdrx.io/stations.json", false, 45));
       g_ptr_array_add(items, preset("receiverbook", "Receiverbook online OpenWebRX catalog (cluster cached)",
                                     "receiverbook", "https://www.receiverbook.de/map?type=openwebrx", true, 19));
+      g_ptr_array_add(items, preset("cqdx", "CQDX KiwiSDR public listing (6h source, daily cache)", "cqdx",
+                                    "https://cqdx.io/api/v1/receivers/kiwisdr", true, 18));
+      g_ptr_array_add(items, preset("receiverbook-kiwi", "Receiverbook KiwiSDR map (cluster cached)", "receiverbook-kiwi",
+                                    "https://www.receiverbook.de/map?type=kiwisdr", true, 16));
       g_ptr_array_add(items, preset("phantom-official", "PhantomSDR official receiver list (browser)",
                                     "phantomsdr", "https://phantomsdr.github.io/servers", true, 18));
       g_ptr_array_add(items, preset("phantom-community", "Community SDR List (browser)",
@@ -246,6 +256,25 @@ GPtrArray *rr_directory_sources_load(void) {
                                           additions[a].url, additions[a].enabled, additions[a].priority));
       }
    }
+   /* New native Kiwi directory sources for existing configurations:
+    * merge once, never resurrect a source the user removes later. */
+   if (configured && !g_key_file_has_key(key,"catalog","presets_v7",NULL)) {
+      const struct { const char *id,*name,*url; int priority; } extra[] = {
+         {"cqdx","CQDX KiwiSDR public listing (6h source, daily cache)",
+          "https://cqdx.io/api/v1/receivers/kiwisdr",18},
+         {"receiverbook-kiwi","Receiverbook KiwiSDR map (cluster cached)",
+          "https://www.receiverbook.de/map?type=kiwisdr",16}
+      };
+      for (guint a=0;a<G_N_ELEMENTS(extra) && items->len<SOURCE_MAX;a++) {
+         bool exists=false;
+         for (guint j=0;j<items->len;j++) {
+            rr_directory_source_t *src=g_ptr_array_index(items,j);
+            if (!strcmp(src->id,extra[a].id)) {exists=true;break;}
+         }
+         if (!exists) g_ptr_array_add(items,preset(extra[a].id,extra[a].name,
+                                                  extra[a].id,extra[a].url,true,extra[a].priority));
+      }
+   }
    /* Temporarily suspend the unresponsive Cloudflare-backed SDRx feed for
     * existing profiles as well. Leave its URL and cached receivers intact so
     * operators can re-enable the feed when its endpoint works again. */
@@ -295,6 +324,7 @@ bool rr_directory_sources_save(const GPtrArray *items) {
    }
    GKeyFile *key = g_key_file_new();
    g_key_file_set_boolean(key, "catalog", "presets_v6", TRUE);
+   g_key_file_set_boolean(key, "catalog", "presets_v7", TRUE);
    GHashTable *ids = g_hash_table_new(g_str_hash, g_str_equal);
    bool valid = true;
    for (guint i = 0; i < items->len; i++) {
