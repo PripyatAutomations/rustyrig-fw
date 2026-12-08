@@ -625,6 +625,47 @@ int main(void) {
       puts("SKIP: GTK display unavailable");
       return 0;
    }
+   /* The Add Sound Device selector must retain the entire ALSA/Pulse
+    * description, including suffixes after the old 36-character cutoff.
+    * Its selected full name and endpoint ID must also remain readable. */
+   GPtrArray *saved_inputs = audio_capture_devices;
+   GPtrArray *saved_outputs = audio_playback_devices;
+   audio_capture_devices = g_ptr_array_new_with_free_func(g_free);
+   audio_playback_devices = g_ptr_array_new_with_free_func(g_free);
+   server_pulse_device_t *alsa_device = g_new0(server_pulse_device_t, 1);
+   g_strlcpy(alsa_device->backend, "alsa", sizeof(alsa_device->backend));
+   g_strlcpy(alsa_device->name, "hw:CARD=MYLONGUSBDEVICE,DEV=0", sizeof(alsa_device->name));
+   g_strlcpy(alsa_device->uri, "alsa://hw:CARD=MYLONGUSBDEVICE,DEV=0", sizeof(alsa_device->uri));
+   g_strlcpy(alsa_device->description,
+      "USB Audio Interface with a very long shared name — unique capture suffix 123",
+      sizeof(alsa_device->description));
+   g_ptr_array_add(audio_capture_devices, alsa_device);
+   server_pulse_device_t *pulse_device = g_new0(server_pulse_device_t, 1);
+   g_strlcpy(pulse_device->backend, "pulse", sizeof(pulse_device->backend));
+   g_strlcpy(pulse_device->name, "alsa_output.usb_Long_Device_Name.analog-stereo", sizeof(pulse_device->name));
+   g_strlcpy(pulse_device->uri, "pulse://alsa_output.usb_Long_Device_Name.analog-stereo", sizeof(pulse_device->uri));
+   g_strlcpy(pulse_device->description,
+      "PipeWire USB Audio Interface with a very long shared name — unique playback suffix 456",
+      sizeof(pulse_device->description));
+   g_ptr_array_add(audio_playback_devices, pulse_device);
+   for (unsigned direction = 0; direction < 2; direction++) {
+      const server_pulse_device_t *device = direction ? pulse_device : alsa_device;
+      GtkWidget *combo = gtk_combo_box_text_new();
+      GtkWidget *details = audio_picker_details_label(combo, direction == 0);
+      audio_card_device_options(GTK_COMBO_BOX_TEXT(combo), !direction, device->uri);
+      gchar *name = gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(combo));
+      assert(name && strstr(name, direction ? "suffix 456" : "suffix 123"));
+      g_free(name);
+      audio_picker_selection_details(GTK_COMBO_BOX(combo));
+      assert(strstr(gtk_label_get_text(GTK_LABEL(details)), device->description));
+      assert(strstr(gtk_label_get_text(GTK_LABEL(details)), device->name));
+      gtk_widget_destroy(combo);
+      gtk_widget_destroy(details);
+   }
+   g_ptr_array_unref(audio_capture_devices);
+   g_ptr_array_unref(audio_playback_devices);
+   audio_capture_devices = saved_inputs;
+   audio_playback_devices = saved_outputs;
    GtkWidget *page = gtk_server_routing_page();
    assert(page && audio_canvas && audio_save_button);
    /* The selector is refreshed from online, authenticated RustyRig profiles,
