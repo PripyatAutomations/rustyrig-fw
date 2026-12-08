@@ -2612,7 +2612,8 @@ static gboolean room_vfo_title_tick(gpointer unused) {
       return G_SOURCE_CONTINUE;
    }
    char active = rrclient_room_active_vfo(room_vfo_title_room);
-   if (room_vfo_last_active != active || g_strcmp0(room_vfo_last_room, room_vfo_title_room)) {
+   bool switched = room_vfo_last_active != active || g_strcmp0(room_vfo_last_room, room_vfo_title_room);
+   if (switched) {
       room_vfo_last_active = active;
       g_strlcpy(room_vfo_last_room, room_vfo_title_room, sizeof(room_vfo_last_room));
       /* A VFO switch must not inherit an edit-in-progress delay from the
@@ -2622,28 +2623,26 @@ static gboolean room_vfo_title_tick(gpointer unused) {
          vfo_update_ui();
       }
    }
-   char *title = !g_ascii_strcasecmp(room_vfo_title_room, "&local-sdr")
-                    ? g_strdup_printf("&local-sdr — local.sdr.%c", active >= 'A' && active <= 'Z' ? active : '?')
+   rr_local_bridge_ui_state_t local = {0};
+   bool local_room = !g_ascii_strcasecmp(room_vfo_title_room, "&local-sdr");
+   bool online = local_room && rrclient_local_bridge_ui_state_vfo(active, &local);
+   char *title = local_room
+                    ? g_strdup_printf("local.sdr.%c — %s", active >= 'A' && active <= 'Z' ? active : '?',
+                                      online ? (local.receiver_name[0] ? local.receiver_name : "Connected") : "Offline")
                     : g_strdup_printf("%s — VFO %c", room_vfo_title_room, active >= 'A' && active <= 'Z' ? active : '?');
    rr_floating_panel_set_title(room_vfo_panel, title);
    g_free(title);
 
-   if (!g_ascii_strcasecmp(room_vfo_title_room, "&local-sdr")) {
-      rr_local_bridge_ui_state_t local = {0};
-      uint64_t hz = 0;
-
-      if (rrclient_local_bridge_ui_state_vfo(active, &local)) {
-         hz = local.frequency_hz;
-      }
-
-      if (freq_entry) {
-         GtkFreqEntry *fe = GTK_FREQ_ENTRY(freq_entry);
-
-         if (!gtk_freq_entry_is_editing(fe) && gtk_freq_entry_get_frequency(fe) != (unsigned long)hz) {
-            gtk_freq_entry_set_frequency(fe, (unsigned long)hz);
-         }
-         modebox_update_state(local.mode, 0);
-      }
+   if (local_room && freq_entry) {
+      GtkFreqEntry *fe = GTK_FREQ_ENTRY(freq_entry);
+      if (switched || !online) gtk_freq_entry_set_unavailable(fe);
+      gtk_widget_set_sensitive(freq_entry, online);
+      if (online && local.frequency_hz && !gtk_freq_entry_is_editing(fe) &&
+          gtk_freq_entry_get_frequency(fe) != (unsigned long)local.frequency_hz)
+         gtk_freq_entry_set_frequency(fe, (unsigned long)local.frequency_hz);
+      modebox_update_state(local.mode, 0);
+   } else if (freq_entry) {
+      gtk_widget_set_sensitive(freq_entry, TRUE);
    }
 
    return G_SOURCE_CONTINUE;
@@ -3898,6 +3897,7 @@ static void room_rf_source_changed(const char *event, const char *data, rrconn_t
    (void)connection;
    (void)unused;
    room_rf_panel_refresh();
+   room_vfo_title_tick(NULL);
 }
 
 static void status_volume_clicked(GtkButton *button, gpointer unused) {
