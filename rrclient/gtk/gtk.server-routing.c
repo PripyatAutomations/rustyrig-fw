@@ -321,6 +321,7 @@ typedef struct {
    char audio_rate[16], audio_backend[16], audio_mode[24];
    gboolean rx_independent, audio_per_vfo;
    gboolean backend_tx_enabled;
+   gboolean backend_enabled;
 } rr_server_audio_rig_view_t;
 static GPtrArray *audio_rigs;
 /* Live status is never written to the v5 graph or undo history. The server
@@ -736,6 +737,7 @@ static void audio_rig_update(dict *row) {
    g_strlcpy(view->backend_baud, dict_get(row, "backend_baud", "38400"), sizeof(view->backend_baud));
    g_strlcpy(view->backend_vfos, dict_get(row, "backend_vfos", "A B"), sizeof(view->backend_vfos));
    view->backend_tx_enabled = !strcmp(dict_get(row, "backend_tx_enabled", "false"), "true");
+   view->backend_enabled = dict_get_bool(row, "backend_enabled", TRUE);
    g_strlcpy(view->rig_name, dict_get(row, "rig_name", alias), sizeof(view->rig_name));
    g_strlcpy(view->reconnect_interval, dict_get(row, "reconnect_interval", "30"), sizeof(view->reconnect_interval));
    g_strlcpy(view->state_interval, dict_get(row, "state_interval", "15"), sizeof(view->state_interval));
@@ -2297,9 +2299,10 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                                                     : rig->playback_device);
             }
          } else if (slot == SB_RIG) {
-            v->details[n] = g_strdup_printf("Backend %s · rig %s · control only. Physical microphone "
+            v->details[n] = g_strdup_printf("Backend %s · rig %s · %s. Physical microphone "
                                             "and speaker PCM are owned by independent sound-card blocks.",
-                                            rig->backend_type, rig->alias);
+                                            rig->backend_type, rig->alias,
+                                            rig->backend_enabled ? "control only" : "DISABLED (enabled=false)");
          } else if (slot == SB_NET_RX) {
             v->details[n] = g_strdup("Outbound RX PCM: fwdsp encodes server RX audio for subscribed "
                                      "listeners. This endpoint does not connect to TX.");
@@ -2320,7 +2323,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                        /* UUID stays in v->ids/details for tooltips, not as pin text. */
                                        .subtitle = pink_generator ? (!strcmp(rig_capture,"src.pink") ? "Signal Generator · Pink Noise" : "Configured Signal Source")
                                                     : named_sink ? "Configured Signal Sink"
-                                                    : slot == SB_RIG      ? rig->backend_type
+                                                    : slot == SB_RIG      ? (rig->backend_enabled ? rig->backend_type : "DISABLED")
                                                    : slot == SB_NET_RX ? "server → listeners"
                                                    : slot == SB_NET_TX ? "authorized talker → rig"
                                                                        : spec->name,
@@ -4544,6 +4547,22 @@ static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
    }
    gtk_widget_destroy(dialog);
 }
+static void audio_menu_rig_enabled(GtkMenuItem *item, gpointer unused) {
+   (void)unused;
+   guint index = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item), "rig")) - 1u;
+   if (!audio_editable || !audio_loaded || !audio_rigs || index >= audio_rigs->len)
+      return;
+   const rr_server_audio_rig_view_t *view = g_ptr_array_index(audio_rigs, index);
+   const gboolean enable = !view->backend_enabled;
+   if (gtk_admin_command_event(audio_status, audio_profile, "rig-enabled-set",
+                               enable ? "true" : "false", view->alias, NULL)) {
+      audio_pending_start("backend");
+      audio_status_set(enable ? "Enabling server rig; awaiting backend confirmation…"
+                              : "Disabling server rig and stopping its worker; awaiting confirmation…");
+   } else {
+      audio_status_set("Unable to send rig enabled change to selected server");
+   }
+}
 static void audio_menu_backend(GtkMenuItem *item, gpointer user) {
    (void)user;
    guint index = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item), "rig")) - 1;
@@ -4906,6 +4925,11 @@ static void audio_block_menu(GdkEventButton *event, guint rig_index, guint slot)
       audio_menu_item_data(backend, rig_index, slot);
       g_signal_connect(backend, "activate", G_CALLBACK(audio_menu_backend), NULL);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), backend);
+      const rr_server_audio_rig_view_t *rig = g_ptr_array_index(audio_rigs, rig_index);
+      GtkWidget *toggle = gtk_menu_item_new_with_label(rig->backend_enabled ? "Disable rig" : "Enable rig");
+      audio_menu_item_data(toggle, rig_index, slot);
+      g_signal_connect(toggle, "activate", G_CALLBACK(audio_menu_rig_enabled), NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu), toggle);
       /* Physical mic/speaker selection lives exclusively in Sound Card
        * blocks. The rig backend owns only CAT/PTT/control ports. */
    }
@@ -8482,10 +8506,14 @@ gboolean gtk_server_routing_result(const char *table, const char *action, dict *
          const gboolean new_rig = !g_strcmp0(dict_get(row, "new_rig", "false"), "true");
          const gboolean live = !g_strcmp0(dict_get(row, "live", "false"), "true");
          const gboolean graph_ready = !g_strcmp0(dict_get(row, "graph_ready", "false"), "true");
+         const gboolean toggle_ack = dict_get_type(row, "enabled") != VAL_END;
          const char *warning = dict_get(row, "warning", "");
          if (audio_status) {
             audio_status_set(
                                *warning ? warning :
+                               toggle_ack && live ? (dict_get_bool(row, "enabled", TRUE) ?
+                                  "Rig enabled; server backend restarted and routing retained." :
+                                  "Rig disabled; backend stopped, TX inhibited and routing retained.") :
                                new_rig && live ? "Rig activated with default RX/TX/PTT chain on the current graph page." :
                                live ? "Rig backend/type/VFO changes reloaded live; other rigs and graph preserved." :
                                new_rig && !live ? "Rig settings saved; backend startup failed. Check server logs." :
