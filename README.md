@@ -90,6 +90,8 @@ The dependency helper prints the installation command for your selected build pr
 
 ## Documentation
 
+**Canonical user handbook and reviewed API documentation:** [rustyrig-doc](https://github.com/PripyatAutomations/rustyrig-doc). The new repository contains only source-reviewed chapters and a [verification record](https://github.com/PripyatAutomations/rustyrig-doc/blob/main/verification.md). The source-tree guides below are retained for technical context; not every detail has been revalidated. [Historical material](doc/old-v1docs/) stays here.
+
 | Guide | When to read it |
 | --- | --- |
 | [Quickstart](QUICKSTART.txt) | First installation, login, and connection |

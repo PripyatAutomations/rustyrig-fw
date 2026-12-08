@@ -1,29 +1,12 @@
 RustyRig documentation status (December 8, 2026)
 ================================================
 
-The original warning about inconsistent documentation remains valid, but
-the current documentation has a tracked source/commit-history audit:
+Current reviewed documentation is maintained in:
+  https://github.com/PripyatAutomations/rustyrig-doc
 
-  DOCUMENTATION-AUDIT-2026-12-08.md
-  HANDBOOK-SOURCES.md
+Only chapters explicitly listed in the new repository's sources.json may
+be used as handbook inputs. Verification limits are documented there.
 
-For end users begin with:
-  ../README.md
-  ../QUICKSTART.txt
-  operator-guide.md
-  server-setup-quickstart.md
-  ../TROUBLESHOOTING.md
-
-For script authors:
-  RUSTYSCRIPT-START-HERE.md
-  RUSTYSCRIPT.md
-  RUSTYSCRIPT-UI.md
-  https://github.com/PripyatAutomations/librustyaxe/blob/main/rustyscript/UI-API.md
-
-Some dated design reviews, experiments and the files under OLD/ are
-historical, not a description of current product capabilities. In particular,
-WebUI parity for the current v2 wire protocol is not yet verified.
-
-A separate rustyrig-doc repository is planned for the future user handbook.
-No documentation paths have been moved yet. Avoid duplicate divergent
-copies: maintain the canonical source and cross-link other guides to it.
+Historical documents remain in doc/old-v1docs/ and doc/OLD/; other
+retained source-tree guides are working references pending review. Old
+paths for moved documents point to the new canonical chapters or archive.
