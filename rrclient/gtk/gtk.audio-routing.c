@@ -4734,6 +4734,14 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       if (graph_drag_mixer && g_str_has_prefix(origin_node->id, "mix.sink.client.") && rr_audio_graph_pcm_output(n)) {
          valid = TRUE;
       }
+      /* A terminal sound-card block is a legitimate stereo sink for
+       * hq.mix, even before its on-demand mixer has been materialized. */
+      if (!graph_drag_mixer && !strcmp(origin_node->id,"hq.mix") &&
+          n->type==RR_AG_SINK && g_str_has_prefix(n->id,"sink.client."))
+         valid=TRUE;
+      if (graph_drag_mixer && origin_node->type==RR_AG_SINK &&
+          g_str_has_prefix(origin_node->id,"sink.client.") && !strcmp(n->id,"hq.mix"))
+         valid=TRUE;
       if (!valid) {
          continue;
       }
@@ -4867,7 +4875,9 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
          graph_drag_osc_bus[0] = 0;
       }
       const char *device_mixer = graph_drag_mixer ? origin_node->id : n->id;
-      if (g_str_has_prefix(device_mixer, "mix.sink.client.")) {
+      if (g_str_has_prefix(device_mixer, "mix.sink.client.") ||
+          (!strcmp((graph_drag_mixer ? n : origin_node)->id,"hq.mix") &&
+           g_str_has_prefix(device_mixer,"sink.client."))) {
          g_strlcpy(graph_drag_device_mixer, device_mixer, sizeof(graph_drag_device_mixer));
       } else {
          graph_drag_device_mixer[0] = 0;
@@ -11438,6 +11448,19 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
             *mixer = TRUE;
             return TRUE;
          }
+      }
+      if (!graph_missing_since[i] && node->type==RR_AG_SINK &&
+          g_str_has_prefix(node->id,"sink.client.")) {
+         for (gint ch=0;ch<2;ch++) {
+            if (hypot(x-routing_node_x(node),
+                      y-routing_node_y(node)-(ch?RR_GTK_GRAPH_PIN_R_Y:RR_GTK_GRAPH_PIN_L_Y))<=radius) {
+               *source=-(gint)i-1;
+               *channel=ch;
+               *mixer=TRUE;
+               return TRUE;
+            }
+         }
+         continue;
       }
       gboolean lv2_input = node->type == RR_AG_PROCESSOR && g_str_has_prefix(node->id, "proc.lv2.");
       unsigned modem_slot = 0;
