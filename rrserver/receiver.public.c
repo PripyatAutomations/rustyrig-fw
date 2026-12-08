@@ -446,6 +446,20 @@ static gpointer fetch(gpointer user) {
    g_atomic_int_set(&s->job.done,1);
    return NULL;
 }
+/* Count entries in a validated normalized snapshot, not unique radios
+ * across providers. URL deduplication happens downstream. */
+static unsigned snapshot_entries(const char *json) {
+   dict *d=json2dict(json);
+   if (!d) return 0;
+   unsigned count=0;
+   for (; count<10000; ++count) {
+      char key[64];
+      g_snprintf(key,sizeof(key),"receivers[%u].url",count);
+      if (dict_get_type(d,key)==VAL_END) break;
+   }
+   dict_free(d);
+   return count;
+}
 static void collect_finished(PublicSource *s) {
    if (!s->job.thread || !g_atomic_int_get(&s->job.done)) return;
    g_thread_join(s->job.thread); s->job.thread=NULL;
@@ -459,12 +473,15 @@ static void collect_finished(PublicSource *s) {
       char *hash=g_compute_checksum_for_string(G_CHECKSUM_SHA256,s->payload,-1);
       g_strlcpy(s->digest,hash?hash:"",sizeof(s->digest));g_free(hash);
       s->generation++;s->fetched=now;s->next=now+TTL;
-      Log(LOG_INFO,"receiver.public","Directory fetch succeeded: provider=%s HTTP=200 generation %llu",s->provider,(unsigned long long)s->generation);
+      Log(LOG_INFO,"receiver.public","Directory fetch succeeded: provider=%s HTTP=200 generation=%llu entries=%u bytes=%zu next_refresh=%lld",s->provider,(unsigned long long)s->generation,snapshot_entries(s->payload),strlen(s->payload),(long long)s->next);
    } else {
       g_free(new_json);
       s->next=now+(!strcmp(s->provider,"sdrx")?TTL:RETRY);
-      Log(LOG_WARN,"receiver.public","Directory fetch failed: provider=%s HTTP=%ld curl=%d (%s) cache=%s%s",
-          s->provider,s->job.http,s->job.result,curl_easy_strerror(s->job.result),s->payload?"retained":"absent",s->job.result==CURLE_OK && s->job.http==200?" (invalid payload)":"");
+      Log(LOG_WARN,"receiver.public","Directory fetch failed: provider=%s HTTP=%ld curl=%d (%s) cache=%s cached_entries=%u cache_age_sec=%lld%s",
+          s->provider,s->job.http,s->job.result,curl_easy_strerror(s->job.result),
+          s->payload?"retained":"absent",s->payload?snapshot_entries(s->payload):0,
+          s->payload && s->fetched ? (long long)(now-s->fetched) : -1LL,
+          s->job.result==CURLE_OK && s->job.http==200?" (invalid payload)":"");
    }
    save(s);
    g_clear_pointer(&s->job.url,g_free);
