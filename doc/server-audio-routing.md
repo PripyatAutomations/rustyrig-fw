@@ -665,7 +665,7 @@ older test snapshots must be reset or replaced, not migrated.
 
 ```ini
 [audio-routing]
-version=5
+version=6
 rig_rx_remote_rx=true
 rig_rx_serial_rx=true
 capture_to_rx=true
@@ -919,7 +919,7 @@ fanout and PCM demodulation without physical RTL-SDR hardware.
 ## Graph layout persistence and portable snapshots
 
 **Srv Routing** stores individual rig, named modem/RTL-SDR worker and physical
-sink coordinates in the same versioned v5 PCM routing document as its cables
+sink coordinates in the same versioned v6 PCM routing document as its cables
 and gain/state. A worker's `[modem.N]` record can contain optional paired
 `x`/`y` coordinates. The parser rejects missing partners, nonfinite values
 or positions outside the 0–100000 canvas range. `inherit_routing=true`
@@ -931,7 +931,7 @@ client-local UI database. When the server is file-managed, Apply is temporary;
 use `audio.routing.file` for durable boot-time configuration.
 
 The Srv Routing toolbar now has **Export…** and **Import…**. Export captures
-the staged v5 PCM document, including positions, devices and links. Import
+the staged v6 PCM document, including positions, devices and links. Import
 validates and stages the document locally; it does not execute arbitrary
 scripts, connect cables or modify the server until the user explicitly chooses
 **Apply Routing**, confirms the privileged operation and passes the revision
