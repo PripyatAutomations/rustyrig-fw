@@ -1156,21 +1156,22 @@ static void script_gui_command(const rr_event_message_t *message, void *unused) 
       script_widget_t *parent = widget_find(cmd.owner, cmd.parent);
       if (!child || !parent || !child->widget || !parent->widget) return;
       GtkWidget *w = child->widget;
-      GtkWidget *packed = gtk_widget_get_parent(w);
-      if (packed && GTK_IS_FRAME(packed)) packed = GTK_WIDGET(packed);
-      GtkWidget *box = gtk_widget_get_parent(packed ? packed : w);
-      if (!GTK_IS_BOX(box)) {
-         /* Usually a direct child of the row/column. */
-         box = gtk_widget_get_parent(w);
+      GtkWidget *packed = w;
+      GtkWidget *box = gtk_widget_get_parent(w);
+      /* A script frame tracks its inner GtkBox; the outer GtkFrame is
+       * actually packed into the parent's row/column. */
+      if (GTK_IS_FRAME(box)) {
+         packed = box;
+         box = gtk_widget_get_parent(packed);
       }
       if (!GTK_IS_BOX(box)) return;
       if (parent->widget != box &&
-          gtk_widget_get_parent(box) != parent->widget) return;
+          !gtk_widget_is_ancestor(box, parent->widget)) return;
       gchar **fields = g_strsplit(cmd.value, ";", 24);
       gboolean expand = FALSE, fill = FALSE;
       guint padding = 0;
       GtkPackType pack_type = GTK_PACK_START;
-      gtk_box_query_child_packing(GTK_BOX(box), packed ? packed : w,
+      gtk_box_query_child_packing(GTK_BOX(box), packed,
           &expand, &fill, &padding, &pack_type);
       gboolean horizontal = gtk_orientable_get_orientation(GTK_ORIENTABLE(box)) ==
                             GTK_ORIENTATION_HORIZONTAL;
@@ -1204,14 +1205,14 @@ static void script_gui_command(const rr_event_message_t *message, void *unused) 
             } else if (!strcmp(k, "position")) {
                int n = (int)g_ascii_strtoll(v, NULL, 10);
                if (n >= 0 && n <= 1024)
-                  gtk_box_reorder_child(GTK_BOX(box), packed ? packed : w, n);
+                  gtk_box_reorder_child(GTK_BOX(box), packed, n);
             } else if (!strcmp(k, "side")) {
                pack_type = !strcmp(v, "end") ? GTK_PACK_END : GTK_PACK_START;
             }
          }
          g_strfreev(pair);
       }
-      gtk_box_set_child_packing(GTK_BOX(box), packed ? packed : w,
+      gtk_box_set_child_packing(GTK_BOX(box), packed,
                                 expand, fill, padding, pack_type);
       g_strfreev(fields);
       return;
