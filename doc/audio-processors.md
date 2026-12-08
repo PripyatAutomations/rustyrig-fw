@@ -474,16 +474,33 @@ Clicking a pad starts playback, replacing any previous file on that board;
 separate boards can play concurrently.
 
 Pad paths, dimensions, output route and numeric/boolean bindings persist
-in `client.db`. Up to eight soundboards are supported. Playback decodes
-through a short-lived `gst-launch-1.0` subprocess, sends signed mono
-PCM over a pipe and feeds it to the normal core mixer. There is no
-`/dev/snd` direct access, shell expansion, or implicit PTT. The backend
-uses the GStreamer decodebin plugins installed for WAV, Ogg/Vorbis and MP3.
+in `client.db`. Up to eight soundboards are supported. Assigned clips
+are **predecoded asynchronously** (at most two concurrent GStreamer
+decode workers), both when files are assigned and when boards are restored
+on restart. Each pad retains an immutable, file-backed mapped 16 kHz S16LE
+mono/stereo PCM clip. Normal pad playback uses the already-running
+soundboard mixer sources and a lightweight 20 ms core clock: **it does
+not launch a new decoder per click**. A five-millisecond attack/release
+fade removes hard start/stop discontinuities. Stopping a pad leaves its
+prepared clip ready for another press; replacing/clearing a file or deleting
+a board releases the previous cache. Pads outside the currently visible
+grid are prepared too.
+
+If playback is requested before background preparation completes, the
+previous streaming decoder remains a compatibility fallback. Cache storage
+is bounded to 256 MiB per file and 512 MiB total; excessive/undecodable
+clips continue using the fallback and emit a `soundboard` log warning.
+The compatibility reader uses bounded backpressure rather than dropping
+PCM chunks when the core is momentarily busy, retaining the final fade.
+Preparation creates an unlinked temporary PCM mapping, not a permanent
+copy of the user's audio in `client.db`. There is no `/dev/snd` direct
+access, shell expansion, or implicit PTT. GStreamer decodebin plugins
+provide WAV, Ogg/Vorbis and MP3 support.
+
 Run `python3 rrclient/tests/soundboard_decode.py` to smoke-test
-the exact WAV-to-mono PCM subprocess pipeline without starting a radio or
-keying PTT. This tests GStreamer conversion, not live graph wiring. The
-initial implementation has not yet undergone a full client build and
-live patchbay playback test.
+the GStreamer decode path without starting a radio or keying PTT.
+A full GTK/client build and a live soundboard listening test are still
+needed to verify startup and end-of-file latency on target hardware.
 
 ### Standalone LV2 blocks in Routing
 
