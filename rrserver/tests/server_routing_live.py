@@ -252,7 +252,7 @@ enabled=false
             provisioned = result(owner, "server-audio-routing", "snapshot")
             assert hot["id"] in provisioned["data"], provisioned
             assert "rig1.backend" in provisioned["data"], provisioned
-            assert "rig1.control.ptt" in provisioned["data"], provisioned
+            assert "rig1.control.ptt" not in provisioned["data"], provisioned
             assert "RX / TX / PTT default chain" in provisioned["data"], provisioned
             new_catalog = [result(owner, "server-audio-routing", "rig")
                            for _ in range(2)]
