@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-ui.add(dict {kind="dialog";id="mark";label="SDR Directory";});
-ui.add(dict {kind="list";id="states";parent="mark";label="Local report";height_rows=4;action="apply";});
-ui.add(dict {kind="button";id="apply";parent="mark";label="Apply";action="apply";});
-ui.add(dict {kind="button";id="cancel";parent="mark";label="Cancel";action="cancel";});
+widget rr_ui_layout_2 = ui.widget.create(dict {kind="dialog";id="mark";label="SDR Directory";});
+widget rr_ui_layout_3 = ui.widget.create(dict {kind="list";id="states";parent="mark";label="Local report";height_rows=4;action="apply";});
+widget rr_ui_layout_4 = ui.widget.create(dict {kind="button";id="apply";parent="mark";label="Apply";action="apply";});
+widget rr_ui_layout_5 = ui.widget.create(dict {kind="button";id="cancel";parent="mark";label="Cancel";action="cancel";});

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
-ui.add(dict {kind="panel";id="routing";label="Audio Routing";});
-ui.add(dict {kind="label";id="summary";parent="routing";label="Waiting for graph: ";});
-ui.add(dict {kind="list";id="nodes";parent="routing";label="Blocks";height_rows=7;action="details";});
-ui.add(dict {kind="list";id="links";parent="routing";label="Connections";height_rows=6;});
-ui.add(dict {kind="button";id="details";parent="routing";label="Block details";action="details";});
-ui.add(dict {kind="button";id="left";parent="routing";label="RX -> Left";action="left";});
-ui.add(dict {kind="button";id="right";parent="routing";label="RX -> Right";action="right";});
-ui.add(dict {kind="button";id="both";parent="routing";label="RX -> Both";action="both";});
-ui.add(dict {kind="button";id="mute";parent="routing";label="Disconnect RX";action="mute";});
-ui.add(dict {kind="button";id="refresh";parent="routing";label="Refresh";action="refresh";});
-ui.add(dict {kind="label";id="message";parent="routing";label="";max_length=512;});
-ui.add(dict {kind="button";id="patchbay";parent="routing";label="Graphical Patchbay";action="patchbay";});
+widget rr_ui_layout_2 = ui.widget.create(dict {kind="panel";id="routing";label="Audio Routing";});
+widget rr_ui_layout_3 = ui.widget.create(dict {kind="label";id="summary";parent="routing";label="Waiting for graph: ";});
+widget rr_ui_layout_4 = ui.widget.create(dict {kind="list";id="nodes";parent="routing";label="Blocks";height_rows=7;action="details";});
+widget rr_ui_layout_5 = ui.widget.create(dict {kind="list";id="links";parent="routing";label="Connections";height_rows=6;});
+widget rr_ui_layout_6 = ui.widget.create(dict {kind="button";id="details";parent="routing";label="Block details";action="details";});
+widget rr_ui_layout_7 = ui.widget.create(dict {kind="button";id="left";parent="routing";label="RX -> Left";action="left";});
+widget rr_ui_layout_8 = ui.widget.create(dict {kind="button";id="right";parent="routing";label="RX -> Right";action="right";});
+widget rr_ui_layout_9 = ui.widget.create(dict {kind="button";id="both";parent="routing";label="RX -> Both";action="both";});
+widget rr_ui_layout_10 = ui.widget.create(dict {kind="button";id="mute";parent="routing";label="Disconnect RX";action="mute";});
+widget rr_ui_layout_11 = ui.widget.create(dict {kind="button";id="refresh";parent="routing";label="Refresh";action="refresh";});
+widget rr_ui_layout_12 = ui.widget.create(dict {kind="label";id="message";parent="routing";label="";max_length=512;});
+widget rr_ui_layout_13 = ui.widget.create(dict {kind="button";id="patchbay";parent="routing";label="Graphical Patchbay";action="patchbay";});
