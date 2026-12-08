@@ -99,7 +99,9 @@ void wz_soundcards(string parent) {
     state.set("wz.card.parent", parent)
     wz_card_list(parent, "wz_cards_saved")
 
-    ui.add(parent, "frame", "wz_card_form", "Add sound device")
+    widget frame = ui.widget.create(ui.widget.get(parent), "frame",
+        "wz_card_form", "Add sound device")
+    ui.pack(parent, frame, dict { fill=true; hexpand=true; padding=5; })
     wz_entry("wz_card_form", "wz_card_rx", "RX capture URI (or none)", "none")
     wz_entry("wz_card_form", "wz_card_tx", "TX playback URI (or none)", "none")
     wz_label("wz_card_form", "wz_card_rate_label", "Sample rate")
