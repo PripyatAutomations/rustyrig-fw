@@ -28,6 +28,9 @@ void rr_hardware_free(rr_hardware_t *registry);
 /* Copies metadata; takes data ownership only on success. IDs must be unique. */
 rr_hardware_device_t *rr_hardware_add(rr_hardware_t *, const rr_hardware_spec_t *);
 rr_hardware_device_t *rr_hardware_find(const rr_hardware_t *, const char *id);
+/* Remove an unclaimed leaf only. The caller must successfully release
+ * the owning worker first; this never force-releases active hardware. */
+bool rr_hardware_remove(rr_hardware_t *, const char *id);
 size_t rr_hardware_count(const rr_hardware_t *);
 const rr_hardware_device_t *rr_hardware_at(const rr_hardware_t *, size_t index);
 const char *rr_hardware_id(const rr_hardware_device_t *);
