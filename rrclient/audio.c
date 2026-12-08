@@ -6900,7 +6900,7 @@ void audio_request_device_mixer_rate(const char *sink_id, unsigned rate) {
    audio_submit_control(&req);
 }
 void audio_request_device_mixer(const char *sink_id, const char *source, char action) {
-   if (!sink_id || !*sink_id || strlen(sink_id) >= 64 || (source && strlen(source) >= 96) || !strchr("ADLRSM", action)) {
+   if (!sink_id || !*sink_id || strlen(sink_id) >= 64 || (source && strlen(source) >= 96) || !strchr("ADLRSMH", action)) {
       return;
    }
    rr_audio_control_request_t req = {.kind = RR_AUDIO_CONTROL_DEVICE_MIXER, .output = action};
