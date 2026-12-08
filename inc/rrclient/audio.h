@@ -163,7 +163,8 @@ typedef enum {
    RR_AUDIO_CONTROL_EFFECT_STRING,
    RR_AUDIO_CONTROL_MIC_TX_ROUTE,
    RR_AUDIO_CONTROL_MIC_TX_CHANNEL, /* channel=0/1; percent=connect (0/1) */
-   RR_AUDIO_CONTROL_DEVICE_MIXER    /* stream=sink ID, element=source, output='A'/'D'/'C'/'U' or 'L'/'R'/'S' */
+   RR_AUDIO_CONTROL_DEVICE_MIXER,   /* stream=sink ID, element=source, output='A'/'D'/'C'/'U' or 'L'/'R'/'S' */
+   RR_AUDIO_CONTROL_ROOM_ROUTE      /* Stable server + room route, including when no RX stream exists */
 } rr_audio_control_kind_t;
 typedef struct {
    rr_audio_control_kind_t kind;
@@ -173,12 +174,15 @@ typedef struct {
    char stream[64];
    char element[96], property[96];
    char string_value[256];
+   char server_profile[128], room_name[128]; /* ROOM_ROUTE only */
    char output;
 } rr_audio_control_request_t;
 /* Asynchronous GTK -> core dispatch; do not mutate fwdsp or routing state on GTK. */
 void audio_request_rx_volume(int percent);
 void audio_request_rx_channel_volume(unsigned channel, int percent);
 void audio_request_rx_stream_route(const char *id, char output);
+/* Persist and apply the RX route by stable server/room, even when offline. */
+void audio_request_room_route(const char *profile, const char *room, char output);
 /* A = add independent mixer for selected speaker, D = remove mixer,
  * L/R/S = connect source to mixer ear(s), M = disconnect source.
  * Both endpoints use their stable routing graph IDs. */
