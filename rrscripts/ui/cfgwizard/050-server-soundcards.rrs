@@ -197,6 +197,8 @@ event client.server.config.routing {
         state.set("wz.graph", event.data)
         state.set("wz.revision", string.int(event.revision))
         wz_pending("")
+        ui.set("wz_card_rx", "none")
+        ui.set("wz_card_tx", "none")
         wz_refresh_card_lists()
         if (event.applied == false || event.applied == "false") {
             wz_status("Graph saved, but runtime activation failed. Check server logs.")
@@ -212,5 +214,14 @@ event ui.timer {
         state.set("wz.graphvalid", false)
         state.set("wz.adminvalid", false)
         wz_status("No server acknowledgment. Reopen to verify saved values.")
+    }
+}
+
+event ui.wizard.page {
+    if (event.page != "cfgwizard/050-server-soundcards.rrs" ||
+        event.action != "validate") return
+    if (ui.val("wz_card_rx") != "none" || ui.val("wz_card_tx") != "none") {
+        state.set("wz.validation",
+            "Choose Add and apply sound device, or clear the unfinished selection.")
     }
 }
