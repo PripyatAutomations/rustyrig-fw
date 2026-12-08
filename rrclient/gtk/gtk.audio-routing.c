@@ -1917,11 +1917,13 @@ static gboolean routing_is_touch_event(const GdkEvent *event) {
 #define GRAPH_SHADOW_BLOCK_OFFSET_KEY "ui.patchbay.shadow.block-offset"
 #define GRAPH_SHADOW_WIRE_SIZE_KEY "ui.patchbay.shadow.wire-size"
 #define GRAPH_SHADOW_WIRE_OFFSET_KEY "ui.patchbay.shadow.wire-offset"
+#define GRAPH_SHADOW_ENABLED_KEY "ui.patchbay.shadow.enabled"
 extern void gtk_script_gui_wire_sag_sync(double sag);
 extern void gtk_server_routing_wire_sag_sync(double sag);
 extern void gtk_server_routing_shadows_sync(double block_size, double block_offset,
                                             double wire_size, double wire_offset);
-static GtkWidget *routing_shadow_spins[4];
+extern void gtk_server_routing_shadows_enabled_sync(gboolean enabled);
+static GtkWidget *routing_shadow_spins[4], *routing_shadow_enabled;
 static gboolean routing_shadows_restored, routing_shadow_updating;
 static double routing_shadow_saved(const char *key, double fallback, double maximum) {
    char *saved = rrclient_database_setting_get(key);
@@ -1941,6 +1943,9 @@ static void routing_shadows_restore(void) {
       routing_shadow_saved(GRAPH_SHADOW_BLOCK_OFFSET_KEY, 4., 48.),
       routing_shadow_saved(GRAPH_SHADOW_WIRE_SIZE_KEY, 1., 3.),
       routing_shadow_saved(GRAPH_SHADOW_WIRE_OFFSET_KEY, 3., 48.));
+   char *enabled = rrclient_database_setting_get(GRAPH_SHADOW_ENABLED_KEY);
+   rr_gtk_graph_set_shadows_enabled(!enabled || (strcmp(enabled, "false") && strcmp(enabled, "0")));
+   g_free(enabled);
 }
 void rr_gtk_routing_shadows_get(double *block_size, double *block_offset,
                                  double *wire_size, double *wire_offset) {
@@ -1968,6 +1973,27 @@ void rr_gtk_routing_shadows_set(double block_size, double block_offset,
    routing_shadow_updating = FALSE;
    graph_canvas_update_size();
    gtk_server_routing_shadows_sync(values[0], values[1], values[2], values[3]);
+}
+gboolean rr_gtk_routing_shadows_enabled_get(void) {
+   routing_shadows_restore();
+   return rr_gtk_graph_shadows_enabled();
+}
+void rr_gtk_routing_shadows_enabled_set(gboolean enabled) {
+   routing_shadows_restore();
+   enabled = !!enabled;
+   rr_gtk_graph_set_shadows_enabled(enabled);
+   rrclient_database_setting_set(GRAPH_SHADOW_ENABLED_KEY, enabled ? "true" : "false");
+   routing_shadow_updating = TRUE;
+   if (GTK_IS_TOGGLE_BUTTON(routing_shadow_enabled))
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(routing_shadow_enabled), enabled);
+   routing_shadow_updating = FALSE;
+   graph_canvas_update_size();
+   gtk_server_routing_shadows_enabled_sync(enabled);
+}
+static void routing_shadows_enabled_toggled(GtkToggleButton *toggle, gpointer user) {
+   (void)user;
+   if (!routing_shadow_updating)
+      rr_gtk_routing_shadows_enabled_set(gtk_toggle_button_get_active(toggle));
 }
 static void routing_shadow_changed(GtkSpinButton *spin, gpointer user) {
    (void)spin; (void)user;
@@ -15953,7 +15979,11 @@ void gtk_audio_graph_present(void) {
                                  &wire_shadow_size, &wire_shadow_offset);
       rrui_gtk_patch_wire_settings_t wire_controls = rrui_gtk_patch_wire_settings(
          settings_box, rr_gtk_routing_wire_sag_get(), gtk_patchbay_wire_knob_visible(),
-         block_shadow_size, block_shadow_offset, wire_shadow_size, wire_shadow_offset);
+         block_shadow_size, block_shadow_offset, wire_shadow_size, wire_shadow_offset,
+         rr_gtk_routing_shadows_enabled_get());
+      routing_shadow_enabled = wire_controls.shadows_enabled;
+      g_object_add_weak_pointer(G_OBJECT(wire_controls.shadows_enabled), (gpointer *)&routing_shadow_enabled);
+      g_signal_connect(wire_controls.shadows_enabled, "toggled", G_CALLBACK(routing_shadows_enabled_toggled), NULL);
       routing_wire_sag_spin = wire_controls.sag;
       g_object_add_weak_pointer(G_OBJECT(wire_controls.sag), (gpointer *)&routing_wire_sag_spin);
       routing_wire_sag_handler = g_signal_connect(wire_controls.sag, "value-changed", G_CALLBACK(routing_wire_sag_changed), NULL);
