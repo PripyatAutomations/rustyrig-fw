@@ -31,6 +31,17 @@ typedef struct {
 static GPtrArray *block_list;
 static GThreadPool *worker_pool;
 static guint poll_source;
+#define MAX_GPIO_LINKS 128u
+typedef struct { char source[64], target[64]; unsigned source_pin; int last_value; } gpio_link_t;
+static GPtrArray *gpio_links;
+static bool linked_target(const char *target) {
+   if (!gpio_links) return false;
+   for (guint i=0;i<gpio_links->len;i++) {
+      gpio_link_t *l=g_ptr_array_index(gpio_links,i);
+      if (!strcmp(l->target,target)) return true;
+   }
+   return false;
+}
 
 static gpio_block_t *find_block(const char *name) {
    if (!block_list || !name) return NULL;
@@ -135,6 +146,18 @@ static bool queue(gpio_block_t *b,bool write,bool value) {
 static gboolean poll_values(gpointer ignored) {
    (void)ignored;
    if (!block_list) return G_SOURCE_CONTINUE;
+   /* Unknown/faulted sources drive the output's configured safe state. */
+   if (gpio_links) for (guint i=0;i<gpio_links->len;i++) {
+      gpio_link_t *l=g_ptr_array_index(gpio_links,i);
+      gpio_block_t *src=find_block(l->source), *dst=find_block(l->target);
+      if (!src || !dst || !dst->output || !online(dst)) continue;
+      bool valid=online(src) && g_atomic_int_get(&src->observed) &&
+                 !g_atomic_int_get(&src->fault);
+      int requested=valid?g_atomic_int_get(&src->value):dst->safe;
+      if (valid && l->source_pin==4u) requested=!requested;
+      if (l->last_value!=requested && !g_atomic_int_get(&dst->pending))
+         if (queue(dst,true,requested!=0)) l->last_value=requested;
+   }
    for (guint i=0;i<block_list->len;i++) {
       gpio_block_t *b=g_ptr_array_index(block_list,i);
       if (online(b) && !g_atomic_int_get(&b->pending))
@@ -174,6 +197,7 @@ static gpio_block_t *new_block(const char *name,const char *chip,const char *dev
 }
 static void prepare(void) {
    if (!block_list) block_list=g_ptr_array_new_with_free_func(g_free);
+   if (!gpio_links) gpio_links=g_ptr_array_new_with_free_func(g_free);
    if (!poll_source) poll_source=g_timeout_add_seconds(1,poll_values,NULL);
 }
 bool rr_gpio_blocks_restore(sqlite3 *db,rr_hardware_t *hardware) {
@@ -198,6 +222,25 @@ bool rr_gpio_blocks_restore(sqlite3 *db,rr_hardware_t *hardware) {
       g_ptr_array_add(block_list,b);
       if (!activate(hardware,b))
          Log(LOG_WARN,"hardware.gpio","GPIO %s unavailable on restore: %s",b->name,strerror(errno));
+   }
+   sqlite3_finalize(st);
+   if (!sql_exec(db,"CREATE TABLE IF NOT EXISTS server_gpio_links("
+                    "source TEXT NOT NULL,target TEXT PRIMARY KEY,source_pin INTEGER NOT NULL)"))
+      return false;
+   if (sqlite3_prepare_v2(db,"SELECT source,target,source_pin FROM server_gpio_links",-1,&st,NULL)!=SQLITE_OK)
+      return false;
+   while (sqlite3_step(st)==SQLITE_ROW) {
+      const char *source=(const char *)sqlite3_column_text(st,0);
+      const char *target=(const char *)sqlite3_column_text(st,1);
+      unsigned pin=(unsigned)sqlite3_column_int(st,2);
+      if (!source || !target || !find_block(source) || !find_block(target) ||
+          (pin!=1 && pin!=3 && pin!=4) || gpio_links->len>=MAX_GPIO_LINKS ||
+          linked_target(target)) continue;
+      gpio_link_t *l=g_new0(gpio_link_t,1);
+      g_strlcpy(l->source,source,sizeof(l->source));
+      g_strlcpy(l->target,target,sizeof(l->target));
+      l->source_pin=pin;l->last_value=-1;
+      g_ptr_array_add(gpio_links,l);
    }
    sqlite3_finalize(st);
    return true;
@@ -255,6 +298,11 @@ bool rr_gpio_blocks_remove(sqlite3 *db,rr_hardware_t *hardware,const char *name)
    gpio_block_t *b=find_block(name);
    if (!db || !hardware || !b) { errno=ENOENT; return false; }
    drain_worker(); /* No worker can touch this lease after release. */
+   if (linked_target(name)) { errno=EBUSY; return false; }
+   if (gpio_links) for (guint i=0;i<gpio_links->len;i++)
+      if (!strcmp(((gpio_link_t *)g_ptr_array_index(gpio_links,i))->source,name)) {
+         errno=EBUSY; return false;
+      }
    if (!sql_exec(db,"BEGIN IMMEDIATE")) return false;
    sqlite3_stmt *st=NULL;
    bool ok=sqlite3_prepare_v2(db,"DELETE FROM server_gpio_blocks WHERE name=?",-1,&st,NULL)==SQLITE_OK;
@@ -315,10 +363,81 @@ int rr_gpio_blocks_get(const char *name) {
 }
 bool rr_gpio_blocks_set(const char *name,bool value) {
    gpio_block_t *b=find_block(name);
+   if (linked_target(name)) { errno=EBUSY; return false; }
    return b && b->output && queue(b,true,value);
 }
+
+static bool gpio_reaches(const char *from,const char *to,unsigned depth) {
+   if (!strcmp(from,to)) return true;
+   if (depth>=MAX_GPIO_BLOCKS || !gpio_links) return false;
+   for (guint i=0;i<gpio_links->len;i++) {
+      const gpio_link_t *l=g_ptr_array_index(gpio_links,i);
+      if (!strcmp(l->source,from) && gpio_reaches(l->target,to,depth+1u))
+         return true;
+   }
+   return false;
+}
+bool rr_gpio_blocks_link(sqlite3 *db,const char *source,unsigned source_pin,const char *target) {
+   gpio_block_t *src=find_block(source), *dst=find_block(target);
+   if (!db || !src || !dst || !dst->output || linked_target(target) ||
+       (source_pin!=1u && (strcmp(src->device_class,"relay") ||
+                           (source_pin!=3u && source_pin!=4u))) ||
+       gpio_reaches(target,source,0)) { errno=EINVAL;return false; }
+   if (!sql_exec(db,"CREATE TABLE IF NOT EXISTS server_gpio_links("
+                    "source TEXT NOT NULL,target TEXT PRIMARY KEY,source_pin INTEGER NOT NULL)"))
+      return false;
+   if (!gpio_links || gpio_links->len>=MAX_GPIO_LINKS) { errno=ENOSPC;return false; }
+   sqlite3_stmt *st=NULL;
+   bool ok=sqlite3_prepare_v2(db,"INSERT INTO server_gpio_links(source,target,source_pin) VALUES(?,?,?)",
+                               -1,&st,NULL)==SQLITE_OK;
+   if (ok) {
+      sqlite3_bind_text(st,1,source,-1,SQLITE_TRANSIENT);
+      sqlite3_bind_text(st,2,target,-1,SQLITE_TRANSIENT);
+      sqlite3_bind_int(st,3,(int)source_pin);
+      ok=sqlite3_step(st)==SQLITE_DONE;
+   }
+   sqlite3_finalize(st);
+   if (!ok) { errno=EIO;return false; }
+   gpio_link_t *l=g_new0(gpio_link_t,1);
+   g_strlcpy(l->source,source,sizeof(l->source));
+   g_strlcpy(l->target,target,sizeof(l->target));
+   l->source_pin=source_pin;l->last_value=-1;
+   g_ptr_array_add(gpio_links,l);
+   return true;
+}
+bool rr_gpio_blocks_unlink(sqlite3 *db,const char *source,const char *target) {
+   if (!db || !gpio_links) { errno=EINVAL;return false; }
+   for (guint i=0;i<gpio_links->len;i++) {
+      gpio_link_t *l=g_ptr_array_index(gpio_links,i);
+      if (strcmp(l->source,source) || strcmp(l->target,target)) continue;
+      sqlite3_stmt *st=NULL;
+      bool ok=sqlite3_prepare_v2(db,"DELETE FROM server_gpio_links WHERE source=? AND target=?",
+                                 -1,&st,NULL)==SQLITE_OK;
+      if (ok) {
+         sqlite3_bind_text(st,1,source,-1,SQLITE_TRANSIENT);
+         sqlite3_bind_text(st,2,target,-1,SQLITE_TRANSIENT);
+         ok=sqlite3_step(st)==SQLITE_DONE;
+      }
+      sqlite3_finalize(st);
+      if (!ok) { errno=EIO;return false; }
+      g_ptr_array_remove_index(gpio_links,i);
+      gpio_block_t *dst=find_block(target);
+      if (dst && online(dst)) (void)queue(dst,true,dst->safe);
+      return true;
+   }
+   errno=ENOENT;return false;
+}
+void rr_gpio_blocks_links_foreach(rr_gpio_link_visitor_t fn,void *user) {
+   if (!fn || !gpio_links) return;
+   for (guint i=0;i<gpio_links->len;i++) {
+      const gpio_link_t *l=g_ptr_array_index(gpio_links,i);
+      fn(l->source,l->source_pin,l->target,user);
+   }
+}
+
 void rr_gpio_blocks_shutdown(void) {
    if (poll_source) { g_source_remove(poll_source); poll_source=0; }
    drain_worker();
+   g_clear_pointer(&gpio_links,g_ptr_array_unref);
    g_clear_pointer(&block_list,g_ptr_array_unref);
 }
