@@ -1583,6 +1583,27 @@ int main(void) {
    /* Remote readback changes only the view. No graph revision, dirty
     * bit or staged trunk wiring can be changed by a status packet. */
    assert(audio_rigs && audio_rigs->len);
+   /* Exactly one rig-group picker is offered by the shared page-menu
+    * path, and specialist connections remain children of Wires. */
+   GtkWidget *context_menu = gtk_menu_new();
+   audio_page_menu_append(context_menu, "test.block");
+   GList *menu_items = gtk_container_get_children(GTK_CONTAINER(context_menu));
+   unsigned rig_group_entries = 0;
+   for (GList *it = menu_items; it; it = it->next) {
+      const char *label = gtk_menu_item_get_label(GTK_MENU_ITEM(it->data));
+      if (label && !g_ascii_strcasecmp(label, "Add to rig group"))
+         rig_group_entries++;
+   }
+   g_list_free(menu_items);
+   assert(rig_group_entries == 1);
+   gtk_widget_destroy(context_menu);
+   GtkWidget *wire_submenu = gtk_menu_new();
+   GtkWidget *disconnect_choice = gtk_menu_item_new_with_label("Disconnect PCM output");
+   GPtrArray *wire_choices = g_ptr_array_new();
+   g_ptr_array_add(wire_choices, disconnect_choice);
+   audio_wire_choices_append(wire_submenu, wire_choices);
+   assert(gtk_widget_get_parent(disconnect_choice) == wire_submenu);
+   gtk_widget_destroy(wire_submenu);
    const gboolean draft_was_dirty = audio_dirty;
    const gint64 revision_before_status = audio_revision;
    dict *live_status = dict_new();
