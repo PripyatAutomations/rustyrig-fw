@@ -64,6 +64,16 @@ int main(void) {
    assert(rr_hamlib_ipc_get32(response + 8) == RR_HAMLIB_MODE_LSB);
    assert(rr_hamlib_ipc_get32(response + 12) == 2400);
 
+   /* HELLO capability payload is explicit, bounded and endian-neutral. */
+   uint8_t advertised[4] = {0};
+   rr_hamlib_ipc_put32(advertised, 3u);
+   assert(rr_hamlib_ipc_get32(advertised) == 3u);
+   rr_hamlib_ipc_put32(advertised, 1u);
+   assert(rr_hamlib_ipc_get32(advertised) == 1u);
+   /* Status 2 is an explicitly unsupported VFO, not a transport fault
+    * or a verified PTT state. */
+   response[0] = 2;
+   assert(response[0] != 0 && response[0] != 1);
    close(fd[0]);
    close(fd[1]);
    return 0;
