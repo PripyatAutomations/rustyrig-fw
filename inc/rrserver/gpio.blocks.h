@@ -26,5 +26,11 @@ size_t rr_gpio_blocks_count(void);
 const char *rr_gpio_blocks_name(size_t index);
 int rr_gpio_blocks_get(const char *name); /* cached state, -1 if unknown */
 bool rr_gpio_blocks_set(const char *name, bool active); /* queued to GPIO worker */
+typedef void (*rr_gpio_link_visitor_t)(const char *source, unsigned source_pin,
+                                       const char *target, void *user);
+bool rr_gpio_blocks_link(sqlite3 *database,const char *source,unsigned source_pin,
+                         const char *target);
+bool rr_gpio_blocks_unlink(sqlite3 *database,const char *source,const char *target);
+void rr_gpio_blocks_links_foreach(rr_gpio_link_visitor_t visitor,void *user);
 void rr_gpio_blocks_shutdown(void);
 #endif
