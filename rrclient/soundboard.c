@@ -278,6 +278,7 @@ static void board_prepare_worker(gpointer data, gpointer unused) {
    int fd = -1;
    GSubprocess *decoder = NULL;
    guint64 total = 0;
+   gboolean complete = FALSE;
    if (g_atomic_int_get(&board_prepare_shutdown)) goto done;
    fd = g_file_open_tmp("rr-soundboard-XXXXXX", &temporary, &error);
    if (fd < 0) goto done;
@@ -299,20 +300,26 @@ static void board_prepare_worker(gpointer data, gpointer unused) {
       for (;;) {
          if (g_atomic_int_get(&board_prepare_shutdown)) break;
          gssize got = g_input_stream_read(stream, buffer, sizeof(buffer), NULL, &error);
-         if (got <= 0) break;
-         if (total + (guint64)got > RR_BOARD_CACHE_FILE_LIMIT ||
+         if (got == 0) {
+            complete = TRUE;
+            break;
+         }
+         if (got < 0 || total + (guint64)got > RR_BOARD_CACHE_FILE_LIMIT ||
              !board_write_all(fd, buffer, (gsize)got))
             break;
          total += (guint64)got;
       }
    }
-   if (error || g_atomic_int_get(&board_prepare_shutdown) ||
+   /* Incomplete reads MUST terminate the process before wait(): if the
+    * stdout pipe is no longer drained, gst-launch could otherwise block
+    * forever trying to write its remaining samples. */
+   if (!complete || error || g_atomic_int_get(&board_prepare_shutdown) ||
        !job->channels || total < job->channels * sizeof(int16_t) ||
        total % (job->channels * sizeof(int16_t))) {
       g_subprocess_force_exit(decoder);
    }
    g_subprocess_wait(decoder, NULL, NULL);
-   if (!error && !g_atomic_int_get(&board_prepare_shutdown) &&
+   if (!error && complete && !g_atomic_int_get(&board_prepare_shutdown) &&
        job->channels && total >= job->channels * sizeof(int16_t) &&
        total <= RR_BOARD_CACHE_FILE_LIMIT &&
        total % (job->channels * sizeof(int16_t)) == 0 &&
