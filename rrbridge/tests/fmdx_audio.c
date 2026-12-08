@@ -4,11 +4,14 @@
 #include <assert.h>
 #include <stdio.h>
 long long mono_us(void) { return 123456LL; }
-static int16_t received[8];
-static size_t received_n;
+static int16_t received[8192];
+static size_t received_n, receive_calls, max_packet;
 static void sample(void *unused, const int16_t *pcm, size_t frames, unsigned rate) {
    (void)unused;
-   assert(rate == FMDX_RATE && received_n + frames <= 8);
+   assert(rate == FMDX_RATE && received_n + frames <= G_N_ELEMENTS(received));
+   assert(frames <= RRP_BRIDGE_MEDIA_SAMPLES);
+   if (frames > max_packet) max_packet = frames;
+   receive_calls++;
    memcpy(received + received_n, pcm, frames * sizeof(*pcm));
    received_n += frames;
 }
@@ -46,6 +49,15 @@ int main(void) {
    assert(!r.pcm_tail_valid && received_n==2);
    assert(received[0]==0x0201 && received[1]==0x0403);
    close(p[0]);close(p[1]);
+   /* FFmpeg may return up to 4096 samples in one pipe read. A raw
+    * callback of that size exceeds the 2048-sample IPC message limit. */
+   int16_t decoded[4096];
+   for (size_t i=0;i<G_N_ELEMENTS(decoded);i++) decoded[i]=(int16_t)i;
+   received_n=receive_calls=max_packet=0;
+   fmdx_pcm_emit(&r,decoded,G_N_ELEMENTS(decoded));
+   assert(receive_calls==2 && max_packet==RRP_BRIDGE_MEDIA_SAMPLES);
+   assert(received_n==G_N_ELEMENTS(decoded));
+   for (size_t i=0;i<received_n;i++) assert(received[i]==decoded[i]);
    fmdx_receiver timeout = {.audio=(rr_transport_t *)1,.online=false,.deadline=1000000};
    assert(!fmdx_audio_stalled(&timeout,900000));
    assert(fmdx_audio_stalled(&timeout,1000001));
@@ -54,6 +66,6 @@ int main(void) {
    assert(fmdx_audio_stalled(&timeout,16000001));
    timeout.audio=NULL;
    assert(!fmdx_audio_stalled(&timeout,UINT64_MAX));
-   puts("PASS: FM-DX decoder queue, partial PCM, stalled receive detection");
+   puts("PASS: FM-DX decoder queue, partial PCM, 4096->2048 packetization, stalled receive detection");
    return 0;
 }
