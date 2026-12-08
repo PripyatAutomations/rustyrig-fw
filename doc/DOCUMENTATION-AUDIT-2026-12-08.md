@@ -38,6 +38,28 @@ numerous earlier design notes.
 | `doc/RUSTYSCRIPT-API-REVIEW.md` | Original December 4 audit predates typed widget and packing commits | Marked historical; open audit issues remain open until separately verified |
 | `doc/RUSTYSCRIPT.md` | Its example references `doc/examples/scripts/*.rrs` did not exist in tree | Corrected two broken links to the actual bundled `rrscripts/*.rrs` files |
 
+### Additional corrections in this review
+
+- `doc/INSTALLING`: fixed a literal escaped newline, linked the rrpk
+  installer/wizard, distinguished systemd from Devuan/SysVinit operation,
+  and removed unsupported assumptions about browser WebUI compatibility.
+- `doc/object-property-protocol.md`: labeled the old `multirig`
+  / `rustyrig.v1` Phase 4 notes historical and linked the current v2
+  schema and compatibility reference.
+- `doc/wire-protocol-review.md`: marked the October design proposal
+  historical now that the compact v2 wire implementation exists.
+- `doc/compact-wire-codec.md`: stopped describing browser wire parity
+  as live/verified merely because there is a separate JS codec.
+- `doc/audio-backend-modules.md`: corrected `rrpk` Debian builder
+  path after its `packaging/` move.
+- `doc/remote-sdr-providers.md`: included UberSDR and FM-DX native
+  modules in its implementation inventory with experimental/live-test
+  qualifications.
+- `doc/WARNING_DOCS.txt`: replaced the obsolete generic warning and
+  application-version speculation with canonical docs and the audit.
+- `rrscripts/ui/README.md`: clarified that executable wizard page scripts
+  and restricted RustyUI layout descriptors have different native APIs.
+
 **Link check:** manually cross-checked relative Markdown targets in the
 principal README, scripting docs, operator/server setup docs, receiver
 directory, Rackbay, patchbay and first-QSO guides against the current
