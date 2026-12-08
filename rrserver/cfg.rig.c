@@ -75,6 +75,20 @@ static const rr_server_setup_setting_t setup_settings[] = {
    {"module:rrserver-gpsd.options", "GPS daemon receiver", "bool", NULL, "rrserver-gpsd", 0},
    {"module:rrserver-gps-nmea.options", "Serial NMEA receiver", "bool", NULL, "rrserver-gps-nmea", 0}
 };
+/* Check the installed module file without loading it or changing runtime state. */
+bool rr_server_setup_module_installed(const char *module) {
+   const char *dir = cfg_get("path.modules");
+   if (!module || !*module || !dir || !g_path_is_absolute(dir) ||
+       strchr(module, '/') || strchr(module, '\\')) {
+      return false;
+   }
+   char *filename = g_strconcat(module, ".so", NULL);
+   char *path = g_build_filename(dir, filename, NULL);
+   bool installed = g_file_test(path, G_FILE_TEST_IS_REGULAR);
+   g_free(path);
+   g_free(filename);
+   return installed;
+}
 static GHashTable *setup_active;
 const rr_server_setup_setting_t *rr_server_setup_setting_at(unsigned index) {
    return index < G_N_ELEMENTS(setup_settings) ? &setup_settings[index] : NULL;
@@ -203,9 +217,7 @@ bool rr_server_setup_setting_save(const char *key, const char *expected, const c
       return false;
    }
    if (spec->module && !strcmp(value, "true")) {
-      char *path = rr_find_module(spec->module);
-      bool installed = path && g_file_test(path, G_FILE_TEST_IS_REGULAR);
-      free(path);
+      bool installed = rr_server_setup_module_installed(spec->module);
       if (!installed) {
          return false;
       }
@@ -273,9 +285,7 @@ bool rr_server_setup_settings_start(void) {
       const rr_server_setup_setting_t *spec = setup_find(key);
       if (setup_validate(spec, value)) {
          if (spec->module && !strcmp(value, "true")) {
-            char *path = rr_find_module(spec->module);
-            bool installed = path && g_file_test(path, G_FILE_TEST_IS_REGULAR);
-            free(path);
+            bool installed = rr_server_setup_module_installed(spec->module);
             if (!installed) {
                Log(LOG_WARN, "config.setup", "Optional module %s unavailable; not enabling", spec->module);
                continue;
