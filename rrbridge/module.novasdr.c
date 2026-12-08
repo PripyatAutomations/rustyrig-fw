@@ -253,7 +253,7 @@ static void websocket(rr_transport_t *transport,enum rr_transport_event event,
       r->transport_error[n]=0;
       char reason[320];
       snprintf(reason,sizeof(reason),
-               "NovaSDR audio WebSocket %s (%s, attempt %u/%u)",
+               "NovaSDR audio WebSocket %.160s (%.100s, attempt %u/%u)",
                r->transport_error[0]?r->transport_error:"transport error",
                r->url,r->attempts,NS_MAX_RETRIES);
       fail(r,reason);
@@ -262,7 +262,7 @@ static void websocket(rr_transport_t *transport,enum rr_transport_event event,
       if (!r->failed) {
          char reason[280];
          snprintf(reason,sizeof(reason),
-                  "NovaSDR audio WebSocket closed %sinitial settings (%s, attempt %u/%u)",
+                  "NovaSDR audio WebSocket closed %sinitial settings (%.120s, attempt %u/%u)",
                   r->configured?"after ":"before ",r->url,r->attempts,NS_MAX_RETRIES);
          fail(r,reason);
       }
@@ -335,7 +335,7 @@ static void poll_receiver(void *instance) {
       r->deadline=now+UINT64_C(15000000);
       if (!r->ws) {
          char why[240];
-         snprintf(why,sizeof(why),"NovaSDR WebSocket cannot start (%s, attempt %u/%u)",
+         snprintf(why,sizeof(why),"NovaSDR WebSocket cannot start (%.140s, attempt %u/%u)",
                   r->url,r->attempts,NS_MAX_RETRIES);
          fail(r,why);
          r->retry=now+UINT64_C(3000000)*r->attempts;
