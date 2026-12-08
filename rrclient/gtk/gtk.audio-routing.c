@@ -8119,6 +8119,9 @@ static gboolean routing_forget_inactive_block(const char *id) {
       }
    if (removed == graph_snapshot->node_count)
       return FALSE;
+   char saved_alias[64] = {0};
+   (void)routing_saved_room_identity(graph_snapshot->nodes[removed].stream_profile,
+                                    graph_snapshot->nodes[removed].stream_room, saved_alias);
    rr_audio_graph_snapshot_t *next = g_new0(rr_audio_graph_snapshot_t, 1);
    gint64 missing[RR_AUDIO_GRAPH_MAX_NODES] = {0};
    guint remap[RR_AUDIO_GRAPH_MAX_NODES];
@@ -8147,23 +8150,24 @@ static gboolean routing_forget_inactive_block(const char *id) {
    routing_blueprint_save(graph_snapshot);
    /* An explicit Delete frees the saved position and page assignment too.
     * Disconnect/reconnect by itself never touches either setting. */
-   char *hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, id, -1);
-   /* Remove both view placements, not only the currently selected view. */
-   char *key = g_strdup_printf("audio.graph.layout.%s", hash);
-   rrclient_database_setting_set(key, "");
-   g_free(key);
-   key = g_strdup_printf("audio.rackbay.layout.%s", hash);
-   rrclient_database_setting_set(key, "");
-   g_free(key);
-   key = g_strdup_printf("audio.graph.node-page.%s", hash);
-   rrclient_database_setting_set(key, "");
-   g_free(key);
-   g_free(hash);
-   if (graph_patch_positions) g_hash_table_remove(graph_patch_positions, id);
-   if (graph_rack_positions) g_hash_table_remove(graph_rack_positions, id);
-   if (graph_positions) g_hash_table_remove(graph_positions, id);
-   if (routing_block_pages) g_hash_table_remove(routing_block_pages, id);
-   if (graph_pending_connected) g_hash_table_remove(graph_pending_connected, id);
+   const char *identities[] = {id, saved_alias[0] ? saved_alias : NULL};
+   const char *prefixes[] = {"audio.graph.layout.", "audio.rackbay.layout.", "audio.graph.node-page."};
+   for (guint i = 0; i < G_N_ELEMENTS(identities); i++) {
+      const char *identity = identities[i];
+      if (!identity) continue;
+      char *hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, identity, -1);
+      for (guint k = 0; k < G_N_ELEMENTS(prefixes); k++) {
+         char *key = g_strdup_printf("%s%s", prefixes[k], hash);
+         rrclient_database_setting_set(key, "");
+         g_free(key);
+      }
+      g_free(hash);
+      if (graph_patch_positions) g_hash_table_remove(graph_patch_positions, identity);
+      if (graph_rack_positions) g_hash_table_remove(graph_rack_positions, identity);
+      if (graph_positions) g_hash_table_remove(graph_positions, identity);
+      if (routing_block_pages) g_hash_table_remove(routing_block_pages, identity);
+      if (graph_pending_connected) g_hash_table_remove(graph_pending_connected, identity);
+   }
    Log(LOG_INFO, "gtk.routing", "Deleted explicitly saved inactive block %s and its visual cables", id);
    graph_canvas_update_size();
    return TRUE;
