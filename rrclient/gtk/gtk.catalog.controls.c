@@ -193,7 +193,9 @@ static gboolean resource_control_snapshot_poll(gpointer data) {
    gtk_range_set_increments(GTK_RANGE(edit->scale), step, MAX(step, (maximum - minimum) / 10));
    gtk_range_set_round_digits(GTK_RANGE(edit->scale), 0);
    edit->read_only = edit->read_only || !dict_get_bool((dict *)snapshot, "writable", false);
-   edit->original = CLAMP(atoi(dict_get((dict *)snapshot, "value", "")), minimum, maximum);
+   const char *observed = dict_get((dict *)snapshot, "value", "");
+   const int observed_value = boolean ? (!g_ascii_strcasecmp(observed, "true") || !strcmp(observed, "1") ? 1 : 0) : atoi(observed);
+   edit->original = CLAMP(observed_value, minimum, maximum);
    edit->known = true;
    edit->suppress = TRUE;
    gtk_range_set_value(GTK_RANGE(edit->scale), edit->original);
