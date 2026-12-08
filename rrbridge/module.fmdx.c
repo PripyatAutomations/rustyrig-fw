@@ -27,6 +27,9 @@
 extern char **environ;
 
 #define FMDX_RATE 16000u
+#define FMDX_PCM_TICK 320u
+#define FMDX_PCM_PREFILL (FMDX_RATE * 400u / 1000u)
+#define FMDX_PCM_CAPACITY (FMDX_RATE * 3u)
 #define FMDX_MIN_HZ UINT64_C(65000000)
 #define FMDX_MAX_HZ UINT64_C(110000000)
 #define FMDX_MAX_FRAME (256u * 1024u)
@@ -59,6 +62,9 @@ typedef struct {
    bool pcm_tail_valid;
    uint8_t pcm_tail;
    uint64_t dropped_packets, backpressure_warned;
+   int16_t pcm_queue[FMDX_PCM_CAPACITY];
+   size_t pcm_head, pcm_used;
+   uint64_t pcm_due, pcm_report_at, pcm_emitted, pcm_dropped, pcm_underruns;
 } fmdx_receiver;
 
 static const char *setting(fmdx_receiver *r, const char *key) {
@@ -206,6 +212,9 @@ static void mark_offline(fmdx_receiver *r, const char *why) {
 static void decoder_stop(fmdx_receiver *r) {
    r->pending_pos = r->pending_len = 0;
    r->pcm_tail_valid = false;
+   r->pcm_head = r->pcm_used = 0;
+   r->pcm_due = r->pcm_report_at = 0;
+   r->pcm_emitted = r->pcm_dropped = r->pcm_underruns = 0;
    if (r->decoder_in >= 0) { close(r->decoder_in); r->decoder_in = -1; }
    if (r->decoder_out >= 0) { close(r->decoder_out); r->decoder_out = -1; }
    if (r->decoder_pid > 0) {
@@ -306,6 +315,52 @@ static void fmdx_pcm_emit(fmdx_receiver *r, const int16_t *pcm, size_t samples) 
       offset += count;
    }
 }
+/* Decoders and WebSockets deliver bursts, while the RX mixer consumes
+ * fixed 20 ms blocks. Buffer on this side of IPC, not in the mixer. */
+static void pcm_enqueue(fmdx_receiver *r, const int16_t *pcm, size_t count) {
+   for (size_t i = 0; i < count; i++) {
+      if (r->pcm_used == FMDX_PCM_CAPACITY) {
+         r->pcm_head = (r->pcm_head + 1) % FMDX_PCM_CAPACITY;
+         r->pcm_used--;
+         r->pcm_dropped++;
+      }
+      r->pcm_queue[(r->pcm_head + r->pcm_used) % FMDX_PCM_CAPACITY] = pcm[i];
+      r->pcm_used++;
+   }
+}
+static void pcm_playout(fmdx_receiver *r, uint64_t now) {
+   if (!r->online) return;
+   if (!r->pcm_report_at) r->pcm_report_at = now;
+   if (!r->pcm_due && r->pcm_used >= FMDX_PCM_PREFILL) r->pcm_due = now;
+   for (unsigned n = 0; r->pcm_due && now >= r->pcm_due && n < 3; n++) {
+      if (r->pcm_used < FMDX_PCM_TICK) {
+         r->pcm_underruns++;
+         r->pcm_due = 0;
+         break;
+      }
+      int16_t block[FMDX_PCM_TICK];
+      for (size_t i = 0; i < G_N_ELEMENTS(block); i++) {
+         block[i] = r->pcm_queue[r->pcm_head];
+         r->pcm_head = (r->pcm_head + 1) % FMDX_PCM_CAPACITY;
+      }
+      r->pcm_used -= FMDX_PCM_TICK;
+      fmdx_pcm_emit(r, block, G_N_ELEMENTS(block));
+      r->pcm_emitted += FMDX_PCM_TICK;
+      r->pcm_due += UINT64_C(20000);
+   }
+   /* Do not send an unbounded catch-up burst after a stalled event loop. */
+   if (r->pcm_due && now >= r->pcm_due && now - r->pcm_due > UINT64_C(60000))
+      r->pcm_due = now + UINT64_C(20000);
+   if (now - r->pcm_report_at >= UINT64_C(10000000)) {
+      Log(r->pcm_dropped || r->pcm_underruns ? LOG_WARN : LOG_INFO, "rrbridge.fmdx.audio",
+          "PCM interval_ms=%llu emitted=%llu queued=%zu dropped=%llu underruns=%llu MP3_dropped_total=%llu",
+          (unsigned long long)((now - r->pcm_report_at) / 1000),
+          (unsigned long long)r->pcm_emitted, r->pcm_used, (unsigned long long)r->pcm_dropped,
+          (unsigned long long)r->pcm_underruns, (unsigned long long)r->dropped_packets);
+      r->pcm_report_at = now;
+      r->pcm_emitted = r->pcm_dropped = r->pcm_underruns = 0;
+   }
+}
 static void pcm_poll(fmdx_receiver *r) {
    if (r->decoder_out < 0) return;
    int16_t pcm[4096];
@@ -323,7 +378,7 @@ static void pcm_poll(fmdx_receiver *r) {
       size_t bytes = (size_t)got, start = 0;
       if (r->pcm_tail_valid) {
          int16_t sample = (int16_t)((unsigned)r->pcm_tail | ((unsigned)raw[0] << 8));
-         if (r->host.audio_pcm16) r->host.audio_pcm16(r->host.user, &sample, 1, FMDX_RATE);
+         pcm_enqueue(r, &sample, 1);
          r->pcm_tail_valid = false;
          start = 1;
       }
@@ -335,7 +390,7 @@ static void pcm_poll(fmdx_receiver *r) {
           * (count > RRP_BRIDGE_MEDIA_SAMPLES), terminating the receiver
           * immediately after its first successful audio frame. */
          if (start) memmove(pcm, raw + start, even);
-         fmdx_pcm_emit(r, pcm, even / sizeof(int16_t));
+         pcm_enqueue(r, pcm, even / sizeof(int16_t));
       }
       if (start + even < bytes) {
          r->pcm_tail = raw[start + even];
@@ -522,10 +577,12 @@ static void fmdx_poll(void *instance) {
       rr_transport_poll(r->audio, 0);
       if (rr_transport_state(r->audio) == RR_TRANSPORT_CLOSED) {
          rr_transport_wss_release(r->audio); r->audio = NULL; r->audio_open = false;
+         decoder_stop(r);
          r->retry = now + UINT64_C(3000000) * r->attempts;
       }
    }
    pcm_poll(r);
+   pcm_playout(r, mono_us());
    decoder_flush(r);
    spectrum_poll(r, now);
    /* A timeout must close the stale session, not merely update status:
@@ -542,6 +599,7 @@ static void fmdx_poll(void *instance) {
       /* A decoder failure can occur without a WebSocket close event. */
       close_ws(&r->audio);
       close_ws(&r->control);
+      decoder_stop(r);
       r->audio_open = r->control_open = false;
       r->retry = now + UINT64_C(3000000) * (r->attempts ? r->attempts : 1u);
       r->reconnect_requested = false;
