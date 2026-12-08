@@ -3733,14 +3733,6 @@ RRFloatPanel *rr_floating_panel_new(GtkOverlay *overlay, GtkNotebook *tabs, cons
    /* Invisible edge/corner hit targets provide resize from every side.
     * No resize glyph or extra border graphics are drawn. */
    panel_resize_targets_create(p, GTK_OVERLAY(panel_overlay));
-   /* Restore the operator's shrinkwrap choice before the first show. */
-   char *shrink_key = g_strdup_printf("ui.panel.shrinkwrap.%s", p->id);
-   char *shrink_saved = rrclient_database_setting_get(shrink_key);
-   if (!g_strcmp0(shrink_saved, "true")) {
-      rr_floating_panel_set_content_sized(p);
-   }
-   g_free(shrink_saved);
-   g_free(shrink_key);
    gtk_widget_show_all(p->frame);
    gtk_widget_hide(p->frame);
    /* A newly added overlay must not cover already visible pinned utilities. */
@@ -4242,6 +4234,22 @@ void rr_floating_panel_show(RRFloatPanel *p) {
    if (!p->property_baseline_valid) {
       p->property_baseline = panel_property_bits(p);
       p->property_baseline_valid = TRUE;
+      /* Explicit menu choice wins over ordinary constructor defaults.
+       * Modal prompts and no-scroll artwork retain their owner policy. */
+      if (!p->modal && !p->never_scroll) {
+         char *key = g_strdup_printf("ui.panel.shrinkwrap.%s", p->id);
+         char *saved = rrclient_database_setting_get(key);
+         if (!g_strcmp0(saved, "true") && !p->content_sized) {
+            rr_floating_panel_set_content_sized(p);
+         } else if (!g_strcmp0(saved, "false") && p->content_sized) {
+            rrclient_window_state_t geometry = {0};
+            rrclient_database_window_load(p->id, &geometry);
+            rr_floating_panel_set_dimensions(p, CLAMP(geometry.width, 240, 4096),
+                                             CLAMP(geometry.height, 160, 4096));
+         }
+         g_free(saved);
+         g_free(key);
+      }
    }
    panel_property_overrides(p);
    if (p->minimized) {
@@ -4611,6 +4619,8 @@ void rr_floating_panel_set_dimensions(RRFloatPanel *p, gint width, gint height) 
                                      p->never_scroll ? GTK_POLICY_NEVER : GTK_POLICY_AUTOMATIC);
       gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(p->content_scroller), FALSE);
       gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(p->content_scroller), FALSE);
+      gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(p->content_scroller), 160);
+      gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(p->content_scroller), 80);
    }
    if (p->header_scale_wrapper) {
       gtk_widget_set_hexpand(p->header_scale_wrapper, TRUE);
@@ -4645,7 +4655,7 @@ void rr_floating_panel_cap_restored_size(RRFloatPanel *p, guint percent) {
 }
 
 void rr_floating_panel_set_default_dimensions(RRFloatPanel *p, gint width, gint height) {
-   if (!p || p->loaded_state || p->content_sized) {
+   if (!p || p->content_sized || (p->loaded_state && p->saved_width > 1 && p->saved_height > 1)) {
       return;
    }
    rr_floating_panel_set_dimensions(p, width, height);
@@ -4672,7 +4682,10 @@ void rr_floating_panel_set_content_sized(RRFloatPanel *p) {
       g_signal_handler_unblock(p->menu_shrinkwrap, p->shrinkwrap_toggled_handler);
    }
    if (p->content_scroller) {
-      /* Compact panels should retain their natural intrinsic dimensions. */
+      /* No manual-window minimum in shrinkwrap mode: a small indicator
+       * or button should not acquire an empty 160x80 content region. */
+      gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(p->content_scroller), -1);
+      gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(p->content_scroller), -1);
       gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(p->content_scroller), GTK_POLICY_NEVER, GTK_POLICY_NEVER);
       /* Allocation switches an overflowing axis to automatic scrolling
        * only when the Scrollbars flag permits it. */

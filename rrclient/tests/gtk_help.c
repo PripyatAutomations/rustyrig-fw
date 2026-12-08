@@ -5,6 +5,7 @@
 #include <rrclient/gtk/gtk.core.c>
 #include <rrclient/gtk/gtk.help.c>
 #include <rrclient/cmd.h>
+#include <rrclient/database.h>
 bool dying, restarting;
 time_t now;
 enum GuiMode ui_mode = UI_MODE_GTK;
@@ -65,6 +66,13 @@ int main(int argc, char **argv) {
    gtk_container_add(GTK_CONTAINER(main_window), overlay);
    gtk_widget_show_all(main_window);
    gtk_help_show();
+   unsigned flags = 0;
+   assert(rr_floating_panel_capabilities("client-help", &flags));
+   assert(flags & RR_WINDOW_FLAG_RESIZABLE);
+   assert(!(flags & RR_WINDOW_FLAG_SHRINKWRAP));
+   gtk_help_show_general();
+   assert(GTK_IS_WINDOW(help_general_window));
+   assert(gtk_window_get_resizable(GTK_WINDOW(help_general_window)));
    char *text = contents();
    assert(strstr(text, "/help") && strstr(text, "Connection") && strstr(text, "/admin") && strstr(text, "(admin/owner)"));
    g_free(text);

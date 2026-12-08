@@ -222,6 +222,8 @@ int main(int argc, char **argv) {
    rr_floating_panel_show(compact);
    drain_events();
    g_assert_false(compact->resizable);
+   g_assert_cmpint(gtk_scrolled_window_get_min_content_width(GTK_SCROLLED_WINDOW(compact->content_scroller)), ==, -1);
+   g_assert_cmpint(gtk_scrolled_window_get_min_content_height(GTK_SCROLLED_WINDOW(compact->content_scroller)), ==, -1);
    g_assert_true(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(compact->menu_shrinkwrap)));
    /* The same popover setting is available on ordinary floating panels,
     * and leaving shrinkwrap must restore resize handles and manual sizing. */
@@ -244,6 +246,20 @@ int main(int argc, char **argv) {
    g_assert_cmpint(requested_height, ==, -1);
    g_assert_cmpint(gtk_widget_get_allocated_width(compact->frame), >, natural_width);
    g_assert_cmpint(gtk_widget_get_allocated_height(compact->frame), >, natural_height);
+   /* Persist the operator's choice, then recreate with the original
+    * compact default. The explicit manual sizing choice must survive. */
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(compact->menu_shrinkwrap), FALSE);
+   rr_floating_panel_set_dimensions(compact, 320, 200);
+   drain_events();
+   rr_floating_panel_destroy(compact);
+   compact = rr_floating_panel_new(GTK_OVERLAY(overlay), GTK_NOTEBOOK(tabs), "compact-sizing-test", "ON AIR");
+   gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(compact)), gtk_label_new("Small"), FALSE, FALSE, 0);
+   rr_floating_panel_set_content_sized(compact);
+   rr_floating_panel_show(compact);
+   drain_events();
+   g_assert_true(compact->resizable);
+   g_assert_false(compact->content_sized);
+   g_assert_cmpint(gtk_scrolled_window_get_min_content_width(GTK_SCROLLED_WINDOW(compact->content_scroller)), ==, 160);
    rr_floating_panel_destroy(compact);
 
    /* Roll-up hides the complete body and releases its height request.

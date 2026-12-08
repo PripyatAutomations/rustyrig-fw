@@ -121,6 +121,7 @@ void gtk_help_show_general(void) {
    if (!help_general_window) {
       help_general_window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
       gtk_window_set_title(GTK_WINDOW(help_general_window), "RustyRig — Command Reference");
+      gtk_window_set_resizable(GTK_WINDOW(help_general_window), TRUE);
       gtk_window_set_default_size(GTK_WINDOW(help_general_window), 650, 560);
       if (GTK_IS_WINDOW(main_window)) {
          gtk_window_set_transient_for(GTK_WINDOW(help_general_window), GTK_WINDOW(main_window));
@@ -132,8 +133,8 @@ void gtk_help_show_general(void) {
       gtk_text_view_set_editable(GTK_TEXT_VIEW(view), FALSE);
       gtk_text_view_set_cursor_visible(GTK_TEXT_VIEW(view), FALSE);
       gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(view), GTK_WRAP_WORD_CHAR);
-      gtk_text_view_set_left_margin(GTK_TEXT_VIEW(view), 16);
-      gtk_text_view_set_right_margin(GTK_TEXT_VIEW(view), 16);
+      gtk_text_view_set_left_margin(GTK_TEXT_VIEW(view), 8);
+      gtk_text_view_set_right_margin(GTK_TEXT_VIEW(view), 8);
       help_general_buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));
       gtk_text_buffer_create_tag(help_general_buffer, "help-font", "family", "Monospace", NULL);
       gtk_container_add(GTK_CONTAINER(scroll), view);
@@ -160,12 +161,12 @@ void gtk_help_show(void) {
       if (!help_panel) {
          return;
       }
-      /* Compact by default. The floating-panel implementation caps natural
-       * size to the actual viewport and enables scrollbars on overflow.
-       * Never restore stale 800x500+ help geometry from another monitor. */
-      rr_floating_panel_reset_saved_size(help_panel);
-      rr_floating_panel_set_content_sized(help_panel);
-      rr_floating_panel_cap_restored_size(help_panel, 55);
+      /* A readable initial viewport, not a permanent size constraint.
+       * Resize at any edge; the shared panel manager saves geometry and
+       * lets the user choose shrinkwrap from its menu if preferred. */
+      rr_floating_panel_set_resizable(help_panel, TRUE);
+      rr_floating_panel_set_default_dimensions(help_panel, 420, 260);
+      rr_floating_panel_enable_maximize(help_panel, TRUE);
       /* Keep context help independent of docks hidden by page policies. */
       rr_floating_panel_set_floating_only(help_panel);
       rr_floating_panel_set_initial_bottom_right(help_panel, 12, 48);
