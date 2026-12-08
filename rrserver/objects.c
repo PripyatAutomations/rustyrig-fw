@@ -196,7 +196,7 @@ static void send_state(object_send_t *ctx, const char *name, const char *cmd) {
    dict_add(d, "property.type", rr_object_type_name(s.value_type));
    dict_add_bool(d, "property.observed", s.observed);
    dict_add_bool(d, "property.known", s.known);
-   dict_add_bool(d, "property.available", s.available);
+   dict_add_bool(d, "property.available", s.available && rr_server_rig_backend(ctx->radio) != NULL);
    rr_object_seq_put(d, "property.version", s.version);
 
    if (s.known && !rr_object_value_put(d, "property.value", s.value_type, &s.value)) {
@@ -223,7 +223,7 @@ static bool send_property(const rr_property_descriptor_t *p, void *user) {
    dict_add(d, "property.name", p->name);
    dict_add(d, "property.type", type);
    dict_add_bool(d, "property.readable", p->readable);
-   dict_add_bool(d, "property.writable", p->writable);
+   dict_add_bool(d, "property.writable", p->writable && rr_server_rig_backend(ctx->radio) != NULL);
 
    if (p->unit) {
       dict_add(d, "property.unit", p->unit);
@@ -323,6 +323,17 @@ static bool send_node_control(const rr_platform_control_state_t *state, void *us
    return false;
 }
 
+/* A persistent disabled rig has no live backend instance. Preserve the
+ * configured type for discovery and the editor without invoking hardware. */
+static const char *object_backend_name(rr_server_rig_t *radio) {
+   const rr_backend_t *backend = rr_server_rig_backend(radio);
+   if (backend && backend->type && backend->type->name)
+      return backend->type->name;
+   const char *alias = rr_rig_registry_alias(rig.rigs, radio);
+   const char *configured = alias ? rr_rig_config_get(alias, "backend") : NULL;
+   return configured && *configured ? configured : "unknown";
+}
+
 static void send_object(object_send_t *ctx, const char *cmd) {
    dict *d = message("object", cmd, ctx->request);
 
@@ -337,8 +348,9 @@ static void send_object(object_send_t *ctx, const char *cmd) {
    dict_add(d, "object.name", ctx->vfo ? rr_server_vfo_alias(ctx->vfo) : rr_server_rig_name(ctx->radio));
    dict_add(d, "object.lifecycle", ctx->vfo && rr_server_vfo_lifecycle(ctx->vfo) == RR_VFO_EPHEMERAL ? "ephemeral" : "persistent");
 
+   dict_add_bool(d, "object.enabled", rr_server_rig_backend(ctx->radio) != NULL);
    if (!ctx->vfo) {
-      dict_add(d, "object.backend", rr_server_rig_backend(ctx->radio)->type->name);
+      dict_add(d, "object.backend", object_backend_name(ctx->radio));
    }
    object_emit(ctx, d);
 
@@ -386,7 +398,7 @@ static void rrserver_control_routing_poll(void) {
       const rrserver_vfo_control_link_t *link = &links[i];
       rr_server_rig_t *source = rr_rig_registry_find_uuid(rig.rigs, link->source_rig);
       rr_server_rig_t *target = rr_rig_registry_find_uuid(rig.rigs, link->destination_rig);
-      if (!source || !target || source == target) {
+      if (!source || !target || source == target || !rr_server_rig_backend(source) || !rr_server_rig_backend(target)) {
          continue;
       }
       rr_server_vfo_t *out = rr_server_vfo_find_alias(source, "A");
@@ -907,10 +919,10 @@ static bool inventory_rig(rr_server_rig_t *radio, void *user) {
    if (row) {
       rrserver_gps_inventory_position(row, alias);
       rr_backend_t *backend = rr_server_rig_backend(radio);
-      dict_add(row, "inventory.backend", backend->type->name);
+      dict_add(row, "inventory.backend", object_backend_name(radio));
       dict_add(row, "inventory.parent", rr_rig_registry_node(rig.rigs));
 
-      if (backend->type->api->manufacturer) {
+      if (backend && backend->type && backend->type->api && backend->type->api->manufacturer) {
          const char *manufacturer = backend->type->api->manufacturer(backend);
 
          if (manufacturer && *manufacturer) {
@@ -918,7 +930,7 @@ static bool inventory_rig(rr_server_rig_t *radio, void *user) {
          }
       }
 
-      if (backend->type->api->model_name) {
+      if (backend && backend->type && backend->type->api && backend->type->api->model_name) {
          const char *model = backend->type->api->model_name(backend);
 
          if (model && *model) {
@@ -926,7 +938,7 @@ static bool inventory_rig(rr_server_rig_t *radio, void *user) {
          }
       }
       dict_add(row, "inventory.room", rr_rig_registry_room(rig.rigs, radio));
-      dict_add(row, "inventory.state", radio == rr_rig_registry_default(rig.rigs) ? "default" : "available");
+      dict_add(row, "inventory.state", !backend ? "disabled" : radio == rr_rig_registry_default(rig.rigs) ? "default" : "available");
       dict_add(row, "inventory.action", "/join <room>");
    }
    rr_inventory_send(ctx->client, row);
@@ -1395,7 +1407,8 @@ static void rr_object_request(const char *event, const char *data, rrconn_t *cli
       rr_backend_t *backend = rr_server_rig_backend(ctx.radio);
       rr_property_descriptor_t descriptor;
 
-      if (!rr_rig_property_describe(ctx.radio, name, &descriptor) || !descriptor.readable || descriptor.type != VAL_STR || !backend->type->api->menu_read) {
+      if (!backend || !backend->type || !backend->type->api || !rr_rig_property_describe(ctx.radio, name, &descriptor) ||
+           !descriptor.readable || descriptor.type != VAL_STR || !backend->type->api->menu_read) {
          code = "unsupported";
          goto done;
       }
