@@ -387,8 +387,16 @@ static bool hp_ptt(rr_backend_t *b, rr_server_vfo_t *v, bool keydown) {
        * interlocks run before this callback; the child adds a second,
        * independent hard-expiring lease and physical PTT verification.
        */
-      if (!rr_backend_config_get_bool(b, "hamlib.tx-enabled", false) || !p || p->tx_inhibit || !p->transport_active ||
-          !rr_hamlib_transport_ready(&p->transport) || (p->recovered_ms > 0 && rr_backend_worker_job_queued_ms() <= p->recovered_ms)) {
+      const char *denied = NULL;
+      if (!rr_backend_config_get_bool(b, "hamlib.tx-enabled", false)) denied = "hamlib.tx-enabled=false";
+      else if (!p) denied = "backend proxy unavailable";
+      else if (p->tx_inhibit) denied = "TX inhibited after uncertain PTT state";
+      else if (!p->transport_active || !rr_hamlib_transport_ready(&p->transport)) denied = "Hamlib worker disconnected";
+      else if (p->recovered_ms > 0 && rr_backend_worker_job_queued_ms() <= p->recovered_ms)
+         denied = "stale command queued before worker recovery";
+      if (denied) {
+         rr_backend_log(b, LOG_WARN, "backend.hamlib", "%s: PTT ON rejected: %s",
+                        rr_backend_instance_alias(b), denied);
          return true;
       }
       rr_vfo_t tx_index;
