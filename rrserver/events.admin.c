@@ -363,6 +363,8 @@ static void admin_gpio_block_row(const rr_gpio_block_info_t *info,void *user) {
    dict_add(row,"source",info->source?info->source:"");
    dict_add(row,"device_class",info->device_class?info->device_class:"gpio");
    dict_add_int(row,"offset",info->offset);
+   dict_add_double(row,"x",info->x);
+   dict_add_double(row,"y",info->y);
    dict_add_bool(row,"output",info->output);
    dict_add_bool(row,"active_low",info->active_low);
    dict_add_bool(row,"safe",info->safe);
@@ -3585,6 +3587,18 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
             Log(LOG_AUDIT,"hardware.gpio","user=%s removed %s",client->chatname,name);
             rrserver_admin_send(client,"server-gpio","changed",NULL);
          }
+      } else if (!strcmp(action,"gpio-move")) {
+         dict *arg=json2dict(dict_get(request,"talk.data",""));
+         const char *name=arg?dict_get(arg,"name",""):"";
+         const char *x=arg?dict_get(arg,"x",""):"";
+         const char *y=arg?dict_get(arg,"y",""):"";
+         char *endx=NULL,*endy=NULL;
+         double dx=g_ascii_strtod(x,&endx),dy=g_ascii_strtod(y,&endy);
+         bool ok=arg && *name && *x && *y && endx && !*endx && endy && !*endy &&
+                 isfinite(dx) && isfinite(dy) && rr_gpio_blocks_move(masterdb,name,dx,dy);
+         if (!ok) ws_send_error(client,"GPIO block position rejected");
+         else rrserver_admin_send(client,"server-gpio","changed",NULL);
+         dict_free(arg);
       } else if (!strcmp(action,"gpio-connect") || !strcmp(action,"gpio-disconnect")) {
          dict *arg=json2dict(dict_get(request,"talk.data",""));
          const char *source=arg?dict_get(arg,"source",""):"";
