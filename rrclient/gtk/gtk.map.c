@@ -896,7 +896,7 @@ static void map_receiver_tower(cairo_t *cr, double x, double y) {
    cairo_restore(cr);
 }
 static gboolean map_receiver_visible(const rr_receiver_directory_snapshot_row_t *r) {
-   return r && !r->deleted && r->grid[0] && r->url[0] && rr_sdr_source_visible(r->driver, r->manual, map_view.receiver_sources_mask);
+   return r && !r->deleted && r->grid[0] && r->url[0] && rr_sdr_source_visible(r->driver, r->catalog, r->manual, map_view.receiver_sources_mask);
 }
 static void map_draw_receivers(MapView *v, cairo_t *cr, int w, int h) {
    if (!v->sdr_receivers) {
