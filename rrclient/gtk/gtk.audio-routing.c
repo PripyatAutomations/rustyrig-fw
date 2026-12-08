@@ -6694,7 +6694,7 @@ static gboolean routing_common_block_menu(GdkEventButton *event, double x, doubl
    for (gint i = (gint)graph_snapshot->node_count - 1; i >= 0; i--) {
       const rr_ag_view_node_t *n = &graph_snapshot->nodes[i];
 
-      if (graph_missing_since[i] || !routing_pcm_node_visible(n)) {
+      if (!routing_pcm_node_visible(n)) {
          continue;
       }
       double nx = routing_node_x(n), ny = routing_node_y(n);
@@ -6703,6 +6703,25 @@ static gboolean routing_common_block_menu(GdkEventButton *event, double x, doubl
          continue;
       }
       GtkWidget *menu = gtk_menu_new();
+      if (graph_missing_since[i]) {
+         /* Offline blueprint nodes cannot be started by reconnecting cables
+          * or conjuring an external SDR. An oscillator can be restored
+          * safely through its existing explicit configuration dialog. */
+         unsigned slot=0; char extra=0;
+         if (sscanf(n->id,"osc.%u%c",&slot,&extra)==1 &&
+             slot>=1 && slot<=RR_AUDIO_OSC_MAX) {
+            GtkWidget *activate=gtk_menu_item_new_with_label("Activate block…");
+            g_object_set_data(G_OBJECT(activate),"osc-slot",GUINT_TO_POINTER(slot));
+            g_signal_connect(activate,"activate",G_CALLBACK(routing_add_oscillator),NULL);
+            gtk_menu_shell_append(GTK_MENU_SHELL(menu),activate);
+            Log(LOG_DEBUG,"gtk.routing","Inactive oscillator %s: offering configuration-based activation",n->id);
+         }
+         routing_context_append_actions(menu,n->id);
+         g_signal_connect_swapped(menu,"selection-done",G_CALLBACK(gtk_widget_destroy),menu);
+         gtk_widget_show_all(menu);
+         gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
+         return TRUE;
+      }
       routing_block_menu_items(menu, n->id, n->type == RR_AG_SOURCE && !n->read_only && !g_str_has_prefix(n->id, "control."));
       if (g_str_has_prefix(n->id, "rrs.")) {
          routing_script_destinations(menu, n->id);
@@ -6724,7 +6743,7 @@ static gboolean routing_common_block_menu(GdkEventButton *event, double x, doubl
             }
             rr_audio_utility_info_t info;
             if (rr_audio_utility_get(slot, &info)) {
-               GtkWidget *mute = gtk_menu_item_new_with_label(info.muted_pcm ? "Unmute PCM output" : "Mute PCM output");
+               GtkWidget *mute = gtk_menu_item_new_with_label(info.muted_pcm ? "Activate block (unmute PCM)" : "Mute PCM output");
                g_object_set_data(G_OBJECT(mute), "utility-slot", GUINT_TO_POINTER(slot));
                g_object_set_data(G_OBJECT(mute), "utility-action", GUINT_TO_POINTER(3));
                g_signal_connect(mute, "activate", G_CALLBACK(routing_utility_menu), NULL);
