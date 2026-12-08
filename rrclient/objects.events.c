@@ -699,6 +699,8 @@ static void resource_refresh_core(void *data) {
    if (conn && (rr_wire_peer_features(conn) & RR_WIRE_FEATURE_INVENTORY_DELTA)) {
       if (!client_inventory_start(conn)) {
          event_emit("client.resources.request-failed", NULL, profile);
+      } else {
+         rrclient_media_refresh(conn);
       }
       return;
    }
