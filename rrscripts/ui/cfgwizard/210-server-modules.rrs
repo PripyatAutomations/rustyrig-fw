@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+ui.add(dict { kind="panel"; id="modules"; label="Modules"; spacing=12; });
+
+ui.add(dict { kind="label"; id="intro"; parent="modules";
+    label="Enable installed optional receiver modules here. Changes take effect on restart. Required modules and backend-dependent modules are managed by rrserver."; });
+
+ui.add(dict { kind="column"; id="values"; parent="modules"; action="modules"; spacing=12; });
