@@ -879,8 +879,7 @@ bool rr_audio_route_document_provision_rig(rr_audio_route_document_t *doc, const
       {"mix.tx.16", 390., 560.},
       {"src.tx", 740., 560.},
       {"mix.tx.hq", 1090., 560.},
-      {"device.tx.hq", 1440., 560.},
-      {"control.ptt", 40., 290.}
+      {"device.tx.hq", 1440., 560.}
    };
    /* Build a candidate, then publish only after all placements and the
     * routing serializer validate. Never leave a half-provisioned rig. */
