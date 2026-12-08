@@ -915,8 +915,13 @@ bool rrclient_local_bridge_tune_vfo(char vfo, uint64_t hz, const char *mode) {
    g_strlcpy(command.mode, mode, sizeof(command.mode));
 
    if (!rrp_bridge_ipc_send(b->control, &command)) {
+      Log(LOG_WARN,"local.bridge","%s [%s] tune send failed: request=%" G_GUINT64_FORMAT " target=%" G_GUINT64_FORMAT " Hz mode=%s fd=%d",
+          b->stream,b->driver,command.request,hz,mode,b->control);
+      ui_print("&local-sdr","%s: unable to send tune command to SDR helper",b->stream);
       return false;
    }
+   Log(LOG_INFO,"local.bridge","%s [%s] tune sent: request=%" G_GUINT64_FORMAT " target=%" G_GUINT64_FORMAT " Hz mode=%s",
+       b->stream,b->driver,command.request,hz,mode);
    b->pending = command.request;
    b->pending_hz = hz;
    g_strlcpy(b->pending_mode, mode, sizeof(b->pending_mode));
@@ -1683,8 +1688,10 @@ static gboolean poll_local(gpointer unused) {
             b->pending = 0;
 
             if (!m.success) {
-               Log(LOG_WARN, "local.bridge", "%s tuning request rejected", b->stream);
-               ui_print("&local-sdr", "%s: tuning rejected by receiver", b->stream);
+               Log(LOG_WARN, "local.bridge", "%s [%s] tune rejected: request=%" G_GUINT64_FORMAT " target=%" G_GUINT64_FORMAT " Hz mode=%s (check driver status)",
+                   b->stream,b->driver,m.request,b->pending_hz,b->pending_mode);
+               ui_print("&local-sdr", "%s: receiver rejected tuning to %" G_GUINT64_FORMAT " Hz %s",
+                        b->stream,b->pending_hz,b->pending_mode);
                bridge_publish_ui();
                local_bridge_vfo_changed();
             } else if (!strcmp(b->driver, "kiwi") && b->pending_hz >= 1000 && b->pending_hz <= 30000000) {
@@ -1697,6 +1704,9 @@ static gboolean poll_local(gpointer unused) {
                }
             }
 
+            if (m.success)
+               Log(LOG_INFO,"local.bridge","%s [%s] tune acknowledged: request=%" G_GUINT64_FORMAT " target=%" G_GUINT64_FORMAT " Hz mode=%s",
+                   b->stream,b->driver,m.request,b->pending_hz,b->pending_mode);
             if (b->queued_tune) {
                uint64_t hz = b->queued_hz;
                char mode[sizeof(b->queued_mode)];
