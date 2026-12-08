@@ -210,3 +210,32 @@ or leave TX disabled initially. Verify:
 The 250ms child PING / 1000ms PONG timeout and 1500ms TX lease are
 software safety mechanisms. CAT calls can block and radios can ignore
 commands. A physical TX-disable interlock is required for guaranteed dekey.
+
+
+## Hamlib capability discovery (private IPC v4)
+
+After `rig_open()` and independent startup PTT-OFF verification, `rrhamlib`
+captures the connected Hamlib `rig_state` and sends a bounded,
+big-endian capability snapshot with the HELLO frame. This works for direct CAT
+and `rigctld` (`hamlib.model=2`), whose `dump_state` may describe the
+actual downstream rig rather than the generic NET rigctl driver.
+
+The snapshot includes the reported model/manufacturer/version, available VFO
+and mode bitmasks, separate get/set function/level/parameter masks,
+VFO operations, scanning, direct-VFO targeting, individual RX/TX bands,
+mode-specific filters and tuning steps. A bounded per-rig copy is retained by
+`rrserver` across transient CAT disconnects and can be read with
+`rr_backend_hamlib_capabilities()`. Reconnecting replaces it with a fresh
+snapshot. No Hamlib pointers or native structs cross IPC.
+
+**Capabilities are descriptive, not authority.** Hamlib can advertise
+features that a particular `rigctld` endpoint cannot execute. Runtime CAT
+probing overrides advertised VFO support, the worker stays online for an
+explicitly unsupported VFO, and unknown PTT readback remains unknown. The
+snapshot never grants TX and the normal TX opt-in, watchdog, PTT-off verification,
+and authorization requirements still apply.
+
+The structured snapshot is a foundation for later client-facing property
+descriptors, not a new public protocol message. Additional Hamlib enumerations
+such as level granularity, extension functions/levels, CTCSS/DCS and model
+configuration tables require separate schema entries before being exposed.
