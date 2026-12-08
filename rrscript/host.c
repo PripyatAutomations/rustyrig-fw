@@ -31,6 +31,7 @@ extern const char *rrs_vm_binding_description(const rrs_vm_t *, size_t);
 typedef struct script_file script_file_t;
 typedef struct event_subscription {
    rr_event_token_t token;
+   gpointer dispatch_key; /* Stable generation key, never a freed pointer. */
    script_file_t *owner;
    char *name;
    struct event_subscription *next;
@@ -64,6 +65,23 @@ struct rrscript_host {
  * addresses. No native frontend receives a VM or a GTK pointer. */
 static GHashTable *script_vm_owners;
 static GMutex script_vm_owners_mutex;
+/* A queued bus delivery must never dereference a script subscription that
+ * was unloaded while the event was in flight. Keys are never reused. */
+static GRecMutex script_subscriptions_mutex;
+static gsize script_subscriptions_ready;
+static GHashTable *script_subscriptions;
+static guintptr next_subscription_key;
+static void script_subscriptions_lock(void) {
+   if (g_once_init_enter(&script_subscriptions_ready)) {
+      g_rec_mutex_init(&script_subscriptions_mutex);
+      g_once_init_leave(&script_subscriptions_ready, 1);
+   }
+   g_rec_mutex_lock(&script_subscriptions_mutex);
+}
+static void script_subscriptions_unlock(void) {
+   g_rec_mutex_unlock(&script_subscriptions_mutex);
+}
+
 static guint64 next_gui_owner;
 /* Wizard pages are independently loaded ordinary scripts. They may join the
  * packaged wizard controller's GUI owner, but cannot select arbitrary owners.
@@ -1217,7 +1235,13 @@ bool rrscript_host_wizard_signal(rrs_vm_t *vm, const char *page_name, const char
 }
 static void event_received(const char *name, const char *payload, rrconn_t *connection, void *user) {
    (void)connection;
-   event_subscription_t *sub = user;
+   script_subscriptions_lock();
+   event_subscription_t *sub = script_subscriptions ?
+      g_hash_table_lookup(script_subscriptions, user) : NULL;
+   if (!sub || !sub->owner) {
+      script_subscriptions_unlock();
+      return;
+   }
    dict *parsed = payload ? json2dict(payload) : NULL;
    /* Script-generated GUI events are visible only to their owning VM.
     * Cross-script subscriptions must not observe another script's widgets. */
@@ -1227,6 +1251,7 @@ static void event_received(const char *name, const char *payload, rrconn_t *conn
          if (parsed) {
             dict_free(parsed);
          }
+         script_subscriptions_unlock();
          return;
       }
    }
@@ -1235,6 +1260,7 @@ static void event_received(const char *name, const char *payload, rrconn_t *conn
       dict_free(parsed);
    }
    if (!ev) {
+      script_subscriptions_unlock();
       return;
    }
    /* For normalized IRC events expose human-friendly properties. */
@@ -1262,6 +1288,7 @@ static void event_received(const char *name, const char *payload, rrconn_t *conn
    }
    run(sub->owner, RRSCRIPT_EVENT, sub->name, ev);
    rrs_value_free(ev);
+   script_subscriptions_unlock();
 }
 static void release_script(gpointer data) {
    script_file_t *script = data;
@@ -1300,7 +1327,12 @@ static void release_script(gpointer data) {
    event_subscription_t *sub = script->subscriptions;
    while (sub) {
       event_subscription_t *next = sub->next;
+      script_subscriptions_lock();
+      if (script_subscriptions) {
+         g_hash_table_remove(script_subscriptions, sub->dispatch_key);
+      }
       event_off_token(sub->token);
+      script_subscriptions_unlock();
       g_free(sub->name);
       g_free(sub);
       sub = next;
@@ -1339,12 +1371,24 @@ static bool install_event(script_file_t *script, const rrscript_binding_t *b) {
       g_free(sub);
       return false;
    }
-   sub->token = script->client ? event_on_domain_token(sub->name, event_received, sub, "core") : event_on_token(sub->name, event_received, sub);
+   script_subscriptions_lock();
+   if (!script_subscriptions) {
+      script_subscriptions = g_hash_table_new(g_direct_hash, g_direct_equal);
+   }
+   sub->dispatch_key = (gpointer)(++next_subscription_key);
+   if (!sub->dispatch_key) sub->dispatch_key = (gpointer)(++next_subscription_key);
+   g_hash_table_insert(script_subscriptions, sub->dispatch_key, sub);
+   sub->token = script->client ?
+      event_on_domain_token(sub->name, event_received, sub->dispatch_key, "core") :
+      event_on_token(sub->name, event_received, sub->dispatch_key);
    if (!sub->token) {
+      g_hash_table_remove(script_subscriptions, sub->dispatch_key);
+      script_subscriptions_unlock();
       g_free(sub->name);
       g_free(sub);
       return false;
    }
+   script_subscriptions_unlock();
    sub->next = script->subscriptions;
    script->subscriptions = sub;
    return true;
