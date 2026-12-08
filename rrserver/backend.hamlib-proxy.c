@@ -123,7 +123,8 @@ static bool request(rr_backend_t *b, rr_server_vfo_t *v, uint8_t op, uint32_t va
    }
    if (!rr_hamlib_transport_exchange(&p->transport, RR_HAMLIB_IPC_REQUEST, command, sizeof(command), RR_HAMLIB_IPC_REPLY, result, &length,
                                      RR_HAMLIB_IPC_RESULT_SIZE, timeout_ms) ||
-       length != RR_HAMLIB_IPC_RESULT_SIZE || (result[0] && !(op == RR_HAMLIB_OP_POLL && result[0] == 2))) {
+       length != RR_HAMLIB_IPC_RESULT_SIZE ||
+       (result[0] && !(op == RR_HAMLIB_OP_POLL && (result[0] == 2 || result[0] == 3)))) {
       return false;
    }
    return true;
@@ -366,8 +367,11 @@ static rr_vfo_data_t *hp_poll(rr_backend_t *b, rr_server_vfo_t *v) {
    state->width = rr_hamlib_ipc_get32(result + 12);
    p->state[index] = *state;
    p->known[index] = true;
-   p->transmitting[index] = result[1] != 0;
-   p->ptt_known[index] = true;
+   /* Result 3 means RX observations are valid, but rigctld could not
+    * independently read this VFO's PTT state. Never infer OFF. */
+   p->transmitting[index] = result[0] == 3 || result[1] != 0;
+   p->ptt_known[index] = result[0] != 3;
+   if (result[0] == 3) p->tx_inhibit = true;
    dict_value_t observed = {.l = (long)state->freq};
    rr_backend_property_observe(b, v, RR_PROP_VFO_FREQUENCY, VAL_LONG, &observed);
    dict_value_t mode = {.s = (char *)vfo_mode_name(state->mode)};
