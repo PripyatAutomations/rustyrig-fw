@@ -1636,19 +1636,20 @@ static GtkWidget *directory_source_menu(void) {
    GtkWidget *popover = gtk_popover_new(button);
    GtkWidget *list = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
    gtk_container_set_border_width(GTK_CONTAINER(list), 10);
-   const struct {
-      const char *label;
-      guint flag;
-   } sources[] = {{"KiwiSDR", RR_SDR_SOURCE_KIWI},        {"OpenWebRX / OpenWebRX+", RR_SDR_SOURCE_OPENWEBRX},
-                  {"SpyServer", RR_SDR_SOURCE_SPYSERVER}, {"Manual / Local", RR_SDR_SOURCE_MANUAL},
-                  {"Cluster", RR_SDR_SOURCE_CLUSTER},     {"Other providers", RR_SDR_SOURCE_OTHER}};
-   for (guint i = 0; i < G_N_ELEMENTS(sources); i++) {
-      GtkWidget *check = gtk_check_button_new_with_label(sources[i].label);
-      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(check), (directory_sources_mask & sources[i].flag) != 0);
-      g_object_set_data(G_OBJECT(check), "source-flag", GUINT_TO_POINTER(sources[i].flag));
+   GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+   gtk_widget_set_size_request(scroll, -1, 340);
+   GtkWidget *source_list = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+   for (guint i = 0; i < G_N_ELEMENTS(rr_sdr_source_options); i++) {
+      const rr_sdr_source_option_t *source = &rr_sdr_source_options[i];
+      GtkWidget *check = gtk_check_button_new_with_label(source->label);
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(check), (directory_sources_mask & source->flag) != 0);
+      g_object_set_data(G_OBJECT(check), "source-flag", GUINT_TO_POINTER(source->flag));
       g_signal_connect(check, "toggled", G_CALLBACK(directory_source_toggled), NULL);
-      gtk_box_pack_start(GTK_BOX(list), check, FALSE, FALSE, 0);
+      gtk_box_pack_start(GTK_BOX(source_list), check, FALSE, FALSE, 0);
    }
+   gtk_container_add(GTK_CONTAINER(scroll), source_list);
+   gtk_box_pack_start(GTK_BOX(list), scroll, TRUE, TRUE, 0);
    GtkWidget *separator = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
    gtk_box_pack_start(GTK_BOX(list), separator, FALSE, FALSE, 4);
    show_web_only = gtk_check_button_new_with_label("Show Web-only");
