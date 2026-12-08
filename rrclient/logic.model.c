@@ -890,8 +890,8 @@ static void logic_macro_observe(const char *event, const char *payload, rrconn_t
 }
 
 void rr_logic_macro_register_events(void) {
-   /* Called by the core's startup event registration, before GTK opens. */
-   rr_logic_actions();
+   /* Register on the core domain, but initialize the model lazily after
+    * client settings and storage are available. */
    event_on_domain_token("client.logic.macro.command", logic_macro_command, NULL, "core");
    event_on_domain_token("client.logic.macro.observe", logic_macro_observe, NULL, "core");
    event_on_domain_token("client.logic.macro.invalidate", logic_macro_observe, NULL, "core");
