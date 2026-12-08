@@ -2076,8 +2076,9 @@ static void audio_size_canvas(void) {
       }
    }
    if (srvgpio_blocks) for (guint i=0;i<srvgpio_blocks->len;i++) {
-      width=MAX(width,120.+(i%5u)*320.+RR_GTK_GRAPH_NODE_W+50.);
-      height=MAX(height,200.+(i/5u)*250.+RR_GTK_GRAPH_NODE_H+100.);
+      const srvgpio_block_t *b=g_ptr_array_index(srvgpio_blocks,i);
+      width=MAX(width,b->x+RR_GTK_GRAPH_NODE_W+50.);
+      height=MAX(height,b->y+RR_GTK_GRAPH_NODE_H+100.);
    }
    rr_marks_bounds(server_marks, &width, &height);
    if (audio_document) {
@@ -2906,8 +2907,8 @@ static void server_audio_view_build(server_audio_view_t *v) {
       const char *subtitle=!g_strcmp0(b->klass,"relay")?
               (high?"Relay · NO closed":low?"Relay · NC closed":"Relay · UNKNOWN"):
               high?"ACTIVE":low?"INACTIVE":"UNKNOWN";
-      v->nodes[n]=(rr_gtk_graph_node_t){.x=120.+(i%5u)*320.,
-            .y=200.+(i/5u)*250.,.title=v->titles[n],.subtitle=subtitle,
+      v->nodes[n]=(rr_gtk_graph_node_t){.x=b->x,
+            .y=b->y,.title=v->titles[n],.subtitle=subtitle,
             .detail=v->details[n],.shape=RR_GTK_GRAPH_SHAPE_RECT,
             .io=RR_GTK_GRAPH_IO_BOTH,.ports=pins,.port_count=ports,
             .stale=!b->online,.failed=b->fault};
@@ -5339,6 +5340,12 @@ static void audio_arrange_set_position(guint n, double x, double y) {
          if (!existed) modem->inherit_routing=true;
          modem->x=x; modem->y=y; modem->placed=true;
       }
+   } else if (srvgpio_blocks && n>=audio_trunk_base()+audio_document->trunk_count*2u &&
+              n<audio_trunk_base()+audio_document->trunk_count*2u+srvgpio_blocks->len) {
+      srvgpio_block_t *b=g_ptr_array_index(srvgpio_blocks,
+                     n-(audio_trunk_base()+audio_document->trunk_count*2u));
+      b->x=x;b->y=y;b->moved=TRUE;
+      return;
    } else if (n>=audio_trunk_base()) {
       const guint relative=n-audio_trunk_base(), ti=relative/2, side=relative%2;
       if (ti>=audio_document->trunk_count) return;
@@ -6284,6 +6291,11 @@ static gboolean audio_canvas_press(GtkWidget *widget, GdkEventButton *event, gpo
          } else if (!hit.on_port) {
             (void)rrui_patch_selection_index(audio_selected_nodes,
                      MIN(v.count,G_N_ELEMENTS(audio_selected_nodes)),hit.node,FALSE,FALSE);
+            if (audio_editable) {
+               audio_drag_node=(gint)hit.node;
+               audio_drag_offset_x=x-v.nodes[hit.node].x;
+               audio_drag_offset_y=y-v.nodes[hit.node].y;
+            }
          }
          audio_drag_x=x; audio_drag_y=y;
       }
