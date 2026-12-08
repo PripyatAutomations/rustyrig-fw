@@ -1238,12 +1238,12 @@ static void map_draw_legend(MapView *v, cairo_t *cr, int w, int h) {
    cairo_rectangle(cr, x, y, width, height);
    cairo_fill(cr);
    cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-   cairo_set_font_size(cr, map_label_font(v, 13.));
+   cairo_set_font_size(cr, 13.);
    cairo_set_source_rgb(cr, 1., 1., 1.);
    cairo_move_to(cr, x + 11., y + 21.);
    cairo_show_text(cr, "Map legend");
    cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
-   cairo_set_font_size(cr, map_label_font(v, 11.));
+   cairo_set_font_size(cr, 11.);
    for (guint i = 0; i < G_N_ELEMENTS(map_band_colors); i++) {
       double px = x + 12. + (i / 9) * 82., py = y + 41. + (i % 9) * 17.;
       GdkRGBA color;
