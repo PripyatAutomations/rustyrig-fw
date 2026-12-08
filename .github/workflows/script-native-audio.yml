@@ -38,6 +38,8 @@ on:
       - 'rrserver/tests/server_setup_live.py'
       - 'rrclient/tests/script_examples.c'
       - 'rrclient/tests/cfgwizard_pages.c'
+      - 'rrclient/tests/ui_layouts.c'
+      - 'rrscripts/ui/**'
       - 'rrclient/gtk/gtk.audio-routing.c'
       - 'rrclient/gtk/gtk.channel-presets.c'
       - 'rrclient/gtk/gtk.control-graph.c'
@@ -252,6 +254,18 @@ jobs:
           for page in rrscripts/ui/cfgwizard/*.rrs; do
             /tmp/test-cfgwizard-pages "$page"
           done
+      - name: Validate every shipped UI model layout in both backends
+        run: |
+          cc -std=gnu2x -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter \
+            -I. -Iinc -Ideps -Ideps/librustyaxe -Ideps/librustyaxe/rustyscript -Ibuild \
+            $(pkg-config --cflags glib-2.0 gio-2.0) \
+            rrclient/tests/ui_layouts.c deps/librustyaxe/librustyui/core/layout.c \
+            -Ldeps/librustyaxe/build/script -Ldeps/librustyaxe/build \
+            -lrustyscript -lrustyaxe \
+            -Wl,-rpath,"$PWD/deps/librustyaxe/build" \
+            -Wl,-rpath,"$PWD/deps/librustyaxe/build/script" \
+            $(pkg-config --libs glib-2.0 gio-2.0) -o /tmp/test-ui-layouts
+          /tmp/test-ui-layouts
       - name: Verify stereo listener autoload script syntax and core utility state
         run: |
           test -f rrscripts/listener-routing.rrs
