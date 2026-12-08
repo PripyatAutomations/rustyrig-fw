@@ -131,7 +131,8 @@ string wz_card_choices(bool capture) {
 void wz_rig_form(int i, dict rig, bool create) {
     string id = wz_rig_prefix(i)
     string parent = state.get("wz.rigs.parent")
-    ui.add(parent, "frame", id, "Rig " + rig.alias)
+    widget frame = ui.widget.create(ui.widget.get(parent), "frame", id, "Rig " + rig.alias)
+    ui.pack(parent, frame, dict { fill=true; hexpand=true; padding=6; })
     state.set("wz.rig.new.r" + string.str(i), create)
     state.set("wz.rig.alias.r" + string.str(i), rig.alias)
     state.set("wz.rig.uuid.r" + string.str(i), rig.id)
