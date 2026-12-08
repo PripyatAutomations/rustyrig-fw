@@ -373,6 +373,16 @@ static void admin_gpio_block_row(const rr_gpio_block_info_t *info,void *user) {
    rrserver_admin_send(client,"server-gpio","block",row);
    dict_free(row);
 }
+static void admin_gpio_link_row(const char *source,unsigned source_pin,
+                                const char *target,void *user) {
+   rrconn_t *client=user;
+   dict *row=dict_new();
+   dict_add(row,"source",source);
+   dict_add_int(row,"source_pin",source_pin);
+   dict_add(row,"target",target);
+   rrserver_admin_send(client,"server-gpio","link",row);
+   dict_free(row);
+}
 static void admin_user_error(rrconn_t *client, const char *message) {
    dict *row = dict_new();
 
@@ -3542,6 +3552,7 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
             }
          }
          rr_gpio_blocks_foreach(rig.hardware, admin_gpio_block_row, client);
+         rr_gpio_blocks_links_foreach(admin_gpio_link_row, client);
          dict *end=dict_new();
          dict_add_bool(end,"available",rrgpio_host_available());
          rrserver_admin_send(client,"server-gpio","end",end);
@@ -3574,6 +3585,28 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
             Log(LOG_AUDIT,"hardware.gpio","user=%s removed %s",client->chatname,name);
             rrserver_admin_send(client,"server-gpio","changed",NULL);
          }
+      } else if (!strcmp(action,"gpio-connect") || !strcmp(action,"gpio-disconnect")) {
+         dict *arg=json2dict(dict_get(request,"talk.data",""));
+         const char *source=arg?dict_get(arg,"source",""):"";
+         const char *target=arg?dict_get(arg,"target",""):"";
+         const char *pin=arg?dict_get(arg,"source_pin",""):"";
+         char *end=NULL;
+         errno=0;
+         unsigned long number=strtoul(pin,&end,10);
+         bool linking=!strcmp(action,"gpio-connect");
+         bool valid=arg && *source && *target &&
+                    (!linking || (*pin && g_ascii_isdigit(*pin) && end && !*end &&
+                                 !errno && number<=UINT_MAX));
+         bool ok=valid && (linking
+               ? rr_gpio_blocks_link(masterdb,source,(unsigned)number,target)
+               : rr_gpio_blocks_unlink(masterdb,source,target));
+         if (!ok) ws_send_error(client,"GPIO control wire rejected: %s",strerror(errno));
+         else {
+            Log(LOG_AUDIT,"hardware.gpio","user=%s %s GPIO %s -> %s",
+                client->chatname,linking?"connected":"disconnected",source,target);
+            rrserver_admin_send(client,"server-gpio","changed",NULL);
+         }
+         dict_free(arg);
       } else if (!strcmp(action,"gpio-set")) {
          dict *arg=json2dict(dict_get(request,"talk.data",""));
          const char *name=arg?dict_get(arg,"name",""):"";
