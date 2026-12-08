@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+ui.add(dict { kind="panel"; id="soundcards"; label="Sound devices"; spacing=12; });
+
+ui.add(dict { kind="label"; id="directions"; parent="soundcards";
+    label="RX: audio FROM the radio into the server's capture (mic/line-in) device. TX: audio TO the radio from the server's playback (speaker/line-out) device."; });
+
+ui.add(dict { kind="label"; id="inventory"; parent="soundcards";
+    label="Use the server's enumerated ALSA or Pulse/PipeWire endpoints, not the sound devices on this workstation. A device may have only one direction."; });
+
+ui.add(dict { kind="column"; id="cards"; parent="soundcards"; action="soundcards"; spacing=8; });
