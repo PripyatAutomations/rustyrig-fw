@@ -52,6 +52,8 @@ static const rr_icon_asset rr_icon_assets[] = {
     "<circle cx=\"10.8\" cy=\"12.5\" r=\".55\" fill=\"black\" stroke=\"none\"/>"
     "<circle cx=\"13.2\" cy=\"12.5\" r=\".55\" fill=\"black\" stroke=\"none\"/>"
     "<path d=\"M11.4 14q.6-.7 1.2 0\"/></g>"},
+   /* Recorded actions (List Checks). */
+   {"macro-recorder", "<path d=\"M11 6h10M11 12h10M11 18h10M3 6l2 2 4-4M3 12l2 2 4-4M3 18l2 2 4-4\"/>"},
    {"scripts", "<path d=\"M8 5l-6 7 6 7m8-14 6 7-6 7M14 3l-4 18\"/>"},
    {"routing", "<rect x=\"2\" y=\"9\" width=\"6\" height=\"6\" rx=\"1\"/><rect x=\"16\" y=\"2\" width=\"6\" height=\"7\" rx=\"1\"/><rect x=\"16\" y=\"15\" "
                "width=\"6\" height=\"7\" rx=\"1\"/><path d=\"M8 12h3q2 0 2-3V8q0-2 3-2M8 12h3q2 0 2 3v2q0 2 3 2\"/><path fill=\"black\" stroke=\"none\" "
