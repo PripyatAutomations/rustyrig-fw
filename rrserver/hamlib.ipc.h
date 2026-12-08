@@ -117,7 +117,7 @@ static inline uint32_t rr_hamlib_ipc_get32(const uint8_t *p) {
 #define RR_HAMLIB_CAPS_SIZE (224u + 2u*RR_HAMLIB_CAPS_RANGES*24u + (RR_HAMLIB_CAPS_FILTERS+RR_HAMLIB_CAPS_STEPS)*16u)
 typedef struct { uint64_t start_hz,end_hz,modes; } rr_hamlib_caps_range_t;
 typedef struct { uint64_t modes,frequency_hz; } rr_hamlib_caps_item_t;
-typedef struct {
+typedef struct rr_hamlib_caps_snapshot {
    uint64_t bits[RR_HAMLIB_CAPS_FIELDS];
    uint64_t rx_min_hz,rx_max_hz,tx_min_hz,tx_max_hz;
    char manufacturer[32],model[32],version[24];
