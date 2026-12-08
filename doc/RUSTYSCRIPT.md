@@ -627,7 +627,7 @@ script("/counter", "Increment demonstration counter", {
 });
 ```
 
-A ready-to-load [functions and references example](examples/scripts/functions.rrs)
+A ready-to-load [functions and references example](../rrscripts/functions.rrs)
 demonstrates copy assignment, reference binding, const parameters, and
 memory accounting. Load it with `/script load functions.rrs` and invoke
 `/references`.
@@ -720,7 +720,7 @@ produce both if the callsign is also on the watchlist.
 | `event.watch_id` | Watched-call database row ID; 0 for own-callsign matches |
 | `event.audio_hz`, `event.dt`, `event.sync_score`, `event.snr` | Optional decoder-provided metrics, included when present; numeric worker values remain numeric, string worker values remain strings |
 
-The [callsign-alert example](examples/scripts/callsign-alert.rrs) begins with
+The [callsign-alert example](../rrscripts/callsign-alert.rrs) begins with
 an easy configuration block: a `const char rooms[][]` array of `#room@network`
 destinations (default `#hamradio-test@efnet`), a popup toggle, a room
 announcement toggle, and a 30-minute per-callsign *absence* window (reset by every matching decode). It assembles a
