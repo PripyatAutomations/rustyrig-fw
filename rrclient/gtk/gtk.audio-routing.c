@@ -13,6 +13,7 @@
 #include <librustyaxe/json.h>
 #include <librustyui/patchbay.h>
 #include <librustyui/patchbay.history.h>
+#include <librustyui/gtk.patchbay.history.h>
 #include <librustyui/patchbay.group.h>
 #include <librustyui/patchbay.menu.h>
 #include <librustyui/patchbay.arrange.h>
@@ -1347,6 +1348,7 @@ static void routing_marks_save(void) {
 /* Only logic graphs can be replayed safely through the validated importer.
  * PCM/devices have external lifetimes and are deliberately excluded. */
 static rrui_patch_history_t routing_logic_history;
+static rrui_gtk_history_window_t *routing_history_window;
 static gboolean routing_logic_history_ready, routing_logic_history_restoring;
 static guint routing_logic_history_source;
 static void routing_logic_history_capture(void) {
@@ -1357,15 +1359,17 @@ static void routing_logic_history_capture(void) {
       g_free(snapshot);
    }
 }
-static gboolean routing_logic_history_step(gboolean redo) {
+static gboolean routing_logic_history_restore(guint index, guint64 revision, gpointer user) {
+   (void)user;
    if (!routing_logic_history_ready) return FALSE;
    routing_logic_history_capture();
-   const char *candidate = rrui_patch_history_candidate(&routing_logic_history, redo);
+   if (revision != routing_logic_history.revision || index == routing_logic_history.current) return FALSE;
+   const char *candidate = rrui_patch_history_at(&routing_logic_history, index);
    if (!candidate) return FALSE;
    routing_logic_history_restoring = TRUE;
    const gboolean ok = rr_logic_import(candidate);
    if (ok) {
-      rrui_patch_history_commit_step(&routing_logic_history, redo);
+      rrui_patch_history_commit_index(&routing_logic_history, index);
       uint32_t page = rr_logic_canvas_get_page();
       gboolean exists = FALSE;
       rr_page_info_t entry;
@@ -1384,7 +1388,21 @@ static gboolean routing_logic_history_step(gboolean redo) {
    routing_logic_history_restoring = FALSE;
    return ok;
 }
+static gboolean routing_logic_history_step(gboolean redo) {
+   routing_logic_history_capture();
+   if (!routing_logic_history_ready || !rrui_patch_history_can_step(&routing_logic_history, redo)) return FALSE;
+   guint index = redo ? routing_logic_history.current + 1 : routing_logic_history.current - 1;
+   return routing_logic_history_restore(index, routing_logic_history.revision, NULL);
+}
+static void routing_history_show(GtkButton *button, gpointer unused) {
+   (void)unused;
+   routing_logic_history_capture();
+   rrui_gtk_history_show(GTK_WIDGET(button), &routing_history_window, &routing_logic_history,
+      "Routing — Undo History", "Local logic graph snapshots. Annotation history is separate; live PCM and device changes are not included yet.",
+      routing_logic_history_restore, NULL, routing_logic_history_ready);
+}
 static void routing_history_refresh(void) {
+   rrui_gtk_history_refresh(routing_history_window, routing_logic_history_ready);
    gboolean undo = routing_logic_history_ready &&
       rrui_patch_history_can_step(&routing_logic_history, FALSE);
    gboolean redo = routing_logic_history_ready &&
@@ -16359,6 +16377,10 @@ void gtk_audio_graph_present(void) {
          routing_logic_history_source = g_timeout_add(250, routing_logic_history_tick, NULL);
       }
       routing_history_refresh();
+      GtkWidget *history_button = gtk_button_new_with_label("History");
+      gtk_widget_set_tooltip_text(history_button, "Browse local graph undo and redo history");
+      g_signal_connect(history_button, "clicked", G_CALLBACK(routing_history_show), NULL);
+      gtk_flow_box_insert(GTK_FLOW_BOX(tools), history_button, -1);
       GtkWidget *add_button = gtk_button_new_with_label("Add");
       gtk_widget_set_tooltip_text(add_button, "Add controls, effects, modems and gates (same menu as right-click on empty patchbay space)");
       g_signal_connect(add_button, "clicked", G_CALLBACK(routing_toolbar_add_clicked), NULL);
@@ -16780,6 +16802,7 @@ void gtk_audio_routing_init(void) {
 }
 
 void gtk_audio_routing_shutdown(void) {
+   rrui_gtk_history_close(&routing_history_window);
    if (routing_watchdog_source) {
       g_source_remove(routing_watchdog_source);
       routing_watchdog_source = 0;
