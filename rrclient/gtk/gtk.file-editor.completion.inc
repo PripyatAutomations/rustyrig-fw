@@ -2,10 +2,13 @@
  * RustyScript API list; never evaluates code or modifies files until selected. */
 static const char *const rrs_completions[] = {
    "event","script","if","else","while","return","break","continue",
-   "const","void","auto","int","float","bool","char","string","dict",
+   "const","void","auto","int","float","bool","char","string","dict","widget",
    "array","null","true","false",
    "breakpoint","log.info","log.warn","ui.panel","ui.dialog","ui.message",
-   "ui.add","ui.bind","ui.root","ui.shrinkwrap","ui.show","ui.hide",
+   "ui.add","ui.pack","ui.widget.get","ui.widget.create","ui.window.create",
+   "ui.column.create","ui.row.create","ui.button.create","ui.entry.create",
+   "ui.bind","ui.root","ui.shrinkwrap","ui.show","ui.hide",
+   "widget.pack","widget.show","widget.hide","widget.destroy","widget.set","widget.val",
    "ui.destroy","ui.set","ui.val","ui.place","ui.size","ui.zoom",
    "ui.opacity","ui.edit","control.val","control.set",
    "event.id","event.kind","event.value","event.shift","event.ctrl",
