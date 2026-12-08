@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// cfgwizard indices determine order, not visible page numbers.
+
+ui.add(dict { kind="panel"; id="welcome"; label="Welcome"; spacing=12; });
+
+ui.add(dict { kind="label"; id="intro"; parent="welcome";
+    label="Set up the server you are connected to. The wizard reads the live server configuration and never replaces it with factory defaults."; });
+
+ui.add(dict { kind="label"; id="steps"; parent="welcome";
+    label="Add sound devices first, then rigs and their RX/TX connections. Saved configurations remain editable later."; });
+
+ui.add(dict { kind="label"; id="safety"; parent="welcome";
+    label="Keep transmit disabled until CAT and RX audio are tested. Adding a cable does not key PTT or grant transmit permission."; });
+
+ui.add(dict { kind="label"; id="notice"; parent="welcome"; label="Server status"; action="summary"; });
