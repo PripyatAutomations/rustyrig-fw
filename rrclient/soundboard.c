@@ -135,9 +135,10 @@ static gboolean board_done_core(gpointer data) {
                 reader->slot + 1, reader->decoded_frames);
          }
       }
-      board->info.playing = false;
       board->playing_pad = 0;
       g_clear_object(&board->player);
+      board->info.playing = rr_soundboard_voices_active(&board->voices) ||
+                            !g_queue_is_empty(&board->stream_pending);
       event_emit("client.audio.route.changed", NULL, NULL);
    }
    g_object_unref(reader->player);
@@ -574,9 +575,8 @@ static void board_play_live(rr_board_t *board, unsigned pad, const char *path) {
    }
    if (!path || !g_path_is_absolute(path) || !g_file_test(path, G_FILE_TEST_IS_REGULAR) || !board_supported_audio(path))
       return;
-   board_stop(board);
+   board_stream_stop(board);
    board->playing_pad = pad;
-   board->fade_position = 0;
    char *location = g_strdup_printf("location=%s", path);
    const char *args[] = {"gst-launch-1.0",
                          "-q",
@@ -603,6 +603,7 @@ static void board_play_live(rr_board_t *board, unsigned pad, const char *path) {
       g_clear_error(&error);
    } else {
       board->info.playing = true;
+      board_mixer_start(board);
       rr_board_reader_t *reader = g_new0(rr_board_reader_t, 1);
       reader->slot = (unsigned)(board - boards);
       reader->generation = board->generation;
@@ -732,8 +733,11 @@ static void board_apply(const rr_soundboard_request_t *req) {
       return;
    }
    if (req->action == 'Q') {
-      if (req->pad >= 1 && req->pad <= RR_SOUNDBOARD_PADS)
+      if (req->pad >= 1 && req->pad <= RR_SOUNDBOARD_PADS) {
          rr_soundboard_voices_stop_pad(&board->voices, req->pad);
+         if (board->player && board->playing_pad == req->pad)
+            board_stream_stop(board);
+      }
       return;
    }
    if (req->action == 'D') {
@@ -796,11 +800,7 @@ static void board_apply(const rr_soundboard_request_t *req) {
       if (board->player && board->playing_pad == req->pad) {
          /* The uncached compatibility decoder is the only single-player
           * source. The regular prepared pad voices are unaffected. */
-         board->generation++;
-         g_atomic_int_inc(&board_play_epoch[board - boards]);
-         g_subprocess_force_exit(board->player);
-         g_clear_object(&board->player);
-         board->playing_pad = 0;
+         board_stream_stop(board);
       }
       board_persist(board, field, req->path);
       /* Reassigning the same file explicitly is a reload operation too:
