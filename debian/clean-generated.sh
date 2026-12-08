@@ -23,3 +23,6 @@ for package in $packages; do
 done
 rm -rf -- debian/tmp debian/.debhelper debian/files debian/debhelper-build-stamp
 rm -f -- debian/*.log debian/*.debhelper debian/*.substvars
+
+# Temporary named SysV init input (including stale malformed symlinks).
+rm -f -- debian/rustyrig-server.rrserver.init
