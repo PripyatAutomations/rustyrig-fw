@@ -11,7 +11,7 @@ for mode in disabled enabled; do
          echo 'SKIP: GPIO-enabled hardware check needs libgpiod >= 2.0'
          continue
       fi
-      flags=(-DUSE_GPIO $(pkg-config --cflags --libs libgpiod))
+      flags=() # Actual libgpiod adapter is loaded from rustyrig-server-gpiod.so
    fi
    ${CC:-cc} ${CFLAGS:-} -std=gnu11 -I. -Iinc -Ibuild/${PROFILE:-radio} \
       rrserver/tests/hardware.c rrserver/hardware.c rrserver/gpio.c \
