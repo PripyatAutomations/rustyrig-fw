@@ -112,6 +112,7 @@ unsigned audio_hq_rate_hz(void);
 bool audio_local_rx_start_format(const char *id, const rr_pcm_stream_format_t *format);
 bool audio_local_rx_push_pcm(const char *id, const void *interleaved, size_t frames);
 bool audio_local_rx_push(const char *id, const int16_t *pcm, size_t frames);
+bool audio_local_rx_status(const char *id, rr_audio_stream_status_t *status);
 void audio_local_rx_stop(const char *id);
 /* Core-thread modem PCM TX ingress. Never keys PTT; requires active, authorized TX media and a confirmed PTT state before forwarding. */
 bool audio_modem_tx_pcm(unsigned slot, const char *ptt_target, const int16_t *pcm, size_t frames);
