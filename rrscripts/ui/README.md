@@ -1,5 +1,9 @@
 # RustyRig UI layouts
 
+**API docs:** [Widget and packing API](https://github.com/PripyatAutomations/librustyaxe/blob/main/rustyscript/UI-API.md) · [RustyRig UI controls and events](../../doc/RUSTYSCRIPT-UI.md) · [Handbook source map](../../doc/HANDBOOK-SOURCES.md).
+
+The top-level UI files in this directory run in the shared RustyUI **declarative layout VM**. They use `ui.widget.create(dict { kind=...; id=...; parent=...; })` and the model's `ui.pack` API. This differs from executable RustyScript pages under `cfgwizard/`, which use positional widget factories and receive events.
+
 RustyRig loads each named UI layout independently, using the first usable
 script in this order:
 
@@ -42,8 +46,10 @@ the next lower-priority copy.
 
 These are restricted layout scripts, not ordinary user/autoload RustyScripts.
 They run in a separate layout VM with UI creation and capability functions;
-normal script-manager/autoload rules are separate. GTK does not consume these
-layouts yet.
+normal script-manager/autoload rules are separate. The RustyUI model
+supports both GTK3 and TUI backends, but that is **not** a claim every
+RustyRig GTK screen currently consumes every layout file. Confirm each
+specific screen's adapter before claiming frontend parity.
 
 ## Themes
 
@@ -101,12 +107,15 @@ An independently editable custom page, saved as
 
 ```c
 event script.init {
-    if (!ui.wizard.attach()) return
+    if (!ui.wizard.attach()) {
+        return
+    }
     string root = state.get("wz.page.root")
-    ui.add(root, "label", "site_check",
+    widget notice = ui.widget.create(root, "label", "site_check",
         "Verify your antenna and receive path before enabling TX.")
-    ui.wrap("site_check", true)
-    ui.add(root, "button", "site_check_done", "Checklist complete")
+    ui.wrap(notice, true)
+    widget done = ui.button.create(root, "site_check_done", "Checklist complete")
+    ui.pack(root, done, dict { padding=6; align="end"; })
 }
 
 event ui.click {
