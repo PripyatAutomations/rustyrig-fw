@@ -14,3 +14,8 @@ ${CC:-cc} -std=gnu2x -Wall -Wextra ${RR_WARNING_FLAGS:-} -O2 \
 "$work/script_examples" rrscripts/ascii-art.rrs
 
 "$work/script_examples" rrscripts/cfgwizard.rrs --parse-only
+
+# Wizard pages are executable RustyScript modules, not restricted layout descriptors.
+for page in rrscripts/ui/cfgwizard/*.rrs; do
+   "$work/script_examples" "$page" --parse-only
+done
