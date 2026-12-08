@@ -76,6 +76,9 @@ typedef struct client_server {
    uint64_t traffic_rx, traffic_tx;
    bool reconnect_enabled, reconnect_pending;
    bool login_challenge_pending; /* handshake reached credential verification */
+   bool signon_pending;
+   unsigned signon_phase;
+   gint64 signon_deadline; /* monotonic, entire attempt including catalog */
    unsigned reconnect_tries;
    time_t reconnect_at;
    char nick_base[NICKLEN + 1];
@@ -100,6 +103,35 @@ static client_server_t *find_server(const char *name) {
    }
 
    return NULL;
+}
+
+/* Core-owned per-profile watchdog; UI progress is only a projection.
+ * Repeated catalog begin/milestones must not extend the login deadline. */
+bool rrclient_connect_track(const char *profile, unsigned phase) {
+   client_server_t *s = find_server(profile);
+   if (!s) return false;
+   if (phase == RR_CONNECT_PHASE_LOOKUP) {
+      if (s->signon_pending) return false;
+      int seconds = cfg_get_int("server.login-timeout", 120);
+      if (seconds <= 0) seconds = 120;
+      s->signon_deadline = g_get_monotonic_time() + (gint64)seconds * G_USEC_PER_SEC;
+      s->signon_pending = true;
+      s->signon_phase = phase;
+      return true;
+   }
+   if (phase == RR_CONNECT_PHASE_FAILED) {
+      if (!s->signon_pending) return false;
+      s->signon_pending = false;
+      s->signon_deadline = 0;
+      return true;
+   }
+   if (!s->signon_pending || phase < s->signon_phase) return false;
+   s->signon_phase = phase;
+   if (phase == RR_CONNECT_PHASE_COMPLETE) {
+      s->signon_pending = false;
+      s->signon_deadline = 0;
+   }
+   return true;
 }
 
 static void exchange_views(client_server_t *s) {
@@ -1425,6 +1457,7 @@ static void rrclient_transport_handler(struct mg_connection *c, int ev, void *da
    dispatch_depth--;
 
    if (ev == MG_EV_CLOSE) {
+      if (cptr->is_ws) rrclient_connect_progress(s->name, RR_CONNECT_PHASE_FAILED);
       s->domain[0] = '\0';
       s->server_uuid[0] = '\0';
       mg_iobuf_free(&t->websocket_request);
@@ -1674,6 +1707,9 @@ static void native_event(rr_transport_t *transport, enum rr_transport_event even
          event_emit("http.error", cptr, NULL);
       }
    } else if (event == RR_TRANSPORT_EVENT_CLOSE) {
+      /* This callback still owns the profile, unlike deferred disconnect
+       * events which may run after the transport has been detached. */
+      if (!native->irc) rrclient_connect_progress(s->name, RR_CONNECT_PHASE_FAILED);
       if (s->pending_password_change) {
          password_secret_clear(s);
          s->password_prompt_open = false;
@@ -1715,6 +1751,17 @@ static void native_event(rr_transport_t *transport, enum rr_transport_event even
 #endif
 
 void rrclient_poll_events_reconnect(void) {
+   const gint64 mono = g_get_monotonic_time();
+   for (client_server_t *s = servers; s; s = s->next) {
+      if (!s->signon_pending || mono < s->signon_deadline) continue;
+      const char *stage = s->signon_phase >= RR_CONNECT_PHASE_AUTHORIZED ? "catalog synchronization" :
+                          s->signon_phase >= RR_CONNECT_PHASE_TRANSPORT ? "authentication" : "connection";
+      Log(LOG_WARN, "connman", "%s: Login timed out during %s; abandoning connection", s->name, stage);
+      ui_print(NULL, "%s: Login timed out during %s. Connection cancelled.", s->name, stage);
+      s->login_challenge_pending = false; /* not a bad-password error */
+      rrclient_connect_progress(s->name, RR_CONNECT_PHASE_FAILED);
+      disconnect_server(s->name); /* cancel retries and close only this profile */
+   }
 #ifndef USE_MONGOOSE
 
    for (client_server_t *s = servers; s; s = s->next) {
@@ -1729,6 +1776,7 @@ void rrclient_poll_events_reconnect(void) {
          }
 
          if (native->closed || rr_transport_state(native->transport) == RR_TRANSPORT_CLOSED) {
+            if (!native->irc) rrclient_connect_progress(s->name, RR_CONNECT_PHASE_FAILED);
             if (native->irc) {
                rr_transport_tcp_release(native->transport);
             } else {
@@ -1806,6 +1854,8 @@ bool disconnect_server(const char *name) {
    nick_prompt_close(s);
    s->nick_recovering = false;
    cancel_reconnect(s);
+   s->login_challenge_pending = false;
+   rrclient_connect_progress(s->name, RR_CONNECT_PHASE_FAILED);
 #ifndef USE_MONGOOSE
 
    if (s->native && s->native->transport) {
@@ -2177,6 +2227,7 @@ bool rrclient_connect_url_proxy(const char *profile, const char *url, const char
 
    if (!c) {
       ws_connected = 0;
+      rrclient_connect_progress(s->name, RR_CONNECT_PHASE_FAILED);
       event_emit("http.error", s->connection, NULL);
       free(t);
       s->connection = NULL;

@@ -8,10 +8,14 @@
 #include <librustyaxe/event-bus.h>
 #include <rrclient/connecting.h>
 
+/* Standalone presentation tests may omit the connection manager. */
+extern bool rrclient_connect_track(const char *, unsigned) __attribute__((weak));
+
 void rrclient_connect_progress(const char *profile, unsigned phase) {
    if (!profile || !*profile) {
       return;
    }
+   if (rrclient_connect_track && !rrclient_connect_track(profile, phase)) return;
    rr_connect_progress_t value = {0};
    snprintf(value.profile, sizeof(value.profile), "%s", profile);
    value.phase = phase;

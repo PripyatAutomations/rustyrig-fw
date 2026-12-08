@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #ifndef RRCLIENT_CONNECTING_H
 #define RRCLIENT_CONNECTING_H
+#include <stdbool.h>
 #define RR_CONNECT_PROGRESS_EVENT "client.ui.connecting.progress"
 enum {
    RR_CONNECT_PHASE_LOOKUP = 0,
@@ -17,4 +18,6 @@ typedef struct {
    unsigned phase;
 } rr_connect_progress_t;
 void rrclient_connect_progress(const char *profile, unsigned phase);
+/* Internal core connection-manager watchdog. False suppresses stale/duplicate progress. */
+bool rrclient_connect_track(const char *profile, unsigned phase);
 #endif

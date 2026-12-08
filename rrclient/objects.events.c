@@ -270,13 +270,15 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
          if (!strcmp(cmd, "begin")) {
             object_subscription = "Synchronizing";
 
-            if (rrclient_connection_context() && rrclient_connection_context()->is_ws) {
+            if (rrclient_connection_context() && rrclient_connection_context()->is_ws &&
+                !strcmp(dict_get(d, "request.id", ""), "initial-objects")) {
                rrclient_connect_progress(rrclient_connection_name(rrclient_connection_context()), RR_CONNECT_PHASE_CATALOG);
             }
          } else if (!strcmp(cmd, "end")) {
             object_subscription = "Subscribed";
 
-            if (rrclient_connection_context() && rrclient_connection_context()->is_ws && rr_object_cache_ready(cache)) {
+            if (rrclient_connection_context() && rrclient_connection_context()->is_ws && rr_object_cache_ready(cache) &&
+                !strcmp(dict_get(d, "request.id", ""), "initial-objects")) {
                rrclient_connect_progress(rrclient_connection_name(rrclient_connection_context()), RR_CONNECT_PHASE_COMPLETE);
             }
          } else if (!strcmp(cmd, "result") && subscription_request[0] && !strcmp(dict_get(d, "request.id", ""), subscription_request)) {
@@ -319,6 +321,7 @@ static void connection(const char *event, const char *data, rrconn_t *client, vo
    }
    cache = rr_object_cache_new();
    object_subscription = "Synchronizing";
+   rrclient_connect_progress(profile, RR_CONNECT_PHASE_CATALOG);
    dict *d = dict_new();
    dict_add(d, "msg.type", "object");
    dict_add(d, "object.cmd", "snapshot");
