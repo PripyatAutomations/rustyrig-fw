@@ -32,7 +32,7 @@ static RRFloatPanel *debug_panel;
 static GtkListStore *debug_store;
 static GtkWidget *debug_table;
 static GtkWidget *debug_input;
-static rr_event_token_t debug_diagnostics_token, debug_open_token;
+static rr_event_token_t debug_diagnostics_token, debug_open_token, macro_reply_token;
 enum { DBG_TIME, DBG_LEVEL, DBG_SOURCE, DBG_LOCATION, DBG_HANDLER, DBG_MESSAGE, DBG_PATH, DBG_SEVERITY, DBG_COUNT, DBG_COLUMNS };
 
 static char *script_directory(void) {
@@ -926,26 +926,35 @@ static GtkTextBuffer *macro_buffer;
 static guint macro_tick;
 static char *macro_result;
 
+static rrui_record_state_t macro_state = RRUI_RECORD_IDLE;
+static gboolean macro_available;
+static gboolean macro_ready;
 static void macro_refresh(void) {
-   rrui_actions_t *actions = rr_logic_actions();
-   rrui_record_state_t state = rrui_actions_record_state(actions);
-   gboolean idle = state == RRUI_RECORD_IDLE;
-   gtk_widget_set_sensitive(macro_record, actions && idle);
-   gtk_widget_set_sensitive(macro_pause, actions && (state == RRUI_RECORD_ACTIVE || state == RRUI_RECORD_PAUSED));
-   gtk_widget_set_sensitive(macro_stop, actions && !idle);
-   gtk_button_set_label(GTK_BUTTON(macro_pause), state == RRUI_RECORD_PAUSED ? "Resume" : "Pause");
+   if (!macro_window) {
+      return;
+   }
+   gboolean idle = macro_state == RRUI_RECORD_IDLE;
+   gtk_widget_set_sensitive(macro_record, macro_available && idle);
+   gtk_widget_set_sensitive(macro_pause, macro_available &&
+                            (macro_state == RRUI_RECORD_ACTIVE || macro_state == RRUI_RECORD_PAUSED));
+   gtk_widget_set_sensitive(macro_stop, macro_available && !idle);
+   gtk_button_set_label(GTK_BUTTON(macro_pause), macro_state == RRUI_RECORD_PAUSED ? "Resume" : "Pause");
    gtk_widget_set_sensitive(macro_copy, macro_result != NULL);
    gtk_widget_set_sensitive(macro_save, macro_result != NULL);
-   const char *status = !actions ? "Unavailable in split-thread mode" :
-      state == RRUI_RECORD_ACTIVE ? "Recording control graph layout edits" :
-      state == RRUI_RECORD_PAUSED ? "Paused — subsequent edits are intentionally omitted" :
-      state == RRUI_RECORD_INCOMPLETE ? "Incomplete: unsupported control graph edit; stop and start again" :
+   const char *status = !macro_ready ? "Connecting to the recorder…" :
+      !macro_available ? "Recorder action registry unavailable on the core thread" :
+      macro_state == RRUI_RECORD_ACTIVE ? "Recording control graph layout edits" :
+      macro_state == RRUI_RECORD_PAUSED ? "Paused — subsequent edits are intentionally omitted" :
+      macro_state == RRUI_RECORD_INCOMPLETE ? "Incomplete: unsupported control graph edit; stop and start again" :
       macro_result ? "Recording ready; copy or save the RustyScript source" : "Ready";
    gtk_label_set_text(GTK_LABEL(macro_status), status);
 }
 static gboolean macro_refresh_tick(gpointer unused) {
    (void)unused;
-   macro_refresh();
+   if (!macro_window) {
+      return G_SOURCE_REMOVE;
+   }
+   event_emit("client.logic.macro.command", NULL, "status");
    return G_SOURCE_CONTINUE;
 }
 static void macro_message(const char *message) {
@@ -954,31 +963,42 @@ static void macro_message(const char *message) {
    gtk_dialog_run(GTK_DIALOG(d));
    gtk_widget_destroy(d);
 }
-static void macro_action(GtkButton *button, gpointer user) {
-   (void)button;
-   rrui_actions_t *actions = rr_logic_actions();
-   if (!actions) {
+static void macro_reply(const char *event, const char *payload, rrconn_t *connection, void *user) {
+   (void)event;
+   (void)connection;
+   (void)user;
+   if (!macro_window || !payload) {
       return;
    }
-   GError *error = NULL;
-   const int op = GPOINTER_TO_INT(user);
-   if (op == 1) {
-      if (rrui_actions_record_start(actions, &error)) {
-         g_clear_pointer(&macro_result, g_free);
-         gtk_text_buffer_set_text(macro_buffer, "", -1);
-      }
-   } else if (op == 2) {
-      rrui_actions_record_pause(actions, rrui_actions_record_state(actions) == RRUI_RECORD_ACTIVE, &error);
-   } else if (op == 3) {
-      g_clear_pointer(&macro_result, g_free);
-      macro_result = rrui_actions_record_stop(actions, &error);
-      gtk_text_buffer_set_text(macro_buffer, macro_result ? macro_result : "", -1);
+   dict *reply = json2dict(payload);
+   if (!reply) {
+      return;
    }
-   if (error) {
-      macro_message(error->message);
-      g_clear_error(&error);
+   macro_ready = TRUE;
+   macro_available = dict_get_bool(reply, "ok", false) ||
+                     strcmp(dict_get(reply, "error", ""), "Macro action registry is unavailable on its owner thread");
+   macro_state = (rrui_record_state_t)dict_get_int(reply, "state", RRUI_RECORD_IDLE);
+   const char *op = dict_get(reply, "operation", "status");
+   if (!strcmp(op, "start") && dict_get_bool(reply, "ok", false)) {
+      g_clear_pointer(&macro_result, g_free);
+      gtk_text_buffer_set_text(macro_buffer, "", -1);
+   } else if (!strcmp(op, "stop") && dict_get_bool(reply, "ok", false)) {
+      g_clear_pointer(&macro_result, g_free);
+      macro_result = g_strdup(dict_get(reply, "source", ""));
+      gtk_text_buffer_set_text(macro_buffer, macro_result, -1);
+   }
+   if (strcmp(op, "status") && !dict_get_bool(reply, "ok", false)) {
+      macro_message(dict_get(reply, "error", "Macro recorder operation failed"));
    }
    macro_refresh();
+   dict_free(reply);
+}
+static void macro_action(GtkButton *button, gpointer user) {
+   (void)button;
+   const int op = GPOINTER_TO_INT(user);
+   const char *cmd = op == 1 ? "start" : op == 2 ?
+      (macro_state == RRUI_RECORD_ACTIVE ? "pause" : "resume") : "stop";
+   event_emit("client.logic.macro.command", NULL, cmd);
 }
 static void macro_copy_clicked(GtkButton *button, gpointer unused) {
    (void)button;
@@ -1042,6 +1062,8 @@ static void macro_destroy(GtkWidget *widget, gpointer unused) {
    }
    macro_window = NULL;
    macro_buffer = NULL;
+   macro_ready = macro_available = FALSE;
+   macro_state = RRUI_RECORD_IDLE;
    g_clear_pointer(&macro_result, g_free);
 }
 void gtk_scripts_macro_open(void) {
@@ -1095,7 +1117,8 @@ void gtk_scripts_macro_open(void) {
    gtk_box_pack_start(GTK_BOX(body), scroll, TRUE, TRUE, 0);
    gtk_widget_show_all(macro_window);
    macro_refresh();
-   macro_tick = g_timeout_add(250, macro_refresh_tick, NULL);
+   event_emit("client.logic.macro.command", NULL, "status");
+   macro_tick = g_timeout_add_seconds(1, macro_refresh_tick, NULL);
 }
 
 void gtk_scripts_open(void) {
@@ -1205,8 +1228,13 @@ void gtk_scripts_startup_errors_init(void) {
    startup_errors_token = event_on_message_domain_token(RR_SCRIPT_STARTUP_ERRORS_EVENT, startup_errors_event, NULL, "gtk");
    debug_diagnostics_token = event_on_message_domain_token(RR_SCRIPT_DIAGNOSTIC_EVENT, debug_record, NULL, "gtk");
    debug_open_token = event_on_message_domain_token(RR_SCRIPT_DEBUG_OPEN_EVENT, debug_open_event, NULL, "gtk");
+   macro_reply_token = event_on_domain_token("client.logic.macro.reply", macro_reply, NULL, "gtk");
 }
 void gtk_scripts_shutdown(void) {
+   if (macro_reply_token) {
+      event_off_token(macro_reply_token);
+      macro_reply_token = NULL;
+   }
    if (macro_window) {
       gtk_widget_destroy(macro_window);
    }
