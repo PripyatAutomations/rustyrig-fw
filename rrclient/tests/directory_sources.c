@@ -17,8 +17,8 @@ int main(void) {
    assert(rr_sdr_source_visible("kiwi","cqdx",FALSE,all));
    assert(!rr_sdr_source_visible("kiwi","cqdx",FALSE,all & ~RR_SDR_SOURCE_CQDX));
    assert(!rr_sdr_source_visible("kiwi","cqdx",FALSE,all & ~RR_SDR_SOURCE_KIWI));
-   assert(rr_sdr_source_visible("kiwi","receiverbook-kiwi",FALSE,all));
-   assert(!rr_sdr_source_visible("kiwi","receiverbook-kiwi",FALSE,
+   assert(rr_sdr_source_visible("kiwi","rbkiwi",FALSE,all));
+   assert(!rr_sdr_source_visible("kiwi","rbkiwi",FALSE,
                                  all & ~RR_SDR_SOURCE_RECEIVERBOOK_KIWI));
    assert(rr_sdr_source_visible("novasdr", "sdrlist", FALSE, all));
    assert(!rr_sdr_source_visible("novasdr", "sdrlist", FALSE, all & ~RR_SDR_SOURCE_NOVASDR));
@@ -62,12 +62,12 @@ int main(void) {
       const rr_directory_source_t *src=g_ptr_array_index(sources,i);
       if (!strcmp(src->id,"cqdx")) cqdx=src->enabled &&
          !strcmp(src->url,"https://cqdx.io/api/v1/receivers/kiwisdr");
-      if (!strcmp(src->id,"receiverbook-kiwi")) rbkiwi=src->enabled &&
+      if (!strcmp(src->id,"rbkiwi")) rbkiwi=src->enabled &&
          !strcmp(src->url,"https://www.receiverbook.de/map?type=kiwisdr");
    }
    assert(cqdx && rbkiwi);
    assert(!strcmp(rr_directory_source_detect("https://cqdx.io/api/v1/receivers/kiwisdr",NULL),"cqdx"));
-   assert(!strcmp(rr_directory_source_detect("https://www.receiverbook.de/map?type=kiwisdr",NULL),"receiverbook-kiwi"));
+   assert(!strcmp(rr_directory_source_detect("https://www.receiverbook.de/map?type=kiwisdr",NULL),"rbkiwi"));
    assert(!strcmp(rr_directory_source_detect(sdrlist->url, NULL), "sdrlist"));
    assert(!strcmp(rr_directory_source_detect(sdrx->url, NULL), "sdrx"));
    assert(!strcmp(rr_directory_source_provider(spy), "spyserver"));
