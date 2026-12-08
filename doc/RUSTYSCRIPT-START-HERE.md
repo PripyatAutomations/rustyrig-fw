@@ -1,6 +1,11 @@
 # RustyScript — from first script to RackBay instruments
 
-*A practical RustyRig scripting guide. Start here; the [complete API reference](RUSTYSCRIPT.md), [UI reference](RUSTYSCRIPT-UI.md), and [RackBay guide](RACKBAY.md) are the deeper references.*
+*A practical RustyRig scripting guide. Start here; the
+[complete RustyRig API](RUSTYSCRIPT.md),
+[canonical widget API](https://github.com/PripyatAutomations/librustyaxe/blob/main/rustyscript/UI-API.md),
+[RustyRig UI/events](RUSTYSCRIPT-UI.md), and
+[RackBay guide](RACKBAY.md) are the deeper references.
+This is also a source chapter in the [handbook map](HANDBOOK-SOURCES.md).*
 
 RustyScript is RustyRig's small C/JavaScript-like language for local automation, windows, logical controls, and responding to radio/decoder events. **The script describes behavior; RustyRig's host enforces hardware permissions, routing and thread ownership.** You don't need GTK pointers or direct access to an audio worker.
 
@@ -113,18 +118,25 @@ sequenceDiagram
 
 ## 5. Build a panel and wire up its buttons
 
-`ui.*` is the **canonical** widget namespace. Script UI messages are logical, so future non-GTK frontends can implement the same controls.
+`ui.*` is the **canonical executable-client widget namespace**. Scripts
+can keep typed `widget` handles and use optional GTK-style packing without
+receiving GTK pointers. See the
+[full widget/packing reference](https://github.com/PripyatAutomations/librustyaxe/blob/main/rustyscript/UI-API.md)
+and [RustyRig widget/event reference](RUSTYSCRIPT-UI.md).
 
-```c
+```rustyscript
 event script.init {
-    ui.panel("tools", "Station tools")
-    ui.add("tools", "column", "items", "")
-    ui.add("items", "labeler", "note", "🎙️ Receive only")
-    ui.font("note", "Sans Bold 13")
-    ui.text_style("note", "BU")
-    ui.wrap("note", "true")
-    ui.add("items", "button", "check", "Check connection")
-    ui.show("tools")
+    widget panel = ui.panel.create("tools", "Station tools")
+    widget items = ui.column.create(panel, "items")
+    widget note = ui.widget.create(items, "labeler", "note", "Receive only")
+    widget check = ui.button.create(items, "check", "Check connection")
+
+    items.pack(note, dict { expand=true; fill=true; fit_width=true; padding=6; })
+    items.pack(check, dict { expand=false; fill=false; align="end"; padding=6; })
+    ui.font(note, "Sans Bold 13")
+    ui.text_style(note, "BU")
+    ui.wrap(note, true)
+    panel.show()
 }
 
 event ui.click {
@@ -132,12 +144,25 @@ event ui.click {
         log.info("Connection check requested")
     }
 }
+
 event script.fini {
     ui.destroy("tools")
 }
 ```
 
-You can compose `row` and `column` containers with `button`, `momentary`, `label`, `labeler`, `entry`, `spin`, `slider`, `knob` and other [UI controls](RUSTYSCRIPT-UI.md). `ui.set(id, value)` changes a widget value and `ui.val(id)` reads its cached value.
+The `panel`, `items` and `check` variables above are **local to
+`script.init`**. Other handlers use stable widget IDs such as `"check"`,
+or `ui.widget.get("check")`, rather than assuming they share those local
+variables. One script can create multiple panels and dialogs.
+
+`row` and `column` containers can hold `button`, `momentary`,
+`label`, `labeler`, `entry`, `spin`, `slider`, `knob` and
+other [UI controls](RUSTYSCRIPT-UI.md). `ui.set(id,value)` and
+`ui.val(id)` remain available, as do handle methods `.set()` and
+`.val()`. For the shared **declarative** `rrscripts/ui/*.rrs` files,
+factories instead take a **widget descriptor dictionary**: consult the
+[declarative model section](https://github.com/PripyatAutomations/librustyaxe/blob/main/rustyscript/UI-API.md#declarative-rustyui-layout-files-different-api)
+before editing those files.
 
 **Text formatting:** `ui.font(id,"Sans Bold 13")` accepts a Pango font face/style/size; `ui.text_style(id,"BIU")` independently selects **B**old, *I*talic and <u>U</u>nderline (empty text clears these modifiers); `ui.wrap(id,"true")` wraps labels. Pango supplies Unicode fallback and emoji rendering. The script can use these with `labeler` controls without injecting raw GTK/CSS or Pango markup.
 
