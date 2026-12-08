@@ -22,7 +22,7 @@ PKG_CONFIG ?= pkg-config
 # GPIO uses the v2 SDK; an absent or older SDK must not block packaging.
 DEB_GPIO := $(shell $(PKG_CONFIG) --atleast-version=2.0 libgpiod 2>/dev/null && echo true || echo false)
 DEB_GPIO_FLAGS := USE_GPIO=$(DEB_GPIO)
-GPIO_DH_EXCLUDE := $(if $(filter yestrue,$(RR_BUILD_SERVER)$(DEB_GPIO)),,-Nrustyrig-gpio)
+GPIO_DH_EXCLUDE := $(if $(filter yestrue,$(RR_BUILD_SERVER)$(DEB_GPIO)),,-Nrustyrig-server-gpiod)
 USE_RTLSDR ?= $(if $(filter pkg.rustyrig.no-rtlsdr,$(DEB_BUILD_PROFILES)),false,true)
 DEB_RTL_FLAGS := USE_RTLSDR=$(USE_RTLSDR)
 # A client-only build must not require the server's optional Hamlib SDK.
@@ -131,7 +131,7 @@ ifeq ($(RR_BUILD_SERVER),yes)
 endif
 ifeq ($(DEB_GPIO),true)
 ifeq ($(RR_BUILD_SERVER),yes)
-	install -Dm755 bin/rustyrig-gpio.so debian/rustyrig-gpio$(MODULEDIR)/rrserver/rustyrig-gpio.so
+	install -Dm755 bin/rustyrig-gpio.so debian/rustyrig-server-gpiod$(MODULEDIR)/rrserver/rustyrig-gpio.so
 endif
 endif
 	install -Dm644 inc/rrgpio/provider.h debian/rustyrig-dev/usr/include/rrgpio/provider.h
