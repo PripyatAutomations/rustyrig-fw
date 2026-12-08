@@ -737,7 +737,11 @@ static void local_bridge_tune_request(const rr_event_message_t *message, void *u
          break;
       }
       case RR_LOCAL_TUNE_MODE: {
-         rrclient_local_bridge_set_mode(vfo, req->value);
+         if (!rrclient_local_bridge_set_mode(vfo, req->value)) {
+            Log(LOG_WARN,"local.bridge","local.sdr.%c mode request '%s' failed; restoring receiver's reported mode",vfo,req->value);
+            bridge_publish_ui();
+            local_bridge_vfo_changed();
+         }
          break;
       }
       case RR_LOCAL_TUNE_WIDTH: {
@@ -1190,7 +1194,13 @@ static void bridge_diagnostic_emit(bridge_instance *b) {
    if (!b->ever_online) {
       g_strlcpy(b->startup_error, b->diagnostic, sizeof(b->startup_error));
    }
-   Log(b->ever_online ? LOG_INFO : LOG_WARN, "local.bridge.stdio", "%s: %s", b->stream, b->diagnostic);
+   /* A child writes normal lifecycle INFO to stderr during startup. Do not
+    * mislabel it WARN merely because the first audio frame has not arrived. */
+   logpriority_t priority = strstr(b->diagnostic,"@crit>") || strstr(b->diagnostic,"@error>") ||
+                            strstr(b->diagnostic,"@crit]") || strstr(b->diagnostic,"@error]") ? LOG_CRIT :
+                            strstr(b->diagnostic,"@warn>") || strstr(b->diagnostic,"@warn]") ? LOG_WARN :
+                            strstr(b->diagnostic,"@debug>") || strstr(b->diagnostic,"@debug]") ? LOG_DEBUG : LOG_INFO;
+   Log(priority, "local.bridge.stdio", "%s: %s", b->stream, b->diagnostic);
    b->diagnostic_len = 0;
 }
 static void bridge_diagnostic_drain(bridge_instance *b) {
