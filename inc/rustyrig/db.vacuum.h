@@ -174,6 +174,7 @@ static inline void rr_db_vacuum_poll(rr_db_vacuum_t *v, sqlite3 *db, int interva
    if (mono < v->next_check) return;
    v->next_check = mono + (gint64)(interval > 0 ? MIN(interval, 60) : 60) * G_USEC_PER_SEC;
    bool due = false;
+   if (!sqlite3_get_autocommit(db)) return;
    if (!rr_db_vacuum_due(db, interval, restarts, time(NULL), &due)) {
       /* Also recover if a legacy backup replaced the maintenance table. */
       if (!rr_db_vacuum_schema(db)) return;
