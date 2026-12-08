@@ -1076,6 +1076,9 @@ bool rr_local_modem_source_wants(const char *source) {
 }
 
 static bool source_present(const char *source) {
+   if (audio_local_sdr_source_id(source)) {
+      return true; /* A persistent RX tap can be armed before the SDR connects. */
+   }
    /* The recorder's playback inputs exist even when no file is playing.
     * Modems can be armed before playback begins, or while the RX speaker
     * output is muted, and will receive pre-fader 16 kHz PCM. */
