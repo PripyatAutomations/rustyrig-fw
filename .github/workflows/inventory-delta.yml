@@ -8,6 +8,8 @@ on:
       - 'rrclient/objects.events.c'
       - 'rrclient/cli.main.c'
       - 'rrclient/gtk/gtk.catalog.c'
+      - 'rrclient/gtk/gtk.catalog.inventory.c'
+      - 'rrclient/gtk/gtk.catalog.internal.h'
       - 'rrclient/ui.workspace.c'
       - 'rrserver/objects.c'
       - 'rrserver/rig.rooms.c'
