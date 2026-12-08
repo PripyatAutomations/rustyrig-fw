@@ -21,6 +21,14 @@ void rrgpio_host_unregister(const rrgpio_host_driver *);
 bool rrgpio_host_available(void);
 bool rrgpio_host_chip(unsigned index, rrgpio_chip_info *);
 bool rrgpio_host_line(const char *path, unsigned offset, rrgpio_line_info *);
+/* The legacy server hardware registry retains deferred ownership: a mapping
+ * is only claimed when its worker acquires the device. */
+rrgpio_line *rrgpio_host_claim_line(const char *chip, unsigned offset, bool output,
+                                   bool active_low, bool safe, const char *consumer);
+int rrgpio_host_read_line(const rrgpio_line *);
+bool rrgpio_host_write_line(rrgpio_line *, bool);
+bool rrgpio_host_release_line(rrgpio_line *);
+void rrgpio_host_destroy_line(rrgpio_line *);
 /* Explicit configuration only (never used by gpio.get/set).
  * IDs are local to the process; the remote protocol must authorize them
  * separately and must not forward physical device paths from clients. */
