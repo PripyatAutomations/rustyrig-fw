@@ -5,6 +5,7 @@
 #include <rrserver/gpio.blocks.h>
 #include <rrserver/gpio.private.h>
 #include <rrserver/gpio.h>
+#include <rrgpio/host.h>
 #include <rrserver/cfg.rig.h>
 #include <librustyaxe/core.h>
 #include <glib.h>
