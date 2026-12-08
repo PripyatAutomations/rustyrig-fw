@@ -2798,7 +2798,8 @@ static bool audio_primary_capture_connected(void) {
    /* Voice capture is independent of rig TX graph/PTT. A user-selected
     * disabled microphone is still respected. */
    return audio_primary_capture_selected() &&
-          (rr_local_modem_source_wants("local.src.dsp0") || voice_capture_active || (strcmp(mic_tx_target, "none") && mic_route_mask(mic_tx_channels)));
+          (rr_audio_utility_wants("local.src.dsp0") || rr_local_modem_source_wants("local.src.dsp0") ||
+           voice_capture_active || (strcmp(mic_tx_target, "none") && mic_route_mask(mic_tx_channels)));
 }
 static bool audio_client_capture_start(void) {
    const char *device = cfg_get("audio.capture-device");
