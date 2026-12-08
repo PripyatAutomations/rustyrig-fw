@@ -29,8 +29,20 @@ The FT-891 backend advertises its current property catalog at initialization.
 Normal VFO polling no longer queries the catalog. Successful setter operations
 still perform CAT readback and publish the resulting state.
 
-**Not yet connected**: an explicit per-property on-open read command, property
-subscriptions/unsubscriptions, UI loading state, meter subscription, signed
-offsets, multi-field CAT commands, and native enum/boolean renderers. Until
-these exist, opening a control without a prior write will not populate its
-hardware value. Keep this branch a draft until end-to-end reads are complete.
+The Explorer control editor now consumes cached property descriptors,
+including native integer bounds/step and write permission. It rejects
+unsupported enum/string types instead of silently presenting a 0–100 slider;
+rapid writes are coalesced before sending through the existing
+`property.set` protocol. A boolean is currently a discrete 0/1 slider,
+not a dedicated toggle widget. Descriptor metadata alone does not imply a
+successful hardware readback.
+
+**Still missing**: an explicit per-property on-open hardware read command,
+property subscriptions/unsubscriptions, continuously refreshed UI state, meter
+subscription, native enum/boolean widgets, signed offsets and multi-field
+CAT commands. Until live reads are available, a control without a previously
+observed value remains disabled. The Routing/SrvRouting **Add Control**
+chooser and typed, persisted patchbay property pins/blocks are also not yet
+connected to this remote property protocol. These must resolve real target
+server/rig UUID/property identities, preserve permissions, and apply changes
+through the authenticated worker rather than a direct hardware side channel.
