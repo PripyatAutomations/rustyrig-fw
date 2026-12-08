@@ -48,12 +48,16 @@ extern struct GlobalState rig;
 /* Apply rig control through backend, permission and supervision checks. */
 static void rrserver_handle_rigctlmsg(const char *event, const char *data, rrconn_t *cptr, void *user) {
    if (!data) {
+      Log(LOG_WARN,"ws.rigctl","Rig control request rejected: missing message payload");
+      if (cptr) ws_send_error(cptr,"Rig control rejected: missing message payload");
       return;
    }
 
    dict *d = json2dict(data);
 
    if (!d) {
+      Log(LOG_WARN,"ws.rigctl","Rig control request rejected: invalid JSON payload");
+      if (cptr) ws_send_error(cptr,"Rig control rejected: invalid request encoding");
       return;
    }
 
@@ -75,6 +79,7 @@ static void rrserver_handle_rigctlmsg(const char *event, const char *data, rrcon
       Log(LOG_WARN, "ws.rigctl", "Rejecting malformed rig control event: missing %s%s%s (cmd=%s, vfo=%s, from=%s, room=%s)", rc_cmd ? "" : "rigctl.cmd ",
           rc_vfo ? "" : "rigctl.vfo ", rc_from ? "" : "rigctl.from", rc_cmd ? rc_cmd : "(missing)", rc_vfo ? rc_vfo : "(missing)",
           rc_from ? rc_from : "(missing)", dict_get(d, "rigctl.room", "(unspecified)"));
+      if (cptr) ws_send_error(cptr,"Rig control rejected: command, VFO or sender missing");
       dict_free(d);
 
       return;
@@ -124,6 +129,7 @@ static void rrserver_handle_rigctlmsg(const char *event, const char *data, rrcon
    if (!radio) {
       Log(LOG_WARN, "ws.rigctl", "Rig control ignored: room has no mapped rig (cmd=%s, vfo=%s, room=%s, source=%s)", rc_cmd, rc_vfo, room ? room : "(null)",
           rc_from);
+      if (cptr) ws_send_error(cptr,"Rig control rejected: room %s has no mapped rig or authorized SDR receiver",room ? room : "(unspecified)");
       dict_free(d);
 
       return;
@@ -301,6 +307,9 @@ static void rrserver_handle_rigctlmsg(const char *event, const char *data, rrcon
       if (result != RR_CONTROL_OK && result != RR_CONTROL_PENDING) {
          Log(LOG_WARN, "rigctl", "Unable to apply %s in room %s (VFO %s, owner %s, result %d%s)", rc_cmd, room, rc_vfo, rr_rig_registry_alias(rig.rigs, radio),
              (int)result, object ? "" : ", VFO alias not found");
+         if (cptr)
+            ws_send_error(cptr,"Rig control %s failed: room %s VFO %s (result %d); check server rigctl log",
+                          rc_cmd,room ? room : "(unspecified)",rc_vfo,(int)result);
       } else if (result == RR_CONTROL_OK) {
          rr_backend_poll_rig(radio, object);
       }
@@ -313,6 +322,7 @@ static void rrserver_handle_rigctlmsg(const char *event, const char *data, rrcon
       // Set the rig mode (from !mode chat command or ws cat.cmd mode)
       if (!rc_mode) {
          Log(LOG_WARN, "ws.rigctl", "MODE set without a mode");
+         if (cptr) ws_send_error(cptr,"Rig mode request rejected: missing mode");
          dict_free(d);
 
          return;
@@ -322,6 +332,7 @@ static void rrserver_handle_rigctlmsg(const char *event, const char *data, rrcon
 
       if (new_mode == MODE_NONE) {
          Log(LOG_WARN, "ws.rigctl", "Couldn't parse mode %s", rc_mode);
+         if (cptr) ws_send_error(cptr,"Rig mode request rejected: unknown mode %s",rc_mode);
          dict_free(d);
 
          return;
@@ -342,6 +353,7 @@ static void rrserver_handle_rigctlmsg(const char *event, const char *data, rrcon
       // Set the rig passband width (from !width chat command or ws cat.cmd width)
       if (!rc_width) {
          Log(LOG_WARN, "ws.rigctl", "WIDTH set without a width");
+         if (cptr) ws_send_error(cptr,"Rig width request rejected: missing width");
          dict_free(d);
 
          return;
