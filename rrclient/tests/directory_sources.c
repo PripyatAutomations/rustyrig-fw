@@ -24,7 +24,7 @@ int main(void) {
    char *path = g_build_filename(tmp, "sources.ini", NULL);
    g_setenv("RR_SDR_SOURCE_CONFIG_PATH", path, TRUE);
    GPtrArray *sources = rr_directory_sources_load();
-   assert(sources && sources->len == 12);
+   assert(sources && sources->len == 14);
    const rr_directory_source_t *spy = NULL, *owrx = NULL, *uber = NULL, *fmdx = NULL, *sdrlist = NULL, *websdr = NULL, *web888 = NULL, *sdrx = NULL, *receiverbook = NULL;
    for (guint i = 0; i < sources->len; i++) {
       const rr_directory_source_t *src = g_ptr_array_index(sources, i);
@@ -51,6 +51,17 @@ int main(void) {
    /* SDRx is retained as an opt-in source until its API becomes reliable. */
    assert(sdrx && !sdrx->enabled && !strcmp(sdrx->url, "https://sdrx.io/stations.json"));
    assert(receiverbook && receiverbook->enabled && !strcmp(receiverbook->url, "https://www.receiverbook.de/map?type=openwebrx"));
+   bool cqdx=false, rbkiwi=false;
+   for (guint i=0;i<sources->len;i++) {
+      const rr_directory_source_t *src=g_ptr_array_index(sources,i);
+      if (!strcmp(src->id,"cqdx")) cqdx=src->enabled &&
+         !strcmp(src->url,"https://cqdx.io/api/v1/receivers/kiwisdr");
+      if (!strcmp(src->id,"receiverbook-kiwi")) rbkiwi=src->enabled &&
+         !strcmp(src->url,"https://www.receiverbook.de/map?type=kiwisdr");
+   }
+   assert(cqdx && rbkiwi);
+   assert(!strcmp(rr_directory_source_detect("https://cqdx.io/api/v1/receivers/kiwisdr",NULL),"cqdx"));
+   assert(!strcmp(rr_directory_source_detect("https://www.receiverbook.de/map?type=kiwisdr",NULL),"receiverbook-kiwi"));
    assert(!strcmp(rr_directory_source_detect(sdrlist->url, NULL), "sdrlist"));
    assert(!strcmp(rr_directory_source_detect(sdrx->url, NULL), "sdrx"));
    assert(!strcmp(rr_directory_source_provider(spy), "spyserver"));
