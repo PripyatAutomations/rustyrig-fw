@@ -219,7 +219,6 @@ ifeq ($(RR_BUILD_SERVER),yes)
 	cat debian/rustyrig.tmpfiles-acl >> debian/rustyrig-server/usr/lib/tmpfiles.d/rustyrig.conf
 	# Ship the actual SysVinit script (Devuan/OpenRC compatibility). Keep
 	# its name synchronized with update-rc.d, service, and LSB Provides.
-	install -Dm755 packaging/rrserver.rc debian/rustyrig-server/etc/init.d/rrserver
 	install -Dm644 packaging/rrserver.service debian/rustyrig-server/usr/lib/systemd/system/rustyrig-server.service
 	install -Dm644 packaging/rrserver-session.service debian/rustyrig-server/usr/lib/systemd/user/rrserver-session.service
 	install -Dm755 packaging/rrserver-session-setup.sh debian/rustyrig-server/usr/lib/rustyrig/rrserver-session-setup
@@ -295,7 +294,17 @@ endif
 # during package upgrades, either. These flags apply to both SysV-style
 # init integration and systemd installations.
 override_dh_installinit:
-	$(if $(filter yes,$(RR_BUILD_SERVER)),dh_installinit -p rustyrig-server --no-enable --no-start --no-stop-on-upgrade,:)
+ifeq ($(RR_BUILD_SERVER),yes)
+	# One canonical script. Stage a regular file only for debhelper's named
+	# init integration, then remove it even if dh_installinit fails.
+	set -e; init=debian/rustyrig-server.rrserver.init; \
+	    rm -f "$init"; \
+	    trap 'rm -f "$init"' EXIT HUP INT TERM; \
+	    install -m755 packaging/rrserver.rc "$init"; \
+	    dh_installinit -p rustyrig-server --name=rrserver --no-enable --no-start --no-stop-on-upgrade
+else
+	:
+endif
 
 override_dh_installsystemd:
 	dh_installsystemd --no-enable --no-start --no-stop-on-upgrade
