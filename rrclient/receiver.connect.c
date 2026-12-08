@@ -871,6 +871,7 @@ static void receiver_snapshot_request(const rr_event_message_t *message, void *u
       }
       rr_receiver_directory_snapshot_row_t *dst = rows + i;
       COPY_FIELD(driver);
+      COPY_FIELD(catalog);
       COPY_FIELD(url);
       COPY_FIELD(name);
       COPY_FIELD(description);
