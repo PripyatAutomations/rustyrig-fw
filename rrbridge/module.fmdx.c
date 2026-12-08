@@ -130,7 +130,7 @@ static void decoder_flush(fmdx_receiver *r) {
                          || errno == EWOULDBLOCK
 #endif
                         )) return;
-      else { mark_offline(r, "FM-DX MP3 decoder input closed or failed"); return; }
+      else { mark_offline(r, "FM-DX MP3 decoder input closed or failed"); r->reconnect_requested = true; return; }
    }
    r->pending_pos = r->pending_len = 0;
 }
@@ -173,6 +173,7 @@ static void pcm_poll(fmdx_receiver *r) {
       if (got <= 0) {
          if (!got || (errno != EAGAIN && errno != EINTR)) {
             mark_offline(r, "FM-DX MP3 decoder exited or audio pipe closed");
+            r->reconnect_requested = true;
          }
          return;
       }
@@ -204,6 +205,9 @@ static void pcm_poll(fmdx_receiver *r) {
       if (!r->online) {
          r->online = true;
          r->failed = false;
+         /* A successfully decoded session must replenish the retry budget. */
+         r->attempts = 0;
+         r->terminal_reported = false;
          if (r->host.state) r->host.state(r->host.user, true, r->hz, "WFM");
          report(r, "FM-DX receiver online (16 kHz mono decoded MP3)");
       }
@@ -383,10 +387,11 @@ static void fmdx_poll(void *instance) {
       r->reconnect_requested = true;
    }
    if (r->reconnect_requested) {
+      /* A decoder failure can occur without a WebSocket close event. */
       close_ws(&r->audio);
       close_ws(&r->control);
       r->audio_open = r->control_open = false;
-      r->retry = now + UINT64_C(3000000) * r->attempts;
+      r->retry = now + UINT64_C(3000000) * (r->attempts ? r->attempts : 1u);
       r->reconnect_requested = false;
    }
    if (r->attempts >= FMDX_RETRY_MAX && !r->online && !r->audio && !r->terminal_reported) {
