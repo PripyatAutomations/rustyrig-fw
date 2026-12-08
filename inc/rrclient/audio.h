@@ -22,7 +22,7 @@
 
 /* Control pins carry source-qualified logical signals, not rig status. The initial emitter is the local client's PTT command output. */
 #define RRCLIENT_ROUTING_PTT_SIGNAL "client.routing.ptt.signal"
-#define RRCLIENT_ROUTING_PTT_LOCAL "ptt.local.active-vfo"
+#define RRCLIENT_ROUTING_PTT_LOCAL "local.ptt.manual"
 typedef struct {
    char source[64];
    bool raised;
