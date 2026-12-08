@@ -25,6 +25,17 @@ typedef struct {
 static GPtrArray *srvgpio_chips, *srvgpio_lines, *srvgpio_blocks, *srvgpio_links;
 static char srvgpio_profile[128];
 static gboolean srvgpio_refreshing;
+static gboolean srvgpio_send(const char *action,const char *text);
+static guint srvgpio_status_timer;
+static gboolean srvgpio_status_tick(gpointer unused) {
+   (void)unused;
+   if (audio_canvas && gtk_widget_get_mapped(audio_canvas) &&
+       *audio_profile && !g_strcmp0(audio_profile,selected()) &&
+       !srvgpio_refreshing && srvgpio_blocks && srvgpio_blocks->len)
+      (void)srvgpio_send("gpio-status","");
+   return G_SOURCE_CONTINUE;
+}
+
 static void srvgpio_ensure(void) {
    if (!srvgpio_chips) srvgpio_chips=g_ptr_array_new_with_free_func(g_free);
    if (!srvgpio_lines) srvgpio_lines=g_ptr_array_new_with_free_func(g_free);
@@ -81,6 +92,19 @@ static gboolean srvgpio_result(const char *action,dict *row,const char *profile)
       item->fault=dict_get_bool(row,"fault",FALSE);
       item->value=atoi(dict_get(row,"value","-1"));
       g_ptr_array_add(srvgpio_blocks,item);
+   } else if (!g_strcmp0(action,"state") && row) {
+      const char *id=dict_get(row,"id","");
+      for (guint i=0; i<srvgpio_blocks->len; i++) {
+         srvgpio_block_t *b=g_ptr_array_index(srvgpio_blocks,i);
+         if (strcmp(id,b->id)) continue;
+         b->online=dict_get_bool(row,"online",FALSE);
+         b->observed=dict_get_bool(row,"observed",FALSE);
+         b->fault=dict_get_bool(row,"fault",FALSE);
+         b->value=atoi(dict_get(row,"value","-1"));
+         break;
+      }
+   } else if (!g_strcmp0(action,"status-end")) {
+      if (audio_canvas) gtk_widget_queue_draw(audio_canvas);
    } else if (!g_strcmp0(action,"link") && row) {
       srvgpio_link_t *l=g_new0(srvgpio_link_t,1);
       g_strlcpy(l->source,dict_get(row,"source",""),sizeof(l->source));
