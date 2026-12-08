@@ -172,6 +172,20 @@ static void srvgpio_dialog(const char *klass,const srvgpio_block_t *existing) {
    }
    g_signal_connect(chip,"changed",G_CALLBACK(srvgpio_fill_lines),line);
    gtk_combo_box_set_active(GTK_COMBO_BOX(chip),0);
+   if (existing) {
+      gtk_combo_box_set_active_id(GTK_COMBO_BOX(chip),existing->chip);
+      /* A claimed line is intentionally hidden from the add dialog. Show
+       * it explicitly in read-only Properties instead of displaying line 0. */
+      gchar *offset=g_strdup_printf("%u",existing->offset);
+      if (!gtk_combo_box_set_active_id(GTK_COMBO_BOX(line),offset)) {
+         gchar *claim=g_strdup_printf("%u — owned by %s",existing->offset,
+                                     existing->owner[0]?existing->owner:"server");
+         gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(line),offset,claim);
+         gtk_combo_box_set_active_id(GTK_COMBO_BOX(line),offset);
+         g_free(claim);
+      }
+      g_free(offset);
+   }
    gtk_grid_attach(GTK_GRID(grid),output,1,3,1,1);
    gtk_grid_attach(GTK_GRID(grid),invert,1,4,1,1);
    gtk_grid_attach(GTK_GRID(grid),safe,1,5,1,1);
