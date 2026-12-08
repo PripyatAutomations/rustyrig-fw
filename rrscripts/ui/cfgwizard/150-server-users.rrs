@@ -156,7 +156,9 @@ event script.init {
 }
 
 event ui.click {
-    if (state.get("wz.active") != true) return
+    if (state.get("wz.active") != true) {
+        return
+    }
     if (event.id == "wz_user_add") {
         wz_save_user(-1)
         return
@@ -173,7 +175,9 @@ event ui.click {
 event client.server.config.catalog {
     if (state.get("wz.active") != true || event.profile != wz_profile() ||
         event.action != "user-result" || state.get("wz.pending") != "user" ||
-        event.key != state.get("wz.pending.key")) return
+        event.key != state.get("wz.pending.key")) {
+        return
+    }
     wz_pending("")
     if (!event.ok) {
         state.set("wz.adminvalid", false)
@@ -206,7 +210,9 @@ event ui.timer {
 
 event ui.wizard.page {
     if (event.page != "cfgwizard/150-server-users.rrs" ||
-        event.action != "validate") return
+        event.action != "validate") {
+        return
+    }
     if (ui.val("wz_new_username") != "") {
         state.set("wz.validation",
             "Create the new account or clear its username before continuing.")
