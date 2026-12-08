@@ -1,5 +1,12 @@
 ## Additional native receive connectors (beta)
 
+A maintained list of **unsupported public directories, browser-only discovery
+sources, and candidate receive transport modules** (including HD Radio, RDS,
+SDRconnect, WebSDR and NovaSDR) is in
+[Receiver discovery and transport backlog](receiver-transport-backlog.md).
+A receiver listing remains useful even when RustyRig cannot yet open its
+native audio stream; the Directory must label the difference explicitly.
+
 The client-side Receiver Directory now offers **UberSDR** and **FM-DX**
 stations alongside KiwiSDR. UberSDR uses the public instance registry at
 `https://instances.ubersdr.org/api/instances`; FM-DX uses
