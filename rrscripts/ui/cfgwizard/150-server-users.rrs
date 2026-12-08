@@ -63,7 +63,8 @@ bool wz_admin_ready() {
 
 void wz_user_form(string parent, int i, dict row) {
     string id = "wz_user_" + string.str(i)
-    ui.add(parent, "frame", id, row.name)
+    widget frame = ui.widget.create(ui.widget.get(parent), "frame", id, row.name)
+    ui.pack(parent, frame, dict { fill=true; hexpand=true; padding=5; })
     if (!row.writable || string.length(row.permissions) >= 255) {
         wz_label(id, id + "_permissions", "Privileges: " + row.permissions)
         wz_label(id, id + "_readonly", "Protected or too long for this editor. Use Admin for advanced edits.")
