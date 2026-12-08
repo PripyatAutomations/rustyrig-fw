@@ -866,6 +866,13 @@ static rr_audio_graph_snapshot_t *routing_blueprint_restore(void) {
       n->rate_hz = (guint32)g_key_file_get_integer(file, section, "rate", NULL);
       n->downstream_rate_hz = (guint32)g_key_file_get_integer(file, section, "downstream", NULL);
       n->pcm_output = g_key_file_get_boolean(file, section, "pcm_output", NULL);
+      n->sample_format = g_key_file_get_integer(file, section, "sample_format", NULL);
+      if (audio_local_sdr_source_id(n->id)) {
+         n->pcm_output = TRUE;
+         n->channels = 1;
+         n->rate_hz = n->downstream_rate_hz = 16000;
+         n->sample_format = RR_PCM_S16LE;
+      }
       n->read_only = g_key_file_get_boolean(file, section, "read_only", NULL);
       routing_blueprint_text(file, section, "rig", n->rig, sizeof(n->rig));
       routing_blueprint_text(file, section, "profile", n->stream_profile, sizeof(n->stream_profile));
@@ -927,6 +934,7 @@ static void routing_blueprint_save(const rr_audio_graph_snapshot_t *graph) {
       g_key_file_set_integer(file, section, "rate", (gint)n->rate_hz);
       g_key_file_set_integer(file, section, "downstream", (gint)n->downstream_rate_hz);
       g_key_file_set_boolean(file, section, "pcm_output", n->pcm_output);
+      g_key_file_set_integer(file, section, "sample_format", n->sample_format);
       g_key_file_set_boolean(file, section, "read_only", n->read_only);
       g_key_file_set_string(file, section, "rig", n->rig);
       g_key_file_set_string(file, section, "profile", n->stream_profile);
@@ -4330,7 +4338,8 @@ static gboolean routing_modem_slot(const rr_ag_view_node_t *n, unsigned *slot) {
 }
 
 static gboolean routing_modem_source(const rr_ag_view_node_t *n) {
-   if (n && n->type == RR_AG_SOURCE && !n->read_only && (g_str_has_prefix(n->id, "osc.") || g_str_has_prefix(n->id, "soundboard."))) {
+   if (n && n->type == RR_AG_SOURCE && !n->read_only &&
+       (g_str_has_prefix(n->id, "osc.") || g_str_has_prefix(n->id, "soundboard.") || !strcmp(n->id, "recording.playback"))) {
       return TRUE;
    }
    return n->type == RR_AG_SOURCE && !n->read_only && n->downstream_rate_hz <= 16000 && n->channels == 1 && n->sample_format == RR_PCM_S16LE &&
@@ -4338,7 +4347,8 @@ static gboolean routing_modem_source(const rr_ag_view_node_t *n) {
 }
 /* Capture PCM is resampled to 16 kHz mono before delivery to audio.c. */
 static gboolean routing_lv2_source(const rr_ag_view_node_t *n) {
-   return routing_modem_source(n) || (n->type == RR_AG_SOURCE && !strcmp(n->id, "src.client.dsp0"));
+   return (strcmp(n->id, "recording.playback") && routing_modem_source(n)) ||
+          (n->type == RR_AG_SOURCE && !strcmp(n->id, "src.client.dsp0"));
 }
 
 /* Convert the active rig graph alias back into a real PCM stream before passing it to the core modem route API. */
@@ -4380,7 +4390,9 @@ static void routing_modem_connect(unsigned slot, const char *source, unsigned pi
       return;
    }
    rr_local_modem_request_t req = {.action = RR_LOCAL_MODEM_ROUTE, .slot = slot};
-   if (g_str_has_prefix(actual, "osc.")) {
+   if (!strcmp(actual, "recording.playback")) {
+      g_snprintf(req.source, sizeof(req.source), "%s.%c", actual, pin ? 'R' : 'L');
+   } else if (g_str_has_prefix(actual, "osc.")) {
       g_snprintf(req.source, sizeof(req.source), "%s.%c", actual, pin ? 'Q' : 'I');
    } else if (g_str_has_prefix(actual, "soundboard.") && pin) {
       g_snprintf(req.source, sizeof(req.source), "%s.R", actual);
@@ -4564,7 +4576,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       if (routing_trunk_resolving && routing_trunk_expected_target && strcmp(graph_snapshot->nodes[i].id, routing_trunk_expected_target)) {
          continue;
       }
-      if (graph_missing_since[i] || (gint)i == origin || (!routing_trunk_resolving && !routing_pcm_node_visible(target))) {
+      if ((graph_missing_since[i] && !audio_local_sdr_source_id(target->id)) || (gint)i == origin || (!routing_trunk_resolving && !routing_pcm_node_visible(target))) {
          continue;
       }
       const rr_ag_view_node_t *u = graph_drag_mixer ? origin_node : target;
@@ -4763,7 +4775,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
          continue;
       }
 
-      if (graph_missing_since[i] || (!routing_trunk_resolving && !routing_pcm_node_visible(n))) {
+      if ((graph_missing_since[i] && !audio_local_sdr_source_id(n->id)) || (!routing_trunk_resolving && !routing_pcm_node_visible(n))) {
          continue;
       }
       unsigned target_slot = 0;
@@ -11550,8 +11562,8 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
           strcmp(graph_snapshot->nodes[i].id,"hq.mix")) {
          continue;
       }
-      gboolean inactive = graph_missing_since[i] != 0;
       const rr_ag_view_node_t *n = &graph_snapshot->nodes[i];
+      gboolean inactive = graph_missing_since[i] != 0 && !audio_local_sdr_source_id(n->id);
       double px = routing_node_x(n) + RR_GTK_GRAPH_NODE_W;
       double py = routing_node_y(n);
 
@@ -11781,7 +11793,9 @@ static void routing_board_patch(const char *id, const char *bus, unsigned port, 
    }
 }
 static void graph_set_channel(guint source, gint channel, gboolean connect) {
-   if (!graph_snapshot || source >= graph_snapshot->node_count || graph_missing_since[source] || graph_snapshot->nodes[source].type != RR_AG_SOURCE) {
+   if (!graph_snapshot || source >= graph_snapshot->node_count ||
+       (graph_missing_since[source] && !audio_local_sdr_source_id(graph_snapshot->nodes[source].id)) ||
+       graph_snapshot->nodes[source].type != RR_AG_SOURCE) {
       return;
    }
    rr_ag_view_node_t *node = &graph_snapshot->nodes[source];
@@ -11904,7 +11918,7 @@ static gboolean graph_link_at_ex(double x, double y, guint *link_index, gint *ch
       if (!routing_pcm_node_visible(src) || !routing_pcm_node_visible(dst)) {
          continue;
       }
-      if (graph_missing_since[link->src] || graph_missing_since[link->dst]) {
+      if ((graph_missing_since[link->src] && !audio_local_sdr_source_id(src->id)) || graph_missing_since[link->dst]) {
          continue;
       }
 
@@ -15134,7 +15148,7 @@ static gboolean routing_trunk_attach_host(const char *trunk, const char *pin, gi
       return FALSE;
    }
    const rr_ag_view_node_t *host = &graph_snapshot->nodes[real];
-   if (!routing_pcm_node_visible(host) || graph_missing_since[real]) {
+   if (!routing_pcm_node_visible(host) || (graph_missing_since[real] && !audio_local_sdr_source_id(host->id))) {
       return FALSE;
    }
    gboolean output = !mixer;
