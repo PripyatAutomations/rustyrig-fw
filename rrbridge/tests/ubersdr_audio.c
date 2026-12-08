@@ -31,6 +31,14 @@ int main(void) {
    assert(!opus_frame(&r,frame,sizeof(frame)));
    assert(r.metadata && r.rate==48000 && r.channels==1);
    close_decoder(&r);
+   /* Same poll iteration can see PCM timestamp newer than its cached now. */
+   r.online=true;r.last_audio=2000000;
+   assert(!uber_audio_stalled(&r,1999999));
+   assert(!uber_audio_stalled(&r,2000000));
+   assert(!uber_audio_stalled(&r,17000000));
+   assert(uber_audio_stalled(&r,17000001));
+   r.online=false;
+   assert(!uber_audio_stalled(&r,UINT64_MAX));
    r.rate=48000;r.host.audio_pcm16=sink;
    int16_t samples[5760];
    for (size_t i=0;i<G_N_ELEMENTS(samples);i++) samples[i]=(int16_t)i;
@@ -38,6 +46,6 @@ int main(void) {
    assert(received_n==G_N_ELEMENTS(samples));
    assert(calls==3 && largest==RRP_BRIDGE_MEDIA_SAMPLES);
    for (size_t i=0;i<received_n;i++) assert(received[i]==samples[i]);
-   puts("PASS: UberSDR v4 Opus metadata, signed-varint framing, mode/rate guards, bounded 5760-frame host PCM");
+   puts("PASS: UberSDR v4 Opus metadata, signed-varint framing, mode/rate guards, bounded 5760-frame host PCM, monotonic watchdog");
    return 0;
 }
