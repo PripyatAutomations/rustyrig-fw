@@ -13,6 +13,7 @@
 #include <librustyaxe/json.h>
 #include <librustyui/patchbay.h>
 #include <librustyui/patchbay.history.h>
+#include <librustyui/gtk.patchbay.history.h>
 #include <librustyui/patchbay.group.h>
 #include <librustyui/patchbay.menu.h>
 #include <librustyui/patchbay.arrange.h>
@@ -865,6 +866,13 @@ static rr_audio_graph_snapshot_t *routing_blueprint_restore(void) {
       n->rate_hz = (guint32)g_key_file_get_integer(file, section, "rate", NULL);
       n->downstream_rate_hz = (guint32)g_key_file_get_integer(file, section, "downstream", NULL);
       n->pcm_output = g_key_file_get_boolean(file, section, "pcm_output", NULL);
+      n->sample_format = g_key_file_get_integer(file, section, "sample_format", NULL);
+      if (audio_local_sdr_source_id(n->id)) {
+         n->pcm_output = TRUE;
+         n->channels = 1;
+         n->rate_hz = n->downstream_rate_hz = 16000;
+         n->sample_format = RR_PCM_S16LE;
+      }
       n->read_only = g_key_file_get_boolean(file, section, "read_only", NULL);
       routing_blueprint_text(file, section, "rig", n->rig, sizeof(n->rig));
       routing_blueprint_text(file, section, "profile", n->stream_profile, sizeof(n->stream_profile));
@@ -926,6 +934,7 @@ static void routing_blueprint_save(const rr_audio_graph_snapshot_t *graph) {
       g_key_file_set_integer(file, section, "rate", (gint)n->rate_hz);
       g_key_file_set_integer(file, section, "downstream", (gint)n->downstream_rate_hz);
       g_key_file_set_boolean(file, section, "pcm_output", n->pcm_output);
+      g_key_file_set_integer(file, section, "sample_format", n->sample_format);
       g_key_file_set_boolean(file, section, "read_only", n->read_only);
       g_key_file_set_string(file, section, "rig", n->rig);
       g_key_file_set_string(file, section, "profile", n->stream_profile);
@@ -1028,6 +1037,7 @@ static gboolean graph_force_prune;
  * further out. */
 static double graph_zoom = 1.0, graph_wheel_zoom = 1.0;
 static double graph_scale = 1.0, graph_offset_x, graph_offset_y;
+static gboolean group_dragging;
 /* Horizontal panning cannot expose space before the graph's left edge. Zero is the auto-centered starting position when the graph fits. */
 static double graph_pan_x, graph_pan_y;
 
@@ -1347,6 +1357,7 @@ static void routing_marks_save(void) {
 /* Only logic graphs can be replayed safely through the validated importer.
  * PCM/devices have external lifetimes and are deliberately excluded. */
 static rrui_patch_history_t routing_logic_history;
+static rrui_gtk_history_window_t *routing_history_window;
 static gboolean routing_logic_history_ready, routing_logic_history_restoring;
 static guint routing_logic_history_source;
 static void routing_logic_history_capture(void) {
@@ -1357,15 +1368,17 @@ static void routing_logic_history_capture(void) {
       g_free(snapshot);
    }
 }
-static gboolean routing_logic_history_step(gboolean redo) {
+static gboolean routing_logic_history_restore(guint index, guint64 revision, gpointer user) {
+   (void)user;
    if (!routing_logic_history_ready) return FALSE;
    routing_logic_history_capture();
-   const char *candidate = rrui_patch_history_candidate(&routing_logic_history, redo);
+   if (revision != routing_logic_history.revision || index == routing_logic_history.current) return FALSE;
+   const char *candidate = rrui_patch_history_at(&routing_logic_history, index);
    if (!candidate) return FALSE;
    routing_logic_history_restoring = TRUE;
    const gboolean ok = rr_logic_import(candidate);
    if (ok) {
-      rrui_patch_history_commit_step(&routing_logic_history, redo);
+      rrui_patch_history_commit_index(&routing_logic_history, index);
       uint32_t page = rr_logic_canvas_get_page();
       gboolean exists = FALSE;
       rr_page_info_t entry;
@@ -1384,7 +1397,21 @@ static gboolean routing_logic_history_step(gboolean redo) {
    routing_logic_history_restoring = FALSE;
    return ok;
 }
+static gboolean routing_logic_history_step(gboolean redo) {
+   routing_logic_history_capture();
+   if (!routing_logic_history_ready || !rrui_patch_history_can_step(&routing_logic_history, redo)) return FALSE;
+   guint index = redo ? routing_logic_history.current + 1 : routing_logic_history.current - 1;
+   return routing_logic_history_restore(index, routing_logic_history.revision, NULL);
+}
+static void routing_history_show(GtkButton *button, gpointer unused) {
+   (void)unused;
+   routing_logic_history_capture();
+   rrui_gtk_history_show(GTK_WIDGET(button), &routing_history_window, &routing_logic_history,
+      "Routing — Undo History", "Local logic graph snapshots. Annotation history is separate; live PCM and device changes are not included yet.",
+      routing_logic_history_restore, NULL, routing_logic_history_ready);
+}
 static void routing_history_refresh(void) {
+   rrui_gtk_history_refresh(routing_history_window, routing_logic_history_ready);
    gboolean undo = routing_logic_history_ready &&
       rrui_patch_history_can_step(&routing_logic_history, FALSE);
    gboolean redo = routing_logic_history_ready &&
@@ -2476,7 +2503,7 @@ static double routing_node_y(const rr_ag_view_node_t *node) {
 }
 
 #include "gtk.patchbay-flows.inc"
-static double graph_drag_limit_x = 100000., graph_drag_limit_y = 100000.;
+static double graph_drag_limit_x, graph_drag_limit_y;
 static void routing_graph_bounds(double *width, double *height);
 static void routing_graph_begin_group(void) {
    double width = 0., height = 0.;
@@ -4312,7 +4339,8 @@ static gboolean routing_modem_slot(const rr_ag_view_node_t *n, unsigned *slot) {
 }
 
 static gboolean routing_modem_source(const rr_ag_view_node_t *n) {
-   if (n && n->type == RR_AG_SOURCE && !n->read_only && (g_str_has_prefix(n->id, "osc.") || g_str_has_prefix(n->id, "soundboard."))) {
+   if (n && n->type == RR_AG_SOURCE && !n->read_only &&
+       (g_str_has_prefix(n->id, "osc.") || g_str_has_prefix(n->id, "soundboard.") || !strcmp(n->id, "recording.playback"))) {
       return TRUE;
    }
    return n->type == RR_AG_SOURCE && !n->read_only && n->downstream_rate_hz <= 16000 && n->channels == 1 && n->sample_format == RR_PCM_S16LE &&
@@ -4320,7 +4348,8 @@ static gboolean routing_modem_source(const rr_ag_view_node_t *n) {
 }
 /* Capture PCM is resampled to 16 kHz mono before delivery to audio.c. */
 static gboolean routing_lv2_source(const rr_ag_view_node_t *n) {
-   return routing_modem_source(n) || (n->type == RR_AG_SOURCE && !strcmp(n->id, "src.client.dsp0"));
+   return (strcmp(n->id, "recording.playback") && routing_modem_source(n)) ||
+          (n->type == RR_AG_SOURCE && !strcmp(n->id, "src.client.dsp0"));
 }
 
 /* Convert the active rig graph alias back into a real PCM stream before passing it to the core modem route API. */
@@ -4362,7 +4391,9 @@ static void routing_modem_connect(unsigned slot, const char *source, unsigned pi
       return;
    }
    rr_local_modem_request_t req = {.action = RR_LOCAL_MODEM_ROUTE, .slot = slot};
-   if (g_str_has_prefix(actual, "osc.")) {
+   if (!strcmp(actual, "recording.playback")) {
+      g_snprintf(req.source, sizeof(req.source), "%s.%c", actual, pin ? 'R' : 'L');
+   } else if (g_str_has_prefix(actual, "osc.")) {
       g_snprintf(req.source, sizeof(req.source), "%s.%c", actual, pin ? 'Q' : 'I');
    } else if (g_str_has_prefix(actual, "soundboard.") && pin) {
       g_snprintf(req.source, sizeof(req.source), "%s.R", actual);
@@ -4546,7 +4577,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       if (routing_trunk_resolving && routing_trunk_expected_target && strcmp(graph_snapshot->nodes[i].id, routing_trunk_expected_target)) {
          continue;
       }
-      if (graph_missing_since[i] || (gint)i == origin || (!routing_trunk_resolving && !routing_pcm_node_visible(target))) {
+      if ((graph_missing_since[i] && !audio_local_sdr_source_id(target->id)) || (gint)i == origin || (!routing_trunk_resolving && !routing_pcm_node_visible(target))) {
          continue;
       }
       const rr_ag_view_node_t *u = graph_drag_mixer ? origin_node : target;
@@ -4745,7 +4776,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
          continue;
       }
 
-      if (graph_missing_since[i] || (!routing_trunk_resolving && !routing_pcm_node_visible(n))) {
+      if ((graph_missing_since[i] && !audio_local_sdr_source_id(n->id)) || (!routing_trunk_resolving && !routing_pcm_node_visible(n))) {
          continue;
       }
       unsigned target_slot = 0;
@@ -5362,10 +5393,14 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    double fit = MIN(available_w / natural_w, available_h / natural_h);
 
    /* Keep pointer coordinates stable throughout a block drag; changes to layout bounds must not rescale the canvas mid-gesture. */
-   if (graph_node_drag < 0 && routing_control_drag_index < 0) {
+   if (!group_dragging && !routing_trunk_drag[0] && graph_node_drag < 0 && routing_control_drag_index < 0) {
       graph_scale = MAX(0.01, MAX(.80 * gtk_ui_geometry_scale(), fit) * graph_zoom * graph_wheel_zoom);
-      graph_offset_x = MIN(0., graph_pan_x);
-      graph_offset_y = MIN(0., graph_pan_y);
+      /* After a zoom, delete, or page change, do not leave the viewport
+       * parked in empty space beyond the current content. */
+      graph_pan_x = CLAMP(graph_pan_x, -MAX(0., (natural_w + 220.) * graph_scale - available_w), 0.);
+      graph_pan_y = CLAMP(graph_pan_y, -MAX(0., (natural_h + 220.) * graph_scale - available_h), 0.);
+      graph_offset_x = graph_pan_x;
+      graph_offset_y = graph_pan_y;
    }
    cairo_save(cr);
    cairo_translate(cr, graph_offset_x, graph_offset_y);
@@ -11532,8 +11567,8 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
           strcmp(graph_snapshot->nodes[i].id,"hq.mix")) {
          continue;
       }
-      gboolean inactive = graph_missing_since[i] != 0;
       const rr_ag_view_node_t *n = &graph_snapshot->nodes[i];
+      gboolean inactive = graph_missing_since[i] != 0 && !audio_local_sdr_source_id(n->id);
       double px = routing_node_x(n) + RR_GTK_GRAPH_NODE_W;
       double py = routing_node_y(n);
 
@@ -11763,7 +11798,9 @@ static void routing_board_patch(const char *id, const char *bus, unsigned port, 
    }
 }
 static void graph_set_channel(guint source, gint channel, gboolean connect) {
-   if (!graph_snapshot || source >= graph_snapshot->node_count || graph_missing_since[source] || graph_snapshot->nodes[source].type != RR_AG_SOURCE) {
+   if (!graph_snapshot || source >= graph_snapshot->node_count ||
+       (graph_missing_since[source] && !audio_local_sdr_source_id(graph_snapshot->nodes[source].id)) ||
+       graph_snapshot->nodes[source].type != RR_AG_SOURCE) {
       return;
    }
    rr_ag_view_node_t *node = &graph_snapshot->nodes[source];
@@ -11886,7 +11923,7 @@ static gboolean graph_link_at_ex(double x, double y, guint *link_index, gint *ch
       if (!routing_pcm_node_visible(src) || !routing_pcm_node_visible(dst)) {
          continue;
       }
-      if (graph_missing_since[link->src] || graph_missing_since[link->dst]) {
+      if ((graph_missing_since[link->src] && !audio_local_sdr_source_id(src->id)) || graph_missing_since[link->dst]) {
          continue;
       }
 
@@ -13430,7 +13467,7 @@ typedef struct {
 static GPtrArray *group_blocks;
 static rrui_patch_group_t *group_controller;
 static double group_last_dx, group_last_dy;
-static gboolean group_dragging, group_moved;
+static gboolean group_moved;
 /* Movement and collision behavior now belong to the common RustyUI core. */
 static guint group_obstacle_mode;
 static double group_push_threshold = 28.;
@@ -13671,6 +13708,19 @@ static gboolean group_begin(double x, double y, guint modifiers) {
                                     .selected=routing_graph_is_selected(b->id)};
       if (b == hit) anchor = i;
    }
+   /* Freeze the occupied page extent before any block moves. Include
+    * actual dimensions of non-PCM blocks, not just the standard faceplate. */
+   double width = 0., height = 0.;
+   routing_graph_bounds(&width, &height);
+   for (guint i = 0; i < list->len; i++) {
+      width = MAX(width, boxes[i].x + boxes[i].w);
+      height = MAX(height, boxes[i].y + boxes[i].h);
+   }
+   const double zoom = MAX(.01, graph_scale);
+   const double vw = gtk_widget_get_allocated_width(graph_canvas);
+   const double vh = gtk_widget_get_allocated_height(graph_canvas);
+   graph_drag_limit_x = rrui_patch_drag_max(width, vw - graph_offset_x, zoom, 0., 220.);
+   graph_drag_limit_y = rrui_patch_drag_max(height, vh - graph_offset_y, zoom, 0., 220.);
    g_clear_pointer(&group_controller, rrui_patch_group_free);
    group_controller = rrui_patch_group_begin(boxes, list->len, anchor, x, y);
    g_free(boxes);
@@ -13760,8 +13810,8 @@ static gboolean group_motion(double x, double y, guint modifiers) {
       .snap_origin_y = RACKBAY_START_Y,
       .snap = routing_rackbay_view || graph_snap_enabled,
       .zoom = graph_scale,
-      .limit_x = 100000.,
-      .limit_y = 100000.,
+      .limit_x = graph_drag_limit_x,
+      .limit_y = graph_drag_limit_y,
       .max_step_px = 1000000. /* pointer-locked even when zoomed out */,
       .obstacles = (rrui_patch_obstacle_t)group_obstacle_mode,
       .push_threshold = group_push_threshold,
@@ -14411,7 +14461,9 @@ static gboolean routing_graph_motion(GtkWidget *widget, GdkEventMotion *event, g
    }
    if (routing_trunk_drag[0]) {
       double x, y;
-      if (graph_pointer(event->x, event->y, &x, &y) && routing_trunk_graph) {
+      const double sx = CLAMP(event->x, 0., MAX(1, gtk_widget_get_allocated_width(graph_canvas)));
+      const double sy = CLAMP(event->y, 0., MAX(1, gtk_widget_get_allocated_height(graph_canvas)));
+      if (graph_pointer(sx, sy, &x, &y) && routing_trunk_graph) {
          (void)rrs_patch_node_move(routing_trunk_graph, routing_trunk_drag, MAX(0., x - routing_trunk_drag_dx), MAX(0., y - routing_trunk_drag_dy));
          if (graph_canvas) {
             gtk_widget_queue_draw(graph_canvas);
@@ -14434,7 +14486,11 @@ static gboolean routing_graph_motion(GtkWidget *widget, GdkEventMotion *event, g
 
    if (group_dragging) {
       double x, y;
-      if (graph_pointer(event->x, event->y, &x, &y)) {
+      /* A GTK grab keeps delivering pointer motion outside the canvas.
+       * Stop at its edge rather than sending a block after the pointer. */
+      const double sx = CLAMP(event->x, 0., MAX(1, gtk_widget_get_allocated_width(graph_canvas)));
+      const double sy = CLAMP(event->y, 0., MAX(1, gtk_widget_get_allocated_height(graph_canvas)));
+      if (graph_pointer(sx, sy, &x, &y)) {
          group_motion(x, y, event->state);
       }
       return TRUE;
@@ -14540,7 +14596,9 @@ static gboolean routing_graph_motion(GtkWidget *widget, GdkEventMotion *event, g
    if (graph_node_drag >= 0 && (guint)graph_node_drag < graph_snapshot->node_count) {
       /* Auto-pan is advanced by the same timed pointer controller that
        * handles group drags; no second pan or modifier reset here. */
-      (void)graph_pointer(event->x, event->y, &gx, &gy);
+      const double sx = CLAMP(event->x, 0., MAX(1, gtk_widget_get_allocated_width(graph_canvas)));
+      const double sy = CLAMP(event->y, 0., MAX(1, gtk_widget_get_allocated_height(graph_canvas)));
+      (void)graph_pointer(sx, sy, &gx, &gy);
       const rr_ag_view_node_t *n = &graph_snapshot->nodes[graph_node_drag];
       routing_position_t *pos = routing_position(n->id);
 
@@ -14549,16 +14607,6 @@ static gboolean routing_graph_motion(GtkWidget *widget, GdkEventMotion *event, g
       }
 
       if (pos && graph_node_moved) {
-         if (routing_rackbay_view) {
-            /* The rack grows while a module is dragged toward its edge.
-             * Unlike Patchbay, do not freeze the maximum at drag start. */
-            double w = 0., h = 0.;
-            routing_graph_bounds(&w, &h);
-            graph_drag_limit_x =
-               rrui_patch_drag_max(w, gtk_widget_get_allocated_width(graph_canvas), MAX(.01, graph_scale), RR_GTK_GRAPH_NODE_W, RACKBAY_PITCH_X);
-            graph_drag_limit_y =
-               rrui_patch_drag_max(h, gtk_widget_get_allocated_height(graph_canvas), MAX(.01, graph_scale), RR_GTK_GRAPH_NODE_H, RACKBAY_PITCH_Y);
-         }
          double x = gx - graph_node_drag_x;
          double y = gy - graph_node_drag_y;
 
@@ -15116,7 +15164,7 @@ static gboolean routing_trunk_attach_host(const char *trunk, const char *pin, gi
       return FALSE;
    }
    const rr_ag_view_node_t *host = &graph_snapshot->nodes[real];
-   if (!routing_pcm_node_visible(host) || graph_missing_since[real]) {
+   if (!routing_pcm_node_visible(host) || (graph_missing_since[real] && !audio_local_sdr_source_id(host->id))) {
       return FALSE;
    }
    gboolean output = !mixer;
@@ -16359,6 +16407,10 @@ void gtk_audio_graph_present(void) {
          routing_logic_history_source = g_timeout_add(250, routing_logic_history_tick, NULL);
       }
       routing_history_refresh();
+      GtkWidget *history_button = gtk_button_new_with_label("History");
+      gtk_widget_set_tooltip_text(history_button, "Browse local graph undo and redo history");
+      g_signal_connect(history_button, "clicked", G_CALLBACK(routing_history_show), NULL);
+      gtk_flow_box_insert(GTK_FLOW_BOX(tools), history_button, -1);
       GtkWidget *add_button = gtk_button_new_with_label("Add");
       gtk_widget_set_tooltip_text(add_button, "Add controls, effects, modems and gates (same menu as right-click on empty patchbay space)");
       g_signal_connect(add_button, "clicked", G_CALLBACK(routing_toolbar_add_clicked), NULL);
@@ -16780,6 +16832,7 @@ void gtk_audio_routing_init(void) {
 }
 
 void gtk_audio_routing_shutdown(void) {
+   rrui_gtk_history_close(&routing_history_window);
    if (routing_watchdog_source) {
       g_source_remove(routing_watchdog_source);
       routing_watchdog_source = 0;

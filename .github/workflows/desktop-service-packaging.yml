@@ -1,0 +1,15 @@
+name: Desktop and SysV service packaging
+on:
+  push:
+    paths:
+      - 'debian/**'
+      - 'packaging/rrserver*'
+      - 'rrserver/tests/test_desktop_service_packaging.sh'
+      - '.github/workflows/desktop-service-packaging.yml'
+  workflow_dispatch:
+jobs:
+  packaging:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash rrserver/tests/test_desktop_service_packaging.sh

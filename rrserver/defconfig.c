@@ -201,6 +201,7 @@ defconfig_t defcfg[] = {
    {"core.tick-interval", "100", "How often to do timer tick?", DEFCONFIG_UINT, NULL},
    {"debug.noisy-eeprom", "false", "Extra debugging msgs from eeprom code?", DEFCONFIG_BOOL, NULL},
    {"debug.db.show-sql", "false", "Developer diagnostic: log SQLite statements with all string literals masked as ********; bound parameters never shown (sensitive, default off)", DEFCONFIG_BOOL, NULL},
+   {"debug.db.show-sql-unredacted", "false", "DANGER: when SQL logging is enabled, expose SQL literals including possible credentials; bound parameters remain unexpanded", DEFCONFIG_BOOL, NULL},
    {"rig:rig0.gps.position", NULL, "Manual rig position: latitude,longitude in decimal degrees"},
    {"station.gps.position", NULL, "Manual station position inherited by rigs without their own GPS"},
    {"gps.output", "position", "Default GPS serial output: position summary or complete receiver nmea"},

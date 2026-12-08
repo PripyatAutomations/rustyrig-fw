@@ -130,3 +130,35 @@ Neither client scripts nor the GTK editor can create remote TX/PTT
 connections through this v2 RX graph. The new rig blocks are descriptive
 until the underlying per-rig DSP graph and safety policy support them.
 This interface is deliberately not a replacement for server authorization.
+
+## Undo History and semantic action migration
+
+Both Routing and SrvRouting provide a History toolbar button. The shared
+librustyui browser displays retained graph snapshots and their capture
+times, marks the current state and restores a selected revision. It
+rejects a selection if the underlying history changed while the window
+was open. Routing now captures a committed empty logic graph as a valid
+initial state, even when no database record exists.
+
+Local history presently covers logic graph snapshots, not the live PCM
+graph or physical audio devices. Annotation history remains separate.
+SrvRouting restores an editable staged graph; normal Apply, revision
+checks and server authorization are still required. An in-flight Apply
+or active drag prevents history restoration.
+
+The companion librustyaxe semantic-actions branch introduces the
+toolkit-independent action registry, RustyScript bindings, macro recording,
+a generic numeric-socket patchbay adapter and remote-pin receiver.
+See librustyui/SEMANTIC-ACTIONS.md in that branch for the library contract.
+Those natives require an application-owned registry; their presence in
+the library does not imply every existing RustyRig native is migrated.
+
+Remaining integration work includes:
+- Move all existing UI and native mutation paths onto shared model actions.
+- Record successful asynchronous PCM/server acknowledgments, with exact
+  inverses and transaction boundaries for multi-block operations.
+- Expose a single chronological history and macro recorder to both editors
+  and to headless/TUI hosts, including an inspector of live block objects.
+- Register published endpoints and negotiate remote-pin payload types via
+  rrprotocol; enforce subscriptions, leases, authorization and fail-safe
+  invalidation. Never replay PTT authority.

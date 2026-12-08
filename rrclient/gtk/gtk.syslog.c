@@ -152,6 +152,12 @@ bool syslog_clear(void) {
    return false;
 }
 
+void gtk_log_settings_open(void) {
+   if (!dying && shared_log) {
+      gtk_logview_settings_open(shared_log);
+   }
+}
+
 GtkWidget *init_log_tab(void) {
    if (shared_log) {
       return gtk_logview_widget(shared_log);

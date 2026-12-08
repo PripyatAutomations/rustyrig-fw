@@ -33,4 +33,22 @@ static inline char *rr_sql_trace_safe_statement(sqlite3_stmt *stmt) {
    if (*sql && strlen(sql) > 8192) g_string_append(out, " [truncated]");
    return g_string_free(out, FALSE);
 }
+/* Explicit opt-in bypasses literal masking, but never expands bindings.
+ * Retain the log length bound even in unredacted mode. */
+static inline char *rr_sql_trace_statement(sqlite3_stmt *stmt, gboolean unredacted) {
+   if (!unredacted) {
+      return rr_sql_trace_safe_statement(stmt);
+   }
+   const char *sql = stmt ? sqlite3_sql(stmt) : NULL;
+   if (!sql) {
+      return g_strdup("(SQL unavailable)");
+   }
+   if (strlen(sql) <= 8192) {
+      return g_strdup(sql);
+   }
+   char *prefix = g_strndup(sql, 8192);
+   char *result = g_strconcat(prefix, " [truncated]", NULL);
+   g_free(prefix);
+   return result;
+}
 #endif

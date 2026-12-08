@@ -91,13 +91,16 @@ static gboolean routing_autopan_tick(gpointer unused) {
       goto stop;
    double width=0.,height=0.;
    routing_graph_bounds(&width,&height);
-   /* Bound navigation by occupied nodes, with a small workspace margin.
-    * The drag limit is only meaningful during group movement; its initial
-    * 100000 sentinel must never permit endless empty-canvas scrolling. */
+   /* Never let the moving block expand its own permitted pan extent.
+    * Group limits describe full box extents; legacy single-node limits
+    * describe the top-left origin. */
    double limit_x=width+220.,limit_y=height+220.;
    if(group_dragging) {
-      limit_x=MAX(limit_x,graph_drag_limit_x+RR_GTK_GRAPH_NODE_W);
-      limit_y=MAX(limit_y,graph_drag_limit_y+RR_GTK_GRAPH_NODE_H);
+      limit_x=graph_drag_limit_x;
+      limit_y=graph_drag_limit_y;
+   } else if(graph_node_drag>=0) {
+      limit_x=graph_drag_limit_x+RR_GTK_GRAPH_NODE_W;
+      limit_y=graph_drag_limit_y+RR_GTK_GRAPH_NODE_H;
    }
    double max_x=MAX(0.,limit_x*graph_scale-vw);
    double max_y=MAX(0.,limit_y*graph_scale-vh);
