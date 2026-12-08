@@ -1,3 +1,5 @@
+> **Documentation status (2026-12-08):** Retained upstream working/reference notes, not a reviewed current handbook chapter. See [rustyrig-doc](https://github.com/PripyatAutomations/rustyrig-doc/blob/main/verification.md) for reviewed guidance and verification limits. Detailed claims and examples need individual source/live revalidation. Do not automatically publish this file in the handbook.
+
 # Digital-mode decoder expansion and patchbay integration
 
 This plan tracks both the GPLv2 core `rustyrig-fw` and the independently packaged GPLv3-only workers in [rustyrig-modems-gpl3](https://github.com/PripyatAutomations/rustyrig-modems-gpl3). The independent [rustyrig-testdata](https://github.com/PripyatAutomations/rustyrig-testdata) package supplies reproducible playback fixtures; rrpk never fetches or installs these unless explicitly given `--with-testdata`. Worker availability depends on which packages are installed; the registry does not automatically install the optional binaries.

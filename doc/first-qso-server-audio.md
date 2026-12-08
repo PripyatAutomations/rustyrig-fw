@@ -1,3 +1,5 @@
+> **Documentation status (2026-12-08):** Retained upstream working/reference notes, not a reviewed current handbook chapter. See [rustyrig-doc](https://github.com/PripyatAutomations/rustyrig-doc/blob/main/verification.md) for reviewed guidance and verification limits. Detailed claims and examples need individual source/live revalidation. Do not automatically publish this file in the handbook.
+
 # First QSO: native rrserver audio engine preflight
 
 The server's PCM graph and the radio's PTT are separate safety domains.

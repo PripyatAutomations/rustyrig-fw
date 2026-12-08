@@ -1,3 +1,5 @@
+> **Documentation status (2026-12-08):** Retained upstream working/reference notes, not a reviewed current handbook chapter. See [rustyrig-doc](https://github.com/PripyatAutomations/rustyrig-doc/blob/main/verification.md) for reviewed guidance and verification limits. Detailed claims and examples need individual source/live revalidation. Do not automatically publish this file in the handbook.
+
 # Receiver discovery and transport-module backlog
 
 RustyRig wants to welcome listeners who do not yet own a radio. A discoverable
