@@ -225,6 +225,19 @@ static void execute_command(RIG *rig, tx_watchdog_t *watch, const uint8_t *comma
             return;
          }
          rc = rig_get_mode(rig, vfo, &mode, &width);
+         if (rc == -RIG_ENAVAIL && index == 1) {
+            /* rigctld may expose VFO B frequency but not its independent
+             * mode. This is a capability limitation, not a lost CAT link.
+             * Return a partial RX observation; PTT remains UNKNOWN. */
+            static bool reported_vfob_mode_unavailable;
+            if (!reported_vfob_mode_unavailable) {
+               fprintf(stderr, "rrhamlib: VFO B mode read unsupported by rigctld; reporting frequency only, PTT state UNKNOWN (worker remains online)\n");
+               reported_vfob_mode_unavailable = true;
+            }
+            rr_hamlib_ipc_put32(reply + 4, (uint32_t)freq);
+            reply[0] = 2; /* partial RX observation, never permission for TX */
+            return;
+         }
          if (rc != RIG_OK) {
             fprintf(stderr, "rrhamlib: poll VFO %c mode failed: %s\n", index == 0 ? 'A' : 'B', rigerror(rc));
             return;
@@ -544,7 +557,7 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
          }
          /* A failed read is not an ordinary rejected tuning command:
           * the CAT link may be lost, so retire the child after replying. */
-         if (task_type == RR_HAMLIB_IPC_REQUEST && op == RR_HAMLIB_OP_POLL && reply[0]) {
+         if (task_type == RR_HAMLIB_IPC_REQUEST && op == RR_HAMLIB_OP_POLL && reply[0] != 0 && reply[0] != 2) {
             fprintf(stderr,
                     "rrhamlib: CAT observation failed on VFO %c; "
                     "retiring worker (PTT state UNKNOWN)\n",
