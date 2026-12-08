@@ -85,6 +85,29 @@ int main(void) {
    ws_event(NULL,RR_TRANSPORT_EVENT_MESSAGE,NULL,(const uint8_t *)denied,strlen(denied),&r);
    assert(!r.request && complete_calls==2 && completed_request==72 && !completion_ok);
    assert(r.online && status_calls>=2);
+   /* Native waterfall: full 8-bit row, delta, and truncated-frame
+    * rejection share the normal bounded RF spectrum IPC. */
+   r.waterfall_enabled=true;
+   r.bin_bandwidth=2500.0;
+   uint8_t spec[22+1024]={0};
+   memcpy(spec,"SPEC",4);spec[4]=1;spec[5]=3;
+   uint64_t center=7200000;
+   for (unsigned i=0;i<8;i++) spec[14+i]=(uint8_t)(center>>(i*8));
+   for (unsigned i=0;i<1024;i++) spec[22+i]=(uint8_t)(i/4);
+   assert(spectrum_binary8(&r,spec,sizeof(spec)));
+   assert(r.waterfall_ready && r.spectrum_bins==1024 && r.waterfall_rows==1);
+   assert(r.spectrum_data[4]==1);
+   uint8_t delta[22+5]={0};
+   memcpy(delta,"SPEC",4);delta[4]=1;delta[5]=4;
+   memcpy(delta+14,spec+14,8);
+   delta[22]=1;delta[23]=0; /* exactly one change */
+   delta[24]=4;delta[25]=0;delta[26]=220;
+   assert(spectrum_binary8(&r,delta,sizeof(delta)));
+   assert(r.spectrum_data[4]==220);
+   assert(!spectrum_binary8(&r,delta,sizeof(delta)-1));
+   assert(!spectrum_binary8(&r,spec,22+99));
+   r.waterfall_enabled=false;
+   assert(!spectrum_binary8(&r,spec,sizeof(spec)));
    r.rate=48000;r.host.audio_pcm16=sink;
    int16_t samples[5760];
    for (size_t i=0;i<G_N_ELEMENTS(samples);i++) samples[i]=(int16_t)i;
@@ -92,6 +115,6 @@ int main(void) {
    assert(received_n==G_N_ELEMENTS(samples));
    assert(calls==3 && largest==RRP_BRIDGE_MEDIA_SAMPLES);
    for (size_t i=0;i<received_n;i++) assert(received[i]==samples[i]);
-   puts("PASS: UberSDR v4 Opus metadata, signed-varint framing, mode/rate guards, bounded 5760-frame host PCM, monotonic watchdog, shared mode passbands, confirmed retunes and nonfatal tune errors");
+   puts("PASS: UberSDR v4 Opus metadata, signed-varint framing, mode/rate guards, bounded 5760-frame host PCM, monotonic watchdog, shared mode passbands, bounded native RF spectrum rows, confirmed retunes and nonfatal tune errors");
    return 0;
 }
