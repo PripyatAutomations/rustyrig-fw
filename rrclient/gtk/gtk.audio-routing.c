@@ -497,7 +497,7 @@ static gboolean routing_trunk_context(GdkEventButton *event, double x, double y)
    g_signal_connect(edit, "activate", G_CALLBACK(routing_trunk_properties_action), NULL);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), edit);
    routing_send_to_page_menu(menu, id);
-   GtkWidget *wires = gtk_menu_item_new_with_label("Disconnect Wires");
+   GtkWidget *wires = gtk_menu_item_new_with_label("Wires");
    GtkWidget *wire_submenu = gtk_menu_new();
    guint count = 0;
    for (guint i = 0; routing_trunk_wires && i < routing_trunk_wires->len; i++) {
@@ -505,7 +505,7 @@ static gboolean routing_trunk_context(GdkEventButton *event, double x, double y)
       if (strcmp(w->trunk, id) || !routing_trunk_wire_exists(w)) {
          continue;
       }
-      char *label = g_strdup_printf("%s — %s", w->pin, w->terminal);
+      char *label = g_strdup_printf("Disconnect %s — %s", w->pin, w->terminal);
       GtkWidget *option = gtk_menu_item_new_with_label(label);
       g_free(label);
       g_object_set_data_full(G_OBJECT(option), "trunk-wire", g_memdup2(w, sizeof(*w)), g_free);
@@ -6387,10 +6387,10 @@ static void routing_script_destinations(GtkWidget *menu, const char *id) {
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(entry), sub);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), entry);
 }
-static void routing_block_menu_items(GtkWidget *menu, const char *id, gboolean disconnect) {
-   static const char *labels[] = {"Properties…", "Auto Place", "Reset Saved Position", "Disconnect All"};
+static void routing_block_menu_items(GtkWidget *menu, const char *id) {
+   static const char *labels[] = {"Properties…", "Auto Place", "Reset Saved Position"};
    for (guint i = 0; i < G_N_ELEMENTS(labels); i++) {
-      if ((i == 3 && !disconnect) || (i == 0 && g_str_has_prefix(id, "modem"))) {
+      if (i == 0 && g_str_has_prefix(id, "modem")) {
          continue;
       }
       GtkWidget *item = gtk_menu_item_new_with_label(labels[i]);
@@ -6782,7 +6782,7 @@ static gboolean routing_common_block_menu(GdkEventButton *event, double x, doubl
          gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
          return TRUE;
       }
-      routing_block_menu_items(menu, n->id, n->type == RR_AG_SOURCE && !n->read_only && !g_str_has_prefix(n->id, "control."));
+      routing_block_menu_items(menu, n->id);
       if (g_str_has_prefix(n->id, "rrs.")) {
          routing_script_destinations(menu, n->id);
       }
@@ -6858,11 +6858,15 @@ static gboolean routing_serial_wire_menu(GdkEventButton *event, double x, double
       return FALSE;
    }
    GtkWidget *menu = gtk_menu_new();
+   GtkWidget *wires = gtk_menu_item_new_with_label("Wires");
+   GtkWidget *wire_submenu = gtk_menu_new();
+   gtk_menu_item_set_submenu(GTK_MENU_ITEM(wires), wire_submenu);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu), wires);
    GtkWidget *item = gtk_menu_item_new_with_label("Disconnect serial connection");
    gtk_widget_set_size_request(item, -1, 48);
    g_object_set_data(G_OBJECT(item), "rr-serial-slot", GUINT_TO_POINTER(slot));
    g_signal_connect(item, "activate", G_CALLBACK(routing_serial_wire_remove), NULL);
-   gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+   gtk_menu_shell_append(GTK_MENU_SHELL(wire_submenu), item);
    g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
    gtk_widget_show_all(menu);
    gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
@@ -6955,7 +6959,7 @@ static gboolean routing_serial_context_menu(GdkEventButton *event, double x, dou
          continue;
       }
       GtkWidget *menu = gtk_menu_new();
-      routing_block_menu_items(menu, n->id, FALSE);
+      routing_block_menu_items(menu, n->id);
 
       if (n->virtual) {
          GtkWidget *properties=gtk_menu_item_new_with_label("Virtual Audio Properties");
@@ -7041,9 +7045,9 @@ static gboolean routing_modem_context_menu(GdkEventButton *event, double x, doub
       g_object_set_data(G_OBJECT(properties), "modem-slot", GUINT_TO_POINTER(slot));
       g_signal_connect(properties, "activate", G_CALLBACK(routing_modem_properties), NULL);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), properties);
-      routing_block_menu_items(menu, n->id, FALSE);
+      routing_block_menu_items(menu, n->id);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-      const char *titles[] = {"Disconnect All"};
+      const char *titles[] = {"Disconnect modem RX/TX/PTT routes"};
 
       for (unsigned j = 0; j < 1; j++) {
          GtkWidget *item = gtk_menu_item_new_with_label(titles[j]);
@@ -7421,7 +7425,7 @@ static gboolean routing_lv2_context_menu(GdkEventButton *event, double gx, doubl
          return FALSE;
       }
       GtkWidget *menu = gtk_menu_new();
-      routing_block_menu_items(menu, node->id, FALSE);
+      routing_block_menu_items(menu, node->id);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
 
       for (guint ch = 0; ch < (node->channels == 2 ? 2u : 1u); ch++) {
@@ -9048,6 +9052,22 @@ static void routing_wires_menu(GtkWidget *menu, const char *target) {
        g_ptr_array_ref(ids),(GDestroyNotify)g_ptr_array_unref);
    g_hash_table_destroy(selected);
    g_ptr_array_unref(ids);
+   /* Specialist blocks may have individual Disconnect commands above.
+    * Keep every wire operation under one shared Wires submenu without
+    * replacing the original callbacks or adding a second Disconnect All. */
+   GtkWidget *wires = gtk_widget_get_parent(ui.disconnect);
+   GList *children = gtk_container_get_children(GTK_CONTAINER(menu));
+   for (GList *it = children; it; it = it->next) {
+      GtkWidget *entry = it->data;
+      if (!GTK_IS_MENU_ITEM(entry)) continue;
+      const char *label = gtk_menu_item_get_label(GTK_MENU_ITEM(entry));
+      if (!label || !g_str_has_prefix(label, "Disconnect ")) continue;
+      g_object_ref(entry);
+      gtk_container_remove(GTK_CONTAINER(menu), entry);
+      gtk_menu_shell_append(GTK_MENU_SHELL(wires), entry);
+      g_object_unref(entry);
+   }
+   g_list_free(children);
 }
 /* Common graph Properties inspector. Stable IDs and read-only source
  * measurements are never edited as strings. DSP properties come from
