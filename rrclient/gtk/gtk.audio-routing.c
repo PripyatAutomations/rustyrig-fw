@@ -907,15 +907,20 @@ static void routing_blueprint_save(const rr_audio_graph_snapshot_t *graph) {
    g_key_file_unref(file);
 }
 static gboolean routing_same_snapshot_node(const rr_ag_view_node_t *old, const rr_ag_view_node_t *now) {
-   if (old->type != now->type) return FALSE;
-   if (g_str_has_prefix(old->id, "saved.rx.") && g_str_has_prefix(now->id, "client-rx-") &&
-       *old->stream_profile && *old->stream_room && *now->stream_profile && *now->stream_room)
-      return !strcmp(old->stream_profile, now->stream_profile) &&
+   if (old->type != now->type)
+      return FALSE;
+   const gboolean old_ephemeral = g_str_has_prefix(old->id, "saved.rx.") || g_str_has_prefix(old->id, "client-rx-");
+   const gboolean now_ephemeral = g_str_has_prefix(now->id, "client-rx-");
+   if (old_ephemeral && now_ephemeral) {
+      /* RX stream indices are temporary: one room can reconnect under a
+       * different index, and an old index can be reused for another room.
+       * A stable profile/room identity must match in either case. */
+      return *old->stream_profile && *old->stream_room &&
+             *now->stream_profile && *now->stream_room &&
+             !strcmp(old->stream_profile, now->stream_profile) &&
              !g_ascii_strcasecmp(old->stream_room, now->stream_room);
-   return !strcmp(old->id, now->id) &&
-          (!g_str_has_prefix(old->id, "client-rx-") ||
-           (!strcmp(old->stream_profile, now->stream_profile) &&
-            !g_ascii_strcasecmp(old->stream_room, now->stream_room)));
+   }
+   return !strcmp(old->id, now->id);
 }
 static gboolean routing_pcm_node_visible(const rr_ag_view_node_t *node) {
    if (!node) {
