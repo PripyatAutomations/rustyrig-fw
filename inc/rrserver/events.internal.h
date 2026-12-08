@@ -22,6 +22,8 @@ bool rrserver_admin_send(rrconn_t *, const char *, const char *, dict *);
 bool rrserver_user_privilege_list_valid(const char *, bool);
 bool rrserver_user_target_allowed(const http_user_t *, const http_user_t *, bool);
 bool rrserver_user_reload_database(rrconn_t *);
+bool rrserver_user_create_temp(rrconn_t *, const char *name, const char *privileges,
+                               const char *email, const char *real_name, const char *phone, int sessions);
 bool rrserver_user_privilege_has_elevated(const char *);
 #endif
 #endif
