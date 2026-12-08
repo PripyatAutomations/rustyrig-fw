@@ -2502,7 +2502,7 @@ static double routing_node_y(const rr_ag_view_node_t *node) {
 }
 
 #include "gtk.patchbay-flows.inc"
-static double graph_drag_limit_x = 100000., graph_drag_limit_y = 100000.;
+static double graph_drag_limit_x, graph_drag_limit_y;
 static void routing_graph_bounds(double *width, double *height);
 static void routing_graph_begin_group(void) {
    double width = 0., height = 0.;
@@ -5392,10 +5392,14 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    double fit = MIN(available_w / natural_w, available_h / natural_h);
 
    /* Keep pointer coordinates stable throughout a block drag; changes to layout bounds must not rescale the canvas mid-gesture. */
-   if (graph_node_drag < 0 && routing_control_drag_index < 0) {
+   if (!group_dragging && graph_node_drag < 0 && routing_control_drag_index < 0) {
       graph_scale = MAX(0.01, MAX(.80 * gtk_ui_geometry_scale(), fit) * graph_zoom * graph_wheel_zoom);
-      graph_offset_x = MIN(0., graph_pan_x);
-      graph_offset_y = MIN(0., graph_pan_y);
+      /* After a zoom, delete, or page change, do not leave the viewport
+       * parked in empty space beyond the current content. */
+      graph_pan_x = CLAMP(graph_pan_x, -MAX(0., (natural_w + 220.) * graph_scale - available_w), 0.);
+      graph_pan_y = CLAMP(graph_pan_y, -MAX(0., (natural_h + 220.) * graph_scale - available_h), 0.);
+      graph_offset_x = graph_pan_x;
+      graph_offset_y = graph_pan_y;
    }
    cairo_save(cr);
    cairo_translate(cr, graph_offset_x, graph_offset_y);
@@ -13703,6 +13707,19 @@ static gboolean group_begin(double x, double y, guint modifiers) {
                                     .selected=routing_graph_is_selected(b->id)};
       if (b == hit) anchor = i;
    }
+   /* Freeze the occupied page extent before any block moves. Include
+    * actual dimensions of non-PCM blocks, not just the standard faceplate. */
+   double width = 0., height = 0.;
+   routing_graph_bounds(&width, &height);
+   for (guint i = 0; i < list->len; i++) {
+      width = MAX(width, boxes[i].x + boxes[i].w);
+      height = MAX(height, boxes[i].y + boxes[i].h);
+   }
+   const double zoom = MAX(.01, graph_scale);
+   const double vw = gtk_widget_get_allocated_width(graph_canvas);
+   const double vh = gtk_widget_get_allocated_height(graph_canvas);
+   graph_drag_limit_x = rrui_patch_drag_max(width, vw - graph_offset_x, zoom, 0., 220.);
+   graph_drag_limit_y = rrui_patch_drag_max(height, vh - graph_offset_y, zoom, 0., 220.);
    g_clear_pointer(&group_controller, rrui_patch_group_free);
    group_controller = rrui_patch_group_begin(boxes, list->len, anchor, x, y);
    g_free(boxes);
@@ -13792,8 +13809,8 @@ static gboolean group_motion(double x, double y, guint modifiers) {
       .snap_origin_y = RACKBAY_START_Y,
       .snap = routing_rackbay_view || graph_snap_enabled,
       .zoom = graph_scale,
-      .limit_x = 100000.,
-      .limit_y = 100000.,
+      .limit_x = graph_drag_limit_x,
+      .limit_y = graph_drag_limit_y,
       .max_step_px = 1000000. /* pointer-locked even when zoomed out */,
       .obstacles = (rrui_patch_obstacle_t)group_obstacle_mode,
       .push_threshold = group_push_threshold,
@@ -14466,7 +14483,11 @@ static gboolean routing_graph_motion(GtkWidget *widget, GdkEventMotion *event, g
 
    if (group_dragging) {
       double x, y;
-      if (graph_pointer(event->x, event->y, &x, &y)) {
+      /* A GTK grab keeps delivering pointer motion outside the canvas.
+       * Stop at its edge rather than sending a block after the pointer. */
+      const double sx = CLAMP(event->x, 0., MAX(1, gtk_widget_get_allocated_width(graph_canvas)));
+      const double sy = CLAMP(event->y, 0., MAX(1, gtk_widget_get_allocated_height(graph_canvas)));
+      if (graph_pointer(sx, sy, &x, &y)) {
          group_motion(x, y, event->state);
       }
       return TRUE;
@@ -14572,7 +14593,9 @@ static gboolean routing_graph_motion(GtkWidget *widget, GdkEventMotion *event, g
    if (graph_node_drag >= 0 && (guint)graph_node_drag < graph_snapshot->node_count) {
       /* Auto-pan is advanced by the same timed pointer controller that
        * handles group drags; no second pan or modifier reset here. */
-      (void)graph_pointer(event->x, event->y, &gx, &gy);
+      const double sx = CLAMP(event->x, 0., MAX(1, gtk_widget_get_allocated_width(graph_canvas)));
+      const double sy = CLAMP(event->y, 0., MAX(1, gtk_widget_get_allocated_height(graph_canvas)));
+      (void)graph_pointer(sx, sy, &gx, &gy);
       const rr_ag_view_node_t *n = &graph_snapshot->nodes[graph_node_drag];
       routing_position_t *pos = routing_position(n->id);
 
@@ -14581,16 +14604,6 @@ static gboolean routing_graph_motion(GtkWidget *widget, GdkEventMotion *event, g
       }
 
       if (pos && graph_node_moved) {
-         if (routing_rackbay_view) {
-            /* The rack grows while a module is dragged toward its edge.
-             * Unlike Patchbay, do not freeze the maximum at drag start. */
-            double w = 0., h = 0.;
-            routing_graph_bounds(&w, &h);
-            graph_drag_limit_x =
-               rrui_patch_drag_max(w, gtk_widget_get_allocated_width(graph_canvas), MAX(.01, graph_scale), RR_GTK_GRAPH_NODE_W, RACKBAY_PITCH_X);
-            graph_drag_limit_y =
-               rrui_patch_drag_max(h, gtk_widget_get_allocated_height(graph_canvas), MAX(.01, graph_scale), RR_GTK_GRAPH_NODE_H, RACKBAY_PITCH_Y);
-         }
          double x = gx - graph_node_drag_x;
          double y = gy - graph_node_drag_y;
 
