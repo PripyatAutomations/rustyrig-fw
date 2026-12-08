@@ -27,9 +27,10 @@ typedef struct {
    rr_transport_t *ws;
    char url[640];
    char mode[16];
-   bool started, online, stopping, configured, failed;
+   bool started, online, stopping, configured, failed, socket_open, reconnect_requested, retry_exhausted;
    unsigned attempts, sample_rate;
    uint64_t retry, deadline, last_audio, hz, wanted_hz, request;
+   char transport_error[192];
    int64_t base_hz, bandwidth;
    int bins, audio_max_fft;
    void *opus_library, *opus_decoder;
@@ -223,12 +224,37 @@ static void websocket(rr_transport_t *transport,enum rr_transport_event event,
                       rr_transport_channel_t *channel,const uint8_t *data,size_t len,void *opaque) {
    (void)transport;(void)channel;
    nova *r=opaque;
-   if (event==RR_TRANSPORT_EVENT_MESSAGE && data && len && data[0]=='{')
+   if (event==RR_TRANSPORT_EVENT_OPEN) {
+      r->socket_open=true;
+      r->transport_error[0]=0;
+      status(r,"NovaSDR audio WebSocket upgraded; awaiting initial JSON settings");
+   } else if (event==RR_TRANSPORT_EVENT_MESSAGE && data && len && data[0]=='{') {
       settings_message(r,data,len);
-   else if (event==RR_TRANSPORT_EVENT_BINARY_MESSAGE && data)
+   } else if (event==RR_TRANSPORT_EVENT_BINARY_MESSAGE && data) {
       audio_packet(r,data,len);
-   else if ((event==RR_TRANSPORT_EVENT_CLOSE || event==RR_TRANSPORT_EVENT_ERROR) && !r->stopping)
-      fail(r,"NovaSDR audio WebSocket disconnected");
+   } else if (event==RR_TRANSPORT_EVENT_ERROR && !r->stopping) {
+      /* librustyaxe supplies the HTTP/TLS/DNS failure as event payload.
+       * Preserve it instead of reporting every failure as "disconnected". */
+      size_t n=len<sizeof(r->transport_error)-1?len:sizeof(r->transport_error)-1;
+      if (data && n) memcpy(r->transport_error,data,n);
+      r->transport_error[n]=0;
+      char reason[320];
+      snprintf(reason,sizeof(reason),
+               "NovaSDR audio WebSocket %s (%s, attempt %u/%u)",
+               r->transport_error[0]?r->transport_error:"transport error",
+               r->url,r->attempts,NS_MAX_RETRIES);
+      fail(r,reason);
+      r->reconnect_requested=true;
+   } else if (event==RR_TRANSPORT_EVENT_CLOSE && !r->stopping) {
+      if (!r->failed) {
+         char reason[280];
+         snprintf(reason,sizeof(reason),
+                  "NovaSDR audio WebSocket closed %sinitial settings (%s, attempt %u/%u)",
+                  r->configured?"after ":"before ",r->url,r->attempts,NS_MAX_RETRIES);
+         fail(r,reason);
+      }
+      r->reconnect_requested=true;
+   }
 }
 static void *create(const rrp_sdr_host_t *host) {
    nova *r=host ? calloc(1,sizeof(*r)) : NULL;
@@ -287,13 +313,20 @@ static void poll_receiver(void *instance) {
       opus_close(r);
       r->attempts++;
       r->configured=false;r->online=false;r->failed=false;
+      r->socket_open=false;r->reconnect_requested=false;r->transport_error[0]=0;
       const char *proxy=setting(r,"proxy");
       rr_wss_client_options_proxy_t options={.secure={.user_agent="RustyRig/rrbridge-novasdr"},.proxy_url=proxy};
       r->ws=proxy && *proxy ?
          rr_transport_wss_connect_proxy(r->url,&options,websocket,r) :
          rr_transport_wss_connect(r->url,(const rr_wss_client_options_t *)&options,websocket,r);
       r->deadline=now+UINT64_C(15000000);
-      if (!r->ws) r->retry=now+UINT64_C(3000000)*r->attempts;
+      if (!r->ws) {
+         char why[240];
+         snprintf(why,sizeof(why),"NovaSDR WebSocket cannot start (%s, attempt %u/%u)",
+                  r->url,r->attempts,NS_MAX_RETRIES);
+         fail(r,why);
+         r->retry=now+UINT64_C(3000000)*r->attempts;
+      }
    }
    if (r->ws) {
       rr_transport_poll(r->ws,0);
@@ -302,8 +335,33 @@ static void poll_receiver(void *instance) {
          r->retry=now+UINT64_C(3000000)*r->attempts;
       }
    }
-   if (r->ws && !r->online && now>r->deadline) fail(r,"NovaSDR audio/handshake timeout");
-   if (r->online && r->last_audio && now-r->last_audio>UINT64_C(15000000)) fail(r,"NovaSDR PCM stream stalled");
+   if (r->ws && !r->online && now>r->deadline) {
+      fail(r,r->socket_open?
+              "NovaSDR connected but no PCM within 15s (check advertised receiver, window, modulation)":
+              "NovaSDR WebSocket handshake timed out (check URL, HTTP/HTTPS, proxy and station availability)");
+      r->reconnect_requested=true;
+   }
+   if (r->online && r->last_audio && now-r->last_audio>UINT64_C(15000000)) {
+      fail(r,"NovaSDR PCM stream stalled");
+      r->reconnect_requested=true;
+   }
+   if (r->reconnect_requested && r->ws) {
+      /* Failed handshakes and silent sockets must be torn down to retry. */
+      rr_transport_close(r->ws);
+      rr_transport_poll(r->ws,0);
+      if (rr_transport_state(r->ws)==RR_TRANSPORT_CLOSED) {
+         rr_transport_wss_release(r->ws);
+         r->ws=NULL;
+      }
+      r->retry=now+UINT64_C(3000000)*r->attempts;
+   }
+   if (!r->ws && !r->online && r->attempts>=NS_MAX_RETRIES && !r->retry_exhausted) {
+      r->retry_exhausted=true;
+      status(r,"NovaSDR transport retries exhausted; see earlier HTTP/TLS/connection failure in Log");
+      if (r->host.metadata)
+         r->host.metadata(r->host.user,"connection.terminal",
+                          "NovaSDR connection failed after 5 attempts");
+   }
    if (r->request && now>r->deadline) {
       if (r->host.complete) r->host.complete(r->host.user,r->request,false);
       r->request=0;
