@@ -2,6 +2,7 @@
 /* Shared client graph topology and persistence; never keys a transmitter. */
 #include <stdint.h>
 #include <rrclient/logic.model.h>
+#include <librustyui/action.h>
 #include <rrscript/host.h>
 #include <rrclient/audio.h>
 #include <rrclient/audio.blocks.h>
@@ -20,6 +21,10 @@ rr_control_graph_t *rr_logic_model;
 static rr_pages_t *logic_pages;
 /* Last completed model edit, independent of database availability. */
 static gchar *logic_committed_snapshot;
+static rrui_actions_t *logic_actions;
+static GThread *logic_actions_owner;
+#define LOGIC_LAYOUT_ACTION "routing.logic.layout.set"
+#define LOGIC_LAYOUT_SIGNATURE "(a(sdddd))"
 
 gate_view_t *rr_logic_find(const char *id) {
    if (!id) {
@@ -405,10 +410,213 @@ static gchar *logic_serialize(void) {
    g_key_file_unref(k);
    return value;
 }
+/* Only presentation geometry is recordable here. Never serialize the
+ * rest of the graph into a macro: it can contain private text or live
+ * control topology. Keep the batch atomic and use stable node identities. */
+typedef struct {
+   gate_view_t *block;
+   double x, y, w, h;
+} logic_geometry_t;
+
+static gboolean logic_geometry_valid(const gate_view_t *b, double x, double y, double w, double h) {
+   return b && isfinite(x) && isfinite(y) && x >= 0. && y >= 0. && x <= 100000. && y <= 100000. &&
+          (b->note ? (isfinite(w) && isfinite(h) && w >= 120. && w <= 1200. && h >= 90. && h <= 900.) :
+                     (w == 0. && h == 0.));
+}
+
+static void logic_geometry_set(const logic_geometry_t *g) {
+   g->block->x = g->x;
+   g->block->y = g->y;
+   if (g->block->note) {
+      g->block->width = g->w;
+      g->block->height = g->h;
+   }
+}
+
+static gboolean logic_layout_apply(GVariant *args, char **inverse_id, GVariant **inverse_args, GError **error, void *user) {
+   (void)user;
+   if (g_thread_self() != logic_actions_owner || !rr_logic_model) {
+      return FALSE;
+   }
+   char *current = logic_serialize();
+   gboolean committed = current && !g_strcmp0(current, logic_committed_snapshot);
+   g_free(current);
+   if (!committed) {
+      /* Reject replay during an unfinished drag or other pending edit. */
+      return FALSE;
+   }
+   GVariant *rows = g_variant_get_child_value(args, 0);
+   gsize count = g_variant_n_children(rows);
+   if (!count || count > MAX_UI_GATES) {
+      g_variant_unref(rows);
+      return FALSE;
+   }
+   logic_geometry_t *next = g_new0(logic_geometry_t, count);
+   logic_geometry_t *prior = g_new0(logic_geometry_t, count);
+   GVariantBuilder before;
+   g_variant_builder_init(&before, G_VARIANT_TYPE("a(sdddd)"));
+   gboolean ok = TRUE;
+   for (gsize i = 0; i < count; i++) {
+      const char *id;
+      double x, y, w, h;
+      g_variant_get_child(rows, i, "(&sdddd)", &id, &x, &y, &w, &h);
+      gate_view_t *b = rr_logic_find(id);
+      if (!logic_geometry_valid(b, x, y, w, h)) {
+         ok = FALSE;
+         break;
+      }
+      for (gsize j = 0; j < i; j++) {
+         if (next[j].block == b) {
+            ok = FALSE;
+         }
+      }
+      if (!ok) {
+         break;
+      }
+      next[i] = (logic_geometry_t){b, x, y, w, h};
+      prior[i] = (logic_geometry_t){b, b->x, b->y, b->note ? b->width : 0., b->note ? b->height : 0.};
+      if (!logic_geometry_valid(b, prior[i].x, prior[i].y, prior[i].w, prior[i].h)) {
+         ok = FALSE;
+         break;
+      }
+      g_variant_builder_add(&before, "(sdddd)", b->id, prior[i].x, prior[i].y, prior[i].w, prior[i].h);
+   }
+   if (ok) {
+      for (gsize i = 0; i < count; i++) {
+         logic_geometry_set(&next[i]);
+      }
+      char *serialized = logic_serialize();
+      if (serialized && rrclient_database_setting_set(LOGIC_STORE, serialized)) {
+         g_free(logic_committed_snapshot);
+         logic_committed_snapshot = serialized;
+         *inverse_id = g_strdup(LOGIC_LAYOUT_ACTION);
+         *inverse_args = g_variant_new("(a(sdddd))", &before);
+      } else {
+         g_free(serialized);
+         for (gsize i = 0; i < count; i++) {
+            logic_geometry_set(&prior[i]);
+         }
+         ok = FALSE;
+      }
+   }
+   if (!ok) {
+      g_variant_builder_clear(&before);
+      g_set_error_literal(error, g_quark_from_static_string("rrclient-action"), 1,
+                          "Layout transaction rejected: invalid node, geometry or persistence failure");
+   }
+   g_free(next);
+   g_free(prior);
+   g_variant_unref(rows);
+   return ok;
+}
+
+rrui_actions_t *rr_logic_actions(void) {
+   /* Experimental split GTK/core operation still has a shared legacy
+    * model. Do not introduce a second unsynchronized registry owner. */
+   if (!g_strcmp0(g_getenv("RRCLIENT_GTK_THREAD_EXPERIMENT"), "1")) {
+      return NULL;
+   }
+   if (logic_actions) {
+      return g_thread_self() == logic_actions_owner ? logic_actions : NULL;
+   }
+   rr_logic_model_init();
+   if (!rr_logic_model) {
+      return NULL;
+   }
+   logic_actions_owner = g_thread_self();
+   logic_actions = rrui_actions_new(128);
+   const rrui_action_desc_t layout = {
+      .id = LOGIC_LAYOUT_ACTION, .description = "Set positions and note sizes of existing control blocks",
+      .signature = LOGIC_LAYOUT_SIGNATURE, .flags = RRUI_ACTION_RECORD | RRUI_ACTION_REVERSIBLE,
+      .apply = logic_layout_apply
+   };
+   if (!rrui_actions_register(logic_actions, &layout, NULL)) {
+      g_clear_pointer(&logic_actions, rrui_actions_free);
+   }
+   return logic_actions;
+}
+
+/* Extract a geometry-only delta from the committed control graph. Both
+ * keyfiles came from logic_serialize(), not arbitrary external input. */
+static gboolean logic_layout_delta(const char *before, const char *after, GVariant **forward, GVariant **inverse) {
+   if (!before || !after) {
+      return FALSE;
+   }
+   GKeyFile *a = g_key_file_new(), *b = g_key_file_new();
+   GVariantBuilder old_rows, new_rows;
+   g_variant_builder_init(&old_rows, G_VARIANT_TYPE("a(sdddd)"));
+   g_variant_builder_init(&new_rows, G_VARIANT_TYPE("a(sdddd)"));
+   gboolean ok = g_key_file_load_from_data(a, before, -1, G_KEY_FILE_NONE, NULL) &&
+                 g_key_file_load_from_data(b, after, -1, G_KEY_FILE_NONE, NULL);
+   int count = ok ? g_key_file_get_integer(a, "control", "gates", NULL) : -1;
+   ok = ok && count >= 0 && count <= MAX_UI_GATES &&
+        count == g_key_file_get_integer(b, "control", "gates", NULL);
+   unsigned changed = 0;
+   for (int i = 0; ok && i < count; i++) {
+      char group[32];
+      g_snprintf(group, sizeof(group), "gate.%d", i);
+      char *id = g_key_file_get_string(a, group, "id", NULL);
+      char *next_id = g_key_file_get_string(b, group, "id", NULL);
+      gate_view_t *block = rr_logic_find(id);
+      gboolean note = block && block->note;
+      double x = g_key_file_get_double(a, group, "x", NULL);
+      double y = g_key_file_get_double(a, group, "y", NULL);
+      double nx = g_key_file_get_double(b, group, "x", NULL);
+      double ny = g_key_file_get_double(b, group, "y", NULL);
+      double w = note ? g_key_file_get_double(a, group, "width", NULL) : 0.;
+      double h = note ? g_key_file_get_double(a, group, "height", NULL) : 0.;
+      double nw = note ? g_key_file_get_double(b, group, "width", NULL) : 0.;
+      double nh = note ? g_key_file_get_double(b, group, "height", NULL) : 0.;
+      ok = id && !g_strcmp0(id, next_id) && logic_geometry_valid(block, x, y, w, h) &&
+           logic_geometry_valid(block, nx, ny, nw, nh);
+      if (ok && (x != nx || y != ny || w != nw || h != nh)) {
+         g_variant_builder_add(&old_rows, "(sdddd)", id, x, y, w, h);
+         g_variant_builder_add(&new_rows, "(sdddd)", id, nx, ny, nw, nh);
+         changed++;
+      }
+      const char *keys[] = {"x", "y", "width", "height"};
+      for (unsigned k = 0; k < (note ? 4u : 2u); k++) {
+         g_key_file_remove_key(a, group, keys[k], NULL);
+         g_key_file_remove_key(b, group, keys[k], NULL);
+      }
+      g_free(id);
+      g_free(next_id);
+   }
+   if (ok) {
+      char *remaining_a = g_key_file_to_data(a, NULL, NULL);
+      char *remaining_b = g_key_file_to_data(b, NULL, NULL);
+      ok = changed && !g_strcmp0(remaining_a, remaining_b);
+      g_free(remaining_a);
+      g_free(remaining_b);
+   }
+   if (ok) {
+      *forward = g_variant_ref_sink(g_variant_new("(a(sdddd))", &new_rows));
+      *inverse = g_variant_ref_sink(g_variant_new("(a(sdddd))", &old_rows));
+   } else {
+      g_variant_builder_clear(&new_rows);
+      g_variant_builder_clear(&old_rows);
+   }
+   g_key_file_unref(a);
+   g_key_file_unref(b);
+   return ok;
+}
+
 void rr_logic_save(void) {
    gchar *value = logic_serialize();
    if (value) {
-      rrclient_database_setting_set(LOGIC_STORE, value);
+      gboolean saved = rrclient_database_setting_set(LOGIC_STORE, value);
+      if (logic_actions && g_thread_self() == logic_actions_owner &&
+          g_strcmp0(logic_committed_snapshot, value)) {
+         GVariant *forward = NULL, *inverse = NULL;
+         if (!saved || !logic_layout_delta(logic_committed_snapshot, value, &forward, &inverse) ||
+             !rrui_actions_observe(logic_actions, LOGIC_LAYOUT_ACTION, forward, LOGIC_LAYOUT_ACTION, inverse, NULL)) {
+            /* Reject incomplete recordings instead of quietly omitting
+             * a topology, note text or other non-layout mutation. */
+            rrui_actions_invalidate_history(logic_actions);
+         }
+         g_clear_pointer(&forward, g_variant_unref);
+         g_clear_pointer(&inverse, g_variant_unref);
+      }
       g_free(logic_committed_snapshot);
       logic_committed_snapshot = value;
    }
@@ -1140,6 +1348,9 @@ gboolean rr_logic_import(const char *serialized) {
       rrclient_database_setting_set(LOGIC_STORE, serialized);
       g_free(logic_committed_snapshot);
       logic_committed_snapshot = g_strdup(serialized);
+      if (logic_actions && g_thread_self() == logic_actions_owner) {
+         rrui_actions_invalidate_history(logic_actions);
+      }
    } else {
       rr_control_graph_free(rr_logic_model);
       rr_logic_model = old;
