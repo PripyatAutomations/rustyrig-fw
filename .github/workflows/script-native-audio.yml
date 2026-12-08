@@ -42,6 +42,10 @@ on:
       - 'rrserver/media.c'
       - 'tools/rr-audio-preflight'
       - 'rrserver/events.admin.c'
+      - 'rrserver/gpio.c'
+      - 'rrserver/gpio.blocks.c'
+      - 'rrclient/gtk/gtk.server-gpio.inc'
+      - 'inc/rrserver/gpio.blocks.h'
       - 'rrserver/backend.c'
       - 'inc/rrserver/backend.h'
       - 'rrserver/tests/server_routing_live.py'
@@ -147,6 +151,14 @@ jobs:
             -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
             $(pkg-config --cflags glib-2.0 gio-2.0 openssl) \
             rrserver/mesh.wss.c
+      - name: Syntax-check server GPIO registry and remote admin integration
+        run: |
+          flags="-std=gnu2x -fsyntax-only -Wno-unused-parameter -include build/build_config.h"
+          include="-I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild"
+          sdk="$(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl)"
+          cc $flags $include $sdk rrserver/gpio.c
+          cc $flags $include $sdk rrserver/gpio.blocks.c
+          cc $flags $include $sdk rrserver/script.c
       - name: Verify read-only first-QSO audio preflight
         run: |
           perl -c tools/rr-audio-preflight
