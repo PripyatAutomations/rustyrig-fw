@@ -36,6 +36,7 @@ static guint poll_source;
 #define MAX_GPIO_LINKS 128u
 typedef struct { char source[64], target[64]; unsigned source_pin; int last_value; } gpio_link_t;
 static GPtrArray *gpio_links;
+static bool gpio_reaches(const char *from,const char *to,unsigned depth);
 static bool linked_target(const char *target) {
    if (!gpio_links) return false;
    for (guint i=0;i<gpio_links->len;i++) {
@@ -175,7 +176,7 @@ static gboolean poll_values(gpointer ignored) {
                  !g_atomic_int_get(&src->fault);
       int requested=valid?g_atomic_int_get(&src->value):dst->safe;
       if (valid && l->source_pin==4u) requested=!requested;
-      if (l->last_value!=requested && !g_atomic_int_get(&dst->pending))
+      if ((l->last_value!=requested || g_atomic_int_get(&dst->fault)) && !g_atomic_int_get(&dst->pending))
          if (queue(dst,true,requested!=0)) l->last_value=requested;
    }
    for (guint i=0;i<block_list->len;i++) {
@@ -258,9 +259,14 @@ bool rr_gpio_blocks_restore(sqlite3 *db,rr_hardware_t *hardware) {
       const char *source=(const char *)sqlite3_column_text(st,0);
       const char *target=(const char *)sqlite3_column_text(st,1);
       unsigned pin=(unsigned)sqlite3_column_int(st,2);
-      if (!source || !target || !find_block(source) || !find_block(target) ||
-          (pin!=1 && pin!=3 && pin!=4) || gpio_links->len>=MAX_GPIO_LINKS ||
-          linked_target(target)) continue;
+      gpio_block_t *src=find_block(source), *dst=find_block(target);
+      if (!source || !target || !src || !dst || !dst->output ||
+          (pin!=1 && (strcmp(src->device_class,"relay") || (pin!=3 && pin!=4))) ||
+          gpio_links->len>=MAX_GPIO_LINKS || linked_target(target) ||
+          gpio_reaches(target,source,0)) {
+         Log(LOG_WARN,"hardware.gpio","Ignoring invalid or cyclic saved GPIO control link");
+         continue;
+      }
       gpio_link_t *l=g_new0(gpio_link_t,1);
       g_strlcpy(l->source,source,sizeof(l->source));
       g_strlcpy(l->target,target,sizeof(l->target));
