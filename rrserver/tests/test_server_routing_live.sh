@@ -23,3 +23,4 @@ if [[ ! -f "$config" ]]; then
    echo "INFO: $config not present; testing existing rrserver binary directly"
 fi
 python3 rrserver/tests/server_routing_live.py
+python3 rrserver/tests/server_setup_live.py
