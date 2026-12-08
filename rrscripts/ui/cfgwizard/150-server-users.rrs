@@ -3,7 +3,9 @@
 ui.add(dict { kind="panel"; id="users"; label="Users"; spacing=12; });
 
 ui.add(dict { kind="label"; id="intro"; parent="users";
-    label="Use separate accounts for each operator. Only grant the privileges an operator needs; a listening account does not need TX access."; });
+    label="Use a separate account for each operator. Grant only the privileges needed. A listening account does not need TX access."; });
 
 ui.add(dict { kind="label"; id="admin"; parent="users";
-    label="Manage user accounts, passwords, groups and rig or room grants under Admin. The setup catalog never contains passwords or private keys."; });
+    label="Privileges are comma-separated. The account used to run this wizard cannot be changed here. Advanced groups, grants and password resets remain in Admin."; });
+
+ui.add(dict { kind="column"; id="accounts"; parent="users"; action="users"; spacing=12; });
