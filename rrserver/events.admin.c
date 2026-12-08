@@ -3430,9 +3430,26 @@ static void admin_setup_user_put(rrconn_t *client, dict *request, bool create) {
          }
       }
    }
-   admin_setup_reply(client, "user-result", name, ok,
-      ok ? (create ? "Account created; temporary password sent in a private server notice." : "Account saved.") :
-      "Account request rejected or could not be confirmed. Reload before retrying.");
+   dict *reply = dict_new();
+   if (reply) {
+      dict_add(reply, "key", name);
+      dict_add_bool(reply, "ok", ok);
+      dict_add_bool(reply, "created", create);
+      dict_add(reply, "message", ok ?
+         (create ? "Account created; temporary password sent in a private server notice." : "Account saved.") :
+         "Account request rejected or could not be confirmed. Reload before retrying.");
+      int uid = ok ? http_getuid(name) : -1;
+      if (uid >= 0) {
+         const http_user_t *u = &http_users[uid];
+         dict_add(reply, "name", u->name);
+         dict_add(reply, "permissions", u->privs);
+         dict_add_bool(reply, "enabled", u->enabled);
+         dict_add_uint(reply, "maxsessions", u->max_sessions);
+         dict_add_bool(reply, "writable", uid != client->user->uid);
+      }
+      rrserver_admin_send(client, "server-config-catalog", "user-result", reply);
+      dict_free(reply);
+   }
    dict_free(fields);
 }
 
