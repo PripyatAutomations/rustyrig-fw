@@ -41,6 +41,7 @@ struct script_file {
    char *name;
    bool client;
    bool activated; /* Lifecycle events run only for an installed script. */
+   bool borrowed_gui_owner; /* Wizard page shares controller widgets. */
    char gui_owner[32];
    GRecMutex mutex; /* Nested synchronous event emissions must not deadlock. */
    event_subscription_t *subscriptions;
@@ -64,6 +65,27 @@ struct rrscript_host {
 static GHashTable *script_vm_owners;
 static GMutex script_vm_owners_mutex;
 static guint64 next_gui_owner;
+/* Wizard pages are independently loaded ordinary scripts. They may join the
+ * packaged wizard controller's GUI owner, but cannot select arbitrary owners.
+ * The authoritative server still checks every administrative request. */
+bool rrscript_host_wizard_attach(rrs_vm_t *vm) {
+   bool ok = false;
+   g_mutex_lock(&script_vm_owners_mutex);
+   script_file_t *page = script_vm_owners ? g_hash_table_lookup(script_vm_owners, vm) : NULL;
+   if (page && page->client && g_str_has_prefix(page->name, "cfgwizard/")) {
+      for (guint i = 0; i < page->host->scripts->len; i++) {
+         script_file_t *controller = g_ptr_array_index(page->host->scripts, i);
+         if (!strcmp(controller->name, "cfgwizard.rrs") && controller->activated) {
+            g_strlcpy(page->gui_owner, controller->gui_owner, sizeof(page->gui_owner));
+            page->borrowed_gui_owner = true;
+            ok = true;
+            break;
+         }
+      }
+   }
+   g_mutex_unlock(&script_vm_owners_mutex);
+   return ok;
+}
 bool rrscript_host_vm_owner(rrs_vm_t *vm, char owner[32]) {
    g_mutex_lock(&script_vm_owners_mutex);
    script_file_t *script = script_vm_owners ? g_hash_table_lookup(script_vm_owners, vm) : NULL;
@@ -1196,7 +1218,7 @@ static void release_script(gpointer data) {
    }
    /* On unload/reload, retire all widgets this VM created. Opaque lifetime
     * token is used only for routing, never exposed as a script-side pointer. */
-   if (script->gui_owner[0]) {
+   if (script->gui_owner[0] && !script->borrowed_gui_owner) {
 #ifdef __RRCLI
       if (script->client) rr_hotkey_unregister_owner(script->gui_owner);
 #endif
@@ -1286,6 +1308,8 @@ static bool valid_name(const char *name) {
       p += strlen("autoload/");
    } else if (g_str_has_prefix(p, "rackbay/")) {
       p += strlen("rackbay/");
+   } else if (g_str_has_prefix(p, "cfgwizard/")) {
+      p += strlen("cfgwizard/");
    }
    if (!*p || strchr(p, '/') || !g_str_has_suffix(p, ".rrs") || strlen(p) <= 4) {
       return false;
@@ -1465,10 +1489,10 @@ static char *resolve_name(rrscript_host_t *host, const char *requested) {
    if (!valid_name(requested)) {
       return NULL;
    }
-   if (g_str_has_prefix(requested, "autoload/") || (host->client && g_str_has_prefix(requested, "rackbay/"))) {
+   if (g_str_has_prefix(requested, "autoload/") || (host->client && (g_str_has_prefix(requested, "rackbay/") || g_str_has_prefix(requested, "cfgwizard/")))) {
       return g_strdup(requested);
    }
-   if (!host->client && g_str_has_prefix(requested, "rackbay/")) {
+   if (!host->client && (g_str_has_prefix(requested, "rackbay/") || g_str_has_prefix(requested, "cfgwizard/"))) {
       return NULL;
    }
    char *path = script_path(host, requested);
@@ -1702,6 +1726,7 @@ static GPtrArray *script_names(rrscript_host_t *host, bool autoload_only) {
       collect_script_names(roots[i], "autoload/", seen);
       if (host->client) {
          collect_script_names(roots[i], "rackbay/", seen);
+         collect_script_names(roots[i], "cfgwizard/", seen);
       }
    }
    GPtrArray *names = g_ptr_array_new_with_free_func(g_free);
