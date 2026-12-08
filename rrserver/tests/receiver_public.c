@@ -52,6 +52,26 @@ int main(void) {
    g_free(one);
    assert(!normalize(&sources[4],"<html>SDRx unavailable</html>"));
    assert(!normalize(&sources[0],"{\"dataset\":[{\"status\":1,\"url\":\"javascript:alert(1)\"}]}"));
-   puts("PASS: shared FM-DX, UberSDR, SDR List caching and safe normalization");
+   const char *cqdx="{\"source\":\"kiwisdr.com/public\",\"updatedAt\":1796600000,"
+      "\"receivers\":[{\"url\":\"https://kiwi.example.invalid\",\"name\":\"CQDX Kiwi\","
+      "\"lat\":38.1,\"lon\":-81.8,\"loKhz\":10,\"hiKhz\":30000,\"users\":2,\"usersMax\":4}]}";
+   one=normalize(&sources[5],cqdx);
+   assert(one && valid_snapshot(&sources[5],one));
+   assert(strstr(one,"\"driver\":\"kiwi\""));
+   assert(strstr(one,"\"bands\":[10000,30000000]"));
+   assert(strstr(one,"\"users_max\":4"));
+   assert(strstr(one,"\"provider\":\"cqdx\""));
+   g_free(one);
+   assert(!normalize(&sources[5],"{\"source\":\"invalid\",\"updatedAt\":1796600000,\"receivers\":[]}"));
+   assert(!normalize(&sources[5],"{\"source\":\"kiwisdr.com/public\",\"updatedAt\":null,\"receivers\":[]}"));
+   const char *kiwi_html="<html><script>var receivers = [{\"label\":\"Kiwi SDR\","
+      "\"receivers\":[{\"url\":\"http://kiwi2.example.invalid:8073/\","
+      "\"label\":\"Kiwi receiver\"}]}];</script></html>";
+   one=normalize(&sources[6],kiwi_html);
+   assert(one && valid_snapshot(&sources[6],one));
+   assert(strstr(one,"\"driver\":\"kiwi\""));
+   assert(strstr(one,"\"provider\":\"receiverbook-kiwi\""));
+   g_free(one);
+   puts("PASS: public SDR catalogs incl. CQDX and Receiverbook Kiwi schemas");
    return 0;
 }
