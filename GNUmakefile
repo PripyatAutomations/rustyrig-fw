@@ -102,6 +102,7 @@ include libfwdspmgr/rules.mk
 include librrsdrutils/rules.mk
 include rrbridge/rules.mk
 include rrsdr/rules.mk
+include rrgpio/rules.mk
 
 ifeq (${BUILD_RRCLIENT},true)
 include rrclient/rules.mk
