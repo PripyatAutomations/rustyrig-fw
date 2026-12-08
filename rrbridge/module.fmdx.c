@@ -339,8 +339,10 @@ static void fmdx_poll(void *instance) {
        * inter-frame state; reusing it after a dropped stream can cause
        * silence or broken frames indefinitely. */
       if (r->control) { close_ws(&r->control); r->control_open = false; }
-      decoder_stop(r);
-      if (!decoder_start(r)) {
+      /* start() already prepared the initial decoder; only restart it
+       * after a failed or disconnected session. */
+      if (r->decoder_in < 0 || r->decoder_out < 0) decoder_stop(r);
+      if (r->decoder_in < 0 && !decoder_start(r)) {
          mark_offline(r, "FM-DX MP3 decoder cannot restart");
          return;
       }
