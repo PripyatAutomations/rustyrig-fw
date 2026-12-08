@@ -3,6 +3,7 @@
  * See madpsy/ka9q_ubersdr clients/ubersdr-audio/pcm_v4_header.go.
  * No transmitted audio, IQ, browser runtime, or external audio player. */
 #include <librrprotocol/bridge.sdr.h>
+#include <librrprotocol/bridge.media.h>
 #include <librustyaxe/core.h>
 #include <librustyaxe/module.h>
 #include <librustyaxe/transport.wss.h>
@@ -174,6 +175,16 @@ static void fail(uber *r,const char *reason) {
 }
 /* UberSDR v4 Opus header is delta encoded:
  * flags, absolute timestamp/zigzag delta, optional rate+channels, quality, Opus. */
+/* Host IPC audio packets have a fixed ceiling, unlike Opus decode buffers. */
+static void uber_pcm_emit(uber *r,const int16_t *pcm,size_t frames) {
+   if (!r->host.audio_pcm16) return;
+   for (size_t off=0; off<frames; ) {
+      size_t count=frames-off;
+      if (count>RRP_BRIDGE_MEDIA_SAMPLES) count=RRP_BRIDGE_MEDIA_SAMPLES;
+      r->host.audio_pcm16(r->host.user,pcm+off,count,r->rate);
+      off+=count;
+   }
+}
 static bool opus_frame(uber *r,const uint8_t *data,size_t len) {
    if (len<3 || len>UBER_MAX_FRAME || data[0]>3) return false;
    unsigned flags=data[0];
@@ -208,7 +219,7 @@ static bool opus_frame(uber *r,const uint8_t *data,size_t len) {
     * normal demodulation is mono; reject IQ/stereo here, never misinterpret
     * interleaved stereo samples as a doubled mono stream. */
    if (r->channels!=1) return false;
-   if (r->host.audio_pcm16) r->host.audio_pcm16(r->host.user,pcm,(size_t)frames,r->rate);
+   uber_pcm_emit(r,pcm,(size_t)frames);
    r->last_audio=mono_us();
    r->audio_packets++;
    r->decoded_samples+=(uint64_t)frames;
