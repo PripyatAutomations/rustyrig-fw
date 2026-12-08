@@ -10,6 +10,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <time.h>
+#include <math.h>
 #include <librustyaxe/core.h>
 #include <librustyaxe/json.h>
 #include <librrprotocol/rrprotocol.h>
@@ -43,7 +44,9 @@ static PublicSource sources[] = {
    {.provider="ubersdr", .default_url="https://instances.ubersdr.org/api/instances"},
    {.provider="sdrlist", .default_url="https://sdr-list.xyz/api/v1/receivers"},
    {.provider="receiverbook", .default_url="https://www.receiverbook.de/map?type=openwebrx"},
-   {.provider="sdrx", .default_url="https://sdrx.io/stations.json"}
+   {.provider="sdrx", .default_url="https://sdrx.io/stations.json"},
+   {.provider="cqdx", .default_url="https://cqdx.io/api/v1/receivers/kiwisdr"},
+   {.provider="receiverbook-kiwi", .default_url="https://www.receiverbook.de/map?type=kiwisdr"}
 };
 static sqlite3 *db;
 static char *cache_path;
@@ -129,7 +132,7 @@ static char *directory_json_fragment(const char *value) {
    return quoted;
 }
 
-static char *normalize_receiverbook(const char *html) {
+static char *normalize_receiverbook(const char *html, bool kiwi) {
    char *json=receiverbook_json(html);
    if (!json) return NULL;
    dict *d=json2dict(json);
@@ -139,7 +142,7 @@ static char *normalize_receiverbook(const char *html) {
       if (d) dict_free(d);
       return NULL;
    }
-   GString *out=g_string_new("{\"schema\":1,\"provider\":\"receiverbook\",\"receivers\":[");
+   GString *out=g_string_new(kiwi ? "{\"schema\":1,\"provider\":\"receiverbook-kiwi\",\"receivers\":[" : "{\"schema\":1,\"provider\":\"receiverbook\",\"receivers\":[");
    unsigned added=0;
    for (unsigned i=0;i<10000 && out->len<MAX_BODY;++i) {
       char base[48];
@@ -161,8 +164,8 @@ static char *normalize_receiverbook(const char *html) {
          if (u && n && v) {
             g_string_append_printf(out,
                "%s{\"url\":\"%s\",\"driver\":\"openwebrx\","
-               "\"name\":\"%s\",\"description\":\"OpenWebRX %s\","
-               "\"ext_api\":1,\"offline\":false}",added?",":"",u,n,v);
+               "\"name\":\"%s\",\"description\":\"%s %s\","
+               "\"ext_api\":1,\"offline\":false}",added?",":"",u,kiwi?"kiwi":"openwebrx",n,kiwi?"KiwiSDR":"OpenWebRX",v);
             ++added;
          }
          free(u);free(n);free(v);
@@ -171,6 +174,50 @@ static char *normalize_receiverbook(const char *html) {
    dict_free(d);
    g_string_append(out,"]}");
    if (!added || out->len>MAX_BODY) {g_string_free(out,TRUE);return NULL;}
+   return g_string_free(out,FALSE);
+}
+/* CQDX's documented v1 envelope (https://cqdx.io/api/docs) republishes
+ * the KiwiSDR public list every six hours.  Its user counts are snapshots.
+ * Attribution is preserved in the provider, and duplicates merge by URL.
+ * Do not query individual Kiwi stations or the protected origin directory. */
+static char *normalize_cqdx(const char *raw) {
+   dict *d=json2dict(raw);
+   if (!d) return NULL;
+   if (strcmp(dict_get(d,"source",""),"kiwisdr.com/public") ||
+       dict_get_type(d,"updatedAt")==VAL_END ||
+       !present(d,"receivers[0]","url")) {dict_free(d);return NULL;}
+   GString *out=g_string_new("{\"schema\":1,\"provider\":\"cqdx\",\"receivers\":[");
+   unsigned added=0;
+   for (unsigned i=0;i<10000 && out->len<MAX_BODY;i++) {
+      char prefix[48];g_snprintf(prefix,sizeof(prefix),"receivers[%u]",i);
+      if (!present(d,prefix,"url")) break;
+      const char *url=field(d,prefix,"url","");
+      const char *name=field(d,prefix,"name","");
+      if (!receiver_url(url) || strlen(name)>512 || !*name) continue;
+      long long low=number(d,prefix,"loKhz",-1),high=number(d,prefix,"hiKhz",-1);
+      if (low<0 || high<=low || high>10000000) continue;
+      double lat=0.,lon=0.;
+      char key[80];
+      g_snprintf(key,sizeof(key),"%s.lat",prefix);
+      lat=dict_get_double(d,key,0.);
+      g_snprintf(key,sizeof(key),"%s.lon",prefix);
+      lon=dict_get_double(d,key,0.);
+      if (!isfinite(lat)||!isfinite(lon)||lat < -90||lat > 90||lon < -180||lon > 180)continue;
+      char *u=directory_json_fragment(url),*n=directory_json_fragment(name);
+      if (u&&n) {
+         g_string_append_printf(out,
+            "%s{\"url\":\"%s\",\"name\":\"%s\",\"driver\":\"kiwi\","
+            "\"description\":\"CQDX (cqdx.io) KiwiSDR public receiver\","
+            "\"bands\":[%lld,%lld],\"lat\":%.4f,\"lon\":%.4f,"
+            "\"users\":%lld,\"users_max\":%lld,\"ext_api\":1,\"offline\":false}",
+            added?",":"",u,n,low*1000,high*1000,lat,lon,
+            MAX(0,number(d,prefix,"users",0)),MAX(0,number(d,prefix,"usersMax",0)));
+         added++;
+      }
+      free(u);free(n);
+   }
+   dict_free(d);g_string_append(out,"]}");
+   if (!added||out->len>MAX_BODY){g_string_free(out,TRUE);return NULL;}
    return g_string_free(out,FALSE);
 }
 /* Experimental SDRx.io listing. Accept only explicit supported protocols
@@ -235,7 +282,9 @@ static char *normalize_sdrx(const char *raw) {
 }
 static char *normalize(PublicSource *s,const char *raw) {
    if (!raw || strlen(raw)>MAX_BODY) return NULL;
-   if (!strcmp(s->provider,"receiverbook")) return normalize_receiverbook(raw);
+   if (!strcmp(s->provider,"receiverbook")) return normalize_receiverbook(raw,false);
+   if (!strcmp(s->provider,"receiverbook-kiwi")) return normalize_receiverbook(raw,true);
+   if (!strcmp(s->provider,"cqdx")) return normalize_cqdx(raw);
    if (!strcmp(s->provider,"sdrx")) return normalize_sdrx(raw);
    bool list=!strcmp(s->provider,"sdrlist");
    bool fm=!strcmp(s->provider,"fmdx");
