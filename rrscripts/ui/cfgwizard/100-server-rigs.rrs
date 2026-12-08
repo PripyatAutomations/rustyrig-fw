@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+ui.add(dict { kind="panel"; id="rigs"; label="Rigs"; spacing=12; });
+
+ui.add(dict { kind="label"; id="backends"; parent="rigs";
+    label="Hamlib model 2 connects to rigctld (host:port, e.g. 127.0.0.1:4532). Model 4 connects to flrig (host:port, e.g. 127.0.0.1:12345). Direct CAT usually uses a serial device path."; });
+
+ui.add(dict { kind="label"; id="native"; parent="rigs";
+    label="For native Yaesu select yaesu and enter the rig model, for example FT-891 or FT-991A. Internal is a hardware-free test backend."; });
+
+ui.add(dict { kind="column"; id="cardlist"; parent="rigs"; action="cardlist"; spacing=8; });
+
+ui.add(dict { kind="column"; id="forms"; parent="rigs"; action="rigs"; spacing=12; });
+
+ui.add(dict { kind="button"; id="add"; parent="rigs"; label="Add Rig"; action="add-rig"; });
