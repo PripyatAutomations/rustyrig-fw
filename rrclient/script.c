@@ -796,7 +796,7 @@ static rrs_value_t *script_gui_pack(rrs_vm_t *vm, int argc,
    g_strlcpy(command.parent, rrs_value_string(argv[0]), sizeof(command.parent));
    g_strlcpy(command.id, rrs_value_string(argv[1]), sizeof(command.id));
    GString *encoded = g_string_new("");
-   const char *keys[] = {"expand","fill","hexpand","vexpand","padding",
+   const char *keys[] = {"expand","fill","hexpand","vexpand","fit_width","fit_height","padding",
        "align","min_width","min_height","position","side"};
    for (guint i = 0; i < G_N_ELEMENTS(keys); i++) {
       const rrs_value_t *v = argc == 3 ? rrs_value_field(argv[2], keys[i]) : NULL;
