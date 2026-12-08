@@ -3361,7 +3361,7 @@ static void audio_picker_selection_details(GtkComboBox *combo) {
       gboolean chosen = !strcmp(id, uri);
       g_free(uri);
       if (!chosen) continue;
-      gchar *details = g_strdup_printf("%s: %s\\nDevice: %s",
+      gchar *details = g_strdup_printf("%s: %s\nDevice: %s",
                                        alsa ? "ALSA" : "Pulse/PipeWire",
                                        *dev->description ? dev->description : dev->name,
                                        dev->name);
