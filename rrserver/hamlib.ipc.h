@@ -69,6 +69,37 @@ enum rr_hamlib_ipc_mode {
 #define RR_HAMLIB_IPC_COMMAND_SIZE 12u
 #define RR_HAMLIB_IPC_RESULT_SIZE 16u
 
+#define RR_HAMLIB_IPC_HEADER_SIZE 20u
+typedef struct {
+   uint32_t magic;
+   uint16_t version;
+   uint16_t type;
+   uint32_t sequence;
+   uint32_t payload_size;
+   uint32_t flags;
+} rr_hamlib_ipc_header_t;
+
+static inline bool rr_hamlib_ipc_valid(const rr_hamlib_ipc_header_t *h) {
+   return h && h->magic == RR_HAMLIB_IPC_MAGIC && h->version == RR_HAMLIB_IPC_VERSION && h->type >= RR_HAMLIB_IPC_HELLO && h->type <= RR_HAMLIB_IPC_PONG &&
+          h->payload_size <= RR_HAMLIB_IPC_MAX_PAYLOAD && h->flags == 0;
+}
+
+static inline void rr_hamlib_ipc_put16(uint8_t *p, uint16_t v) {
+   p[0] = (uint8_t)(v >> 8);
+   p[1] = (uint8_t)v;
+}
+static inline void rr_hamlib_ipc_put32(uint8_t *p, uint32_t v) {
+   p[0] = (uint8_t)(v >> 24);
+   p[1] = (uint8_t)(v >> 16);
+   p[2] = (uint8_t)(v >> 8);
+   p[3] = (uint8_t)v;
+}
+static inline uint16_t rr_hamlib_ipc_get16(const uint8_t *p) {
+   return (uint16_t)((uint16_t)p[0] << 8 | p[1]);
+}
+static inline uint32_t rr_hamlib_ipc_get32(const uint8_t *p) {
+   return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
+}
 /* Private HELLO payload: versioned bounded snapshot, no native structs or
  * pointer values on the wire. All scalar fields are big-endian.
  * Capability masks are descriptive only, never grants for TX/control.
@@ -125,37 +156,6 @@ static inline bool rr_hamlib_caps_decode(rr_hamlib_caps_snapshot_t *c,const uint
    c->model_id=rr_hamlib_ipc_get32(in+208);
    c->flags=rr_hamlib_ipc_get32(in+212);
    return true;
-}
-#define RR_HAMLIB_IPC_HEADER_SIZE 20u
-typedef struct {
-   uint32_t magic;
-   uint16_t version;
-   uint16_t type;
-   uint32_t sequence;
-   uint32_t payload_size;
-   uint32_t flags;
-} rr_hamlib_ipc_header_t;
-
-static inline bool rr_hamlib_ipc_valid(const rr_hamlib_ipc_header_t *h) {
-   return h && h->magic == RR_HAMLIB_IPC_MAGIC && h->version == RR_HAMLIB_IPC_VERSION && h->type >= RR_HAMLIB_IPC_HELLO && h->type <= RR_HAMLIB_IPC_PONG &&
-          h->payload_size <= RR_HAMLIB_IPC_MAX_PAYLOAD && h->flags == 0;
-}
-
-static inline void rr_hamlib_ipc_put16(uint8_t *p, uint16_t v) {
-   p[0] = (uint8_t)(v >> 8);
-   p[1] = (uint8_t)v;
-}
-static inline void rr_hamlib_ipc_put32(uint8_t *p, uint32_t v) {
-   p[0] = (uint8_t)(v >> 24);
-   p[1] = (uint8_t)(v >> 16);
-   p[2] = (uint8_t)(v >> 8);
-   p[3] = (uint8_t)v;
-}
-static inline uint16_t rr_hamlib_ipc_get16(const uint8_t *p) {
-   return (uint16_t)((uint16_t)p[0] << 8 | p[1]);
-}
-static inline uint32_t rr_hamlib_ipc_get32(const uint8_t *p) {
-   return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
 }
 static inline bool rr_hamlib_ipc_encode(uint8_t *dst, size_t size, const rr_hamlib_ipc_header_t *h) {
    if (!dst || size < RR_HAMLIB_IPC_HEADER_SIZE || !rr_hamlib_ipc_valid(h)) {
