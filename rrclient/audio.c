@@ -819,18 +819,23 @@ static void rx_sink_output(const int16_t *pcm, size_t frames, void *user) {
    g_mutex_lock(&rx_sink_lock);
    if (hq_output_extra >= 0 && (unsigned)hq_output_extra < extra_audio_count) {
       rr_client_extra_audio_t *ep=&extra_audio[hq_output_extra];
-      if (ep->mixer && ep->started && frames<=960) {
-         /* Apply the same master volume as primary dsp0. Bluetooth speakers
-          * must not jump to full-scale when the cable is moved. */
-         int16_t scaled[960u*2u];
+      if (ep->mixer && ep->started) {
+         /* The host HQ callback may supply more than one codec frame.
+          * Chunk without allocations or truncating samples. */
          const int master=CLAMP(g_atomic_int_get(&native_speaker_volume),0,100);
-         const int16_t *source=pcm;
-         if (master!=100) {
-            for (size_t i=0;i<frames*2u;i++)
-               scaled[i]=(int16_t)((int32_t)pcm[i]*master/100);
-            source=scaled;
+         size_t offset=0;
+         while (offset<frames) {
+            size_t chunk=MIN(frames-offset,(size_t)960);
+            int16_t scaled[960u*2u];
+            const int16_t *source=pcm+offset*2u;
+            if (master!=100) {
+               for (size_t i=0;i<chunk*2u;i++)
+                  scaled[i]=(int16_t)((int32_t)source[i]*master/100);
+               source=scaled;
+            }
+            (void)rr_audio_engine_push_pcm(ep->mixer,"hq.mix",source,chunk);
+            offset+=chunk;
          }
-         rr_audio_engine_push_pcm(ep->mixer,"hq.mix",source,frames);
       }
       g_mutex_unlock(&rx_sink_lock);
       return; /* Exclusive destination: do not also play on dsp0. */
