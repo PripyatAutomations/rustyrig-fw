@@ -26,6 +26,8 @@ const rr_server_setup_setting_t *rr_server_setup_setting_at(unsigned index);
 bool rr_server_setup_setting_read(const rr_server_setup_setting_t *spec, char **saved, char **active);
 bool rr_server_setup_setting_save(const char *key, const char *expected, const char *value);
 bool rr_server_setup_settings_start(void);
+/* True when an optional server module is present in path.modules. */
+bool rr_server_setup_module_installed(const char *module);
 void rr_server_setup_settings_reapply(void);
 #endif
 
