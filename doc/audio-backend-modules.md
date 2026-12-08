@@ -1,5 +1,11 @@
 # Optional audio host backends
 
+> **Packaging note (December 2026):** These rrpk commands are run from the
+> `rrpk` repository root, using its `master` branch. Its low-level Debian
+> builder is located at `packaging/build-debs.sh`; the preferred user
+> installation frontend remains `./reinstall.sh`. Check the options
+> accepted by your checkout and [rrpk's packaging documentation](https://github.com/PripyatAutomations/rrpk/blob/master/packaging/README.md).
+
 Both client and server can be compiled **without directly linking against
 PulseAudio/PipeWire-Pulse or ALSA**, while retaining host-device access via
 optional RustyAxe backend modules and GStreamer/fwdsp. The server can also
@@ -144,9 +150,9 @@ sudo systemctl restart rustyrig-server  # if using this service
 With the `rrpk` build/install workflow:
 
 ```sh
-./build-debs.sh --with-server --headless-audio --audio-backends=pulse
+./packaging/build-debs.sh --with-server --headless-audio --audio-backends=pulse
 # later; the already-installed Pulse package is retained and upgraded too
-./build-debs.sh --with-server --headless-audio --audio-backends=alsa
+./packaging/build-debs.sh --with-server --headless-audio --audio-backends=alsa
 ```
 
 For normal client/all or non-headless server builds, the default is now
