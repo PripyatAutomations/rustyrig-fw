@@ -23,7 +23,7 @@
 typedef struct {
    char *path;
    guint64 revision;
-   gboolean preparing;
+   gboolean preparing, prepare_failed;
    GBytes *pcm;  /* Immutable, file-backed mmap; no decoder work on play. */
    unsigned channels;
    guint64 frames;
@@ -47,6 +47,7 @@ typedef struct {
 static rr_board_t boards[RR_SOUNDBOARD_MAX];
 /* A stalled core must not grow an unbounded queue of decoded sound samples. */
 static volatile gint board_pending[RR_SOUNDBOARD_MAX];
+static volatile gint board_play_epoch[RR_SOUNDBOARD_MAX];
 #define RR_BOARD_MAX_PENDING 8
 #define RR_BOARD_CACHE_FILE_LIMIT (256u * 1024u * 1024u)
 #define RR_BOARD_CACHE_BUDGET (512u * 1024u * 1024u)
@@ -61,6 +62,7 @@ static rr_event_token_t board_request_token;
 typedef struct {
    unsigned slot;
    guint64 generation;
+   gint epoch; /* Atomic stop token; worker never reads mutable board state. */
    GSubprocess *player;
    guint64 decoded_frames;
    bool header_valid;
@@ -152,6 +154,7 @@ static gboolean board_done_core(gpointer data) {
          }
       }
       board->info.playing = false;
+      board->playing_pad = 0;
       g_clear_object(&board->player);
       event_emit("client.audio.route.changed", NULL, NULL);
    }
@@ -224,6 +227,7 @@ static void board_pad_drop_pcm(rr_board_pad_t *pad) {
 static void board_pad_clear(rr_board_pad_t *pad) {
    ++pad->revision;
    pad->preparing = FALSE;
+   pad->prepare_failed = FALSE;
    board_pad_drop_pcm(pad);
    g_clear_pointer(&pad->path, g_free);
 }
@@ -234,6 +238,7 @@ static gboolean board_prepare_done(gpointer data) {
    if (board->info.board && pad->revision == job->revision &&
        g_strcmp0(pad->path, job->path) == 0) {
       pad->preparing = FALSE;
+      pad->prepare_failed = TRUE; /* Do not re-decode a failing clip on each click. */
       if (job->pcm) {
          const gsize bytes = g_bytes_get_size(job->pcm);
          if (bytes <= RR_BOARD_CACHE_BUDGET - MIN(board_cache_used, RR_BOARD_CACHE_BUDGET)) {
@@ -242,6 +247,7 @@ static gboolean board_prepare_done(gpointer data) {
             pad->cached_bytes = bytes;
             pad->channels = job->channels;
             pad->frames = job->frames;
+            pad->prepare_failed = FALSE;
             board_cache_used += bytes;
             Log(LOG_INFO, "soundboard", "Soundboard %u pad %u prepared: %" G_GUINT64_FORMAT " frames, %u channel(s)",
                 job->slot + 1, job->pad, job->frames, job->channels);
@@ -351,7 +357,7 @@ done:
 static void board_pad_prepare(rr_board_t *board, unsigned pad) {
    if (!board || !board->info.board || !pad || pad > RR_SOUNDBOARD_PADS) return;
    rr_board_pad_t *entry = &board->pads[pad - 1];
-   if (!entry->path || !*entry->path || entry->preparing || entry->pcm ||
+   if (!entry->path || !*entry->path || entry->preparing || entry->prepare_failed || entry->pcm ||
        !g_path_is_absolute(entry->path) || !g_file_test(entry->path, G_FILE_TEST_IS_REGULAR))
       return;
    if (!board_prepare_pool) {
@@ -393,12 +399,27 @@ static void board_pad_assign(rr_board_t *board, unsigned pad, const char *path) 
 }
 static void board_queue_pcm(rr_board_reader_t *reader, rr_board_pcm_t *chunk) {
    if (!chunk) return;
-   if (chunk->frames && g_atomic_int_get(&board_pending[reader->slot]) < RR_BOARD_MAX_PENDING) {
-      g_atomic_int_inc(&board_pending[reader->slot]);
-      g_main_context_invoke_full(rrclient_core_context(), G_PRIORITY_DEFAULT, board_pcm_core, chunk, NULL);
-   } else {
+   if (!chunk->frames) {
       g_free(chunk);
+      return;
    }
+   /* Bound the queue by applying backpressure rather than discarding
+    * samples (especially the final faded buffer) under transient load. */
+   while (g_atomic_int_get(&board_pending[reader->slot]) >= RR_BOARD_MAX_PENDING) {
+      if (g_atomic_int_get(&board_play_epoch[reader->slot]) != reader->epoch ||
+          g_atomic_int_get(&board_prepare_shutdown)) {
+         g_free(chunk);
+         return;
+      }
+      g_usleep(1000);
+   }
+   if (g_atomic_int_get(&board_play_epoch[reader->slot]) != reader->epoch ||
+       g_atomic_int_get(&board_prepare_shutdown)) {
+      g_free(chunk);
+      return;
+   }
+   g_atomic_int_inc(&board_pending[reader->slot]);
+   g_main_context_invoke_full(rrclient_core_context(), G_PRIORITY_DEFAULT, board_pcm_core, chunk, NULL);
 }
 static gpointer board_read_pcm(gpointer data) {
    rr_board_reader_t *reader = data;
@@ -506,6 +527,7 @@ static void board_start_cached(rr_board_t *board, unsigned pad, const rr_board_p
 }
 static void board_stop(rr_board_t *board) {
    board->generation++;
+   g_atomic_int_inc(&board_play_epoch[board - boards]);
    board_release(board);
    if (board->cached_source) {
       g_source_destroy(board->cached_source);
@@ -572,6 +594,7 @@ static void board_play_live(rr_board_t *board, unsigned pad, const char *path) {
       rr_board_reader_t *reader = g_new0(rr_board_reader_t, 1);
       reader->slot = (unsigned)(board - boards);
       reader->generation = board->generation;
+      reader->epoch = g_atomic_int_get(&board_play_epoch[reader->slot]);
       reader->player = g_object_ref(board->player);
       GThread *thread = g_thread_new("rr-soundboard", board_read_pcm, reader);
       g_thread_unref(thread);
