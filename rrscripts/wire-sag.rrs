@@ -2,7 +2,9 @@
 // A script-local panel closes by hiding; the host cleans up on script unload.
 event script.init {
     ui.panel("wires", "Wire Sag")
-    ui.add("wires", "knob", "sag", "Wire Sag", "0:240:5:60")
+    widget controls = ui.column.create(ui.widget.get("wires"), "wire_controls")
+    widget knob = ui.widget.create(controls, "knob", "sag", "Wire Sag", "0:240:5:60")
+    controls.pack(knob, dict { expand=false; fill=false; align="center"; padding=6; })
     ui.bind("sag", "ui.patchbay.wire-sag")
     ui.root("wires", "patchbay")
     ui.shrinkwrap("wires")
