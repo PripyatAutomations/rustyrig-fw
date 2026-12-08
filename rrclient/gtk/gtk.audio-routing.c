@@ -1913,8 +1913,73 @@ static gboolean routing_is_touch_event(const GdkEvent *event) {
 
 #define GRAPH_CONNECTION_LOOSENESS_KEY "audio.graph.connection-looseness"
 #define GRAPH_WIRE_SAG_KEY "ui.patchbay.wire-sag"
+#define GRAPH_SHADOW_BLOCK_SIZE_KEY "ui.patchbay.shadow.block-size"
+#define GRAPH_SHADOW_BLOCK_OFFSET_KEY "ui.patchbay.shadow.block-offset"
+#define GRAPH_SHADOW_WIRE_SIZE_KEY "ui.patchbay.shadow.wire-size"
+#define GRAPH_SHADOW_WIRE_OFFSET_KEY "ui.patchbay.shadow.wire-offset"
 extern void gtk_script_gui_wire_sag_sync(double sag);
 extern void gtk_server_routing_wire_sag_sync(double sag);
+extern void gtk_server_routing_shadows_sync(double block_size, double block_offset,
+                                            double wire_size, double wire_offset);
+static GtkWidget *routing_shadow_spins[4];
+static gboolean routing_shadows_restored, routing_shadow_updating;
+static double routing_shadow_saved(const char *key, double fallback, double maximum) {
+   char *saved = rrclient_database_setting_get(key);
+   if (!saved) return fallback;
+   char *end = NULL;
+   const double value = g_ascii_strtod(saved, &end);
+   const double result = end && end != saved && !*end && isfinite(value) ?
+      CLAMP(value, 0., maximum) : fallback;
+   g_free(saved);
+   return result;
+}
+static void routing_shadows_restore(void) {
+   if (routing_shadows_restored) return;
+   routing_shadows_restored = TRUE;
+   rr_gtk_graph_set_shadows(
+      routing_shadow_saved(GRAPH_SHADOW_BLOCK_SIZE_KEY, 1., 3.),
+      routing_shadow_saved(GRAPH_SHADOW_BLOCK_OFFSET_KEY, 4., 48.),
+      routing_shadow_saved(GRAPH_SHADOW_WIRE_SIZE_KEY, 1., 3.),
+      routing_shadow_saved(GRAPH_SHADOW_WIRE_OFFSET_KEY, 3., 48.));
+}
+void rr_gtk_routing_shadows_get(double *block_size, double *block_offset,
+                                 double *wire_size, double *wire_offset) {
+   routing_shadows_restore();
+   rr_gtk_graph_get_shadows(block_size, block_offset, wire_size, wire_offset);
+}
+void rr_gtk_routing_shadows_set(double block_size, double block_offset,
+                                 double wire_size, double wire_offset) {
+   routing_shadows_restored = TRUE;
+   rr_gtk_graph_set_shadows(block_size, block_offset, wire_size, wire_offset);
+   double values[4];
+   rr_gtk_graph_get_shadows(&values[0], &values[1], &values[2], &values[3]);
+   const char *keys[4] = {
+      GRAPH_SHADOW_BLOCK_SIZE_KEY, GRAPH_SHADOW_BLOCK_OFFSET_KEY,
+      GRAPH_SHADOW_WIRE_SIZE_KEY, GRAPH_SHADOW_WIRE_OFFSET_KEY
+   };
+   routing_shadow_updating = TRUE;
+   for (guint i = 0; i < G_N_ELEMENTS(keys); i++) {
+      char text[G_ASCII_DTOSTR_BUF_SIZE];
+      g_ascii_dtostr(text, sizeof(text), values[i]);
+      rrclient_database_setting_set(keys[i], text);
+      if (GTK_IS_SPIN_BUTTON(routing_shadow_spins[i]))
+         gtk_spin_button_set_value(GTK_SPIN_BUTTON(routing_shadow_spins[i]), values[i]);
+   }
+   routing_shadow_updating = FALSE;
+   graph_canvas_update_size();
+   gtk_server_routing_shadows_sync(values[0], values[1], values[2], values[3]);
+}
+static void routing_shadow_changed(GtkSpinButton *spin, gpointer user) {
+   (void)spin; (void)user;
+   if (routing_shadow_updating) return;
+   for (guint i = 0; i < G_N_ELEMENTS(routing_shadow_spins); i++)
+      if (!GTK_IS_SPIN_BUTTON(routing_shadow_spins[i])) return;
+   rr_gtk_routing_shadows_set(
+      gtk_spin_button_get_value(GTK_SPIN_BUTTON(routing_shadow_spins[0])),
+      gtk_spin_button_get_value(GTK_SPIN_BUTTON(routing_shadow_spins[1])),
+      gtk_spin_button_get_value(GTK_SPIN_BUTTON(routing_shadow_spins[2])),
+      gtk_spin_button_get_value(GTK_SPIN_BUTTON(routing_shadow_spins[3])));
+}
 static GtkWidget *routing_wire_sag_spin;
 static gulong routing_wire_sag_handler;
 static gboolean routing_wire_sag_restored;
@@ -15882,24 +15947,26 @@ void gtk_audio_graph_present(void) {
       g_signal_connect(connection_loose, "value-changed", G_CALLBACK(routing_connection_looseness_changed), NULL);
       gtk_grid_attach(GTK_GRID(settings_grid), connection_loose, 1, 0, 1, 1);
 
-      GtkWidget *sag_label = gtk_label_new("Wire sag");
-      gtk_widget_set_tooltip_text(sag_label, "Downward cable droop in logical canvas pixels");
-      gtk_grid_attach(GTK_GRID(settings_grid), sag_label, 0, 1, 1, 1);
-      GtkWidget *wire_sag = gtk_spin_button_new_with_range(0., 240., 10.);
-      routing_wire_sag_spin = wire_sag;
-      g_object_add_weak_pointer(G_OBJECT(wire_sag), (gpointer *)&routing_wire_sag_spin);
-      gtk_spin_button_set_digits(GTK_SPIN_BUTTON(wire_sag), 0);
-      double sag = rr_gtk_routing_wire_sag_get();
-      gtk_spin_button_set_value(GTK_SPIN_BUTTON(wire_sag), sag);
-      gtk_widget_set_tooltip_text(wire_sag, "0 = traditional patch cords; increase for Carla-style drooping cables");
-      routing_wire_sag_handler = g_signal_connect(wire_sag, "value-changed", G_CALLBACK(routing_wire_sag_changed), NULL);
-      gtk_grid_attach(GTK_GRID(settings_grid), wire_sag, 1, 1, 1, 1);
-      GtkWidget *wire_knob = gtk_check_button_new_with_label("Knob?");
-      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wire_knob), gtk_patchbay_wire_knob_visible());
-      gtk_widget_set_tooltip_text(wire_knob, "Show the floating Wire Sag knob");
-      g_signal_connect(wire_knob, "toggled", G_CALLBACK(routing_wire_knob_toggled), NULL);
-      gtk_grid_attach(GTK_GRID(settings_grid), wire_knob, 2, 1, 1, 1);
       gtk_box_pack_start(GTK_BOX(settings_box), settings_grid, FALSE, FALSE, 0);
+      double block_shadow_size, block_shadow_offset, wire_shadow_size, wire_shadow_offset;
+      rr_gtk_routing_shadows_get(&block_shadow_size, &block_shadow_offset,
+                                 &wire_shadow_size, &wire_shadow_offset);
+      rrui_gtk_patch_wire_settings_t wire_controls = rrui_gtk_patch_wire_settings(
+         settings_box, rr_gtk_routing_wire_sag_get(), gtk_patchbay_wire_knob_visible(),
+         block_shadow_size, block_shadow_offset, wire_shadow_size, wire_shadow_offset);
+      routing_wire_sag_spin = wire_controls.sag;
+      g_object_add_weak_pointer(G_OBJECT(wire_controls.sag), (gpointer *)&routing_wire_sag_spin);
+      routing_wire_sag_handler = g_signal_connect(wire_controls.sag, "value-changed", G_CALLBACK(routing_wire_sag_changed), NULL);
+      g_signal_connect(wire_controls.knob, "toggled", G_CALLBACK(routing_wire_knob_toggled), NULL);
+      GtkWidget *shadow_inputs[4] = {
+         wire_controls.block_size, wire_controls.block_offset,
+         wire_controls.wire_size, wire_controls.wire_offset
+      };
+      for (guint i = 0; i < G_N_ELEMENTS(shadow_inputs); i++) {
+         routing_shadow_spins[i] = shadow_inputs[i];
+         g_object_add_weak_pointer(G_OBJECT(shadow_inputs[i]), (gpointer *)&routing_shadow_spins[i]);
+         g_signal_connect(shadow_inputs[i], "value-changed", G_CALLBACK(routing_shadow_changed), NULL);
+      }
 
       routing_auto_highlight_enabled = rr_gtk_routing_auto_highlight_get();
       GtkWidget *highlight_check = gtk_check_button_new_with_label("Highlight cables of selected block");
