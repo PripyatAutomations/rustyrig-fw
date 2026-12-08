@@ -2795,6 +2795,7 @@ static bool rr_server_audio_rig_describe(rr_server_rig_t *radio, void *userdata)
    dict_add(item, "backend_baud", backend_baud);
    dict_add(item, "backend_vfos", backend_vfos);
    dict_add(item, "backend_tx_enabled", backend_hamlib && rr_rig_config_get_bool(alias, "hamlib.tx-enabled", false) ? "true" : "false");
+   dict_add_bool(item, "backend_enabled", rr_rig_config_get_bool(alias, "enabled", true));
    dict_add(item, "rig_name", rr_rig_config_get(alias, "name") ? rr_rig_config_get(alias, "name") : alias);
    char numeric[32];
    g_snprintf(numeric, sizeof(numeric), "%d", rr_rig_config_get_int(alias, "reconnect-interval", 30));
@@ -3443,6 +3444,58 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       return;
    }
 
+   /* SrvRouting rig Enable/Disable: an owner-only persisted setting.
+    * An accepted request is not proof of a successful worker transition. */
+   if (!strcmp(action, "rig-enabled-set")) {
+      const char *alias = dict_get(request, "talk.target", "");
+      const char *setting = dict_get(request, "talk.data", "");
+      rr_server_rig_t *radio = rig.rigs ? rr_rig_registry_find_alias(rig.rigs, alias) : NULL;
+      sqlite3 *db = rr_server_config_db();
+      if (!admin_actor_has_priv(client, "owner|superadmin") || !radio ||
+          (strcmp(setting, "true") && strcmp(setting, "false")) || !db) {
+         admin_backend_stage_failed(client, "Rig enable/disable denied (permissions, unknown rig or invalid state)");
+      } else if (whos_talking()) {
+         admin_backend_stage_failed(client, "Release PTT before changing rig enabled state");
+      } else if (sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS server_rig_backend_settings("
+                              "alias TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,"
+                              "PRIMARY KEY(alias,key))", NULL, NULL, NULL) != SQLITE_OK) {
+         admin_backend_stage_failed(client, "Cannot open rig settings database");
+      } else {
+         sqlite3_stmt *stmt = NULL;
+         bool saved = sqlite3_prepare_v2(db,
+            "INSERT INTO server_rig_backend_settings(alias,key,value) VALUES(?1,'enabled',?2)"
+            " ON CONFLICT(alias,key) DO UPDATE SET value=excluded.value",
+            -1, &stmt, NULL) == SQLITE_OK;
+         if (saved) {
+            sqlite3_bind_text(stmt, 1, alias, -1, SQLITE_TRANSIENT);
+            sqlite3_bind_text(stmt, 2, setting, -1, SQLITE_TRANSIENT);
+            saved = sqlite3_step(stmt) == SQLITE_DONE;
+         }
+         sqlite3_finalize(stmt);
+         if (!saved) {
+            admin_backend_stage_failed(client, "Cannot persist rig enabled setting");
+         } else {
+            /* Full per-rig reload is required. The isolated Hamlib worker
+             * shortcut assumes an already running worker and cannot disable
+             * a backend. It also preserves the graph's existing identities. */
+            const bool ready = rr_backend_reconfigure_rig_live(alias);
+            Log(ready ? LOG_AUDIT : LOG_WARN, "admin.backend",
+                "user=%s rig=%s enabled=%s worker_transition=%s", client->chatname,
+                alias, setting, ready ? "ok" : "FAILED");
+            dict *reply = dict_new();
+            if (reply) {
+               dict_add(reply, "alias", alias);
+               dict_add_bool(reply, "enabled", !strcmp(setting, "true"));
+               dict_add_bool(reply, "live", ready);
+               if (!ready) dict_add(reply, "warning", "Saved, but backend transition failed; rig remains halted for TX safety");
+               rrserver_admin_send(client, "server-audio-routing", "backend-staged", reply);
+               dict_free(reply);
+            }
+         }
+      }
+      dict_free(request);
+      return;
+   }
    /* These are distinct admin protocol actions, not /admin table queries.
     * Dispatch before the general admin gate: audio graph reads and worker
     * inventory are available to authenticated viewers; writes and legacy
