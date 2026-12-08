@@ -27,7 +27,9 @@ enum {
    RR_SDR_SOURCE_SDRPP = 1u << 17,
    RR_SDR_SOURCE_SOAPYREMOTE = 1u << 18,
    RR_SDR_SOURCE_KA9Q = 1u << 19,
-   RR_SDR_SOURCE_ALL = ((1u << 20) - 1u) & ~8u
+   RR_SDR_SOURCE_CQDX = 1u << 20,
+   RR_SDR_SOURCE_RECEIVERBOOK_KIWI = 1u << 21,
+   RR_SDR_SOURCE_ALL = ((1u << 22) - 1u) & ~8u
 };
 typedef struct {
    const char *id, *label;
@@ -42,7 +44,9 @@ static const rr_sdr_source_option_t rr_sdr_source_options[] = {
    {"ubersdr", "UberSDR", RR_SDR_SOURCE_UBERSDR},
    {"sdrlist", "SDR List", RR_SDR_SOURCE_SDRLIST},
    {"sdrx", "SDRx", RR_SDR_SOURCE_SDRX},
-   {"receiverbook", "Receiverbook", RR_SDR_SOURCE_RECEIVERBOOK},
+   {"receiverbook", "Receiverbook OpenWebRX", RR_SDR_SOURCE_RECEIVERBOOK},
+   {"receiverbook-kiwi", "Receiverbook KiwiSDR", RR_SDR_SOURCE_RECEIVERBOOK_KIWI},
+   {"cqdx", "CQDX KiwiSDR", RR_SDR_SOURCE_CQDX},
    {"novasdr", "NovaSDR", RR_SDR_SOURCE_NOVASDR},
    {"phantomsdr", "PhantomSDR", RR_SDR_SOURCE_PHANTOMSDR},
    {"web888", "Web-888", RR_SDR_SOURCE_WEB888},
@@ -65,8 +69,14 @@ static inline guint rr_sdr_sources_load(void) {
    guint mask = RR_SDR_SOURCE_ALL;
    if (g_key_file_load_from_file(file, path, G_KEY_FILE_NONE, NULL)) {
       GError *error = NULL;
-      gint value = g_key_file_get_integer(file, "directory", "visible_sources_v2", &error);
-      if (!error && value >= 0 && (guint)value <= RR_SDR_SOURCE_ALL)
+      gint value = g_key_file_get_integer(file,"directory","visible_sources_v3",&error);
+      if (error) {
+         g_clear_error(&error);
+         value = g_key_file_get_integer(file,"directory","visible_sources_v2",&error);
+         if (!error && value >= 0)
+            mask = ((guint)value & RR_SDR_SOURCE_ALL) |
+                   RR_SDR_SOURCE_CQDX | RR_SDR_SOURCE_RECEIVERBOOK_KIWI;
+      } else if (value >= 0 && (guint)value <= RR_SDR_SOURCE_ALL)
          mask = (guint)value & RR_SDR_SOURCE_ALL;
       g_clear_error(&error);
    }
@@ -82,6 +92,7 @@ static inline gboolean rr_sdr_sources_save(guint mask) {
     * "Other providers" aggregate; unrelated settings in this file survive. */
    g_key_file_load_from_file(file, path, G_KEY_FILE_NONE, NULL);
    g_key_file_set_integer(file, "directory", "visible_sources_v2", (gint)(mask & RR_SDR_SOURCE_ALL));
+   g_key_file_set_integer(file, "directory", "visible_sources_v3", (gint)(mask & RR_SDR_SOURCE_ALL));
    gsize length = 0;
    char *data = g_key_file_to_data(file, &length, NULL);
    gboolean ok = !g_mkdir_with_parents(parent, 0700) && g_file_set_contents(path, data, (gssize)length, NULL);
@@ -160,6 +171,8 @@ static inline guint rr_sdr_source_for(const char *driver, gboolean manual) {
    if (!strcmp(driver, "sdrlist")) return RR_SDR_SOURCE_SDRLIST;
    if (!strcmp(driver, "sdrx")) return RR_SDR_SOURCE_SDRX;
    if (!strcmp(driver, "receiverbook")) return RR_SDR_SOURCE_RECEIVERBOOK;
+   if (!strcmp(driver, "receiverbook-kiwi")) return RR_SDR_SOURCE_RECEIVERBOOK_KIWI;
+   if (!strcmp(driver, "cqdx")) return RR_SDR_SOURCE_CQDX;
    if (!strcmp(driver, "novasdr")) return RR_SDR_SOURCE_NOVASDR;
    if (!strcmp(driver, "phantomsdr")) return RR_SDR_SOURCE_PHANTOMSDR;
    if (!strcmp(driver, "web888") || !strcmp(driver, "web-888")) return RR_SDR_SOURCE_WEB888;
