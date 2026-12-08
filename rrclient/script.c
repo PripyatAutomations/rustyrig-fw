@@ -3,6 +3,7 @@
 #include <rrscript/host.h>
 #include <rrclient/script.gui.h>
 #include <rrclient/database.h>
+#include <rrclient/hotkeys.h>
 #include <rrclient/channel.presets.h>
 #include <rrclient/cmd.h>
 #include <rrclient/audio.h>
@@ -468,6 +469,7 @@ static void script_gui_core_command(const rr_event_message_t *message, void *unu
    }
    if (cmd.action == RR_GUI_RELEASE) {
       rrclient_script_chat_cancel_owner(cmd.owner);
+      rr_hotkey_unregister_owner(cmd.owner);
    }
    if (!script_gui_values) {
       return;
@@ -2552,8 +2554,104 @@ static rrs_value_t *native_routing_page(rrs_vm_t *vm, int argc, const rrs_value_
 #include "script.rackbay.inc"
 #include "script.api.inc"
 
+/* Hotkeys are core records, never GTK objects. Script actions are
+ * delivered to the originating VM through its owner-scoped event. */
+static void hotkey_field(rrs_value_t *row,const char *key,rrs_value_t *value) {
+   rrs_dict_put(row,key,value);rrs_value_free(value);
+}
+static rrs_value_t *hotkey_value(const rr_hotkey_info_t *v) {
+   rrs_value_t *row=rrs_dictionary();
+   hotkey_field(row,"id",rrs_string(v->id));
+   hotkey_field(row,"name",rrs_string(v->label));
+   hotkey_field(row,"keys",rrs_string(v->keys));
+   hotkey_field(row,"windows",rrs_string(v->windows));
+   hotkey_field(row,"default_keys",rrs_string(v->default_keys));
+   hotkey_field(row,"default_windows",rrs_string(v->default_windows));
+   hotkey_field(row,"conflict",rrs_boolean(v->conflict));
+   return row;
+}
+static rrs_value_t *native_hotkeys(rrs_vm_t *vm,int argc,const rrs_value_t *const args[],void *data) {
+   unsigned op=GPOINTER_TO_UINT(data);
+   for(int i=0;i<argc;i++) if(rrs_value_type(args[i])!=RRS_STRING) goto invalid;
+   const char *a=argc?rrs_value_string(args[0]):NULL;
+   const char *b=argc>1?rrs_value_string(args[1]):NULL;
+   const char *c=argc>2?rrs_value_string(args[2]):NULL;
+   if(op==1 && argc<=1) {
+      GPtrArray *list=rr_hotkey_list(a,NULL);
+      rrs_value_t *out=rrs_array();
+      for(unsigned i=0;i<list->len;i++) {
+         rrs_value_t *row=hotkey_value(g_ptr_array_index(list,i));
+         rrs_array_append(out,row);rrs_value_free(row);
+      }
+      g_ptr_array_unref(list);return out;
+   }
+   if(op==2 && argc==4) {
+      char owner[32];
+      if(!rrscript_host_vm_owner(vm,owner)) return rrs_boolean(false);
+      return rrs_boolean(rr_hotkey_register(a,b,c,rrs_value_string(args[3]),owner,NULL,NULL));
+   }
+   if(op==3 && argc==3) return rrs_boolean(rr_hotkey_set(a,b,c));
+   if(op==4 && argc==1) return rrs_boolean(rr_hotkey_reset(a));
+   if(op==5 && argc==1) {
+      char owner[32];
+      return rrs_boolean(rrscript_host_vm_owner(vm,owner)&&rr_hotkey_unregister(a,owner));
+   }
+   if(op==6 && !argc) {
+      char *scope=rr_hotkey_active_context();
+      rrs_value_t *out=rrs_string(scope);g_free(scope);return out;
+   }
+   if(op==7 && !argc) {
+      const rr_frontend_ops_t *frontend=frontend_ops();
+      return rrs_boolean(frontend&&frontend->script_gui_available&&frontend->script_gui_available());
+   }
+   if((op==8 || op==9) && argc<=1) {
+      char *scope=op==9?rr_hotkey_active_context():NULL;
+      GPtrArray *list=rr_hotkey_list(scope,NULL);
+      GString *out=g_string_new("");
+      for(unsigned i=0;i<list->len;i++) {
+         rr_hotkey_info_t *v=g_ptr_array_index(list,i);
+         if(a&&*a&&!g_strrstr(v->id,a)&&!g_strrstr(v->label,a)) continue;
+         g_string_append_printf(out,"%s | %s | %s | %s%s\n",v->id,*v->keys?v->keys:"(unbound)",*v->windows?v->windows:"(all)",v->label,v->conflict?" [possible conflict]":"");
+      }
+      rrs_value_t *result=rrs_string(out->str);
+      g_string_free(out,TRUE);g_ptr_array_unref(list);g_free(scope);return result;
+   }
+   if(op==10 && argc==1) {
+      GPtrArray *list=rr_hotkey_list(NULL,NULL);
+      rrs_value_t *out=NULL;
+      for(unsigned i=0;i<list->len;i++) {
+         rr_hotkey_info_t *v=g_ptr_array_index(list,i);
+         if(!strcmp(v->id,a)) {out=hotkey_value(v);break;}
+      }
+      g_ptr_array_unref(list);return out?out:rrs_null();
+   }
+   if(op==11 && argc==1) {
+      gint count=0;gchar **words=NULL;
+      bool ok=g_shell_parse_argv(a,&count,&words,NULL);
+      if(ok&&count==4&&!strcmp(words[0],"set"))
+         ok=rr_hotkey_set(words[1],words[2],words[3]);
+      else if(ok&&count==2&&!strcmp(words[0],"reset"))
+         ok=rr_hotkey_reset(words[1]);
+      else ok=false;
+      g_strfreev(words);return rrs_boolean(ok);
+   }
+invalid:
+   rrs_vm_raise(vm,"Invalid hotkeys API arguments");
+   return NULL;
+}
 static bool register_window_api(rrs_vm_t *vm) {
-   return rrs_vm_register_native(vm, "api.version", native_script_api, GINT_TO_POINTER(1)) &&
+   return rrs_vm_register_native(vm,"hotkeys.list",native_hotkeys,GINT_TO_POINTER(1)) &&
+          rrs_vm_register_native(vm,"hotkeys.register",native_hotkeys,GINT_TO_POINTER(2)) &&
+          rrs_vm_register_native(vm,"hotkeys.set",native_hotkeys,GINT_TO_POINTER(3)) &&
+          rrs_vm_register_native(vm,"hotkeys.reset",native_hotkeys,GINT_TO_POINTER(4)) &&
+          rrs_vm_register_native(vm,"hotkeys.unregister",native_hotkeys,GINT_TO_POINTER(5)) &&
+          rrs_vm_register_native(vm,"hotkeys.context",native_hotkeys,GINT_TO_POINTER(6)) &&
+          rrs_vm_register_native(vm,"hotkeys.gui",native_hotkeys,GINT_TO_POINTER(7)) &&
+          rrs_vm_register_native(vm,"hotkeys.text",native_hotkeys,GINT_TO_POINTER(8)) &&
+          rrs_vm_register_native(vm,"hotkeys.active",native_hotkeys,GINT_TO_POINTER(9)) &&
+          rrs_vm_register_native(vm,"hotkeys.get",native_hotkeys,GINT_TO_POINTER(10)) &&
+          rrs_vm_register_native(vm,"hotkeys.command",native_hotkeys,GINT_TO_POINTER(11)) &&
+          rrs_vm_register_native(vm, "api.version", native_script_api, GINT_TO_POINTER(1)) &&
           rrs_vm_register_native(vm, "api.capabilities", native_script_api, GINT_TO_POINTER(2)) &&
           rrs_vm_register_native(vm, "api.supports", native_script_api, GINT_TO_POINTER(3)) &&
           rrs_vm_register_native(vm, "rackbay.module", native_rackbay, GINT_TO_POINTER(1)) &&

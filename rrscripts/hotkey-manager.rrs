@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Shared manager: GTK form, terminal command fallback.
+void hk_refresh() {
+    ui.set("hk_list", hotkeys.text(ui.val("hk_filter")))
+}
+void hk_load() {
+    auto row = hotkeys.get(ui.val("hk_id"))
+    if (row == null) {
+        ui.set("hk_status", "Unknown action ID")
+        return
+    }
+    ui.set("hk_keys", row.keys)
+    ui.set("hk_windows", row.windows)
+    ui.set("hk_status", row.name + " | defaults: " + row.default_keys + " | " + row.default_windows)
+}
+void hk_open() {
+    ui.destroy("hk_manager")
+    ui.panel("hk_manager", "Hotkey Manager")
+    ui.size("hk_manager", 850, 600)
+    ui.add("hk_manager", "column", "hk_form", "")
+    ui.add("hk_form", "entry", "hk_filter", "Filter actions")
+    ui.add("hk_form", "readonly", "hk_list", "Registered actions")
+    ui.add("hk_form", "entry", "hk_id", "Action ID")
+    ui.add("hk_form", "entry", "hk_keys", "Keys (; separated; _ Shift, & Alt, ^ Ctrl, @ Super)")
+    ui.add("hk_form", "entry", "hk_windows", "Window regex (empty = all)")
+    ui.add("hk_form", "row", "hk_buttons", "")
+    ui.add("hk_buttons", "button", "hk_load", "Load action")
+    ui.add("hk_buttons", "button", "hk_apply", "Apply")
+    ui.add("hk_buttons", "button", "hk_reset", "Reset action")
+    ui.add("hk_buttons", "button", "hk_refresh", "Refresh")
+    ui.add("hk_form", "label", "hk_status", "")
+    ui.set("hk_list", hotkeys.text())
+    ui.show("hk_manager")
+}
+script("/hotkeys", "List, edit or reset registered hotkeys", {
+    if (event.args == "") {
+        if (hotkeys.gui()) { hk_open() }
+        else {
+            chat.print(hotkeys.text())
+            chat.print("/hotkeys active | /hotkeys set ID 'KEYS' 'REGEX' | /hotkeys reset ID")
+        }
+    } else if (event.args == "active") {
+        chat.print(hotkeys.active())
+    } else if (hotkeys.command(event.args)) {
+        chat.print("Hotkey updated")
+    } else {
+        chat.print("Invalid action or binding. /hotkeys set ID 'KEYS' 'REGEX' | /hotkeys reset ID")
+    }
+})
+event ui.change {
+    if (event.id == "hk_filter") { hk_refresh() }
+}
+event ui.click {
+    if (event.id == "hk_refresh") { hk_refresh() }
+    if (event.id == "hk_load") { hk_load() }
+    if (event.id == "hk_apply") {
+        if (hotkeys.set(ui.val("hk_id"), ui.val("hk_keys"), ui.val("hk_windows"))) {
+            hk_load()
+            hk_refresh()
+        } else { ui.set("hk_status", "Invalid action, binding, regex or save failed") }
+    }
+    if (event.id == "hk_reset") {
+        if (hotkeys.reset(ui.val("hk_id"))) { hk_load(); hk_refresh() }
+        else { ui.set("hk_status", "Reset failed") }
+    }
+}
