@@ -43,7 +43,7 @@ static const char *selected(void);
 static gboolean pipeline_result(const char *action, dict *row, const char *profile);
 static void set_status(const char *message);
 static void rig_visual_menu(GtkWidget *menu, const char *node);
-static void audio_append_wire_actions(GtkWidget *menu, guint node);
+static GtkWidget *audio_append_wire_actions(GtkWidget *menu, guint node);
 static void audio_arrange_menu(GtkWidget *menu);
 
 /* Server PCM graph state is staged in the v5 document, not in local
@@ -4140,7 +4140,6 @@ static void audio_physical_capture_menu(GdkEventButton *event, guint index) {
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), remove);
    if (node < view.count) {
       audio_page_menu_append(menu, view.ids[node]);
-      rig_visual_menu(menu, view.ids[node]);
    }
    server_audio_view_clear(&view);
    audio_append_wire_actions(menu, audio_capture_base() + index);
@@ -4693,6 +4692,7 @@ static void audio_block_menu(GdkEventButton *event, guint rig_index, guint slot)
       return;
    }
    GtkWidget *menu = gtk_menu_new();
+   GPtrArray *wire_choices = g_ptr_array_new();
    guint src = SB_COUNT;
    if (slot == SB_RX_HQ) {
       src = SB_CAPTURE;
@@ -4713,7 +4713,7 @@ static void audio_block_menu(GdkEventButton *event, guint rig_index, guint slot)
       g_object_set_data(G_OBJECT(item), "src", GUINT_TO_POINTER(src + 1));
       g_object_set_data(G_OBJECT(item), "dst", GUINT_TO_POINTER(slot + 1));
       g_signal_connect(item, "activate", G_CALLBACK(audio_menu_toggle), NULL);
-      gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+      g_ptr_array_add(wire_choices, item);
    }
    if (slot == SB_RIG) {
       const rr_server_audio_rig_view_t *view = g_ptr_array_index(audio_rigs, rig_index);
@@ -4733,7 +4733,7 @@ static void audio_block_menu(GdkEventButton *event, guint rig_index, guint slot)
       g_object_set_data(G_OBJECT(item), "src", GUINT_TO_POINTER(SB_SERIAL + 1));
       g_object_set_data(G_OBJECT(item), "dst", GUINT_TO_POINTER(SB_GAIN_CODEC + 1));
       g_signal_connect(item, "activate", G_CALLBACK(audio_menu_toggle), NULL);
-      gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+      g_ptr_array_add(wire_choices, item);
    }
    if (slot == SB_TX_16) {
       const rr_server_audio_rig_view_t *view = g_ptr_array_index(audio_rigs, rig_index);
@@ -4743,7 +4743,7 @@ static void audio_block_menu(GdkEventButton *event, guint rig_index, guint slot)
       g_object_set_data(G_OBJECT(item), "src", GUINT_TO_POINTER(SB_SERIAL + 1));
       g_object_set_data(G_OBJECT(item), "dst", GUINT_TO_POINTER(SB_TX_16 + 1));
       g_signal_connect(item, "activate", G_CALLBACK(audio_menu_toggle), NULL);
-      gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+      g_ptr_array_add(wire_choices, item);
    }
    if (slot == SB_GAIN_SERIAL) {
       const rr_server_audio_rig_view_t *view = g_ptr_array_index(audio_rigs, rig_index);
@@ -4753,7 +4753,7 @@ static void audio_block_menu(GdkEventButton *event, guint rig_index, guint slot)
       g_object_set_data(G_OBJECT(item), "src", GUINT_TO_POINTER(SB_NET_TX + 1));
       g_object_set_data(G_OBJECT(item), "dst", GUINT_TO_POINTER(SB_GAIN_SERIAL + 1));
       g_signal_connect(item, "activate", G_CALLBACK(audio_menu_toggle), NULL);
-      gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+      g_ptr_array_add(wire_choices, item);
    }
    if (slot == SB_NET_TX) {
       const rr_server_audio_rig_view_t *view = g_ptr_array_index(audio_rigs, rig_index);
@@ -4788,10 +4788,9 @@ static void audio_block_menu(GdkEventButton *event, guint rig_index, guint slot)
    guint node = rig_index * SB_COUNT + slot;
    if (node < graph.count) {
       audio_page_menu_append(menu, graph.ids[node]);
-      rig_visual_menu(menu, graph.ids[node]);
    }
    server_audio_view_clear(&graph);
-   audio_append_wire_actions(menu, rig_index * SB_COUNT + slot);
+   audio_wire_choices_append(audio_append_wire_actions(menu, rig_index * SB_COUNT + slot), wire_choices);
    g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
    gtk_widget_show_all(menu);
    gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
@@ -4883,6 +4882,7 @@ static void audio_modem_block_menu(GdkEventButton *event, guint index) {
       }
    }
    GtkWidget *menu = gtk_menu_new();
+   GPtrArray *wire_choices = g_ptr_array_new();
    const guint destinations[] = {SB_GAIN_CODEC, SB_TX_16};
    for (guint i = 0; i < G_N_ELEMENTS(destinations); i++) {
       const gboolean active = i == 0 ? network : playback;
@@ -4893,7 +4893,7 @@ static void audio_modem_block_menu(GdkEventButton *event, guint index) {
       g_object_set_data(G_OBJECT(item), "destination", GUINT_TO_POINTER(destinations[i] + 1));
       gtk_widget_set_sensitive(item, worker->is_sdr || (worker->online && worker->pcm_output));
       g_signal_connect(item, "activate", G_CALLBACK(audio_modem_menu_toggle), NULL);
-      gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+      g_ptr_array_add(wire_choices, item);
    }
    if (!g_str_has_prefix(worker->name, "rrs.")) {
       GtkWidget *inherit = gtk_menu_item_new_with_label("Inherit this rig's PCM routing");
@@ -4910,10 +4910,9 @@ static void audio_modem_block_menu(GdkEventButton *event, guint index) {
    guint node = audio_rigs->len * SB_COUNT + index;
    if (node < view.count) {
       audio_page_menu_append(menu, view.ids[node]);
-      rig_visual_menu(menu, view.ids[node]);
    }
    server_audio_view_clear(&view);
-   audio_append_wire_actions(menu, audio_rigs->len * SB_COUNT + index);
+   audio_wire_choices_append(audio_append_wire_actions(menu, audio_rigs->len * SB_COUNT + index), wire_choices);
    g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
    gtk_widget_show_all(menu);
    gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
@@ -5255,7 +5254,7 @@ static void audio_arrange_menu(GtkWidget *menu) {
    if (count < 2) return;
    rrui_gtk_patch_arrange_menu(menu,G_CALLBACK(audio_arrange_action),NULL);
 }
-static void audio_append_wire_actions(GtkWidget *menu, guint node) {
+static GtkWidget *audio_append_wire_actions(GtkWidget *menu, guint node) {
    audio_arrange_menu(menu);
    GPtrArray *ids = audio_wire_menu_roots(node);
    server_audio_view_t view;
@@ -5285,6 +5284,19 @@ static void audio_append_wire_actions(GtkWidget *menu, guint node) {
       "Server-owned hardware, SDR and transport nodes cannot be duplicated "
       "without a server-side instance factory.");
    g_ptr_array_unref(ids);
+   return gtk_widget_get_parent(ui.disconnect); /* Shared Wires submenu. */
+}
+/* Append specialist Connect/Disconnect items into the same shared Wires
+ * submenu as Disconnect All and Highlight, preserving their callbacks. */
+static void audio_wire_choices_append(GtkWidget *wires, GPtrArray *choices) {
+   for (guint i = 0; choices && i < choices->len; i++) {
+      GtkWidget *item = g_ptr_array_index(choices, i);
+      if (GTK_IS_MENU_SHELL(wires))
+         gtk_menu_shell_append(GTK_MENU_SHELL(wires), item);
+      else
+         gtk_widget_destroy(item);
+   }
+   if (choices) g_ptr_array_unref(choices);
 }
 static void audio_marquee_update(void) {
    if (!audio_marquee_active || !audio_rigs) {
@@ -5449,6 +5461,7 @@ static void audio_sdr_block_menu(GdkEventButton *event, guint node) {
    }
    const rr_server_audio_modem_view_t *worker = g_ptr_array_index(audio_modems, modem_index);
    GtkWidget *menu = gtk_menu_new();
+   GPtrArray *wire_choices = g_ptr_array_new();
    GtkWidget *tune = gtk_menu_item_new_with_label("Tune VFO");
    g_object_set_data(G_OBJECT(tune), "sdr-modem", GUINT_TO_POINTER(modem_index));
    g_signal_connect(tune, "activate", G_CALLBACK(audio_sdr_vfo_menu_action), NULL);
@@ -5467,16 +5480,15 @@ static void audio_sdr_block_menu(GdkEventButton *event, guint node) {
       g_object_set_data(G_OBJECT(option), "sdr-node", GUINT_TO_POINTER(node));
       g_object_set_data(G_OBJECT(option), "sdr-action", GUINT_TO_POINTER(edge + 1));
       g_signal_connect(option, "activate", G_CALLBACK(audio_sdr_menu_action), NULL);
-      gtk_menu_shell_append(GTK_MENU_SHELL(menu), option);
+      g_ptr_array_add(wire_choices, option);
    }
    server_audio_view_t view;
    server_audio_view_build(&view);
    if (node < view.count) {
       audio_page_menu_append(menu, view.ids[node]);
-      rig_visual_menu(menu, view.ids[node]);
    }
    server_audio_view_clear(&view);
-   audio_append_wire_actions(menu, node);
+   audio_wire_choices_append(audio_append_wire_actions(menu, node), wire_choices);
    g_signal_connect_swapped(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), menu);
    gtk_widget_show_all(menu);
    gtk_menu_popup_at_pointer(GTK_MENU(menu), (GdkEvent *)event);
