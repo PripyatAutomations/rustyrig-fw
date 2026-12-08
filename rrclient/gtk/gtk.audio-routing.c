@@ -1037,6 +1037,7 @@ static gboolean graph_force_prune;
  * further out. */
 static double graph_zoom = 1.0, graph_wheel_zoom = 1.0;
 static double graph_scale = 1.0, graph_offset_x, graph_offset_y;
+static gboolean group_dragging;
 /* Horizontal panning cannot expose space before the graph's left edge. Zero is the auto-centered starting position when the graph fits. */
 static double graph_pan_x, graph_pan_y;
 
@@ -5392,7 +5393,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    double fit = MIN(available_w / natural_w, available_h / natural_h);
 
    /* Keep pointer coordinates stable throughout a block drag; changes to layout bounds must not rescale the canvas mid-gesture. */
-   if (!group_dragging && graph_node_drag < 0 && routing_control_drag_index < 0) {
+   if (!group_dragging && !routing_trunk_drag[0] && graph_node_drag < 0 && routing_control_drag_index < 0) {
       graph_scale = MAX(0.01, MAX(.80 * gtk_ui_geometry_scale(), fit) * graph_zoom * graph_wheel_zoom);
       /* After a zoom, delete, or page change, do not leave the viewport
        * parked in empty space beyond the current content. */
@@ -13466,7 +13467,7 @@ typedef struct {
 static GPtrArray *group_blocks;
 static rrui_patch_group_t *group_controller;
 static double group_last_dx, group_last_dy;
-static gboolean group_dragging, group_moved;
+static gboolean group_moved;
 /* Movement and collision behavior now belong to the common RustyUI core. */
 static guint group_obstacle_mode;
 static double group_push_threshold = 28.;
@@ -14460,7 +14461,9 @@ static gboolean routing_graph_motion(GtkWidget *widget, GdkEventMotion *event, g
    }
    if (routing_trunk_drag[0]) {
       double x, y;
-      if (graph_pointer(event->x, event->y, &x, &y) && routing_trunk_graph) {
+      const double sx = CLAMP(event->x, 0., MAX(1, gtk_widget_get_allocated_width(graph_canvas)));
+      const double sy = CLAMP(event->y, 0., MAX(1, gtk_widget_get_allocated_height(graph_canvas)));
+      if (graph_pointer(sx, sy, &x, &y) && routing_trunk_graph) {
          (void)rrs_patch_node_move(routing_trunk_graph, routing_trunk_drag, MAX(0., x - routing_trunk_drag_dx), MAX(0., y - routing_trunk_drag_dy));
          if (graph_canvas) {
             gtk_widget_queue_draw(graph_canvas);
