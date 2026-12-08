@@ -46,7 +46,7 @@ static PublicSource sources[] = {
    {.provider="receiverbook", .default_url="https://www.receiverbook.de/map?type=openwebrx"},
    {.provider="sdrx", .default_url="https://sdrx.io/stations.json"},
    {.provider="cqdx", .default_url="https://cqdx.io/api/v1/receivers/kiwisdr"},
-   {.provider="receiverbook-kiwi", .default_url="https://www.receiverbook.de/map?type=kiwisdr"}
+   {.provider="rbkiwi", .default_url="https://www.receiverbook.de/map?type=kiwisdr"}
 };
 static sqlite3 *db;
 static char *cache_path;
@@ -142,7 +142,7 @@ static char *normalize_receiverbook(const char *html, bool kiwi) {
       if (d) dict_free(d);
       return NULL;
    }
-   GString *out=g_string_new(kiwi ? "{\"schema\":1,\"provider\":\"receiverbook-kiwi\",\"receivers\":[" : "{\"schema\":1,\"provider\":\"receiverbook\",\"receivers\":[");
+   GString *out=g_string_new(kiwi ? "{\"schema\":1,\"provider\":\"rbkiwi\",\"receivers\":[" : "{\"schema\":1,\"provider\":\"receiverbook\",\"receivers\":[");
    unsigned added=0;
    for (unsigned i=0;i<10000 && out->len<MAX_BODY;++i) {
       char base[48];
@@ -283,7 +283,7 @@ static char *normalize_sdrx(const char *raw) {
 static char *normalize(PublicSource *s,const char *raw) {
    if (!raw || strlen(raw)>MAX_BODY) return NULL;
    if (!strcmp(s->provider,"receiverbook")) return normalize_receiverbook(raw,false);
-   if (!strcmp(s->provider,"receiverbook-kiwi")) return normalize_receiverbook(raw,true);
+   if (!strcmp(s->provider,"rbkiwi")) return normalize_receiverbook(raw,true);
    if (!strcmp(s->provider,"cqdx")) return normalize_cqdx(raw);
    if (!strcmp(s->provider,"sdrx")) return normalize_sdrx(raw);
    bool list=!strcmp(s->provider,"sdrlist");
