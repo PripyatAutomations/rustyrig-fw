@@ -360,16 +360,203 @@ void wz_save_rig(int i) {
     }
 }
 
-void wz_settings(string parent) {
+bool wz_admin_ready() {
+    if (state.get("wz.pending") != "") {
+        wz_status("Wait for the current server request.")
+        return false
+    }
+    if (state.get("wz.adminvalid") != true) {
+        wz_status("Reload the wizard to obtain current server values.")
+        return false
+    }
+    return true
+}
+
+void wz_setting_form(string parent, int i, dict row) {
+    string id = "wz_setting_" + string.str(i)
+    state.set("wz.setting.expected.s" + string.str(i), row.value)
+    ui.add(parent, "frame", id, row.label)
+    wz_label(id, id + "_key", row.key)
+    if (!row.writable) {
+        wz_label(id, id + "_value", row.value)
+        wz_label(id, id + "_note", "Read-only or module not installed.")
+    } else {
+        if (row.kind == "bool") {
+            ui.add(id, "check", id + "_value", "Enabled", row.value)
+        } else if (row.kind == "choice") {
+            ui.add(id, "combo", id + "_value", "", row.choices)
+            ui.set(id + "_value", row.value)
+        } else {
+            ui.add(id, "entry", id + "_value", row.label, row.value)
+        }
+        ui.add(id, "button", id + "_save", "Save for next restart")
+        wz_label(id, id + "_note", "Active: " + row.active + " | Saved: " + row.value)
+    }
+    ui.add(parent, "separator", id + "_space", "")
+}
+
+void wz_settings(string parent, bool modules) {
     int i = 0
     while (i < state.get("wz.setting.count")) {
         dict row = state.get("wz.setting.s" + string.str(i))
-        string id = "wz_setting_" + string.str(i)
-        wz_label(parent, id + "_key", row.key)
-        wz_label(parent, id + "_value", row.value)
-        ui.add(parent, "separator", id + "_space", "")
+        if ((modules && row.action == "module") ||
+            (!modules && row.action == "setting")) {
+            wz_setting_form(parent, i, row)
+        }
         i++
     }
+}
+
+void wz_save_setting(int i) {
+    if (!wz_admin_ready()) {
+        return
+    }
+    dict row = state.get("wz.setting.s" + string.str(i))
+    if (!row.writable) {
+        return
+    }
+    string value = ""
+    string id = "wz_setting_" + string.str(i)
+    if (row.kind == "bool") {
+        value = ui.val(id + "_value") ? "true" : "false"
+    } else {
+        value = ui.val(id + "_value")
+    }
+    string expected = state.get("wz.setting.expected.s" + string.str(i))
+    if (value == expected) {
+        wz_status("No changes to save.")
+        return
+    }
+    dict fields = dict { key=row.key; expected=expected; value=value; };
+    state.set("wz.pending.setting", i)
+    state.set("wz.pending.key", row.key)
+    state.set("wz.pending.value", value)
+    wz_pending("setting")
+    if (!server.config.setting.save(wz_profile(), fields)) {
+        wz_pending("")
+        wz_status("Unable to submit setting.")
+    } else {
+        wz_status("Awaiting server confirmation.")
+    }
+}
+
+void wz_user_form(string parent, int i, dict row) {
+    string id = "wz_user_" + string.str(i)
+    ui.add(parent, "frame", id, row.name)
+    if (!row.writable || string.length(row.permissions) >= 255) {
+        wz_label(id, id + "_permissions", "Privileges: " + row.permissions)
+        wz_label(id, id + "_readonly", "Protected or too long for this editor. Use Admin for advanced edits.")
+    } else {
+        wz_entry(id, id + "_permissions", "Comma-separated privileges", row.permissions)
+        wz_entry(id, id + "_sessions", "Maximum simultaneous sessions (1–32)", string.str(row.maxsessions))
+        ui.add(id, "check", id + "_enabled", "Account enabled", row.enabled ? "true" : "false")
+        ui.add(id, "button", id + "_save", "Save account and privileges")
+    }
+    ui.add(parent, "separator", id + "_space", "")
+}
+
+void wz_users(string parent) {
+    state.set("wz.users.parent", parent)
+    dict catalog = state.get("wz.catalog")
+    if (catalog == null || !catalog.users_writable) {
+        wz_label(parent, "wz_users_denied", "Local owner privilege is required for account editing.")
+        return
+    }
+    ui.add(parent, "column", "wz_user_list", "")
+    int i = 0
+    while (i < state.get("wz.user.count")) {
+        wz_user_form("wz_user_list", i, state.get("wz.user.u" + string.str(i)))
+        i++
+    }
+    ui.add(parent, "frame", "wz_new_user", "Add user")
+    wz_entry("wz_new_user", "wz_new_username", "Username", "")
+    wz_entry("wz_new_user", "wz_new_privileges", "Comma-separated privileges", "view,chat")
+    wz_entry("wz_new_user", "wz_new_sessions", "Maximum simultaneous sessions (1–32)", "1")
+    wz_label("wz_new_user", "wz_new_hint", "The server generates a temporary password and sends it in a private notice. The new operator must change it on login.")
+    ui.add("wz_new_user", "button", "wz_user_add", "Create account")
+}
+
+void wz_save_user(int i) {
+    if (!wz_admin_ready()) {
+        return
+    }
+    dict catalog = state.get("wz.catalog")
+    if (!catalog.users_writable) {
+        return
+    }
+    bool create = i < 0
+    dict fields
+    string name = ""
+    if (create) {
+        name = ui.val("wz_new_username")
+        fields = dict { name=name; permissions=ui.val("wz_new_privileges");
+            maxsessions=ui.val("wz_new_sessions"); };
+    } else {
+        dict row = state.get("wz.user.u" + string.str(i))
+        if (!row.writable || string.length(row.permissions) >= 255) {
+            return
+        }
+        string id = "wz_user_" + string.str(i)
+        name = row.name
+        fields = dict { name=name; permissions=ui.val(id + "_permissions");
+            maxsessions=ui.val(id + "_sessions"); enabled=ui.val(id + "_enabled") ? "1" : "0";
+            expected_permissions=row.permissions; expected_maxsessions=string.str(row.maxsessions);
+            expected_enabled=row.enabled ? "1" : "0"; };
+    }
+    state.set("wz.pending.user", i)
+    state.set("wz.pending.key", name)
+    wz_pending("user")
+    bool sent = false
+    if (create) {
+        sent = server.config.user.add(wz_profile(), fields)
+    } else {
+        sent = server.config.user.save(wz_profile(), fields)
+    }
+    if (!sent) {
+        wz_pending("")
+        wz_status("Unable to submit account changes.")
+    } else {
+        wz_status("Awaiting account confirmation.")
+    }
+}
+
+void wz_setup_result(dict reply) {
+    if (reply.key != state.get("wz.pending.key")) {
+        return
+    }
+    string pending = state.get("wz.pending")
+    if ((reply.action == "setting-result" && pending != "setting") ||
+        (reply.action == "user-result" && pending != "user")) {
+        return
+    }
+    wz_pending("")
+    if (!reply.ok) {
+        state.set("wz.adminvalid", false)
+        wz_status(reply.message)
+        return
+    }
+    if (pending == "setting") {
+        int i = state.get("wz.pending.setting")
+        dict row = state.get("wz.setting.s" + string.str(i))
+        string value = state.get("wz.pending.value")
+        state.set("wz.setting.expected.s" + string.str(i), value)
+        ui.set("wz_setting_" + string.str(i) + "_note",
+            "Active: " + row.active + " | Saved: " + value)
+    } else {
+        int i = state.get("wz.pending.user")
+        if (i < 0) {
+            i = state.get("wz.user.count")
+            state.set("wz.user.count", i + 1)
+            state.set("wz.user.u" + string.str(i), reply)
+            wz_user_form("wz_user_list", i, reply)
+            ui.set("wz_new_username", "")
+            ui.set("wz_new_privileges", "view,chat")
+            ui.set("wz_new_sessions", "1")
+        } else {
+            state.set("wz.user.u" + string.str(i), reply)
+        }
+    }
+    wz_status(reply.message)
 }
 
 void wz_page(int index) {
@@ -460,7 +647,13 @@ void wz_build() {
                 wz_rigs(id)
             }
             if (field.action == "settings") {
-                wz_settings(id)
+                wz_settings(id, false)
+            }
+            if (field.action == "modules") {
+                wz_settings(id, true)
+            }
+            if (field.action == "users") {
+                wz_users(id)
             }
             if (field.kind == "button") {
                 state.set("wz.action.p" + string.str(i) + ".f" + string.str(j), field.action)
@@ -507,6 +700,8 @@ void wz_open(string profile, string scope) {
     state.set("wz.rig.count", 0)
     state.set("wz.device.count", 0)
     state.set("wz.setting.count", 0)
+    state.set("wz.user.count", 0)
+    state.set("wz.adminvalid", false)
 
     ui.dialog("wz_dialog", "Configuration Wizard — " + profile)
     ui.size("wz_dialog", 540, 520)
@@ -543,6 +738,18 @@ script("/client-setup", "Open the client configuration wizard", {
     wz_open("", "client")
 })
 
+event client.setup.wizard.open {
+    if (event.scope == "client") {
+        wz_open("", "client")
+    } else {
+        string profile = event.profile
+        if (profile == "") {
+            profile = server.config.profile()
+        }
+        wz_open(profile, "server")
+    }
+}
+
 event script.init {
     state.set("wz.active", false)
     state.set("wz.pending", "")
@@ -570,8 +777,14 @@ event client.server.config.catalog {
         return
     }
 
-    if (state.get("wz.active") != true || event.profile != wz_profile() ||
-        state.get("wz.pending") != "catalog") {
+    if (state.get("wz.active") != true || event.profile != wz_profile()) {
+        return
+    }
+    if (event.action == "setting-result" || event.action == "user-result") {
+        wz_setup_result(event)
+        return
+    }
+    if (state.get("wz.pending") != "catalog") {
         return
     }
 
@@ -580,6 +793,7 @@ event client.server.config.catalog {
         state.set("wz.rig.count", 0)
         state.set("wz.device.count", 0)
         state.set("wz.setting.count", 0)
+        state.set("wz.user.count", 0)
     } else if (event.action == "rig") {
         int i = state.get("wz.rig.count")
         state.set("wz.rig.r" + string.str(i), event)
@@ -588,15 +802,20 @@ event client.server.config.catalog {
         int i = state.get("wz.device.count")
         state.set("wz.device.d" + string.str(i), event)
         state.set("wz.device.count", i + 1)
-    } else if (event.action == "setting") {
+    } else if (event.action == "setting" || event.action == "module") {
         int i = state.get("wz.setting.count")
         state.set("wz.setting.s" + string.str(i), event)
         state.set("wz.setting.count", i + 1)
+    } else if (event.action == "user") {
+        int i = state.get("wz.user.count")
+        state.set("wz.user.u" + string.str(i), event)
+        state.set("wz.user.count", i + 1)
     } else if (event.action == "graph") {
         state.set("wz.graph", event.data)
         state.set("wz.revision", string.int(event.revision))
         state.set("wz.graphvalid", event.revision_valid)
     } else if (event.action == "end") {
+        state.set("wz.adminvalid", true)
         wz_pending("")
         wz_build()
     }
@@ -700,6 +919,7 @@ event ui.timer {
     if (event.id == "wz-timeout" && state.get("wz.active") == true) {
         wz_pending("")
         state.set("wz.graphvalid", false)
+        state.set("wz.adminvalid", false)
         wz_status("No server acknowledgment. Reopen to verify what was saved before retrying.")
     }
 }
@@ -707,6 +927,26 @@ event ui.timer {
 event ui.click {
     if (state.get("wz.active") != true) {
         return
+    }
+    if (event.id == "wz_user_add") {
+        wz_save_user(-1)
+        return
+    }
+    int field_index = 0
+    while (field_index < state.get("wz.setting.count")) {
+        if (event.id == "wz_setting_" + string.str(field_index) + "_save") {
+            wz_save_setting(field_index)
+            return
+        }
+        field_index++
+    }
+    field_index = 0
+    while (field_index < state.get("wz.user.count")) {
+        if (event.id == "wz_user_" + string.str(field_index) + "_save") {
+            wz_save_user(field_index)
+            return
+        }
+        field_index++
     }
     if (event.id == "wz_card_add") {
         wz_save_card()
