@@ -1,7 +1,7 @@
 name: RustyScript audio and routing integration
 on:
   push:
-    branches: [main, semantic-actions]
+    branches: [main, experiments]
     paths:
       - 'rrscript/audio.bindings.c'
       - 'rrscript/sequence.bindings.c'
@@ -80,7 +80,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: PripyatAutomations/librustyaxe
-          ref: ${{ github.ref_name == 'semantic-actions' && 'semantic-actions' || 'main' }}
+          ref: ${{ github.ref_name == 'experiments' && 'experiments' || 'main' }}
           path: deps/librustyaxe
       - uses: actions/checkout@v4
         with:
