@@ -244,7 +244,31 @@ static gboolean server_mark_release(GdkEventButton *event) {
 
 static GtkWidget *audio_wire_sag_spin;
 static gulong audio_wire_sag_handler;
+static GtkWidget *audio_shadow_spins[4];
+static gboolean audio_shadow_updating;
 static void audio_wire_sag_changed(GtkSpinButton *, gpointer);
+static void audio_shadows_changed(GtkSpinButton *spin, gpointer unused) {
+   (void)spin; (void)unused;
+   if (audio_shadow_updating) return;
+   for (guint i = 0; i < G_N_ELEMENTS(audio_shadow_spins); i++)
+      if (!GTK_IS_SPIN_BUTTON(audio_shadow_spins[i])) return;
+   rr_gtk_routing_shadows_set(
+      gtk_spin_button_get_value(GTK_SPIN_BUTTON(audio_shadow_spins[0])),
+      gtk_spin_button_get_value(GTK_SPIN_BUTTON(audio_shadow_spins[1])),
+      gtk_spin_button_get_value(GTK_SPIN_BUTTON(audio_shadow_spins[2])),
+      gtk_spin_button_get_value(GTK_SPIN_BUTTON(audio_shadow_spins[3])));
+}
+void gtk_server_routing_shadows_sync(double block_size, double block_offset,
+                                     double wire_size, double wire_offset) {
+   const double values[4] = {block_size, block_offset, wire_size, wire_offset};
+   audio_shadow_updating = TRUE;
+   for (guint i = 0; i < G_N_ELEMENTS(values); i++)
+      if (GTK_IS_SPIN_BUTTON(audio_shadow_spins[i]) &&
+          fabs(gtk_spin_button_get_value(GTK_SPIN_BUTTON(audio_shadow_spins[i])) - values[i]) > .0001)
+         gtk_spin_button_set_value(GTK_SPIN_BUTTON(audio_shadow_spins[i]), values[i]);
+   audio_shadow_updating = FALSE;
+   if (audio_canvas) gtk_widget_queue_draw(audio_canvas);
+}
 static void server_wire_knob_toggled(GtkToggleButton *toggle, gpointer unused) {
    (void)unused;
    gtk_patchbay_wire_knob_set_visible(gtk_toggle_button_get_active(toggle));
@@ -7971,21 +7995,24 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_widget_set_tooltip_text(inactive_check, RRUI_PATCH_SHOW_INACTIVE_HELP);
    g_signal_connect(inactive_check, "toggled", G_CALLBACK(server_show_inactive_changed), NULL);
    gtk_box_pack_start(GTK_BOX(settings_body), inactive_check, FALSE, FALSE, 0);
-   GtkWidget *wire_sag = gtk_spin_button_new_with_range(0., 240., 10.);
-   audio_wire_sag_spin = wire_sag;
-   g_object_add_weak_pointer(G_OBJECT(wire_sag), (gpointer *)&audio_wire_sag_spin);
-   gtk_spin_button_set_value(GTK_SPIN_BUTTON(wire_sag), rr_gtk_graph_wire_sag());
-   GtkWidget *wire_label = gtk_label_new("Wire sag");
-   gtk_label_set_xalign(GTK_LABEL(wire_label), 0.);
-   gtk_box_pack_start(GTK_BOX(settings_body), wire_label, FALSE, FALSE, 0);
-   GtkWidget *wire_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-   gtk_box_pack_start(GTK_BOX(wire_row), wire_sag, FALSE, FALSE, 0);
-   GtkWidget *wire_knob = gtk_check_button_new_with_label("Knob?");
-   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wire_knob), gtk_patchbay_wire_knob_visible());
-   gtk_widget_set_tooltip_text(wire_knob, "Show the floating Wire Sag knob");
-   g_signal_connect(wire_knob, "toggled", G_CALLBACK(server_wire_knob_toggled), NULL);
-   gtk_box_pack_start(GTK_BOX(wire_row), wire_knob, FALSE, FALSE, 0);
-   gtk_box_pack_start(GTK_BOX(settings_body), wire_row, FALSE, FALSE, 0);
+   double block_shadow_size, block_shadow_offset, wire_shadow_size, wire_shadow_offset;
+   rr_gtk_routing_shadows_get(&block_shadow_size, &block_shadow_offset,
+                               &wire_shadow_size, &wire_shadow_offset);
+   rrui_gtk_patch_wire_settings_t wire_controls = rrui_gtk_patch_wire_settings(
+      settings_body, rr_gtk_routing_wire_sag_get(), gtk_patchbay_wire_knob_visible(),
+      block_shadow_size, block_shadow_offset, wire_shadow_size, wire_shadow_offset);
+   audio_wire_sag_spin = wire_controls.sag;
+   g_object_add_weak_pointer(G_OBJECT(wire_controls.sag), (gpointer *)&audio_wire_sag_spin);
+   g_signal_connect(wire_controls.knob, "toggled", G_CALLBACK(server_wire_knob_toggled), NULL);
+   GtkWidget *shadow_inputs[4] = {
+      wire_controls.block_size, wire_controls.block_offset,
+      wire_controls.wire_size, wire_controls.wire_offset
+   };
+   for (guint i = 0; i < G_N_ELEMENTS(shadow_inputs); i++) {
+      audio_shadow_spins[i] = shadow_inputs[i];
+      g_object_add_weak_pointer(G_OBJECT(shadow_inputs[i]), (gpointer *)&audio_shadow_spins[i]);
+      g_signal_connect(shadow_inputs[i], "value-changed", G_CALLBACK(audio_shadows_changed), NULL);
+   }
    gtk_container_add(GTK_CONTAINER(settings_popover), settings_body);
    gtk_widget_show_all(settings_body);
    gtk_menu_button_set_popover(GTK_MENU_BUTTON(settings), settings_popover);
@@ -8077,7 +8104,7 @@ GtkWidget *gtk_server_routing_page(void) {
    g_signal_connect(page, "map", G_CALLBACK(audio_page_mapped), NULL);
    g_signal_connect(page, "unmap", G_CALLBACK(audio_page_unmapped), NULL);
    g_signal_connect(auto_button, "clicked", G_CALLBACK(audio_auto_layout), NULL);
-   audio_wire_sag_handler = g_signal_connect(wire_sag, "value-changed", G_CALLBACK(audio_wire_sag_changed), NULL);
+   audio_wire_sag_handler = g_signal_connect(wire_controls.sag, "value-changed", G_CALLBACK(audio_wire_sag_changed), NULL);
    g_signal_connect(refresh, "clicked", G_CALLBACK(audio_fetch), NULL);
    g_signal_connect(audio_save_button, "clicked", G_CALLBACK(audio_save), NULL);
    g_signal_connect(advanced, "clicked", G_CALLBACK(advanced_graph_open), NULL);
