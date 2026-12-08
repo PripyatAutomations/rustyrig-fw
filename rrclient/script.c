@@ -1334,7 +1334,11 @@ static rrs_value_t *native_wizard_attach(rrs_vm_t *vm, int argc, const rrs_value
       rrs_vm_raise(vm, "ui.wizard.attach()");
       return NULL;
    }
-   return rrs_boolean(rrscript_host_wizard_attach(vm));
+   if (!rrscript_host_wizard_attach(vm)) {
+      rrs_vm_raise(vm, "Wizard page has no active controller; open the setup wizard to run this page");
+      return NULL;
+   }
+   return rrs_boolean(true);
 }
 
 /* Bounded arrays are values in RustyScript. Expose safe inspection for
