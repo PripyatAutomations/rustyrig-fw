@@ -12,7 +12,7 @@ void wz_status(string message) {
 }
 
 void wz_label(string parent, string id, string value) {
-    ui.add(parent, "label", id, value)
+    widget rr_ui_auto_15 = ui.widget.create(parent, "label", id, value)
     ui.wrap(id, true)
 }
 
@@ -78,10 +78,10 @@ void wz_build() {
     while (i < count) {
         dict page = ui.wizard.at(pages, i)
         string root = "wz_page_" + string.str(i)
-        ui.add("wz_scroll", "column", root, "")
+        widget rr_ui_auto_81 = ui.widget.create("wz_scroll", "column", root, "")
         wz_label(root, root + "_title", page.title)
         ui.text_style(root + "_title", "B")
-        ui.add(root, "separator", root + "_heading_space", "")
+        widget rr_ui_auto_84 = ui.widget.create(root, "separator", root + "_heading_space", "")
         state.set("wz.page.root", root)
         bool loaded = ui.wizard.module(page.file, true)
         state.set("wz.page.loaded.p" + string.str(i), loaded)
