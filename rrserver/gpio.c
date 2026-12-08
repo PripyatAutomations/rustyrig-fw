@@ -110,3 +110,15 @@ bool rr_gpio_write(const rr_hardware_device_t *device,bool active) {
    if (!line || !line->output) { errno=EPERM; return false; }
    return rrgpio_host_write_line(line->request,active);
 }
+
+bool rr_gpio_metadata(const rr_hardware_device_t *device, unsigned *offset,
+                      bool *output, bool *active_low, bool *safe) {
+   if (!device || strcmp(rr_hardware_driver(device),"gpiod-line")) return false;
+   const gpio_line_t *line=rr_hardware_data(device);
+   if (!line) return false;
+   if (offset) *offset=line->offset;
+   if (output) *output=line->output;
+   if (active_low) *active_low=line->active_low;
+   if (safe) *safe=line->safe;
+   return true;
+}
