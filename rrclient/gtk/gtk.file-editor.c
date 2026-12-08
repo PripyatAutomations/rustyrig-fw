@@ -41,6 +41,8 @@
 #include "gtk.channel-presets.h"
 #include "gtk.audio-routing.h"
 #include "gtk.profile.h"
+#include "gtk.scripts.h"
+#include "gtk.logview.h"
 extern GtkWidget *main_window;
 
 extern dict *cfg;
@@ -3499,12 +3501,34 @@ static void debug_current_refresh(GtkWidget *widget, gpointer data) {
    gtk_label_set_text(GTK_LABEL(label), def->type == DEFCONFIG_PASSWORD ? "********" : value ? value : def->val ? def->val : "");
 }
 
+static void debug_open_script_debugger(GtkButton *button, gpointer user) {
+   (void)button;
+   gtk_popover_popdown(GTK_POPOVER(user));
+   gtk_scripts_debug_open();
+}
+static void debug_open_log_settings(GtkButton *button, gpointer user) {
+   (void)button;
+   gtk_popover_popdown(GTK_POPOVER(user));
+   gtk_log_settings_open();
+}
 static void debug_popover_refresh(GtkWidget *popover, gpointer unused) {
    (void)unused;
    GtkWidget *old = gtk_bin_get_child(GTK_BIN(popover));
    if (old) gtk_widget_destroy(old);
    GtkWidget *body = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
    gtk_container_set_border_width(GTK_CONTAINER(body), 8);
+   GtkWidget *debugger = gtk_button_new_with_label("Script Debugger");
+   gtk_widget_set_halign(debugger, GTK_ALIGN_START);
+   gtk_widget_set_tooltip_text(debugger, "Open the RustyScript debugger");
+   g_signal_connect(debugger, "clicked", G_CALLBACK(debug_open_script_debugger), popover);
+   GtkWidget *actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+   gtk_box_pack_start(GTK_BOX(actions), debugger, FALSE, FALSE, 0);
+   GtkWidget *logs = rr_icon_button("settings");
+   gtk_button_set_label(GTK_BUTTON(logs), "Log Settings");
+   gtk_widget_set_tooltip_text(logs, "Open the Log tab's Logger Settings dialog");
+   g_signal_connect(logs, "clicked", G_CALLBACK(debug_open_log_settings), popover);
+   gtk_box_pack_start(GTK_BOX(actions), logs, FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(body), actions, FALSE, FALSE, 0);
    GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
    gtk_widget_set_size_request(scroll, 720, 320);
@@ -3564,9 +3588,11 @@ static void debug_popover_refresh(GtkWidget *popover, gpointer unused) {
 GtkWidget *gtk_debug_menu_button_new(void);
 GtkWidget *gtk_debug_menu_button_new(void) {
    GtkWidget *button = gtk_menu_button_new();
-   gtk_button_set_label(GTK_BUTTON(button), "Debug");
+   gtk_button_set_image(GTK_BUTTON(button), rr_icon_new("script-debugger"));
+   gtk_button_set_always_show_image(GTK_BUTTON(button), TRUE);
    gtk_button_set_relief(GTK_BUTTON(button), GTK_RELIEF_NONE);
-   gtk_widget_set_tooltip_text(button, "Debug and profiling settings");
+   gtk_widget_set_tooltip_text(button, "Debug: Script Debugger, Log Settings and profiling");
+   atk_object_set_name(gtk_widget_get_accessible(button), "Debug");
    GtkWidget *popover = gtk_popover_new(button);
    gtk_menu_button_set_popover(GTK_MENU_BUTTON(button), popover);
    g_signal_connect(popover, "show", G_CALLBACK(debug_popover_refresh), NULL);

@@ -34,9 +34,9 @@ static int server_sql_trace(unsigned type, void *unused, void *statement, void *
    (void)unused;
    (void)extra;
    if (type == SQLITE_TRACE_STMT && statement && cfg_get_bool("debug.db.show-sql", false)) {
-      char *safe = rr_sql_trace_safe_statement(statement);
-      Log(LOG_INFO, "debug.db", "Server SQL: %s", safe);
-      g_free(safe);
+      char *sql = rr_sql_trace_statement(statement, cfg_get_bool("debug.db.show-sql-unredacted", false));
+      Log(LOG_INFO, "debug.db", "Server SQL: %s", sql);
+      g_free(sql);
    }
    return 0;
 }

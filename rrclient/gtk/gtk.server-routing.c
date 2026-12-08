@@ -1382,7 +1382,12 @@ static void audio_drag_edge_scroll(GdkEventMotion *event) {
    double vw = gtk_adjustment_get_page_size(h);
    double vh = gtk_adjustment_get_page_size(v);
    double dx = 0., dy = 0.;
-   rrui_patch_edge_delta(event->x - gtk_adjustment_get_value(h), event->y - gtk_adjustment_get_value(v), vw, vh, 48., 18., &dx, &dy);
+   double px = event->x - gtk_adjustment_get_value(h);
+   double py = event->y - gtk_adjustment_get_value(v);
+   if (px < 0. || py < 0. || px > vw || py > vh) {
+      return; /* GTK pointer grab outside the viewport is not edge-panning. */
+   }
+   rrui_patch_edge_delta(px, py, vw, vh, 48., 18., &dx, &dy);
    double max_x = MAX(0., MIN(gtk_adjustment_get_upper(h) - vw, (audio_drag_limit_x + RR_GTK_GRAPH_NODE_W + 48.) * audio_zoom - vw));
    double max_y = MAX(0., MIN(gtk_adjustment_get_upper(v) - vh, (audio_drag_limit_y + RR_GTK_GRAPH_NODE_H + 48.) * audio_zoom - vh));
    gtk_adjustment_set_value(h, CLAMP(gtk_adjustment_get_value(h) + dx, 0., max_x));
@@ -6666,6 +6671,13 @@ static gboolean audio_canvas_motion(GtkWidget *widget, GdkEventMotion *event, gp
       audio_drag_edge_scroll(event);
    }
    double x = event->x / audio_zoom, y = event->y / audio_zoom;
+   if (audio_drag_node >= 0 && audio_scroller) {
+      GtkAdjustment *h = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(audio_scroller));
+      GtkAdjustment *v = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(audio_scroller));
+      const double left = gtk_adjustment_get_value(h), top = gtk_adjustment_get_value(v);
+      x = CLAMP(event->x, left, left + gtk_adjustment_get_page_size(h)) / audio_zoom;
+      y = CLAMP(event->y, top, top + gtk_adjustment_get_page_size(v)) / audio_zoom;
+   }
    if (audio_drag_node >= 0 && audio_rigs && audio_document) {
       const guint index = (guint)audio_drag_node;
       const guint rig_count = audio_rigs->len * SB_COUNT;
