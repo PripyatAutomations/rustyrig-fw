@@ -1279,6 +1279,8 @@ static bool admin_backend_graph_reconcile(rr_server_rig_t *radio, void *unused) 
  * Bare WebSocket errors alone never updated the SrvRouting GTK status and
  * left operators looking at "awaiting server response" indefinitely. */
 static void admin_backend_stage_failed(rrconn_t *client, const char *message) {
+   Log(LOG_WARN,"admin.backend","Backend configuration rejected for %s: %s",
+       client ? client->chatname : "(unknown)",message ? message : "(no reason supplied)");
    dict *row = dict_new();
    if (row) {
       dict_add(row, "message", message);
@@ -1549,6 +1551,14 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
          }
       }
       const gboolean active = restarted || live_added;
+      if (!active || (newly_added && (!media_ready || !graph_ready || !audio_ready)))
+         Log(LOG_WARN,"admin.backend",
+             "Rig %s backend=%s saved but incomplete: live=%s media=%s graph=%s pcm=%s; inspect backend, routing and audio.device logs",
+             alias,type,active ? "yes" : "no",media_ready ? "ready" : "unavailable",
+             graph_ready ? "ready" : "unavailable",audio_ready ? "ready" : "unavailable");
+      else
+         Log(LOG_INFO,"admin.backend","Rig %s backend=%s configured and %s",alias,type,
+             newly_added ? "started live with media and PCM" : "reloaded live");
       dict *reply = dict_new();
       if (reply) {
          dict_add(reply, "alias", alias);
