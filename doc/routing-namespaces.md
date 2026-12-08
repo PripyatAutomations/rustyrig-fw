@@ -4,6 +4,8 @@ Status: **proposal, not yet implemented in all routing engines** (December 2026)
 This is the target for a single **breaking** development graph revision;
 do not add legacy graph-name aliases or compatibility translators.
 
+**Follow-up:** [Naming and typed-port rework](NAMING-AND-PORT-REWORK.md) supersedes any suggestion that human-readable pin names participate in connection compatibility. Pin labels are descriptive only; stable opaque port IDs address sockets.
+
 ## Ownership and qualified names
 
 Every canonical routable block has an ID of the form:
