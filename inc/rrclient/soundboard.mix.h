@@ -57,6 +57,23 @@ static inline void rr_soundboard_voices_stop_pad(rr_soundboard_voices_t *m, unsi
       g_clear_pointer(&v->pcm, g_bytes_unref);
    }
 }
+/* Lowering a running board's voice cap gracefully retires its oldest
+ * voices; the remaining 10ms tails are mixed with current output. */
+static inline void rr_soundboard_voices_set_limit(rr_soundboard_voices_t *m, unsigned limit) {
+   if (!m) return;
+   m->limit = CLAMP(limit, 1u, RR_SOUNDBOARD_VOICES_MAX);
+   while (rr_soundboard_voices_count(m) > m->limit) {
+      rr_soundboard_voice_t *old = NULL;
+      for (unsigned i = 0; i < RR_SOUNDBOARD_VOICES_MAX; i++)
+         if (m->voice[i].pcm && (!old || m->voice[i].order < old->order))
+            old = &m->voice[i];
+      if (!old) break;
+      old->tail_l = old->last_l;
+      old->tail_r = old->last_r;
+      old->tail_frames = RR_SOUNDBOARD_VOICE_FADE;
+      g_clear_pointer(&old->pcm, g_bytes_unref);
+   }
+}
 static inline gboolean rr_soundboard_voices_start(rr_soundboard_voices_t *m,
                                                    unsigned pad, GBytes *pcm,
                                                    unsigned channels, guint64 frames) {
