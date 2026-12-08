@@ -363,3 +363,41 @@ parent UUIDs. SITE detail panels display the advertised
 Each rrserver observes its **directly configured peers** rather than inferring link quality from a relayed topology. Its existing inventory/catalog publishes read-only `Neighbor <site>` performance entries with direct-link state, observed ping/pong RTT and recent unexpected disconnect/auth rejection counts. GTK Cluster Health recognizes server-published Warning and Critical states and highlights affected health entries. These are **observer reports**, not a mesh-wide consensus; a disconnected peer can still be healthy from another neighbor's perspective.
 
 A local SQLite `cluster_health` table stores append-only observations with separate `reporter`, `subject`, `category`, `severity`, `value`, `reason`, and observation time. Current probes cover established WebSocket ping/pong RTT (warning 250 ms, critical 1 s), unexpected disconnects (critical at 3 per five-minute window), and configured-peer handshake authentication failures (critical at 5). Administrative closures and shutdowns are not counted as flaps. Full distributed ingestion, deduplication, retention/pruning, and multi-observer reconciliation remain to be implemented before considering this comprehensive mesh health tracking. No credential contents are persisted in these records.
+
+## Optional inventory changesets (experiments)
+
+Peers negotiating `object.inventory-delta-v1` use an independent inventory
+watch, not the existing property subscription. An authenticated client sends
+`object.cmd=inventory-watch` with a fresh request ID. A second watch replaces
+the first on that connection. Disconnect discards the watch. Older peers
+continue to use one-shot inventory requests.
+
+Each batch is ordered on the same reliable transport:
+
+- `inventory-begin`: request ID, decimal-string inventory.base and
+  inventory.revision, final inventory.count, and stream.seq = "1".
+  The initial base is "0"; revisions increment by one.
+- `inventory-remove`: zero-based inventory.index into the current staged
+  array, revision and successive ordinal (stream.seq).
+- `inventory-entry`: insert a complete inventory row at inventory.index,
+  with the same revision and successive ordinal. Replacing a changed row
+  is a remove plus an insert. Duplicates and appearance order are preserved.
+- `inventory-end`: revision, final count and successive ordinal.
+
+No unchanged rows or empty subsequent batches are sent. The server compares
+its permission-filtered inventory locally on a paced five-second schedule
+per watch, not by accepting periodic client requests. This is an initial
+reconciliation implementation; moving to producer dirty events and shared
+permission-safe projections remains future work. The server will not queue
+a second batch while a previous batch is being delivered.
+
+The core stages each batch separately (maximum 8192 rows / 16 MiB serialized
+rows). Unexpected revision, ordinal, index, count or invalid row discards the
+watch; the previous complete frontend projection stays visible. Recovery
+uses a new request ID and full initial baseline. A partial batch has a
+60-second inactivity deadline. Manual refresh and reconnect also get a
+fresh baseline. Existing GTK and TUI consumers still receive complete
+**local** immutable snapshots only when a batch commits; this is not a
+wire retransmission. Browser clients and older peers retain one-shot
+inventory. This does not alter the public SDR provider download schedule or
+the separate server-to-server signed mesh catalog protocol.

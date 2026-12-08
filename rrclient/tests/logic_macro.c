@@ -61,6 +61,7 @@ int main(void) {
    gate_view_t *gate = rr_logic_add(RR_GATE_AND, 2, false, false);
    assert(note && gate);
    const double nx = note->x, ny = note->y, gx = gate->x, gy = gate->y;
+   rrui_actions_invalidate_history(actions);
    assert(rrui_actions_record_start(actions, NULL));
    /* Exactly the mutation path used by a GTK group drag: preview only,
     * then one save for the complete selection. */
@@ -112,6 +113,52 @@ int main(void) {
    source = rrui_actions_record_stop(actions, NULL);
    assert(source && !strstr(source, "paused text"));
    g_free(source);
+   /* Record actual creation, connection, property changes and deletion
+    * through the same model APIs as the GTK and TUI editors. */
+   rrui_actions_invalidate_history(actions);
+   assert(rrui_actions_record_start(actions, NULL));
+   gate_view_t *created = rr_logic_add(RR_GATE_AND, 2, false, false);
+   assert(created);
+   char id[RR_CONTROL_NAME_LEN];
+   g_strlcpy(id, created->id, sizeof(id));
+   char original_id[RR_CONTROL_NAME_LEN];
+   g_strlcpy(original_id, gate->id, sizeof(original_id));
+   assert(rr_logic_connect(original_id, id, 0, TRUE));
+   assert(!rr_logic_connect(id, original_id, 0, TRUE)); /* cycle */
+   assert(rr_logic_configure(id, RR_GATE_OR, 3));
+   assert(rr_logic_connect(original_id, id, 2, TRUE));
+   assert(!rr_logic_configure(id, RR_GATE_NOT, 1)); /* wired input */
+   assert(rr_logic_disconnect_index(rr_logic_wire_count - 1));
+   reject_write = TRUE;
+   assert(!rr_logic_remove(id));
+   assert(rr_logic_find(id) && rr_logic_wire_count == 1);
+   reject_write = FALSE;
+   assert(rr_logic_remove(id));
+   assert(!rr_logic_find(id) && rr_logic_wire_count == 0);
+   source = rrui_actions_record_stop(actions, NULL);
+   assert(source && strstr(source, "routing.logic.block.create") &&
+          strstr(source, "routing.logic.wire.connect") &&
+          strstr(source, "routing.logic.block.configure") &&
+          strstr(source, "routing.logic.wire.disconnect") &&
+          strstr(source, "routing.logic.block.delete"));
+   /* Undo deletion restores the stable block identity and all incident wires. */
+   assert(rrui_actions_step(actions, FALSE, NULL));
+   assert(rr_logic_find(id) && rr_logic_find(id)->kind == RR_GATE_OR && rr_logic_wire_count == 1);
+   assert(rrui_actions_step(actions, TRUE, NULL));
+   assert(!rr_logic_find(id) && rr_logic_wire_count == 0);
+   rrs_vm_free(vm);
+   vm = rrs_vm_new();
+   assert(rrui_actions_bind(actions, vm));
+   assert(rrs_vm_load(vm, source));
+   assert(rrs_vm_invoke(vm, RRSCRIPT_COMMAND, "/recorded-macro", NULL));
+   assert(!rr_logic_find(id) && rr_logic_wire_count == 0);
+   g_free(source);
+   gate_view_t *constant = rr_logic_add(RR_GATE_AND, 0, true, false);
+   assert(constant && rr_logic_constant_set(constant->id, TRUE));
+   bool valid = false, high = false;
+   assert(rr_logic_output(constant->id, &valid, &high) && valid && high);
+   assert(rrui_actions_step(actions, FALSE, NULL));
+   assert(rr_logic_output(constant->id, &valid, &high) && valid && !high);
    rrs_vm_free(vm);
    g_hash_table_unref(settings);
    return 0;

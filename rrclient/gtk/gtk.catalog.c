@@ -1169,7 +1169,7 @@ static void resource_clicked(GtkButton *button, gpointer data) {
    if (browser && refresh_after && profile && *profile) {
       resource_branch *branch = g_hash_table_lookup(browser->branches, profile);
 
-      if (branch) {
+      if (branch && !branch->inventory_push) {
          resource_refresh(branch);
       }
    }
@@ -1241,7 +1241,7 @@ static gboolean resource_tick(gpointer data) {
          gtk_label_set_text(GTK_LABEL(browser->status), "Resource refresh timed out. Use Refresh all to try again.");
       }
 
-      if (!branch->loading && branch->online && (!branch->loaded || (uint64_t)mono_us() - branch->requested_at >= UINT64_C(30000000))) {
+      if (!branch->loading && branch->online && (!branch->loaded || (!branch->inventory_push && (uint64_t)mono_us() - branch->requested_at >= UINT64_C(30000000)))) {
          resource_refresh(branch);
       }
    }
@@ -1585,7 +1585,7 @@ static void resource_open(const char *event, const char *text, rrconn_t *connect
    (void)unused;
    resource_create();
    resource_present();
-   resource_refresh_all(NULL, NULL);
+   /* Opening the view does not discard a live inventory subscription. */
    resource_tick(browser);
 }
 
@@ -1611,7 +1611,7 @@ static void resource_reply(const char *event, const char *payload, rrconn_t *unu
       if (!failed) {
          resource_branch *branch = g_hash_table_lookup(browser->branches, profile);
 
-         if (branch) {
+         if (branch && !branch->inventory_push) {
             resource_refresh(branch);
          }
       }
@@ -1681,6 +1681,7 @@ static void resource_status(const char *event, const char *payload, rrconn_t *co
       g_free(branch->subscription);
       branch->subscription = g_strdup(dict_get(d, "subscription", "Not subscribed"));
       branch->online = connected;
+      branch->inventory_push = connected && dict_get_bool(d, "inventory-push", false);
 
       if (branch->online && !was_online) {
          branch->loaded = false;
@@ -1745,7 +1746,7 @@ static void resource_changed(const char *event, const char *text, rrconn_t *conn
       g_hash_table_iter_init(&it, browser->branches);
       while (g_hash_table_iter_next(&it, NULL, &value)) {
          resource_branch *branch = value;
-         if (!branch || !branch->online || branch->irc) {
+         if (!branch || !branch->online || branch->irc || branch->inventory_push) {
             continue;
          }
          branch->loaded = false;
@@ -1802,6 +1803,7 @@ static void resource_changed(const char *event, const char *text, rrconn_t *conn
    } else if (branch && (!strcmp(state, "disconnected") || !strcmp(state, "http.error") || !strcmp(state, "auth.error"))) {
       /* Remove only this source, preserving resources still available via another connection to the same mesh domain. */
       branch->online = false;
+      branch->inventory_push = false;
       branch->loading = false;
       g_clear_pointer(&branch->request, g_free);
       g_clear_pointer(&branch->pending_inventory, g_ptr_array_unref);

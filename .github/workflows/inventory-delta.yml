@@ -1,0 +1,51 @@
+name: Inventory changesets
+on:
+  push:
+    branches: [experiments, main]
+    paths:
+      - 'inc/rustyrig/inventory.delta.h'
+      - 'rrclient/tests/inventory_delta.c'
+      - 'rrclient/objects.events.c'
+      - 'rrclient/cli.main.c'
+      - 'rrclient/gtk/gtk.catalog.c'
+      - 'rrclient/ui.workspace.c'
+      - 'rrserver/objects.c'
+      - 'rrserver/srv.http.c'
+      - '.github/workflows/inventory-delta.yml'
+  workflow_dispatch:
+jobs:
+  diff:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y libglib2.0-dev
+      - run: |
+          cc -std=gnu2x -Wall -Wextra -Werror -Iinc $(pkg-config --cflags glib-2.0) rrclient/tests/inventory_delta.c $(pkg-config --libs glib-2.0) -o /tmp/test-delta
+          /tmp/test-delta
+  integration:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: PripyatAutomations/librustyaxe
+          ref: ${{ github.ref_name }}
+          path: deps/librustyaxe
+      - uses: actions/checkout@v4
+        with:
+          repository: PripyatAutomations/librrprotocol
+          ref: ${{ github.ref_name }}
+          path: deps/librrprotocol
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y pkg-config libglib2.0-dev libgtk-3-dev libsqlite3-dev libbsd-dev libssl-dev libcurl4-openssl-dev libpulse-dev libasound2-dev libudev-dev libflac-dev libwslay-dev libcrypt-dev libncurses-dev libgstreamer1.0-dev
+          ln -s librustyaxe/rustyscript deps/librustyscript
+          ln -s librustyaxe/librustyui deps/librustyui
+          mkdir -p build
+          python3 tools/gen-build-config.py radio --mongoose false --output build/build_config.h
+          python3 deps/librrprotocol/tests/generate_wire.py --check
+          for file in rrclient/objects.events.c rrclient/cli.main.c rrclient/gtk/gtk.catalog.c rrclient/gtk/gtk.catalog.inventory.c rrclient/ui.workspace.c rrserver/objects.c rrserver/srv.http.c; do
+              cc -std=gnu2x -fsyntax-only -Werror=implicit-function-declaration -Werror=incompatible-pointer-types -Wno-unused-parameter -include build/build_config.h \
+                -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
+                $(pkg-config --cflags glib-2.0 gio-2.0 gtk+-3.0 sqlite3 libcurl libpulse alsa ncursesw gstreamer-1.0) "$file"
+          done

@@ -2868,12 +2868,7 @@ static rrs_value_t *native_routing_logic(rrs_vm_t *vm, int argc, const rrs_value
             return NULL;
          }
          bool level = rrs_value_bool(args[1]);
-         if (!rr_control_graph_source_set(rr_logic_model, id, true, level)) {
-            return rrs_boolean(false);
-         }
-         b->level = level;
-         rr_logic_save();
-         return rrs_boolean(true);
+         return rrs_boolean(rr_logic_constant_set(id, level));
       }
       if (argc != 1) {
          rrs_vm_raise(vm, "routing.logic.state(id)");

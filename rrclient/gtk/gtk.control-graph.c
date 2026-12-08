@@ -1168,10 +1168,8 @@ static void properties(gate_view_t *b, GtkWidget *parent) {
    } else if (result == GTK_RESPONSE_ACCEPT && !b->constant) {
       rr_gate_kind_t type = (rr_gate_kind_t)gtk_combo_box_get_active(GTK_COMBO_BOX(kind));
       unsigned n = (unsigned)gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(spin));
-      if (rr_control_graph_gate_configure(rr_logic_model, b->id, type, n)) {
-         b->kind = type;
-         b->inputs = n;
-         save_model();
+      if (rr_logic_configure(b->id, type, n)) {
+         changed();
       } else {
          GtkWidget *error = gtk_message_dialog_new(GTK_IS_WINDOW(parent) ? GTK_WINDOW(parent) : NULL, GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_OK,
                                                    "Invalid gate configuration or a connected input would be removed.");

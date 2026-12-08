@@ -510,6 +510,276 @@ static gboolean logic_layout_apply(GVariant *args, char **inverse_id, GVariant *
    return ok;
 }
 
+/* Shared semantic control edits. The evaluator is copied, including live
+ * source validity, rather than reconstructed from a persisted document.
+ * On the owner context no signal or timer callback can interleave this
+ * transaction. No hardware command or transmitter keying is issued here. */
+enum {
+   LOGIC_CONNECT, LOGIC_DISCONNECT, LOGIC_CREATE, LOGIC_DELETE,
+   LOGIC_CONFIGURE, LOGIC_CONSTANT
+};
+static const char *const logic_edit_ids[] = {
+   "routing.logic.wire.connect", "routing.logic.wire.disconnect",
+   "routing.logic.block.create", "routing.logic.block.delete",
+   "routing.logic.block.configure", "routing.logic.constant.set"
+};
+static gboolean logic_edit_owned(void) {
+   return logic_actions && g_thread_self() == logic_actions_owner;
+}
+static gboolean logic_edit_invoke(unsigned op, GVariant *args) {
+   args = g_variant_ref_sink(args);
+   GError *error = NULL;
+   gboolean ok = rrui_actions_invoke(logic_actions, logic_edit_ids[op], args, &error);
+   g_clear_error(&error);
+   g_variant_unref(args);
+   return ok;
+}
+static gboolean logic_wire_remove_raw(unsigned i) {
+   if (i >= rr_logic_wire_count) {
+      return FALSE;
+   }
+   wire_view_t w = rr_logic_wires[i];
+   gate_view_t *target = rr_logic_find(w.to);
+   if (!(target && target->sign) && !rr_control_graph_disconnect(rr_logic_model, w.from, w.to, w.pin)) {
+      return FALSE;
+   }
+   memmove(&rr_logic_wires[i], &rr_logic_wires[i + 1], (rr_logic_wire_count - i - 1) * sizeof(rr_logic_wires[0]));
+   rr_logic_wire_count--;
+   return TRUE;
+}
+static gboolean logic_gate_block(const gate_view_t *b) {
+   return b && !b->sign && !b->timer;
+}
+static gboolean logic_wire_attached(const wire_view_t *w, const char *id) {
+   char parent[RR_CONTROL_NAME_LEN];
+   logic_pin_parent(w->from, parent);
+   return !strcmp(parent, id) || !strcmp(w->to, id);
+}
+static GVariant *logic_block_spec(const gate_view_t *b, gboolean include_wires) {
+   GVariantBuilder wires;
+   g_variant_builder_init(&wires, G_VARIANT_TYPE("a(ssu)"));
+   for (unsigned i = 0; include_wires && i < rr_logic_wire_count; i++) {
+      const wire_view_t *w = &rr_logic_wires[i];
+      if (logic_wire_attached(w, b->id)) {
+         g_variant_builder_add(&wires, "(ssu)", w->from, w->to, w->pin);
+      }
+   }
+   return g_variant_new("(ssuddua(ssu))", b->id,
+      b->constant ? (b->level ? "TRUE" : "FALSE") : rr_gate_kind_name(b->kind),
+      b->inputs, b->x, b->y, logic_pages ? rr_pages_node(logic_pages, b->id) : 1u, &wires);
+}
+static gboolean logic_create_raw(GVariant *args) {
+   const char *id, *name;
+   guint inputs, page;
+   double x, y;
+   GVariant *wires;
+   g_variant_get(args, "(&s&suddu@a(ssu))", &id, &name, &inputs, &x, &y, &page, &wires);
+   gboolean constant = !strcmp(name, "TRUE") || !strcmp(name, "FALSE");
+   rr_gate_kind_t kind = RR_GATE_AND;
+   const char *prefix = constant ? "constant." : "gate.";
+   gboolean ok = FALSE;
+   if (rr_logic_block_count >= MAX_UI_GATES || rr_logic_find(id) ||
+       !g_str_has_prefix(id, prefix) || strlen(id) >= RR_CONTROL_NAME_LEN ||
+       !isfinite(x) || !isfinite(y) || x < 0. || y < 0. || x > 100000. || y > 100000. ||
+       !logic_pages || !page || (constant ? inputs != 0 : !rr_gate_kind_parse(name, &kind)) ||
+       g_variant_n_children(wires) > MAX_UI_WIRES) {
+      goto done;
+   }
+   const char *digits = id + strlen(prefix);
+   char *end = NULL;
+   guint64 serial = g_ascii_strtoull(digits, &end, 10);
+   char canonical[RR_CONTROL_NAME_LEN];
+   g_snprintf(canonical, sizeof(canonical), "%s%u", prefix, (unsigned)serial);
+   if (!*digits || *end || !serial || serial >= G_MAXINT || strcmp(canonical, id)) {
+      goto done;
+   }
+   gboolean level = !strcmp(name, "TRUE");
+   if (constant ? !rr_control_graph_source_add(rr_logic_model, id) :
+                  !rr_control_graph_gate_add(rr_logic_model, id, kind, inputs)) {
+      goto done;
+   }
+   if (constant && !rr_control_graph_source_set(rr_logic_model, id, true, level)) {
+      goto done;
+   }
+   gate_view_t *b = &rr_logic_blocks[rr_logic_block_count++];
+   *b = (gate_view_t){.kind = kind, .inputs = inputs, .constant = constant,
+                     .level = level, .x = x, .y = y};
+   g_strlcpy(b->id, id, sizeof(b->id));
+   rr_logic_serial = MAX(rr_logic_serial, (unsigned)serial);
+   if (!rr_pages_move(logic_pages, id, page)) {
+      goto done;
+   }
+   for (gsize i = 0; i < g_variant_n_children(wires); i++) {
+      const char *from, *to;
+      guint pin;
+      g_variant_get_child(wires, i, "(&s&su)", &from, &to, &pin);
+      /* A block restore can only reconnect its own incident wires. */
+      if ((strcmp(id, from) && strcmp(id, to)) || strlen(from) >= RR_CONTROL_NAME_LEN ||
+          strlen(to) >= RR_CONTROL_NAME_LEN || pin >= 32 ||
+          !rr_logic_connect(from, to, pin, FALSE)) {
+         goto done;
+      }
+   }
+   ok = TRUE;
+done:
+   g_variant_unref(wires);
+   return ok;
+}
+static gboolean logic_delete_raw(const char *id) {
+   gate_view_t *b = rr_logic_find(id);
+   if (!logic_gate_block(b)) {
+      return FALSE;
+   }
+   for (unsigned i = 0; i < rr_logic_wire_count;) {
+      if (logic_wire_attached(&rr_logic_wires[i], id)) {
+         if (!logic_wire_remove_raw(i)) {
+            return FALSE;
+         }
+      } else {
+         i++;
+      }
+   }
+   if (!(b->constant ? rr_control_graph_source_remove(rr_logic_model, id) :
+                       rr_control_graph_gate_remove(rr_logic_model, id))) {
+      return FALSE;
+   }
+   unsigned index = (unsigned)(b - rr_logic_blocks);
+   if (logic_pages && !rr_pages_move(logic_pages, id, 1)) {
+      return FALSE;
+   }
+   memmove(&rr_logic_blocks[index], &rr_logic_blocks[index + 1],
+           (rr_logic_block_count - index - 1) * sizeof(rr_logic_blocks[0]));
+   rr_logic_block_count--;
+   return TRUE;
+}
+static gboolean logic_edit_raw(unsigned op, GVariant *args, unsigned *reverse, GVariant **inverse) {
+   const char *id, *name, *from, *to;
+   guint pin, inputs;
+   gboolean level;
+   gate_view_t *b;
+   rr_gate_kind_t kind;
+   switch (op) {
+      case LOGIC_CONNECT:
+      case LOGIC_DISCONNECT:
+         g_variant_get(args, "(&s&su)", &from, &to, &pin);
+         if (strlen(from) >= RR_CONTROL_NAME_LEN || strlen(to) >= RR_CONTROL_NAME_LEN || pin >= 32) {
+            return FALSE;
+         }
+         *reverse = op == LOGIC_CONNECT ? LOGIC_DISCONNECT : LOGIC_CONNECT;
+         *inverse = g_variant_ref(args);
+         if (op == LOGIC_CONNECT) {
+            return rr_logic_connect(from, to, pin, FALSE);
+         }
+         for (unsigned i = 0; i < rr_logic_wire_count; i++) {
+            if (!strcmp(rr_logic_wires[i].from, from) && !strcmp(rr_logic_wires[i].to, to) &&
+                rr_logic_wires[i].pin == pin) {
+               return logic_wire_remove_raw(i);
+            }
+         }
+         return FALSE;
+      case LOGIC_CREATE:
+         g_variant_get_child(args, 0, "&s", &id);
+         *reverse = LOGIC_DELETE;
+         *inverse = g_variant_ref_sink(g_variant_new("(s)", id));
+         return logic_create_raw(args);
+      case LOGIC_DELETE:
+         g_variant_get(args, "(&s)", &id);
+         b = rr_logic_find(id);
+         if (!logic_gate_block(b)) {
+            return FALSE;
+         }
+         *reverse = LOGIC_CREATE;
+         *inverse = g_variant_ref_sink(logic_block_spec(b, TRUE));
+         return logic_delete_raw(id);
+      case LOGIC_CONFIGURE:
+         g_variant_get(args, "(&s&su)", &id, &name, &inputs);
+         b = rr_logic_find(id);
+         if (!logic_gate_block(b) || b->constant || !rr_gate_kind_parse(name, &kind)) {
+            return FALSE;
+         }
+         *reverse = LOGIC_CONFIGURE;
+         *inverse = g_variant_ref_sink(g_variant_new("(ssu)", id, rr_gate_kind_name(b->kind), b->inputs));
+         if (!rr_control_graph_gate_configure(rr_logic_model, id, kind, inputs)) {
+            return FALSE;
+         }
+         b->kind = kind;
+         b->inputs = inputs;
+         return TRUE;
+      case LOGIC_CONSTANT:
+         g_variant_get(args, "(&sb)", &id, &level);
+         b = rr_logic_find(id);
+         if (!logic_gate_block(b) || !b->constant) {
+            return FALSE;
+         }
+         *reverse = LOGIC_CONSTANT;
+         *inverse = g_variant_ref_sink(g_variant_new("(sb)", id, b->level));
+         if (!rr_control_graph_source_set(rr_logic_model, id, true, level)) {
+            return FALSE;
+         }
+         b->level = level;
+         return TRUE;
+      default:
+         return FALSE;
+   }
+}
+static gboolean logic_edit_apply(GVariant *args, char **inverse_id, GVariant **inverse_args, GError **error, void *user) {
+   if (!logic_edit_owned() || !rr_logic_model) {
+      return FALSE;
+   }
+   char *current = logic_serialize();
+   gboolean committed = current && !g_strcmp0(current, logic_committed_snapshot);
+   g_free(current);
+   if (!committed) {
+      return FALSE;
+   }
+   rr_control_graph_t *fresh = rr_control_graph_copy(rr_logic_model);
+   char *page_text = logic_pages ? rr_pages_export(logic_pages) : NULL;
+   rr_pages_t *new_pages = page_text ? rr_pages_import(page_text) : NULL;
+   g_free(page_text);
+   if (!fresh || !new_pages) {
+      rr_control_graph_free(fresh);
+      rr_pages_free(new_pages);
+      return FALSE;
+   }
+   gate_view_t *old_blocks = g_memdup2(rr_logic_blocks, sizeof(rr_logic_blocks));
+   wire_view_t *old_wires = g_memdup2(rr_logic_wires, sizeof(rr_logic_wires));
+   unsigned old_count = rr_logic_block_count, old_wire_count = rr_logic_wire_count, old_serial = rr_logic_serial;
+   rr_control_graph_t *old_graph = rr_logic_model;
+   rr_pages_t *old_pages = logic_pages;
+   rr_logic_model = fresh;
+   logic_pages = new_pages;
+   unsigned reverse = 0;
+   GVariant *inverse = NULL;
+   gboolean ok = logic_edit_raw(GPOINTER_TO_UINT(user), args, &reverse, &inverse);
+   char *serialized = ok ? logic_serialize() : NULL;
+   ok = serialized && rrclient_database_setting_set(LOGIC_STORE, serialized);
+   if (ok) {
+      rr_control_graph_free(old_graph);
+      rr_pages_free(old_pages);
+      g_free(logic_committed_snapshot);
+      logic_committed_snapshot = serialized;
+      *inverse_id = g_strdup(logic_edit_ids[reverse]);
+      *inverse_args = inverse;
+   } else {
+      rr_control_graph_free(fresh);
+      rr_pages_free(new_pages);
+      rr_logic_model = old_graph;
+      logic_pages = old_pages;
+      memcpy(rr_logic_blocks, old_blocks, sizeof(rr_logic_blocks));
+      memcpy(rr_logic_wires, old_wires, sizeof(rr_logic_wires));
+      rr_logic_block_count = old_count;
+      rr_logic_wire_count = old_wire_count;
+      rr_logic_serial = old_serial;
+      g_free(serialized);
+      g_clear_pointer(&inverse, g_variant_unref);
+      g_set_error_literal(error, g_quark_from_static_string("rrclient-action"), 2,
+                          "Control edit rejected: invalid topology, properties or persistence failure");
+   }
+   g_free(old_blocks);
+   g_free(old_wires);
+   return ok;
+}
+
 rrui_actions_t *rr_logic_actions(void) {
    /* Experimental split GTK/core operation still has a shared legacy
     * model. Do not introduce a second unsynchronized registry owner. */
@@ -532,6 +802,21 @@ rrui_actions_t *rr_logic_actions(void) {
    };
    if (!rrui_actions_register(logic_actions, &layout, NULL)) {
       g_clear_pointer(&logic_actions, rrui_actions_free);
+      return NULL;
+   }
+   static const char *const signatures[] = {"(ssu)", "(ssu)", "(ssuddua(ssu))", "(s)", "(ssu)", "(sb)"};
+   static const char *const descriptions[] = {
+      "Connect control wire", "Disconnect control wire", "Create gate or constant with stable ID",
+      "Delete gate or constant and its incident wires", "Configure gate type and input count", "Set constant value"
+   };
+   for (unsigned i = 0; i < G_N_ELEMENTS(logic_edit_ids); i++) {
+      rrui_action_desc_t desc = {.id = logic_edit_ids[i], .description = descriptions[i],
+         .signature = signatures[i], .flags = RRUI_ACTION_RECORD | RRUI_ACTION_REVERSIBLE,
+         .apply = logic_edit_apply, .user = GUINT_TO_POINTER(i)};
+      if (!rrui_actions_register(logic_actions, &desc, NULL)) {
+         g_clear_pointer(&logic_actions, rrui_actions_free);
+         return NULL;
+      }
    }
    return logic_actions;
 }
@@ -622,6 +907,12 @@ void rr_logic_save(void) {
    }
 }
 gboolean rr_logic_connect(const char *src, const char *dst, unsigned pin, gboolean save) {
+   if (!src || !dst) {
+      return FALSE;
+   }
+   if (save && logic_edit_owned()) {
+      return logic_edit_invoke(LOGIC_CONNECT, g_variant_new("(ssu)", src, dst, pin));
+   }
    char parent_id[RR_CONTROL_NAME_LEN];
    logic_pin_parent(src, parent_id);
    gate_view_t *target = rr_logic_find(dst), *source = rr_logic_find(parent_id);
@@ -956,6 +1247,9 @@ gboolean rr_logic_remove(const char *id) {
    if (!b) {
       return FALSE;
    }
+   if (logic_edit_owned() && logic_gate_block(b)) {
+      return logic_edit_invoke(LOGIC_DELETE, g_variant_new("(s)", id));
+   }
    if (b->timer) {
       logic_timer_cancel_sources(b);
    }
@@ -992,13 +1286,13 @@ gboolean rr_logic_disconnect_index(unsigned i) {
    if (i >= rr_logic_wire_count) {
       return FALSE;
    }
-   wire_view_t w = rr_logic_wires[i];
-   gate_view_t *target = rr_logic_find(w.to);
-   if (!(target && target->sign) && !rr_control_graph_disconnect(rr_logic_model, w.from, w.to, w.pin)) {
+   if (logic_edit_owned()) {
+      const wire_view_t *w = &rr_logic_wires[i];
+      return logic_edit_invoke(LOGIC_DISCONNECT, g_variant_new("(ssu)", w->from, w->to, w->pin));
+   }
+   if (!logic_wire_remove_raw(i)) {
       return FALSE;
    }
-   memmove(&rr_logic_wires[i], &rr_logic_wires[i + 1], (rr_logic_wire_count - i - 1) * sizeof(rr_logic_wires[0]));
-   rr_logic_wire_count--;
    rr_logic_save();
    return TRUE;
 }
@@ -1009,6 +1303,21 @@ gate_view_t *rr_logic_add(rr_gate_kind_t kind, unsigned inputs, bool constant, b
       return NULL;
    }
    char id[RR_CONTROL_NAME_LEN];
+   if (logic_edit_owned()) {
+      unsigned serial = rr_logic_serial;
+      do {
+         if (serial >= G_MAXINT - 1u) {
+            return NULL;
+         }
+         g_snprintf(id, sizeof(id), "%s.%u", constant ? "constant" : "gate", ++serial);
+      } while (rr_logic_find(id));
+      gate_view_t spec = {.kind = kind, .inputs = constant ? 0u : inputs,
+         .constant = constant, .level = level,
+         .x = 100. + ((rr_logic_block_count + 1u) % 3u) * 240.,
+         .y = 600. + ((rr_logic_block_count + 1u) / 3u) * 165.};
+      g_strlcpy(spec.id, id, sizeof(spec.id));
+      return logic_edit_invoke(LOGIC_CREATE, logic_block_spec(&spec, FALSE)) ? rr_logic_find(id) : NULL;
+   }
    do {
       g_snprintf(id, sizeof(id), "%s.%u", constant ? "constant" : "gate", ++rr_logic_serial);
    } while (rr_logic_find(id));
@@ -1032,12 +1341,27 @@ gate_view_t *rr_logic_add(rr_gate_kind_t kind, unsigned inputs, bool constant, b
    return b;
 }
 gboolean rr_logic_configure(const char *id, rr_gate_kind_t kind, unsigned inputs) {
+   if (id && logic_edit_owned()) {
+      return logic_edit_invoke(LOGIC_CONFIGURE, g_variant_new("(ssu)", id, rr_gate_kind_name(kind), inputs));
+   }
    gate_view_t *b = rr_logic_find(id);
    if (!b || b->constant || b->sign || !rr_control_graph_gate_configure(rr_logic_model, id, kind, inputs)) {
       return FALSE;
    }
    b->kind = kind;
    b->inputs = inputs;
+   rr_logic_save();
+   return TRUE;
+}
+gboolean rr_logic_constant_set(const char *id, gboolean level) {
+   if (id && logic_edit_owned()) {
+      return logic_edit_invoke(LOGIC_CONSTANT, g_variant_new("(sb)", id, level));
+   }
+   gate_view_t *b = rr_logic_find(id);
+   if (!logic_gate_block(b) || !b->constant || !rr_control_graph_source_set(rr_logic_model, id, true, level)) {
+      return FALSE;
+   }
+   b->level = level;
    rr_logic_save();
    return TRUE;
 }

@@ -29,6 +29,8 @@
 #include <librrprotocol/auth.h>
 #include <librrprotocol/ws.mediachan.h>
 #include <librustyaxe/transport.h>
+#include <librustyaxe/json.h>
+#include <rustyrig/inventory.delta.h>
 
 extern struct GlobalState rig;
 
@@ -58,10 +60,45 @@ typedef struct inventory_delivery {
    rrconn_t *client;
    GPtrArray *frames;
    guint cursor;
+   bool watch;
    struct inventory_delivery *next;
 } inventory_delivery_t;
 static inventory_delivery_t *inventory_deliveries;
 static inventory_delivery_t *inventory_collecting;
+typedef struct inventory_watch {
+   rrconn_t *client;
+   char request[65];
+   GPtrArray *rows;
+   uint64_t revision;
+   gint64 due;
+   struct inventory_watch *next;
+} inventory_watch_t;
+static inventory_watch_t *inventory_watches;
+static void inventory_watch_poll(void);
+static void inventory_watch_close(rrconn_t *client) {
+   inventory_watch_t **p = &inventory_watches;
+   while (*p) {
+      inventory_watch_t *w = *p;
+      if (w->client == client) {
+         *p = w->next;
+         g_ptr_array_unref(w->rows);
+         g_free(w);
+      } else {
+         p = &w->next;
+      }
+   }
+   inventory_delivery_t **link = &inventory_deliveries;
+   while (*link) {
+      inventory_delivery_t *d = *link;
+      if (d->client == client && d->watch) {
+         *link = d->next;
+         g_ptr_array_unref(d->frames);
+         g_free(d);
+      } else {
+         link = &d->next;
+      }
+   }
+}
 
 void rrserver_inventory_send(rrconn_t *client, dict *d) {
    if (!d) {
@@ -439,6 +476,7 @@ static void rrserver_control_routing_poll(void) {
 }
 void rrserver_objects_poll(void) {
    rrserver_control_routing_poll();
+   inventory_watch_poll();
    for (subscriber_t *s = subscribers; s; s = s->next) {
       if (!s->pending || !s->frames || !s->client->authenticated) {
          continue;
@@ -542,7 +580,14 @@ void rrserver_objects_poll(void) {
          dict *frame = g_ptr_array_index(delivery->frames, delivery->cursor);
 
          if (!ws_send_dict(NULL, client, frame, WEBSOCKET_OP_TEXT)) {
-            break;
+            char *encoded = rr_wire_encode_peer(frame, client);
+            if (encoded) {
+               free(encoded);
+               break;
+            }
+            Log(LOG_WARN, "objects", "Aborting inventory: invalid outgoing frame");
+            rr_transport_close(client->native_transport);
+            return; /* Close may remove the delivery and watch. */
          }
          delivery->cursor++;
          sent++;
@@ -599,7 +644,10 @@ static void rr_object_close_client(const char *event, const char *data, rrconn_t
          }
       }
    }
-   inventory_delivery_close(client);
+   if (event && !strcmp(event, RR_OBJECT_CLOSE_EVENT)) {
+      inventory_watch_close(client);
+      inventory_delivery_close(client);
+   }
    subscriber_t **link = &subscribers;
    while (*link) {
       subscriber_t *s = *link;
@@ -1236,7 +1284,7 @@ static void inventory_pipeline_workers(object_send_t *ctx) {
       rr_inventory_send(ctx->client, row);
    }
 }
-static void inventory(rrconn_t *client, const char *id) {
+static inventory_delivery_t *inventory_collect(rrconn_t *client, const char *id) {
    inventory_delivery_t *delivery = g_new0(inventory_delivery_t, 1);
    delivery->client = client;
    delivery->frames = g_ptr_array_new_with_free_func((GDestroyNotify)dict_free);
@@ -1270,11 +1318,169 @@ static void inventory(rrconn_t *client, const char *id) {
 
    if (!end) {
       inventory_delivery_free(delivery);
-
-      return;
+      return NULL;
    }
-   delivery->next = inventory_deliveries;
-   inventory_deliveries = delivery;
+   return delivery;
+}
+static void inventory(rrconn_t *client, const char *id) {
+   inventory_delivery_t *d = inventory_collect(client, id);
+   if (d) {
+      d->next = inventory_deliveries;
+      inventory_deliveries = d;
+   }
+}
+
+/* A watch has its own revision and transport queue, independent of the
+ * object/property subscription. Build the SAME permission-filtered inventory
+ * for this client; compare locally, never send unchanged rows. */
+typedef struct {
+   inventory_watch_t *watch;
+   inventory_delivery_t *delivery;
+   uint64_t revision, ordinal;
+} inventory_patch_t;
+static dict *inventory_patch_frame(inventory_patch_t *patch, const char *cmd) {
+   dict *d = message("object", cmd, patch->watch->request);
+   if (d) {
+      dict_del(d, "stream.epoch");
+      rr_object_seq_put(d, "stream.seq", ++patch->ordinal);
+      rr_object_seq_put(d, "inventory.revision", patch->revision);
+   }
+   return d;
+}
+static gboolean inventory_patch_emit(guint index, const char *row, void *user) {
+   inventory_patch_t *patch = user;
+   dict *d = row ? json2dict(row) : inventory_patch_frame(patch, "inventory-remove");
+   if (!d) {
+      return FALSE;
+   }
+   if (row) {
+      dict_add(d, "request.id", patch->watch->request);
+      rr_object_seq_put(d, "stream.seq", ++patch->ordinal);
+      rr_object_seq_put(d, "inventory.revision", patch->revision);
+   }
+   dict_add_uint(d, "inventory.index", index);
+   g_ptr_array_add(patch->delivery->frames, d);
+   return TRUE;
+}
+static GPtrArray *inventory_watch_rows(inventory_watch_t *w) {
+   inventory_delivery_t *snapshot = inventory_collect(w->client, w->request);
+   if (!snapshot) {
+      return NULL;
+   }
+   GPtrArray *rows = g_ptr_array_new_with_free_func(free);
+   size_t bytes = 0;
+   bool ok = snapshot->frames->len && snapshot->frames->len <= RR_INVENTORY_ROWS_MAX + 1;
+   for (guint i = 0; ok && i + 1 < snapshot->frames->len; i++) {
+      dict *d = g_ptr_array_index(snapshot->frames, i);
+      dict_del(d, "request.id");
+      dict_del(d, "stream.epoch");
+      dict_del(d, "stream.seq");
+      dict_del(d, "msg.ts");
+      /* Compare what this negotiated peer can actually receive. This also
+       * checks serialization before publishing a batch. */
+      char *wire = rr_wire_encode_peer(d, w->client);
+      dict *visible = wire ? rr_wire_decode(wire) : NULL;
+      free(wire);
+      char *row = visible ? dict2json(visible) : NULL;
+      dict_free(visible);
+      if (!row || strlen(row) + 1 > RR_INVENTORY_BYTES_MAX - bytes) {
+         free(row);
+         ok = false;
+         break;
+      }
+      bytes += strlen(row) + 1;
+      g_ptr_array_add(rows, row);
+   }
+   inventory_delivery_free(snapshot);
+   if (!ok) {
+      g_ptr_array_unref(rows);
+      return NULL;
+   }
+   return rows;
+}
+static bool inventory_watch_update(inventory_watch_t *w) {
+   GPtrArray *rows = inventory_watch_rows(w);
+   if (!rows || w->revision == UINT64_MAX) {
+      g_clear_pointer(&rows, g_ptr_array_unref);
+      return false;
+   }
+   inventory_delivery_t *d = g_new0(inventory_delivery_t, 1);
+   d->client = w->client;
+   d->watch = true;
+   d->frames = g_ptr_array_new_with_free_func((GDestroyNotify)dict_free);
+   inventory_patch_t patch = {.watch = w, .delivery = d, .revision = w->revision + 1};
+   dict *begin = inventory_patch_frame(&patch, "inventory-begin");
+   if (!begin) {
+      goto fail;
+   }
+   rr_object_seq_put(begin, "inventory.base", w->revision);
+   dict_add_uint(begin, "inventory.count", rows->len);
+   g_ptr_array_add(d->frames, begin);
+   if (!rr_inventory_diff(w->rows, rows, inventory_patch_emit, &patch)) {
+      goto fail;
+   }
+   if (w->revision && d->frames->len == 1) {
+      /* Entirely unchanged: no begin, end or keepalive on the wire. */
+      inventory_delivery_free(d);
+      g_ptr_array_unref(rows);
+      return true;
+   }
+   dict *end = inventory_patch_frame(&patch, "inventory-end");
+   if (!end) {
+      goto fail;
+   }
+   dict_add_uint(end, "inventory.count", rows->len);
+   g_ptr_array_add(d->frames, end);
+   /* Do not schedule another batch until this one drains. TCP order plus
+    * the explicit base/revision and ordinal checks guard the receiver. */
+   g_ptr_array_unref(w->rows);
+   w->rows = rows;
+   w->revision = patch.revision;
+   d->next = inventory_deliveries;
+   inventory_deliveries = d;
+   return true;
+fail:
+   inventory_delivery_free(d);
+   g_ptr_array_unref(rows);
+   return false;
+}
+static void inventory_watch_poll(void) {
+   const gint64 now_us = g_get_monotonic_time();
+   for (inventory_watch_t *w = inventory_watches; w; w = w->next) {
+      if (!w->client->authenticated || w->due > now_us) {
+         continue;
+      }
+      bool pending = false;
+      for (inventory_delivery_t *d = inventory_deliveries; d; d = d->next) {
+         if (d->client == w->client && d->watch) {
+            pending = true;
+            break;
+         }
+      }
+      if (pending) {
+         continue;
+      }
+      /* Local reconciliation catches legacy module changes without asking
+       * every producer to implement a dirty event. Pace to one watch per
+       * poll, with no per-client network polling. */
+      w->due = now_us + 5 * G_USEC_PER_SEC;
+      if (!inventory_watch_update(w)) {
+         rrconn_t *client = w->client;
+         result(client, "object", w->request, "inventory-watch-failed");
+         inventory_watch_close(client);
+      }
+      break;
+   }
+}
+static void inventory_watch_start(rrconn_t *client, const char *id) {
+   inventory_watch_close(client);
+   inventory_watch_t *w = g_new0(inventory_watch_t, 1);
+   w->client = client;
+   g_strlcpy(w->request, id, sizeof(w->request));
+   w->rows = g_ptr_array_new_with_free_func(free);
+   w->next = inventory_watches;
+   inventory_watches = w;
+   /* First snapshot is sent by the paced poll loop. */
 }
 
 static void rr_object_request(const char *event, const char *data, rrconn_t *client, void *user) {
@@ -1301,7 +1507,15 @@ static void rr_object_request(const char *event, const char *data, rrconn_t *cli
    if (!strcmp(family, "object")) {
       const char *cmd = dict_get(d, "object.cmd", "");
 
-      if (!strcmp(cmd, "inventory")) {
+      if (!strcmp(cmd, "inventory-watch")) {
+         if (!(rr_wire_peer_features(client) & RR_WIRE_FEATURE_INVENTORY_DELTA)) {
+            code = "unsupported";
+            goto done;
+         }
+         inventory_watch_start(client, id);
+         dict_free(d);
+         return;
+      } else if (!strcmp(cmd, "inventory")) {
          inventory(client, id);
          dict_free(d);
 
@@ -1693,6 +1907,9 @@ void rrserver_objects_register_events(void) {
 }
 
 void rrserver_objects_fini(void) {
+   while (inventory_watches) {
+      inventory_watch_close(inventory_watches->client);
+   }
    while (inventory_deliveries) {
       inventory_delivery_t *delivery = inventory_deliveries;
       inventory_deliveries = delivery->next;

@@ -634,10 +634,10 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
 
       if (!strcmp(cmd, "ls")) {
          dict_add(answer, "cap.cmd", "ls");
-         dict_add(answer, "cap.features", RR_WIRE_BASE_FEATURES " " RR_WIRE_OPTIONAL_FEATURE);
+         dict_add(answer, "cap.features", RR_WIRE_BASE_FEATURES " " RR_WIRE_OPTIONAL_FEATURE " " RR_WIRE_INVENTORY_DELTA_FEATURE);
       } else if (!strcmp(cmd, "req")) {
          bool valid = rr_wire_feature_request_valid(dict_get_int(d, "cap.version", 0), requested,
-                                                    RR_WIRE_FEATURE_BASELINE | RR_WIRE_FEATURE_OPTIONAL_META);
+                                                    RR_WIRE_FEATURE_BASELINE | RR_WIRE_FEATURE_OPTIONAL_META | RR_WIRE_FEATURE_INVENTORY_DELTA);
          accepted = valid && *requested;
          dict_add(answer, "cap.cmd", accepted ? "ack" : "nak");
          dict_add(answer, "cap.features", requested);

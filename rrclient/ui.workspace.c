@@ -4517,7 +4517,7 @@ static void explorer_row(const char *event, const char *payload, rrconn_t *conn,
    }
    dict_free(d);
 }
-static void explorer_refresh(void) {
+static void explorer_refresh(bool force) {
    explorer_refresh_at = g_get_monotonic_time();
    for (unsigned i = 0;; i++) {
       const char *profile = rrclient_connection_iter(i);
@@ -4526,7 +4526,9 @@ static void explorer_refresh(void) {
       }
       explorer_branch_t *b = explorer_branch(profile);
       rrconn_t *conn = rrclient_connection_find(profile);
-      if (b && conn && conn->authenticated && conn->is_ws && (!b->request || explorer_refresh_at - b->requested > 15000000)) {
+      if (b && conn && conn->authenticated && conn->is_ws &&
+          (force || !rrclient_inventory_watch_active(conn)) &&
+          (!b->request || explorer_refresh_at - b->requested > 15000000)) {
          event_emit("client.resources.refresh-request", NULL, profile);
       }
    }
@@ -4691,7 +4693,7 @@ static bool explorer_key(tui_window_t *w, unsigned key, unsigned mods, void *unu
          explorer_action("details");
       }
    } else if (key == 'r' || key == 'R') {
-      explorer_refresh();
+      explorer_refresh(true);
    } else if (key == 'd' || key == 'D') {
       explorer_action("details");
    } else if (key == 'j' || key == 'J') {
@@ -5595,7 +5597,7 @@ static bool label(rrui_form_t *f, const char *id, const char *value) {
 static void refresh(void) {
    tui_window_t *active_window = tui_active_window();
    if (explorer_tree && active_window && active_window->view_draw == explorer_draw && g_get_monotonic_time() - explorer_refresh_at >= 15000000) {
-      explorer_refresh();
+      explorer_refresh(false);
    }
    if (modem_view && (tui_active_window() == modem_tab || tui_active_window() == routing_tab) && g_get_monotonic_time() - modem_requested >= 1000000) {
       modem_request_snapshot();
