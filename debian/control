@@ -74,6 +74,15 @@ Description: SDR bridge host and local SDR worker for RustyRig
  KiwiSDR receivers. Radio servers can install this package to provide
  SDR reception without requiring the GTK client.
 
+Package: rustyrig-gpio
+Architecture: any
+Depends: rustyrig-common (= ${binary:Version}), ${shlibs:Depends}, ${misc:Depends}
+Description: Optional libgpiod v2 GPIO provider for RustyRig
+ Provides an independently loadable GPIO chip/line inventory and exclusive
+ line-lease provider for both rrclient and rrserver. It does not grant users,
+ scripts or remote peers permission to control physical GPIO lines.
+ Device authorization and patchbay binding belong to the host applications.
+
 Package: rustyrig-server
 Build-Profiles: <!pkg.rustyrig.client-only>
 Architecture: any
