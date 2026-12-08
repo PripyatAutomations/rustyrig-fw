@@ -12,8 +12,8 @@ an rrserver or a hardware ham rig.
 The native UberSDR bridge uses the documented `POST /connection` UUID
 registration followed by an authenticated-session `/ws` Opus stream
 (protocol v4). It currently supports **USB, LSB, AM, SAM, FM, CWU, CWL**
-with demodulated mono PCM; wide IQ and RF waterfall transport are not
-implemented. `libopus0` is required at runtime; `libcurl` is required by
+with demodulated mono PCM. The bridge also supports an optional native
+RF waterfall via the upstream spectrum WebSocket; wide IQ remains unsupported. `libopus0` is required at runtime; `libcurl` is required by
 the bridge package for nonblocking session registration. This is an
 experimental connector: full live upstream and HiDPI/multi-client testing
 is still outstanding. Remote station capacity and access restrictions
@@ -24,6 +24,54 @@ enter a plain `http(s)://host:port` URL, and use **Local rrbridge**.
 Passwords/session bypass are not yet supported by that dialog. Existing
 KiwiSDR operator opt-outs remain enforced. FM-DX uses its experimental
 MP3 receive decoder, which requires ffmpeg at runtime.
+
+## Receiver directory expansion (December 2026)
+
+We distinguish three cases so the public directory does not silently
+promise receiver connections that its native bridges cannot make:
+
+1. **Native, machine-readable public catalogs already integrated:** Kiwi/Aether
+   (`https://cdn.aethersdr.com/kiwi.json`), Airspy SpyServer
+   (`https://airspy.com/directory/status.json`), FM-DX
+   (`https://servers.fmdx.org/api/`), UberSDR
+   (`https://instances.ubersdr.org/api/instances`), SDR List
+   (`https://sdr-list.xyz/api/v1/receivers`), and the server-cached
+   Receiverbook OpenWebRX map integration. SDR List includes several
+   independent protocol families, **not** a promise that a given station's
+   audio/FFT bridge is implemented. An `OpenWebRX` custom normalized JSON
+   mirror is accepted when the operator supplies a trustworthy feed.
+2. **Documented alternate Kiwi public API:** CQDX publishes
+   `https://cqdx.io/api/v1/receivers/kiwisdr` (6-hour snapshots,
+   unprivileged GET); this is largely the *same* Kiwi public network
+   as Aether, not hundreds of genuinely new stations. Potential
+   fallback/independent health reference, not a new default source until
+   its envelope is normalized and receiver/operator policies are checked.
+3. **Browsable reference directories without a verified, reusable bulk
+   metadata API:** `https://swiss-sdr.ch/en/receivers` (curated Swiss
+   KiwiSDR, OpenWebRX(+), Web-888, UberSDR),
+   `https://www.rx-888.com/web/rx.html` (Web-888),
+   `https://map-sdr.p00lack.cc/` (mixed platforms),
+   `https://www.websdr.org/` (WebSDR), and
+   `https://phantomsdr.github.io/servers` (PhantomSDR).
+   Show these as **external browser links/reference sources**, never
+   download their HTML into the native JSON catalog or silently crawl
+   individual operators. If they publish a documented JSON feed later,
+   add a bounded provider adapter with provenance and normal caching.
+
+**FM-DX waterfall:** The optional Spectrum Graph plugin can supply cached,
+completed **RF scan snapshots** (not continuous RF FFT) through a read-only
+HTTP endpoint. `rrbridge-fmdx` converts new, recent scans to the existing
+1024-bin RF spectrum row on demand without asking the shared receiver to
+sweep. Audio remains independent of plugin presence, HTTP errors or timeouts.
+The regular FM-DX demodulated PCM can also feed an **AF** waterfall; label
+that in hertz of audio, not in megahertz of RF. Details and limitations:
+[waterfall-sources.md](waterfall-sources.md).
+
+**Public listing versus connection:** Keep the explicit `ext_api` /
+operator-permission checks, retain each source's provenance, de-duplicate
+identical receiver URLs, and keep Browser-only/unavailable/password-required
+entries visibly distinct. An empty or broken provider must retain its
+last-good generation rather than appearing as a newly empty directory.
 
 ## FM-DX and PhantomSDR-Plus (listener beta)
 
