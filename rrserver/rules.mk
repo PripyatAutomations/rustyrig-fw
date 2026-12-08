@@ -24,6 +24,7 @@ ${BUILD_DIR}/rrserver/receiver.spyserver.o: CFLAGS_RRSERVER += $(shell pkg-confi
 ${BUILD_DIR}/rrserver/receiver.public.o: CFLAGS_RRSERVER += $(shell pkg-config --cflags libcurl sqlite3)
 CFLAGS_RRSERVER += -DRRSERVER
 rrserver := bin/rrserver
+rrserver_objs += gpio.host.o
 rrserver_objs += gpio.shared.o
 rrserver_objs += cfg.files.o files.o objects.o serial.o gps.o hardware.o hardware.dummy.o cfg.radio.o backend.internal-parts.o cfg.gpio.o si5351.o hardware.si5351.o cfg.si5351.o
 ifeq ($(USE_GPIO),true)
@@ -52,7 +53,7 @@ extra_clean += ${BUILD_DIR}/rrserver/gpio.config
 bins += ${rrserver}
 
 rrserver_headers += $(wildcard rrserver/*.h)
-rrserver_src = $(addprefix rrserver/,$(patsubst %.o,%.c,$(filter-out rrscript/host.o rrscript/sequence.bindings.o rrscript/audio.bindings.o graph.logic.o graph.control.o graph.codec.o graph.audio-model.o graph.audio-core.o graph.audio-engine.o graph.audio-pulse-profiles.o gpio.shared.o,$(rrserver_objs))))
+rrserver_src = $(addprefix rrserver/,$(patsubst %.o,%.c,$(filter-out rrscript/host.o rrscript/sequence.bindings.o rrscript/audio.bindings.o graph.logic.o graph.control.o graph.codec.o graph.audio-model.o graph.audio-core.o graph.audio-engine.o graph.audio-pulse-profiles.o gpio.shared.o gpio.host.o,$(rrserver_objs))))
 
 rrserver_objs += acl.o
 # Compile the very same graph evaluator/codec sources for the server;
@@ -312,3 +313,9 @@ bin/rr-dds-si5351: ${BUILD_DIR}/rrserver/si5351-tool.o ${BUILD_DIR}/rrserver/si5
 	@${CC} -o $@ $(filter %.o,$^) -lrustyaxe ${LDFLAGS} || exit 1
 extra_clean += ${BUILD_DIR}/rrserver/si5351-tool.o bin/rr-dds-si5351 bin/rr-si5351
 endif
+
+# Shared host-local GPIO provider registry (hardware SDK remains in the module).
+${BUILD_DIR}/rrserver/gpio.host.o: rrgpio/host.c inc/rrgpio/host.h inc/rrgpio/provider.h
+	@mkdir -p $(dir $@)
+	@echo "[compile] $< => $@"
+	@${CC} ${CFLAGS_RRSERVER} ${CFLAGS} ${CFLAGS_WARN} -o $@ -c $<
