@@ -70,48 +70,66 @@ The VFO remains independently defined by `vfo.rrs`. The rig toolbar has its
 own persisted tile weight. The old `tools.rrs` is a fallback if the renamed
 IRC layout cannot be loaded.
 
-## Configuration wizard pages
+## Executable configuration wizard pages
 
-The ordinary autoload script `cfgwizard.rrs` owns wizard navigation, GUI
-construction, catalog state, form defaults and explicit save actions.
-Open it with `/server-setup [profile]` or `/client-setup`. The server
-wizard is also offered on owner/superadmin login to a hardware-unconfigured
-server. The stock internal test rig alone does not count as a hardware setup.
+The packaged autoload script `cfgwizard.rrs` is the generic wizard
+controller. It owns discovery, ordering, the dialog, navigation and catalog
+collection. **Every page is an ordinary executable RustyScript**, not a UI
+layout descriptor: it creates controls and handles UI/server events itself.
+Open with `/server-setup [profile]` or `/client-setup`. On first owner login
+to an unconfigured server, the script offers setup automatically.
 
-Pages are discovered from the same three UI directories above, in their
-`cfgwizard/` subdirectory. A filename must have the form
-`<decimal-index>-<scope>-<name>.rrs`, for example
-`150-server-users.rrs` or `150-client-audio.rrs`. The scope is either
-`server` or `client`. The index is a numeric ordering key, not a page
-number; equal indices are ordered by filename. A same-name higher-priority
-file replaces the lower-priority file. Invalid layouts fall back to the
-next scope. Reopen the wizard to discover new or changed pages.
+Page filenames follow `cfgwizard/<index>-<scope>-<name>.rrs`. Scope is
+`server` or `client`; index is numeric sort order, not a page number.
+Pages are discovered under the standard *client UI* directories in order:
+user, system, packaged. A same-name higher-priority page shadows the lower.
+The script host resolves those same directories; it does not download or
+execute code from the connected server.
 
-Example custom page, saved as `cfgwizard/125-server-site-check.rrs`:
+Each page is loaded as its own VM when the wizard builds, and unloaded
+when it closes. `script.init` first calls `ui.wizard.attach()` to use the
+controller's GUI owner. The controller supplies `wz.page.root` as the
+parent column and shared `wz.catalog`, `wz.graph`, `wz.revision`, and
+`wz.profile` via ordinary `state.get`. Pages may use normal script
+functions, `event ui.click`, server event handlers, catalog reads and
+validated save APIs. The controller contains **no rig/soundcard/account-specific
+button dispatch**. Native C still enforces server permissions and validates
+all configuration submissions.
+
+An independently editable custom page, saved as
+`cfgwizard/125-server-site-check.rrs`:
 
 ```c
-ui.add(dict {
-    kind="panel"; id="sitecheck"; label="Site checklist"; spacing=12;
-});
+event script.init {
+    if (!ui.wizard.attach()) return
+    string root = state.get("wz.page.root")
+    ui.add(root, "label", "site_check",
+        "Verify your antenna and receive path before enabling TX.")
+    ui.wrap("site_check", true)
+    ui.add(root, "button", "site_check_done", "Checklist complete")
+}
 
-ui.add(dict {
-    kind="label"; id="check"; parent="sitecheck";
-    label="Verify the radio is on the correct antenna before testing RX.";
-});
+event ui.click {
+    if (event.id == "site_check_done") {
+        log.info("Setup checklist complete")
+    }
+}
 ```
 
-The root is a panel, its label is the page title, and all other controls
-must have a parent. Supported page controls currently include labels,
-entries, masked entries, checkboxes, buttons, rows and columns. Keep
-control IDs short. The wizard wraps labels and scrolls long pages.
-A button action beginning with `/` invokes an ordinary local client
-command on an explicit click. Built-in dynamic sections use named
-actions in the controller (such as `rigs` and `soundcards`).
-Custom actions requiring new behavior can extend the autoload controller.
-The client never downloads or executes arbitrary server-supplied scripts.
+Pages can use the full supported RustyScript GUI/event APIs. Keep widget
+IDs unique across the wizard and wrap long descriptions for half-screen
+windows. Avoid UI operations before attaching to the wizard. Save operations
+are explicit; changing tabs does not automatically submit configuration.
+The script editor shows packaged, system and user page overrides. Editing
+a packaged page produces a user override. Close and reopen the wizard to
+reload its modules.
 
-Wizard pages appear in Scripts Manager as **Wizard page · Packaged**,
-**System** or **User**; editing a packaged page creates a user override.
+`ui.wizard.entries(scope)` returns ordered `{file,title}` dictionaries,
+`ui.wizard.module(file,load)` loads or unloads page scripts, and
+`ui.wizard.attach()` lets a `cfgwizard/` page join its controller GUI.
+`ui.wizard.count()` and `ui.wizard.at()` inspect arrays. The earlier
+`ui.wizard.pages()` restricted layout parser is retained for compatibility
+with other clients, but is no longer used by this wizard.
 
 ### Current setup APIs
 
