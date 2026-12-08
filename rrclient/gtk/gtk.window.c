@@ -455,6 +455,14 @@ static void main_panel_open_tool(GtkMenuItem *item, gpointer unused) {
       gtk_scripts_open();
    } else if (!strcmp(action, "scripts-debugger")) {
       gtk_scripts_debug_open();
+   } else if (!strcmp(action, "server-setup") || !strcmp(action, "client-setup")) {
+      dict *request = dict_new();
+      if (request) {
+         dict_add(request, "scope", !strcmp(action, "server-setup") ? "server" : "client");
+         dict_add(request, "profile", "");
+         event_emit_dict("client.setup.wizard.open", NULL, request);
+         dict_free(request);
+      }
    } else if (!strcmp(action, "serverpick")) {
       gtk_show_server_chooser();
    } else if (!strcmp(action, "fm-mode")) {
@@ -491,6 +499,8 @@ static void main_panels_popup(GtkButton *button, gpointer unused) {
                     {"scripts", "Scripts Manager", 1},
                     {"scripts-debugger", "Script Console", 1},
                     {"serverpick", "Server Picker", 2},
+                    {"server-setup", "Server Configuration Wizard", 2},
+                    {"client-setup", "Client Configuration Wizard", 2},
                     {"explorer", "Explorer", 3},
                     {"sdr-directory", "Receiver Directory", 3},
                     {"client-recordings", "Recordings", 3},
@@ -547,7 +557,7 @@ static void main_panels_popup(GtkButton *button, gpointer unused) {
          }
       }
       if (!exists) {
-         char *label = (!strcmp(launchers[i].id, "window-state") || g_str_has_prefix(launchers[i].id, "new-")) ? g_strdup(launchers[i].label) : g_strdup_printf("%s  [Not opened]", launchers[i].label);
+         char *label = (!strcmp(launchers[i].id, "window-state") || g_str_has_prefix(launchers[i].id, "new-") || g_str_has_suffix(launchers[i].id, "-setup")) ? g_strdup(launchers[i].label) : g_strdup_printf("%s  [Not opened]", launchers[i].label);
          main_panel_action(sections[launchers[i].group], label, G_CALLBACK(main_panel_open_tool), launchers[i].id, NULL);
          g_free(label);
       }
