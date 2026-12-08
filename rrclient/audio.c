@@ -5323,7 +5323,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
    rr_audio_graph_set_health(graph, "sink.client.dsp0", no_speaker ? RR_AG_STOPPED : (audio_enabled ? RR_AG_HEALTHY : RR_AG_FAILED));
    rr_audio_graph_add_link(graph, "rx.mix", "rx16.resample", RR_AG_NORMAL);
    rr_audio_graph_add_link(graph, "rx16.resample", "hq.mix", RR_AG_NORMAL);
-   if (!no_speaker) {
+   if (!no_speaker && hq_output_extra < 0) {
       rr_audio_graph_add_link(graph, "hq.mix", "sink.client.dsp0", RR_AG_NORMAL);
    }
    /* The capture endpoint is a local TX source. LV2 taps are explicit
@@ -5370,6 +5370,9 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
          if (rr_audio_graph_add_node(graph, id, RR_AG_MIXER)) {
             rr_audio_graph_set_health(graph, id, ep->started ? RR_AG_HEALTHY : RR_AG_STOPPED);
             rr_audio_graph_add_link(graph, id, ep->id, RR_AG_NORMAL);
+            if (hq_output_extra == (gint)i && ep->sources &&
+                g_hash_table_contains(ep->sources,"hq.mix"))
+               rr_audio_graph_add_channel_link(graph,"hq.mix",id,RR_AG_NORMAL,RR_AG_CHANNEL_STEREO);
          }
          g_free(id);
       }
@@ -5974,7 +5977,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
             node->channels = 2;
             node->sample_format = RR_PCM_S16LE;
             /* The upstream converter has its own node and counters. Do not imply that the HQ mix bus itself resamples audio. */
-            node->read_only = !strcmp(node->id, "hq.mix");
+            node->read_only = FALSE; /* HQ output is a patch source for speaker destinations. */
          } else if (node->type == RR_AG_SINK) {
             if (!strcmp(node->id, "sink.client.dsp0")) {
                const char *primary = cfg_get("audio.playback-device");
@@ -7181,8 +7184,8 @@ bool audio_init(void) {
       }
       audio_primary_native_playback_stop();
       rx_sink_set_fd(-1);
-      g_mutex_clear(&rx_sink_lock);
       audio_extra_stop();
+      g_mutex_clear(&rx_sink_lock);
       if (primary_modem_hq_running) {
          if (primary_native_hq) {
             rr_audio_host_endpoint_close(primary_native_hq);
