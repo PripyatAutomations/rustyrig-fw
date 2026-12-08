@@ -752,6 +752,8 @@ static void main_toolbar_tool_clicked(GtkButton *button, gpointer data) {
       event_emit("client.recordings.open", NULL, NULL);
    } else if (!strcmp(tool, "scripts")) {
       gtk_scripts_open();
+   } else if (!strcmp(tool, "macro-recorder")) {
+      gtk_scripts_macro_open();
    } else if (!strcmp(tool, "audio")) {
       gtk_audio_graph_toggle();
    } else {
@@ -1140,6 +1142,8 @@ bool gui_init(void) {
    main_toolbar_tool(rr_main_toolbar, "Map", "globe", "map", "Open the world map, Maidenhead grids and decoded station spots");
    main_toolbar_tool(rr_main_toolbar, "Recordings", "recordings", "recordings", "Record and manage client audio recordings");
    main_toolbar_tool(rr_main_toolbar, "Scripts", "scripts", "scripts", "Manage RustyScript files, loading and editing");
+   main_toolbar_tool(rr_main_toolbar, "Macro Recorder", "macro-recorder", "macro-recorder",
+                     "Macro Recorder: Capture supported control graph layout actions as RustyScript");
    main_toolbar_tool(rr_main_toolbar, "Routing", "routing", "audio", "Routing: Audio, control signals, serial ports, virtual rigs and DSP pipelines");
    /* Always-visible manager for instantiated and not-yet-opened panels. */
    panels_button = gtk_button_new();
