@@ -1324,16 +1324,7 @@ static rrs_value_t *native_wizard_signal(rrs_vm_t *vm, int argc, const rrs_value
       rrs_vm_raise(vm, "Invalid wizard page lifecycle signal");
       return NULL;
    }
-   char owner[32];
-   if (!rrscript_host_vm_owner(vm, owner)) return rrs_boolean(false);
-   dict *message = dict_new();
-   if (!message) return rrs_boolean(false);
-   dict_add(message, "owner", owner);
-   dict_add(message, "action", action);
-   dict_add(message, "page", page);
-   event_emit_dict("ui.wizard.page", NULL, message);
-   dict_free(message);
-   return rrs_boolean(true);
+   return rrs_boolean(rrscript_host_wizard_signal(vm, page, action));
 }
 
 static rrs_value_t *native_wizard_attach(rrs_vm_t *vm, int argc, const rrs_value_t *const args[], void *unused) {
