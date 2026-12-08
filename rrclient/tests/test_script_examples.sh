@@ -14,6 +14,9 @@ ${CC:-cc} -std=gnu2x -Wall -Wextra ${RR_WARNING_FLAGS:-} -O2 \
 "$work/script_examples" rrscripts/ascii-art.rrs
 
 "$work/script_examples" rrscripts/cfgwizard.rrs --parse-only
+for name in voltmeter wire-sag annotation-editor callsign-az channel-memories hotkey-manager rack-keyboard hf-conditions soundboard; do
+   "$work/script_examples" "rrscripts/$name.rrs" --parse-only
+done
 
 # Wizard pages are executable RustyScript modules, not restricted layout descriptors.
 for page in rrscripts/ui/cfgwizard/*.rrs; do
