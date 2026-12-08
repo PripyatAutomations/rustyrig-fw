@@ -469,6 +469,9 @@ static gboolean board_cached_tick(gpointer data) {
    if (!chunk.final) return G_SOURCE_CONTINUE;
 finished:
    if (board->cached_source) {
+      /* Also handles the immediate first-tick EOF case: never leave a
+       * dormant source that could act on the next pad's playback. */
+      g_source_destroy(board->cached_source);
       g_source_unref(board->cached_source);
       board->cached_source = NULL;
    }
@@ -655,6 +658,16 @@ static void board_apply(const rr_soundboard_request_t *req) {
       board_persist(board, "columns", size);
       snprintf(size, sizeof(size), "%u", board->info.rows);
       board_persist(board, "rows", size);
+      /* Warm every assigned pad, including pads currently outside the
+       * visible grid. Preparation is capped at two concurrent decoders. */
+      for (unsigned pad = 1; pad <= RR_SOUNDBOARD_PADS; pad++) {
+         char field[40], key[96];
+         snprintf(field, sizeof(field), "pad.%u.file", pad);
+         board_key(key, sizeof(key), req->board, field);
+         char *path = rrclient_database_setting_get(key);
+         board_pad_assign(board, pad, path);
+         g_free(path);
+      }
       event_emit("client.audio.route.changed", NULL, NULL);
       board_notify(req->board, "add");
       return;
@@ -669,6 +682,8 @@ static void board_apply(const rr_soundboard_request_t *req) {
    }
    if (req->action == 'D') {
       board_stop(board);
+      for (unsigned pad = 0; pad < RR_SOUNDBOARD_PADS; pad++)
+         board_pad_clear(&board->pads[pad]);
       audio_local_rx_stop(board->id);
       audio_soundboard_unregister(board->id);
       audio_local_rx_stop(board->right_id);
@@ -710,7 +725,11 @@ static void board_apply(const rr_soundboard_request_t *req) {
       }
       char field[40];
       snprintf(field, sizeof(field), "pad.%u.file", req->pad);
+      if (board->playing_pad == req->pad &&
+          g_strcmp0(board->pads[req->pad - 1].path, req->path))
+         board_stop(board);
       board_persist(board, field, req->path);
+      board_pad_assign(board, req->pad, req->path);
    } else if (req->action == 'N') {
       if (isfinite(req->selector) && req->selector >= 1 && req->selector <= board->info.columns * board->info.rows) {
          board->info.selected = (uint8_t)req->selector;
@@ -798,6 +817,7 @@ bool rr_soundboard_get(unsigned slot, rr_soundboard_info_t *info) {
    return true;
 }
 void rr_soundboard_init(void) {
+   g_atomic_int_set(&board_prepare_shutdown, 0);
    if (!board_request_token) {
       board_request_token = event_on_message_domain_token(RR_SOUNDBOARD_EVENT, board_request_core, NULL, "core");
    }
@@ -856,12 +876,22 @@ void rr_soundboard_init(void) {
    }
 }
 void rr_soundboard_shutdown(void) {
+   /* Do not wait for long decoder files on application shutdown. Workers
+    * check this flag, terminate their child, discard queued results, and
+    * finish without touching the core graph. */
+   g_atomic_int_set(&board_prepare_shutdown, 1);
+   if (board_prepare_pool) {
+      g_thread_pool_free(board_prepare_pool, FALSE, FALSE);
+      board_prepare_pool = NULL;
+   }
    if (board_request_token) {
       event_off_token(board_request_token);
       board_request_token = 0;
    }
    for (unsigned i = 0; i < RR_SOUNDBOARD_MAX; i++) {
       board_stop(&boards[i]);
+      for (unsigned pad = 0; pad < RR_SOUNDBOARD_PADS; pad++)
+         board_pad_clear(&boards[i].pads[pad]);
       boards[i].trigger_high = false;
       memset(&boards[i].info, 0, sizeof(boards[i].info));
    }
