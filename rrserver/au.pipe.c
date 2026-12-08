@@ -87,8 +87,7 @@ static int au_start_listener(const char *path) {
    fd = socket(AF_UNIX, SOCK_STREAM, 0);
 
    if (fd < 0) {
-      perror("socket");
-
+      Log(LOG_WARN,"au","Cannot create fwdsp audio UNIX socket '%s': %s",path,strerror(errno));
       return -1;
    }
    unlink(path);
@@ -97,14 +96,14 @@ static int au_start_listener(const char *path) {
    strlcpy(addr.sun_path, path, sizeof(addr.sun_path));
 
    if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-      perror("bind");
+      Log(LOG_WARN,"au","Cannot bind fwdsp audio UNIX socket '%s': %s",path,strerror(errno));
       close(fd);
 
       return -1;
    }
 
    if (listen(fd, 5) < 0) {
-      perror("listen");
+      Log(LOG_WARN,"au","Cannot listen on fwdsp audio UNIX socket '%s': %s",path,strerror(errno));
       close(fd);
 
       return -1;
@@ -112,12 +111,12 @@ static int au_start_listener(const char *path) {
 
    // Make the socket non-blocking
    if (fcntl(fd, F_SETFL, O_NONBLOCK) < 0) {
-      perror("fcntl");
+      Log(LOG_WARN,"au","Cannot make fwdsp audio socket '%s' nonblocking: %s",path,strerror(errno));
       close(fd);
 
       return -1;
    }
-   Log(LOG_DEBUG, "au", "UNIX socket server listening on %s", path);
+   Log(LOG_INFO, "au", "fwdsp audio UNIX socket listening at %s", path);
 
    return fd;
 }
@@ -161,7 +160,7 @@ void au_unix_socket_init(void) {
    rx_server_fd = au_start_listener(rx_socket_path);
 
    if (rx_server_fd < 0) {
-      Log(LOG_DEBUG, "au", "Failed to create UNIX server socket");
+      Log(LOG_WARN, "au", "fwdsp audio socket listener unavailable at %s; local fwdsp RX will not connect",rx_socket_path);
    }
 }
 
