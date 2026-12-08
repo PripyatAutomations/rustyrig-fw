@@ -143,12 +143,16 @@ event script.init {
 }
 
 event ui.click {
-    if (state.get("wz.active") != true) return
+    if (state.get("wz.active") != true) {
+        return
+    }
     int i = 0
     while (i < state.get("wz.setting.count")) {
         if (event.id == "wz_setting_" + string.str(i) + "_save") {
             dict row = state.get("wz.setting.s" + string.str(i))
-            if (row.action == "module") wz_save_setting(i)
+            if (row.action == "module") {
+                wz_save_setting(i)
+            }
             return
         }
         i++
@@ -157,10 +161,14 @@ event ui.click {
 event client.server.config.catalog {
     if (state.get("wz.active") != true || event.profile != wz_profile() ||
         event.action != "setting-result" || state.get("wz.pending") != "setting" ||
-        event.key != state.get("wz.pending.key")) return
+        event.key != state.get("wz.pending.key")) {
+        return
+    }
     int i = state.get("wz.pending.setting")
     dict row = state.get("wz.setting.s" + string.str(i))
-    if (row.action != "module") return
+    if (row.action != "module") {
+        return
+    }
     wz_pending("")
     if (!event.ok) {
         state.set("wz.adminvalid", false)
@@ -185,7 +193,9 @@ event ui.timer {
 
 event ui.wizard.page {
     if (event.page != "cfgwizard/210-server-modules.rrs" ||
-        event.action != "validate") return
+        event.action != "validate") {
+        return
+    }
     int i = 0
     while (i < state.get("wz.setting.count")) {
         dict row = state.get("wz.setting.s" + string.str(i))
