@@ -16,13 +16,18 @@ typedef struct {
    gboolean output, active_low, safe, online, observed, fault;
    int value;
 } srvgpio_block_t;
-static GPtrArray *srvgpio_chips, *srvgpio_lines, *srvgpio_blocks;
+typedef struct {
+   char source[72], target[72];
+   unsigned pin;
+} srvgpio_link_t;
+static GPtrArray *srvgpio_chips, *srvgpio_lines, *srvgpio_blocks, *srvgpio_links;
 static char srvgpio_profile[128];
 static gboolean srvgpio_refreshing;
 static void srvgpio_ensure(void) {
    if (!srvgpio_chips) srvgpio_chips=g_ptr_array_new_with_free_func(g_free);
    if (!srvgpio_lines) srvgpio_lines=g_ptr_array_new_with_free_func(g_free);
    if (!srvgpio_blocks) srvgpio_blocks=g_ptr_array_new_with_free_func(g_free);
+   if (!srvgpio_links) srvgpio_links=g_ptr_array_new_with_free_func(g_free);
 }
 static gboolean srvgpio_send(const char *action,const char *text) {
    if (!*audio_profile || g_strcmp0(audio_profile,selected())) return FALSE;
@@ -39,6 +44,7 @@ static gboolean srvgpio_result(const char *action,dict *row,const char *profile)
       g_ptr_array_set_size(srvgpio_chips,0);
       g_ptr_array_set_size(srvgpio_lines,0);
       g_ptr_array_set_size(srvgpio_blocks,0);
+      g_ptr_array_set_size(srvgpio_links,0);
       g_strlcpy(srvgpio_profile,profile,sizeof(srvgpio_profile));
    } else if (!g_strcmp0(action,"chip") && row) {
       srvgpio_chip_t *item=g_new0(srvgpio_chip_t,1);
@@ -70,6 +76,12 @@ static gboolean srvgpio_result(const char *action,dict *row,const char *profile)
       item->fault=dict_get_bool(row,"fault",FALSE);
       item->value=atoi(dict_get(row,"value","-1"));
       g_ptr_array_add(srvgpio_blocks,item);
+   } else if (!g_strcmp0(action,"link") && row) {
+      srvgpio_link_t *l=g_new0(srvgpio_link_t,1);
+      g_strlcpy(l->source,dict_get(row,"source",""),sizeof(l->source));
+      g_strlcpy(l->target,dict_get(row,"target",""),sizeof(l->target));
+      l->pin=(unsigned)g_ascii_strtoull(dict_get(row,"source_pin","1"),NULL,10);
+      g_ptr_array_add(srvgpio_links,l);
    } else if (!g_strcmp0(action,"end")) {
       srvgpio_refreshing=FALSE;
       if (audio_status && !dict_get_bool(row,"available",FALSE))
@@ -201,6 +213,28 @@ static void srvgpio_toggle_menu(GtkMenuItem *item,gpointer data) {
    char *json=dict2json(arg);
    (void)srvgpio_send("gpio-set",json);
    free(json);dict_free(arg);
+}
+static gboolean srvgpio_link_edit(guint from,unsigned from_pin,guint to,unsigned to_pin,
+                                    gboolean enable) {
+   const guint base=audio_trunk_base()+
+         (audio_document ? audio_document->trunk_count*2u : 0u);
+   if (!srvgpio_blocks || from<base || to<base ||
+       from>=base+srvgpio_blocks->len || to>=base+srvgpio_blocks->len ||
+       to_pin!=0 || (from_pin!=1 && from_pin!=3 && from_pin!=4))
+      return FALSE;
+   const srvgpio_block_t *a=g_ptr_array_index(srvgpio_blocks,from-base);
+   const srvgpio_block_t *b=g_ptr_array_index(srvgpio_blocks,to-base);
+   if (!b->output || !strcmp(a->id,b->id) ||
+       (from_pin>=3 && strcmp(a->klass,"relay"))) return FALSE;
+   dict *data=dict_new();
+   dict_add(data,"source",a->id);
+   dict_add(data,"target",b->id);
+   dict_add_int(data,"source_pin",from_pin);
+   char *json=dict2json(data);
+   gboolean queued=srvgpio_send(enable?"gpio-connect":"gpio-disconnect",json);
+   free(json);dict_free(data);
+   if (queued) audio_status_set("GPIO control connection requested; server confirmation pending.");
+   return queued;
 }
 static void srvgpio_block_menu(GdkEventButton *event,guint index) {
    if (!srvgpio_blocks || index>=srvgpio_blocks->len) return;
