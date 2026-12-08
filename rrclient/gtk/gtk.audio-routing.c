@@ -10202,6 +10202,38 @@ static gboolean routing_compact_drag_release(double x, double y) {
             }
          }
       }
+      /* Compact numeric controls are real NUMBER sources. Previously their
+       * drag handler only recognized oscillator/LV2/gain targets; the Beep
+       * Buster REDUCE dB socket was numeric, but could not be dropped on.
+       * Use the same utility 'C' binding as an ordinary numeric source. */
+      if (graph_snapshot && strcmp(item->kind, "enum")) {
+         for (guint j = 0; j < graph_snapshot->node_count; j++) {
+            const rr_ag_view_node_t *node = &graph_snapshot->nodes[j];
+            unsigned slot = 0;
+            char extra = 0;
+            rr_audio_utility_info_t info;
+            if (sscanf(node->id, "proc.utility.%u%c", &slot, &extra) != 1 ||
+                !rr_audio_utility_get(slot, &info) || graph_missing_since[j])
+               continue;
+            guint count = 0;
+            const rr_gtk_graph_port_t *ports = routing_utility_ports(info.kind, slot, &count);
+            for (guint k = 0; k < count; k++) {
+               if (ports[k].output || ports[k].signal != RR_GTK_GRAPH_SIGNAL_NUMBER ||
+                   hypot(x - routing_node_x(node) - ports[k].x,
+                         y - routing_node_y(node) - ports[k].y) > routing_pin_radius() + 4.)
+                  continue;
+               rr_audio_utility_request_t req = {.action = 'C', .slot = slot};
+               g_snprintf(req.source, sizeof(req.source), "control.%s", item->uuid);
+               routing_compact_numeric_publish(item, 'S');
+               rr_audio_utility_request(&req);
+               routing_control_drag_index = -1;
+               routing_control_drag_wire = FALSE;
+               routing_queue();
+               graph_canvas_update_size();
+               return TRUE;
+            }
+         }
+      }
       routing_effect_port_t effect = {0};
 
       if (routing_effect_pin_at(x, y, &effect)) {
