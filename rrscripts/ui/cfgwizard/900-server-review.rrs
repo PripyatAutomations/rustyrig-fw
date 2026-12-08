@@ -43,20 +43,20 @@ event script.init {
         return
     }
 
-    ui.add(root, "label", "wz_review_intro",
+    widget rr_ui_auto_46 = ui.widget.create(root, "label", "wz_review_intro",
         "Review saved server hardware. Closing this wizard does not undo acknowledged changes.")
     ui.wrap("wz_review_intro", true)
-    ui.add(root, "label", "wz_review_station", "")
+    widget rr_ui_auto_49 = ui.widget.create(root, "label", "wz_review_station", "")
     ui.wrap("wz_review_station", true)
-    ui.add(root, "label", "wz_review_hardware", "")
+    widget rr_ui_auto_51 = ui.widget.create(root, "label", "wz_review_hardware", "")
     ui.wrap("wz_review_hardware", true)
-    ui.add(root, "label", "wz_review_result", "")
+    widget rr_ui_auto_53 = ui.widget.create(root, "label", "wz_review_result", "")
     ui.wrap("wz_review_result", true)
-    ui.add(root, "separator", "wz_review_sep", "")
-    ui.add(root, "label", "wz_review_steps",
+    widget rr_ui_auto_55 = ui.widget.create(root, "separator", "wz_review_sep", "")
+    widget rr_ui_auto_56 = ui.widget.create(root, "label", "wz_review_steps",
         "Test CAT readback and RX audio in SrvRouting first. Keep TX disabled until the receive path works. Settings marked next-start need an rrserver restart. Export the Log tab when reporting problems. Reopen /server-setup to read the latest saved configuration.")
     ui.wrap("wz_review_steps", true)
-    ui.add(root, "button", "wz_review_refresh", "Refresh summary")
+    widget rr_ui_auto_59 = ui.widget.create(root, "button", "wz_review_refresh", "Refresh summary")
     review_refresh()
 }
 

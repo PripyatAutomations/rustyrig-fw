@@ -12,13 +12,13 @@ void wz_status(string message) {
 }
 
 void wz_label(string parent, string id, string value) {
-    ui.add(parent, "label", id, value)
+    widget rr_ui_auto_15 = ui.widget.create(parent, "label", id, value)
     ui.wrap(id, true)
 }
 
 void wz_entry(string parent, string id, string label, string value) {
     wz_label(parent, id + "_label", label)
-    ui.add(parent, "entry", id, label, value)
+    widget rr_ui_auto_21 = ui.widget.create(parent, "entry", id, label, value)
 }
 
 void wz_pending(string kind) {
@@ -63,7 +63,7 @@ bool wz_admin_ready() {
 
 void wz_card_list(string parent, string id) {
     ui.destroy(id)
-    ui.add(parent, "column", id, "")
+    widget rr_ui_auto_66 = ui.widget.create(parent, "column", id, "")
     auto cards = server.config.audio.cards(state.get("wz.graph"))
 
     if (cards == null || ui.wizard.count(cards) == 0) {
@@ -78,7 +78,7 @@ void wz_card_list(string parent, string id) {
         wz_label(id, id + "_head_" + string.str(i), label)
         wz_label(id, id + "_rx_" + string.str(i), "RX: " + card.capture)
         wz_label(id, id + "_tx_" + string.str(i), "TX: " + card.playback)
-        ui.add(id, "separator", id + "_sep_" + string.str(i), "")
+        widget rr_ui_auto_81 = ui.widget.create(id, "separator", id + "_sep_" + string.str(i), "")
         i++
     }
 }
@@ -147,29 +147,29 @@ void wz_rig_form(int i, dict rig, bool create) {
 
     wz_entry(id, id + "_name", "Display name", rig.rig_name)
     wz_label(id, id + "_type_label", "Rig backend")
-    ui.add(id, "combo", id + "_type", "", "internal,hamlib,hamlib-legacy,yaesu")
+    widget rr_ui_auto_150 = ui.widget.create(id, "combo", id + "_type", "", "internal,hamlib,hamlib-legacy,yaesu")
     ui.set(id + "_type", rig.backend_type)
 
     wz_entry(id, id + "_device", "CAT device or host:port", rig.backend_device)
     wz_entry(id, id + "_model", "Hamlib model number or native model", rig.backend_model)
     wz_entry(id, id + "_baud", "Serial baud", rig.backend_baud)
     wz_entry(id, id + "_vfos", "VFO IDs", rig.backend_vfos)
-    ui.add(id, "check", id + "_tx", "Enable Hamlib TX", rig.backend_tx_enabled)
+    widget rr_ui_auto_157 = ui.widget.create(id, "check", id + "_tx", "Enable Hamlib TX", rig.backend_tx_enabled)
 
     wz_entry(id, id + "_reconnect", "Reconnect interval (seconds)", rig.reconnect_interval)
     wz_entry(id, id + "_state", "State update interval (seconds)", rig.state_interval)
     wz_entry(id, id + "_timeout", "Hamlib timeout (ms)", rig.hamlib_timeout)
-    ui.add(id, "check", id + "_independent", "Independent RX tuning", rig.rx_independent)
-    ui.add(id, "check", id + "_pervfo", "Separate audio channels per VFO", rig.audio_per_vfo)
+    widget rr_ui_auto_162 = ui.widget.create(id, "check", id + "_independent", "Independent RX tuning", rig.rx_independent)
+    widget rr_ui_auto_163 = ui.widget.create(id, "check", id + "_pervfo", "Separate audio channels per VFO", rig.audio_per_vfo)
 
     wz_label(id, id + "_backend_label", "Audio provider")
-    ui.add(id, "combo", id + "_backend", "", "alsa,pulse")
+    widget rr_ui_auto_166 = ui.widget.create(id, "combo", id + "_backend", "", "alsa,pulse")
     ui.set(id + "_backend", rig.audio_backend)
     wz_label(id, id + "_rate_label", "Rig audio rate")
-    ui.add(id, "combo", id + "_rate", "", "48000,44100")
+    widget rr_ui_auto_169 = ui.widget.create(id, "combo", id + "_rate", "", "48000,44100")
     ui.set(id + "_rate", rig.audio_rate)
     wz_label(id, id + "_mode_label", "Audio pipeline mode")
-    ui.add(id, "combo", id + "_mode", "", "generated,configured")
+    widget rr_ui_auto_172 = ui.widget.create(id, "combo", id + "_mode", "", "generated,configured")
     ui.set(id + "_mode", rig.audio_mode)
 
     string rx = "none"
@@ -180,14 +180,14 @@ void wz_rig_form(int i, dict rig, bool create) {
     }
 
     wz_label(id, id + "_rxcard_label", "RX capture soundcard")
-    ui.add(id, "combo", id + "_rxcard", "", wz_card_choices(true))
+    widget rr_ui_auto_183 = ui.widget.create(id, "combo", id + "_rxcard", "", wz_card_choices(true))
     ui.set(id + "_rxcard", rx)
     wz_label(id, id + "_txcard_label", "TX playback soundcard")
-    ui.add(id, "combo", id + "_txcard", "", wz_card_choices(false))
+    widget rr_ui_auto_186 = ui.widget.create(id, "combo", id + "_txcard", "", wz_card_choices(false))
     ui.set(id + "_txcard", tx)
     wz_label(id, id + "_route_help", "Use the card numbers above. None leaves existing wiring untouched. Custom routes must be edited in SrvRouting.")
-    ui.add(id, "button", id + "_save", "Save rig and selected connections")
-    ui.add(parent, "separator", id + "_space", "")
+    widget rr_ui_auto_189 = ui.widget.create(id, "button", id + "_save", "Save rig and selected connections")
+    widget rr_ui_auto_190 = ui.widget.create(parent, "separator", id + "_space", "")
 }
 
 void wz_rigs(string parent) {
@@ -334,9 +334,9 @@ event script.init {
     wz_label(root, "wz_rig_native", "For native Yaesu select yaesu and enter FT-891 or FT-991A. Internal is a hardware-free test rig.")
     state.set("wz.rig.cards.parent", root)
     wz_card_list(root, "wz_rig_cards")
-    ui.add(root, "column", "wz_rigs_forms", "")
+    widget rr_ui_auto_337 = ui.widget.create(root, "column", "wz_rigs_forms", "")
     wz_rigs("wz_rigs_forms")
-    ui.add(root, "button", "wz_rigs_add", "Add Rig")
+    widget rr_ui_auto_339 = ui.widget.create(root, "button", "wz_rigs_add", "Add Rig")
 }
 
 event ui.click {

@@ -12,13 +12,13 @@ void wz_status(string message) {
 }
 
 void wz_label(string parent, string id, string value) {
-    ui.add(parent, "label", id, value)
+    widget rr_ui_auto_15 = ui.widget.create(parent, "label", id, value)
     ui.wrap(id, true)
 }
 
 void wz_entry(string parent, string id, string label, string value) {
     wz_label(parent, id + "_label", label)
-    ui.add(parent, "entry", id, label, value)
+    widget rr_ui_auto_21 = ui.widget.create(parent, "entry", id, label, value)
 }
 
 void wz_pending(string kind) {
@@ -72,17 +72,17 @@ void wz_setting_form(string parent, int i, dict row) {
         wz_label(id, id + "_note", "Read-only or module not installed.")
     } else {
         if (row.kind == "bool") {
-            ui.add(id, "check", id + "_value", "Enabled", row.value)
+            widget rr_ui_auto_75 = ui.widget.create(id, "check", id + "_value", "Enabled", row.value)
         } else if (row.kind == "choice") {
-            ui.add(id, "combo", id + "_value", "", row.choices)
+            widget rr_ui_auto_77 = ui.widget.create(id, "combo", id + "_value", "", row.choices)
             ui.set(id + "_value", row.value)
         } else {
-            ui.add(id, "entry", id + "_value", row.label, row.value)
+            widget rr_ui_auto_80 = ui.widget.create(id, "entry", id + "_value", row.label, row.value)
         }
-        ui.add(id, "button", id + "_save", "Save for next restart")
+        widget rr_ui_auto_82 = ui.widget.create(id, "button", id + "_save", "Save for next restart")
         wz_label(id, id + "_note", "Active: " + row.active + " | Saved: " + row.value)
     }
-    ui.add(parent, "separator", id + "_space", "")
+    widget rr_ui_auto_85 = ui.widget.create(parent, "separator", id + "_space", "")
 }
 
 void wz_settings(string parent, bool modules) {

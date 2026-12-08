@@ -12,13 +12,13 @@ void wz_status(string message) {
 }
 
 void wz_label(string parent, string id, string value) {
-    ui.add(parent, "label", id, value)
+    widget rr_ui_auto_15 = ui.widget.create(parent, "label", id, value)
     ui.wrap(id, true)
 }
 
 void wz_entry(string parent, string id, string label, string value) {
     wz_label(parent, id + "_label", label)
-    ui.add(parent, "entry", id, label, value)
+    widget rr_ui_auto_21 = ui.widget.create(parent, "entry", id, label, value)
 }
 
 void wz_pending(string kind) {
@@ -71,10 +71,10 @@ void wz_user_form(string parent, int i, dict row) {
     } else {
         wz_entry(id, id + "_permissions", "Comma-separated privileges", row.permissions)
         wz_entry(id, id + "_sessions", "Maximum simultaneous sessions (1–32)", string.str(row.maxsessions))
-        ui.add(id, "check", id + "_enabled", "Account enabled", row.enabled ? "true" : "false")
-        ui.add(id, "button", id + "_save", "Save account and privileges")
+        widget rr_ui_auto_74 = ui.widget.create(id, "check", id + "_enabled", "Account enabled", row.enabled ? "true" : "false")
+        widget rr_ui_auto_75 = ui.widget.create(id, "button", id + "_save", "Save account and privileges")
     }
-    ui.add(parent, "separator", id + "_space", "")
+    widget rr_ui_auto_77 = ui.widget.create(parent, "separator", id + "_space", "")
 }
 
 void wz_users(string parent) {
@@ -84,18 +84,18 @@ void wz_users(string parent) {
         wz_label(parent, "wz_users_denied", "Local owner privilege is required for account editing.")
         return
     }
-    ui.add(parent, "column", "wz_user_list", "")
+    widget rr_ui_auto_87 = ui.widget.create(parent, "column", "wz_user_list", "")
     int i = 0
     while (i < state.get("wz.user.count")) {
         wz_user_form("wz_user_list", i, state.get("wz.user.u" + string.str(i)))
         i++
     }
-    ui.add(parent, "frame", "wz_new_user", "Add user")
+    widget rr_ui_auto_93 = ui.widget.create(parent, "frame", "wz_new_user", "Add user")
     wz_entry("wz_new_user", "wz_new_username", "Username", "")
     wz_entry("wz_new_user", "wz_new_privileges", "Comma-separated privileges", "view,chat")
     wz_entry("wz_new_user", "wz_new_sessions", "Maximum simultaneous sessions (1–32)", "1")
     wz_label("wz_new_user", "wz_new_hint", "The server generates a temporary password and sends it in a private notice. The new operator must change it on login.")
-    ui.add("wz_new_user", "button", "wz_user_add", "Create account")
+    widget rr_ui_auto_98 = ui.widget.create("wz_new_user", "button", "wz_user_add", "Create account")
 }
 
 void wz_save_user(int i) {

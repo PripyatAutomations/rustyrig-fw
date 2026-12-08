@@ -9,10 +9,10 @@ event script.init {
     if (root == "") {
         return
     }
-    ui.add(root, "label", "wz_client_intro",
+    widget rr_ui_auto_12 = ui.widget.create(root, "label", "wz_client_intro",
         "Client configuration is separate from the remote server. Set local capture and playback cards in Routing, and configure server profiles in the Servers window.")
     ui.wrap("wz_client_intro", true)
-    ui.add(root, "label", "wz_client_help",
+    widget rr_ui_auto_15 = ui.widget.create(root, "label", "wz_client_help",
         "For a remote station, run /server-setup while connected to that server. Physical audio devices on rrserver are not the same as your local laptop or desktop devices.")
     ui.wrap("wz_client_help", true)
 }

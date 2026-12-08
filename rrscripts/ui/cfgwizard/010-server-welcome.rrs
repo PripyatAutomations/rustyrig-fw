@@ -12,13 +12,13 @@ void wz_status(string message) {
 }
 
 void wz_label(string parent, string id, string value) {
-    ui.add(parent, "label", id, value)
+    widget rr_ui_auto_15 = ui.widget.create(parent, "label", id, value)
     ui.wrap(id, true)
 }
 
 void wz_entry(string parent, string id, string label, string value) {
     wz_label(parent, id + "_label", label)
-    ui.add(parent, "entry", id, label, value)
+    widget rr_ui_auto_21 = ui.widget.create(parent, "entry", id, label, value)
 }
 
 void wz_pending(string kind) {

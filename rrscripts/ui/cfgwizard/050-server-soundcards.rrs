@@ -12,13 +12,13 @@ void wz_status(string message) {
 }
 
 void wz_label(string parent, string id, string value) {
-    ui.add(parent, "label", id, value)
+    widget rr_ui_auto_15 = ui.widget.create(parent, "label", id, value)
     ui.wrap(id, true)
 }
 
 void wz_entry(string parent, string id, string label, string value) {
     wz_label(parent, id + "_label", label)
-    ui.add(parent, "entry", id, label, value)
+    widget rr_ui_auto_21 = ui.widget.create(parent, "entry", id, label, value)
 }
 
 void wz_pending(string kind) {
@@ -63,7 +63,7 @@ bool wz_admin_ready() {
 
 void wz_card_list(string parent, string id) {
     ui.destroy(id)
-    ui.add(parent, "column", id, "")
+    widget rr_ui_auto_66 = ui.widget.create(parent, "column", id, "")
     auto cards = server.config.audio.cards(state.get("wz.graph"))
 
     if (cards == null || ui.wizard.count(cards) == 0) {
@@ -78,7 +78,7 @@ void wz_card_list(string parent, string id) {
         wz_label(id, id + "_head_" + string.str(i), label)
         wz_label(id, id + "_rx_" + string.str(i), "RX: " + card.capture)
         wz_label(id, id + "_tx_" + string.str(i), "TX: " + card.playback)
-        ui.add(id, "separator", id + "_sep_" + string.str(i), "")
+        widget rr_ui_auto_81 = ui.widget.create(id, "separator", id + "_sep_" + string.str(i), "")
         i++
     }
 }
@@ -105,12 +105,12 @@ void wz_soundcards(string parent) {
     wz_entry("wz_card_form", "wz_card_rx", "RX capture URI (or none)", "none")
     wz_entry("wz_card_form", "wz_card_tx", "TX playback URI (or none)", "none")
     wz_label("wz_card_form", "wz_card_rate_label", "Sample rate")
-    ui.add("wz_card_form", "combo", "wz_card_rate", "", "48000,44100")
+    widget rr_ui_auto_108 = ui.widget.create("wz_card_form", "combo", "wz_card_rate", "", "48000,44100")
     wz_label("wz_card_form", "wz_card_rc_label", "Capture channels")
-    ui.add("wz_card_form", "combo", "wz_card_rc", "", "2,1")
+    widget rr_ui_auto_110 = ui.widget.create("wz_card_form", "combo", "wz_card_rc", "", "2,1")
     wz_label("wz_card_form", "wz_card_tc_label", "Playback channels")
-    ui.add("wz_card_form", "combo", "wz_card_tc", "", "2,4,6,8")
-    ui.add("wz_card_form", "button", "wz_card_add", "Add and apply sound device")
+    widget rr_ui_auto_112 = ui.widget.create("wz_card_form", "combo", "wz_card_tc", "", "2,4,6,8")
+    widget rr_ui_auto_113 = ui.widget.create("wz_card_form", "button", "wz_card_add", "Add and apply sound device")
 
     wz_label(parent, "wz_inventory_title", "Detected server devices")
     int n = state.get("wz.device.count")
@@ -119,15 +119,15 @@ void wz_soundcards(string parent) {
         dict d = state.get("wz.device.d" + string.str(i))
         string id = "wz_dev_" + string.str(i)
         if (d.direction == "capture" || d.direction == "playback") {
-            ui.add(parent, "column", id, "")
+            widget rr_ui_auto_122 = ui.widget.create(parent, "column", id, "")
             wz_label(id, id + "_name", d.description + " (" + d.backend + ")")
             wz_label(id, id + "_uri", d.uri)
             string button = "Use for RX capture"
             if (d.direction == "playback") {
                 button = "Use for TX playback"
             }
-            ui.add(id, "button", id + "_pick", button)
-            ui.add(id, "separator", id + "_sep", "")
+            widget rr_ui_auto_129 = ui.widget.create(id, "button", id + "_pick", button)
+            widget rr_ui_auto_130 = ui.widget.create(id, "separator", id + "_sep", "")
         }
         i++
     }
