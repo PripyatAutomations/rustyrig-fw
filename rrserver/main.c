@@ -846,8 +846,8 @@ int main(int argc, char **argv) {
    host_init();
    /* Install AFTER host_init, which otherwise replaces these dispositions.
     * The standalone RustyAxe POSIX handler may call exit directly. */
-   g_unix_signal_add(SIGINT, rrserver_stop_signal, GINT_TO_POINTER(SIGINT));
-   g_unix_signal_add(SIGTERM, rrserver_stop_signal, GINT_TO_POINTER(SIGTERM));
+   g_unix_signal_add_full(G_PRIORITY_HIGH, SIGINT, rrserver_stop_signal, GINT_TO_POINTER(SIGINT), NULL);
+   g_unix_signal_add_full(G_PRIORITY_HIGH, SIGTERM, rrserver_stop_signal, GINT_TO_POINTER(SIGTERM), NULL);
    g_unix_signal_add(SIGHUP, rrserver_sighup, NULL);
 
    Log(LOG_INFO, "core", "rustyrig radio firmware v%s starting...", VERSION);
@@ -1146,9 +1146,6 @@ int main(int argc, char **argv) {
 
    // Main loop
    while (!dying) {
-      /* Process pending signal sources before servicing more requests. */
-      rr_reactor_dispatch_ready(NULL);
-      if (dying) break;
       extern void rrserver_objects_poll(void);
       rr_backend_drain_all();
       rrserver_bridges_poll();
@@ -1194,9 +1191,8 @@ int main(int argc, char **argv) {
 #ifdef USE_MONGOOSE
    mg_mgr_free(&mg_mgr);
 #endif
-   /* Session-close accounting and file cleanup still have a live database. */
-   rrserver_links_fini();
-   rrserver_relay_fini();
+   /* Session-close accounting and file cleanup still have a live database.
+    * Keep relay metadata available for remaining worker teardown events. */
    rrserver_files_fini();
    extern void rrserver_callsign_shutdown(void);
    rrserver_callsign_shutdown();
@@ -1276,6 +1272,8 @@ int main(int argc, char **argv) {
    rrserver_receiver_spyserver_shutdown();
    rrserver_receiver_openwebrx_shutdown();
    rrserver_receiver_directory_shutdown();
+   rrserver_links_fini();
+   rrserver_relay_fini();
    event_shutdown();
    Log(LOG_INFO, "core", "Orderly shutdown: workers stopped; flushing log and database");
    /* logger_end drains queued audit callbacks. Keep SQLite and config

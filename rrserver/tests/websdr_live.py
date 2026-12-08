@@ -103,6 +103,8 @@ def run():
 def stop(process, signum=signal.SIGTERM, verify=False):
     # Signal only rrserver, leaving children and active clients for its
     # own teardown. Process-group SIGKILL is failure recovery only.
+    console.flush()
+    previous = (work / 'console.log').read_text().count('master database closed cleanly')
     if process.poll() is None:
         process.send_signal(signum)
     try:
@@ -119,7 +121,7 @@ def stop(process, signum=signal.SIGTERM, verify=False):
     if verify:
         console.flush()
         assert rc == 0, (signum, rc)
-        assert 'master database closed cleanly' in (work / 'console.log').read_text()
+        assert (work / 'console.log').read_text().count('master database closed cleanly') == previous + 1
         with sqlite3.connect(work / 'master.db') as db:
             assert db.execute('PRAGMA integrity_check').fetchone() == ('ok',)
         print(f'PASS: {signal.Signals(signum).name} orderly shutdown and SQLite integrity')
