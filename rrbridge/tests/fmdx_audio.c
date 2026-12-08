@@ -66,6 +66,13 @@ int main(void) {
    assert(fmdx_audio_stalled(&timeout,16000001));
    timeout.audio=NULL;
    assert(!fmdx_audio_stalled(&timeout,UINT64_MAX));
-   puts("PASS: FM-DX decoder queue, partial PCM, 4096->2048 packetization, stalled receive detection");
+   /* Decoder EOF must request an actual reconnect, not only set status. */
+   assert(pipe(p)==0);
+   close(p[1]);
+   fmdx_receiver broken={.decoder_in=-1,.decoder_out=p[0]};
+   pcm_poll(&broken);
+   assert(broken.failed && broken.reconnect_requested);
+   close(p[0]);
+   puts("PASS: FM-DX decoder queue, partial PCM, 4096->2048 packetization, stalled receive detection, decoder EOF recovery");
    return 0;
 }
