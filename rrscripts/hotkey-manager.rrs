@@ -27,7 +27,8 @@ void hk_open() {
     ui.destroy("hk_manager")
     ui.panel("hk_manager", "Hotkey Manager")
     ui.size("hk_manager", 850, 660)
-    ui.add("hk_manager", "column", "hk_form", "")
+    widget form = ui.column.create(ui.widget.get("hk_manager"), "hk_form")
+    ui.pack("hk_manager", form, dict { fit_width=true; padding=5; })
     ui.add("hk_form", "entry", "hk_filter", "Filter actions")
     ui.add("hk_form", "label", "hk_hint", "_ Shift, & Alt, ^ Ctrl, @ Super; semicolon = alternate key; empty = unbound")
     int i = 0
