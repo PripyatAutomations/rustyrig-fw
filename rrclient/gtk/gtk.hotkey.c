@@ -18,6 +18,7 @@
 #include <librrprotocol/rrprotocol.h>
 #include <rrclient/cmd.help.h>
 #include <rrclient/hotkeys.h>
+#include <rrclient/gtk/gtk.audio-routing.h>
 #include <rrclient/gtk/gtk.core.h>
 #include <rrclient/gtk/gtk.serverpick.h>
 #include <rrclient/gtk/gtk.freqentry.h>
@@ -362,7 +363,9 @@ static gboolean gtk_dispatch_key(GtkWidget *widget, GdkEventKey *event) {
    if (top == main_window && GTK_IS_NOTEBOOK(main_notebook)) {
       GtkWidget *page = gtk_notebook_get_nth_page(main_notebook, gtk_notebook_get_current_page(main_notebook));
       const char *name = page == admin_tab ? "Admin" : page ? gtk_notebook_get_tab_label_text(main_notebook, page) : NULL;
-      if (name && *name) page_context = g_strdup_printf("main/%s", name);
+      const char *graph_context = gtk_audio_graph_hotkey_context();
+      if (graph_context) page_context = g_strdup(graph_context);
+      else if (name && *name) page_context = g_strdup_printf("main/%s", name);
    }
    GdkModifierType mods = event->state & gtk_accelerator_get_default_mod_mask();
    char *seq = rr_hotkey_sequence(gdk_keyval_name(event->keyval),
@@ -373,6 +376,9 @@ static gboolean gtk_dispatch_key(GtkWidget *widget, GdkEventKey *event) {
    g_free(page_context);
    g_free(seq);
    return handled;
+}
+gboolean gtk_hotkey_dispatch_canvas(GtkWidget *widget, GdkEventKey *event) {
+   return event && event->type == GDK_KEY_PRESS && gtk_dispatch_key(widget,event);
 }
 static gboolean gui_global_hotkey_cb(GtkWidget *widget, GdkEventKey *event, gpointer user_data) {
    if (!event || event->type != GDK_KEY_PRESS) return FALSE;

@@ -11,8 +11,7 @@ bindings in identical scopes or against global bindings are flagged; regex
 overlap in different scopes is not generally decidable.
 
 Use /hotkeys in GTK for a script-built manager or in TUI for a text listing.
-Select an action by its ID and use Reset action to restore its registered
-defaults. Both frontends support /hotkeys active and commands such as:
+Each GTK row has its own Apply and Reset buttons. Both frontends support /hotkeys active and commands such as:
     /hotkeys set sdr.directory '^D' ''
     /hotkeys reset sdr.directory
 
@@ -30,5 +29,4 @@ IDs must be globally unique. Actions deliver an owner-scoped event:
 Script unload unregisters its actions but retains overrides. Legacy hotkey
 declarations still work as fallback. GTK tracks the physical PTT key until
 release; terminal input supports PTT toggle only. Rebuild/install librustyui
-before building this client. Toolkit-local editing/navigation shortcuts
-(including patchbay-specific bindings) are not yet migrated into the registry.
+before building this client. GTK Routing and SrvRouting register their canvas undo, redo, select, cancel and delete actions. Other toolkit-local editing/navigation shortcuts are not yet migrated.

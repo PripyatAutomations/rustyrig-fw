@@ -31,6 +31,8 @@
 #include <rrclient/gtk/gtk.graph.h>
 #include <rrclient/gtk/gtk.core.h>
 #include <rrclient/database.h>
+#include <rrclient/hotkeys.h>
+#include "gtk.hotkey.h"
 #include "gtk.audio-routing.h"
 #include "gtk.profile.h"
 #include "gtk.soundboard.h"
@@ -1864,7 +1866,7 @@ static gboolean routing_marks_release_event(GdkEventButton *e) {
 
 static void routing_select_all_blocks(void);
 static void routing_graph_clear_selection(void);
-static gboolean routing_marks_key(GtkWidget *w, GdkEventKey *e, gpointer unused) {
+static gboolean routing_marks_key_action(GtkWidget *w, GdkEventKey *e, gpointer unused) {
    (void)w;
    (void)unused;
    const rrui_gtk_patch_key_action_t shortcut = rrui_gtk_patch_key_action(e);
@@ -1897,6 +1899,39 @@ static gboolean routing_marks_key(GtkWidget *w, GdkEventKey *e, gpointer unused)
    }
    return handled;
 }
+
+typedef struct {
+   const char *id,*label,*keys;
+   guint keyval,modifiers;
+} routing_hotkey_t;
+static routing_hotkey_t routing_hotkeys[]={
+   {"routing.select_all","Routing: Select all","_^A",GDK_KEY_a,GDK_CONTROL_MASK|GDK_SHIFT_MASK},
+   {"routing.cancel","Routing: Cancel selection","Escape",GDK_KEY_Escape,0},
+   {"routing.undo","Routing: Undo","^Z",GDK_KEY_z,GDK_CONTROL_MASK},
+   {"routing.redo","Routing: Redo","_^Z;^Y;_^Y",GDK_KEY_z,GDK_CONTROL_MASK|GDK_SHIFT_MASK},
+   {"routing.delete","Routing: Delete selection","Delete;BackSpace",GDK_KEY_Delete,0}
+};
+static bool routing_hotkey_handler(const char *id,void *input,void *data) {
+   (void)id; (void)input;
+   if (!graph_canvas || !gtk_widget_has_focus(graph_canvas)) return false;
+   const routing_hotkey_t *binding=data;
+   GdkEventKey action={.type=GDK_KEY_PRESS,.keyval=binding->keyval,.state=binding->modifiers};
+   return routing_marks_key_action(graph_canvas,&action,NULL);
+}
+static void routing_hotkeys_register(void) {
+   static gboolean registered;
+   if (registered) return;
+   registered=TRUE;
+   for(unsigned i=0;i<G_N_ELEMENTS(routing_hotkeys);i++) {
+      routing_hotkey_t *b=&routing_hotkeys[i];
+      rr_hotkey_register(b->id,b->label,b->keys,"^main/Routing$",NULL,routing_hotkey_handler,b);
+   }
+}
+static gboolean routing_marks_key(GtkWidget *widget,GdkEventKey *event,gpointer unused) {
+   (void)unused;
+   return gtk_hotkey_dispatch_canvas(widget,event);
+}
+
 
 static void routing_pan_clamp_left(void) {
    graph_pan_x = MIN(0., graph_pan_x);
@@ -15936,6 +15971,13 @@ extern void gtk_script_gui_patchbay_update(void);
 GtkOverlay *gtk_audio_graph_patchbay_overlay(void) {
    return GTK_IS_OVERLAY(graph_page) ? GTK_OVERLAY(graph_page) : NULL;
 }
+const char *gtk_audio_graph_hotkey_context(void) {
+   if (!GTK_IS_NOTEBOOK(main_notebook) || !GTK_IS_NOTEBOOK(audio_tabs) || !graph_page ||
+       gtk_notebook_get_nth_page(GTK_NOTEBOOK(main_notebook),gtk_notebook_get_current_page(GTK_NOTEBOOK(main_notebook))) != graph_page)
+      return NULL;
+   int page=gtk_notebook_get_current_page(GTK_NOTEBOOK(audio_tabs));
+   return page==0?"main/Routing":page==1?"main/SrvRouting":NULL;
+}
 gboolean gtk_audio_graph_patchbay_active(void) {
    if (!GTK_IS_NOTEBOOK(main_notebook) || !GTK_IS_NOTEBOOK(audio_tabs) || !graph_page) {
       return FALSE;
@@ -16309,7 +16351,8 @@ void gtk_audio_graph_present(void) {
       }
       rr_logic_canvas_set_selected_cb(routing_logic_selected, NULL);
       gtk_widget_set_can_focus(graph_canvas, TRUE);
-      g_signal_connect(graph_canvas, "key-press-event", G_CALLBACK(routing_marks_key), NULL);
+      routing_hotkeys_register();
+   g_signal_connect(graph_canvas, "key-press-event", G_CALLBACK(routing_marks_key), NULL);
       gtk_widget_set_size_request(graph_canvas, 1, 1);
       gtk_widget_set_has_tooltip(graph_canvas, TRUE);
       gtk_widget_set_tooltip_text(tools, "Ctrl+Shift+A selects all blocks; drag any selected block to move the entire layout. "

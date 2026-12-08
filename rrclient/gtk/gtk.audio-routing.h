@@ -16,6 +16,7 @@ void gtk_volume_toggle_at(GtkWidget *anchor);
 /* Script-owned controls can be physically rooted inside the patchbay. */
 GtkOverlay *gtk_audio_graph_patchbay_overlay(void);
 gboolean gtk_audio_graph_patchbay_active(void);
+const char *gtk_audio_graph_hotkey_context(void);
 void gtk_audio_graph_present_patchbay(void);
 /* Visibility of the autoloaded Wire Sag floating knob (script-owned). */
 gboolean gtk_patchbay_wire_knob_visible(void);

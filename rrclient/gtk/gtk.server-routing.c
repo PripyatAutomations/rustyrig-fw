@@ -27,6 +27,8 @@
 #include "gtk.wire-sag.h"
 #include "gtk.canvas-marks.h"
 #include <rrclient/database.h>
+#include <rrclient/hotkeys.h>
+#include "gtk.hotkey.h"
 #include <rrclient/rig.group.h>
 #include <rrclient/connman.h>
 #include <rrclient/rooms.h>
@@ -6936,7 +6938,7 @@ static gboolean audio_canvas_tooltip(GtkWidget *widget, gint px, gint py, gboole
    server_audio_view_clear(&graph);
    return found;
 }
-static gboolean audio_canvas_key(GtkWidget *widget, GdkEventKey *event, gpointer user) {
+static gboolean audio_canvas_key_action(GtkWidget *widget, GdkEventKey *event, gpointer user) {
    (void)widget;
    (void)user;
    const rrui_gtk_patch_key_action_t shortcut =
@@ -6987,6 +6989,39 @@ static gboolean audio_canvas_key(GtkWidget *widget, GdkEventKey *event, gpointer
    gtk_widget_queue_draw(audio_canvas);
    return TRUE;
 }
+
+typedef struct {
+   const char *id,*label,*keys;
+   guint keyval,modifiers;
+} srvrouting_hotkey_t;
+static srvrouting_hotkey_t srvrouting_hotkeys[]={
+   {"srvrouting.select_all","SrvRouting: Select all","_^A",GDK_KEY_a,GDK_CONTROL_MASK|GDK_SHIFT_MASK},
+   {"srvrouting.cancel","SrvRouting: Cancel selection","Escape",GDK_KEY_Escape,0},
+   {"srvrouting.undo","SrvRouting: Undo","^Z",GDK_KEY_z,GDK_CONTROL_MASK},
+   {"srvrouting.redo","SrvRouting: Redo","_^Z;^Y;_^Y",GDK_KEY_z,GDK_CONTROL_MASK|GDK_SHIFT_MASK},
+   {"srvrouting.delete","SrvRouting: Delete selection","Delete;BackSpace",GDK_KEY_Delete,0}
+};
+static bool srvrouting_hotkey_handler(const char *id,void *input,void *data) {
+   (void)id; (void)input;
+   if (!audio_canvas || !gtk_widget_has_focus(audio_canvas)) return false;
+   const srvrouting_hotkey_t *binding=data;
+   GdkEventKey action={.type=GDK_KEY_PRESS,.keyval=binding->keyval,.state=binding->modifiers};
+   return audio_canvas_key_action(audio_canvas,&action,NULL);
+}
+static void srvrouting_hotkeys_register(void) {
+   static gboolean registered;
+   if (registered) return;
+   registered=TRUE;
+   for(unsigned i=0;i<G_N_ELEMENTS(srvrouting_hotkeys);i++) {
+      srvrouting_hotkey_t *b=&srvrouting_hotkeys[i];
+      rr_hotkey_register(b->id,b->label,b->keys,"^main/SrvRouting$",NULL,srvrouting_hotkey_handler,b);
+   }
+}
+static gboolean audio_canvas_key(GtkWidget *widget,GdkEventKey *event,gpointer unused) {
+   (void)unused;
+   return gtk_hotkey_dispatch_canvas(widget,event);
+}
+
 static void audio_zoom_changed(GtkRange *range, gpointer user) {
    (void)user;
    audio_zoom = gtk_range_get_value(range);
@@ -8441,6 +8476,7 @@ GtkWidget *gtk_server_routing_page(void) {
    g_signal_connect(audio_save_button, "clicked", G_CALLBACK(audio_save), NULL);
    g_signal_connect(advanced, "clicked", G_CALLBACK(advanced_graph_open), NULL);
    g_signal_connect(audio_canvas, "scroll-event", G_CALLBACK(audio_canvas_scroll), NULL);
+   srvrouting_hotkeys_register();
    g_signal_connect(audio_canvas, "key-press-event", G_CALLBACK(audio_canvas_key), NULL);
    g_signal_connect(audio_canvas, "draw", G_CALLBACK(audio_draw), NULL);
    g_signal_connect(audio_canvas, "query-tooltip", G_CALLBACK(audio_canvas_tooltip), NULL);
