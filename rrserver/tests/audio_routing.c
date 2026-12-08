@@ -256,9 +256,9 @@ static void live_per_rig_routes(void) {
    rr_audio_route_document_t *defaults = g_new0(rr_audio_route_document_t, 1);
    assert(rr_audio_route_document_parse(rrserver_audio_routing_default(), defaults, schema_error, sizeof(schema_error)));
    assert(defaults->defaults.remote_rx && defaults->defaults.tx_playback);
-   /* File-only deployment must use the exact strict runtime v5 parser. */
+   /* File-only deployment must use the exact strict runtime v6 parser. */
    gchar *file_snapshot = NULL;
-   assert(g_file_get_contents("config/examples/server-audio-routing-v5.ini", &file_snapshot, NULL, NULL));
+   assert(g_file_get_contents("config/examples/server-audio-routing-v6.ini", &file_snapshot, NULL, NULL));
    assert(rr_audio_route_document_parse(file_snapshot, defaults, schema_error, sizeof(schema_error)));
    assert(defaults->defaults.capture_to_rx && defaults->defaults.tx_playback);
    g_free(file_snapshot);
