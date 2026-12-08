@@ -8,7 +8,8 @@ GTK_LIBS := $(shell $(PKG_CONFIG) --libs gtk+-3.0)
 all: gmatrix
 
 gmatrix: gmatrix.c gmatrix.h
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(GTK_CFLAGS) -DSTANDALONE -o $@ gmatrix.c $(LDFLAGS) $(GTK_LIBS)
+	@echo "[compile] $< => $@"
+	$(if $(filter 1,$(V)),,@)$(CC) $(CPPFLAGS) $(CFLAGS) $(GTK_CFLAGS) -DSTANDALONE -o $@ gmatrix.c $(LDFLAGS) $(GTK_LIBS)
 
 clean:
 	rm -f gmatrix
