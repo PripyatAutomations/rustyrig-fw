@@ -809,7 +809,7 @@ static void audio_modem_update(dict *row) {
    audio_size_canvas();
 }
 /* The server patchbay shares renderer and typed pin geometry with the client.
- * Persisted v5 PCM connections drive the server runtime. Virtual modem
+ * Persisted v6 PCM connections drive the server runtime. Virtual modem
  * inputs carry PCM only; serial bytes never flow through this audio graph. */
 enum {
    SB_RIG,
@@ -2325,7 +2325,7 @@ static void server_audio_view_build(server_audio_view_t *v) {
                                         * their own authoritative readback. Never infer they
                                         * are running from physical sound-card readiness. */
                                        /* Hide obsolete rig-owned hardware devices; keep their slot
-                                        * indices reserved for backward-compatible v5 graph layouts. */
+                                        * indices reserved for stable v6 graph layouts. */
                                        .hidden = (slot == SB_CAPTURE && !pink_generator) || (slot == SB_PLAYBACK && !named_sink),
                                        .ports = pins};
          if (slot == SB_RIG) {
