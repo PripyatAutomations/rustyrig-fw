@@ -202,3 +202,27 @@ event ui.timer {
         wz_status("No server acknowledgment. Reopen to verify saved values.")
     }
 }
+
+event ui.wizard.page {
+    if (event.page != "cfgwizard/150-server-users.rrs" ||
+        event.action != "validate") return
+    if (ui.val("wz_new_username") != "") {
+        state.set("wz.validation",
+            "Create the new account or clear its username before continuing.")
+        return
+    }
+    int i = 0
+    while (i < state.get("wz.user.count")) {
+        dict row = state.get("wz.user.u" + string.str(i))
+        string id = "wz_user_" + string.str(i)
+        if (row.writable && string.length(row.permissions) < 255 &&
+            (ui.val(id + "_permissions") != row.permissions ||
+             ui.val(id + "_sessions") != string.str(row.maxsessions) ||
+             ui.val(id + "_enabled") != row.enabled)) {
+            state.set("wz.validation",
+                "Save changed account privileges before leaving the Users page.")
+            return
+        }
+        i++
+    }
+}
