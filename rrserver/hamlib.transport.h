@@ -22,6 +22,7 @@ typedef struct rr_hamlib_transport {
    atomic_bool connected;
    bool heartbeat_started;
    uint32_t sequence;
+   uint32_t advertised_vfos; /* Hamlib static caps; zero means unspecified */
 } rr_hamlib_transport_t;
 
 bool rr_hamlib_transport_open(rr_hamlib_transport_t *t, const char *path, int model, const char *device, int baud, int timeout_ms);
