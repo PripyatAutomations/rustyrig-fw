@@ -779,11 +779,12 @@ static rrs_value_t *script_widget_get(rrs_vm_t *vm, int argc,
 static rrs_value_t *script_gui_pack(rrs_vm_t *vm, int argc,
                                     const rrs_value_t *const argv[], void *unused) {
    (void)unused;
-   if (argc != 3 || !rrs_value_string(argv[0]) || !rrs_value_string(argv[1]) ||
-       rrs_value_type(argv[2]) != RRS_DICT ||
+   if ((argc != 2 && argc != 3) || !rrs_value_string(argv[0]) ||
+       !rrs_value_string(argv[1]) ||
+       (argc == 3 && rrs_value_type(argv[2]) != RRS_DICT) ||
        !script_gui_identifier(rrs_value_string(argv[0])) ||
        !script_gui_identifier(rrs_value_string(argv[1]))) {
-      rrs_vm_raise(vm, "ui.pack(parent,child,dict{expand,fill,align,padding,...})");
+      rrs_vm_raise(vm, "ui.pack(parent,child[,dict{expand,fill,align,padding,...}])");
       return NULL;
    }
    rr_script_gui_command_t command = {.version = RR_SCRIPT_GUI_PROTOCOL_VERSION,
@@ -798,7 +799,7 @@ static rrs_value_t *script_gui_pack(rrs_vm_t *vm, int argc,
    const char *keys[] = {"expand","fill","hexpand","vexpand","padding",
        "align","min_width","min_height","position","side"};
    for (guint i = 0; i < G_N_ELEMENTS(keys); i++) {
-      const rrs_value_t *v = rrs_value_field(argv[2], keys[i]);
+      const rrs_value_t *v = argc == 3 ? rrs_value_field(argv[2], keys[i]) : NULL;
       if (!v) continue;
       char value[40] = "";
       switch (rrs_value_type(v)) {
