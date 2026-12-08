@@ -27,12 +27,11 @@ units, range, valid/live value, and PCM clock. This is not a separate
 script-side model.
 
 `routing.utility.wire(id, pin, source, connected)` patches a named input.
-Use `IN`, `IN_B`, `CONTROL`, or `THRESHOLD`, as published by the
-descriptor. `connected=false` disconnects the specified source from
+Use `IN_L`, `IN_R`, `CONTROL`, `THRESHOLD`, or `REDUCTION_DB` as published by the descriptor. The last is Beep Buster’s numeric suppression input. `connected=false` disconnects the specified source from
 a mixer/resampler, or clears a single-source input. The core validates
 supported utility pins and prevents cycles; PCM formats are validated as
-sources begin feeding the utility. These RX utilities cannot key PTT. For stereo mixers, `IN`
-and `IN_B` are independent L/R inputs.
+sources begin feeding the utility. These RX utilities cannot key PTT. For stereo mixers, `IN_L`
+and `IN_R` are independent L/R inputs.
 
 `routing.utility.set(id, property, value)` accepts `route` and
 `route_b` (L/R/S/M), `muted_pcm` (Boolean), and supported DSP properties
@@ -59,8 +58,8 @@ Example:
 ```c
 routing.utility.create("mono-mixer", 1, 16000);
 routing.utility.create("resampler", 2, 0);
-routing.utility.wire("proc.utility.1", "IN", "soundboard.1", true);
-routing.utility.wire("proc.utility.2", "IN", "proc.utility.1", true);
+routing.utility.wire("proc.utility.1", "IN_L", "soundboard.1", true);
+routing.utility.wire("proc.utility.2", "IN_L", "proc.utility.1", true);
 routing.utility.set("proc.utility.2", "route", "S");
 ```
 

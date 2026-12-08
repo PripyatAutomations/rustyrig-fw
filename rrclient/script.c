@@ -1236,17 +1236,18 @@ static rrs_value_t *native_utility_export(void) {
                continue;
             }
             if (mask & 1u) {
-               native_utility_append_wire(script, id, "IN", source);
+               native_utility_append_wire(script, id, "IN_L", source);
             }
             if (mask & 2u) {
-               native_utility_append_wire(script, id, "IN_B", source);
+               native_utility_append_wire(script, id, "IN_R", source);
             }
          }
       } else {
-         native_utility_append_wire(script, id, "IN", info.source_a);
-         native_utility_append_wire(script, id, "IN_B", info.source_b);
+         native_utility_append_wire(script, id, "IN_L", info.source_a);
+         native_utility_append_wire(script, id, "IN_R", info.source_b);
       }
-      native_utility_append_wire(script, id, "CONTROL", info.control);
+      native_utility_append_wire(script, id, info.kind == 'F' ? "REDUCTION_DB" :
+                                 info.kind == 'V' ? "THRESHOLD" : "CONTROL", info.control);
       if (info.kind == 'E' || info.kind == 'P') {
          for (unsigned j = 0; j < RR_AUDIO_MIX_INPUT_MAX; j++) {
             char source[64] = "";
@@ -2263,19 +2264,27 @@ static rrs_value_t *native_routing_utility(rrs_vm_t *vm, int argc, const rrs_val
        * event domain has processed the creation. Preserve event ordering
        * and let the owner validate the eventual port on dispatch. */
       rr_audio_utility_request_t request = {.slot = slot};
-      if (!strcmp(pin, "CONTROL") || !strcmp(pin, "THRESHOLD")) {
+      unsigned required_port = 0;
+      if (!strcmp(pin, "CONTROL") || !strcmp(pin, "REDUCTION_DB")) {
          request.action = 'C';
-      } else if (!strcmp(pin, "IN")) {
+         required_port = RR_UTILITY_CONTROL;
+      } else if (!strcmp(pin, "THRESHOLD")) {
+         request.action = 'C';
+         required_port = RR_UTILITY_THRESHOLD;
+      } else if (!strcmp(pin, "IN_L")) {
          request.action = 'I';
-      } else if (!strcmp(pin, "IN_B")) {
+         required_port = RR_UTILITY_IN_A;
+      } else if (!strcmp(pin, "IN_R")) {
          request.action = 'J';
+         required_port = RR_UTILITY_IN_B;
       } else {
-         rrs_vm_raise(vm, "Unknown utility input pin");
+         rrs_vm_raise(vm, "Unknown utility input pin; use routing.utility.ports(id)");
          return NULL;
       }
       unsigned mask = rr_audio_utility_port_mask(info.kind);
-      if (exists && ((request.action == 'I' && !(mask & RR_UTILITY_IN_A)) || (request.action == 'J' && !(mask & RR_UTILITY_IN_B)) ||
-                     (request.action == 'C' && !(mask & (RR_UTILITY_CONTROL | RR_UTILITY_THRESHOLD))))) {
+      if (exists && (!(mask & required_port) ||
+                     (required_port == RR_UTILITY_CONTROL &&
+                      ((info.kind == 'F') != !strcmp(pin, "REDUCTION_DB"))))) {
          rrs_vm_raise(vm, "This block does not expose that input pin");
          return NULL;
       }
