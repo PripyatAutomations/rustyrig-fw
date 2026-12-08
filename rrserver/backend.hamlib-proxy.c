@@ -25,6 +25,7 @@ typedef struct {
    int64_t next_reconnect_ms;
    bool reconnecting;
    bool transport_active;
+   bool warned_unavailable; /* first failure WARN, repeated retries DEBUG */
    bool tx_inhibit;      /* latched on ambiguity or recovery; explicit verified PTT OFF clears */
    int64_t recovered_ms; /* old queued control jobs cannot rearm new worker */
 } hamlib_proxy_t;
@@ -137,7 +138,7 @@ static bool hp_connect(rr_backend_t *b, hamlib_proxy_t *p) {
    char *path = rr_backend_config_get_exp(b, "hamlib.worker-path");
    const char *worker = path && *path ? path : "/usr/libexec/rustyrig/rrhamlib";
    const char *target = device && *device ? device : "127.0.0.1:4532";
-   rr_backend_log(b, LOG_INFO, "backend.hamlib", "%s: starting rrhamlib model=%d hamlib.device=%s baud=%d timeout-ms=%d worker=%s%s",
+   rr_backend_log(b, p->warned_unavailable ? LOG_DEBUG : LOG_INFO, "backend.hamlib", "%s: starting rrhamlib model=%d hamlib.device=%s baud=%d timeout-ms=%d worker=%s%s",
                   rr_backend_instance_alias(b), model, target, baud, timeout, worker,
                   device && *device ? "" : " (default endpoint: hamlib.device missing/empty)");
    bool opened = rr_hamlib_transport_open(&p->transport, worker, model, target, baud, timeout);
@@ -189,6 +190,7 @@ static bool hp_reconnect(rr_backend_t *b, hamlib_proxy_t *p) {
    bool opened = hp_connect(b, p);
    p->reconnecting = false;
    if (opened) {
+      p->warned_unavailable = false;
       /* Require an explicit verified key-up before rearming TX after
        * recovery. Queued/stale key-down jobs must never cross sessions.
        */
@@ -196,8 +198,9 @@ static bool hp_reconnect(rr_backend_t *b, hamlib_proxy_t *p) {
       p->recovered_ms = hp_now_ms();
       rr_backend_log(b, LOG_INFO, "backend.hamlib", "%s: rrhamlib restarted; physical startup PTT OFF confirmed, TX lease reset", rr_backend_instance_alias(b));
    } else {
-      rr_backend_log(b, LOG_WARN, "backend.hamlib", "%s: isolated worker unavailable; retry after %dms (PTT state UNKNOWN)", rr_backend_instance_alias(b),
-                     interval);
+      rr_backend_log(b, p->warned_unavailable ? LOG_DEBUG : LOG_WARN, "backend.hamlib",
+                     "%s: isolated worker unavailable; retry after %dms (PTT state UNKNOWN)", rr_backend_instance_alias(b),interval);
+      p->warned_unavailable = true;
    }
    return opened;
 }
@@ -215,6 +218,7 @@ static bool hp_create(rr_backend_t *b) {
        */
       p->next_reconnect_ms = hp_now_ms() + hp_retry_ms(b);
       rr_backend_log(b, LOG_WARN, "backend.hamlib", "%s: rrhamlib unavailable at startup; retrying (PTT state UNKNOWN)", rr_backend_instance_alias(b));
+      p->warned_unavailable = true;
    } else {
       rr_backend_log(b, LOG_INFO, "backend.hamlib", "%s: isolated Hamlib worker connected (TX opt-in; 1500ms lease, in-band control watchdog)",
                      rr_backend_instance_alias(b));
