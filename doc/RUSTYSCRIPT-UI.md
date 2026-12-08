@@ -40,6 +40,7 @@ independently of GTK:
 | `expand` | Allocate additional space along the parent's box axis |
 | `fill` | Fill the allocated box slot |
 | `hexpand`, `vexpand` | Request extra horizontal/vertical space |
+| `fit_width`, `fit_height` | Expand and fill the respective axis |
 | `align` | `start`, `center`, `end`, `fill` on the cross axis |
 | `padding` | Box packing pixels, 0–256 |
 | `min_width`, `min_height` | Minimum pixel size, 0–4096 |
