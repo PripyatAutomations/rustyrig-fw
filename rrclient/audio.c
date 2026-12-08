@@ -1365,6 +1365,7 @@ static void recording_playback_pcm(const int16_t *pcm, size_t frames) {
 
 bool audio_recording_play_at(const char *path, double seconds, bool reverse) {
    if (!rx_engine || !path) {
+      Log(LOG_WARN,"audio.recording","Playback rejected: %s",!rx_engine ? "RX PCM engine unavailable" : "recording path missing");
       return false;
    }
 
@@ -1373,6 +1374,7 @@ bool audio_recording_play_at(const char *path, double seconds, bool reverse) {
    }
 
    if (rr_recordings_play_busy()) {
+      Log(LOG_INFO,"audio.recording","Playback request rejected: another recording is playing");
       return false;
    }
    /* These source ports exist for the entire lifetime of the audio engine, even when the recorder/player is idle. Do not reset graph routing. */
@@ -1382,10 +1384,11 @@ bool audio_recording_play_at(const char *path, double seconds, bool reverse) {
 
    if (!rr_recordings_play_at(path, seconds, reverse, recording_playback_pcm)) {
       recording_playback_apply_route(false);
-
+      Log(LOG_WARN,"audio.recording","Playback start failed for '%s': decoder, file access, or PCM source unavailable",path);
       return false;
    }
 
+   Log(LOG_INFO,"audio.recording","Playback started: file='%s' offset=%.3fs reverse=%s",path,seconds,reverse ? "yes" : "no");
    return true;
 }
 
@@ -1409,17 +1412,20 @@ void audio_recording_control_core(const char *event, const void *data, size_t si
    (void)user;
 
    if (!data || size != sizeof(rr_audio_recording_control_t)) {
+      Log(LOG_WARN,"audio.recording","Recording playback control rejected: invalid payload size=%zu expected=%zu",size,sizeof(rr_audio_recording_control_t));
       return;
    }
    const rr_audio_recording_control_t *request = data;
 
    if (!memchr(request->path, 0, sizeof(request->path))) {
+      Log(LOG_WARN,"audio.recording","Recording playback control rejected: unterminated path");
       return;
    }
 
    switch (request->operation) {
       case 'P': {
          if (!audio_recording_play_at(request->path, request->seconds, request->reverse)) {
+            Log(LOG_WARN,"audio.recording","Playback control failed: operation=play file='%s' offset=%.3fs",request->path,request->seconds);
             event_emit("client.recordings.playback-error", NULL, "Playback is already active or the PCM hub is unavailable.");
          }
          break;
@@ -1437,6 +1443,7 @@ void audio_recording_control_core(const char *event, const void *data, size_t si
          break;
       }
       default: {
+         Log(LOG_DEBUG,"audio.recording","Unsupported playback control operation=%u",(unsigned char)request->operation);
          break;
       }
    }
