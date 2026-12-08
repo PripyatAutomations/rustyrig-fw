@@ -5597,7 +5597,7 @@ static bool label(rrui_form_t *f, const char *id, const char *value) {
 static void refresh(void) {
    tui_window_t *active_window = tui_active_window();
    if (explorer_tree && active_window && active_window->view_draw == explorer_draw && g_get_monotonic_time() - explorer_refresh_at >= 15000000) {
-      explorer_refresh();
+      explorer_refresh(false);
    }
    if (modem_view && (tui_active_window() == modem_tab || tui_active_window() == routing_tab) && g_get_monotonic_time() - modem_requested >= 1000000) {
       modem_request_snapshot();
