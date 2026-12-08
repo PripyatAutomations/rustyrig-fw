@@ -70,6 +70,16 @@ static bool valid_mode(const char *mode) {
       !strcasecmp(mode,"CW") || !strcasecmp(mode,"CWN") ||
       !strcasecmp(mode,"CWU") || !strcasecmp(mode,"CWL"));
 }
+/* Use the same per-mode passband for initial connect and live retunes. */
+static void uber_passband(const char *mode,int *lo,int *hi) {
+   const bool lsb=!strcasecmp(mode,"LSB");
+   const bool wide=!strcasecmp(mode,"AM") || !strcasecmp(mode,"SAM") ||
+                   !strcasecmp(mode,"FM") || !strcasecmp(mode,"NFM");
+   const bool cwl=!strcasecmp(mode,"CWL") || !strcasecmp(mode,"CWN");
+   const bool cwu=!strcasecmp(mode,"CWU") || !strcasecmp(mode,"CW");
+   *lo=lsb ? -2700 : wide ? -4000 : cwl ? -600 : 100;
+   *hi=lsb ? -100 : cwu ? 600 : cwl ? -100 : wide ? 4000 : 2700;
+}
 static const char *setting(uber *r,const char *key) {
    return r->host.setting ? r->host.setting(r->host.user,key) : NULL;
 }
@@ -345,15 +355,17 @@ static bool start(void *instance) {
    } else r->frequency=7100000;
    snprintf(r->mode,sizeof(r->mode),"%s",valid_mode(mode)?mode:"USB");
    for (char *c=r->mode; *c; ++c) *c=(char)g_ascii_tolower(*c);
+   if (!strcmp(r->mode,"cw")) snprintf(r->mode,sizeof(r->mode),"cwu");
+   else if (!strcmp(r->mode,"cwn")) snprintf(r->mode,sizeof(r->mode),"cwl");
    char *session=g_uuid_string_random();
    char *encoded=g_uri_escape_string(session,NULL,FALSE);
    int reg=snprintf(r->registration_url,sizeof(r->registration_url),"%s://%s:%lu/connection",tls?"https":"http",host,p);
    int body=snprintf(r->registration_body,sizeof(r->registration_body),"{\"user_session_id\":\"%s\"}",encoded);
+   int lo=0,hi=0;
+   uber_passband(r->mode,&lo,&hi);
    int n=snprintf(r->url,sizeof(r->url),
       "%s://%s:%lu/ws?frequency=%" PRIu64 "&mode=%s&format=opus&version=4&user_session_id=%s&bandwidthLow=%d&bandwidthHigh=%d",
-      tls?"wss":"ws",host,p,r->frequency,r->mode,encoded,
-      !strcasecmp(r->mode,"LSB") ? -2700 : !strcasecmp(r->mode,"AM") || !strcasecmp(r->mode,"SAM") || !strcasecmp(r->mode,"FM") ? -4000 : 0,
-      !strcasecmp(r->mode,"CWU") || !strcasecmp(r->mode,"CWL") ? 600 : !strcasecmp(r->mode,"AM") || !strcasecmp(r->mode,"SAM") || !strcasecmp(r->mode,"FM") ? 4000 : 2700);
+      tls?"wss":"ws",host,p,r->frequency,r->mode,encoded,lo,hi);
    g_free(encoded);g_free(session);
    if (n<0 || (size_t)n>=sizeof(r->url) || reg<0 || (size_t)reg>=sizeof(r->registration_url) || body<0 || (size_t)body>=sizeof(r->registration_body)) return false;
    r->started=true;
@@ -483,13 +495,8 @@ static bool set_receiver(void *instance,uint64_t request,uint64_t hz,const char 
       return true;
    }
    char message[240];
-   int lo=!strcasecmp(mode,"LSB") ? -2700 :
-      !strcasecmp(mode,"AM") || !strcasecmp(mode,"SAM") || !strcasecmp(mode,"FM") || !strcasecmp(mode,"NFM") ? -4000 :
-      !strcasecmp(mode,"CWL") || !strcasecmp(mode,"CWN") ? -600 : 100;
-   int hi=!strcasecmp(mode,"LSB") ? -100 :
-      !strcasecmp(mode,"CWU") || !strcasecmp(mode,"CW") ? 600 :
-      !strcasecmp(mode,"CWL") || !strcasecmp(mode,"CWN") ? -100 :
-      !strcasecmp(mode,"AM") || !strcasecmp(mode,"SAM") || !strcasecmp(mode,"FM") || !strcasecmp(mode,"NFM") ? 4000 : 2700;
+   int lo=0,hi=0;
+   uber_passband(mode,&lo,&hi);
    char lowercase[16]; snprintf(lowercase,sizeof(lowercase),"%s",wire_mode);
    for (char *c=lowercase; *c; ++c) *c=(char)g_ascii_tolower(*c);
    int n=snprintf(message,sizeof(message),
