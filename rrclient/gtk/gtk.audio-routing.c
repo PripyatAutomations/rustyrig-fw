@@ -2559,7 +2559,10 @@ static void routing_layout_auto(gboolean reset) {
             continue;
          }
          routing_position_t *p = routing_position(graph_snapshot->nodes[i].id);
-         if (!p || (!!p->pinned) != (pass == 0)) {
+         if (!p || (!reset && p->pinned) || (!!p->pinned) != (pass == 0)) {
+            /* Pinned includes remembered offline blocks. Never shove one
+             * to make space for a new or reconnected resource; only the
+             * newcomer may search for an unused location. */
             continue;
          }
          gboolean collision;
@@ -8090,10 +8093,14 @@ static gboolean routing_forget_inactive_block(const char *id) {
    routing_blueprint_save(graph_snapshot);
    /* An explicit Delete frees the saved position and page assignment too.
     * Disconnect/reconnect by itself never touches either setting. */
-   char *key = routing_position_key(id);
+   char *hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, id, -1);
+   /* Remove both view placements, not only the currently selected view. */
+   char *key = g_strdup_printf("audio.graph.layout.%s", hash);
    rrclient_database_setting_set(key, "");
    g_free(key);
-   char *hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, id, -1);
+   key = g_strdup_printf("audio.rackbay.layout.%s", hash);
+   rrclient_database_setting_set(key, "");
+   g_free(key);
    key = g_strdup_printf("audio.graph.node-page.%s", hash);
    rrclient_database_setting_set(key, "");
    g_free(key);
