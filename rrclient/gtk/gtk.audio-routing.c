@@ -772,6 +772,151 @@ static void routing_block_assign_page(const char *id, uint32_t page) {
    g_free(hash);
 }
 static gint64 graph_missing_since[RR_AUDIO_GRAPH_MAX_NODES];
+/* The last known patch is a *presentation blueprint*, not an executable DSP
+ * graph. Offline devices must remain positionable between sessions without
+ * pretending to have an open worker or a live PCM cable. */
+#define ROUTING_BLUEPRINT_KEY "audio.graph.saved-topology.v1"
+static char *routing_blueprint_last;
+static void routing_blueprint_text(GKeyFile *file, const char *group, const char *field,
+                                   char *out, gsize size) {
+   char *value = g_key_file_get_string(file, group, field, NULL);
+   g_strlcpy(out, value ? value : "", size);
+   g_free(value);
+}
+static rr_audio_graph_snapshot_t *routing_blueprint_restore(void) {
+   char *saved = rrclient_database_setting_get(ROUTING_BLUEPRINT_KEY);
+   if (!saved || !*saved || strlen(saved) > 512 * 1024) {
+      g_free(saved);
+      return NULL;
+   }
+   GKeyFile *file = g_key_file_new();
+   if (!g_key_file_load_from_data(file, saved, -1, G_KEY_FILE_NONE, NULL)) {
+      g_key_file_unref(file);
+      g_free(saved);
+      return NULL;
+   }
+   const gint nodes = g_key_file_get_integer(file, "graph", "nodes", NULL);
+   const gint links = g_key_file_get_integer(file, "graph", "links", NULL);
+   if (nodes < 0 || nodes > RR_AUDIO_GRAPH_MAX_NODES || links < 0 || links > RR_AUDIO_GRAPH_MAX_LINKS) {
+      g_key_file_unref(file);
+      g_free(saved);
+      return NULL;
+   }
+   rr_audio_graph_snapshot_t *graph = g_new0(rr_audio_graph_snapshot_t, 1);
+   graph->node_count = (guint)nodes;
+   graph->link_count = (guint)links;
+   gboolean valid = TRUE;
+   for (guint i = 0; i < graph->node_count && valid; i++) {
+      char section[32];
+      g_snprintf(section, sizeof(section), "node.%u", i);
+      rr_ag_view_node_t *n = &graph->nodes[i];
+      routing_blueprint_text(file, section, "id", n->id, sizeof(n->id));
+      n->type = g_key_file_get_integer(file, section, "type", NULL);
+      n->route = (char)g_key_file_get_integer(file, section, "route", NULL);
+      n->channels = (guint8)g_key_file_get_integer(file, section, "channels", NULL);
+      n->rate_hz = (guint32)g_key_file_get_integer(file, section, "rate", NULL);
+      n->downstream_rate_hz = (guint32)g_key_file_get_integer(file, section, "downstream", NULL);
+      n->pcm_output = g_key_file_get_boolean(file, section, "pcm_output", NULL);
+      n->read_only = g_key_file_get_boolean(file, section, "read_only", NULL);
+      routing_blueprint_text(file, section, "rig", n->rig, sizeof(n->rig));
+      routing_blueprint_text(file, section, "profile", n->stream_profile, sizeof(n->stream_profile));
+      routing_blueprint_text(file, section, "room", n->stream_room, sizeof(n->stream_room));
+      /* Never reuse an ephemeral client-rx-N identity from the previous
+       * process: the same numeric ID may now represent another receiver. */
+      if (g_str_has_prefix(n->id, "client-rx-") && *n->stream_profile && *n->stream_room) {
+         char *identity = g_strdup_printf("%s/%s", n->stream_profile, n->stream_room);
+         char *digest = g_compute_checksum_for_string(G_CHECKSUM_SHA256, identity, -1);
+         g_snprintf(n->id, sizeof(n->id), "saved.rx.%.24s", digest);
+         g_free(digest);
+         g_free(identity);
+      }
+      n->health = RR_AG_STOPPED;
+      valid = *n->id && n->type >= RR_AG_SOURCE && n->type <= RR_AG_SINK &&
+              (!n->route || strchr("SLRM", n->route));
+      for (guint j = 0; j < i && valid; j++)
+         if (!strcmp(graph->nodes[j].id, n->id)) valid = FALSE;
+   }
+   for (guint i = 0; i < graph->link_count && valid; i++) {
+      char section[32];
+      g_snprintf(section, sizeof(section), "link.%u", i);
+      rr_ag_view_link_t *e = &graph->links[i];
+      e->src = (guint32)g_key_file_get_integer(file, section, "src", NULL);
+      e->dst = (guint32)g_key_file_get_integer(file, section, "dst", NULL);
+      e->kind = g_key_file_get_integer(file, section, "kind", NULL);
+      e->src_channels = (guint8)g_key_file_get_integer(file, section, "src_channels", NULL);
+      e->dst_channels = (guint8)g_key_file_get_integer(file, section, "dst_channels", NULL);
+      e->channels = e->src_channels;
+      e->control_pin = (guint8)g_key_file_get_integer(file, section, "control_pin", NULL);
+      valid = e->src < graph->node_count && e->dst < graph->node_count &&
+              e->kind >= RR_AG_NORMAL && e->kind <= RR_AG_NUMBER;
+   }
+   g_key_file_unref(file);
+   g_free(saved);
+   if (!valid) {
+      Log(LOG_WARN, "gtk.routing", "Discarding invalid persisted Routing blueprint");
+      g_free(graph);
+      return NULL;
+   }
+   Log(LOG_INFO, "gtk.routing", "Restored %u saved Routing blocks and %u connections for offline editing",
+       graph->node_count, graph->link_count);
+   return graph;
+}
+static void routing_blueprint_save(const rr_audio_graph_snapshot_t *graph) {
+   if (!graph || graph->node_count > RR_AUDIO_GRAPH_MAX_NODES || graph->link_count > RR_AUDIO_GRAPH_MAX_LINKS)
+      return;
+   GKeyFile *file = g_key_file_new();
+   g_key_file_set_integer(file, "graph", "nodes", (gint)graph->node_count);
+   g_key_file_set_integer(file, "graph", "links", (gint)graph->link_count);
+   for (guint i = 0; i < graph->node_count; i++) {
+      char section[32];
+      g_snprintf(section, sizeof(section), "node.%u", i);
+      const rr_ag_view_node_t *n = &graph->nodes[i];
+      g_key_file_set_string(file, section, "id", n->id);
+      g_key_file_set_integer(file, section, "type", n->type);
+      g_key_file_set_integer(file, section, "route", n->route);
+      g_key_file_set_integer(file, section, "channels", n->channels);
+      g_key_file_set_integer(file, section, "rate", (gint)n->rate_hz);
+      g_key_file_set_integer(file, section, "downstream", (gint)n->downstream_rate_hz);
+      g_key_file_set_boolean(file, section, "pcm_output", n->pcm_output);
+      g_key_file_set_boolean(file, section, "read_only", n->read_only);
+      g_key_file_set_string(file, section, "rig", n->rig);
+      g_key_file_set_string(file, section, "profile", n->stream_profile);
+      g_key_file_set_string(file, section, "room", n->stream_room);
+   }
+   for (guint i = 0; i < graph->link_count; i++) {
+      char section[32];
+      g_snprintf(section, sizeof(section), "link.%u", i);
+      const rr_ag_view_link_t *e = &graph->links[i];
+      g_key_file_set_integer(file, section, "src", (gint)e->src);
+      g_key_file_set_integer(file, section, "dst", (gint)e->dst);
+      g_key_file_set_integer(file, section, "kind", e->kind);
+      g_key_file_set_integer(file, section, "src_channels", e->src_channels);
+      g_key_file_set_integer(file, section, "dst_channels", e->dst_channels);
+      g_key_file_set_integer(file, section, "control_pin", e->control_pin);
+   }
+   char *text = g_key_file_to_data(file, NULL, NULL);
+   if (text && g_strcmp0(text, routing_blueprint_last)) {
+      if (rrclient_database_setting_set(ROUTING_BLUEPRINT_KEY, text)) {
+         g_free(routing_blueprint_last);
+         routing_blueprint_last = g_strdup(text);
+      } else {
+         Log(LOG_WARN, "gtk.routing", "Could not persist Routing's offline block blueprint");
+      }
+   }
+   g_free(text);
+   g_key_file_unref(file);
+}
+static gboolean routing_same_snapshot_node(const rr_ag_view_node_t *old, const rr_ag_view_node_t *now) {
+   if (old->type != now->type) return FALSE;
+   if (g_str_has_prefix(old->id, "saved.rx.") && g_str_has_prefix(now->id, "client-rx-") &&
+       *old->stream_profile && *old->stream_room && *now->stream_profile && *now->stream_room)
+      return !strcmp(old->stream_profile, now->stream_profile) &&
+             !g_ascii_strcasecmp(old->stream_room, now->stream_room);
+   return !strcmp(old->id, now->id) &&
+          (!g_str_has_prefix(old->id, "client-rx-") ||
+           (!strcmp(old->stream_profile, now->stream_profile) &&
+            !g_ascii_strcasecmp(old->stream_room, now->stream_room)));
+}
 static gboolean routing_pcm_node_visible(const rr_ag_view_node_t *node) {
    if (!node) {
       return FALSE;
