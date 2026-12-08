@@ -1201,9 +1201,17 @@ bool rrscript_host_wizard_signal(rrs_vm_t *vm, const char *page_name, const char
       value = rrs_string(action);
       rrs_dict_put(ev, "action", value);
       rrs_value_free(value);
-      run(page, RRSCRIPT_EVENT, handler, ev);
+      g_rec_mutex_lock(&page->mutex);
+      bool ok = rrs_vm_invoke(page->vm, RRSCRIPT_EVENT, handler, ev);
+      if (!ok) {
+         const char *error = rrs_vm_error(page->vm);
+         script_diagnostic(page->filename, handler, error, 3);
+         Log(LOG_CRIT, "cfgwizard", "Page lifecycle failed in %s: %s",
+             page->filename, error ? error : "unknown error");
+      }
+      g_rec_mutex_unlock(&page->mutex);
       rrs_value_free(ev);
-      return true;
+      return ok;
    }
    return false;
 }
