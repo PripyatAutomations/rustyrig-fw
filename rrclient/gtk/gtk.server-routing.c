@@ -5133,13 +5133,14 @@ static gint audio_wire_hit(const server_audio_view_t *v, double x, double y) {
    return audio_wire_hit_mode(v,x,y,FALSE);
 }
 static gboolean audio_wire_disconnect(const server_audio_view_t *v, guint index) {
-   if (!v || index >= v->edge_count || !audio_rigs || !audio_editable) {
+   if (!v || index >= v->edge_count || !audio_editable) {
       return FALSE;
    }
    const rr_gtk_graph_edge_t *edge = &v->edges[index];
    const guint gpio_base=audio_trunk_base()+(audio_document?audio_document->trunk_count*2u:0u);
    if (edge->exact_ports && edge->from>=gpio_base && edge->to>=gpio_base)
       return srvgpio_link_edit(edge->from,edge->from_port,edge->to,edge->to_port,FALSE);
+   if (!audio_rigs) return FALSE;
    if (edge->exact_ports && audio_rig_control_link_edit(edge->from, edge->from_port, edge->to, edge->to_port, FALSE)) {
       return TRUE;
    }
@@ -6842,7 +6843,7 @@ static gboolean rig_group_set_tooltip(GtkTooltip *tip,guint index) {
 static gboolean audio_canvas_tooltip(GtkWidget *widget, gint px, gint py, gboolean keyboard, GtkTooltip *tip, gpointer user) {
    (void)widget;
    (void)user;
-   if (keyboard || !audio_loaded || !audio_rigs || !audio_rigs->len) {
+   if (keyboard || !audio_loaded) {
       return FALSE;
    }
    server_audio_view_t graph;
