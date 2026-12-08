@@ -216,39 +216,36 @@ static void execute_command(RIG *rig, tx_watchdog_t *watch, const uint8_t *comma
    }
    switch (operation) {
       case RR_HAMLIB_OP_POLL: {
+         /* Capability is verified per VFO, per isolated CAT session. Cache
+          * explicit ENAVAIL only; a transport fault must still retire worker. */
+         static uint32_t unsupported_vfos;
+         if (unsupported_vfos & (UINT32_C(1) << index)) {
+            reply[0] = 2; /* unsupported, not a CAT transport fault */
+            return;
+         }
          freq_t freq = 0;
          rmode_t mode = RIG_MODE_NONE;
          pbwidth_t width = 0;
          rc = rig_get_freq(rig, vfo, &freq);
-         if (rc != RIG_OK || freq < 0 || freq > UINT32_MAX) {
-            fprintf(stderr, "rrhamlib: poll VFO %c frequency failed: %s (Hz=%.0f)\n", index == 0 ? 'A' : 'B', rigerror(rc), (double)freq);
-            return;
-         }
-         /* Once rigctld reports VFO B mode unsupported, avoid repeatedly
-          * triggering an unsupported CAT query on every RX poll. */
-         static bool vfob_mode_unavailable;
-         if (index == 1 && vfob_mode_unavailable) {
-            rr_hamlib_ipc_put32(reply + 4, (uint32_t)freq);
+         if (rc == -RIG_ENAVAIL) {
+            unsupported_vfos |= UINT32_C(1) << index;
+            fprintf(stderr,"rrhamlib: VFO %c frequency unsupported by Hamlib; disabling for this CAT session\\n",'A'+index);
             reply[0] = 2;
             return;
          }
+         if (rc != RIG_OK || freq < 0 || freq > UINT32_MAX) {
+            fprintf(stderr, "rrhamlib: poll VFO %c frequency failed: %s (Hz=%.0f)\\n", 'A'+index, rigerror(rc), (double)freq);
+            return;
+         }
          rc = rig_get_mode(rig, vfo, &mode, &width);
-         if (rc == -RIG_ENAVAIL && index == 1) {
-            vfob_mode_unavailable = true;
-            /* rigctld may expose VFO B frequency but not its independent
-             * mode. This is a capability limitation, not a lost CAT link.
-             * Return a partial RX observation; PTT remains UNKNOWN. */
-            static bool reported_vfob_mode_unavailable;
-            if (!reported_vfob_mode_unavailable) {
-               fprintf(stderr, "rrhamlib: VFO B mode read unsupported by rigctld; reporting frequency only, PTT state UNKNOWN (worker remains online)\n");
-               reported_vfob_mode_unavailable = true;
-            }
-            rr_hamlib_ipc_put32(reply + 4, (uint32_t)freq);
-            reply[0] = 2; /* partial RX observation, never permission for TX */
+         if (rc == -RIG_ENAVAIL) {
+            unsupported_vfos |= UINT32_C(1) << index;
+            fprintf(stderr,"rrhamlib: VFO %c mode unsupported by Hamlib; disabling for this CAT session\\n",'A'+index);
+            reply[0] = 2;
             return;
          }
          if (rc != RIG_OK) {
-            fprintf(stderr, "rrhamlib: poll VFO %c mode failed: %s\n", index == 0 ? 'A' : 'B', rigerror(rc));
+            fprintf(stderr, "rrhamlib: poll VFO %c mode failed: %s\\n", 'A'+index, rigerror(rc));
             return;
          }
          ptt_t ptt = RIG_PTT_ON;
