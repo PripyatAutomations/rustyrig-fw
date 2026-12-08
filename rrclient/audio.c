@@ -1314,6 +1314,11 @@ bool audio_local_rx_push(const char *id, const int16_t *pcm, size_t frames) {
    return audio_local_rx_push_pcm(id, pcm, frames);
 }
 
+bool audio_local_rx_status(const char *id, rr_audio_stream_status_t *status) {
+   rr_audio_engine_t *engine = id ? audio_stream_engine(id) : NULL;
+   return engine && rr_audio_engine_stream_status(engine, id, status);
+}
+
 void audio_local_rx_stop(const char *id) {
    rr_audio_engine_t *engine = id ? audio_stream_engine(id) : NULL;
 
