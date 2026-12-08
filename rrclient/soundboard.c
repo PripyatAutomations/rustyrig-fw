@@ -116,7 +116,8 @@ static gboolean board_done_core(gpointer data) {
    rr_board_t *board = &boards[reader->slot];
    if (board->generation == reader->generation) {
       if (!g_subprocess_get_successful(reader->player)) {
-         board_release(board);
+         /* Do not inject a separate release buffer over simultaneously
+          * playing voices. The combined mixer handles all fade boundaries. */
          /* A successfully decoded clip can still terminate with a
           * GStreamer/fdsink error. Report the real exit disposition and
           * amount of audio delivered; don't misdiagnose missing plugins. */
