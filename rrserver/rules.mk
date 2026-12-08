@@ -25,35 +25,13 @@ ${BUILD_DIR}/rrserver/receiver.public.o: CFLAGS_RRSERVER += $(shell pkg-config -
 CFLAGS_RRSERVER += -DRRSERVER
 rrserver := bin/rrserver
 rrserver_objs += gpio.host.o
-rrserver_objs += gpio.shared.o
 rrserver_objs += cfg.files.o files.o objects.o serial.o gps.o hardware.o hardware.dummy.o cfg.radio.o backend.internal-parts.o cfg.gpio.o si5351.o hardware.si5351.o cfg.si5351.o
-ifeq ($(USE_GPIO),true)
-ifneq ($(OPTIONAL_SKIP_PREFLIGHT),true)
-ifeq ($(shell $(PKG_CONFIG) --atleast-version=2.0 libgpiod && echo yes),)
-$(error GPIO support requires libgpiod >= 2.0 development files; install libgpiod-dev or disable features.gpio)
-endif
-endif
-# Keep the GPIO SDK flags on the actual server link, not just the GPIO
-# compilation unit. With --as-needed the GPIO object must reference gpiod
-# symbols so libgpiod remains an ELF DT_NEEDED dependency.
-GPIO_CFLAGS := $(shell $(PKG_CONFIG) --cflags libgpiod)
-GPIO_LIBS := $(shell $(PKG_CONFIG) --libs libgpiod)
-${BUILD_DIR}/rrserver/gpio.o ${BUILD_DIR}/rrserver/gpio.shared.o: CFLAGS_RRSERVER += -DUSE_GPIO $(GPIO_CFLAGS)
-LDFLAGS_RRSERVER += $(GPIO_LIBS)
-endif
-# Rebuild the adapter and relink when switching the feature without cleaning.
-.PHONY: rrserver-gpio-config-check
-${BUILD_DIR}/rrserver/gpio.config: rrserver-gpio-config-check
-	@mkdir -p $(dir $@)
-	@printf '%s\n' '$(USE_GPIO)' > $@.tmp
-	@cmp -s $@.tmp $@ || mv $@.tmp $@
-	@rm -f $@.tmp
-${BUILD_DIR}/rrserver/gpio.o ${BUILD_DIR}/rrserver/gpio.shared.o bin/rrserver: ${BUILD_DIR}/rrserver/gpio.config
-extra_clean += ${BUILD_DIR}/rrserver/gpio.config
+# GPIO SDK lives in rustyrig-server-gpiod.so. The daemon exports only the
+# small host-provider registration ABI, no direct libgpiod dependency.
 bins += ${rrserver}
 
 rrserver_headers += $(wildcard rrserver/*.h)
-rrserver_src = $(addprefix rrserver/,$(patsubst %.o,%.c,$(filter-out rrscript/host.o rrscript/sequence.bindings.o rrscript/audio.bindings.o graph.logic.o graph.control.o graph.codec.o graph.audio-model.o graph.audio-core.o graph.audio-engine.o graph.audio-pulse-profiles.o gpio.shared.o gpio.host.o,$(rrserver_objs))))
+rrserver_src = $(addprefix rrserver/,$(patsubst %.o,%.c,$(filter-out rrscript/host.o rrscript/sequence.bindings.o rrscript/audio.bindings.o graph.logic.o graph.control.o graph.codec.o graph.audio-model.o graph.audio-core.o graph.audio-engine.o graph.audio-pulse-profiles.o gpio.host.o,$(rrserver_objs))))
 
 rrserver_objs += acl.o
 # Compile the very same graph evaluator/codec sources for the server;
@@ -224,10 +202,6 @@ $(error Installed librustyscript development package required for shared control
 endif
 
 # Build shared, GTK-free routing sources into rrserver with its own flags.
-${BUILD_DIR}/rrserver/gpio.shared.o: rrgpio/line.c inc/rrgpio/line.h
-	@mkdir -p $(dir $@)
-	@$(CC) $(CFLAGS_RRSERVER) $(CFLAGS) $(CFLAGS_WARN) -o $@ -c $<
-
 ${BUILD_DIR}/rrserver/graph.audio-pulse-profiles.o: rrclient/audio.pulse-profiles.c inc/rrclient/audio.pulse-profiles.h inc/rrclient/audio.route.model.h
 	@mkdir -p $(dir $@)
 	@$(CC) $(CFLAGS_RRSERVER) $(CFLAGS) $(CFLAGS_WARN)  -o $@ -c $<
@@ -259,13 +233,8 @@ ${BUILD_DIR}/rrserver/%.o: rrserver/%.c ${rrserver_headers} ${BUILD_HEADERS} GNU
 
 bin/rrserver: ${EEPROM_REQUIRED} ${BUILD_HEADERS} ${libmongoose} ${rrserver_real_objs} ${MASTER_DB} ${libfwdspmgr} ${rrserver_src}
 	@echo "[link] $@ from $(words ${rrserver_real_objs}) objects"
-	@echo "[gpio] rrserver USE_GPIO=$(USE_GPIO) $(if $(filter true,$(USE_GPIO)),link=$(GPIO_LIBS),adapter=disabled)"
-	@${CC}  -o $@ ${rrserver_real_objs} $(RRSERVER_SCRIPT_LIBS) -lrustyaxe -lrrprotocol -lfwdspmgr ${LDFLAGS} ${LDFLAGS_RRSERVER} $(if $(filter true,$(USE_MONGOOSE)),-lmongoose,) || exit 2
-ifeq ($(USE_GPIO),true)
-ifneq ($(OS),DARWIN)
-	@readelf -d $@ | grep -Eq 'NEEDED.*libgpiod[.]so' || { echo "ERROR: GPIO enabled but $@ is not linked to libgpiod" >&2; exit 2; }
-endif
-endif
+	@echo "[gpio] server provider=optional rustyrig-server-gpiod.so"
+	@${CC} $(SERVER_EXPORT_FLAGS) -o $@ ${rrserver_real_objs} $(RRSERVER_SCRIPT_LIBS) -lrustyaxe -lrrprotocol -lfwdspmgr ${LDFLAGS} ${LDFLAGS_RRSERVER} $(if $(filter true,$(USE_MONGOOSE)),-lmongoose,) || exit 2
 	@ls -a1ls $@
 	@file $@
 	@size $@
