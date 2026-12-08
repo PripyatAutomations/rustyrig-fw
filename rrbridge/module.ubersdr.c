@@ -263,6 +263,36 @@ static bool opus_frame(uber *r,const uint8_t *data,size_t len) {
    }
    return true;
 }
+/* Isolate state updates from JSON/WebSocket transport: CAT confirmation
+ * and rejection remain independently testable with no network runtime. */
+static bool uber_observe_status(uber *r,uint64_t hz,const char *mode) {
+   if (!r || !hz || !valid_mode(mode)) return false;
+   bool changed=r->frequency!=hz || strcasecmp(r->mode,mode);
+   r->frequency=hz;
+   snprintf(r->mode,sizeof(r->mode),"%s",mode);
+   for (char *c=r->mode;*c;c++) *c=(char)g_ascii_tolower(*c);
+   if (changed && r->online && r->host.state)
+      r->host.state(r->host.user,true,r->frequency,r->mode);
+   if (r->request && r->wanted==r->frequency && !strcasecmp(r->wanted_mode,r->mode)) {
+      char message[160];
+      snprintf(message,sizeof(message),"UberSDR tune confirmed: %" PRIu64 " Hz %s",hz,r->mode);
+      status(r,message);
+      if (r->waterfall_enabled) r->waterfall_center=hz;
+      if (r->host.complete) r->host.complete(r->host.user,r->request,true);
+      r->request=0;
+      return true;
+   }
+   return false;
+}
+static void uber_reject_request(uber *r,const char *why) {
+   char message[320];
+   snprintf(message,sizeof(message),"UberSDR server error: %s",why?why:"rejected operation");
+   status(r,message);
+   if (r->request) {
+      if (r->host.complete) r->host.complete(r->host.user,r->request,false);
+      r->request=0;
+   }
+}
 static void ws_event(rr_transport_t *t,enum rr_transport_event event,
                      rr_transport_channel_t *channel,const uint8_t *data,size_t len,void *opaque) {
    (void)t;(void)channel;
@@ -282,36 +312,13 @@ static void ws_event(rr_transport_t *t,enum rr_transport_event event,
          if (!strcmp(type,"pong")) {
             r->pongs_seen++;
          } else if (!strcmp(type,"error")) {
-            const char *why=dict_get(d,"error","UberSDR rejected operation");
-            char message[320];
-            snprintf(message,sizeof(message),"UberSDR server error: %s",why);
-            status(r,message);
-            /* A rejected tune does not mean the WebSocket or receiver failed. */
-            if (r->request) {
-               if (r->host.complete) r->host.complete(r->host.user,r->request,false);
-               r->request=0;
-            }
+            uber_reject_request(r,dict_get(d,"error","UberSDR rejected operation"));
          } else if (!strcmp(type,"status")) {
             int64_t hz=dict_get_llong(d,"frequency",0);
             const char *mode=dict_get(d,"mode",NULL);
-            if (hz>0 && valid_mode(mode)) {
-               bool changed=r->frequency!=(uint64_t)hz || strcasecmp(r->mode,mode);
-               r->frequency=(uint64_t)hz;
-               snprintf(r->mode,sizeof(r->mode),"%s",mode);
-               for (char *c=r->mode;*c;c++) *c=(char)g_ascii_tolower(*c);
-               if (changed && r->online && r->host.state)
-                  r->host.state(r->host.user,true,r->frequency,r->mode);
-               if (r->request && r->wanted==r->frequency && !strcasecmp(r->wanted_mode,r->mode)) {
-                  char message[160];
-                  snprintf(message,sizeof(message),"UberSDR tune confirmed: %" PRIu64 " Hz %s",r->frequency,r->mode);
-                  status(r,message);
-                  if (r->waterfall_enabled) r->waterfall_center=r->frequency;
-                  if (r->spectrum_ws && r->waterfall_enabled)
-                     spectrum_view(r);
-                  if (r->host.complete) r->host.complete(r->host.user,r->request,true);
-                  r->request=0;
-               }
-            }
+            if (hz>0 && uber_observe_status(r,(uint64_t)hz,mode) &&
+                r->spectrum_ws && r->waterfall_enabled)
+               spectrum_view(r);
          }
          dict_free(d);
       }
