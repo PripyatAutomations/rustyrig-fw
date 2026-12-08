@@ -106,7 +106,7 @@ static bool request(rr_backend_t *b, rr_server_vfo_t *v, uint8_t op, uint32_t va
    }
    if (!rr_hamlib_transport_exchange(&p->transport, RR_HAMLIB_IPC_REQUEST, command, sizeof(command), RR_HAMLIB_IPC_REPLY, result, &length,
                                      RR_HAMLIB_IPC_RESULT_SIZE, timeout_ms) ||
-       length != RR_HAMLIB_IPC_RESULT_SIZE || result[0]) {
+       length != RR_HAMLIB_IPC_RESULT_SIZE || (result[0] && !(op == RR_HAMLIB_OP_POLL && result[0] == 2))) {
       return false;
    }
    return true;
@@ -302,6 +302,26 @@ static rr_vfo_data_t *hp_poll(rr_backend_t *b, rr_server_vfo_t *v) {
          rr_backend_property_unavailable(b, v, RR_PROP_VFO_WIDTH);
       }
       return NULL;
+   }
+   /* A rigctld backend may report VFO B frequency but not mode. Keep the
+    * usable RX observation without treating missing CAT mode as healthy PTT
+    * state or allowing the worker to be restarted on every poll. */
+   if (result[0] == 2) {
+      if (p->transmitting[index]) p->tx_inhibit = true;
+      p->transmitting[index] = false;
+      p->ptt_known[index] = false;
+      p->known[index] = true;
+      p->state[index].id = index;
+      p->state[index].freq = rr_hamlib_ipc_get32(result + 4);
+      p->state[index].mode = MODE_NONE;
+      p->state[index].width = 0;
+      dict_value_t frequency = {.l = (long)p->state[index].freq};
+      rr_backend_property_observe(b,v,RR_PROP_VFO_FREQUENCY,VAL_LONG,&frequency);
+      rr_backend_property_unavailable(b,v,RR_PROP_VFO_MODE);
+      rr_backend_property_unavailable(b,v,RR_PROP_VFO_WIDTH);
+      rr_vfo_data_t *partial = malloc(sizeof(*partial));
+      if (partial) *partial = p->state[index];
+      return partial;
    }
    rr_vfo_data_t *state = calloc(1, sizeof(*state));
    if (!state) {
