@@ -8515,6 +8515,7 @@ static void routing_context_delete(GtkMenuItem *item, gpointer unused) {
 /* Move the selected visual blocks, not their live DSP connections. Reject
  * a move that would leave a cross-page cable; the user can disconnect and
  * reconnect through an explicit trunk instead. */
+static gboolean routing_link_disconnectable(const rr_ag_view_link_t *link);
 static void routing_send_to_page(GtkMenuItem *item, gpointer unused) {
    (void)unused;
    uint32_t destination = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item), "rrui-page"));
@@ -8536,7 +8537,10 @@ static void routing_send_to_page(GtkMenuItem *item, gpointer unused) {
       }
       const char *src = graph_snapshot->nodes[wire->src].id;
       const char *dst = graph_snapshot->nodes[wire->dst].id;
-      if (routing_trunk_bridges(src, dst)) {
+      if (routing_trunk_bridges(src, dst) ||
+          !routing_link_disconnectable(wire)) {
+         /* Always-on internal audio plumbing is visible but not a
+          * movable physical cable. Only editable wires constrain pages. */
          continue;
       }
       gboolean move_src = g_hash_table_contains(moving, src);
