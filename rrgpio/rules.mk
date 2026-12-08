@@ -1,5 +1,5 @@
-# GPIO provider remains optional and separately packaged. This module has a separate
-# dependency; the existing server GPIO registry has not yet been migrated.
+# Optional server GPIO provider; rrserver retains the existing hardware
+# registry as the sole owner of exclusive GPIO leases.
 ifeq ($(USE_GPIO),true)
 ifeq ($(shell $(PKG_CONFIG) --atleast-version=2.0 libgpiod 2>/dev/null && echo yes),yes)
 RRGPIO_CFLAGS := $(shell $(PKG_CONFIG) --cflags libgpiod)
@@ -23,3 +23,11 @@ test-gpio-provider: bin/rustyrig-server-gpiod.so
 	@$(BUILD_DIR)/rrgpio/test-provider
 endif
 endif
+
+# Mock ABI smoke test requires no physical GPIO controller or libgpiod SDK.
+.PHONY: test-gpio-host
+test-gpio-host:
+	@mkdir -p $(BUILD_DIR)/rrgpio
+	@echo "[compile] rrgpio/tests/host_mock.c => $(BUILD_DIR)/rrgpio/test-host"
+	@$(CC) $(CFLAGS) -Iinc -o $(BUILD_DIR)/rrgpio/test-host rrgpio/host.c rrgpio/tests/host_mock.c
+	@$(BUILD_DIR)/rrgpio/test-host
