@@ -287,7 +287,9 @@ event ui.timer {
 }
 
 event ui.click {
-    if (state.get("wz.active") != true) return
+    if (state.get("wz.active") != true) {
+        return
+    }
 
     if (event.id == "wz_back") {
         wz_page(state.get("wz.page") - 1)
@@ -299,7 +301,9 @@ event ui.click {
             return
         }
         auto pages = state.get("wz.pages")
-        if (pages == null) return
+        if (pages == null) {
+            return
+        }
         int i = state.get("wz.page")
         dict page = ui.wizard.at(pages, i)
         if (state.get("wz.page.loaded.p" + string.str(i)) != true) {
