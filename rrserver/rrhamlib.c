@@ -566,6 +566,34 @@ static int run(int fd, pid_t parent, int model, const char *device, int baud, in
          if (hi>caps.tx_max_hz) caps.tx_max_hz=hi;
       }
    }
+   for (unsigned i=0;i<HAMLIB_FRQRANGESIZ && i<RR_HAMLIB_CAPS_RANGES;i++) {
+      const freq_range_t *rx=&rig->state.rx_range_list[i];
+      const freq_range_t *tx=&rig->state.tx_range_list[i];
+      if (rx->startf>0 && rx->endf>=rx->startf) {
+         rr_hamlib_caps_range_t *r=&caps.rx[caps.rx_count++];
+         r->start_hz=(uint64_t)rx->startf;
+         r->end_hz=(uint64_t)rx->endf;
+         r->modes=(uint64_t)rx->modes;
+      }
+      if (tx->startf>0 && tx->endf>=tx->startf) {
+         rr_hamlib_caps_range_t *r=&caps.tx[caps.tx_count++];
+         r->start_hz=(uint64_t)tx->startf;
+         r->end_hz=(uint64_t)tx->endf;
+         r->modes=(uint64_t)tx->modes;
+      }
+   }
+   for (unsigned i=0;i<HAMLIB_FLTLSTSIZ && i<RR_HAMLIB_CAPS_FILTERS;i++) {
+      if (RIG_IS_FLT_END(rig->state.filters[i])) break;
+      rr_hamlib_caps_item_t *item=&caps.filters[caps.filter_count++];
+      item->modes=(uint64_t)rig->state.filters[i].modes;
+      item->frequency_hz=(uint64_t)rig->state.filters[i].width;
+   }
+   for (unsigned i=0;i<HAMLIB_TSLSTSIZ && i<RR_HAMLIB_CAPS_STEPS;i++) {
+      if (RIG_IS_TS_END(rig->state.tuning_steps[i])) break;
+      rr_hamlib_caps_item_t *item=&caps.steps[caps.step_count++];
+      item->modes=(uint64_t)rig->state.tuning_steps[i].modes;
+      item->frequency_hz=(uint64_t)rig->state.tuning_steps[i].ts;
+   }
    uint8_t advertised[RR_HAMLIB_CAPS_SIZE];
    if (!rr_hamlib_caps_encode(advertised,sizeof(advertised),&caps)) goto disconnected;
    fprintf(stderr,"rrhamlib: capabilities model=%u %s %s VFOs=0x%llx modes=0x%llx RX=%llu..%llu Hz TX=%llu..%llu Hz (hints; live CAT validates)\n",
