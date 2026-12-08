@@ -672,6 +672,8 @@ static void script_gui_add(const rr_script_gui_command_t *cmd) {
       box = gtk_dialog_get_content_area(GTK_DIALOG(parent->widget));
    } else if (GTK_IS_BOX(parent->widget)) {
       box = parent->widget;
+   } else if (GTK_IS_SCROLLED_WINDOW(parent->widget)) {
+      box = g_object_get_data(G_OBJECT(parent->widget), "rr-script-scroll-body");
    }
    if (!GTK_IS_BOX(box)) {
       return;
@@ -682,6 +684,14 @@ static void script_gui_add(const rr_script_gui_command_t *cmd) {
       w = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
    } else if (!strcmp(cmd->kind, "column")) {
       w = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+   } else if (!strcmp(cmd->kind, "scroll")) {
+      w = gtk_scrolled_window_new(NULL, NULL);
+      gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(w), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+      gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(w), 120);
+      GtkWidget *body = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+      gtk_container_set_border_width(GTK_CONTAINER(body), 8);
+      gtk_container_add(GTK_CONTAINER(w), body);
+      g_object_set_data(G_OBJECT(w), "rr-script-scroll-body", body);
    } else if (!strcmp(cmd->kind, "tabstrip")) {
       w = gtk_notebook_new();
    } else if (!strcmp(cmd->kind, "label")) {
@@ -891,7 +901,7 @@ static void script_gui_add(const rr_script_gui_command_t *cmd) {
    } else if (GTK_IS_COMBO_BOX(w)) {
       g_signal_connect(w, "changed", G_CALLBACK(widget_changed), entry);
    }
-   gboolean grow = !strcmp(cmd->kind, "filelist") || !strcmp(cmd->kind, "irc-preview");
+   gboolean grow = !strcmp(cmd->kind, "filelist") || !strcmp(cmd->kind, "irc-preview") || !strcmp(cmd->kind, "scroll");
    gtk_box_pack_start(GTK_BOX(box), packing ? packing : w, grow, grow, 1);
    /* A file browser/preview must be allowed to grow through its containing
     * row and column. Ordinary toolbar rows remain compact. */
@@ -1145,6 +1155,15 @@ static void script_gui_command(const rr_event_message_t *message, void *unused) 
    }
    if (cmd.action == RR_GUI_ROOT || cmd.action == RR_GUI_SHRINKWRAP || cmd.action == RR_GUI_SIZE || cmd.action == RR_GUI_PLACE || cmd.action == RR_GUI_ZOOM ||
        cmd.action == RR_GUI_OPACITY) {
+      if (entry && GTK_IS_WINDOW(entry->widget) && cmd.action == RR_GUI_SIZE) {
+         int width = 0, height = 0;
+         if (sscanf(cmd.value, "%d:%d", &width, &height) == 2 &&
+             width >= 60 && height >= 60 && width <= 4096 && height <= 4096) {
+            gtk_window_set_default_size(GTK_WINDOW(entry->widget), width, height);
+            gtk_window_resize(GTK_WINDOW(entry->widget), width, height);
+         }
+         return;
+      }
       if (!entry || !entry->panel) {
          return;
       }
@@ -1246,6 +1265,10 @@ static void script_gui_command(const rr_event_message_t *message, void *unused) 
          gboolean wrap = !strcmp(cmd.value, "true") || !strcmp(cmd.value, "1");
          gtk_label_set_line_wrap(GTK_LABEL(label), wrap);
          gtk_label_set_line_wrap_mode(GTK_LABEL(label), PANGO_WRAP_WORD_CHAR);
+         if (wrap) {
+            gtk_label_set_max_width_chars(GTK_LABEL(label), 48);
+            gtk_label_set_xalign(GTK_LABEL(label), 0.);
+         }
       }
       script_gui_font_apply(w);
       return;
