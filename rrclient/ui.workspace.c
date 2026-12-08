@@ -2576,7 +2576,7 @@ static void patch_editor_open(bool add) {
                       {"speech", "Audio / Speech Detector"},
                       {"limiter", "Audio / Limiter"},
                       {"autonotch", "Audio / Auto-notch / CW Filter (mono)"},
-                      {"switch", "Audio / A/B Switch"},
+                      {"switch", "Audio / Switch, A/B, Audio"},
                       {"multi-selector", "Routing / Multi-input Selector (64 to 1)"},
                       {"stereo-listener", "Audio / Stereo Listener (L/R)"},
                       {"mixer", "Audio / Mixer"},
