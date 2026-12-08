@@ -235,6 +235,9 @@ jobs:
             -Wl,-rpath,"$PWD/deps/librustyaxe/build/script" \
             -lm -o /tmp/test-setup-script
           /tmp/test-setup-script rrscripts/cfgwizard.rrs --parse-only
+          for name in voltmeter wire-sag annotation-editor callsign-az channel-memories hotkey-manager rack-keyboard hf-conditions soundboard; do
+            /tmp/test-setup-script "rrscripts/$name.rrs" --parse-only
+          done
           for page in rrscripts/ui/cfgwizard/*.rrs; do
             /tmp/test-setup-script "$page" --parse-only
           done
