@@ -4081,10 +4081,60 @@ static void audio_page_menu_append(GtkWidget *menu, const char *id) {
       G_CALLBACK(audio_page_move_action),NULL);
    g_free(pages);
 }
+/* Retry an already-wired, available device using the ordinary revisioned
+ * server Apply path. Never create a card, invent connections, or key TX. */
+static gboolean audio_card_can_activate(guint index) {
+   if (!audio_editable || !audio_loaded || !audio_document ||
+       index >= audio_document->capture_count) return FALSE;
+   const rr_audio_route_capture_node_t *card=&audio_document->captures[index];
+   if (card->virtual_slot) return FALSE;
+   gboolean wired=FALSE;
+   for (guint i=0;i<audio_document->capture_edge_count;i++)
+      if (audio_document->capture_edges[i].capture_index==index) wired=TRUE;
+   if (card->sink_ref)
+      for (guint i=0;i<audio_document->sink_edge_count;i++)
+         if (audio_document->sink_edges[i].sink_index+1u==card->sink_ref) wired=TRUE;
+   if (!wired) return FALSE;
+   if (card->channels && !audio_card_endpoint_in_inventory(card->name,TRUE))
+      return FALSE;
+   if (card->sink_ref && card->sink_ref<=audio_document->sink_count &&
+       !audio_card_endpoint_in_inventory(audio_document->sinks[card->sink_ref-1u].name,FALSE))
+      return FALSE;
+   return TRUE;
+}
+static void audio_card_activate_menu(GtkMenuItem *item,gpointer unused) {
+   (void)unused;
+   guint value=GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item),"capture-index"));
+   if (!value || !audio_card_can_activate(value-1u)) {
+      audio_status_set("Cannot activate: card is unavailable, unwired, or server routing is read-only.");
+      Log(LOG_WARN,"gtk.server-routing","Sound card activation rejected: capture index %u not eligible",value);
+      return;
+   }
+   if (audio_dirty) {
+      audio_status_set("Unsaved routing edits exist; use APPLY to activate the edited graph.");
+      return;
+   }
+   Log(LOG_INFO,"gtk.server-routing","Retrying sound card %u activation through ordinary server graph Apply",value);
+   audio_status_set("Retrying sound card activation using saved routing; awaiting server result.");
+   audio_dirty=TRUE;
+   audio_save(NULL,NULL);
+}
 static void audio_physical_capture_menu(GdkEventButton *event, guint index) {
    GtkWidget *menu = gtk_menu_new();
    const gboolean exported = audio_document && index < audio_document->capture_count &&
                                audio_document->captures[index].virtual_slot != 0;
+   server_audio_view_t activation_view;
+   server_audio_view_build(&activation_view);
+   guint activation_node=audio_capture_base()+index;
+   gboolean inactive=activation_node<activation_view.count &&
+      (activation_view.nodes[activation_node].stale || activation_view.nodes[activation_node].failed);
+   server_audio_view_clear(&activation_view);
+   if (inactive && audio_card_can_activate(index)) {
+      GtkWidget *activate=gtk_menu_item_new_with_label("Activate block");
+      g_object_set_data(G_OBJECT(activate),"capture-index",GUINT_TO_POINTER(index+1u));
+      g_signal_connect(activate,"activate",G_CALLBACK(audio_card_activate_menu),NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu),activate);
+   }
    if (!exported) {
       GtkWidget *configure = gtk_menu_item_new_with_label("Configure physical microphone / speaker");
       g_object_set_data(G_OBJECT(configure), "capture-index", GUINT_TO_POINTER(index + 1u));
