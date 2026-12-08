@@ -4737,6 +4737,11 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       if (!valid) {
          continue;
       }
+      /* The middle input is a mono-to-stereo Y adapter, not a way
+       * to silently merge two stereo sources. */
+      if (graph_drag_mixer && graph_drag_channel==2 &&
+          origin_node->type==RR_AG_MIXER && n->channels!=1)
+         continue;
       gint dest_channel = graph_drag_channel;
       /* Destination-side selection applies only when dragging the output
        * of a mono block to stereo inputs. Reverse drags retain their pin. */
