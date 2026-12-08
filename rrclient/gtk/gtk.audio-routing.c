@@ -8048,6 +8048,65 @@ static gboolean routing_compact_delete_idle(gpointer data) {
 /* The same selection table spans audio, serial, logic and UI overlays.
  * Delete only user-created UI objects; hardware and engine-owned audio
  * blocks cannot be removed from the canvas by pressing Delete. */
+/* Only the visual blueprint owns a vanished block. Explicit deletion may
+ * forget this saved placeholder, but must NEVER delete an active runtime
+ * resource, release a device, or send a PCM disconnect request. */
+static gboolean routing_forget_inactive_block(const char *id) {
+   if (!id || !*id || !graph_snapshot)
+      return FALSE;
+   guint removed = graph_snapshot->node_count;
+   for (guint i = 0; i < graph_snapshot->node_count; i++)
+      if (graph_missing_since[i] && !strcmp(graph_snapshot->nodes[i].id, id)) {
+         removed = i;
+         break;
+      }
+   if (removed == graph_snapshot->node_count)
+      return FALSE;
+   rr_audio_graph_snapshot_t *next = g_new0(rr_audio_graph_snapshot_t, 1);
+   gint64 missing[RR_AUDIO_GRAPH_MAX_NODES] = {0};
+   guint remap[RR_AUDIO_GRAPH_MAX_NODES];
+   for (guint i = 0; i < graph_snapshot->node_count; i++) {
+      if (i == removed) {
+         remap[i] = G_MAXUINT;
+         continue;
+      }
+      const guint n = next->node_count++;
+      remap[i] = n;
+      next->nodes[n] = graph_snapshot->nodes[i];
+      missing[n] = graph_missing_since[i];
+   }
+   for (guint i = 0; i < graph_snapshot->link_count; i++) {
+      rr_ag_view_link_t wire = graph_snapshot->links[i];
+      if (wire.src >= graph_snapshot->node_count || wire.dst >= graph_snapshot->node_count ||
+          remap[wire.src] == G_MAXUINT || remap[wire.dst] == G_MAXUINT)
+         continue;
+      wire.src = remap[wire.src];
+      wire.dst = remap[wire.dst];
+      next->links[next->link_count++] = wire;
+   }
+   g_free(graph_snapshot);
+   graph_snapshot = next;
+   memcpy(graph_missing_since, missing, sizeof(missing));
+   routing_blueprint_save(graph_snapshot);
+   /* An explicit Delete frees the saved position and page assignment too.
+    * Disconnect/reconnect by itself never touches either setting. */
+   char *key = routing_position_key(id);
+   rrclient_database_setting_set(key, "");
+   g_free(key);
+   char *hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, id, -1);
+   key = g_strdup_printf("audio.graph.node-page.%s", hash);
+   rrclient_database_setting_set(key, "");
+   g_free(key);
+   g_free(hash);
+   if (graph_patch_positions) g_hash_table_remove(graph_patch_positions, id);
+   if (graph_rack_positions) g_hash_table_remove(graph_rack_positions, id);
+   if (graph_positions) g_hash_table_remove(graph_positions, id);
+   if (routing_block_pages) g_hash_table_remove(routing_block_pages, id);
+   if (graph_pending_connected) g_hash_table_remove(graph_pending_connected, id);
+   Log(LOG_INFO, "gtk.routing", "Deleted explicitly saved inactive block %s and its visual cables", id);
+   graph_canvas_update_size();
+   return TRUE;
+}
 static gboolean routing_delete_selected(void) {
    if (!graph_selection || g_hash_table_size(graph_selection) == 0) {
       return FALSE;
@@ -8056,7 +8115,7 @@ static gboolean routing_delete_selected(void) {
    GList *ids = g_hash_table_get_keys(graph_selection);
    for (GList *it = ids; it; it = it->next) {
       const char *id = it->data;
-      if (rr_logic_canvas_remove_block(id)) {
+      if (routing_forget_inactive_block(id) || rr_logic_canvas_remove_block(id)) {
          removed = TRUE;
       } else if (!strcmp(id, "ui.onair")) {
          onair_disconnect();
@@ -8121,6 +8180,10 @@ static gboolean routing_context_can_delete(const char *id) {
    if (!id || !*id) {
       return FALSE;
    }
+   if (graph_snapshot)
+      for (guint i = 0; i < graph_snapshot->node_count; i++)
+         if (graph_missing_since[i] && !strcmp(graph_snapshot->nodes[i].id, id))
+            return TRUE;
    if (routing_block_removable(id) || !strcmp(id, "ui.onair") || !strcmp(id, "ui.ptt") || g_str_has_prefix(id, "proc.lv2.") || g_str_has_prefix(id, "modem") ||
        g_str_has_prefix(id, "control.")) {
       return TRUE;
@@ -8149,7 +8212,9 @@ static gboolean routing_context_can_delete(const char *id) {
 static void routing_delete_id(const char *id) {
    unsigned slot = 0;
    char tail = 0;
-   if (routing_block_removable(id)) {
+   if (routing_forget_inactive_block(id)) {
+      /* An offline saved placeholder has no live backend to stop. */
+   } else if (routing_block_removable(id)) {
       /* The existing block callback owns core requests and persistence. */
       GtkWidget *proxy = gtk_menu_item_new();
       g_object_set_data_full(G_OBJECT(proxy), "routing-block-id", g_strdup(id), g_free);
