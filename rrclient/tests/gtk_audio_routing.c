@@ -103,6 +103,45 @@ int main(int argc, char **argv) {
    assert(routing_mono_stereo_drop((yl+yr)*.5)==2);
    assert(routing_mono_stereo_drop(yr)==1);
    assert(routing_stereo_drop_y(2)==(yl+yr)*.5);
+   /* Full editor hit tests: source -> Y input and Y input -> source
+    * must both resolve to the same paired L+R destination. */
+   rr_audio_graph_snapshot_t *before_y=graph_snapshot;
+   rr_audio_graph_snapshot_t *yv=g_new0(rr_audio_graph_snapshot_t,1);
+   yv->node_count=2;
+   g_strlcpy(yv->nodes[0].id,"test.mono",sizeof(yv->nodes[0].id));
+   yv->nodes[0].type=RR_AG_SOURCE;
+   yv->nodes[0].health=RR_AG_HEALTHY;
+   yv->nodes[0].channels=1;
+   yv->nodes[0].rate_hz=16000;
+   yv->nodes[0].downstream_rate_hz=16000;
+   yv->nodes[0].pcm_output=TRUE;
+   g_strlcpy(yv->nodes[1].id,"rx.mix",sizeof(yv->nodes[1].id));
+   yv->nodes[1].type=RR_AG_MIXER;
+   yv->nodes[1].health=RR_AG_HEALTHY;
+   yv->nodes[1].channels=2;
+   graph_snapshot=yv;
+   graph_missing_since[0]=graph_missing_since[1]=0;
+   routing_position_t *mono_pos=routing_position("test.mono");
+   routing_position_t *mixer_pos=routing_position("rx.mix");
+   mono_pos->x=20;mono_pos->y=25;
+   mixer_pos->x=360;mixer_pos->y=25;
+   const double middle=mixer_pos->y+routing_stereo_drop_y(2);
+   gint hit_node=0,hit_channel=-1;
+   gboolean input=FALSE;
+   assert(graph_port_at(mixer_pos->x,middle,&hit_node,&hit_channel,&input));
+   assert(hit_node==-2 && hit_channel==2 && input);
+   double sx=0,sy=0;gint resolved=-1;
+   graph_drag_source=0;graph_drag_channel=0;graph_drag_mixer=FALSE;
+   assert(routing_drag_target(mixer_pos->x,middle,&resolved,&sx,&sy));
+   assert(resolved==0 && graph_drag_dest_channel==2 && sy==middle);
+   graph_drag_source=-2;graph_drag_channel=2;graph_drag_mixer=TRUE;
+   assert(routing_drag_target(mono_pos->x+RR_GTK_GRAPH_NODE_W,
+                              mono_pos->y+RR_GTK_GRAPH_PIN_MONO_Y,
+                              &resolved,&sx,&sy));
+   assert(resolved==0 && graph_drag_dest_channel==2);
+   graph_drag_source=graph_drag_channel=-1;graph_drag_mixer=FALSE;
+   graph_snapshot=before_y;
+   g_free(yv);
    /* A stopped block is still part of the editor's saved view. Hiding
     * inactive blocks must affect visibility only, not the graph itself. */
    rr_audio_graph_snapshot_t *saved_view = graph_snapshot;
