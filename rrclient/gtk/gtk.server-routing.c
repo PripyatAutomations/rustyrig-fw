@@ -8376,6 +8376,8 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_widget_set_vexpand(scroll, TRUE);
    g_object_set_data(G_OBJECT(scroll), "rr-scale-exempt", GINT_TO_POINTER(1));
    audio_canvas = gtk_drawing_area_new();
+   if (!srvgpio_status_timer)
+      srvgpio_status_timer=g_timeout_add_seconds(2,srvgpio_status_tick,NULL);
    gtk_widget_set_can_focus(audio_canvas, TRUE);
    gtk_widget_set_has_tooltip(audio_canvas, TRUE);
    gtk_widget_add_events(audio_canvas, GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK | GDK_POINTER_MOTION_MASK | GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK);
