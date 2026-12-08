@@ -923,7 +923,6 @@ static void debug_open_event(const rr_event_message_t *event, void *unused) {
 static GtkWidget *macro_window, *macro_status, *macro_record, *macro_pause, *macro_stop;
 static GtkWidget *macro_copy, *macro_save;
 static GtkTextBuffer *macro_buffer;
-static guint macro_tick;
 static char *macro_result;
 
 static rrui_record_state_t macro_state = RRUI_RECORD_IDLE;
@@ -949,14 +948,6 @@ static void macro_refresh(void) {
       macro_result ? "Recording ready; copy or save the RustyScript source" : "Ready";
    gtk_label_set_text(GTK_LABEL(macro_status), status);
 }
-static gboolean macro_refresh_tick(gpointer unused) {
-   (void)unused;
-   if (!macro_window) {
-      return G_SOURCE_REMOVE;
-   }
-   event_emit("client.logic.macro.command", NULL, "status");
-   return G_SOURCE_CONTINUE;
-}
 static void macro_message(const char *message) {
    GtkWidget *d = gtk_message_dialog_new(GTK_WINDOW(macro_window), GTK_DIALOG_DESTROY_WITH_PARENT,
                                          GTK_MESSAGE_WARNING, GTK_BUTTONS_CLOSE, "%s", message);
@@ -975,8 +966,7 @@ static void macro_reply(const char *event, const char *payload, rrconn_t *connec
       return;
    }
    macro_ready = TRUE;
-   macro_available = dict_get_bool(reply, "ok", false) ||
-                     strcmp(dict_get(reply, "error", ""), "Macro action registry is unavailable on its owner thread");
+   macro_available = dict_get_bool(reply, "available", false);
    macro_state = (rrui_record_state_t)dict_get_int(reply, "state", RRUI_RECORD_IDLE);
    const char *op = dict_get(reply, "operation", "status");
    if (!strcmp(op, "start") && dict_get_bool(reply, "ok", false)) {
@@ -1056,10 +1046,6 @@ static void macro_save_clicked(GtkButton *button, gpointer unused) {
 static void macro_destroy(GtkWidget *widget, gpointer unused) {
    (void)widget;
    (void)unused;
-   if (macro_tick) {
-      g_source_remove(macro_tick);
-      macro_tick = 0;
-   }
    macro_window = NULL;
    macro_buffer = NULL;
    macro_ready = macro_available = FALSE;
@@ -1118,7 +1104,6 @@ void gtk_scripts_macro_open(void) {
    gtk_widget_show_all(macro_window);
    macro_refresh();
    event_emit("client.logic.macro.command", NULL, "status");
-   macro_tick = g_timeout_add_seconds(1, macro_refresh_tick, NULL);
 }
 
 void gtk_scripts_open(void) {
