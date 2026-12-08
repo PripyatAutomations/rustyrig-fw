@@ -54,7 +54,7 @@ typedef struct {
 } rr_audio_route_matrix_t;
 bool rr_audio_route_compile_matrix(const rr_audio_route_state_t *state, rr_audio_route_matrix_t *out);
 bool rr_audio_route_matrix_connected(const rr_audio_route_matrix_t *plan, rr_audio_route_source_t from, rr_audio_route_sink_t to);
-/* Version-5 development routing: one executable policy per rig plus
+/* Version-6 development routing: one executable policy per rig plus
  * independent physical sound-card nodes and per-channel PCM cables. */
 #define RR_AUDIO_ROUTE_MAX_RIGS 128u
 #define RR_AUDIO_ROUTE_RIG_BLOCKS 14u
@@ -70,7 +70,7 @@ typedef struct {
     * The two explicit choices share one physical fwdsp capture worker. */
    unsigned capture_channel;
    /* Optional native speaker lane assignment; 0=inherited rig config.
-    * Layout and physical pins are zero-based and persist in snapshot v5. */
+    * Layout and physical pins are zero-based and persist in snapshot v6. */
    unsigned playback_channels, playback_left_channel, playback_right_channel;
    rr_audio_route_state_t state;
    double x[RR_AUDIO_ROUTE_RIG_BLOCKS], y[RR_AUDIO_ROUTE_RIG_BLOCKS];
