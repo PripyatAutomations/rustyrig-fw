@@ -3525,6 +3525,8 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       }
       if (!strcmp(action, "gpio-list")) {
          rrserver_admin_send(client, "server-gpio", "begin", NULL);
+         unsigned sent_lines=0;
+         bool truncated=false;
          for (unsigned i=0; i<64; i++) {
             rrgpio_chip_info chip;
             if (!rrgpio_host_chip(i,&chip)) {
@@ -3539,7 +3541,8 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
             dict_add_int(item,"lines",chip.lines);
             rrserver_admin_send(client,"server-gpio","chip",item);
             dict_free(item);
-            for (unsigned offset=0; offset<chip.lines && offset<512; ++offset) {
+            for (unsigned offset=0; offset<chip.lines; ++offset) {
+               if (sent_lines>=1024) { truncated=true; break; }
                rrgpio_line_info line;
                if (!rrgpio_host_line(chip.path,offset,&line)) continue;
                dict *row=dict_new();
@@ -3550,6 +3553,7 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
                dict_add_bool(row,"used",line.used);
                dict_add_bool(row,"active_low",line.active_low);
                rrserver_admin_send(client,"server-gpio","line",row);
+               sent_lines++;
                dict_free(row);
             }
          }
@@ -3557,6 +3561,7 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
          rr_gpio_blocks_links_foreach(admin_gpio_link_row, client);
          dict *end=dict_new();
          dict_add_bool(end,"available",rrgpio_host_available());
+         dict_add_bool(end,"truncated",truncated);
          rrserver_admin_send(client,"server-gpio","end",end);
          dict_free(end);
       } else if (!strcmp(action,"gpio-configure")) {
