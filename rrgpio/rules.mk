@@ -19,7 +19,7 @@ bin/rustyrig-server-gpiod.so: $(rrgpio_objects)
 test-gpio-provider: bin/rustyrig-server-gpiod.so
 	@mkdir -p $(BUILD_DIR)/rrgpio
 	@echo "[compile] rrgpio/tests/provider.c => $(BUILD_DIR)/rrgpio/test-provider"
-	@$(CC) $(MEDIA_CFLAGS) -Iinc -o $(BUILD_DIR)/rrgpio/test-provider rrgpio/tests/provider.c -Lbin -Wl,-rpath,"$(abspath bin)" -l:rustyrig-server-gpiod.so
+	@$(CC) $(MEDIA_CFLAGS) -rdynamic -Iinc -o $(BUILD_DIR)/rrgpio/test-provider rrgpio/tests/provider.c rrgpio/host.c -Lbin -Wl,-rpath,"$(abspath bin)" -l:rustyrig-server-gpiod.so
 	@$(BUILD_DIR)/rrgpio/test-provider
 endif
 endif
