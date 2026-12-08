@@ -441,6 +441,10 @@ static void main_panel_open_tool(GtkMenuItem *item, gpointer unused) {
    }
    if (!strcmp(action, "new-vfo")) {
       gtk_vfo_instance_add();
+   } else if (!strcmp(action, "new-rf")) {
+      gtk_rf_instance_add();
+   } else if (!strcmp(action, "new-af")) {
+      gtk_af_instance_add();
    } else if (!strcmp(action, "new-sticky-note")) {
       gtk_note_new_dialog();
    } else if (!strcmp(action, "client-help")) {
@@ -478,6 +482,8 @@ static void main_panels_popup(GtkButton *button, gpointer unused) {
       const char *id, *label;
       unsigned group;
    } launchers[] = {{"new-vfo", "Add VFO widget", 0},
+                    {"new-rf", "Add RF waterfall", 0},
+                    {"new-af", "Add AF waterfall", 0},
                     {"audio", "Routing / Patchbay", 0},
                     {"fm-mode", "FM Settings", 0},
                     {"channel-memories", "Channel Memories", 0},
@@ -541,7 +547,7 @@ static void main_panels_popup(GtkButton *button, gpointer unused) {
          }
       }
       if (!exists) {
-         char *label = (!strcmp(launchers[i].id, "window-state") || !strcmp(launchers[i].id, "new-vfo")) ? g_strdup(launchers[i].label) : g_strdup_printf("%s  [Not opened]", launchers[i].label);
+         char *label = (!strcmp(launchers[i].id, "window-state") || g_str_has_prefix(launchers[i].id, "new-")) ? g_strdup(launchers[i].label) : g_strdup_printf("%s  [Not opened]", launchers[i].label);
          main_panel_action(sections[launchers[i].group], label, G_CALLBACK(main_panel_open_tool), launchers[i].id, NULL);
          g_free(label);
       }

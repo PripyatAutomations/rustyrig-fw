@@ -167,7 +167,6 @@ static GtkWidget *room_vfo_box;
 static GtkWidget *room_rf_strip;
 static RRFloatPanel *room_vfo_panel;
 static RRFloatPanel *room_rf_panel;
-static RRFloatPanel *room_af_panel;
 static void room_rf_panel_refresh(void);
 /* Default follows rig tabs; an explicit title-menu selection always wins. */
 static gboolean room_vfo_follow_chat = TRUE;
@@ -2026,7 +2025,10 @@ static void extra_vfo_destroy(ExtraVfo *p, bool forget) {
    g_free(p->model_signature);
    g_free(p);
 }
-static void extra_vfo_closed(gpointer user) { extra_vfo_destroy(user, true); }
+static void extra_vfo_closed(gpointer user) {
+   ExtraVfo *p = user;
+   if (p) rr_floating_panel_hide(p->panel);
+}
 static gboolean extra_vfo_tick(gpointer unused) {
    (void)unused;
    if (!main_notebook) {
@@ -2117,17 +2119,7 @@ static bool extra_vfo_create(unsigned slot, const char *assignment) {
    return true;
 }
 void gtk_vfo_instance_add(void) {
-   for (unsigned i = 0; i < EXTRA_VFO_LIMIT; i++) {
-      if (extra_vfos[i]) continue;
-      if (extra_vfo_create(i, "follow")) {
-         char key[64];
-         extra_vfo_key(i, key);
-         rrclient_database_setting_set(key, "follow");
-         rr_floating_panel_present(extra_vfos[i]->panel);
-      }
-      return;
-   }
-   Log(LOG_WARN, "vfo.panel", "All %u additional VFO panels are in use", EXTRA_VFO_LIMIT);
+   rr_audio_utility_request(&(rr_audio_utility_request_t){.action = 'A', .kind = RR_UTILITY_VFO_VIEW});
 }
 static void extra_vfo_add_menu(GtkMenuItem *item, gpointer unused) {
    (void)item; (void)unused;
@@ -2150,7 +2142,10 @@ static void extra_rf_destroy(ExtraRf *p, bool forget) {
    rr_floating_panel_destroy(p->panel);
    g_free(p);
 }
-static void extra_rf_closed(gpointer user) { extra_rf_destroy(user, true); }
+static void extra_rf_closed(gpointer user) {
+   ExtraRf *p = user;
+   if (p) rr_floating_panel_hide(p->panel);
+}
 static bool extra_rf_create(unsigned slot) {
    GtkWidget *root = GTK_IS_WINDOW(main_window) ? gtk_bin_get_child(GTK_BIN(main_window)) : NULL;
    if (!GTK_IS_OVERLAY(root) || !GTK_IS_NOTEBOOK(main_notebook) || slot >= EXTRA_RF_LIMIT || extra_rf[slot]) return false;
@@ -2167,24 +2162,102 @@ static bool extra_rf_create(unsigned slot) {
    rr_floating_panel_set_close_callback(p->panel, extra_rf_closed, p);
    rr_floating_panel_set_initial_position(p->panel, 60 + (slot % 8) * 25, 90 + (slot % 8) * 25);
    p->view = rr_gtk_rf_spectrum_new();
+   rr_gtk_spectrum_require_rf_owner(p->view);
    rr_gtk_spectrum_set_member(p->view, id);
    gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(p->panel)), p->view, TRUE, TRUE, 0);
    rr_floating_panel_show(p->panel);
    return true;
 }
 void gtk_rf_instance_add(void) {
-   for (unsigned i = 0; i < EXTRA_RF_LIMIT; i++) {
-      if (extra_rf[i]) continue;
-      if (extra_rf_create(i)) {
-         char id[64], key[96];
-         extra_rf_id(i, id);
-         g_snprintf(key, sizeof(key), "ui.%s.enabled", id);
-         rrclient_database_setting_set(key, "true");
-         rr_floating_panel_present(extra_rf[i]->panel);
-         if (!extra_vfo_timer) extra_vfo_timer = g_timeout_add_seconds(1, extra_vfo_tick, NULL);
-      }
-      return;
+   rr_audio_utility_request(&(rr_audio_utility_request_t){.action = 'A', .kind = RR_UTILITY_RF_VIEW});
+}
+void gtk_af_instance_add(void) {
+   rr_audio_utility_request(&(rr_audio_utility_request_t){.action = 'A', .kind = RR_UTILITY_AF_VIEW});
+}
+typedef struct { RRFloatPanel *panel; GtkWidget *view; unsigned slot; } ExtraAf;
+static ExtraAf *extra_af[RR_AUDIO_UTILITY_MAX];
+static void extra_af_id(unsigned slot, char id[64]) { g_snprintf(id, 64, "af-spectrum-instance-%u", slot + 1); }
+static void extra_af_closed(gpointer user) {
+   ExtraAf *p = user;
+   if (p) rr_floating_panel_hide(p->panel);
+}
+static void extra_af_destroy(ExtraAf *p, bool forget) {
+   if (!p) return;
+   extra_af[p->slot] = NULL;
+   if (forget) {
+      char id[64];
+      extra_af_id(p->slot, id);
+      gtk_tuning_group_remove_member(id);
    }
+   rr_floating_panel_destroy(p->panel);
+   g_free(p);
+}
+static bool extra_af_create(unsigned slot) {
+   GtkWidget *root = GTK_IS_WINDOW(main_window) ? gtk_bin_get_child(GTK_BIN(main_window)) : NULL;
+   if (!GTK_IS_OVERLAY(root) || !GTK_IS_NOTEBOOK(main_notebook) || slot >= RR_AUDIO_UTILITY_MAX || extra_af[slot]) return false;
+   char id[64], block[64];
+   extra_af_id(slot, id);
+   g_snprintf(block, sizeof(block), "proc.utility.%u", slot + 1);
+   ExtraAf *p = g_new0(ExtraAf, 1);
+   p->slot = slot;
+   p->panel = rr_floating_panel_new(GTK_OVERLAY(root), GTK_NOTEBOOK(main_notebook), id, "AF Waterfall");
+   if (!p->panel) { g_free(p); return false; }
+   extra_af[slot] = p;
+   rr_floating_panel_set_default_dimensions(p->panel, 520, 250);
+   rr_floating_panel_set_resizable(p->panel, TRUE);
+   rr_floating_panel_set_closable(p->panel, TRUE);
+   rr_floating_panel_set_close_callback(p->panel, extra_af_closed, p);
+   rr_floating_panel_set_initial_position(p->panel, 65 + (slot % 8) * 24, 100 + (slot % 8) * 24);
+   p->view = rr_gtk_spectrum_panel_new("", "");
+   rr_gtk_spectrum_set_member(p->view, id);
+   rr_gtk_spectrum_bind_af_input(p->view, block);
+   gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(p->panel)), p->view, TRUE, TRUE, 0);
+   rr_floating_panel_show(p->panel);
+   return true;
+}
+void gtk_radio_widget_present(unsigned slot, char kind) {
+   if (!slot || slot > RR_AUDIO_UTILITY_MAX) return;
+   unsigned i = slot - 1;
+   if (kind == RR_UTILITY_VFO_VIEW && extra_vfos[i]) rr_floating_panel_present(extra_vfos[i]->panel);
+   if (kind == RR_UTILITY_RF_VIEW && extra_rf[i]) rr_floating_panel_present(extra_rf[i]->panel);
+   if (kind == RR_UTILITY_AF_VIEW && extra_af[i]) rr_floating_panel_present(extra_af[i]->panel);
+}
+/* Only authoritative core graph snapshots instantiate panels. A saved UI
+ * geometry record cannot resurrect a deleted block or invent a signal path. */
+static void radio_widgets_graph(const rr_event_message_t *message, void *unused) {
+   (void)unused;
+   if (!message || !message->payload || message->length != sizeof(rr_audio_graph_snapshot_t)) return;
+   const rr_audio_graph_snapshot_t *graph = message->payload;
+   if (graph->node_count > RR_AUDIO_GRAPH_MAX_NODES) return;
+   for (unsigned n = 0; n < graph->node_count; n++) {
+      const rr_ag_view_node_t *node = &graph->nodes[n];
+      unsigned slot = 0;
+      char tail = 0;
+      if (sscanf(node->id, "proc.utility.%u%c", &slot, &tail) != 1 || !slot || slot > RR_AUDIO_UTILITY_MAX ||
+          node->type != RR_AG_SINK) continue;
+      unsigned i = slot - 1;
+      if (!strcmp(node->rig, "VFO") && !extra_vfos[i]) {
+         char key[64];
+         extra_vfo_key(i, key);
+         char *assignment = rrclient_database_setting_get(key);
+         extra_vfo_create(i, assignment ? assignment : "follow");
+         g_free(assignment);
+      } else if (!strcmp(node->rig, "RF Waterfall") && !extra_rf[i]) extra_rf_create(i);
+      else if (!strcmp(node->rig, "AF Waterfall") && !extra_af[i]) extra_af_create(i);
+   }
+}
+static void radio_widgets_changed(const rr_event_message_t *message, void *unused) {
+   (void)unused;
+   if (!message || !message->payload || message->length != sizeof(rr_audio_utility_request_t)) return;
+   const rr_audio_utility_request_t *request = message->payload;
+   if (request->action == 'D' && request->slot && request->slot <= RR_AUDIO_UTILITY_MAX) {
+      unsigned i = request->slot - 1;
+      extra_vfo_destroy(extra_vfos[i], true);
+      extra_rf_destroy(extra_rf[i], true);
+      extra_af_destroy(extra_af[i], true);
+   }
+   if (request->action == 'A' || request->action == 'B' || request->action == 'D')
+      event_emit_message(&(rr_event_message_t){.name = RRCLIENT_AUDIO_SNAPSHOT_REQUEST});
 }
 static void tuning_groups_refresh(void) {
    for (unsigned i = 0; i < EXTRA_VFO_LIMIT; i++) extra_vfo_refresh(extra_vfos[i]);
@@ -2200,6 +2273,7 @@ void gtk_vfo_instances_shutdown(void) {
    }
    for (unsigned i = 0; i < EXTRA_VFO_LIMIT; i++) extra_vfo_destroy(extra_vfos[i], false);
    for (unsigned i = 0; i < EXTRA_RF_LIMIT; i++) extra_rf_destroy(extra_rf[i], false);
+   for (unsigned i = 0; i < RR_AUDIO_UTILITY_MAX; i++) extra_af_destroy(extra_af[i], false);
    g_clear_pointer(&extra_vfo_rows, g_array_unref);
    g_clear_pointer(&tuning_groups, g_key_file_unref);
 }
@@ -2370,36 +2444,6 @@ static void room_vfo_selection_event(const char *event, const char *data, rrconn
 }
 
 /* AF is a single, graph-wide floating tool, not one copy per chat tab. The widget owns its listener and GTK event tokens for its lifetime. */
-static void room_af_panel_show(void) {
-   if (!room_af_panel) {
-      GtkWidget *root = gtk_bin_get_child(GTK_BIN(main_window));
-
-      if (!GTK_IS_OVERLAY(root) || !GTK_IS_NOTEBOOK(main_notebook)) {
-         return;
-      }
-      room_af_panel = rr_floating_panel_new(GTK_OVERLAY(root), GTK_NOTEBOOK(main_notebook), "af-spectrum", "AF Spectrum");
-
-      if (!room_af_panel) {
-         return;
-      }
-      rr_floating_panel_set_closable(room_af_panel, FALSE);
-      rr_floating_panel_set_minimizable(room_af_panel, TRUE);
-      rr_floating_panel_set_resizable(room_af_panel, TRUE);
-      GtkWidget *view = rr_gtk_spectrum_panel_new("", "");
-      rr_gtk_spectrum_set_member(view, "af-spectrum");
-      /* Keep a modest default width, not a fixed 460px minimum. The AF
-       * drawing maps the entire selected frequency span into its allocation. */
-      gtk_widget_set_size_request(view, 160, -1);
-      gtk_widget_set_hexpand(view, TRUE);
-      gtk_widget_set_vexpand(view, TRUE);
-      gtk_box_pack_start(GTK_BOX(rr_floating_panel_body(room_af_panel)), view, TRUE, TRUE, 0);
-   }
-
-   if (!rr_floating_panel_is_minimized(room_af_panel) && !gtk_widget_get_visible(rr_floating_panel_widget(room_af_panel))) {
-      rr_floating_panel_show(room_af_panel);
-   }
-}
-
 /* The same RF panel hosts local bridges and subscribed remote RF channels. */
 static void room_rf_panel_refresh(void) {
    gboolean available = FALSE;
@@ -2627,38 +2671,6 @@ static void rr_wrapping_chat_view_init(RRWrappingChatView *self) {
    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(self), GTK_WRAP_CHAR);
 }
 
-/* The AF waterfall is meaningful only in receiver/VFO contexts. A server's authoritative room may also be an ordinary chat room. */
-static bool gtk_chat_room_has_waterfall(const char *room) {
-   if (!room) {
-      return false;
-   }
-
-   if (!g_ascii_strcasecmp(room, "&local-sdr")) {
-      return true;
-   }
-
-   if (room[0] != '#') {
-      return false;
-   }
-
-   if (g_ascii_strncasecmp(room, "#sdr-", 5) == 0 && room[5]) {
-      return true;
-   }
-   const char *rig = strrchr(room, '-');
-
-   if (!rig || g_ascii_strncasecmp(rig, "-rig", 4) != 0 || !g_ascii_isdigit(rig[4])) {
-      return false;
-   }
-
-   for (const char *p = rig + 4; *p; ++p) {
-      if (!g_ascii_isdigit(*p)) {
-         return false;
-      }
-   }
-
-   return true;
-}
-
 static GtkWidget *create_chat_box_for_room(bool is_rig, const char *room, bool is_query) {
    GtkWidget *chat_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
    /* A replay line must never establish the notebook page minimum width. */
@@ -2677,9 +2689,6 @@ static GtkWidget *create_chat_box_for_room(bool is_rig, const char *room, bool i
    }
    (void)is_rig; /* Historical hint is not room-type authority. */
 
-   if (!is_query && gtk_chat_room_has_waterfall(room)) {
-      room_af_panel_show();
-   }
    GtkWidget *scrolled = gtk_scrolled_window_new(NULL, NULL);
    /* The workspace can shrink vertically when bottom/top docks grow.
     * Never give the transcript a hard 200px minimum: that makes GtkBox
@@ -3786,6 +3795,8 @@ bool chat_init(void) {
    rr_module_token_add(event_on_domain_token("client.zoom", gtk_chat_zoom_event, NULL, "gtk"));
    rr_module_token_add(event_on_binary_domain_token(RRCLIENT_LOCATOR_SNAPSHOT_EVENT, vfo_locator_snapshot_event, NULL, "gtk"));
    rr_module_token_add(event_on_binary_domain_token(RRCLIENT_VFO_PANELS_SNAPSHOT, extra_vfo_snapshot, NULL, "gtk"));
+   rr_module_token_add(event_on_message_domain_token(RRCLIENT_AUDIO_GRAPH_RESULT, radio_widgets_graph, NULL, "gtk"));
+   rr_module_token_add(event_on_message_domain_token(RR_AUDIO_UTILITY_APPLIED_EVENT, radio_widgets_changed, NULL, "gtk"));
    room_tabs = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
    status_tab = gtk_box_new(GTK_ORIENTATION_VERTICAL, 3);
    GtkWidget *status_tab_label = gtk_label_new(NULL);
@@ -3871,21 +3882,7 @@ bool chat_init(void) {
    g_timeout_add_seconds(1, vfo_locator_tick, NULL);
    g_timeout_add_seconds(1, room_vfo_title_tick, NULL);
    vfo_locator_tick(NULL);
-   for (unsigned i = 0; i < EXTRA_VFO_LIMIT; i++) {
-      char key[64];
-      extra_vfo_key(i, key);
-      char *assignment = rrclient_database_setting_get(key);
-      if (assignment && *assignment) extra_vfo_create(i, assignment);
-      g_free(assignment);
-   }
-   for (unsigned i = 0; i < EXTRA_RF_LIMIT; i++) {
-      char id[64], key[96];
-      extra_rf_id(i, id);
-      g_snprintf(key, sizeof(key), "ui.%s.enabled", id);
-      char *enabled = rrclient_database_setting_get(key);
-      if (enabled && !strcmp(enabled, "true")) extra_rf_create(i);
-      g_free(enabled);
-   }
+   event_emit_message(&(rr_event_message_t){.name = RRCLIENT_AUDIO_SNAPSHOT_REQUEST});
    if (!extra_vfo_timer) extra_vfo_timer = g_timeout_add_seconds(1, extra_vfo_tick, NULL);
    g_signal_connect_after(main_notebook, "switch-page", G_CALLBACK(gtk_chat_select_tab), NULL);
    userlist_redraw_gtk();

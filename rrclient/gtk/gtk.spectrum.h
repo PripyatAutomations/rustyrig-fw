@@ -10,4 +10,6 @@ GtkWidget *rr_gtk_spectrum_panel_new(const char *server, const char *room);
 /* Stable viewer identity used by the persistent tuning-group registry. */
 void rr_gtk_spectrum_set_member(GtkWidget *view, const char *member);
 void rr_gtk_spectrum_refresh_group(GtkWidget *view);
+void rr_gtk_spectrum_bind_af_input(GtkWidget *view, const char *block);
+void rr_gtk_spectrum_require_rf_owner(GtkWidget *view);
 #endif

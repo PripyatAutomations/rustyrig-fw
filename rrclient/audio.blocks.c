@@ -2,6 +2,7 @@
 /* Persistent utility DSP blocks, single core-thread owner. No GTK or TX.
  * Each block has an independently routable, initially muted PCM output. */
 #include <rrclient/audio.blocks.h>
+#include <rrclient/spectrum.af.h>
 #include <rrclient/audio.processors.h>
 #include <rrclient/audio.h>
 #include <rrclient/audio.engine.h>
@@ -46,6 +47,11 @@ static unsigned recursion_depth;
 static bool utility_restoring;
 unsigned rr_audio_utility_port_mask(char kind) {
    switch (kind) {
+      case RR_UTILITY_AF_VIEW:
+         return RR_UTILITY_IN_A;
+      case RR_UTILITY_VFO_VIEW:
+      case RR_UTILITY_RF_VIEW:
+         return 0;
       case 'G':
       case 'S':
       case 'C':
@@ -218,7 +224,7 @@ size_t rr_audio_utility_properties(unsigned slot, rr_audio_utility_property_t *o
    return MIN(count, capacity);
 }
 static gboolean valid_kind(char kind) {
-   return kind != 0 && strchr("GSLVNWCDMTREPF", kind) != NULL;
+   return kind != 0 && strchr("GSLVNWCDMTREPFHUX", kind) != NULL;
 }
 static void util_key(char *out, size_t size, unsigned slot, const char *name) {
    g_snprintf(out, size, "audio.utility.%u.%s", slot, name);
@@ -533,14 +539,17 @@ static void util_apply(const rr_audio_utility_request_t *r) {
          return;
       }
       const rr_pcm_stream_format_t fmt = {rate, 1, RR_PCM_S16LE};
-      if (!audio_local_rx_start_format(id, &fmt)) {
-         return;
-      }
-      /* add_stream_format() defaults to stereo; a new graph block must
-       * remain silent until the operator explicitly connects its output. */
-      if (!audio_utility_set_pcm_route(id, 'M')) {
-         audio_local_rx_stop(id);
-         return;
+      if (!rr_audio_utility_radio_view(r->kind)) {
+         if (!audio_local_rx_start_format(id, &fmt)) {
+            return;
+         }
+         /* A new processor must remain silent until explicitly routed. */
+         if (!audio_utility_set_pcm_route(id, 'M')) {
+            audio_local_rx_stop(id);
+            return;
+         }
+      } else if (r->kind == RR_UTILITY_AF_VIEW) {
+         rr_af_spectrum_forget(id);
       }
       if (r->kind == 'D' || r->kind == 'T' || r->kind == 'E') {
          char second[64];
@@ -582,7 +591,9 @@ static void util_apply(const rr_audio_utility_request_t *r) {
          }
          util_save(slot, "route", "M");
       }
-   } else if (!u->info.active) {
+   } else if (!u->info.active ||
+              (rr_audio_utility_radio_view(u->info.kind) && r->action != 'D' &&
+               !(u->info.kind == RR_UTILITY_AF_VIEW && r->action == 'I'))) {
       return;
    } else if (r->action == 'D') {
       unsigned incoming = 0;
@@ -600,7 +611,8 @@ static void util_apply(const rr_audio_utility_request_t *r) {
       }
       util_mix_close(u);
       rr_logic_signal(id, false, false);
-      audio_local_rx_stop(id);
+      if (u->info.kind == RR_UTILITY_AF_VIEW) rr_af_spectrum_forget(id);
+      if (!rr_audio_utility_radio_view(u->info.kind)) audio_local_rx_stop(id);
       if (u->info.kind == 'D' || u->info.kind == 'T' || u->info.kind == 'E') {
          char second[64];
          g_snprintf(second, sizeof(second), "%s.B", id);
@@ -792,6 +804,8 @@ static void util_apply(const rr_audio_utility_request_t *r) {
             rr_audio_engine_remove_stream(u->mixer, dest);
          }
       }
+      if (u->info.kind == RR_UTILITY_AF_VIEW && strcmp(dest, r->source))
+         rr_af_spectrum_forget(id);
       g_strlcpy(dest, r->source, 64);
       if (r->action == 'J') {
          u->other_valid = false;
@@ -1052,6 +1066,10 @@ static float util_control(utility_t *u) {
 }
 static void util_process(utility_t *u, const char *id, const int16_t *in, size_t frames) {
    if (!frames) {
+      return;
+   }
+   if (u->info.kind == RR_UTILITY_AF_VIEW) {
+      rr_af_spectrum_push(id, in, frames);
       return;
    }
    float samples[320], other[320], out[320];
@@ -1350,10 +1368,12 @@ void rr_audio_utility_publish(rr_audio_graph_t *graph) {
       }
       char id[64];
       util_id(slot, id, sizeof(id));
-      if (!rr_audio_graph_add_node(graph, id, RR_AG_PROCESSOR)) {
+      if (!rr_audio_graph_add_node(graph, id, rr_audio_utility_radio_view(u->info.kind) ? RR_AG_SINK : RR_AG_PROCESSOR)) {
          continue;
       }
-      rr_audio_graph_set_input_policy(graph, id, u->info.kind == 'R' ? RR_AG_INPUT_SINGLE : u->mixer ? RR_AG_INPUT_MIX : RR_AG_INPUT_PER_CHANNEL);
+      rr_audio_graph_set_input_policy(graph, id, u->info.kind == 'R' || rr_audio_utility_radio_view(u->info.kind) ?
+                                      RR_AG_INPUT_SINGLE : u->mixer ? RR_AG_INPUT_MIX : RR_AG_INPUT_PER_CHANNEL);
+      if (u->info.kind == RR_UTILITY_AF_VIEW) rr_audio_graph_set_pcm_rates(graph, id, 16000, 0);
       rr_audio_graph_set_health(graph, id, RR_AG_HEALTHY);
       rr_audio_graph_set_route(graph, id, u->info.route);
    }
@@ -1567,7 +1587,8 @@ void rr_audio_utility_stop(void) {
          util_id(slot, id, sizeof(id));
          util_mix_close(&utilities[slot - 1]);
          rr_logic_signal(id, false, false);
-         audio_local_rx_stop(id);
+         if (utilities[slot - 1].info.kind == RR_UTILITY_AF_VIEW) rr_af_spectrum_forget(id);
+         if (!rr_audio_utility_radio_view(utilities[slot - 1].info.kind)) audio_local_rx_stop(id);
          if (utilities[slot - 1].info.kind == 'D' || utilities[slot - 1].info.kind == 'T' || utilities[slot - 1].info.kind == 'E') {
             char second[64];
             g_snprintf(second, sizeof(second), "%s.B", id);

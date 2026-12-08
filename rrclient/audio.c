@@ -5848,7 +5848,10 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
             char extra = 0;
             rr_audio_utility_info_t state;
             if (sscanf(node->id, "proc.utility.%u%c", &slot, &extra) == 1 && rr_audio_utility_get(slot, &state)) {
-               const char *name = state.kind == 'G'   ? "Noise Gate"
+               const char *name = state.kind == RR_UTILITY_AF_VIEW ? "AF Waterfall"
+                                  : state.kind == RR_UTILITY_VFO_VIEW ? "VFO"
+                                  : state.kind == RR_UTILITY_RF_VIEW ? "RF Waterfall"
+                                  : state.kind == 'G'   ? "Noise Gate"
                                   : state.kind == 'S' ? "Squelch + CNG"
                                   : state.kind == 'L' ? "Limiter"
                                   : state.kind == 'V' ? "Speech Detector"
@@ -5867,7 +5870,11 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
                node->channels = state.kind == 'T' || state.kind == 'D' ? 2 : 1;
                node->sample_format = RR_PCM_S16LE;
                node->read_only = FALSE;
-               node->pcm_output = TRUE;
+               node->pcm_output = !rr_audio_utility_radio_view(state.kind);
+               if (rr_audio_utility_radio_view(state.kind)) {
+                  node->downstream_rate_hz = 0;
+                  if (state.kind != RR_UTILITY_AF_VIEW) node->rate_hz = node->channels = 0;
+               }
                if (state.kind == 'S' && state.control[0]) {
                   /* A wire alone doesn't establish a live COS signal.
                    * Display the actual core value alongside the binding. */
@@ -6306,7 +6313,17 @@ static void audio_af_spectrum_request(const rr_event_message_t *message, void *u
       }
    }
 
-   if (req.source == 'L' || req.source == 'R' || req.source == 'M' || req.source == 'A') {
+   if (req.source == 'G') {
+      /* A graph-owned AF window is an actual sink, not a fallback to the
+       * active rig or heard mix. The only input is its saved PCM cable. */
+      unsigned slot = 0;
+      char tail = 0;
+      rr_audio_utility_info_t view;
+      if (memchr(req.stream, 0, sizeof(req.stream)) &&
+          sscanf(req.stream, "proc.utility.%u%c", &slot, &tail) == 1 &&
+          rr_audio_utility_get(slot, &view) && view.kind == RR_UTILITY_AF_VIEW && view.source_a[0])
+         result.ready = rr_af_spectrum_read(req.stream, result.bins);
+   } else if (req.source == 'L' || req.source == 'R' || req.source == 'M' || req.source == 'A') {
       if (req.source == 'A') {
          bool l = rr_af_spectrum_read("output:left", result.left);
          bool r = rr_af_spectrum_read("output:right", result.right);

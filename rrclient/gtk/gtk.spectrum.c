@@ -113,7 +113,7 @@ typedef struct {
    float left[HISTORY][RR_AF_BINS], right[HISTORY][RR_AF_BINS];
    float current_left[RR_AF_BINS], current_right[RR_AF_BINS];
    bool stereo;
-   bool source_refreshing;
+   bool source_refreshing, graph_owned;
    char *source_inventory;
    unsigned head, count;
    guint timer;
@@ -684,7 +684,7 @@ static gboolean update(gpointer data) {
    /* Refresh the stream chooser periodically; no GTK access to core routes. */
    gint64 now = g_get_monotonic_time();
 
-   if (!p->streams_requested_at || now - p->streams_requested_at > 5000000) {
+   if (!p->graph_owned && (!p->streams_requested_at || now - p->streams_requested_at > 5000000)) {
       rr_event_message_t snapshot = {.name = RRCLIENT_AUDIO_SNAPSHOT_REQUEST};
       event_emit_message(&snapshot);
       p->streams_requested_at = now;
@@ -791,7 +791,7 @@ static void source_changed(GtkComboBox *combo, gpointer data) {
    spectrum_panel_t *p = data;
    const char *id = gtk_combo_box_get_active_id(combo);
 
-   if (!id || p->source_refreshing) {
+   if (!id || p->source_refreshing || p->graph_owned) {
       return;
    }
    char next = !strcmp(id, "stereo") ? 'A' : !strcmp(id, "mixed") ? 'M' : !strcmp(id, "left") ? 'L' : !strcmp(id, "right") ? 'R' : 'S';
@@ -816,7 +816,7 @@ static void source_changed(GtkComboBox *combo, gpointer data) {
 static void source_snapshot(const rr_event_message_t *message, void *user) {
    spectrum_panel_t *p = user;
 
-   if (!message || !message->payload || message->length < sizeof(rr_audio_stream_snapshot_t)) {
+   if (p->graph_owned || !message || !message->payload || message->length < sizeof(rr_audio_stream_snapshot_t)) {
       return;
    }
    const rr_audio_stream_snapshot_t *snapshot = message->payload;
@@ -1069,7 +1069,7 @@ typedef struct {
    GtkWidget *vfo_select;
    char selected_vfo;   /* 0 = Follow Active */
    char *member;
-   bool grouped, group_ready;
+   bool grouped, group_ready, owner_required;
    rrclient_vfo_panel_state_t group_state;
    rrclient_vfo_panel_target_t click_target;
    char remote_id[256]; /* nonempty = remote server RF source */
@@ -1100,7 +1100,7 @@ typedef struct {
 } rf_strip_t;
 /* Keep selection separate from the room's tuning focus. Manual selection never changes which VFO is active for CAT or audio. */
 static char rf_selected_vfo(const rf_strip_t *p) {
-   if (p->grouped && !p->group_ready) return 0;
+   if ((p->grouped || p->owner_required) && !p->group_ready) return 0;
    if (p->remote_id[0]) {
       return 0;
    }
@@ -1163,6 +1163,25 @@ static void rf_sync_group(rf_strip_t *p) {
    bool grouped = gtk_tuning_group_member(p->member);
    bool was_grouped = p->grouped;
    if (!grouped) {
+      if (p->owner_required) {
+         if (was_grouped || p->selected_vfo || p->remote_id[0] || p->group_ready) {
+            p->grouped = p->group_ready = false;
+            p->selected_vfo = 0;
+            p->remote_id[0] = 0;
+            memset(&p->group_state, 0, sizeof(p->group_state));
+            rf_clear_history(p);
+            rf_update_rtl_interest();
+         }
+         p->selector_refreshing = true;
+         if (g_strcmp0(gtk_combo_box_get_active_id(GTK_COMBO_BOX(p->vfo_select)), "unbound")) {
+            gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(p->vfo_select));
+            gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(p->vfo_select), "unbound", "Assign a tuning group");
+            gtk_combo_box_set_active_id(GTK_COMBO_BOX(p->vfo_select), "unbound");
+         }
+         p->selector_refreshing = false;
+         gtk_widget_set_sensitive(p->vfo_select, FALSE);
+         return;
+      }
       if (was_grouped) {
          p->grouped = p->group_ready = false;
          memset(&p->group_state, 0, sizeof(p->group_state));
@@ -1264,7 +1283,7 @@ static void rf_vfo_changed(GtkComboBox *combo, gpointer data) {
 
 static void rf_refresh_selector(rf_strip_t *p) {
    rf_sync_group(p);
-   if (p->grouped) return;
+   if (p->grouped || p->owner_required) return;
    char was = p->selected_vfo;
    char was_remote[sizeof(p->remote_id)];
    g_strlcpy(was_remote, p->remote_id, sizeof(was_remote));
@@ -2281,5 +2300,28 @@ void rr_gtk_spectrum_set_member(GtkWidget *view, const char *member) {
 void rr_gtk_spectrum_refresh_group(GtkWidget *view) {
    if (!view) return;
    rf_strip_t *rf = g_object_get_data(G_OBJECT(view), "rr-rf-spectrum");
-   if (rf && (rf->grouped || gtk_tuning_group_member(rf->member))) rf_refresh_selector(rf);
+   if (rf && (rf->owner_required || rf->grouped || gtk_tuning_group_member(rf->member))) rf_refresh_selector(rf);
+}
+
+void rr_gtk_spectrum_bind_af_input(GtkWidget *view, const char *block) {
+   spectrum_panel_t *p = view ? g_object_get_data(G_OBJECT(view), "rr-spectrum") : NULL;
+   if (!p || !block || !*block) return;
+   p->graph_owned = true;
+   p->source_mode = 'G';
+   g_strlcpy(p->source_id, block, sizeof(p->source_id));
+   p->head = p->count = 0;
+   p->af_pending = false;
+   p->source_refreshing = true;
+   gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(p->source));
+   gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(p->source), block, "Graph audio input");
+   gtk_combo_box_set_active_id(GTK_COMBO_BOX(p->source), block);
+   gtk_widget_set_sensitive(p->source, FALSE);
+   gtk_widget_set_tooltip_text(p->source, "Connect a 16 kHz mono PCM source to the AF Waterfall block in Routing");
+   p->source_refreshing = false;
+}
+void rr_gtk_spectrum_require_rf_owner(GtkWidget *view) {
+   rf_strip_t *p = view ? g_object_get_data(G_OBJECT(view), "rr-rf-spectrum") : NULL;
+   if (!p) return;
+   p->owner_required = true;
+   rf_refresh_selector(p);
 }

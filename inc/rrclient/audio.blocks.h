@@ -43,6 +43,14 @@ enum {
    RR_UTILITY_VALUE = 1u << 7
 };
 unsigned rr_audio_utility_port_mask(char kind);
+/* Graph-owned radio display endpoints: only AF accepts PCM.
+ * VFO and RF use receiver identity; neither exposes a fake audio output. */
+#define RR_UTILITY_AF_VIEW 'H'
+#define RR_UTILITY_VFO_VIEW 'U'
+#define RR_UTILITY_RF_VIEW 'X'
+static inline bool rr_audio_utility_radio_view(char kind) {
+   return kind == RR_UTILITY_AF_VIEW || kind == RR_UTILITY_VFO_VIEW || kind == RR_UTILITY_RF_VIEW;
+}
 /* Backend-neutral immutable per-port descriptors. GTK, TUI, RustyScript and
  * future macro capture all use these stable names and capabilities.
  * PCM multiplicity is 64 on mixers, one on resamplers and switches.

@@ -40,6 +40,7 @@
 #include <rrclient/soundboard.h>
 #include <rrclient/audio.blocks.h>
 #include "gtk.chat.h"
+#include "gtk.tuning-group.h"
 #include "gtk.canvas-marks.h"
 #include "gtk.floating-panel.h"
 #include "gtk.serial.h"
@@ -4417,6 +4418,14 @@ static gint routing_mono_stereo_drop(double local_y) {
 #define RR_LISTENER_VISIBLE 1u
 #define RR_SELECTOR_VISIBLE 3u
 static const rr_gtk_graph_port_t *routing_utility_ports(char kind, unsigned slot, guint *count) {
+   if (rr_audio_utility_radio_view(kind)) {
+      static const rr_gtk_graph_port_t input = {
+         .name = "AUDIO IN", .signal = RR_GTK_GRAPH_SIGNAL_AUDIO, .output = FALSE,
+         .x = 0, .y = RR_GTK_GRAPH_PIN_MONO_Y
+      };
+      if (count) *count = kind == RR_UTILITY_AF_VIEW ? 1 : 0;
+      return &input;
+   }
    if (slot < 1 || slot > RR_AUDIO_UTILITY_MAX || (kind != 'E' && kind != 'P')) {
       return rr_gtk_graph_utility_ports(kind, count);
    }
@@ -5258,6 +5267,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          rr_audio_utility_info_t info = {0};
          if (sscanf(n->id, "proc.utility.%u", &slot) == 1 && rr_audio_utility_get(slot, &info)) {
             nodes[i].ports = routing_utility_ports(info.kind, slot, &nodes[i].port_count);
+            if (rr_audio_utility_radio_view(info.kind)) nodes[i].shape = RR_GTK_GRAPH_SHAPE_RECT;
             if (info.kind == 'F') {
                /* Square Beep Buster face: all six notch slots fit inside it. */
                nodes[i].shape = RR_GTK_GRAPH_SHAPE_RECT;
@@ -6830,15 +6840,22 @@ static gboolean routing_common_block_menu(GdkEventButton *event, double x, doubl
             rr_audio_utility_get(slot, &detail);
             /* The shared Properties item is added below. The specialized
              * listener/selector actions remain available separately. */
-            if (detail.kind == 'E' || detail.kind == 'P') {
-               GtkWidget *mi = gtk_menu_item_new_with_label(detail.kind == 'P' ? "Select active input…" : "Configure listener…");
+            if (detail.kind == 'E' || detail.kind == 'P' || rr_audio_utility_radio_view(detail.kind)) {
+               GtkWidget *mi = gtk_menu_item_new_with_label(rr_audio_utility_radio_view(detail.kind) ? "Open widget" :
+                                                            detail.kind == 'P' ? "Select active input…" : "Configure listener…");
                g_object_set_data(G_OBJECT(mi), "utility-slot", GUINT_TO_POINTER(slot));
                g_object_set_data(G_OBJECT(mi), "utility-action", GUINT_TO_POINTER(1));
                g_signal_connect(mi, "activate", G_CALLBACK(routing_utility_menu), NULL);
                gtk_menu_shell_append(GTK_MENU_SHELL(menu), mi);
+               if (rr_audio_utility_radio_view(detail.kind)) {
+                  char member[64];
+                  g_snprintf(member, sizeof(member), detail.kind == RR_UTILITY_VFO_VIEW ? "rig-vfo-instance-%u" :
+                             detail.kind == RR_UTILITY_RF_VIEW ? "rf-spectrum-instance-%u" : "af-spectrum-instance-%u", slot);
+                  gtk_tuning_group_menu_append(menu, member);
+               }
             }
             rr_audio_utility_info_t info;
-            if (rr_audio_utility_get(slot, &info)) {
+            if (rr_audio_utility_get(slot, &info) && !rr_audio_utility_radio_view(info.kind)) {
                GtkWidget *mute = gtk_menu_item_new_with_label(info.muted_pcm ? "Activate block (unmute PCM)" : "Mute PCM output");
                g_object_set_data(G_OBJECT(mute), "utility-slot", GUINT_TO_POINTER(slot));
                g_object_set_data(G_OBJECT(mute), "utility-action", GUINT_TO_POINTER(3));
@@ -12786,6 +12803,30 @@ static void routing_mixer_rate_dialog(void) {
  * travels through the actual utility DSP host. This dialog also edits an
  * existing block without changing its stable routing identity. */
 static gboolean routing_utility_dialog(char kind, unsigned existing) {
+   if (rr_audio_utility_radio_view(kind)) {
+      if (existing) {
+         gtk_radio_widget_present(existing, kind);
+         return TRUE;
+      }
+      for (unsigned slot = 1; slot <= RR_AUDIO_UTILITY_MAX; slot++) {
+         char key[96];
+         g_snprintf(key, sizeof(key), "audio.utility.%u.kind", slot);
+         char *used = rrclient_database_setting_get(key);
+         bool occupied = used && *used;
+         g_free(used);
+         if (occupied) continue;
+         rr_audio_utility_info_t live;
+         if (rr_audio_utility_get(slot, &live)) continue;
+         char id[64];
+         g_snprintf(id, sizeof(id), "proc.utility.%u", slot);
+         routing_block_assign_page(id, rr_logic_canvas_get_page());
+         rr_audio_utility_request(&(rr_audio_utility_request_t){.action = 'A', .kind = kind, .slot = slot});
+         routing_queue();
+         return TRUE;
+      }
+      Log(LOG_WARN, "gtk.routing", "No free graph utility slots for radio widget");
+      return FALSE;
+   }
    if (existing && kind == 'E') {
       return routing_listener_dialog(existing);
    }
@@ -13101,9 +13142,11 @@ static void routing_canvas_add_action(GtkMenuItem *item, gpointer unused) {
          break;
       }
    } else if (!strcmp(kind, "new-vfo")) {
-      gtk_vfo_instance_add();
+      routing_utility_dialog(RR_UTILITY_VFO_VIEW, 0);
    } else if (!strcmp(kind, "new-rf")) {
-      gtk_rf_instance_add();
+      routing_utility_dialog(RR_UTILITY_RF_VIEW, 0);
+   } else if (!strcmp(kind, "new-af")) {
+      routing_utility_dialog(RR_UTILITY_AF_VIEW, 0);
    } else if (!strcmp(kind, "modem")) {
       routing_new_modem((GtkButton *)item, NULL);
    } else if (!strcmp(kind, "pulse-device")) {
@@ -13330,6 +13373,7 @@ static GtkWidget *routing_add_menu_items(void) {
    GtkWidget *views = routing_add_category(menu, "Radio widgets");
    routing_add_subitem(views, "VFO", "new-vfo");
    routing_add_subitem(views, "RF Waterfall", "new-rf");
+   routing_add_subitem(views, "AF Waterfall (PCM input)", "new-af");
    GtkWidget *indicator = routing_add_category(menu, "Indicators");
    routing_add_subitem(indicator, "ON AIR", "onair");
    routing_add_subitem(indicator, "Text Indicator…", "text-indicator");
