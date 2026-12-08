@@ -9,9 +9,13 @@ clean: ${extra_clean_targets}
 	${RM} ${bins} ${rrserver_objs} ${rrgtk_objs} ${extra_clean} *.log
 	${RM} -fr audits-logs/*
 
-distclean: clean
+distclean: clean debclean
 	@echo "[distclean]"
 	${RM} -rf ${OBJ_DIR}
 	# Audit reports are historical artifacts and must survive clean/distclean.
 	${RM} -r build/ config/archive db/ run/ ${extra_distclean}
 	${RM} -f *.log
+
+.PHONY: debclean
+debclean:
+	sh debian/clean-generated.sh
