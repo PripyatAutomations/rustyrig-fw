@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+ui.add(dict { kind="panel"; id="review"; label="Review"; spacing=12; });
+
+ui.add(dict { kind="label"; id="save"; parent="review";
+    label="Each Save or Apply action submits a separate validated request. Wait for the server acknowledgment before continuing. Closing this wizard does not undo acknowledged changes."; });
+
+ui.add(dict { kind="label"; id="test"; parent="review";
+    label="Open SrvRouting to inspect the finished graph. Test receive audio and CAT readback before enabling transmit. Existing or custom connections are not replaced by the wizard."; });
+
+ui.add(dict { kind="label"; id="again"; parent="review";
+    label="Run /server-setup again to read the current configuration. Changes made elsewhere remain intact."; });
