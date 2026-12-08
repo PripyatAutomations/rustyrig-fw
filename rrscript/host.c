@@ -1153,32 +1153,42 @@ static void run(script_file_t *script, rrscript_binding_kind_t kind, const char 
 /* Lifecycle hooks are VM-local, not event-bus broadcasts. Even scripts
  * subscribing to the same event names cannot observe another script's
  * load or teardown. Direct dispatch also works before the event loop runs. */
-static void script_lifecycle(script_file_t *script, const char *name) {
+static bool script_lifecycle(script_file_t *script, const char *name) {
    if (!script || !script->vm) {
-      return;
+      return false;
    }
    bool present = false;
    for (size_t i = 0; i < rrs_vm_binding_count(script->vm); i++) {
       const rrscript_binding_t *b = rrs_vm_binding(script->vm, i);
-      if (b && b->kind == RRSCRIPT_EVENT && strlen(name) == b->name_length && !strncmp(name, b->name, b->name_length)) {
+      if (b && b->kind == RRSCRIPT_EVENT && strlen(name) == b->name_length &&
+          !strncmp(name, b->name, b->name_length)) {
          present = true;
          break;
       }
    }
    if (!present) {
-      return;
+      return true;
    }
    rrs_value_t *context = rrs_dictionary();
    if (!context) {
-      return;
+      return false;
    }
    rrs_value_t *filename = rrs_string(script->name);
    if (filename) {
       rrs_dict_put(context, "script", filename);
       rrs_value_free(filename);
    }
-   run(script, RRSCRIPT_EVENT, name, context);
+   g_rec_mutex_lock(&script->mutex);
+   bool ok = rrs_vm_invoke(script->vm, RRSCRIPT_EVENT, name, context);
+   if (!ok) {
+      const char *message = rrs_vm_error(script->vm);
+      script_diagnostic(script->filename, name, message, 3);
+      Log(LOG_CRIT, "scripting", "%s: %s: %s", script->filename, name,
+          message ? message : "unknown error");
+   }
+   g_rec_mutex_unlock(&script->mutex);
    rrs_value_free(context);
+   return ok;
 }
 /* Invoke page lifecycle synchronously. The ordinary core event bus queues
  * deliveries, which is unsuitable for validation immediately before Next. */
@@ -1737,7 +1747,13 @@ static bool activate_script(rrscript_host_t *host, const char *name, bool replac
    }
    g_ptr_array_add(host->scripts, script);
    script->activated = true;
-   script_lifecycle(script, "script.init");
+   bool initialized = script_lifecycle(script, "script.init");
+   if (!initialized && g_str_has_prefix(relative, "cfgwizard/")) {
+      const char *detail = rrs_vm_error(script->vm);
+      report_error(error, detail && *detail ? detail : "Page initialization failed");
+      g_ptr_array_remove(host->scripts, script);
+      return false;
+   }
    Log(LOG_INFO, "scripting", "%s %s (%zu bindings)", replacing ? "Reloaded" : "Loaded", relative, rrs_vm_binding_count(script->vm));
    return true;
 }
