@@ -4986,7 +4986,7 @@ static void sdr_project(void) {
    char *needle = g_utf8_casefold(sdr_search, -1);
    for (size_t i = 0; i < receiver_directory_count(); i++) {
       const receiver_directory_entry_t *e = receiver_directory_receiver(i);
-      if (!e || !e->url || !*e->url || e->deleted || !rr_sdr_source_visible(e->driver, e->manual, sdr_sources_mask)) {
+      if (!e || !e->url || !*e->url || e->deleted || !rr_sdr_source_visible(e->driver, e->catalog, e->manual, sdr_sources_mask)) {
          continue;
       }
       bool connected = rrclient_receiver_is_connected_any(e->url);
