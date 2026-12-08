@@ -940,9 +940,10 @@ static void composer_add_rule(GtkButton *button, gpointer data) {
    g_free(level);
 }
 
-static void composer_open(GtkButton *button, gpointer data) {
-   (void)button;
-   GtkLogView *view = data;
+void gtk_logview_settings_open(GtkLogView *view) {
+   if (!view || !GTK_IS_WINDOW(gtk_widget_get_toplevel(view->page))) {
+      return;
+   }
    LogComposer c = {.current_target = -1};
    c.dialog =
       gtk_dialog_new_with_buttons("Logger Settings", GTK_WINDOW(gtk_widget_get_toplevel(view->page)), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
@@ -1090,6 +1091,11 @@ static void composer_open(GtkButton *button, gpointer data) {
    gtk_widget_destroy(c.dialog);
    g_free(c.client_draft);
    g_free(c.server_draft);
+}
+
+static void composer_open(GtkButton *button, gpointer data) {
+   (void)button;
+   gtk_logview_settings_open(data);
 }
 
 GtkLogView *gtk_logview_new(unsigned limit) {
