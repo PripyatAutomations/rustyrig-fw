@@ -322,6 +322,149 @@ static void ws_event(rr_transport_t *t,enum rr_transport_event event,
       fail(r,message);
    }
 }
+
+/* Spectrum is a completely independent receive-only WebSocket. Version 1
+ * binary8 is intentionally used: it has compact full/delta rows and needs
+ * neither an audio decoder nor a new DSP dependency. */
+static void spectrum_view(uber *r) {
+   if (!r->spectrum_ws || rr_transport_state(r->spectrum_ws)!=RR_TRANSPORT_OPEN) return;
+   double bw=2500.0;
+   for (unsigned i=0;i<r->waterfall_zoom;i++) bw*=0.5;
+   if (bw<2.0) bw=2.0;
+   r->bin_bandwidth=bw;
+   uint64_t center=r->waterfall_center ? r->waterfall_center : r->frequency;
+   if (!center) center=7100000;
+   char message[160];
+   int n=snprintf(message,sizeof(message),
+      "{\"type\":\"zoom\",\"frequency\":%" PRIu64 ",\"binBandwidth\":%.4f}",center,bw);
+   if (n>0 && (size_t)n<sizeof(message))
+      (void)rr_transport_send_message(r->spectrum_ws,message,(size_t)n);
+}
+static void spectrum_config(uber *r,const uint8_t *data,size_t len) {
+   if (len<2 || data[0]!=0x1f || data[1]!=0x8b || len>16384) return;
+   uint8_t decoded[8192]={0};
+   z_stream z={0};
+   z.next_in=(Bytef *)data;z.avail_in=(uInt)len;
+   z.next_out=decoded;z.avail_out=sizeof(decoded)-1u;
+   if (inflateInit2(&z,MAX_WBITS+16)!=Z_OK) return;
+   int result=inflate(&z,Z_FINISH);
+   inflateEnd(&z);
+   if (result!=Z_STREAM_END || !z.total_out || z.total_out>=sizeof(decoded)) return;
+   dict *d=json2dict((const char *)decoded);
+   if (!d) return;
+   const char *type=dict_get(d,"type","");
+   if (!strcmp(type,"config")) {
+      const char *bw=dict_get(d,"binBandwidth","");
+      char *end=NULL;
+      double parsed=strtod(bw,&end);
+      if (end!=bw && end && !*end && parsed>=1.0 && parsed<=100000.0)
+         r->bin_bandwidth=parsed;
+      int64_t center=dict_get_llong(d,"centerFreq",0);
+      if (center>=10000 && center<=60000000)
+         r->waterfall_center=(uint64_t)center;
+   } else if (!strcmp(type,"error")) {
+      char message[256];
+      snprintf(message,sizeof(message),"UberSDR waterfall refused request: %.185s",dict_get(d,"error","unknown"));
+      status(r,message);
+   }
+   dict_free(d);
+}
+static bool spectrum_binary8(uber *r,const uint8_t *data,size_t len) {
+   if (!r->waterfall_enabled || len<22 || len>UBER_MAX_FRAME ||
+       memcmp(data,"SPEC",4) || data[4]!=1) return false;
+   unsigned flags=data[5];
+   const uint8_t *body=data+22;
+   size_t length=len-22;
+   if (flags==3) {
+      if (length<128 || length>UBER_SPEC_MAX_BINS) return false;
+      memcpy(r->spectrum_data,body,length);
+      r->spectrum_bins=(unsigned)length;
+   } else if (flags==4) {
+      if (!r->spectrum_bins || length<2) return false;
+      unsigned changes=(unsigned)body[0]|((unsigned)body[1]<<8);
+      if (changes>r->spectrum_bins || length!=2u+3u*changes) return false;
+      for (unsigned i=0;i<changes;i++) {
+         unsigned bin=(unsigned)body[2+i*3]|((unsigned)body[3+i*3]<<8);
+         if (bin>=r->spectrum_bins) return false;
+      }
+      for (unsigned i=0;i<changes;i++) {
+         unsigned bin=(unsigned)body[2+i*3]|((unsigned)body[3+i*3]<<8);
+         r->spectrum_data[bin]=body[4+i*3];
+      }
+   } else return false;
+   uint64_t now=mono_us();
+   if (r->waterfall_sent_at && now>=r->waterfall_sent_at &&
+       now-r->waterfall_sent_at<UINT64_C(100000)) return true;
+   uint64_t center=le64(data+14);
+   double span=r->bin_bandwidth*(double)r->spectrum_bins;
+   if (center<10000 || center>60000000 || span<128.0 || span>60000000.0) return false;
+   uint64_t half=(uint64_t)(span/2.0);
+   rr_bridge_spectrum_row row={.magic=RR_BRIDGE_SPECTRUM_MAGIC,
+                               .version=1,.bins=RR_BRIDGE_SPECTRUM_BINS,
+                               .sequence=(uint32_t)++r->waterfall_rows,
+                               .low_hz=center>half?center-half:1,
+                               .high_hz=center+(uint64_t)(span/2.0)};
+   if (row.high_hz<=row.low_hz || row.high_hz>UINT64_C(10000000000)) return false;
+   for (unsigned i=0;i<RR_BRIDGE_SPECTRUM_BINS;i++) {
+      unsigned k=(unsigned)((uint64_t)i*r->spectrum_bins/RR_BRIDGE_SPECTRUM_BINS);
+      row.power[i]=r->spectrum_data[(k+r->spectrum_bins/2u)%r->spectrum_bins];
+   }
+   (void)rr_bridge_spectrum_send(RR_BRIDGE_SPECTRUM_FD,&row);
+   r->waterfall_sent_at=now;
+   if (!r->waterfall_ready) {
+      r->waterfall_ready=true;
+      status(r,"UberSDR RF waterfall receiving native spectrum rows");
+   }
+   return true;
+}
+static void spectrum_event(rr_transport_t *transport,enum rr_transport_event event,
+                           rr_transport_channel_t *channel,const uint8_t *data,size_t len,void *user) {
+   (void)transport;(void)channel;
+   uber *r=user;
+   if (event==RR_TRANSPORT_EVENT_OPEN) {
+      r->spectrum_bins=0;
+      spectrum_view(r);
+   } else if (event==RR_TRANSPORT_EVENT_BINARY_MESSAGE && data) {
+      if (len>=4 && !memcmp(data,"SPEC",4))
+         (void)spectrum_binary8(r,data,len);
+      else spectrum_config(r,data,len);
+   } else if (event==RR_TRANSPORT_EVENT_MESSAGE && data && len<4096) {
+      /* Some releases send JSON control text rather than gzip. */
+      char *json=g_strndup((const char *)data,len);
+      dict *d=json2dict(json);
+      if (d && !strcmp(dict_get(d,"type",""),"error")) {
+         char message[240];
+         snprintf(message,sizeof(message),"UberSDR waterfall error: %.170s",dict_get(d,"error","unknown"));
+         status(r,message);
+      }
+      if (d) dict_free(d);
+      g_free(json);
+   } else if ((event==RR_TRANSPORT_EVENT_CLOSE || event==RR_TRANSPORT_EVENT_ERROR) && !r->stopping) {
+      r->waterfall_ready=false;
+      r->spectrum_bins=0;
+      if (r->waterfall_enabled && r->waterfall_attempts>=UBER_SPEC_RETRIES)
+         status(r,"UberSDR RF waterfall unavailable; RX audio continues normally");
+   }
+}
+static bool set_waterfall(void *instance,bool enabled,unsigned zoom,uint64_t center_hz) {
+   uber *r=instance;
+   if (!r || zoom>12 || center_hz>60000000) return false;
+   r->waterfall_enabled=enabled;
+   r->waterfall_zoom=zoom;
+   r->waterfall_center=center_hz ? center_hz : r->frequency;
+   r->waterfall_sent_at=0;
+   if (!enabled) {
+      if (r->spectrum_ws) rr_transport_close(r->spectrum_ws);
+      r->waterfall_ready=false;
+      r->spectrum_bins=0;
+      return true;
+   }
+   r->waterfall_attempts=0;
+   r->waterfall_retry=0;
+   spectrum_view(r);
+   return true;
+}
+
 static void *create(const rrp_sdr_host_t *host) {
    uber *r=host ? calloc(1,sizeof(*r)) : NULL;
    if (r) r->host=*host;
