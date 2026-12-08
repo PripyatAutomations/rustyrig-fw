@@ -1251,6 +1251,72 @@ static rrs_value_t *native_wizard_pages(rrs_vm_t *vm, int argc, const rrs_value_
    return pages;
 }
 
+/* Discover executable page scripts without interpreting them as UI layouts. */
+static rrs_value_t *native_wizard_entries(rrs_vm_t *vm, int argc, const rrs_value_t *const args[], void *unused) {
+   (void)unused;
+   if (argc != 1 || rrs_value_type(args[0]) != RRS_STRING) {
+      rrs_vm_raise(vm, "ui.wizard.entries(server_or_client)");
+      return NULL;
+   }
+   GPtrArray *files = rrclient_ui_wizard_pages(rrs_value_string(args[0]));
+   rrs_value_t *pages = rrs_array();
+   for (guint i = 0; i < files->len; i++) {
+      const char *file = g_ptr_array_index(files, i);
+      const char *base = strrchr(file, '/');
+      base = base ? base + 1 : file;
+      const char *scope = strchr(base, '-');
+      scope = scope ? strchr(scope + 1, '-') : NULL;
+      if (!scope || !scope[1]) continue;
+      char *title = g_strdup(scope + 1);
+      char *suffix = strrchr(title, '.');
+      if (suffix) *suffix = 0;
+      for (char *p = title; *p; p++) if (*p == '-') *p = ' ';
+      if (*title) title[0] = g_ascii_toupper(title[0]);
+      rrs_value_t *item = rrs_dictionary();
+      native_utility_dict_put(item, "file", rrs_string(file));
+      native_utility_dict_put(item, "title", rrs_string(title));
+      rrs_array_append(pages, item);
+      rrs_value_free(item);
+      g_free(title);
+   }
+   g_ptr_array_unref(files);
+   return pages;
+}
+
+extern rrscript_host_t *rrclient_script_host;
+static rrs_value_t *native_wizard_module(rrs_vm_t *vm, int argc, const rrs_value_t *const args[], void *unused) {
+   (void)unused;
+   if (argc != 2 || rrs_value_type(args[0]) != RRS_STRING || rrs_value_type(args[1]) != RRS_BOOL) {
+      rrs_vm_raise(vm, "ui.wizard.module(cfgwizard/name.rrs,load_bool)");
+      return NULL;
+   }
+   const char *name = rrs_value_string(args[0]);
+   if (!g_str_has_prefix(name, "cfgwizard/") || strchr(name + 10, '/') ||
+       strstr(name, "..") || !g_str_has_suffix(name, ".rrs")) {
+      rrs_vm_raise(vm, "Expected a local cfgwizard/name.rrs");
+      return NULL;
+   }
+   char *error = NULL;
+   bool ok = rrs_value_bool(args[1])
+      ? rrscript_host_load(rrclient_script_host, name, &error)
+      : rrscript_host_unload(rrclient_script_host, name, &error);
+   if (!ok) {
+      Log(LOG_WARN, "cfgwizard", "%s %s failed: %s", rrs_value_bool(args[1]) ? "Load" : "Unload",
+          name, error ? error : "unknown error");
+   }
+   g_free(error);
+   return rrs_boolean(ok);
+}
+static rrs_value_t *native_wizard_attach(rrs_vm_t *vm, int argc, const rrs_value_t *const args[], void *unused) {
+   (void)args;
+   (void)unused;
+   if (argc) {
+      rrs_vm_raise(vm, "ui.wizard.attach()");
+      return NULL;
+   }
+   return rrs_boolean(rrscript_host_wizard_attach(vm));
+}
+
 /* Bounded arrays are values in RustyScript. Expose safe inspection for
  * scripts that build arbitrary numbers of controls from catalog data. */
 static rrs_value_t *native_wizard_array(rrs_vm_t *vm, int argc, const rrs_value_t *const args[], void *user) {
@@ -3132,6 +3198,9 @@ static bool register_window_api(rrs_vm_t *vm) {
           rrs_vm_register_native(vm, "routing.utility.open", native_routing_utility, GINT_TO_POINTER(10)) &&
           rrs_vm_register_native(vm, "routing.utility.listener", native_routing_utility, GINT_TO_POINTER(11)) &&
           rrs_vm_register_native(vm, "ui.wizard.pages", native_wizard_pages, NULL) &&
+          rrs_vm_register_native(vm, "ui.wizard.entries", native_wizard_entries, NULL) &&
+          rrs_vm_register_native(vm, "ui.wizard.module", native_wizard_module, NULL) &&
+          rrs_vm_register_native(vm, "ui.wizard.attach", native_wizard_attach, NULL) &&
           rrs_vm_register_native(vm, "ui.wizard.count", native_wizard_array, NULL) &&
           rrs_vm_register_native(vm, "ui.wizard.at", native_wizard_array, GINT_TO_POINTER(1)) &&
           rrs_vm_register_native(vm, "server.config.profile", native_server_config, GINT_TO_POINTER(0)) &&
