@@ -388,8 +388,14 @@ bool rr_backend_init(void) {
  * Execute only on the admin/control loop, never from an audio callback. */
 bool rr_backend_add_rig_live(const char *alias) {
    if (!rr_rig_config_alias_valid(alias) || !rig.rigs ||
-       rr_rig_registry_find_alias(rig.rigs, alias) || whos_talking())
+       rr_rig_registry_find_alias(rig.rigs, alias) || whos_talking()) {
+      Log(LOG_WARN,"backend","Hot-add rig rejected: alias=%s reason=%s",
+          alias ? alias : "(null)",
+          !rr_rig_config_alias_valid(alias) ? "invalid alias" :
+          !rig.rigs ? "rig registry unavailable" :
+          rr_rig_registry_find_alias(rig.rigs,alias) ? "alias already exists" : "transmitter busy");
       return false;
+   }
    if (!rr_rig_config_refresh_alias(alias)) {
       Log(LOG_WARN, "backend", "Hot-add %s: cannot read committed backend settings", alias);
       return false;
@@ -408,8 +414,10 @@ bool rr_backend_add_rig_live(const char *alias) {
    }
    const char *station = cfg_get("station.name");
    char *uuid = station && *station ? rr_runtime_uuid(station, alias) : NULL;
-   if (!uuid)
+   if (!uuid) {
+      Log(LOG_WARN,"backend","Hot-add %s: station UUID unavailable (check station.name)",alias);
       return false;
+   }
    const char *display_name = rr_rig_config_get(alias, "name");
    if (!display_name || !*display_name) display_name = alias;
    rr_server_rig_t *radio = rr_rig_registry_add(rig.rigs, uuid, alias, display_name, type);
@@ -486,16 +494,23 @@ static bool backend_vfo_mark_removed(rr_server_vfo_t *vfo, void *user) {
  * replace it without removing the rig from the server-wide graph or room.
  * VFOs whose alias/UUID remain the same retain their property objects. */
 bool rr_backend_reconfigure_rig_live(const char *alias) {
-   if (!alias || !*alias || !rig.rigs)
+   if (!alias || !*alias || !rig.rigs) {
+      Log(LOG_WARN,"backend","Live rig reload rejected: alias/registry missing");
       return false;
+   }
    rr_server_rig_t *radio = rr_rig_registry_find_alias(rig.rigs, alias);
-   if (!radio || whos_talking())
+   if (!radio || whos_talking()) {
+      Log(LOG_WARN,"backend","Live rig reload rejected: rig=%s reason=%s",alias,
+          !radio ? "rig not registered" : "transmitter in use");
       return false;
+   }
+   Log(LOG_INFO,"backend","Live rig reload starting: rig=%s; TX halted until backend and room are ready",alias);
    rr_rig_set_halted(radio, true);
    /* Closing the race with new PTT requests makes hardware release fail
     * closed, while other rig workers keep processing their own jobs. */
    if (whos_talking()) {
       rr_rig_set_halted(radio, false);
+      Log(LOG_WARN,"backend","Live rig reload cancelled: rig=%s transmitter became busy before hardware release",alias);
       return false;
    }
    rr_backend_t *old = rr_server_rig_backend(radio);
@@ -521,8 +536,10 @@ bool rr_backend_reconfigure_rig_live(const char *alias) {
       return false;
    }
    backend_vfo_reconcile_t ctx = {.wanted = vfos, .remove = g_ptr_array_new_with_free_func(g_free)};
-   if (!ctx.remove)
+   if (!ctx.remove) {
+      Log(LOG_CRIT,"backend","Rig %s: cannot allocate VFO reconciliation list; TX stays halted",alias);
       return false;
+   }
    (void)rr_server_vfo_foreach(radio, backend_vfo_mark_removed, &ctx);
    for (unsigned i = 0; i < ctx.remove->len; i++)
       (void)rr_server_vfo_remove(radio, g_ptr_array_index(ctx.remove, i));
@@ -553,18 +570,25 @@ bool rr_backend_reconfigure_rig_live(const char *alias) {
  * worker queue drains and physical PTT is released. */
 bool rr_backend_restart_hamlib(const char *alias) {
    if (!alias || !*alias || !rig.rigs) {
+      Log(LOG_WARN,"backend","Hamlib restart rejected: rig alias or registry missing");
       return false;
    }
    rr_server_rig_t *radio = rr_rig_registry_find_alias(rig.rigs, alias);
    rr_backend_t *backend = radio ? rr_server_rig_backend(radio) : NULL;
    if (!backend || !backend->type || !backend->type->name || strcmp(backend->type->name, "hamlib") || !backend->worker || rr_rig_halted(radio)) {
+      Log(LOG_WARN,"backend","Hamlib restart rejected: rig=%s reason=%s",alias,
+          !backend ? "backend missing" : !backend->type || !backend->type->name ? "backend type missing" :
+          strcmp(backend->type->name,"hamlib") ? "backend is not hamlib" :
+          !backend->worker ? "worker missing" : "rig already halted");
       return false;
    }
+   Log(LOG_INFO,"backend","Hamlib worker restart starting: rig=%s; TX halted during replacement",alias);
    rr_rig_set_halted(radio, true);
    /* Close the race between the admin's initial idle check and a new
     * talker arriving: never tear down hardware with active PTT intent. */
    if (whos_talking()) {
       rr_rig_set_halted(radio, false);
+      Log(LOG_WARN,"backend","Hamlib restart cancelled: rig=%s transmitter became busy before worker stopped",alias);
       return false;
    }
    rr_backend_worker_stop(backend);
