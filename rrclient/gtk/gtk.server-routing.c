@@ -104,12 +104,30 @@ static void audio_status_set(const char *message) {
  * "awaiting response" on screen forever. */
 static char audio_pending_kind[24], audio_pending_profile[128];
 static guint audio_pending_timer;
+/* The second dialog belongs to one acknowledged Add Rig, never to the
+ * first rig in the catalog or a subsequently selected server. */
+static char audio_add_card_alias[64], audio_add_card_profile[128];
+static char audio_add_card_uuid[64];
+static guint audio_add_card_page, audio_add_card_timer;
+static gint64 audio_add_card_deadline;
+static void audio_add_card_clear(void) {
+   if (audio_add_card_timer) {
+      g_source_remove(audio_add_card_timer);
+      audio_add_card_timer = 0;
+   }
+   audio_add_card_alias[0] = audio_add_card_profile[0] = audio_add_card_uuid[0] = 0;
+   audio_add_card_page = 0;
+   audio_add_card_deadline = 0;
+}
 static char *audio_pending_snapshot;
 static gboolean audio_live_apply_enabled;
 static GtkWidget *server_live_apply_toggle;
 static gboolean audio_pending_timed_out(gpointer unused) {
    (void)unused;
    audio_pending_timer = 0;
+   if (!strcmp(audio_pending_kind, "backend")) {
+      audio_add_card_clear();
+   }
    if (audio_live_apply_enabled && !g_strcmp0(audio_pending_kind, "routing") &&
        GTK_IS_TOGGLE_BUTTON(server_live_apply_toggle))
       gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(server_live_apply_toggle), FALSE);
@@ -3627,6 +3645,16 @@ static void audio_new_card_place(guint index) {
    server_audio_view_clear(&current);
 }
 static gboolean audio_physical_capture_link(guint capture_index, guint source_channel, guint rig_index, guint target_channel, gboolean enabled);
+static gboolean audio_physical_sink_link(guint rig_index, guint source_channel, guint sink_index, guint sink_channel, gboolean enabled);
+static gint audio_card_rig_index(const char *uuid) {
+   for (guint i = 0; uuid && audio_rigs && i < audio_rigs->len; i++) {
+      const rr_server_audio_rig_view_t *rig = g_ptr_array_index(audio_rigs, i);
+      if (!strcmp(rig->id, uuid)) {
+         return (gint)i;
+      }
+   }
+   return -1;
+}
 /* A newly staged card can be below the current viewport. Reveal it
  * after the modal dialog closes and the canvas expands. */
 static gboolean audio_reveal_staged_card(gpointer data) {
@@ -3658,11 +3686,20 @@ static gboolean audio_reveal_staged_card(gpointer data) {
    return G_SOURCE_REMOVE;
 }
 static void audio_save(GtkButton *button, gpointer unused);
-static void audio_card_configure(gint edit_index) {
+static void audio_card_configure_for_rig(gint edit_index, const char *rig_uuid, guint rig_page) {
    if (!audio_loaded || !audio_editable || !audio_document) {
       return;
    }
    const gboolean editing = edit_index >= 0 && (guint)edit_index < audio_document->capture_count;
+   const gboolean rig_card = !editing && rig_uuid && *rig_uuid;
+   char dialog_profile[128];
+   g_strlcpy(dialog_profile, audio_profile, sizeof(dialog_profile));
+   const gint64 dialog_revision = audio_revision;
+   if (rig_card && (audio_card_rig_index(rig_uuid) < 0 ||
+                    !rr_audio_route_page_valid(audio_document, rig_page))) {
+      audio_status_set("Cannot add sound device: new rig or its routing page is no longer available.");
+      return;
+   }
    if (editing && audio_document->captures[edit_index].virtual_slot) {
       /* Virtual endpoints are process-owned, not manually selected cards.
        * Preserve their immutable generated monitor/remap identity. */
@@ -3683,7 +3720,9 @@ static void audio_card_configure(gint edit_index) {
    GtkWidget *body = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    gtk_container_set_border_width(GTK_CONTAINER(body), 8);
    gtk_box_set_spacing(GTK_BOX(body), 5);
-   GtkWidget *note = gtk_label_new("Choose a server device below, or enter an address manually. Click APPLY in SrvRouting to activate the changes.");
+   GtkWidget *note = gtk_label_new(rig_card
+      ? "Choose the new rig's sound device. Capture is wired to its RX path and playback to its TX path. Click APPLY in SrvRouting to activate the changes."
+      : "Choose a server device below, or enter an address manually. Click APPLY in SrvRouting to activate the changes.");
    gtk_label_set_xalign(GTK_LABEL(note), 0.);
    gtk_label_set_line_wrap(GTK_LABEL(note), TRUE);
    gtk_box_pack_start(GTK_BOX(body), note, FALSE, FALSE, 2);
@@ -3808,6 +3847,12 @@ static void audio_card_configure(gint edit_index) {
    }
    for (;;) {
       const gint response = gtk_dialog_run(GTK_DIALOG(dialog));
+      if (rig_card && (!audio_loaded || !audio_editable || !audio_document ||
+                       strcmp(dialog_profile, audio_profile) || strcmp(dialog_profile, selected()) ||
+                       dialog_revision != audio_revision || audio_card_rig_index(rig_uuid) < 0)) {
+         audio_status_set("Sound device not added: server graph changed while choosing the new rig's card.");
+         break;
+      }
       if (response == GTK_RESPONSE_APPLY) {
          audio_devices_fetch(NULL, GINT_TO_POINTER(1));
          continue;
@@ -3909,7 +3954,17 @@ static void audio_card_configure(gint edit_index) {
                                                                  : "Capture and playback must belong to the same physical card/backend.");
       } else if (out_on && !old_sink && audio_document->sink_count >= RR_AUDIO_ROUTE_MAX_SINKS) {
          gtk_label_set_text(GTK_LABEL(inventory_note), "Maximum speaker endpoints reached.");
+      } else if (rig_card &&
+                 ((mic_on && audio_document->capture_edge_count +
+                    (unsigned)g_ascii_strtoull(gtk_combo_box_get_active_id(GTK_COMBO_BOX(channels)), NULL, 10) > RR_AUDIO_ROUTE_MAX_CAPTURE_EDGES) ||
+                  (out_on && audio_document->sink_edge_count + 2u > RR_AUDIO_ROUTE_MAX_SINK_EDGES))) {
+         gtk_label_set_text(GTK_LABEL(inventory_note), "Not enough free PCM cable slots for this rig.");
       } else {
+         rr_audio_route_document_t *backup = rig_card ? g_new(rr_audio_route_document_t, 1) : NULL;
+         if (backup) {
+            *backup = *audio_document;
+         }
+         const gboolean was_dirty = audio_dirty;
          const guint index = editing ? (guint)edit_index : audio_document->capture_count++;
          rr_audio_route_capture_node_t *card = &audio_document->captures[index];
          if (!editing) {
@@ -3955,9 +4010,42 @@ static void audio_card_configure(gint edit_index) {
          } else if (card->sink_ref) {
             audio_card_drop_sink(card->sink_ref - 1);
          }
+         if (rig_card) {
+            const gint ri = audio_card_rig_index(rig_uuid);
+            gboolean ok = ri >= 0;
+            if (ok && mic_on) {
+               ok = audio_physical_capture_link(index, 0, (guint)ri, 0, TRUE);
+               if (ok && card->channels > 1) {
+                  ok = audio_physical_capture_link(index, 1, (guint)ri, 1, TRUE);
+               }
+            }
+            if (ok && out_on) {
+               const guint sink_index = card->sink_ref - 1u;
+               ok = audio_physical_sink_link((guint)ri, 0, sink_index, 0, TRUE);
+               if (ok && audio_document->sinks[sink_index].channels > 1) {
+                  ok = audio_physical_sink_link((guint)ri, 1, sink_index, 1, TRUE);
+               }
+            }
+            gchar *card_id = g_strdup_printf("soundcard:%s", card->name[0] ? card->name : audio_document->sinks[card->sink_ref - 1u].name);
+            if (ok && rr_audio_route_page_of(audio_document, card_id) != rig_page) {
+               ok = rr_audio_route_page_move(audio_document, card_id, rig_page);
+            }
+            g_free(card_id);
+            if (!ok) {
+               *audio_document = *backup;
+               audio_dirty = was_dirty;
+               g_free(backup);
+               gtk_widget_queue_draw(audio_canvas);
+               gtk_label_set_text(GTK_LABEL(inventory_note), "Unable to wire the new card to this rig. No changes were staged.");
+               continue;
+            }
+            audio_active_page = rig_page;
+            audio_page_fill(rig_page);
+            g_free(backup);
+         }
          if (!editing) {
             audio_new_card_place(index);
-            if (server_auto_route_enabled && mic_on && audio_rigs) {
+            if (!rig_card && server_auto_route_enabled && mic_on && audio_rigs) {
                /* Only RX capture is automatically patched. Never create a
                 * TX/playback/PTT wire merely because a card was added. */
                for (guint ri = 0; ri < audio_rigs->len; ri++) {
@@ -3987,7 +4075,8 @@ static void audio_card_configure(gint edit_index) {
             gtk_widget_queue_draw(audio_canvas);
          }
          if (audio_status) {
-            audio_status_set( server_auto_route_enabled ? "Sound card staged; optional RX cables added. APPLY to save."
+            audio_status_set( rig_card ? "New rig sound device and RX/TX cables staged. APPLY to activate." :
+                              server_auto_route_enabled ? "Sound card staged; optional RX cables added. APPLY to save."
                                                                                   : "Sound card staged. Wire PCM pins and APPLY.");
          }
          staged = TRUE;
@@ -4005,6 +4094,38 @@ static void audio_card_configure(gint edit_index) {
    if (reveal_card) {
       g_idle_add(audio_reveal_staged_card, reveal_card);
    }
+}
+static void audio_card_configure(gint edit_index) {
+   audio_card_configure_for_rig(edit_index, NULL, 0);
+}
+/* Snapshot precedes the rig catalog rows on the wire. Wait for both
+ * rather than opening a modal chooser in the admin result callback. */
+static gboolean audio_add_card_after_rig(gpointer unused) {
+   (void)unused;
+   if (strcmp(audio_add_card_profile, audio_profile) ||
+       strcmp(audio_add_card_profile, selected()) ||
+       g_get_monotonic_time() >= audio_add_card_deadline) {
+      if (!strcmp(audio_add_card_profile, audio_profile)) {
+         audio_status_set("Rig created; sound device chooser cancelled because the refreshed graph was unavailable.");
+      }
+      audio_add_card_timer = 0;
+      audio_add_card_clear();
+      return G_SOURCE_REMOVE;
+   }
+   if (!audio_loaded || audio_card_rig_index(audio_add_card_uuid) < 0) {
+      return G_SOURCE_CONTINUE;
+   }
+   char uuid[64];
+   g_strlcpy(uuid, audio_add_card_uuid, sizeof(uuid));
+   const guint page = audio_add_card_page;
+   audio_add_card_timer = 0;
+   audio_add_card_clear();
+   if (!audio_dirty && audio_editable) {
+      audio_card_configure_for_rig(-1, uuid, page);
+   } else {
+      audio_status_set("Rig created; sound device chooser cancelled to preserve existing staged edits.");
+   }
+   return G_SOURCE_REMOVE;
 }
 static void audio_card_edit_menu(GtkMenuItem *item, gpointer unused) {
    (void)unused;
@@ -4383,6 +4504,10 @@ static GtkWidget *backend_form_row(GtkWidget *grid, int n, const char *label, Gt
 static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
    /* New backends extend the graph on its existing page and bump the
     * server revision. Preserve staged changes until explicitly applied. */
+   if (*audio_pending_kind || audio_add_card_timer) {
+      audio_status_set("Wait for the current rig or routing request to finish before editing another rig.");
+      return;
+   }
    if (!existing && audio_dirty) {
       if (audio_status)
          audio_status_set( "APPLY before adding a rig so your staged cables are preserved.");
@@ -4409,8 +4534,7 @@ static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
    GtkWidget *notice = gtk_label_new(existing ? "This server reloads only the selected rig's backend worker, type, and VFOs. "
                                           "Existing audio connections and other rigs keep running; TX stays disabled until the replacement is ready."
                                         : "A new rig is created on the selected server immediately, including its backend, VFOs, "
-                                          "room, and an editable RX/TX/PTT chain on the existing routing page. Sound cards remain unconnected "
-                                          "until you explicitly wire them. Existing rigs keep running.");
+                                          "room, and an editable RX/TX/PTT chain on the existing routing page. Optionally add and wire a physical sound device next. Existing rigs keep running.");
    gtk_label_set_line_wrap(GTK_LABEL(notice), TRUE);
    rr_gtk_status_watch(notice,"gtk.srvrouting.backend",LOG_INFO);
    gtk_box_pack_start(GTK_BOX(area), notice, FALSE, FALSE, 6);
@@ -4424,6 +4548,13 @@ static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
       gtk_label_set_line_wrap(GTK_LABEL(health), TRUE);
       gtk_label_set_xalign(GTK_LABEL(health), 0);
       gtk_box_pack_start(GTK_BOX(area), health, FALSE, FALSE, 6);
+   }
+   GtkWidget *add_card = NULL;
+   if (!existing) {
+      add_card = gtk_check_button_new_with_label("Add sound device too?");
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(add_card), TRUE);
+      gtk_widget_set_tooltip_text(add_card, "After the new rig is confirmed, choose its physical audio device and wire its RX and TX paths. APPLY is still required.");
+      gtk_box_pack_start(GTK_BOX(area), add_card, FALSE, FALSE, 6);
    }
    GtkWidget *grid = gtk_grid_new();
    gtk_grid_set_row_spacing(GTK_GRID(grid), 6);
@@ -4542,6 +4673,11 @@ static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
       g_free(data);
       if (sent) {
          audio_pending_start("backend");
+         audio_add_card_clear();
+         if (add_card && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(add_card))) {
+            g_strlcpy(audio_add_card_alias, rig_alias, sizeof(audio_add_card_alias));
+            g_strlcpy(audio_add_card_profile, audio_profile, sizeof(audio_add_card_profile));
+         }
          if (audio_status)
             audio_status_set( "Backend configuration sent; awaiting rrserver confirmation…");
       }
@@ -7997,6 +8133,7 @@ static void server_changed(GtkComboBox *combo, gpointer user) {
    if (GTK_IS_TOGGLE_BUTTON(server_live_apply_toggle) && audio_live_apply_enabled)
       gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(server_live_apply_toggle), FALSE);
    audio_pending_stop(NULL);
+   audio_add_card_clear();
    audio_view_subscription(NULL);
    loaded = FALSE;
    may_edit = FALSE;
@@ -8530,6 +8667,9 @@ gboolean gtk_server_routing_result(const char *table, const char *action, dict *
           (!g_strcmp0(action, "backend-failed") || !g_strcmp0(action, "rejected"))) {
          const gboolean backend = !g_strcmp0(action, "backend-failed");
          audio_pending_stop(backend ? "backend" : "routing");
+         if (backend) {
+            audio_add_card_clear();
+         }
          if (!backend && audio_live_apply_enabled && GTK_IS_TOGGLE_BUTTON(server_live_apply_toggle))
             gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(server_live_apply_toggle), FALSE);
          const char *reason = dict_get(row, "message", "Server rejected the request");
@@ -8569,7 +8709,22 @@ gboolean gtk_server_routing_result(const char *table, const char *action, dict *
              * server could not lay out its default patchbay blocks. */
             guint page = (guint)g_ascii_strtoull(dict_get(row, "page", "0"), NULL, 10);
             if (new_rig && graph_ready && page) audio_active_page = page;
+            const char *uuid = dict_get(row, "id", "");
+            const gboolean choose_card = new_rig && graph_ready && page && *uuid &&
+               strlen(uuid) < sizeof(audio_add_card_uuid) &&
+               audio_add_card_alias[0] && !strcmp(profile, audio_add_card_profile) &&
+               !strcmp(dict_get(row, "alias", ""), audio_add_card_alias);
+            if (choose_card) {
+               g_strlcpy(audio_add_card_uuid, uuid, sizeof(audio_add_card_uuid));
+               audio_add_card_page = page;
+               audio_add_card_deadline = g_get_monotonic_time() + 15 * G_USEC_PER_SEC;
+            } else {
+               audio_add_card_clear();
+            }
             audio_fetch(NULL, NULL);
+            if (choose_card) {
+               audio_add_card_timer = g_timeout_add(100, audio_add_card_after_rig, NULL);
+            }
             if (new_rig && live && !graph_ready && audio_status)
                audio_status_set(
                                   "Rig started; routing blocks are pending. Check server routing logs.");
