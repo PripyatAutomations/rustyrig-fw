@@ -1174,25 +1174,15 @@ static void sdr_sources_close(void) {
       sdr_sources_form = NULL;
    }
 }
-static void sdr_sources_action(rrui_form_t *f, const char *id, const char *action, void *unused) {
+static void sdr_sources_action(rrui_form_t *form, const char *id, const char *action, void *unused) {
    (void)id;
    (void)unused;
    if (!strcmp(action, "apply") || !strcmp(action, "all")) {
       guint mask = 0;
-      if (!strcmp(action, "all") || rrui_form_checked(f, "kiwi")) {
-         mask |= RR_SDR_SOURCE_KIWI;
-      }
-      if (!strcmp(action, "all") || rrui_form_checked(f, "openwebrx")) {
-         mask |= RR_SDR_SOURCE_OPENWEBRX;
-      }
-      if (!strcmp(action, "all") || rrui_form_checked(f, "manual")) {
-         mask |= RR_SDR_SOURCE_MANUAL;
-      }
-      if (!strcmp(action, "all") || rrui_form_checked(f, "cluster")) {
-         mask |= RR_SDR_SOURCE_CLUSTER;
-      }
-      if (!strcmp(action, "all") || rrui_form_checked(f, "other")) {
-         mask |= RR_SDR_SOURCE_OTHER;
+      for (guint i = 0; i < G_N_ELEMENTS(rr_sdr_source_options); i++) {
+         const rr_sdr_source_option_t *option = &rr_sdr_source_options[i];
+         if (!strcmp(action, "all") || rrui_form_checked(form, option->id))
+            mask |= option->flag;
       }
       tui_sdr_sources = mask;
       rr_sdr_sources_save(mask);
@@ -1201,32 +1191,20 @@ static void sdr_sources_action(rrui_form_t *f, const char *id, const char *actio
    sdr_rebuild(true);
 }
 static void sdr_sources_open(void) {
-   if (sdr_sources_form || rrui_tui_modal_active()) {
+   if (sdr_sources_form || rrui_tui_modal_active())
       return;
-   }
-   const rrclient_ui_required_t fields[] = {{"kiwi", RRUI_CHECKBOX, false},
-                                            {"openwebrx", RRUI_CHECKBOX, false},
-                                            {"manual", RRUI_CHECKBOX, false},
-                                            {"cluster", RRUI_CHECKBOX, false},
-                                            {"other", RRUI_CHECKBOX, false}};
+   rrclient_ui_required_t fields[G_N_ELEMENTS(rr_sdr_source_options)];
+   for (guint i = 0; i < G_N_ELEMENTS(rr_sdr_source_options); i++)
+      fields[i] = (rrclient_ui_required_t){rr_sdr_source_options[i].id, RRUI_CHECKBOX, false};
    sdr_sources_form = rrclient_ui_layout_load("sdr-sources.rrs", RRUI_DIALOG, fields, G_N_ELEMENTS(fields), sdr_sources_action);
-   if (!sdr_sources_form) {
+   if (!sdr_sources_form)
       return;
+   for (guint i = 0; i < G_N_ELEMENTS(rr_sdr_source_options); i++) {
+      const rr_sdr_source_option_t *option = &rr_sdr_source_options[i];
+      rrui_form_set_checked(sdr_sources_form, option->id, (tui_sdr_sources & option->flag) != 0);
    }
-   const struct {
-      const char *id;
-      guint flag;
-   } options[] = {{"kiwi", RR_SDR_SOURCE_KIWI},
-                  {"openwebrx", RR_SDR_SOURCE_OPENWEBRX},
-                  {"manual", RR_SDR_SOURCE_MANUAL},
-                  {"cluster", RR_SDR_SOURCE_CLUSTER},
-                  {"other", RR_SDR_SOURCE_OTHER}};
-   for (guint i = 0; i < G_N_ELEMENTS(options); i++) {
-      rrui_form_set_checked(sdr_sources_form, options[i].id, (tui_sdr_sources & options[i].flag) != 0);
-   }
-   if (!rrui_tui_open(sdr_sources_form)) {
+   if (!rrui_tui_open(sdr_sources_form))
       sdr_sources_close();
-   }
 }
 static void sdr_action(rrui_form_t *f, const char *id, const char *action, void *unused) {
    (void)id;
