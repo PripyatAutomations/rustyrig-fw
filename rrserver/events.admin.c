@@ -3267,9 +3267,7 @@ static void admin_setup_catalog(rrconn_t *client, bool full) {
          bool ok = rr_server_setup_setting_read(spec, &saved, &active);
          bool available = true;
          if (spec->module) {
-            char *path = rr_find_module(spec->module);
-            available = path && g_file_test(path, G_FILE_TEST_IS_REGULAR);
-            free(path);
+            available = rr_server_setup_module_installed(spec->module);
             dict_add_bool(row, "installed", available);
             dict_add_bool(row, "loaded", rr_find_loaded_module(spec->module) != NULL);
          }
