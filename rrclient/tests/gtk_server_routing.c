@@ -388,26 +388,12 @@ static void drag_wire(guint source, guint destination, gboolean reverse, gboolea
    assert(audio_canvas_release(audio_canvas, &release, NULL));
 }
 /* The TX HQ mixer has three ports, with L OUT at y=44 (not 56). */
-/* PTT is an inhibit-only Boolean cable, never a key-down command. */
-static void drag_authorized_ptt(gboolean disconnect) {
-   double sx, sy, dx, dy;
-   audio_block_position(0, SB_AUTH_PTT, &sx, &sy);
-   audio_block_position(0, SB_RIG, &dx, &dy);
-   GdkEventButton press = {0};
-   press.type = GDK_BUTTON_PRESS;
-   press.button = GDK_BUTTON_PRIMARY;
-   press.x = (sx + 145.6) * audio_zoom;
-   press.y = (sy + 56.) * audio_zoom;
-   assert(audio_canvas_press(audio_canvas, &press, NULL));
-   assert(audio_drag_source == SB_AUTH_PTT);
-   GdkEventButton release = {0};
-   release.type = GDK_BUTTON_RELEASE;
-   release.button = GDK_BUTTON_PRIMARY;
-   release.state = disconnect ? GDK_CONTROL_MASK : 0;
-   release.x = dx * audio_zoom;
-   release.y = (dy + 55.) * audio_zoom;
-   assert(audio_canvas_release(audio_canvas, &release, NULL));
-   assert(audio_drag_source < 0 && audio_drag_target < 0 && audio_drag_node < 0);
+/* PTT admission is an inhibit-only rig-backend property, never a key-down command. */
+static void toggle_authorized_ptt(void) {
+   GtkWidget *item = gtk_menu_item_new();
+   g_object_set_data(G_OBJECT(item), "rig", GUINT_TO_POINTER(1));
+   audio_menu_ptt_gate(GTK_MENU_ITEM(item), NULL);
+   gtk_widget_destroy(item);
 }
 static void drag_hq_playback_wire(gboolean remove) {
    double sx, sy, dx, dy;
@@ -879,17 +865,8 @@ int main(void) {
    assert(view.nodes[SB_RIG].ports[0].y == 74.);
    assert(view.nodes[SB_RIG].ports[1].x == RR_GTK_GRAPH_NODE_W);
    assert(view.nodes[SB_RIG].ports[1].y == 74.);
-   assert(view.nodes[SB_AUTH_PTT].ports[0].y == view.nodes[SB_RIG].ports[0].y);
-   gboolean found_ptt_wire = FALSE;
-   for (guint e = 0; e < view.edge_count; e++) {
-      const rr_gtk_graph_edge_t *wire = &view.edges[e];
-      if (wire->from == SB_AUTH_PTT && wire->to == SB_RIG) {
-         assert(wire->kind == RR_GTK_GRAPH_CONTROL && wire->exact_ports);
-         assert(wire->from_port == 0 && wire->to_port == 0);
-         found_ptt_wire = TRUE;
-      }
-   }
-   assert(found_ptt_wire);
+   /* The backend owns PTT; there is no separate Authorized PTT source node. */
+   assert(view.count == SB_COUNT);
    /* All six backend control sockets remain on the rectangular block,
     * with matching input/output rows and no phantom pin below its edge. */
    for (guint pin_index = 0; pin_index < view.nodes[SB_RIG].port_count; pin_index++) {
@@ -1015,9 +992,9 @@ int main(void) {
    assert(rig && rig->state.serial_rx);
    assert(rig->state.modem_input_enabled);
    assert(rig->state.ptt_control_enabled);
-   drag_authorized_ptt(TRUE);
+   toggle_authorized_ptt();
    assert(!rig->state.ptt_control_enabled);
-   drag_authorized_ptt(FALSE);
+   toggle_authorized_ptt();
    assert(rig->state.ptt_control_enabled);
    drag_to_modem_input(TRUE);
    assert(!rig->state.modem_input_enabled);
@@ -1171,7 +1148,6 @@ int main(void) {
    audio_dirty = TRUE;
    drag_block();
    drag_control_block(SB_RIG);
-   drag_control_block(SB_AUTH_PTT);
    drag_selected_blocks();
    draws_before = graph_draw_calls;
    audio_draw(audio_canvas, cr, NULL);
@@ -1200,7 +1176,7 @@ int main(void) {
    assert(strstr(last_tail, "ptt_control_enabled=true"));
    assert(strstr(last_tail, "x5="));
    assert(strstr(last_tail, "x0=") && strstr(last_tail, "y0="));
-   assert(strstr(last_tail, "x14=") && strstr(last_tail, "y14="));
+   assert(strstr(last_tail, "x13=") && strstr(last_tail, "y13="));
    /* The server can reject Apply Routing after it was successfully
     * enqueued. Never replace the draft or advance its base revision. */
    rr_audio_route_document_t *draft_before_rejection = audio_document;
@@ -1228,11 +1204,10 @@ int main(void) {
    rr_audio_route_document_t *persisted_controls = g_new0(rr_audio_route_document_t, 1);
    assert(rr_audio_route_document_parse(last_tail, persisted_controls, NULL, 0));
    const rr_audio_route_rig_t *restored_rig = rr_audio_route_document_ensure(persisted_controls, "a1234567-1234-1234-1234-123456789abc");
-   assert(restored_rig && restored_rig->placed[SB_RIG] && restored_rig->placed[SB_AUTH_PTT]);
+   assert(restored_rig && restored_rig->placed[SB_RIG]);
    const rr_audio_route_rig_t *before_restore = audio_override("a1234567-1234-1234-1234-123456789abc");
    assert(before_restore);
-   assert(restored_rig->x[SB_RIG] == before_restore->x[SB_RIG] && restored_rig->y[SB_RIG] == before_restore->y[SB_RIG] &&
-          restored_rig->x[SB_AUTH_PTT] == before_restore->x[SB_AUTH_PTT] && restored_rig->y[SB_AUTH_PTT] == before_restore->y[SB_AUTH_PTT]);
+   assert(restored_rig->x[SB_RIG] == before_restore->x[SB_RIG] && restored_rig->y[SB_RIG] == before_restore->y[SB_RIG]);
    g_free(persisted_controls);
    /* Worker-layout reset never discards an explicit PCM override, while
     * inheriting routes never discards an already placed worker. */
