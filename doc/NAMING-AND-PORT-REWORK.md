@@ -1,6 +1,20 @@
 # Naming and typed-port architecture backlog (alpha)
 
-Status: **proposed rework, not implemented**. December 8, 2026. Public names may change during alpha. Do not preserve accidental API inconsistencies as permanent aliases. Coordinate changes across repositories and update all bundled scripts, saved graphs, tests, and docs in the same migration. Current contracts belong in rustyrig-doc, not this proposal.
+Status: **partially implemented; remaining architecture migration open**. December 8, 2026.
+
+## Implementation checkpoint
+
+- Shared patchbay numeric sockets and independent display labels: librustyaxe commit [58926647](https://github.com/PripyatAutomations/librustyaxe/commit/5892664706e0b4cf66be5b107d8864d4eab81fd9).
+- Numbered script-defined block pins, numeric get/set, and event.port_id: [18336db3](https://github.com/PripyatAutomations/librustyaxe/commit/18336db3bbfa08c1cbeff2f1055bea506bb909c0).
+- Generic type-based signal compatibility: [534fa4b6](https://github.com/PripyatAutomations/librustyaxe/commit/534fa4b6030b8a410910ce111b97de7edd976a54). The RustyScript and Native WSS transport workflows passed at that revision.
+- Client utility numeric destination sockets and script-accessible property descriptors: commit 0020a991. Integration workflow passed at 6f4f08c4 after correcting the Server Groups duplicate widget ID. The subsequent signal-gate test expectation update c793bae9 had no workflow run when checked.
+- Documentation updated in rustyrig-doc at d435754c.
+- **Remaining:** generic source endpoints, all other block classes, plugin registry, GTK/TUI rendering and hit-testing from a single descriptor, server graph and wire/persistence migration, script graph-wide API, and control-voltage units/converters. The existing hardware-facing PTT checks remain in place pending a sink authority audit. Utility port IDs are numeric but the source is still a legacy string; do not claim universal graph-wide typed wiring.
+- All user-visible block/port/property operations must have a script-facing equivalent. Scripts must consume the same descriptor registry and authoritative graph operations as the UI, not an independent catalogue. Include script API tests in the acceptance criteria for each migrated block type.
+
+The remaining sections record the original design and acceptance criteria. Treat completed items above as the authoritative implementation checkpoint.
+
+ Public names may change during alpha. Do not preserve accidental API inconsistencies as permanent aliases. Coordinate changes across repositories and update all bundled scripts, saved graphs, tests, and docs in the same migration. Current contracts belong in rustyrig-doc, not this proposal.
 
 ## P0: Typed sockets, not name-based wiring
 
