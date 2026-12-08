@@ -20,6 +20,8 @@
 #include <rrclient/receiver.directory.h>
 #include <rrclient/rrclient.h>
 #include <rrclient/ui.h>
+#include <rrclient/ui.layout.h>
+#include <rrclient/connman.h>
 #include <librustyaxe/event-bus.h>
 #include <librrprotocol/rrprotocol.h>
 #include <rrclient/frontend.h>
@@ -1181,6 +1183,139 @@ static rrs_value_t *native_server_audio(rrs_vm_t *vm, int argc, const rrs_value_
    dict_add(request, "target", revision);
    event_emit_dict("client.admin.command-request", NULL, request);
    dict_free(request);
+   g_free(id);
+   return rrs_boolean(true);
+}
+
+/* The isolated page layout VM describes widgets only. Navigation and
+ * action handling belong to the calling RustyScript. */
+static rrs_value_t *native_wizard_pages(rrs_vm_t *vm, int argc, const rrs_value_t *const args[], void *unused) {
+   (void)unused;
+   if (argc != 1 || rrs_value_type(args[0]) != RRS_STRING) {
+      rrs_vm_raise(vm, "ui.wizard.pages(server_or_client)");
+      return NULL;
+   }
+   GPtrArray *names = rrclient_ui_wizard_pages(rrs_value_string(args[0]));
+   rrs_value_t *pages = rrs_array();
+   for (guint i = 0; i < names->len; i++) {
+      const char *name = g_ptr_array_index(names, i);
+      rrui_form_t *form = rrclient_ui_layout_load_backend(name, RRUI_GTK3, RRUI_PANEL, NULL, 0, NULL);
+      if (!form) {
+         continue;
+      }
+      rrui_field_t root;
+      if (!rrui_form_field(form, 0, &root)) {
+         rrui_form_free(form);
+         continue;
+      }
+      rrs_value_t *page = rrs_dictionary(), *fields = rrs_array();
+      native_utility_dict_put(page, "file", rrs_string(name));
+      native_utility_dict_put(page, "id", rrs_string(root.widget->id));
+      native_utility_dict_put(page, "title", rrs_string(root.widget->label));
+      for (size_t j = 1; j < rrui_form_count(form); j++) {
+         rrui_field_t field;
+         if (!rrui_form_field(form, j, &field) || !field.visible) {
+            continue;
+         }
+         const rrui_widget_t *w = field.widget;
+         const char *kind = NULL;
+         switch (w->kind) {
+         case RRUI_LABEL: kind = "label"; break;
+         case RRUI_ENTRY: kind = w->masked ? "password" : "entry"; break;
+         case RRUI_CHECKBOX: kind = "check"; break;
+         case RRUI_BUTTON: kind = "button"; break;
+         case RRUI_ROW: kind = "row"; break;
+         case RRUI_COLUMN: case RRUI_PANEL: kind = "column"; break;
+         default: break;
+         }
+         if (!kind) {
+            continue;
+         }
+         rrs_value_t *item = rrs_dictionary();
+         native_utility_dict_put(item, "id", rrs_string(w->id));
+         native_utility_dict_put(item, "parent", rrs_string(w->parent));
+         native_utility_dict_put(item, "kind", rrs_string(kind));
+         native_utility_dict_put(item, "label", rrs_string(w->label));
+         native_utility_dict_put(item, "action", rrs_string(w->action));
+         native_utility_dict_put(item, "value", rrs_string(w->kind == RRUI_CHECKBOX ? (field.checked ? "true" : "false") : field.value));
+         rrs_array_append(fields, item);
+         rrs_value_free(item);
+      }
+      native_utility_dict_put(page, "fields", fields);
+      rrs_array_append(pages, page);
+      rrs_value_free(page);
+      rrui_form_free(form);
+   }
+   g_ptr_array_unref(names);
+   return pages;
+}
+
+/* All requests go through the established authenticated admin transport.
+ * No generic remote configuration setter or privileged script VM. */
+static rrs_value_t *native_server_config(rrs_vm_t *vm, int argc, const rrs_value_t *const args[], void *user) {
+   unsigned op = GPOINTER_TO_UINT(user);
+   if (op == 0) {
+      if (argc) {
+         rrs_vm_raise(vm, "server.config.profile()");
+         return NULL;
+      }
+      const char *profile = rrclient_selected_server();
+      return rrs_string(profile ? profile : "");
+   }
+   if (argc != (op == 2 ? 2 : 1) || rrs_value_type(args[0]) != RRS_STRING ||
+       (op == 2 && rrs_value_type(args[1]) != RRS_DICT)) {
+      rrs_vm_raise(vm, "server.config.refresh(profile) / server.config.rig.save(profile, fields)");
+      return NULL;
+   }
+   const char *profile = rrs_value_string(args[0]);
+   if (!profile || !*profile || strlen(profile) >= 128) {
+      return rrs_boolean(false);
+   }
+   char *payload = NULL;
+   if (op == 2) {
+      static const char *const keys[] = {
+         "alias", "type", "device", "model", "baud", "tx_enabled", "vfos", "create",
+         "name", "reconnect_interval", "state_interval", "hamlib_timeout",
+         "rx_independent", "audio_per_vfo", "audio_backend", "audio_rate", "audio_mode"
+      };
+      GKeyFile *kf = g_key_file_new();
+      for (size_t i = 0; i < G_N_ELEMENTS(keys); i++) {
+         const rrs_value_t *v = rrs_value_field(args[1], keys[i]);
+         if (!v || rrs_value_type(v) == RRS_NULL) {
+            continue;
+         }
+         if (rrs_value_type(v) == RRS_STRING) {
+            g_key_file_set_string(kf, "backend", keys[i], rrs_value_string(v));
+         } else if (rrs_value_type(v) == RRS_BOOL) {
+            g_key_file_set_boolean(kf, "backend", keys[i], rrs_value_bool(v));
+         } else if (rrs_value_type(v) == RRS_INT) {
+            g_key_file_set_int64(kf, "backend", keys[i], rrs_value_int(v));
+         } else {
+            g_key_file_unref(kf);
+            return rrs_boolean(false);
+         }
+      }
+      payload = g_key_file_to_data(kf, NULL, NULL);
+      g_key_file_unref(kf);
+      if (!payload || strlen(payload) > 4096) {
+         g_free(payload);
+         return rrs_boolean(false);
+      }
+   }
+   dict *request = dict_new();
+   if (!request) {
+      g_free(payload);
+      return rrs_boolean(false);
+   }
+   char *id = g_uuid_string_random();
+   dict_add(request, "profile", profile);
+   dict_add(request, "client.request.id", id);
+   dict_add(request, "command", op == 2 ? "rig-backend-stage" : "server-config-catalog-get");
+   dict_add(request, "tail", payload ? payload : "");
+   dict_add(request, "target", "");
+   event_emit_dict("client.admin.command-request", NULL, request);
+   dict_free(request);
+   g_free(payload);
    g_free(id);
    return rrs_boolean(true);
 }
@@ -2741,6 +2876,10 @@ static bool register_window_api(rrs_vm_t *vm) {
           rrs_vm_register_native(vm, "routing.utility.inputs", native_routing_utility, GINT_TO_POINTER(9)) &&
           rrs_vm_register_native(vm, "routing.utility.open", native_routing_utility, GINT_TO_POINTER(10)) &&
           rrs_vm_register_native(vm, "routing.utility.listener", native_routing_utility, GINT_TO_POINTER(11)) &&
+          rrs_vm_register_native(vm, "ui.wizard.pages", native_wizard_pages, NULL) &&
+          rrs_vm_register_native(vm, "server.config.profile", native_server_config, GINT_TO_POINTER(0)) &&
+          rrs_vm_register_native(vm, "server.config.refresh", native_server_config, GINT_TO_POINTER(1)) &&
+          rrs_vm_register_native(vm, "server.config.rig.save", native_server_config, GINT_TO_POINTER(2)) &&
           rrs_vm_register_native(vm, "routing.server.audio.refresh", native_server_audio, GINT_TO_POINTER(1)) &&
           rrs_vm_register_native(vm, "routing.server.audio.save", native_server_audio, GINT_TO_POINTER(2)) &&
           rrs_vm_register_native(vm, "routing.server.audio.default", native_server_audio, GINT_TO_POINTER(3)) &&
