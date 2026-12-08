@@ -1,11 +1,204 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// Executable RustyScript wizard page: GUI, events and saves belong here.
+// The controller supplies wz.page.root and the current server snapshot.
 
-ui.add(dict { kind="panel"; id="users"; label="Users"; spacing=12; });
+string wz_profile() {
+    return state.get("wz.profile")
+}
 
-ui.add(dict { kind="label"; id="intro"; parent="users";
-    label="Use a separate account for each operator. Grant only the privileges needed. A listening account does not need TX access."; });
+void wz_status(string message) {
+    ui.set("wz_status", message)
+    log.info("Setup wizard: " + message)
+}
 
-ui.add(dict { kind="label"; id="admin"; parent="users";
-    label="Privileges are comma-separated. The account used to run this wizard cannot be changed here. Advanced groups, grants and password resets remain in Admin."; });
+void wz_label(string parent, string id, string value) {
+    ui.add(parent, "label", id, value)
+    ui.wrap(id, true)
+}
 
-ui.add(dict { kind="column"; id="accounts"; parent="users"; action="users"; spacing=12; });
+void wz_entry(string parent, string id, string label, string value) {
+    wz_label(parent, id + "_label", label)
+    ui.add(parent, "entry", id, label, value)
+}
+
+void wz_pending(string kind) {
+    state.set("wz.pending", kind)
+    timer.cancel("wz-timeout")
+    if (kind != "") {
+        timer.after("wz-timeout", 30000)
+    }
+}
+
+bool wz_ready() {
+    if (state.get("wz.pending") != "") {
+        wz_status("A server request is still pending.")
+        return false
+    }
+
+    dict catalog = state.get("wz.catalog")
+    if (catalog == null || !catalog.persistent) {
+        wz_status("This server is file-managed or has not supplied its configuration.")
+        return false
+    }
+
+    if (!state.get("wz.graphvalid")) {
+        wz_status("No valid saved graph revision. Close and reopen the wizard.")
+        return false
+    }
+
+    return true
+}
+
+bool wz_admin_ready() {
+    if (state.get("wz.pending") != "") {
+        wz_status("Wait for the current server request.")
+        return false
+    }
+    if (state.get("wz.adminvalid") != true) {
+        wz_status("Reload the wizard to obtain current server values.")
+        return false
+    }
+    return true
+}
+
+void wz_user_form(string parent, int i, dict row) {
+    string id = "wz_user_" + string.str(i)
+    ui.add(parent, "frame", id, row.name)
+    if (!row.writable || string.length(row.permissions) >= 255) {
+        wz_label(id, id + "_permissions", "Privileges: " + row.permissions)
+        wz_label(id, id + "_readonly", "Protected or too long for this editor. Use Admin for advanced edits.")
+    } else {
+        wz_entry(id, id + "_permissions", "Comma-separated privileges", row.permissions)
+        wz_entry(id, id + "_sessions", "Maximum simultaneous sessions (1–32)", string.str(row.maxsessions))
+        ui.add(id, "check", id + "_enabled", "Account enabled", row.enabled ? "true" : "false")
+        ui.add(id, "button", id + "_save", "Save account and privileges")
+    }
+    ui.add(parent, "separator", id + "_space", "")
+}
+
+void wz_users(string parent) {
+    state.set("wz.users.parent", parent)
+    dict catalog = state.get("wz.catalog")
+    if (catalog == null || !catalog.users_writable) {
+        wz_label(parent, "wz_users_denied", "Local owner privilege is required for account editing.")
+        return
+    }
+    ui.add(parent, "column", "wz_user_list", "")
+    int i = 0
+    while (i < state.get("wz.user.count")) {
+        wz_user_form("wz_user_list", i, state.get("wz.user.u" + string.str(i)))
+        i++
+    }
+    ui.add(parent, "frame", "wz_new_user", "Add user")
+    wz_entry("wz_new_user", "wz_new_username", "Username", "")
+    wz_entry("wz_new_user", "wz_new_privileges", "Comma-separated privileges", "view,chat")
+    wz_entry("wz_new_user", "wz_new_sessions", "Maximum simultaneous sessions (1–32)", "1")
+    wz_label("wz_new_user", "wz_new_hint", "The server generates a temporary password and sends it in a private notice. The new operator must change it on login.")
+    ui.add("wz_new_user", "button", "wz_user_add", "Create account")
+}
+
+void wz_save_user(int i) {
+    if (!wz_admin_ready()) {
+        return
+    }
+    dict catalog = state.get("wz.catalog")
+    if (!catalog.users_writable) {
+        return
+    }
+    bool create = i < 0
+    dict fields
+    string name = ""
+    if (create) {
+        name = ui.val("wz_new_username")
+        fields = dict { name=name; permissions=ui.val("wz_new_privileges");
+            maxsessions=ui.val("wz_new_sessions"); };
+    } else {
+        dict row = state.get("wz.user.u" + string.str(i))
+        if (!row.writable || string.length(row.permissions) >= 255) {
+            return
+        }
+        string id = "wz_user_" + string.str(i)
+        name = row.name
+        fields = dict { name=name; permissions=ui.val(id + "_permissions");
+            maxsessions=ui.val(id + "_sessions"); enabled=ui.val(id + "_enabled") ? "1" : "0";
+            expected_permissions=row.permissions; expected_maxsessions=string.str(row.maxsessions);
+            expected_enabled=row.enabled ? "1" : "0"; };
+    }
+    state.set("wz.pending.user", i)
+    state.set("wz.pending.key", name)
+    wz_pending("user")
+    bool sent = false
+    if (create) {
+        sent = server.config.user.add(wz_profile(), fields)
+    } else {
+        sent = server.config.user.save(wz_profile(), fields)
+    }
+    if (!sent) {
+        wz_pending("")
+        wz_status("Unable to submit account changes.")
+    } else {
+        wz_status("Awaiting account confirmation.")
+    }
+}
+event script.init {
+    if (!ui.wizard.attach()) {
+        log.warn("Wizard page cannot attach to its controller.")
+        return
+    }
+    string root = state.get("wz.page.root")
+    if (root == "") {
+        return
+    }
+    wz_label(root, "wz_users_intro", "Create a separate account for each operator. Grant only the required privileges. A listening account does not need TX access.")
+    wz_label(root, "wz_users_help", "The current owner's account is protected from lockout. Advanced resource grants and password resets remain in Admin.")
+    wz_users(root)
+}
+
+event ui.click {
+    if (state.get("wz.active") != true) return
+    if (event.id == "wz_user_add") {
+        wz_save_user(-1)
+        return
+    }
+    int i = 0
+    while (i < state.get("wz.user.count")) {
+        if (event.id == "wz_user_" + string.str(i) + "_save") {
+            wz_save_user(i)
+            return
+        }
+        i++
+    }
+}
+event client.server.config.catalog {
+    if (state.get("wz.active") != true || event.profile != wz_profile() ||
+        event.action != "user-result" || state.get("wz.pending") != "user" ||
+        event.key != state.get("wz.pending.key")) return
+    wz_pending("")
+    if (!event.ok) {
+        state.set("wz.adminvalid", false)
+        wz_status(event.message)
+        return
+    }
+    int i = state.get("wz.pending.user")
+    if (i < 0) {
+        i = state.get("wz.user.count")
+        state.set("wz.user.count", i + 1)
+        state.set("wz.user.u" + string.str(i), event)
+        wz_user_form("wz_user_list", i, event)
+        ui.set("wz_new_username", "")
+        ui.set("wz_new_privileges", "view,chat")
+        ui.set("wz_new_sessions", "1")
+    } else {
+        state.set("wz.user.u" + string.str(i), event)
+    }
+    wz_status(event.message)
+}
+event ui.timer {
+    if (event.id == "wz-timeout" && state.get("wz.active") == true &&
+        (state.get("wz.pending") == "user")) {
+        wz_pending("")
+        state.set("wz.graphvalid", false)
+        state.set("wz.adminvalid", false)
+        wz_status("No server acknowledgment. Reopen to verify saved values.")
+    }
+}
