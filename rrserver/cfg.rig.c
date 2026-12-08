@@ -52,6 +52,7 @@ sqlite3 *rr_server_config_db(void) {
 static const rr_server_setup_setting_t setup_settings[] = {
    {"station.description", "Station description", "text", NULL, NULL, 200},
    {"station.location", "Station location", "text", NULL, NULL, 120},
+   {"station.gps.position", "Manual station latitude,longitude", "position", NULL, NULL, 64},
    {"gps.output", "GPS serial output", "choice", "position,nmea", NULL, 0},
    {"gpsd.target", "GPS target (station or rig alias)", "target", NULL, NULL, 63},
    {"gpsd.url", "GPS daemon TCP endpoint", "gps-url", NULL, NULL, 200},
@@ -113,6 +114,19 @@ static bool setup_validate(const rr_server_setup_setting_t *spec, const char *va
    if (!strcmp(spec->kind, "target")) {
       return strlen(value) <= spec->limit && rr_rig_config_alias_valid(value);
    }
+   if (!strcmp(spec->kind, "position")) {
+      if (!*value) {
+         return true;
+      }
+      char *end = NULL;
+      double lat = g_ascii_strtod(value, &end);
+      if (end == value || *end != ',' || !(lat >= -90. && lat <= 90.)) {
+         return false;
+      }
+      const char *lon_start = end + 1;
+      double lon = g_ascii_strtod(lon_start, &end);
+      return end != lon_start && !*end && lon >= -180. && lon <= 180.;
+   }
    if (!strcmp(spec->kind, "gps-url")) {
       if (!g_str_has_prefix(value, "tcp://")) {
          return false;
@@ -138,6 +152,10 @@ static char *setup_effective(const rr_server_setup_setting_t *spec) {
       return g_strdup(v && strcmp(v, "noload") && strcmp(v, "disabled") &&
                       strcmp(v, "off") ? "true" : "false");
    }
+   if (!strcmp(spec->kind, "bool") && v) {
+      return g_strdup(!g_ascii_strcasecmp(v, "true") || !strcmp(v, "1") ||
+                      !g_ascii_strcasecmp(v, "yes") || !g_ascii_strcasecmp(v, "on") ? "true" : "false");
+   }
    return g_strdup(v ? v : "");
 }
 bool rr_server_setup_setting_read(const rr_server_setup_setting_t *spec, char **saved, char **active) {
@@ -146,6 +164,14 @@ bool rr_server_setup_setting_read(const rr_server_setup_setting_t *spec, char **
    }
    *active = setup_effective(spec);
    *saved = g_strdup(*active);
+   /* Never disclose embedded credentials from a hand-edited GPS URL. */
+   if (!strcmp(spec->kind, "gps-url") && !setup_validate(spec, *active)) {
+      g_free(*saved);
+      g_free(*active);
+      *saved = g_strdup("[unsupported endpoint; edit server file]");
+      *active = g_strdup(*saved);
+      return false;
+   }
    if (!cfg_get_bool("core.dynamic-config", true)) {
       return true;
    }
