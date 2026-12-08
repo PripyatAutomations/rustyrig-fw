@@ -41,7 +41,7 @@ rr_directory_source_t *rr_directory_source_clone(const rr_directory_source_t *r)
    return copy;
 }
 static bool valid_provider(const char *s) {
-   const char *const allowed[] = {"auto", "kiwi", "openwebrx", "spyserver", "ubersdr", "fmdx", "sdrlist", "receiverbook", "sdrx", "cqdx", "receiverbook-kiwi", "websdr", "phantomsdr", "novasdr", "web888", "sdrpp", "soapyremote", "rtl_tcp", "ka9q"};
+   const char *const allowed[] = {"auto", "kiwi", "openwebrx", "spyserver", "ubersdr", "fmdx", "sdrlist", "receiverbook", "sdrx", "cqdx", "rbkiwi", "websdr", "phantomsdr", "novasdr", "web888", "sdrpp", "soapyremote", "rtl_tcp", "ka9q"};
    for (unsigned i = 0; i < G_N_ELEMENTS(allowed); i++) {
       if (!g_strcmp0(s, allowed[i])) {
          return true;
@@ -74,7 +74,7 @@ const char *rr_directory_source_detect(const char *url, const char *body) {
             if (!strncmp(start, "\"fmdx\"", 6)) return "fmdx";
             if (!strncmp(start, "\"sdrlist\"", 9)) return "sdrlist";
             if (!strncmp(start, "\"cqdx\"", 6)) return "cqdx";
-            if (!strncmp(start, "\"receiverbook-kiwi\"", 19)) return "receiverbook-kiwi";
+            if (!strncmp(start, "\"rbkiwi\"", 19)) return "rbkiwi";
          }
       }
    }
@@ -108,7 +108,7 @@ const char *rr_directory_source_detect(const char *url, const char *body) {
       if (query && strstr(query, "type=openwebrx")) {
          found = "openwebrx";
       } else if (query && strstr(query, "type=kiwisdr")) {
-         found = "receiverbook-kiwi";
+         found = "rbkiwi";
       } else if (query && strstr(query, "type=kiwi")) {
          found = "kiwi";
       }
@@ -199,7 +199,7 @@ GPtrArray *rr_directory_sources_load(void) {
                                     "receiverbook", "https://www.receiverbook.de/map?type=openwebrx", true, 19));
       g_ptr_array_add(items, preset("cqdx", "CQDX KiwiSDR public listing (6h source, daily cache)", "cqdx",
                                     "https://cqdx.io/api/v1/receivers/kiwisdr", true, 18));
-      g_ptr_array_add(items, preset("receiverbook-kiwi", "Receiverbook KiwiSDR map (cluster cached)", "receiverbook-kiwi",
+      g_ptr_array_add(items, preset("rbkiwi", "Receiverbook KiwiSDR map (cluster cached)", "rbkiwi",
                                     "https://www.receiverbook.de/map?type=kiwisdr", true, 16));
       g_ptr_array_add(items, preset("phantom-official", "PhantomSDR official receiver list (browser)",
                                     "phantomsdr", "https://phantomsdr.github.io/servers", true, 18));
@@ -262,7 +262,7 @@ GPtrArray *rr_directory_sources_load(void) {
       const struct { const char *id,*name,*url; int priority; } extra[] = {
          {"cqdx","CQDX KiwiSDR public listing (6h source, daily cache)",
           "https://cqdx.io/api/v1/receivers/kiwisdr",18},
-         {"receiverbook-kiwi","Receiverbook KiwiSDR map (cluster cached)",
+         {"rbkiwi","Receiverbook KiwiSDR map (cluster cached)",
           "https://www.receiverbook.de/map?type=kiwisdr",16}
       };
       for (guint a=0;a<G_N_ELEMENTS(extra) && items->len<SOURCE_MAX;a++) {
