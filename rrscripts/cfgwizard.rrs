@@ -590,18 +590,16 @@ void wz_page(int index) {
 }
 
 void wz_build() {
-    auto pages = ui.wizard.pages(state.get("wz.scope"))
+    // Discovery returns file descriptors only. Each .rrs is an ordinary
+    // RustyScript module and owns its own controls, events and save flow.
+    auto pages = ui.wizard.entries(state.get("wz.scope"))
     state.set("wz.pages", pages)
     int count = ui.wizard.count(pages)
-
     if (count == 0) {
-        wz_status("No valid cfgwizard pages were found.")
+        wz_status("No configuration wizard scripts were found.")
         return
     }
 
-    state.set("wz.card.parent", "")
-    state.set("wz.rig.cards.parent", "")
-    state.set("wz.rigs.parent", "")
     ui.destroy("wz_scroll")
     ui.add("wz_body", "scroll", "wz_scroll", "")
     int i = 0
@@ -611,66 +609,32 @@ void wz_build() {
         ui.add("wz_scroll", "column", root, "")
         wz_label(root, root + "_title", page.title)
         ui.text_style(root + "_title", "B")
-
-        int j = 0
-        while (j < ui.wizard.count(page.fields)) {
-            dict field = ui.wizard.at(page.fields, j)
-            string id = root + "_" + field.id
-            string parent = root
-            if (field.parent != page.id) {
-                parent = root + "_" + field.parent
-            }
-
-            if (field.kind == "label") {
-                wz_label(parent, id, field.label)
-            } else {
-                ui.add(parent, field.kind, id, field.label, field.value)
-            }
-
-            if (field.action == "summary") {
-                dict catalog = state.get("wz.catalog")
-                if (catalog != null) {
-                    ui.set(id, "Station: " + catalog.station +
-                        " | Rigs: " + string.str(catalog.rig_count) +
-                        " | Sound devices: " + string.str(catalog.sound_device_count))
-                }
-            }
-
-            if (field.action == "soundcards") {
-                wz_soundcards(id)
-            }
-            if (field.action == "cardlist") {
-                state.set("wz.rig.cards.parent", id)
-                wz_card_list(id, "wz_rig_cards")
-            }
-            if (field.action == "rigs") {
-                wz_rigs(id)
-            }
-            if (field.action == "settings") {
-                wz_settings(id, false)
-            }
-            if (field.action == "modules") {
-                wz_settings(id, true)
-            }
-            if (field.action == "users") {
-                wz_users(id)
-            }
-            if (field.kind == "button") {
-                state.set("wz.action.p" + string.str(i) + ".f" + string.str(j), field.action)
-            }
-
-            j++
+        state.set("wz.page.root", root)
+        if (!ui.wizard.module(page.file, true)) {
+            wz_label(root, root + "_failed", "Cannot load page script: " + page.file +
+                ". Check the Script Manager or client log.")
         }
         i++
     }
-
+    state.set("wz.page.root", "")
     wz_page(0)
-    wz_status("Configuration loaded. Changes require explicit Save or Apply.")
+    wz_status("Configuration loaded. Save changes explicitly before advancing.")
 }
 
 void wz_close() {
+    // Unload page handlers before retiring the controller's shared GUI.
     state.set("wz.active", false)
     wz_pending("")
+    auto pages = state.get("wz.pages")
+    if (pages != null) {
+        int i = 0
+        while (i < ui.wizard.count(pages)) {
+            dict page = ui.wizard.at(pages, i)
+            ui.wizard.module(page.file, false)
+            i++
+        }
+    }
+    state.set("wz.pages", null)
     ui.destroy("wz_dialog")
 }
 
@@ -780,10 +744,6 @@ event client.server.config.catalog {
     if (state.get("wz.active") != true || event.profile != wz_profile()) {
         return
     }
-    if (event.action == "setting-result" || event.action == "user-result") {
-        wz_setup_result(event)
-        return
-    }
     if (state.get("wz.pending") != "catalog") {
         return
     }
@@ -821,90 +781,6 @@ event client.server.config.catalog {
     }
 }
 
-event client.server.config.routing {
-    if (state.get("wz.active") != true || event.profile != wz_profile()) {
-        return
-    }
-
-    string pending = state.get("wz.pending")
-    if (pending == "") {
-        return
-    }
-
-    if ((event.action == "backend-failed" && pending == "rig") ||
-        (event.action == "rejected" && (pending == "card" || pending == "wire"))) {
-        wz_pending("")
-        state.set("wz.graphvalid", false)
-        wz_status("Server rejected configuration: " + event.message + ". Reopen to reload current values.")
-        return
-    }
-
-    if (event.action == "backend-staged" && pending == "rig" &&
-        event.alias == state.get("wz.pending.alias")) {
-        int i = state.get("wz.pending.rig")
-        string key = string.str(i)
-        state.set("wz.rig.new.r" + key, false)
-        state.set("wz.rig.alias.r" + key, event.alias)
-        if (event.id != null && event.id != "") {
-            state.set("wz.rig.uuid.r" + key, event.id)
-        }
-
-        wz_pending("rig-graph")
-        if (!routing.server.audio.refresh(wz_profile())) {
-            wz_pending("")
-            state.set("wz.graphvalid", false)
-            wz_status("Rig saved. Reopen to refresh its routing graph.")
-        }
-        return
-    }
-
-    if (event.action != "snapshot") {
-        return
-    }
-
-    if (pending == "card" || pending == "wire") {
-        if (event.saved != "true" && event.saved != true) {
-            return
-        }
-        state.set("wz.graph", event.data)
-        state.set("wz.revision", string.int(event.revision))
-        wz_pending("")
-        wz_refresh_card_lists()
-        if (event.applied == "false" || event.applied == false) {
-            wz_status("Graph saved but runtime activation failed. Check server logs.")
-        } else {
-            wz_status("Server confirmed configuration.")
-        }
-        return
-    }
-
-    if (pending == "rig-graph") {
-        state.set("wz.graph", event.data)
-        state.set("wz.revision", string.int(event.revision))
-        string rx = state.get("wz.pending.rx")
-        string tx = state.get("wz.pending.tx")
-        int i = state.get("wz.pending.rig")
-        string uuid = state.get("wz.rig.uuid.r" + string.str(i))
-        if (rx == "" && tx == "") {
-            wz_pending("")
-            wz_status("Rig saved without changing physical audio routes.")
-            return
-        }
-        auto next = server.config.audio.wire(event.data, uuid, rx, tx)
-        if (next == null) {
-            wz_pending("")
-            wz_status("Rig saved. Audio wiring not changed: check custom routes or card capacity in SrvRouting.")
-            return
-        }
-        wz_pending("wire")
-        if (!routing.server.audio.save(wz_profile(), state.get("wz.revision"), next)) {
-            wz_pending("")
-            wz_status("Rig saved, but audio routing could not be submitted.")
-        } else {
-            wz_status("Rig saved. Waiting for server audio routing acknowledgment.")
-        }
-    }
-}
 
 event ui.response {
     if (event.id == "wz_prompt" && event.answer == "yes") {
@@ -925,96 +801,24 @@ event ui.timer {
 }
 
 event ui.click {
-    if (state.get("wz.active") != true) {
-        return
-    }
-    if (event.id == "wz_user_add") {
-        wz_save_user(-1)
-        return
-    }
-    int field_index = 0
-    while (field_index < state.get("wz.setting.count")) {
-        if (event.id == "wz_setting_" + string.str(field_index) + "_save") {
-            wz_save_setting(field_index)
-            return
-        }
-        field_index++
-    }
-    field_index = 0
-    while (field_index < state.get("wz.user.count")) {
-        if (event.id == "wz_user_" + string.str(field_index) + "_save") {
-            wz_save_user(field_index)
-            return
-        }
-        field_index++
-    }
-    if (event.id == "wz_card_add") {
-        wz_save_card()
-        return
-    }
+    if (state.get("wz.active") != true) return
+
     if (event.id == "wz_back") {
         wz_page(state.get("wz.page") - 1)
         return
     }
     if (event.id == "wz_next") {
-        auto pages = state.get("wz.pages")
-        if (pages == null) {
+        if (state.get("wz.pending") != "") {
+            wz_status("Wait for the server acknowledgment before advancing.")
             return
         }
+        auto pages = state.get("wz.pages")
+        if (pages == null) return
         int i = state.get("wz.page")
         if (i + 1 >= ui.wizard.count(pages)) {
-            if (state.get("wz.pending") == "") {
-                wz_close()
-            } else {
-                wz_status("Wait for the pending server result before finishing.")
-            }
+            wz_close()
         } else {
             wz_page(i + 1)
         }
-        return
-    }
-
-    int i = 0
-    while (i < state.get("wz.device.count")) {
-        if (event.id == "wz_dev_" + string.str(i) + "_pick") {
-            dict device = state.get("wz.device.d" + string.str(i))
-            if (device.direction == "capture") {
-                ui.set("wz_card_rx", device.uri)
-            } else if (device.direction == "playback") {
-                ui.set("wz_card_tx", device.uri)
-            }
-            return
-        }
-        i++
-    }
-
-    i = 0
-    while (i < state.get("wz.rig.count")) {
-        if (event.id == wz_rig_prefix(i) + "_save") {
-            wz_save_rig(i)
-            return
-        }
-        i++
-    }
-
-    auto pages = state.get("wz.pages")
-    if (pages == null) {
-        return
-    }
-    int page_index = state.get("wz.page")
-    dict page = ui.wizard.at(pages, page_index)
-    i = 0
-    while (i < ui.wizard.count(page.fields)) {
-        dict field = ui.wizard.at(page.fields, i)
-        if (event.id == "wz_page_" + string.str(page_index) + "_" + field.id &&
-            field.kind == "button") {
-            if (field.action == "add-rig") {
-                wz_add_rig()
-            } else if (string.regex(field.action, "^/")) {
-                command.run(field.action)
-            }
-            return
-        }
-        i++
     }
 }
