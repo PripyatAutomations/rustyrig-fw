@@ -124,7 +124,7 @@ static gboolean srvgpio_result(const char *action,dict *row,const char *profile)
 static void srvgpio_fill_lines(GtkComboBox *box,gpointer lines_combo) {
    GtkComboBoxText *lines=GTK_COMBO_BOX_TEXT(lines_combo);
    gtk_combo_box_text_remove_all(lines);
-   gchar *chip=gtk_combo_box_get_active_id(box);
+   const gchar *chip=gtk_combo_box_get_active_id(box);
    if (!chip) return;
    for (guint i=0;srvgpio_lines && i<srvgpio_lines->len;i++) {
       const srvgpio_line_t *item=g_ptr_array_index(srvgpio_lines,i);
