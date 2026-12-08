@@ -278,7 +278,9 @@ static void status(void *user, const char *text) {
    bool bad = strstr(text, "stalled") || strstr(text, "timeout") ||
               strstr(text, "failed") || strstr(text, "denied") ||
               strstr(text, "disconnected") || strstr(text, "unsupported") ||
-              strstr(text, "invalid") || strstr(text, "requires libopus");
+              strstr(text, "invalid") || strstr(text, "requires libopus") ||
+              strstr(text, "rejected") || strstr(text, "transport error") ||
+              strstr(text, "WebSocket closed");
    Log(bad ? LOG_WARN : LOG_INFO, "rrbridge",
        "driver=%s bridge=%s %s",
        host && host->driver ? host->driver : "unknown",
