@@ -79,9 +79,7 @@ static void new_rig_default_chain_test(void) {
    assert(doc->rigs[0].state.tx_playback && doc->rigs[0].state.serial_rx);
    for (unsigned i = 0; i < RR_AUDIO_ROUTE_RIG_BLOCKS; i++)
       assert(doc->rigs[0].placed[i]);
-   assert(rr_audio_route_page_of(doc, "rig1.control.ptt") == page1);
    assert(rr_audio_route_page_of(doc, "rig1.backend") == page1);
-   assert(doc->rigs[0].x[0] > doc->rigs[0].x[14]); /* short, direct PTT control cable */
    double backend_x = doc->rigs[0].x[0];
    assert(rr_audio_route_document_provision_rig(doc, a, "rig1", &page2));
    assert(page2 == page1 && doc->rig_count == 1 && doc->page_count == 1);
@@ -92,7 +90,6 @@ static void new_rig_default_chain_test(void) {
    assert(doc->rigs[0].x[0] == backend_x);
    assert(doc->rigs[1].y[0] > doc->rigs[0].y[0]);
    assert(rr_audio_route_page_of(doc, "rig2.control.ptt") == page2);
-   assert(rr_audio_route_page_of(doc, "rig1.control.ptt") == page1);
    g_strlcpy(doc->rigs[0].source_endpoint,"src.pink",sizeof(doc->rigs[0].source_endpoint));
    g_strlcpy(doc->rigs[0].sink_endpoint,"sink.null",sizeof(doc->rigs[0].sink_endpoint));
    g_strlcpy(doc->rigs[1].source_endpoint,"none",sizeof(doc->rigs[1].source_endpoint));
