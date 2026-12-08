@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <librustyui/patchbay.h>
 #include <librustyui/patchbay.history.h>
+#include <librustyui/gtk.patchbay.history.h>
 #include <librustyui/patchbay.group.h>
 #include <librustyui/patchbay.menu.h>
 #include <librustyui/patchbay.arrange.h>
@@ -1395,6 +1396,7 @@ static bool audio_dirty;
  * irreversible local operation. */
 #define AUDIO_HISTORY_MAX 48
 static rrui_patch_history_t audio_history;
+static rrui_gtk_history_window_t *audio_history_window;
 static gboolean audio_history_ready;
 static GtkWidget *audio_history_undo_button, *audio_history_redo_button;
 static gboolean audio_history_restoring;
@@ -1405,9 +1407,11 @@ static gboolean audio_live_apply_dispatch;
 static gint64 audio_live_last_edit_us;
 static void audio_save(GtkButton *button, gpointer unused);
 static void audio_history_refresh(void) {
-   gboolean graph_undo = audio_loaded && audio_editable && audio_history_ready &&
+   gboolean editable = audio_loaded && audio_editable && audio_history_ready && !*audio_pending_kind && audio_drag_node < 0;
+   rrui_gtk_history_refresh(audio_history_window, editable);
+   gboolean graph_undo = editable &&
       rrui_patch_history_can_step(&audio_history, FALSE);
-   gboolean graph_redo = audio_loaded && audio_editable && audio_history_ready &&
+   gboolean graph_redo = editable &&
       rrui_patch_history_can_step(&audio_history, TRUE);
    gboolean marks_undo = server_annotations_visible && server_marks &&
       server_marks->undo->len > 0;
@@ -1454,12 +1458,14 @@ static gboolean audio_history_tick(gpointer ignored) {
    }
    return G_SOURCE_CONTINUE;
 }
-static gboolean audio_history_step(gboolean redo) {
+static gboolean audio_history_restore(guint index, guint64 revision, gpointer user) {
+   (void)user;
    /* Never roll a staged revision while a server Apply is unresolved. */
-   if (*audio_pending_kind) return FALSE;
+   if (!audio_loaded || !audio_editable || !audio_history_ready || *audio_pending_kind || audio_drag_node >= 0) return FALSE;
    audio_history_capture();
-   const char *candidate = audio_history_ready ?
-      rrui_patch_history_candidate(&audio_history, redo) : NULL;
+   if (revision != audio_history.revision || index == audio_history.current) return FALSE;
+   gboolean redo = index > audio_history.current;
+   const char *candidate = rrui_patch_history_at(&audio_history, index);
    if (!candidate) return FALSE;
    rr_audio_route_document_t *restored = g_new0(rr_audio_route_document_t, 1);
    if (!rr_audio_route_document_parse(candidate, restored, NULL, 0)) {
@@ -1469,7 +1475,7 @@ static gboolean audio_history_step(gboolean redo) {
    audio_history_restoring = TRUE;
    g_clear_pointer(&audio_document, g_free);
    audio_document = restored;
-   rrui_patch_history_commit_step(&audio_history, redo);
+   rrui_patch_history_commit_index(&audio_history, index);
    audio_dirty = TRUE;
    audio_page_fill(audio_active_page);
    audio_size_canvas();
@@ -1480,6 +1486,20 @@ static gboolean audio_history_step(gboolean redo) {
    audio_live_last_edit_us = g_get_monotonic_time();
    audio_history_refresh();
    return TRUE;
+}
+static gboolean audio_history_step(gboolean redo) {
+   audio_history_capture();
+   if (!audio_history_ready || !rrui_patch_history_can_step(&audio_history, redo)) return FALSE;
+   guint index = redo ? audio_history.current + 1 : audio_history.current - 1;
+   return audio_history_restore(index, audio_history.revision, NULL);
+}
+static void audio_history_show(GtkButton *button, gpointer user) {
+   (void)user;
+   audio_history_capture();
+   rrui_gtk_history_show(GTK_WIDGET(button), &audio_history_window, &audio_history,
+      "SrvRouting — Undo History", "Selected server's staged graph snapshots. Restore stages a change; APPLY saves through server revision checks. Annotation history is separate.",
+      audio_history_restore, NULL,
+      audio_loaded && audio_editable && audio_history_ready && !*audio_pending_kind && audio_drag_node < 0);
 }
 static void audio_history_clicked(GtkButton *button, gpointer user) {
    (void)user;
@@ -8584,6 +8604,10 @@ GtkWidget *gtk_server_routing_page(void) {
    audio_history_redo_button = history_controls.redo;
    g_object_add_weak_pointer(G_OBJECT(history_controls.undo), (gpointer *)&audio_history_undo_button);
    g_object_add_weak_pointer(G_OBJECT(history_controls.redo), (gpointer *)&audio_history_redo_button);
+   GtkWidget *history_button = gtk_button_new_with_label("History");
+   gtk_widget_set_tooltip_text(history_button, "Browse staged server graph undo and redo history");
+   g_signal_connect(history_button, "clicked", G_CALLBACK(audio_history_show), NULL);
+   gtk_flow_box_insert(GTK_FLOW_BOX(toolbar), history_button, -1);
    audio_history_refresh();
    audio_pages_combo = gtk_combo_box_text_new();
    gtk_widget_set_tooltip_text(audio_pages_combo, "Server routing page; all pages share one authorized live graph");
