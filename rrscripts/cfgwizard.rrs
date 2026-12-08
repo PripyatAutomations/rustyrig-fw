@@ -569,6 +569,11 @@ void wz_page(int index) {
         return
     }
 
+    int previous = state.get("wz.page")
+    if (previous >= 0 && previous < count && previous != index) {
+        dict old_page = ui.wizard.at(pages, previous)
+        ui.wizard.signal("leave", old_page.file)
+    }
     int i = 0
     while (i < count) {
         if (i != index) {
@@ -580,6 +585,7 @@ void wz_page(int index) {
     dict page = ui.wizard.at(pages, index)
     ui.show("wz_page_" + string.str(index))
     state.set("wz.page", index)
+    ui.wizard.signal("enter", page.file)
     ui.set("wz_position", string.str(index + 1) + " / " +
         string.str(count) + "   " + page.title)
     if (index == count - 1) {
@@ -815,6 +821,14 @@ event ui.click {
         auto pages = state.get("wz.pages")
         if (pages == null) return
         int i = state.get("wz.page")
+        dict page = ui.wizard.at(pages, i)
+        state.set("wz.validation", "")
+        ui.wizard.signal("validate", page.file)
+        string problem = state.get("wz.validation")
+        if (problem != "") {
+            wz_status(problem)
+            return
+        }
         if (i + 1 >= ui.wizard.count(pages)) {
             wz_close()
         } else {
