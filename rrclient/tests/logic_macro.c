@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Exercise the production shared control model with an isolated settings
+ * store, no GTK, no radio devices, and the real RustyScript VM. */
+#include <assert.h>
+#include <string.h>
+#include <rrclient/logic.model.h>
+#include <rrclient/database.h>
+#include <rrscript/host.h>
+#include <librustyscript/runtime.h>
+
+static GHashTable *settings;
+static gboolean reject_write;
+char *rrclient_database_setting_get(const char *key) {
+   return g_strdup(g_hash_table_lookup(settings, key));
+}
+bool rrclient_database_setting_set(const char *key, const char *value) {
+   if (reject_write) {
+      return false;
+   }
+   g_hash_table_replace(settings, g_strdup(key), g_strdup(value));
+   return true;
+}
+guint rrscript_timer_schedule(guint ms, bool repeat, GSourceFunc fire, gpointer user, GDestroyNotify destroy) {
+   (void)ms;
+   (void)repeat;
+   (void)fire;
+   if (destroy) {
+      destroy(user);
+   }
+   return 0;
+}
+bool rrscript_timer_solar_altitude_utc(int64_t day, double lat, double lon, bool rise, double altitude, int64_t *out) {
+   (void)day;
+   (void)lat;
+   (void)lon;
+   (void)rise;
+   (void)altitude;
+   (void)out;
+   return false;
+}
+static gboolean apply(rrui_actions_t *actions, const char *id, const char *second, double x, double y) {
+   GVariantBuilder rows;
+   g_variant_builder_init(&rows, G_VARIANT_TYPE("a(sdddd)"));
+   g_variant_builder_add(&rows, "(sdddd)", id, x, y, 220., 160.);
+   if (second) {
+      g_variant_builder_add(&rows, "(sdddd)", second, 200., 300., 220., 160.);
+   }
+   GVariant *args = g_variant_ref_sink(g_variant_new("(a(sdddd))", &rows));
+   gboolean ok = rrui_actions_invoke(actions, "routing.logic.layout.set", args, NULL);
+   g_variant_unref(args);
+   return ok;
+}
+int main(void) {
+   settings = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+   g_setenv("RRCLIENT_GTK_THREAD_EXPERIMENT", "1", TRUE);
+   assert(!rr_logic_actions());
+   g_unsetenv("RRCLIENT_GTK_THREAD_EXPERIMENT");
+   rrui_actions_t *actions = rr_logic_actions();
+   assert(actions);
+   gate_view_t *note = rr_logic_add_note("private note text");
+   gate_view_t *gate = rr_logic_add(RR_GATE_AND, 2, false, false);
+   assert(note && gate);
+   const double nx = note->x, ny = note->y, gx = gate->x, gy = gate->y;
+   assert(rrui_actions_record_start(actions, NULL));
+   /* Exactly the mutation path used by a GTK group drag: preview only,
+    * then one save for the complete selection. */
+   note->x = 35.; note->y = 40.;
+   gate->x = 235.; gate->y = 40.;
+   GVariant *history = rrui_actions_history(actions);
+   assert(g_variant_n_children(history) == 0);
+   g_variant_unref(history);
+   rr_logic_save();
+   assert(rr_logic_note_resize(note->id, 400., 300.));
+   char *source = rrui_actions_record_stop(actions, NULL);
+   assert(source && strstr(source, "routing.logic.layout.set") && !strstr(source, "private note text"));
+   history = rrui_actions_history(actions);
+   assert(g_variant_n_children(history) == 2);
+   g_variant_unref(history);
+   assert(rrui_actions_step(actions, FALSE, NULL) && note->width == 220. && note->height == 160.);
+   assert(rrui_actions_step(actions, FALSE, NULL));
+   assert(note->x == nx && note->y == ny && gate->x == gx && gate->y == gy);
+   rrs_vm_t *vm = rrs_vm_new();
+   assert(rrui_actions_bind(actions, vm));
+   assert(rrs_vm_load(vm, source));
+   assert(rrs_vm_invoke(vm, RRSCRIPT_COMMAND, "/recorded-macro", NULL));
+   assert(note->x == 35. && note->y == 40. && gate->x == 235. && gate->y == 40.);
+   assert(note->width == 400. && note->height == 300.);
+   g_free(source);
+   /* An invalid second member must not apply the first member. */
+   assert(!apply(actions, note->id, "sign.missing", 50., 50.));
+   assert(!apply(actions, note->id, note->id, 50., 50.));
+   assert(!apply(actions, note->id, NULL, -5., 50.));
+   assert(note->x == 35. && note->y == 40. && note->width == 400.);
+   reject_write = TRUE;
+   assert(!apply(actions, note->id, NULL, 50., 50.));
+   reject_write = FALSE;
+   assert(note->x == 35. && note->y == 40. && note->width == 400.);
+   /* Refuse replay during an unfinished preview. */
+   note->x = 36.;
+   assert(!apply(actions, note->id, NULL, 50., 50.));
+   note->x = 35.;
+   assert(rrui_actions_record_start(actions, NULL));
+   assert(rr_logic_note_set_text(note->id, "different private note"));
+   assert(rrui_actions_record_state(actions) == RRUI_RECORD_INCOMPLETE);
+   assert(!rrui_actions_record_stop(actions, NULL));
+   assert(!rrui_actions_step(actions, FALSE, NULL));
+   assert(rrui_actions_record_start(actions, NULL));
+   assert(rrui_actions_record_pause(actions, TRUE, NULL));
+   assert(rr_logic_note_set_text(note->id, "paused text"));
+   assert(rrui_actions_record_pause(actions, FALSE, NULL));
+   assert(rr_logic_note_resize(note->id, 450., 350.));
+   source = rrui_actions_record_stop(actions, NULL);
+   assert(source && !strstr(source, "paused text"));
+   g_free(source);
+   rrs_vm_free(vm);
+   g_hash_table_unref(settings);
+   return 0;
+}
