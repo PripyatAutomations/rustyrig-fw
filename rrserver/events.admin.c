@@ -310,15 +310,15 @@ bool rrserver_admin_send(rrconn_t *client, const char *table, const char *action
       return false;
    }
    char *payload = row ? dict2json(row) : NULL;
-   dict_add(reply, "msg.type", "talk");
-   dict_add(reply, "talk.cmd", "admin");
-   dict_add(reply, "talk.target", table);
-   dict_add(reply, "talk.action", action);
+   dict_add(reply, "msg.type", "admin");
+   dict_add(reply, "admin.cmd", "result");
+   dict_add(reply, "admin.target", table);
+   dict_add(reply, "admin.action", action);
    /* talk.server is a client-to-server admin routing selector, not a
     * permitted field on server-to-client admin results. Remote reply origin
     * is authenticated by the signed relay envelope and supplied by the
     * receiving relay; direct results are scoped to their connection. */
-   dict_add(reply, "talk.data", payload ? payload : "{}");
+   dict_add(reply, "admin.data", payload ? payload : "{}");
    bool sent = ws_send_dict(NULL, client, reply, WEBSOCKET_OP_TEXT);
    free(payload);
    dict_free(reply);
@@ -519,9 +519,9 @@ static bool admin_all_rooms_access(const char *username, const char *host, bool 
 
 /* Partial account edits are atomic. Account identity and credential hashes are never editable here. */
 static bool admin_user_edit(rrconn_t *client, dict *request) {
-   const char *name = dict_get(request, "talk.target", "");
+   const char *name = dict_get(request, "admin.target", "");
    int uid = http_getuid(name);
-   dict *fields = json2dict(dict_get(request, "talk.data", "{}"));
+   dict *fields = json2dict(dict_get(request, "admin.data", "{}"));
 
    if (!fields || uid < 0) {
       admin_user_error(client, "Account unavailable or invalid editor request");
@@ -752,8 +752,8 @@ static bool admin_privset_action(rrconn_t *client, const char *action, dict *req
 
       return true;
    }
-   const char *name = dict_get(request, "talk.target", "");
-   const char *data = dict_get(request, "talk.data", "");
+   const char *name = dict_get(request, "admin.target", "");
+   const char *data = dict_get(request, "admin.data", "");
 
    if (!*name || strlen(name) > 96 || strlen(data) > 512) {
       ws_send_error(client, "Invalid privilege set name or arguments");
@@ -923,8 +923,8 @@ static bool admin_resource_action(rrconn_t *client, const char *action, dict *re
 
       return true;
    }
-   const char *subject = dict_get(request, "talk.target", "");
-   const char *data = dict_get(request, "talk.data", "");
+   const char *subject = dict_get(request, "admin.target", "");
+   const char *data = dict_get(request, "admin.data", "");
    char username[HTTP_USER_LEN + 1] = "", host[128] = "";
    char kind[16] = "", uuid[64] = "", privilege[129] = "", effect[16] = "", extra[16] = "";
 
@@ -1042,8 +1042,8 @@ static bool admin_group_action(rrconn_t *client, const char *action, dict *reque
 
       return true;
    }
-   const char *group = dict_get(request, "talk.target", "");
-   const char *data = dict_get(request, "talk.data", "");
+   const char *group = dict_get(request, "admin.target", "");
+   const char *data = dict_get(request, "admin.data", "");
 
    if (!*group || strlen(group) > 64) {
       ws_send_error(client, "Select a valid group name");
@@ -1348,7 +1348,7 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
       admin_backend_stage_failed(client, "Release PTT before staging backend changes");
       return;
    }
-   const char *data = dict_get(request, "talk.data", "");
+   const char *data = dict_get(request, "admin.data", "");
    if (!data || !*data || strlen(data) > 4096) {
       admin_backend_stage_failed(client, "Invalid backend configuration payload");
       return;
@@ -2219,7 +2219,7 @@ static gboolean admin_lifecycle_finish(gpointer arg) {
 }
 
 static void admin_access_requests(rrconn_t *client, dict *request) {
-   const char *action = dict_get(request, "talk.action", "");
+   const char *action = dict_get(request, "admin.action", "");
    if (!strcmp(action, "rig-backend-stage")) {
       admin_backend_stage(client, request);
       return;
@@ -2571,7 +2571,7 @@ static void handle_script_admin(rrconn_t *client, dict *request, const char *act
       ws_send_error(client, "RustyScript is not enabled on this server");
       return;
    }
-   const char *name = dict_get(request, "talk.target", "");
+   const char *name = dict_get(request, "admin.target", "");
    const char *op = action + 7; /* strip script- prefix */
    if (!strcmp(op, "list")) {
       rrserver_script_listing_t listing = {.client = client};
@@ -3027,8 +3027,8 @@ static void admin_routing_config(rrconn_t *client, dict *request, const char *ac
    gboolean saved = FALSE;
    gboolean runtime_ok = TRUE;
    if (write) {
-      const char *data = dict_get(request, "talk.data", "");
-      const char *expect = dict_get(request, "talk.target", "");
+      const char *data = dict_get(request, "admin.data", "");
+      const char *expect = dict_get(request, "admin.target", "");
       char *end = NULL;
       errno = 0;
       gint64 requested = g_ascii_strtoll(expect, &end, 10);
@@ -3368,7 +3368,7 @@ static void admin_setup_reply(rrconn_t *client, const char *action, const char *
    }
 }
 static void admin_setup_setting_put(rrconn_t *client, dict *request) {
-   dict *fields = json2dict(dict_get(request, "talk.data", "{}"));
+   dict *fields = json2dict(dict_get(request, "admin.data", "{}"));
    const char *key = fields ? dict_get(fields, "key", "") : "";
    bool ok = admin_setup_catalog_allowed(client) && fields &&
       rr_server_setup_setting_save(key, dict_get(fields, "expected", NULL), dict_get(fields, "value", NULL));
@@ -3385,7 +3385,7 @@ static void admin_setup_setting_put(rrconn_t *client, dict *request) {
  * and edit path, and never allows the wizard to lock its own operator out.
  * CAS protects against overwriting edits made by a second administrator. */
 static void admin_setup_user_put(rrconn_t *client, dict *request, bool create) {
-   dict *fields = json2dict(dict_get(request, "talk.data", "{}"));
+   dict *fields = json2dict(dict_get(request, "admin.data", "{}"));
    const char *name = fields ? dict_get(fields, "name", "") : "";
    bool allowed = admin_setup_catalog_allowed(client) && !rr_relay_remote_for(client) &&
       has_priv(client->user->uid, "owner");
@@ -3429,8 +3429,8 @@ static void admin_setup_user_put(rrconn_t *client, dict *request, bool create) {
                }
                char *json = dict2json(edit);
                if (json) {
-                  dict_add(envelope, "talk.target", name);
-                  dict_add(envelope, "talk.data", json);
+                  dict_add(envelope, "admin.target", name);
+                  dict_add(envelope, "admin.data", json);
                   ok = admin_user_edit(client, envelope);
                   free(json);
                }
@@ -3599,8 +3599,8 @@ static void rr_server_audio_live_poll(const char *event, const char *data, rrcon
  * persist the graph and retirement marker together in one SQLite transaction.
  * The marker also hides aliases configured in rig.instances after restart. */
 static void admin_rig_delete(rrconn_t *client, dict *request) {
-   const char *uuid = dict_get(request, "talk.target", "");
-   const char *expected = dict_get(request, "talk.data", "");
+   const char *uuid = dict_get(request, "admin.target", "");
+   const char *expected = dict_get(request, "admin.data", "");
    rr_server_rig_t *radio = rig.rigs ? rr_rig_registry_find_uuid(rig.rigs, uuid) : NULL;
    const char *alias = radio ? rr_rig_registry_alias(rig.rigs, radio) : NULL;
    char saved_alias[64];
@@ -3734,7 +3734,7 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
    if (!request) {
       return;
    }
-   const char *action = dict_get(request, "talk.action", "");
+   const char *action = dict_get(request, "admin.action", "");
    if (!strcmp(action, "rig-delete")) {
       admin_rig_delete(client, request);
       dict_free(request);
@@ -3765,7 +3765,7 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
    if (!strcmp(action, "audio-routing-subscribe") || !strcmp(action, "audio-routing-unsubscribe")) {
       const bool subscribing = !strcmp(action, "audio-routing-subscribe");
       rrserver_hardware_audio_subscribe(client, subscribing);
-      rr_server_audio_live_subscribe(client, subscribing, dict_get(request, "talk.data", ""));
+      rr_server_audio_live_subscribe(client, subscribing, dict_get(request, "admin.data", ""));
       dict_free(request);
       return;
    }
@@ -3818,8 +3818,8 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
          sqlite3_finalize(stmt);
          rrserver_admin_send(client, "identities", "end", NULL);
       } else {
-         const char *uuid = dict_get(request, "talk.target", "");
-         const char *confirmation = dict_get(request, "talk.data", "");
+         const char *uuid = dict_get(request, "admin.target", "");
+         const char *confirmation = dict_get(request, "admin.data", "");
          const char *domain = cfg_get("domain");
 
          if (!g_uuid_string_is_valid(uuid) || !strcmp(uuid, rrserver_links_node()) || strcmp(confirmation, uuid)) {
@@ -3880,8 +3880,8 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
    /* SrvRouting rig Enable/Disable: an owner-only persisted setting.
     * An accepted request is not proof of a successful worker transition. */
    if (!strcmp(action, "rig-enabled-set")) {
-      const char *alias = dict_get(request, "talk.target", "");
-      const char *setting = dict_get(request, "talk.data", "");
+      const char *alias = dict_get(request, "admin.target", "");
+      const char *setting = dict_get(request, "admin.data", "");
       rr_server_rig_t *radio = rig.rigs ? rr_rig_registry_find_alias(rig.rigs, alias) : NULL;
       sqlite3 *db = rr_server_config_db();
       if (!admin_actor_has_priv(client, "owner|superadmin") || !radio ||
@@ -3940,7 +3940,7 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
     * A remote operator needs destination-granted remote-admin and owner
     * privileges. Restart/shutdown refer to rrserver, never the host OS. */
    if (!strcmp(action, "server-manage")) {
-      const char *operation = dict_get(request, "talk.data", "");
+      const char *operation = dict_get(request, "admin.data", "");
       const bool restart = !strcmp(operation, "restart");
       const bool shutdown = !strcmp(operation, "shutdown");
       if (!restart && !shutdown) {
@@ -4012,7 +4012,7 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
    if (!strcmp(action, "estop-trip") || !strcmp(action, "estop-reset")) {
       bool reset = !strcmp(action, "estop-reset");
       bool permitted = admin_actor_has_priv(client, reset ? "owner|estop.reset" : "owner|admin|estop");
-      const char *uuid = dict_get(request, "talk.target", "");
+      const char *uuid = dict_get(request, "admin.target", "");
       rr_server_rig_t *target = rr_rig_registry_find_uuid(rig.rigs, uuid);
 
       if (!target && uuid[0] == '#') {
@@ -4126,7 +4126,7 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
          rrserver_admin_send(client,"server-gpio","end",end);
          dict_free(end);
       } else if (!strcmp(action,"gpio-configure")) {
-         dict *arg=json2dict(dict_get(request,"talk.data",""));
+         dict *arg=json2dict(dict_get(request,"admin.data",""));
          const char *name=arg?dict_get(arg,"name",""):"";
          const char *chip=arg?dict_get(arg,"chip",""):"";
          const char *offset=arg?dict_get(arg,"offset",""):"";
@@ -4146,7 +4146,7 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
          }
          dict_free(arg);
       } else if (!strcmp(action,"gpio-remove")) {
-         const char *name=dict_get(request,"talk.data","");
+         const char *name=dict_get(request,"admin.data","");
          if (!rr_gpio_blocks_remove(masterdb,rig.hardware,name))
             ws_send_error(client,"GPIO removal rejected: %s",strerror(errno));
          else {
@@ -4154,7 +4154,7 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
             rrserver_admin_send(client,"server-gpio","changed",NULL);
          }
       } else if (!strcmp(action,"gpio-move")) {
-         dict *arg=json2dict(dict_get(request,"talk.data",""));
+         dict *arg=json2dict(dict_get(request,"admin.data",""));
          const char *name=arg?dict_get(arg,"name",""):"";
          const char *x=arg?dict_get(arg,"x",""):"";
          const char *y=arg?dict_get(arg,"y",""):"";
@@ -4166,7 +4166,7 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
          else rrserver_admin_send(client,"server-gpio","changed",NULL);
          dict_free(arg);
       } else if (!strcmp(action,"gpio-connect") || !strcmp(action,"gpio-disconnect")) {
-         dict *arg=json2dict(dict_get(request,"talk.data",""));
+         dict *arg=json2dict(dict_get(request,"admin.data",""));
          const char *source=arg?dict_get(arg,"source",""):"";
          const char *target=arg?dict_get(arg,"target",""):"";
          const char *pin=arg?dict_get(arg,"source_pin",""):"";
@@ -4188,7 +4188,7 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
          }
          dict_free(arg);
       } else if (!strcmp(action,"gpio-set")) {
-         dict *arg=json2dict(dict_get(request,"talk.data",""));
+         dict *arg=json2dict(dict_get(request,"admin.data",""));
          const char *name=arg?dict_get(arg,"name",""):"";
          bool ok=arg && (dict_get_type(arg,"value")==VAL_BOOL ||
                            !strcmp(dict_get(arg,"value",""),"0") ||
@@ -4207,7 +4207,7 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       dict_free(request);
       return;
    }
-   const char *admin_data = dict_get(request, "talk.data", "");
+   const char *admin_data = dict_get(request, "admin.data", "");
    if (!strcmp(admin_data, "audio-devices") || !strcmp(action, "audio-devices-list") || !strcmp(action, "audio-devices-rescan")) {
       admin_audio_devices_list(client, !strcmp(action, "audio-devices-rescan"));
       dict_free(request);
@@ -4224,8 +4224,8 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       } else if (whos_talking()) {
          ws_send_error(client, "Release PTT before changing audio card configuration");
       } else {
-         const char *name = dict_get(request, "talk.target", "");
-         const char *setting = dict_get(request, "talk.data", "");
+         const char *name = dict_get(request, "admin.target", "");
+         const char *setting = dict_get(request, "admin.data", "");
          const char *separator = strchr(setting, '|');
          gboolean valid = separator && separator == setting + 1 && (setting[0] == '0' || setting[0] == '1');
          if (!valid || !*name) {
@@ -4269,8 +4269,8 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
    }
 
    if (!strcmp(action, "rig-access") || !strcmp(action, "room-access")) {
-      const char *subject = dict_get(request, "talk.target", "");
-      const char *mode = dict_get(request, "talk.data", "");
+      const char *subject = dict_get(request, "admin.target", "");
+      const char *mode = dict_get(request, "admin.data", "");
       const char *at = strchr(subject, '@');
       char username[HTTP_USER_LEN + 1] = {0};
       const char *host = at ? at + 1 : "";
@@ -4532,13 +4532,13 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
    }
 
    if (!strcmp(action, "session-kick") || !strcmp(action, "session-kick-all")) {
-      admin_sessions_kick(client, dict_get(request, "talk.target", ""), !strcmp(action, "session-kick-all"));
+      admin_sessions_kick(client, dict_get(request, "admin.target", ""), !strcmp(action, "session-kick-all"));
       dict_free(request);
 
       return;
    }
 
-   if (!strcmp(dict_get(request, "talk.data", ""), "sessions")) {
+   if (!strcmp(dict_get(request, "admin.data", ""), "sessions")) {
       admin_sessions_list(client);
       dict_free(request);
 
@@ -4553,8 +4553,8 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
    }
 
    if (!strcmp(action, "room-purge-one")) {
-      const char *room = dict_get(request, "talk.target", "");
-      const char *confirmation = dict_get(request, "talk.data", "");
+      const char *room = dict_get(request, "admin.target", "");
+      const char *confirmation = dict_get(request, "admin.data", "");
       bool exists = false, deleted = false;
       if (!room || !*room || !masterdb || !db_room_status(masterdb, room, &exists, &deleted) || !exists || !deleted) {
          ws_send_error(client, "Only an existing banned room can be permanently deleted");
@@ -4639,22 +4639,22 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
    }
 
    if (!strcmp(action, "room-remove")) {
-      const char *room = dict_get(request, "talk.target", "");
+      const char *room = dict_get(request, "admin.target", "");
       bool exists, deleted;
 
       if (db_room_status(masterdb, room, &exists, &deleted) && exists && !deleted) {
          dict *removal = dict_new();
 
          if (removal) {
-            dict_add(removal, "msg.type", "talk");
+            dict_add(removal, "msg.type", "admin");
             dict_add(removal, "talk.cmd", "room-removed");
             dict_add(removal, "talk.user", client->chatname);
             dict_add_ulong(removal, "msg.ts", now);
             dict_add(removal, "talk.room", room);
-            dict_add(removal, "talk.action", "admin-remove");
+            dict_add(removal, "admin.action", "admin-remove");
             dict_add_bool(removal, "talk.force", false);
             dict_add_bool(removal, "talk.history", false);
-            const char *token = dict_get(request, "talk.data", "");
+            const char *token = dict_get(request, "admin.data", "");
 
             if (*token) {
                dict_add(removal, "talk.confirmation", token);
@@ -4672,7 +4672,7 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       return;
    }
    char input[256], table[16] = "users", cursor_text[32] = "", extra[2];
-   snprintf(input, sizeof(input), "%s", dict_get(request, "talk.data", ""));
+   snprintf(input, sizeof(input), "%s", dict_get(request, "admin.data", ""));
    dict_free(request);
    int argc = sscanf(input, "%15s %31s %1s", table, cursor_text, extra);
    char *end = NULL;
