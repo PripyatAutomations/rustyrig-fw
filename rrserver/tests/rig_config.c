@@ -28,6 +28,11 @@ int main(int argc, char **argv) {
    cfg = dict_new();
    assert(cfg);
    assert(!strcmp(cfg_get("rig.instances"), "rig0"));
+   /* Regression: escaped delimiters used to treat r/t/n as separators,
+    * turning rig0 into ig0 before backend initialization. */
+   char *instances = rr_rig_config_instances();
+   assert(instances && !strcmp(instances, "rig0"));
+   g_free(instances);
    assert(!strcmp(rr_rig_config_get("rig0", "backend"), "internal"));
    assert(!strcmp(rr_rig_config_get("rig0", "vfos"), "A B"));
    assert(!rr_rig_config_get("other", "backend"));
@@ -40,6 +45,9 @@ int main(int argc, char **argv) {
    dict_free(cfg);
    cfg = loaded;
    assert(!strcmp(cfg_get("rig.instances"), "rig0 rig1"));
+   instances = rr_rig_config_instances();
+   assert(instances && !strcmp(instances, "rig0 rig1"));
+   g_free(instances);
    assert(!strcmp(cfg_get("rig.default"), "rig0"));
    assert(!strcmp(rr_rig_config_get("rig0", "backend"), "internal"));
    assert(!strcmp(rr_rig_config_get("rig0", "vfos"), "A B"));
@@ -53,6 +61,9 @@ int main(int argc, char **argv) {
    dict_free(cfg);
    cfg = loaded;
    assert(!strcmp(cfg_get("rig.instances"), "first second"));
+   instances = rr_rig_config_instances();
+   assert(instances && !strcmp(instances, "first second"));
+   g_free(instances);
    assert(!strcmp(rr_rig_config_get("first", "backend"), "internal"));
    assert(!strcmp(rr_rig_config_get("second", "backend"), "hamlib"));
    assert(!strcmp(rr_rig_config_get("second", "hamlib.device"), "localhost:4533"));
