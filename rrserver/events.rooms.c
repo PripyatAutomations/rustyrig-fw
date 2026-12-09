@@ -228,7 +228,11 @@ static void rrserver_handle_room_list(const char *event, const char *data, rrcon
 #endif
    /* Keep legacy flat rooms for join/completion compatibility; the optional
     * tree is presentation-only and reports signed catalog owners/routes. */
+#ifdef USE_SQLITE
    char *local_rooms = db_room_list(masterdb);
+#else
+   char *local_rooms = NULL;
+#endif
    char *tree = rrserver_relay_room_tree(local_rooms);
    if (tree) {
       dict_add(reply, "talk.tree", tree);
