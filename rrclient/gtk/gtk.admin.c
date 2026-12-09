@@ -1391,6 +1391,12 @@ void gtk_admin_result_profile(const char *data, const char *profile) {
    const char *name = dict_get(reply, sdr_result ? "sdr.target" : "talk.target", "");
    const char *action = dict_get(reply, sdr_result ? "sdr.action" : "talk.action", "");
    dict *row = json2dict(dict_get(reply, sdr_result ? "sdr.data" : "talk.data", "{}"));
+   /* Only the relay can stamp this field, after verifying the remote
+    * node's signed reply. It is NOT an untrusted row payload claim. */
+   const char *origin = dict_get(reply, "talk.mesh-origin", "");
+   if (!sdr_result && row && *origin) {
+      dict_add(row, "mesh.reply-owner", origin);
+   }
    if (row && !sdr_result) {
       const char *owner = dict_get(reply, "talk.server", "");
       if (*owner) {
