@@ -227,6 +227,7 @@ jobs:
         run: |
           set -eux
           make -C deps/librustyaxe -j2 WITH_UI=false WITH_PULSE=false WITH_ALSA=false all
+          make -C deps/librustyaxe/rustyscript test
           cc -std=gnu2x -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter \
             -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
             $(pkg-config --cflags glib-2.0 gio-2.0) \
