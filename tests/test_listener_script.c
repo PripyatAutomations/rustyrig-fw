@@ -77,8 +77,8 @@ int main(void) {
    }
    rrs_value_t *ctx = rrs_dictionary();
    /* Startup and reload must not recreate a deliberately removed block. */
-   invoke(vm, RRSCRIPT_EVENT, "script.init", ctx);
-   invoke(vm, RRSCRIPT_EVENT, "script.init", ctx);
+   assert(!rrs_vm_invoke(vm, RRSCRIPT_EVENT, "script.init", ctx));
+   assert(strstr(rrs_vm_error(vm), "handler not registered"));
    assert(!f.creates && !f.present);
    invoke(vm, RRSCRIPT_COMMAND, "/listener", NULL);
    assert(f.creates == 1 && f.present && !strcmp(f.slot, "16"));
@@ -86,7 +86,7 @@ int main(void) {
    invoke(vm, RRSCRIPT_COMMAND, "/listener", NULL);
    assert(f.creates == 1 && f.opens == 2);
    f.present = false;
-   invoke(vm, RRSCRIPT_EVENT, "script.init", ctx);
+   assert(!rrs_vm_invoke(vm, RRSCRIPT_EVENT, "script.init", ctx));
    assert(!f.present && f.creates == 1);
    invoke(vm, RRSCRIPT_COMMAND, "/listener-auto", NULL);
    invoke(vm, RRSCRIPT_COMMAND, "/listener-manual", NULL);
