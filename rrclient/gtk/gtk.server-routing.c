@@ -41,6 +41,10 @@
 #include <math.h>
 
 static GtkWidget *server_entry, *editor, *status, *revision_label, *save_button;
+static const char *routing_mesh_owner(void);
+static gboolean routing_admin_command_event(GtkWidget *label, const char *profile,
+                                             const char *command, const char *tail,
+                                             const char *target, dict *fields);
 static GtkWidget *control_preview;
 static const char *selected(void);
 static gboolean pipeline_result(const char *action, dict *row, const char *profile);
@@ -372,7 +376,7 @@ static void audio_sdr_request(gboolean force, gboolean open_dialog) {
    }
    audio_sdr_pending = TRUE;
    audio_sdr_open_on_end = open_dialog;
-   if (!gtk_admin_command_event(audio_status, audio_profile, force ? "sdr-devices-rescan" : "sdr-devices-list", "", NULL, NULL)) {
+   if (!routing_admin_command_event(audio_status, audio_profile, force ? "sdr-devices-rescan" : "sdr-devices-list", "", NULL, NULL)) {
       audio_sdr_pending = FALSE;
       audio_sdr_open_on_end = FALSE;
       audio_status_set( "Could not request the selected server's RTL-SDR catalog.");
@@ -471,7 +475,7 @@ static void audio_sdr_setup_dialog(void) {
       g_key_file_set_string(file, "sdr", "gain", gtk_entry_get_text(GTK_ENTRY(gain)));
       gchar *payload = g_key_file_to_data(file, NULL, NULL);
       g_key_file_unref(file);
-      gboolean sent = payload && gtk_admin_command_event(audio_status, audio_profile, "sdr-configure", payload, NULL, NULL);
+      gboolean sent = payload && routing_admin_command_event(audio_status, audio_profile, "sdr-configure", payload, NULL, NULL);
       g_free(payload);
       if (sent) {
          audio_status_set( "RTL-SDR configuration sent; updating graph after server confirmation.");
@@ -492,7 +496,7 @@ static void audio_sdr_status_request(GtkButton *button, gpointer user) {
    if (!audio_loaded || !*audio_profile) {
       return;
    }
-   if (!gtk_admin_command_event(audio_status, audio_profile, "sdr-config-list", "", NULL, NULL) && audio_status) {
+   if (!routing_admin_command_event(audio_status, audio_profile, "sdr-config-list", "", NULL, NULL) && audio_status) {
       audio_status_set( "Cannot request managed SDR inventory.");
    }
 }
@@ -549,7 +553,7 @@ static gboolean audio_sdr_status_result(const char *action, dict *row, const cha
       gtk_widget_show_all(dialog);
       if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
          const char *name = gtk_combo_box_get_active_id(GTK_COMBO_BOX(list));
-         if (name && gtk_admin_command_event(audio_status, audio_profile, "sdr-remove", name, NULL, NULL) && audio_status) {
+         if (name && routing_admin_command_event(audio_status, audio_profile, "sdr-remove", name, NULL, NULL) && audio_status) {
             audio_status_set( "SDR removal requested; graph updates after server confirmation.");
          }
       }
@@ -982,7 +986,7 @@ static void audio_devices_fetch(GtkButton *button, gpointer user) {
    if (audio_picker_notice) {
       gtk_label_set_text(GTK_LABEL(audio_picker_notice), "Requesting the selected server's ALSA/Pulse/PipeWire devices…");
    }
-   if (!gtk_admin_command_event(audio_status, profile, rescan ? "audio-devices-rescan" : "audio-devices-list", "", NULL, NULL)) {
+   if (!routing_admin_command_event(audio_status, profile, rescan ? "audio-devices-rescan" : "audio-devices-list", "", NULL, NULL)) {
       audio_devices_pending = FALSE;
       if (audio_status) {
          audio_status_set( "Unable to request the server's ALSA/Pulse/PipeWire devices.");
@@ -1325,7 +1329,7 @@ static void audio_devices_dialog_open(GtkButton *button, gpointer unused) {
          const gboolean enabled = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(check));
          const char *profile = gtk_combo_box_get_active_id(GTK_COMBO_BOX(mode));
          gchar *data = g_strdup_printf("%d|%s", enabled ? 1 : 0, profile ? profile : "");
-         if (gtk_admin_command_event(audio_status, audio_profile, "audio-card-configure", data, name, NULL)) {
+         if (routing_admin_command_event(audio_status, audio_profile, "audio-card-configure", data, name, NULL)) {
             sent++;
          }
          g_free(data);
@@ -4712,7 +4716,7 @@ static void audio_backend_dialog(const rr_server_audio_rig_view_t *existing) {
       g_key_file_set_string(kf, "backend", "audio_mode", gtk_combo_box_get_active_id(GTK_COMBO_BOX(form.audio_mode)));
       gchar *data = g_key_file_to_data(kf, NULL, NULL);
       g_key_file_unref(kf);
-      gboolean sent = data && gtk_admin_command_event(audio_status, audio_profile, "rig-backend-stage", data, NULL, NULL);
+      gboolean sent = data && routing_admin_command_event(audio_status, audio_profile, "rig-backend-stage", data, NULL, NULL);
       g_free(data);
       if (sent) {
          audio_pending_start("backend");
@@ -4739,7 +4743,7 @@ static void audio_menu_rig_enabled(GtkMenuItem *item, gpointer unused) {
       return;
    const rr_server_audio_rig_view_t *view = g_ptr_array_index(audio_rigs, index);
    const gboolean enable = !view->backend_enabled;
-   if (gtk_admin_command_event(audio_status, audio_profile, "rig-enabled-set",
+   if (routing_admin_command_event(audio_status, audio_profile, "rig-enabled-set",
                                enable ? "true" : "false", view->alias, NULL)) {
       audio_pending_start("backend");
       audio_status_set(enable ? "Enabling server rig; awaiting backend confirmation…"
@@ -5707,7 +5711,7 @@ static bool audio_sdr_vfo_tune(unsigned long frequency, void *userdata) {
    g_key_file_set_string(file, "sdr", "mode", mode);
    g_free(number);
    gchar *data = g_key_file_to_data(file, NULL, NULL);
-   gboolean sent = data && gtk_admin_command_event(audio_status, vfo->profile, "sdr-tune", data, NULL, NULL);
+   gboolean sent = data && routing_admin_command_event(audio_status, vfo->profile, "sdr-tune", data, NULL, NULL);
    g_free(data);
    g_key_file_unref(file);
    if (sent) {
@@ -7444,12 +7448,12 @@ static void audio_view_subscription(const char *profile) {
       return;
    audio_status_rate_timer_cancel();
    if (*audio_subscribed_profile)
-      (void)gtk_admin_command_event(NULL, audio_subscribed_profile, "audio-routing-unsubscribe", "", NULL, NULL);
+      (void)routing_admin_command_event(NULL, audio_subscribed_profile, "audio-routing-unsubscribe", "", NULL, NULL);
    audio_subscribed_profile[0] = 0;
    if (profile && *profile) {
       char rate[G_ASCII_DTOSTR_BUF_SIZE];
       g_ascii_dtostr(rate, sizeof(rate), audio_status_hz);
-      if (gtk_admin_command_event(NULL, profile, "audio-routing-subscribe", rate, NULL, NULL))
+      if (routing_admin_command_event(NULL, profile, "audio-routing-subscribe", rate, NULL, NULL))
          g_strlcpy(audio_subscribed_profile, profile, sizeof(audio_subscribed_profile));
    }
 }
@@ -7461,7 +7465,7 @@ static gboolean audio_status_rate_send(gpointer user) {
       return G_SOURCE_REMOVE;
    char rate[G_ASCII_DTOSTR_BUF_SIZE];
    g_ascii_dtostr(rate, sizeof(rate), audio_status_hz);
-   (void)gtk_admin_command_event(NULL, audio_subscribed_profile, "audio-routing-subscribe", rate, NULL, NULL);
+   (void)routing_admin_command_event(NULL, audio_subscribed_profile, "audio-routing-subscribe", rate, NULL, NULL);
    return G_SOURCE_REMOVE;
 }
 static void audio_status_rate_changed(GtkRange *range, gpointer user) {
@@ -7554,7 +7558,7 @@ static void audio_fetch(GtkButton *button, gpointer unused) {
    audio_devices_refresh_after_pending = FALSE;
    gtk_widget_set_sensitive(audio_save_button, FALSE);
    srvgpio_refresh();
-   if (gtk_admin_command_event(audio_status, profile, "audio-routing-get", "", NULL, NULL)) {
+   if (routing_admin_command_event(audio_status, profile, "audio-routing-get", "", NULL, NULL)) {
       audio_status_set( "Loading live server PCM graph…");
    } else {
       audio_profile[0] = 0;
@@ -7578,7 +7582,7 @@ static void audio_sdr_refresh_graph(void) {
     * for saving that draft with its original revision. */
    audio_sdr_refresh_preserve_draft = TRUE;
    audio_modems_clear();
-   if (!gtk_admin_command_event(audio_status, audio_profile, "audio-routing-get", "", NULL, NULL)) {
+   if (!routing_admin_command_event(audio_status, audio_profile, "audio-routing-get", "", NULL, NULL)) {
       audio_sdr_refresh_preserve_draft = FALSE;
       audio_status_set( "SDR saved, but the graph inventory could not be refreshed.");
    }
@@ -7811,7 +7815,7 @@ static void audio_save(GtkButton *button, gpointer unused) {
    if (!device_change || rr_gtk_confirm_operation(NULL, &prompt)) {
       char revision[32];
       g_snprintf(revision, sizeof(revision), "%" G_GINT64_FORMAT, audio_revision);
-      if (gtk_admin_command_event(audio_status, audio_profile, "audio-routing-put", graph, revision, NULL)) {
+      if (routing_admin_command_event(audio_status, audio_profile, "audio-routing-put", graph, revision, NULL)) {
          audio_history_capture();
          audio_pending_start("routing");
          audio_pending_snapshot = g_strdup(graph);
