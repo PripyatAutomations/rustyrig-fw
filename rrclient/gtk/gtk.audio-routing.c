@@ -799,6 +799,8 @@ typedef struct {
    char id[40], from[64], to[64];
    rr_ag_link_type_t kind;
    guint8 src_channels, dst_channels, control_pin;
+   unsigned source_port, destination_port, signal_type;
+   rrui_patch_wire_state_t state;
    gint64 last_attempt;
    gboolean pending; /* Not yet acknowledged by a runtime snapshot. */
 } routing_wire_intent_t;
@@ -846,6 +848,12 @@ static void routing_intent_add(const rr_audio_graph_snapshot_t *g,
    intent->src_channels = edge->src_channels;
    intent->dst_channels = edge->dst_channels;
    intent->control_pin = edge->control_pin;
+   intent->source_port = edge->src_channels == RR_AG_CHANNEL_RIGHT ? 1u : 0u;
+   intent->destination_port = edge->kind == RR_AG_NUMBER ? edge->control_pin :
+                              edge->dst_channels == RR_AG_CHANNEL_RIGHT ? 1u : 0u;
+   intent->signal_type = edge->kind == RR_AG_NUMBER ? RR_SIGNAL_NUMBER :
+                         edge->kind == RR_AG_CONTROL ? RR_SIGNAL_BOOL : RR_SIGNAL_PCM;
+   intent->state = RRUI_PATCH_WIRE_PENDING;
    intent->pending = TRUE;
    g_ptr_array_add(routing_wire_intents, intent);
 }
@@ -893,6 +901,18 @@ static void routing_intents_restore(GKeyFile *file, const rr_audio_graph_snapsho
       intent->src_channels = g_key_file_get_integer(file, section, "src_channels", NULL);
       intent->dst_channels = g_key_file_get_integer(file, section, "dst_channels", NULL);
       intent->control_pin = g_key_file_get_integer(file, section, "control_pin", NULL);
+      intent->source_port = g_key_file_has_key(file, section, "source_port", NULL) ?
+         g_key_file_get_integer(file, section, "source_port", NULL) :
+         intent->src_channels == RR_AG_CHANNEL_RIGHT ? 1u : 0u;
+      intent->destination_port = g_key_file_has_key(file, section, "destination_port", NULL) ?
+         g_key_file_get_integer(file, section, "destination_port", NULL) :
+         intent->kind == RR_AG_NUMBER ? intent->control_pin :
+         intent->dst_channels == RR_AG_CHANNEL_RIGHT ? 1u : 0u;
+      intent->signal_type = g_key_file_has_key(file, section, "signal_type", NULL) ?
+         g_key_file_get_integer(file, section, "signal_type", NULL) :
+         intent->kind == RR_AG_NUMBER ? RR_SIGNAL_NUMBER :
+         intent->kind == RR_AG_CONTROL ? RR_SIGNAL_BOOL : RR_SIGNAL_PCM;
+      intent->state = RRUI_PATCH_WIRE_PENDING;
       intent->pending = TRUE;
       if (*intent->from && *intent->to && intent->kind >= RR_AG_NORMAL &&
           intent->kind <= RR_AG_NUMBER && intent->src_channels <= 3 &&
@@ -916,6 +936,9 @@ static void routing_intents_save(GKeyFile *file) {
       g_key_file_set_integer(file, section, "src_channels", intent->src_channels);
       g_key_file_set_integer(file, section, "dst_channels", intent->dst_channels);
       g_key_file_set_integer(file, section, "control_pin", intent->control_pin);
+      g_key_file_set_integer(file, section, "source_port", (gint)intent->source_port);
+      g_key_file_set_integer(file, section, "destination_port", (gint)intent->destination_port);
+      g_key_file_set_integer(file, section, "signal_type", (gint)intent->signal_type);
    }
 }
 static gboolean routing_intent_present(const routing_wire_intent_t *intent,
@@ -940,7 +963,26 @@ static void routing_intents_merge(rr_audio_graph_snapshot_t *g,
       routing_wire_intent_t *intent = g_ptr_array_index(routing_wire_intents, i);
       /* Only an observed core edge can acknowledge a requested wire.
        * The display graph already contains ghosts from earlier refreshes. */
-      intent->pending = !routing_intent_present(intent, runtime);
+      gboolean observed = routing_intent_present(intent, runtime);
+      gboolean src_online = FALSE, dst_online = FALSE;
+      for (guint j = 0; j < runtime->node_count; j++) {
+         const rr_ag_view_node_t *n = &runtime->nodes[j];
+         char stable[64];
+         const char *id = routing_wire_endpoint(n, stable);
+         gboolean online = n->health != RR_AG_STOPPED && n->health != RR_AG_FAILED;
+         if (!strcmp(id, intent->from)) src_online = online;
+         if (!strcmp(id, intent->to)) dst_online = online;
+      }
+      rrui_patch_wire_ref_t wire = {0};
+      g_strlcpy(wire.uuid, intent->id, sizeof(wire.uuid));
+      g_strlcpy(wire.source, intent->from, sizeof(wire.source));
+      g_strlcpy(wire.destination, intent->to, sizeof(wire.destination));
+      wire.source_port = intent->source_port;
+      wire.destination_port = intent->destination_port;
+      wire.signal_type = intent->signal_type;
+      intent->state = rrui_patch_wire_ref_observe(&wire, src_online, dst_online,
+                                                  observed, FALSE, FALSE);
+      intent->pending = intent->state != RRUI_PATCH_WIRE_LIVE;
       if (!intent->pending || g->link_count >= RR_AUDIO_GRAPH_MAX_LINKS ||
           routing_intent_present(intent, g))
          continue;
