@@ -44,7 +44,7 @@ static void srvgpio_ensure(void) {
 }
 static gboolean srvgpio_send(const char *action,const char *text) {
    if (!*audio_profile || g_strcmp0(audio_profile,selected())) return FALSE;
-   return gtk_admin_command_event(audio_status,audio_profile,action,text?text:"",NULL,NULL);
+   return routing_admin_command_event(audio_status,audio_profile,action,text?text:"",NULL,NULL);
 }
 static void srvgpio_refresh(void) {
    if (srvgpio_send("gpio-list",""))
