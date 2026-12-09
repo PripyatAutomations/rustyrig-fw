@@ -725,6 +725,33 @@ int main(void) {
    assert(!*routing_mesh_owner());
    assert(routing_admin_command_event(NULL, selected(), "audio-routing-get", "", NULL, NULL));
    assert(!*last_mesh_owner);
+   /* Two transport profiles may both reach one UUID; never route the
+    * selected target via the first matching profile. */
+   mesh_node = dict_new();
+   dict_add(mesh_node, "uuid", "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
+   dict_add(mesh_node, "alias", "rplywv00");
+   dict_add(mesh_node, "via", "bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee");
+   assert(gtk_server_routing_result("server-mesh-nodes", "begin", NULL, "node-b"));
+   assert(gtk_server_routing_result("server-mesh-nodes", "row", mesh_node, "node-b"));
+   assert(gtk_server_routing_result("server-mesh-nodes", "end", NULL, "node-b"));
+   dict_free(mesh_node);
+   assert(gtk_tree_model_iter_n_children(servers, NULL) == 4);
+   assert(gtk_server_routing_open_target("node-b",
+          "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", "rplywv00"));
+   assert(!strcmp(selected(), "node-b"));
+   assert(!strcmp(routing_mesh_owner(), "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"));
+   assert(routing_admin_command_event(NULL, selected(), "audio-routing-get", "", NULL, NULL));
+   assert(!strcmp(last_profile, "node-b") &&
+          !strcmp(last_mesh_owner, "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"));
+   unsigned unsubscribed = status_unsubscriptions;
+   unsigned subscribed = status_subscriptions;
+   audio_view_subscription("node-b");
+   assert(status_subscriptions == subscribed + 1 && !strcmp(last_mesh_owner,
+          "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"));
+   gtk_entry_set_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(server_entry))), "node-a");
+   audio_view_subscription("node-a");
+   assert(status_unsubscriptions == unsubscribed + 1);
+   assert(status_subscriptions == subscribed + 2 && !*last_mesh_owner);
    /* Toolbar and empty-canvas context share the exact menu builder. */
    GtkWidget *add_menu = audio_add_menu_items();
    GList *categories = gtk_container_get_children(GTK_CONTAINER(add_menu));
