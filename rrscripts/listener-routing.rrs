@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Client autoload: one stereo listener utility, no implicit cables/PTT.
+// Client commands for an optional stereo listener utility.
+// Never create blocks during script.init: deletion must persist across reloads.
+// /listener explicitly creates one if absent, or opens the existing listener.
 // Source selection, Auto-follow and left/right routing are handled in C.
-// The native helper reuses the saved listener or selects a free utility slot.
-
-event script.init {
-    routing.utility.listener()
-}
 
 // /listener opens the checkboxes in GTK; the TUI can use
 // routing.utility.inputs(id) and routing.utility.set(id,"checked","rx-id:1").
