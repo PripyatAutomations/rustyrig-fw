@@ -149,7 +149,7 @@ int main(int argc, char **argv) {
    yv->nodes[0].read_only = TRUE;
    graph_missing_since[0] = g_get_monotonic_time();
    routing_show_inactive_blocks = TRUE;
-   assert(routing_offline_rx(0));
+   assert(routing_offline_source(0));
    assert(graph_port_at(mono_pos->x + RR_GTK_GRAPH_NODE_W,
                         mono_pos->y + RR_GTK_GRAPH_PIN_L_Y, &hit_node, &hit_channel, &input));
    assert(hit_node == 0 && hit_channel == 0 && !input);
@@ -209,6 +209,44 @@ int main(int argc, char **argv) {
    g_free(graph_snapshot);
    graph_missing_since[0] = previous_missing;
    graph_snapshot = saved_view;
+
+
+   /* A wire is requested by stable endpoint identity, not by a process-local
+    * client-rx index. Reconnect, refresh, and deletion must not duplicate or
+    * resurrect that request. */
+   GPtrArray *prior_intents = routing_wire_intents;
+   routing_wire_intents = NULL;
+   rr_audio_graph_snapshot_t *intent_graph = g_new0(rr_audio_graph_snapshot_t, 1);
+   intent_graph->node_count = 2;
+   g_strlcpy(intent_graph->nodes[0].id, "client-rx-12", sizeof(intent_graph->nodes[0].id));
+   g_strlcpy(intent_graph->nodes[0].stream_profile, "rplywv00", sizeof(intent_graph->nodes[0].stream_profile));
+   g_strlcpy(intent_graph->nodes[0].stream_room, "#rig0", sizeof(intent_graph->nodes[0].stream_room));
+   g_strlcpy(intent_graph->nodes[1].id, "rx.mix", sizeof(intent_graph->nodes[1].id));
+   intent_graph->links[0] = (rr_ag_view_link_t){.src = 0, .dst = 1,
+      .kind = RR_AG_NORMAL, .src_channels = 1, .dst_channels = 1, .channels = 1};
+   intent_graph->link_count = 1;
+   routing_intent_add(intent_graph, &intent_graph->links[0]);
+   assert(routing_wire_intents && routing_wire_intents->len == 1);
+   GKeyFile *wire_file = g_key_file_new();
+   routing_intents_save(wire_file);
+   g_ptr_array_set_size(routing_wire_intents, 0);
+   routing_intents_restore(wire_file, intent_graph);
+   assert(routing_wire_intents->len == 1);
+   g_key_file_unref(wire_file);
+   g_strlcpy(intent_graph->nodes[0].id, "client-rx-83", sizeof(intent_graph->nodes[0].id));
+   intent_graph->link_count = 0;
+   routing_intents_merge(intent_graph);
+   assert(intent_graph->link_count == 1);
+   routing_intents_merge(intent_graph);
+   assert(intent_graph->link_count == 1);
+   routing_intent_remove(intent_graph, &intent_graph->links[0]);
+   assert(routing_wire_intents->len == 0);
+   intent_graph->link_count = 0;
+   routing_intents_merge(intent_graph);
+   assert(intent_graph->link_count == 0);
+   g_free(intent_graph);
+   g_ptr_array_unref(routing_wire_intents);
+   routing_wire_intents = prior_intents;
 
    /* Reentrant initialization must not create a second panel or event hooks. */
    GtkWidget *first_panel = routing_window;
