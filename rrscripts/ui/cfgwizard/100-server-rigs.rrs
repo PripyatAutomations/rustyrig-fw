@@ -314,7 +314,7 @@ void wz_save_rig(int i) {
     state.set("wz.pending.rx", rx)
     state.set("wz.pending.tx", tx)
     wz_pending("rig")
-    if (!server.config.rig.save(wz_profile(), fields)) {
+    if (!server.config.rig.save(wz_profile(), fields, wz_owner())) {
         wz_pending("")
         wz_status("Unable to submit rig configuration.")
     } else {
