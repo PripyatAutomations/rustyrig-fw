@@ -837,6 +837,10 @@ static void routing_intent_add(const rr_audio_graph_snapshot_t *g,
    for (guint i = 0; i < routing_wire_intents->len; i++)
       if (routing_intent_matches(g_ptr_array_index(routing_wire_intents, i), g, edge))
          return;
+   if (routing_wire_intents->len >= RR_AUDIO_GRAPH_MAX_LINKS) {
+      Log(LOG_WARN, "gtk.routing", "Cannot retain another saved cable: graph limit reached");
+      return;
+   }
    routing_wire_intent_t *intent = g_new0(routing_wire_intent_t, 1);
    char from[64], to[64];
    g_strlcpy(intent->from, routing_wire_endpoint(&g->nodes[edge->src], from), sizeof(intent->from));
@@ -15168,6 +15172,14 @@ static void routing_graph_commit_connected_target(gint source_index) {
                                  .channels = src_bit,
                                  .control_pin = routing_offline_dst_pin};
       routing_intent_add(graph_snapshot, edge);
+      for (guint i = 0; routing_wire_intents && i < routing_wire_intents->len; i++) {
+         routing_wire_intent_t *intent = g_ptr_array_index(routing_wire_intents, i);
+         if (routing_intent_matches(intent, graph_snapshot, edge)) {
+            intent->source_port = routing_offline_src_pin;
+            intent->destination_port = routing_offline_dst_pin;
+            break;
+         }
+      }
       routing_blueprint_save(graph_snapshot);
       graph_canvas_update_size();
       return;
