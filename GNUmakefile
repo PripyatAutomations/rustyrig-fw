@@ -100,8 +100,14 @@ ${BUILD_DIR}/%.o: | ${EEPROM_GENERATED}
 # Callsign lookup is a separate upstream source/build/package.
 include libfwdspmgr/rules.mk
 include librrsdrutils/rules.mk
+# External SDR receiver transports and RTL-SDR helper live in
+# rustyrig-rrbridge. Legacy source remains available only for explicitly
+# requested transitional tests, never in the firmware's normal build.
+WITH_BUNDLED_RECEIVER_TOOLS ?= false
+ifeq ($(WITH_BUNDLED_RECEIVER_TOOLS),true)
 include rrbridge/rules.mk
 include rrsdr/rules.mk
+endif
 include rrgpio/rules.mk
 
 ifeq (${BUILD_RRCLIENT},true)
@@ -146,23 +152,12 @@ ${BUILD_DIR}/.stamp:
 # Modem workers are selected by config/$(PROFILE).config.json, just like
 # the other components. A command-line WITH_MODEMS=yes/no overrides the profile.
 WITH_MODEMS ?= auto
-# Build the external SSTV worker alongside other modems unless disabled.
-WITH_SSTV ?= yes
-ifneq ($(filter auto yes true 1 no false 0,$(WITH_MODEMS)),$(WITH_MODEMS))
-$(error WITH_MODEMS must be auto, yes or no)
-endif
-PROFILE_MODEMS := $(shell jq -r '(.components.modems // false) | tostring' "$(CF)")
-ifneq ($(filter true false,$(PROFILE_MODEMS)),$(PROFILE_MODEMS))
-$(error .components.modems in $(CF) must be true or false)
-endif
-MODEMS_ENABLED := $(if $(filter auto,$(WITH_MODEMS)),$(PROFILE_MODEMS),$(if $(filter yes true 1,$(WITH_MODEMS)),true,false))
+# Receive-only modem workers are built independently by rustyrig-modems.
+# Retain an explicit opt-in for source-tree development, but never rebuild
+# workers as an implicit firmware prerequisite.
 .PHONY: modem-workers
-ifeq ($(MODEMS_ENABLED),true)
 modem-workers:
-	$(MAKE) -C modems fetch
-	$(MAKE) -C modems all WITH_SSTV=$(WITH_SSTV)
-after-config: modem-workers
-endif
+	@echo "Modem workers are built by the rustyrig-modems repository (rrpk)."
 
 world: after-config
 
