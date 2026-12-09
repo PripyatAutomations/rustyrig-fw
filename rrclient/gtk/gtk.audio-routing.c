@@ -68,6 +68,52 @@ static GtkWidget *volume_popover, *volume_grid;
 static GtkWidget *graph_page;
 static GtkWidget *graph_canvas;
 static rr_audio_graph_snapshot_t *graph_snapshot;
+/* Draw core-declared plugin sockets without interpreting plugin or pin names.
+ * The buffers are partitioned by node to keep pointers stable for this frame. */
+#define ROUTING_PLUGIN_PORTS_PER_NODE 32u
+static rr_gtk_graph_port_t routing_plugin_ports[RR_AUDIO_GRAPH_MAX_NODES][ROUTING_PLUGIN_PORTS_PER_NODE];
+static char routing_plugin_labels[RR_AUDIO_GRAPH_MAX_NODES][ROUTING_PLUGIN_PORTS_PER_NODE][24];
+static rr_gtk_graph_signal_t routing_plugin_signal(guint32 type) {
+   switch (type) {
+      case RR_SIGNAL_BOOL: return RR_GTK_GRAPH_SIGNAL_BOOLEAN;
+      case RR_SIGNAL_NUMBER: return RR_GTK_GRAPH_SIGNAL_NUMBER;
+      case RR_SIGNAL_PCM: return RR_GTK_GRAPH_SIGNAL_AUDIO;
+      case RR_SIGNAL_SERIAL: return RR_GTK_GRAPH_SIGNAL_SERIAL;
+      case RR_SIGNAL_SPECTRUM: return RR_GTK_GRAPH_SIGNAL_SPECTRUM;
+      case RR_SIGNAL_STRING: return RR_GTK_GRAPH_SIGNAL_TEXT;
+      case RR_SIGNAL_IQ: return RR_GTK_GRAPH_SIGNAL_IQ;
+      default: return 0;
+   }
+}
+static const rr_gtk_graph_port_t *routing_plugin_descriptors(const rr_ag_view_node_t *node, guint *count) {
+   if (count) *count = 0;
+   if (!graph_snapshot || !node || !count) return NULL;
+   guint index = graph_snapshot->node_count;
+   for (guint i = 0; i < graph_snapshot->node_count; i++)
+      if (&graph_snapshot->nodes[i] == node) { index = i; break; }
+   if (index == graph_snapshot->node_count) return NULL;
+   guint inputs = 0, outputs = 0;
+   for (guint i = 0; i < graph_snapshot->typed_port_count &&
+                     i < RR_AUDIO_GRAPH_MAX_TYPED_PORTS; i++) {
+      const rr_ag_view_port_t *port = &graph_snapshot->typed_ports[i];
+      if (port->node != index || !routing_plugin_signal(port->signal_type))
+         continue;
+      if (*count >= ROUTING_PLUGIN_PORTS_PER_NODE) break;
+      guint slot = (*count)++;
+      guint row = port->output ? outputs++ : inputs++;
+      g_snprintf(routing_plugin_labels[index][slot],
+                 sizeof(routing_plugin_labels[index][slot]), "P%u", port->socket_id);
+      routing_plugin_ports[index][slot] = (rr_gtk_graph_port_t){
+         .name = port->label[0] ? port->label : routing_plugin_labels[index][slot],
+         .signal = routing_plugin_signal(port->signal_type),
+         .output = port->output,
+         .x = RR_GTK_GRAPH_NODE_W * (port->output ? .91 : .09),
+         .y = 55. + row * 26.
+      };
+   }
+   return *count ? routing_plugin_ports[index] : NULL;
+}
+
 static void graph_canvas_update_size(void);
 /* Local paired trunks use the same RustyUI model as server trunks.
  * They are presentation partitions; never transmit an unvalidated signal. */
@@ -5722,6 +5768,13 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          nodes[i].ports = rr_gtk_graph_soundboard_ports(&nodes[i].port_count);
          nodes[i].stereo_pins = FALSE;
          nodes[i].gain_pins = FALSE;
+      }
+      if (!nodes[i].ports) {
+         nodes[i].ports = routing_plugin_descriptors(n, &nodes[i].port_count);
+         if (nodes[i].ports) {
+            nodes[i].stereo_pins = FALSE;
+            nodes[i].gain_pins = FALSE;
+         }
       }
    }
 
@@ -12351,7 +12404,7 @@ static const rr_gtk_graph_port_t *routing_typed_ports(const rr_ag_view_node_t *n
       if (kind)
          return routing_utility_ports(kind, slot, count);
    }
-   return NULL;
+   return routing_plugin_descriptors(n, count);
 }
 static gboolean graph_link_at_ex(double x, double y, guint *link_index, gint *channel, gboolean include_fixed) {
    if (!graph_snapshot) {
@@ -15472,6 +15525,8 @@ static guint routing_trunk_port_signal(gint index, gint ordinal, gboolean input,
       }
    } else if (g_str_has_prefix(n->id, "soundboard.")) {
       ports = rr_gtk_graph_soundboard_ports(&count);
+   } else {
+      ports = routing_plugin_descriptors(n, &count);
    }
    if (ports) {
       gint pos = 0;
