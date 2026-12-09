@@ -162,6 +162,41 @@ bool rr_audio_graph_port_disconnect(rr_audio_graph_t *g, guint64 wire_id) {
    }
    return false;
 }
+/* A host chooses its scheduler and validates each sink; a connection by
+ * itself cannot authorize PTT, GPIO, filesystem or network operations. */
+gsize rr_audio_graph_port_emit(const rr_audio_graph_t *g,
+                              const char *source, guint32 source_socket,
+                              guint32 signal_type, const void *payload,
+                              gsize bytes, rr_audio_graph_typed_receive_fn receive,
+                              void *user) {
+   if (!g || !receive || !payload || !bytes ||
+       signal_type < RR_SIGNAL_BOOL || signal_type > RR_SIGNAL_IQ)
+      return 0;
+   gint node = lookup(g, source);
+   if (node < 0) return 0;
+   gint p = typed_port_lookup(g, (guint)node, source_socket);
+   if (p < 0) return 0;
+   const rr_ag_view_port_t *port =
+      &g_array_index(g->typed_ports, rr_ag_view_port_t, (guint)p);
+   if (!port->output || port->signal_type != signal_type)
+      return 0;
+   gsize delivered = 0;
+   for (guint i = 0; i < g->typed_wires->len; i++) {
+      const rr_ag_view_typed_wire_t *wire =
+         &g_array_index(g->typed_wires, rr_ag_view_typed_wire_t, i);
+      if (wire->src != (guint)node || wire->source_socket != source_socket ||
+          wire->signal_type != signal_type || wire->dst >= g->nodes->len)
+         continue;
+      const rr_ag_node_t *dst =
+         &g_array_index(g->nodes, rr_ag_node_t, wire->dst);
+      if (!receive(dst->id, wire->destination_socket, signal_type,
+                   payload, bytes, user))
+         break;
+      delivered++;
+   }
+   return delivered;
+}
+
 bool rr_audio_graph_set_input_policy(rr_audio_graph_t *g, const char *id, rr_ag_input_policy_t policy) {
    gint index = lookup(g, id);
    if (index < 0 || policy < RR_AG_INPUT_SINGLE || policy > RR_AG_INPUT_MIX) {
@@ -564,10 +599,12 @@ bool rr_audio_graph_snapshot(const rr_audio_graph_t *g, rr_audio_graph_snapshot_
    if (out->typed_port_count > RR_AUDIO_GRAPH_MAX_TYPED_PORTS ||
        out->typed_wire_count > RR_AUDIO_GRAPH_MAX_TYPED_WIRES)
       return false;
-   memcpy(out->typed_ports, g->typed_ports->data,
-          g->typed_ports->len * sizeof(rr_ag_view_port_t));
-   memcpy(out->typed_wires, g->typed_wires->data,
-          g->typed_wires->len * sizeof(rr_ag_view_typed_wire_t));
+   if (g->typed_ports->len)
+      memcpy(out->typed_ports, g->typed_ports->data,
+             g->typed_ports->len * sizeof(rr_ag_view_port_t));
+   if (g->typed_wires->len)
+      memcpy(out->typed_wires, g->typed_wires->data,
+             g->typed_wires->len * sizeof(rr_ag_view_typed_wire_t));
 
    for (guint i = 0; i < g->nodes->len; i++) {
       const rr_ag_node_t *n = &g_array_index(g->nodes, rr_ag_node_t, i);
