@@ -619,9 +619,15 @@ static void route_request(const char *event, const void *data, size_t length, rr
    if (!strcmp(dict_get(io->message, "msg.type", ""), "talk") && !strcmp(dict_get(io->message, "talk.cmd", ""), "admin") &&
        *dict_get(io->message, "talk.server", "")) {
       const char *dest = dict_get(io->message, "talk.server", "");
+      /* The mesh selector also lists the node hosting this connection.
+       * Local administration must use the normal authenticated handler,
+       * not a self-relay (which has no remote route/session). */
+      if (rr_object_uuid_valid(dest) && rr_relay_local_owner(dest)) {
+         return;
+      }
       io->handled = true;
 
-      if (!client->authenticated || !client->user || !has_priv(client->user->uid, "admin|owner") || !rr_object_uuid_valid(dest) || rr_relay_local_owner(dest) ||
+      if (!client->authenticated || !client->user || !has_priv(client->user->uid, "admin|owner") || !rr_object_uuid_valid(dest) ||
           !rrserver_links_route(dest)) {
          ws_send_error(client, "Remote administration destination unavailable or denied");
 
