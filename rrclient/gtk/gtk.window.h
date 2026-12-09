@@ -8,4 +8,6 @@
 void frontend_gtk_config_refresh(const char *key);
 bool frontend_gtk_config_refresh_cb(const char *key);
 bool gui_init(void);
+/* Call only after the bug-report archive has been written successfully. */
+void gtk_bug_report_saved(const char *path);
 #endif
