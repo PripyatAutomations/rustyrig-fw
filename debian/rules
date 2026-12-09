@@ -120,12 +120,12 @@ override_dh_auto_install: $(OPTIONAL_INSTALL_TARGETS)
 	# tools and downstream standalone worker repositories.
 	@set -eu; \
 		find inc -type f -name '*.h' ! -name autoconf.h -print | while IFS= read -r header; do \
-			install -Dm644 "$header" "debian/rustyrig-dev/usr/include/${header#inc/}"; \
+			install -Dm644 "$$header" "debian/rustyrig-dev/usr/include/$${header#inc/}"; \
 		done; \
 		for directory in libfwdspmgr librrsdrutils librrsdrmgr; do \
-			for header in "$directory"/*.h; do \
-				[ -f "$header" ] || continue; \
-				install -Dm644 "$header" "debian/rustyrig-dev/usr/include/$header"; \
+			for header in "$$directory"/*.h; do \
+				[ -f "$$header" ] || continue; \
+				install -Dm644 "$$header" "debian/rustyrig-dev/usr/include/$$header"; \
 			done; \
 		done
 	install -Dm644 packaging/rustyrig-worker.pc debian/rustyrig-dev/usr/share/pkgconfig/rustyrig-worker.pc
