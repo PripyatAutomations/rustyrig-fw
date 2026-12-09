@@ -122,7 +122,7 @@ void wz_save_setting(int i) {
     state.set("wz.pending.key", row.key)
     state.set("wz.pending.value", value)
     wz_pending("setting")
-    if (!server.config.setting.save(wz_profile(), fields)) {
+    if (!server.config.setting.save(wz_profile(), fields, wz_owner())) {
         wz_pending("")
         wz_status("Unable to submit setting.")
     } else {
