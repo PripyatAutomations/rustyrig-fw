@@ -192,10 +192,17 @@ static bool graph_reaches(const rr_audio_graph_t *g, guint start, guint target) 
 
       for (guint i = 0; i < g->edges->len; i++) {
          const rr_ag_edge_t *e = &g_array_index(g->edges, rr_ag_edge_t, i);
-
          if (e->src == current && !visited[e->dst]) {
             visited[e->dst] = true;
             queue[tail++] = e->dst;
+         }
+      }
+      for (guint i = 0; i < g->typed_wires->len; i++) {
+         const rr_ag_view_typed_wire_t *w =
+            &g_array_index(g->typed_wires, rr_ag_view_typed_wire_t, i);
+         if (w->src == current && !visited[w->dst]) {
+            visited[w->dst] = true;
+            queue[tail++] = w->dst;
          }
       }
    }
@@ -598,8 +605,12 @@ bool rr_audio_graph_snapshot(const rr_audio_graph_t *g, rr_audio_graph_snapshot_
 bool rr_audio_graph_append_pcm_snapshot(rr_audio_graph_t *graph, const rr_audio_graph_snapshot_t *source, const char *namespace_id) {
    if (!graph || !source || !namespace_id || !*namespace_id ||
        source->node_count > RR_AUDIO_GRAPH_MAX_NODES || source->link_count > RR_AUDIO_GRAPH_MAX_LINKS ||
+       source->typed_port_count > RR_AUDIO_GRAPH_MAX_TYPED_PORTS ||
+       source->typed_wire_count > RR_AUDIO_GRAPH_MAX_TYPED_WIRES ||
        graph->nodes->len + source->node_count > RR_AUDIO_GRAPH_MAX_NODES ||
-       graph->edges->len + source->link_count > RR_AUDIO_GRAPH_MAX_LINKS) {
+       graph->edges->len + source->link_count > RR_AUDIO_GRAPH_MAX_LINKS ||
+       graph->typed_ports->len + source->typed_port_count > RR_AUDIO_GRAPH_MAX_TYPED_PORTS ||
+       graph->typed_wires->len + source->typed_wire_count > RR_AUDIO_GRAPH_MAX_TYPED_WIRES) {
       return false;
    }
    rr_audio_graph_t *draft = rr_audio_graph_new();
@@ -609,6 +620,11 @@ bool rr_audio_graph_append_pcm_snapshot(rr_audio_graph_t *graph, const rr_audio_
       g_array_append_vals(draft->nodes, graph->nodes->data, graph->nodes->len);
    if (graph->edges->len)
       g_array_append_vals(draft->edges, graph->edges->data, graph->edges->len);
+   if (graph->typed_ports->len)
+      g_array_append_vals(draft->typed_ports, graph->typed_ports->data, graph->typed_ports->len);
+   if (graph->typed_wires->len)
+      g_array_append_vals(draft->typed_wires, graph->typed_wires->data, graph->typed_wires->len);
+   draft->next_typed_wire_id = graph->next_typed_wire_id;
    char ids[RR_AUDIO_GRAPH_MAX_NODES][64];
    bool ok = true;
    for (unsigned i = 0; ok && i < source->node_count; i++) {
@@ -644,12 +660,37 @@ bool rr_audio_graph_append_pcm_snapshot(rr_audio_graph_t *graph, const rr_audio_
                                         e->src_channels ? e->src_channels : e->channels,
                                         e->dst_channels ? e->dst_channels : e->channels);
    }
+   for (unsigned i = 0; ok && i < source->typed_port_count; i++) {
+      const rr_ag_view_port_t *p = &source->typed_ports[i];
+      ok = p->node < source->node_count &&
+         rr_audio_graph_port_register(draft, ids[p->node], p->socket_id,
+                                      p->signal_type, p->output,
+                                      p->rate_hz, p->allow_mix);
+   }
+   for (unsigned i = 0; ok && i < source->typed_wire_count; i++) {
+      const rr_ag_view_typed_wire_t *w = &source->typed_wires[i];
+      ok = w->src < source->node_count && w->dst < source->node_count &&
+         rr_audio_graph_port_connect(draft, ids[w->src], w->source_socket,
+                                     ids[w->dst], w->destination_socket, NULL);
+      if (ok) {
+         const rr_ag_view_typed_wire_t *attached =
+            &g_array_index(draft->typed_wires, rr_ag_view_typed_wire_t,
+                           draft->typed_wires->len - 1);
+         ok = attached->signal_type == w->signal_type;
+      }
+   }
    if (ok) {
       GArray *old_nodes = graph->nodes, *old_edges = graph->edges;
+      GArray *old_ports = graph->typed_ports, *old_wires = graph->typed_wires;
       graph->nodes = draft->nodes;
       graph->edges = draft->edges;
+      graph->typed_ports = draft->typed_ports;
+      graph->typed_wires = draft->typed_wires;
+      graph->next_typed_wire_id = draft->next_typed_wire_id;
       draft->nodes = old_nodes;
       draft->edges = old_edges;
+      draft->typed_ports = old_ports;
+      draft->typed_wires = old_wires;
    }
    rr_audio_graph_free(draft);
    return ok;
