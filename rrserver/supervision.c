@@ -50,13 +50,13 @@ static void send_status(rrconn_t *client, struct supervision *request, const cha
    if (!d) {
       return;
    }
-   dict_add(d, "msg.type", "talk");
-   dict_add(d, "talk.cmd", "supervise");
-   dict_add(d, "talk.action", action);
-   dict_add(d, "talk.target", request->id);
-   dict_add(d, "talk.room", request->room);
-   dict_add(d, "talk.user", request->client->chatname);
-   dict_add(d, "talk.data", text);
+   dict_add(d, "msg.type", "supervision");
+   dict_add(d, "supervision.cmd", "result");
+   dict_add(d, "supervision.action", action);
+   dict_add(d, "supervision.target", request->id);
+   dict_add(d, "supervision.target", request->room);
+   dict_add(d, "supervision.user", request->client->chatname);
+   dict_add(d, "supervision.data", text);
    ws_send_dict(NULL, client, d, WEBSOCKET_OP_TEXT);
    dict_free(d);
 }
@@ -251,8 +251,8 @@ static void command(const char *event, const char *data, rrconn_t *client, void 
       return;
    }
    char action[16], id[33], extra[2];
-   int count = sscanf(dict_get(d, "talk.data", ""), "%15s %32s %1s", action, id, extra);
-   const char *room = dict_get(d, "talk.room", "");
+   int count = sscanf(dict_get(d, "supervision.data", ""), "%15s %32s %1s", action, id, extra);
+   const char *room = dict_get(d, "supervision.target", "");
    struct supervision *request = NULL;
 
    for (size_t i = 0; count == 2 && i < HTTP_MAX_SESSIONS; i++) {
@@ -344,7 +344,7 @@ static void activity(const char *event, const void *data, size_t length, rrconn_
    dict *d = ((const rr_server_io_t *)data)->message;
    const char *type = dict_get(d, "msg.type", "");
    const char *cmd = dict_get(d, "talk.cmd", "");
-   bool human = (!strcmp(type, "talk") && (!strcmp(cmd, "msg") || !strcmp(cmd, "supervise"))) ||
+   bool human = (!strcmp(type, "talk") && (!strcmp(cmd, "msg"))) ||
                 (!strcmp(type, "cat") && (dict_get(d, "cat.ptt", NULL) || dict_get(d, "cat.freq", NULL) || dict_get(d, "cat.mode", NULL) ||
                                           dict_get(d, "cat.power", NULL) || dict_get(d, "cat.width", NULL))) ||
                 (!strcmp(type, "property") && !strcmp(dict_get(d, "property.cmd", ""), "set"));
