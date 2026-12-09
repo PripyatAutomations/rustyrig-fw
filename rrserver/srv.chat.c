@@ -1995,29 +1995,6 @@ bool ws_handle_chat_msg(rrconn_t *cptr, dict *d) {
          event_emit_dict("quota.cmd", cptr, q);
          dict_free(q);
 
-      } else if (!strcasecmp(cmd, "supervise")) {
-         event_emit_dict("supervise.cmd", cptr, d);
-      } else if (!strcasecmp(cmd, "link") || !strcasecmp(cmd, "admin")) {
-         /* Graph reads, telemetry subscriptions and node discovery are
-          * explicitly read-only. The application handler still authorizes
-          * every write independently; the chat gate must not reject a
-          * legitimate SrvRouting GET before that handler sees it. */
-         const char *admin_action = dict_get(d, "talk.action", "");
-         const bool read_only_admin = !strcasecmp(cmd, "admin") &&
-            (!strcmp(admin_action, "audio-routing-get") ||
-             !strcmp(admin_action, "audio-routing-subscribe") ||
-             !strcmp(admin_action, "audio-routing-unsubscribe") ||
-             !strcmp(admin_action, "audio-routing-status") ||
-             !strcmp(admin_action, "mesh-nodes-list") ||
-             !strcmp(admin_action, "pipeline-inventory"));
-         if (!read_only_admin && !has_priv(cptr->user->uid, "admin|owner|superadmin")) {
-            ws_chat_err_noprivs(cptr, cmd);
-
-            return false;
-         }
-         /* Applications own stored peers and database administration. */
-         event_emit_dict(!strcasecmp(cmd, "link") ? "link.cmd" : "admin.cmd", cptr, d);
-
       } else if (strcasecmp(cmd, "user") == 0) {
          /* User administration is implemented by the server because the protocol library must not know how accounts are persisted. */
          if (!has_priv(cptr->user->uid, "admin|owner") && (!data || strncasecmp(data, "pass ", 5))) {
