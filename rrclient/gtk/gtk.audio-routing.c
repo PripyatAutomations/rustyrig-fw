@@ -791,6 +791,160 @@ static gint64 graph_missing_since[RR_AUDIO_GRAPH_MAX_NODES];
  * pretending to have an open worker or a live PCM cable. */
 #define ROUTING_BLUEPRINT_KEY "audio.graph.saved-topology.v1"
 static char *routing_blueprint_last;
+
+static void routing_blueprint_text(GKeyFile *file, const char *group, const char *field, char *out, gsize size);
+/* Explicitly authored wires are independent of the core snapshot. The
+ * endpoints are stable IDs; snapshot array offsets are never persisted. */
+typedef struct {
+   char id[40], from[64], to[64];
+   rr_ag_link_type_t kind;
+   guint8 src_channels, dst_channels, control_pin;
+   gint64 last_attempt;
+} routing_wire_intent_t;
+static GPtrArray *routing_wire_intents;
+static void routing_intents_ensure(void) {
+   if (!routing_wire_intents)
+      routing_wire_intents = g_ptr_array_new_with_free_func(g_free);
+}
+static const char *routing_wire_endpoint(const rr_ag_view_node_t *n, char out[64]) {
+   if ((g_str_has_prefix(n->id, "client-rx-") ||
+        g_str_has_prefix(n->id, "saved.rx.")) &&
+       routing_saved_room_identity(n->stream_profile, n->stream_room, out))
+      return out;
+   return n->id;
+}
+static gboolean routing_intent_matches(const routing_wire_intent_t *intent,
+                                       const rr_audio_graph_snapshot_t *g,
+                                       const rr_ag_view_link_t *edge) {
+   if (!g || edge->src >= g->node_count || edge->dst >= g->node_count)
+      return FALSE;
+   char from[64], to[64];
+   return !strcmp(intent->from, routing_wire_endpoint(&g->nodes[edge->src], from)) &&
+          !strcmp(intent->to, routing_wire_endpoint(&g->nodes[edge->dst], to)) &&
+          intent->kind == edge->kind &&
+          intent->src_channels == edge->src_channels &&
+          intent->dst_channels == edge->dst_channels &&
+          intent->control_pin == edge->control_pin;
+}
+static void routing_intent_add(const rr_audio_graph_snapshot_t *g,
+                               const rr_ag_view_link_t *edge) {
+   if (!g || edge->src >= g->node_count || edge->dst >= g->node_count)
+      return;
+   routing_intents_ensure();
+   for (guint i = 0; i < routing_wire_intents->len; i++)
+      if (routing_intent_matches(g_ptr_array_index(routing_wire_intents, i), g, edge))
+         return;
+   routing_wire_intent_t *intent = g_new0(routing_wire_intent_t, 1);
+   char from[64], to[64];
+   g_strlcpy(intent->from, routing_wire_endpoint(&g->nodes[edge->src], from), sizeof(intent->from));
+   g_strlcpy(intent->to, routing_wire_endpoint(&g->nodes[edge->dst], to), sizeof(intent->to));
+   char *uuid = g_uuid_string_random();
+   g_strlcpy(intent->id, uuid, sizeof(intent->id));
+   g_free(uuid);
+   intent->kind = edge->kind;
+   intent->src_channels = edge->src_channels;
+   intent->dst_channels = edge->dst_channels;
+   intent->control_pin = edge->control_pin;
+   g_ptr_array_add(routing_wire_intents, intent);
+}
+static void routing_intent_remove(const rr_audio_graph_snapshot_t *g,
+                                  const rr_ag_view_link_t *edge) {
+   for (guint i = 0; routing_wire_intents && i < routing_wire_intents->len;) {
+      const routing_wire_intent_t *intent = g_ptr_array_index(routing_wire_intents, i);
+      if (routing_intent_matches(intent, g, edge))
+         g_ptr_array_remove_index(routing_wire_intents, i);
+      else
+         i++;
+   }
+}
+static void routing_intent_drop_node(const rr_ag_view_node_t *node) {
+   if (!node || !routing_wire_intents) return;
+   char normalized[64];
+   const char *id = routing_wire_endpoint(node, normalized);
+   for (guint i = 0; i < routing_wire_intents->len;) {
+      const routing_wire_intent_t *intent = g_ptr_array_index(routing_wire_intents, i);
+      if (!strcmp(intent->from, id) || !strcmp(intent->to, id))
+         g_ptr_array_remove_index(routing_wire_intents, i);
+      else
+         i++;
+   }
+}
+static void routing_intents_restore(GKeyFile *file, const rr_audio_graph_snapshot_t *g) {
+   routing_intents_ensure();
+   g_ptr_array_set_size(routing_wire_intents, 0);
+   if (!g_key_file_has_group(file, "intents")) {
+      /* Upgrade the old blueprint once, retaining its intended topology. */
+      for (guint i = 0; g && i < g->link_count; i++)
+         routing_intent_add(g, &g->links[i]);
+      return;
+   }
+   gint count = g_key_file_get_integer(file, "intents", "count", NULL);
+   if (count < 0 || count > RR_AUDIO_GRAPH_MAX_LINKS) return;
+   for (gint i = 0; i < count; i++) {
+      char section[32];
+      g_snprintf(section, sizeof(section), "intent.%d", i);
+      routing_wire_intent_t *intent = g_new0(routing_wire_intent_t, 1);
+      routing_blueprint_text(file, section, "id", intent->id, sizeof(intent->id));
+      routing_blueprint_text(file, section, "from", intent->from, sizeof(intent->from));
+      routing_blueprint_text(file, section, "to", intent->to, sizeof(intent->to));
+      intent->kind = g_key_file_get_integer(file, section, "kind", NULL);
+      intent->src_channels = g_key_file_get_integer(file, section, "src_channels", NULL);
+      intent->dst_channels = g_key_file_get_integer(file, section, "dst_channels", NULL);
+      intent->control_pin = g_key_file_get_integer(file, section, "control_pin", NULL);
+      if (*intent->from && *intent->to && intent->kind >= RR_AG_NORMAL &&
+          intent->kind <= RR_AG_NUMBER && intent->src_channels <= 3 &&
+          intent->dst_channels <= 3)
+         g_ptr_array_add(routing_wire_intents, intent);
+      else
+         g_free(intent);
+   }
+}
+static void routing_intents_save(GKeyFile *file) {
+   g_key_file_set_integer(file, "intents", "count",
+                          routing_wire_intents ? (gint)routing_wire_intents->len : 0);
+   for (guint i = 0; routing_wire_intents && i < routing_wire_intents->len; i++) {
+      const routing_wire_intent_t *intent = g_ptr_array_index(routing_wire_intents, i);
+      char section[32];
+      g_snprintf(section, sizeof(section), "intent.%u", i);
+      g_key_file_set_string(file, section, "id", intent->id);
+      g_key_file_set_string(file, section, "from", intent->from);
+      g_key_file_set_string(file, section, "to", intent->to);
+      g_key_file_set_integer(file, section, "kind", intent->kind);
+      g_key_file_set_integer(file, section, "src_channels", intent->src_channels);
+      g_key_file_set_integer(file, section, "dst_channels", intent->dst_channels);
+      g_key_file_set_integer(file, section, "control_pin", intent->control_pin);
+   }
+}
+static gboolean routing_intent_present(const routing_wire_intent_t *intent,
+                                        const rr_audio_graph_snapshot_t *g) {
+   for (guint i = 0; i < g->link_count; i++)
+      if (routing_intent_matches(intent, g, &g->links[i]))
+         return TRUE;
+   return FALSE;
+}
+static void routing_intents_merge(rr_audio_graph_snapshot_t *g) {
+   for (guint i = 0; routing_wire_intents && i < routing_wire_intents->len &&
+                     g->link_count < RR_AUDIO_GRAPH_MAX_LINKS; i++) {
+      const routing_wire_intent_t *intent = g_ptr_array_index(routing_wire_intents, i);
+      if (routing_intent_present(intent, g))
+         continue;
+      gint src = -1, dst = -1;
+      for (guint j = 0; j < g->node_count; j++) {
+         char canonical[64];
+         const char *id = routing_wire_endpoint(&g->nodes[j], canonical);
+         if (!strcmp(intent->from, id)) src = (gint)j;
+         if (!strcmp(intent->to, id)) dst = (gint)j;
+      }
+      if (src < 0 || dst < 0) continue;
+      g->links[g->link_count++] = (rr_ag_view_link_t){
+         .src = (guint)src, .dst = (guint)dst, .kind = intent->kind,
+         .src_channels = intent->src_channels,
+         .dst_channels = intent->dst_channels,
+         .channels = intent->src_channels,
+         .control_pin = intent->control_pin};
+   }
+}
+
 /* Offline utility processors retain their signal pin layout. */
 static GHashTable *routing_saved_utility_kinds;
 static char routing_saved_utility_kind(const char *id) {
