@@ -776,7 +776,26 @@ static void rig_delete_graph_test(void) {
    g_strlcpy(doc->modems[1].rig_uuid, b, sizeof(doc->modems[1].rig_uuid));
    g_strlcpy(doc->modems[1].name, "ft8", sizeof(doc->modems[1].name));
    assert(rr_audio_route_page_move(doc, "rig0.backend", 1));
+   /* Deleting one owner must sever its circuits without destroying a
+    * shared trunk or a different owner's connection to that trunk. */
+   unsigned trunk = 0;
+   assert(rr_audio_route_trunk_add(doc, 1, 140., 220., &trunk));
+   doc->trunks[trunk].circuits = 2;
+   doc->trunks[trunk].channel[0].type = 3;
+   doc->trunks[trunk].channel[0].direction = 1;
+   g_strlcpy(doc->trunks[trunk].channel[0].source, "rig0.src.rx",
+             sizeof(doc->trunks[trunk].channel[0].source));
+   doc->trunks[trunk].channel[0].source_pin = 1;
+   doc->trunks[trunk].channel[1].type = 3;
+   doc->trunks[trunk].channel[1].direction = 1;
+   g_strlcpy(doc->trunks[trunk].channel[1].source, "rig1.src.rx",
+             sizeof(doc->trunks[trunk].channel[1].source));
+   doc->trunks[trunk].channel[1].source_pin = 1;
    assert(rr_audio_route_document_remove_rig(doc, a, "rig0"));
+   assert(doc->trunk_count == 1 && doc->trunks[trunk].circuits == 2);
+   assert(!doc->trunks[trunk].channel[0].type);
+   assert(!doc->trunks[trunk].channel[0].source[0]);
+   assert(!strcmp(doc->trunks[trunk].channel[1].source, "rig1.src.rx"));
    assert(doc->rig_count == 1 && !strcmp(doc->rigs[0].uuid, b));
    assert(!doc->rigs[0].frequency_source_rig[0]);
    assert(doc->capture_count == 1 && doc->capture_edge_count == 1);
