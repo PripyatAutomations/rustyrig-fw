@@ -74,6 +74,20 @@ static void typed_port_graph_tests(void) {
    assert(!strcmp(combined->typed_ports[7].label, "Loudness"));
    assert(combined->typed_wires[2].src == 3 && combined->typed_wires[2].dst == 4);
    assert(!rr_audio_graph_append_pcm_snapshot(server, view, "rig0"));
+   guint64 pcm_wire = 0;
+   assert(rr_audio_graph_port_connect(g, "generator", 104, "effect", 502, &pcm_wire));
+   assert(rr_audio_graph_snapshot(g, view));
+   rr_ag_origins_t origins = {0};
+   assert(rr_audio_graph_snapshot_origins(view, "effect", RR_AG_CHANNEL_LEFT, &origins));
+   assert(origins.status == RR_AG_ORIGIN_SINGLE_CANDIDATE);
+   assert(origins.candidate_count == 1 &&
+          !strcmp(view->nodes[origins.nodes[0]].id, "generator"));
+   rr_ag_trace_visit_t trace[RR_AUDIO_GRAPH_MAX_NODES] = {{0}};
+   assert(rr_audio_graph_snapshot_walk(view, "effect", true, 3,
+                                      1u << RR_AG_NORMAL, trace,
+                                      G_N_ELEMENTS(trace)) == 2);
+   assert(trace[1].node == 0);
+   assert(rr_audio_graph_port_disconnect(g, pcm_wire));
    assert(rr_audio_graph_port_disconnect(g, first));
    assert(!rr_audio_graph_port_disconnect(g, first));
    assert(rr_audio_graph_port_emit(g, "generator", 103, RR_SIGNAL_NUMBER,
