@@ -835,12 +835,10 @@ static void resource_server_command(GtkMenuItem *item, gpointer unused) {
       "_Cancel", GTK_RESPONSE_CANCEL, "_Confirm", GTK_RESPONSE_ACCEPT, NULL);
    GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    char *warning = g_strdup_printf(
-      "%s the rrserver PROCESS on %s%s%s?\n"
+      "%s the rrserver PROCESS on %s?\n"
       "This interrupts active users, audio streams and transmissions.\n"
       "Type %s to confirm. It does not power off or reboot the host.",
-      restarting ? "Restart" : "Shut down",
-      command->alias, *command->owner ? " (" : "",
-      *command->owner ? command->owner : "", verb);
+      restarting ? "Restart" : "Shut down", command->alias, verb);
    if (*command->owner) {
       gchar *detailed = g_strdup_printf("%s\nDestination UUID: %s", warning, command->owner);
       g_free(warning);
