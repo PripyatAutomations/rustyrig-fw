@@ -39,6 +39,7 @@ on:
       - 'rrclient/gtk/gtk.script-gui.c'
       - 'rrclient/gtk/gtk.window.c'
       - 'rrscripts/cfgwizard.rrs'
+      - 'doc/RUSTYSCRIPT.md'
       - 'rrscripts/ui/cfgwizard/**'
       - 'rrserver/cfg.rig.c'
       - 'rrserver/main.c'
