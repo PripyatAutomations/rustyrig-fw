@@ -115,8 +115,19 @@ ifeq ($(RR_BUILD_CLIENT),yes)
 	$(MAKE) -j$(DEB_BUILD_JOBS) PROFILE=$(CLIENT_PROFILE) $(DEB_TRANSPORT_FLAGS) USE_GPIO=false $(DEB_RTL_FLAGS) WITH_HAMLIB=no WITH_MODEMS=$(WITH_MODEMS) WITH_SSTV=$(WITH_SSTV)
 endif
 override_dh_auto_install: $(OPTIONAL_INSTALL_TARGETS)
-	# Stable process ABI for independently packaged receive-only modem workers.
-	install -Dm644 inc/rustyrig/modem-worker.h debian/rustyrig-dev/usr/include/rustyrig/modem-worker.h
+	# The firmware source owns its headers; the development package owns
+	# their installed copies. Preserve relative include paths for plugins,
+	# tools and downstream standalone worker repositories.
+	@set -eu; \
+		find inc -type f -name '*.h' ! -name autoconf.h -print | while IFS= read -r header; do \
+			install -Dm644 "$header" "debian/rustyrig-dev/usr/include/${header#inc/}"; \
+		done; \
+		for directory in libfwdspmgr librrsdrutils librrsdrmgr; do \
+			for header in "$directory"/*.h; do \
+				[ -f "$header" ] || continue; \
+				install -Dm644 "$header" "debian/rustyrig-dev/usr/include/$header"; \
+			done; \
+		done
 	install -Dm644 packaging/rustyrig-worker.pc debian/rustyrig-dev/usr/share/pkgconfig/rustyrig-worker.pc
 	install -Dm755 packaging/admin-permissions.sh debian/rustyrig-common/usr/lib/rustyrig/admin-permissions
 	# This conffile belongs exclusively to rustyrig-callsign-lookup.
@@ -134,9 +145,6 @@ ifeq ($(RR_BUILD_SERVER),yes)
 	install -Dm755 bin/rustyrig-server-gpiod.so debian/rustyrig-server-gpiod$(MODULEDIR)/rrserver/rustyrig-server-gpiod.so
 endif
 endif
-	install -Dm644 inc/rrgpio/provider.h debian/rustyrig-dev/usr/include/rrgpio/provider.h
-	install -Dm644 inc/rrgpio/line.h debian/rustyrig-dev/usr/include/rrgpio/line.h
-	install -Dm644 inc/rrgpio/host.h debian/rustyrig-dev/usr/include/rrgpio/host.h
 	install -Dm755 bin/rrbridge debian/rustyrig-rrbridge$(LIBEXECDIR)/rrbridge
 	install -Dm755 bin/rrbridge-kiwi.so debian/rustyrig-rrbridge$(MODULEDIR)/rrbridge/rrbridge-kiwi.so
 	install -Dm755 bin/rrbridge-openwebrx.so debian/rustyrig-rrbridge$(MODULEDIR)/rrbridge/rrbridge-openwebrx.so
@@ -277,8 +285,6 @@ endif
 	# fwdsp and its manager shared library are one binary package.
 	install -Dm755 libfwdspmgr.so debian/rustyrig-fwdsp$(LIBDIR)/libfwdspmgr.so.0
 	ln -sf libfwdspmgr.so.0 debian/rustyrig-fwdsp$(LIBDIR)/libfwdspmgr.so
-	install -d debian/rustyrig-fwdsp/usr/include/libfwdspmgr
-	cp -a libfwdspmgr/*.h debian/rustyrig-fwdsp/usr/include/libfwdspmgr/
 
 ifeq ($(RR_BUILD_SERVER),yes)
 	install -d debian/rustyrig-server/usr/share/doc/rustyrig/config
