@@ -12158,8 +12158,11 @@ static gboolean routing_disconnect_link(guint index, gint channel) {
       rr_ag_view_link_t *edge = &graph_snapshot->links[index];
       if (edge->kind == RR_AG_NORMAL) {
          unsigned bit = channel ? RR_AG_CHANNEL_RIGHT : RR_AG_CHANNEL_LEFT;
-         edge->src_channels &= ~bit;
          edge->dst_channels &= ~bit;
+         /* A mono output feeding a stereo Y keeps its one source pin
+          * until both destination ears are disconnected. */
+         if (edge->src_channels == RR_AG_CHANNEL_STEREO)
+            edge->src_channels &= ~bit;
          edge->channels = edge->src_channels;
       }
       if (edge->kind != RR_AG_NORMAL || !edge->dst_channels) {
