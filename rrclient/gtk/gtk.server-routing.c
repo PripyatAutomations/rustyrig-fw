@@ -8041,13 +8041,14 @@ static gboolean routing_mesh_nodes_result(const char *action, dict *row, const c
 static void server_selector_refresh(GtkComboBoxText *combo) {
    GtkWidget *entry = gtk_bin_get_child(GTK_BIN(combo));
    gchar *old = g_strdup(gtk_entry_get_text(GTK_ENTRY(entry)));
+   gchar *old_id = g_strdup(gtk_combo_box_get_active_id(GTK_COMBO_BOX(combo)));
    const char *selected_server = rrclient_selected_server();
    const char *admin_server = gtk_admin_selected_profile();
-   const char *preferred = server_selector_online(selected_server) ? selected_server : server_selector_online(admin_server) ? admin_server : NULL;
-   gchar *first = NULL;
-   gboolean present = FALSE;
-   /* Removing/adding rows can emit "changed". Only a real target change
-    * should invalidate a loaded routing graph or its revision. */
+   const char *preferred = server_selector_online(selected_server) ? selected_server :
+                           server_selector_online(admin_server) ? admin_server : NULL;
+   gchar *first = NULL, *preserved = NULL;
+   /* A connection profile is never presented as the server identity.
+    * The node-name was pinned or verified on connection establishment. */
    const guint changed_signal = g_signal_lookup("changed", GTK_TYPE_COMBO_BOX);
    g_signal_handlers_block_matched(combo, G_SIGNAL_MATCH_ID, changed_signal, 0, NULL, NULL, NULL);
    gtk_combo_box_text_remove_all(combo);
@@ -8059,37 +8060,50 @@ static void server_selector_refresh(GtkComboBoxText *combo) {
       if (!server_selector_online(profile) || strlen(profile) >= 128) {
          continue;
       }
-      /* The profile is only the transport. Mesh nodes are separate
-       * destinations reached through that authenticated connection. */
-      gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo), profile, profile);
+      const char *name = get_server_property(profile, "server.node-name");
+      gchar *label = name && *name ? g_strdup_printf("%s (via %s)", name, profile) :
+                       g_strdup_printf("%s (connection profile)", profile);
+      gtk_combo_box_text_append(combo, profile, label);
+      if (!first) {
+         first = g_strdup(profile);
+      }
+      if (!preserved && (!g_strcmp0(old_id, profile) ||
+                         !strcmp(old, label) || !strcmp(old, profile))) {
+         preserved = g_strdup(profile);
+      }
+      g_free(label);
       if (routing_mesh_nodes) {
          for (guint k = 0; k < routing_mesh_nodes->len; k++) {
             const routing_mesh_node_t *node = g_ptr_array_index(routing_mesh_nodes, k);
             if (!strcmp(node->profile, profile)) {
-               gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo), node->label, node->label);
-               if (!strcmp(node->label, old)) {
-                  present = TRUE;
+               gtk_combo_box_text_append(combo, node->label, node->label);
+               if (!g_strcmp0(old_id, node->label) ||
+                   !strcmp(node->label, old)) {
+                  g_free(preserved);
+                  preserved = g_strdup(node->label);
                }
             }
          }
       }
-      if (!first) {
-         first = g_strdup(profile);
-      }
-      if (!strcmp(profile, old)) {
-         present = TRUE;
-      }
    }
-   /* Do not discard staged edits just because a connection vanished.
-    * Users can still choose a different online target explicitly. */
-   const gboolean dirty = (GTK_WIDGET(combo) == server_entry && audio_dirty);
-   const char *wanted = (present || dirty) ? old : preferred ? preferred : first ? first : "";
-   const gboolean switched = g_strcmp0(old, wanted) != 0;
-   gtk_entry_set_text(GTK_ENTRY(entry), wanted);
+   /* A staged draft is never redirected to another server on refresh. */
+   const gboolean dirty = GTK_WIDGET(combo) == server_entry && audio_dirty;
+   const char *wanted = preserved ? preserved :
+                        dirty ? NULL : preferred ? preferred : first;
+   if (wanted) {
+      if (!gtk_combo_box_set_active_id(GTK_COMBO_BOX(combo), wanted)) {
+         gtk_entry_set_text(GTK_ENTRY(entry), old);
+      }
+   } else {
+      gtk_entry_set_text(GTK_ENTRY(entry), dirty ? old : "");
+   }
+   const gboolean switched = g_strcmp0(old, gtk_entry_get_text(GTK_ENTRY(entry))) != 0;
    g_signal_handlers_unblock_matched(combo, G_SIGNAL_MATCH_ID, changed_signal, 0, NULL, NULL, NULL);
-   if (switched) {
+   if (switched && !preserved) {
       g_signal_emit_by_name(combo, "changed");
    }
+   g_free(preserved);
+   g_free(old_id);
    g_free(first);
    g_free(old);
 }
@@ -8367,6 +8381,10 @@ static const char *selected(void) {
       return node->profile;
    }
    GtkWidget *entry = gtk_bin_get_child(GTK_BIN(server_entry));
+   const char *id = gtk_combo_box_get_active_id(GTK_COMBO_BOX(server_entry));
+   if (id && server_selector_online(id)) {
+      return id;
+   }
    const char *value = gtk_entry_get_text(GTK_ENTRY(entry));
    return value ? value : "";
 }
