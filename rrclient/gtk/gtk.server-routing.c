@@ -58,6 +58,8 @@ static void audio_arrange_menu(GtkWidget *menu);
 /* Server PCM graph state is staged in the v5 document, not in local
  * audio-engine widgets. Only an authenticated, revisioned Save mutates rrserver. */
 static GtkWidget *audio_canvas, *audio_status, *audio_revision_label, *audio_save_button;
+static GtkWidget *audio_add_button, *audio_add_page_button, *audio_edit_page_button;
+static void audio_add_controls_update(void);
 static GtkWidget *audio_pages_combo;
 static unsigned audio_active_page = 1;
 static gboolean audio_add_at_cursor;
@@ -358,6 +360,15 @@ void gtk_server_routing_wire_sag_sync(double sag) {
 }
 static gint64 audio_revision;
 static gboolean audio_loaded, audio_editable, audio_persistent;
+static void audio_add_controls_update(void) {
+   const gboolean enabled = audio_loaded && audio_editable && audio_document;
+   if (audio_add_button)
+      gtk_widget_set_sensitive(audio_add_button, enabled);
+   if (audio_add_page_button)
+      gtk_widget_set_sensitive(audio_add_page_button, enabled);
+   if (audio_edit_page_button)
+      gtk_widget_set_sensitive(audio_edit_page_button, enabled);
+}
 typedef struct {
    char id[64], alias[64];
    bool has_rx, has_tx;
@@ -4929,6 +4940,8 @@ static void audio_add_menu_done(GtkWidget *menu, gpointer user) {
 }
 static void audio_add_button_clicked(GtkButton *button, gpointer user) {
    (void)user;
+   if (!audio_loaded || !audio_editable || !audio_document)
+      return;
    audio_add_at_cursor = FALSE;
    GtkWidget *menu = audio_add_menu_items();
    g_signal_connect(menu, "selection-done", G_CALLBACK(audio_add_menu_done), NULL);
@@ -4985,6 +4998,7 @@ static void audio_add_canvas_menu(GdkEventButton *event) {
    GtkWidget *menu = gtk_menu_new();
    GtkWidget *add = gtk_menu_item_new_with_label("Add");
    gtk_menu_item_set_submenu(GTK_MENU_ITEM(add), audio_add_menu_items());
+   gtk_widget_set_sensitive(add, audio_loaded && audio_editable && audio_document);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), add);
    audio_canvas_view_menu(menu);
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
@@ -7675,6 +7689,7 @@ static void audio_fetch(GtkButton *button, gpointer unused) {
    server_marks_reload();
    audio_loaded = FALSE;
    audio_editable = FALSE;
+   audio_add_controls_update();
    audio_revision = 0;
    audio_dirty = FALSE;
    audio_drag_node = audio_drag_source = audio_drag_target = -1;
@@ -8025,6 +8040,7 @@ static gboolean audio_result(dict *row, const char *profile) {
    audio_editable = !g_strcmp0(dict_get(row, "writable", "false"), "true");
    audio_persistent = !g_strcmp0(dict_get(row, "persistent", "true"), "true");
    audio_loaded = TRUE;
+   audio_add_controls_update();
    audio_dirty = FALSE;
    /* Preserve Undo/Redo across acknowledged live commits. If a different
     * administrator supplied a new snapshot, start a fresh history instead
@@ -8597,6 +8613,7 @@ static void server_changed(GtkComboBox *combo, gpointer user) {
    may_edit = FALSE;
    audio_loaded = FALSE;
    audio_editable = FALSE;
+   audio_add_controls_update();
    audio_profile[0] = audio_owner[0] = 0;
    audio_sdr_pending = FALSE;
    audio_sdr_open_on_end = FALSE;
@@ -9007,6 +9024,8 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_widget_set_tooltip_text(status_sdr, "View running server RTL-SDR workers and remove a receiver");
    g_signal_connect(status_sdr, "clicked", G_CALLBACK(audio_sdr_status_request), NULL);
    GtkWidget *add_button = gtk_button_new_with_label("Add");
+   audio_add_button = add_button;
+   gtk_widget_set_sensitive(add_button, FALSE);
    gtk_widget_set_tooltip_text(add_button, "Add devices to the server PCM graph; same menu on empty-canvas right click");
    g_signal_connect(add_button, "clicked", G_CALLBACK(audio_add_button_clicked), NULL);
    GtkWidget *export_graph = gtk_button_new_with_label("Export");
@@ -9038,6 +9057,10 @@ GtkWidget *gtk_server_routing_page(void) {
    g_signal_connect(audio_pages_combo, "changed", G_CALLBACK(audio_page_changed), NULL);
    GtkWidget *add_page = gtk_button_new_with_label("+ Page");
    GtkWidget *edit_page = gtk_button_new_with_label("Edit Page");
+   audio_add_page_button = add_page;
+   audio_edit_page_button = edit_page;
+   gtk_widget_set_sensitive(add_page, FALSE);
+   gtk_widget_set_sensitive(edit_page, FALSE);
    g_signal_connect(add_page, "clicked", G_CALLBACK(audio_page_edit), GINT_TO_POINTER(1));
    g_signal_connect(edit_page, "clicked", G_CALLBACK(audio_page_edit), NULL);
    gtk_flow_box_insert(GTK_FLOW_BOX(toolbar), audio_pages_combo, -1);
