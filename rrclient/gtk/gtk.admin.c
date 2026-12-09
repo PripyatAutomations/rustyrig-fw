@@ -1394,9 +1394,14 @@ void gtk_admin_result_profile(const char *data, const char *profile) {
    /* Local relay injects this after verifying the owner's signed reply.
     * Do not trust a talk.server claim inside the remote payload. */
    const char *origin = dict_get(reply, "talk.mesh-origin", "");
-   if (!sdr_result && row && *origin) {
+   /* Signed relay replies carry a verified origin. Direct replies have no
+    * relay envelope, but their owning rrserver supplies talk.server. The
+    * latter is authoritative only on the authenticated direct connection;
+    * a relayed message must always use its verified mesh origin. */
+   const char *reply_owner = *origin ? origin : dict_get(reply, "talk.server", "");
+   if (!sdr_result && row && *reply_owner) {
       dict_del(row, "mesh.reply.owner");
-      dict_add(row, "mesh.reply.owner", origin);
+      dict_add(row, "mesh.reply.owner", reply_owner);
    }
    if (sdr_result) {
       if (!gtk_receiver_directory_sdr_result(name, action, row, profile)) {
