@@ -656,6 +656,15 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
    } else if (!strcmp(msg_type, "object") || !strcmp(msg_type, "property")) {
       extern bool rr_object_server_request(rrconn_t *, dict *);
       result = rr_object_server_request(cptr, d);
+   } else if (!strcmp(msg_type, "admin")) {
+      /* v3 administration is not chat. Read/write authorization stays in
+       * rrserver_handle_admin_cmd and its destination-scoped privilege gate. */
+      if (strcmp(dict_get(d, "admin.cmd", ""), "request")) {
+         ws_send_error(cptr, "Invalid administration operation");
+         goto cleanup;
+      }
+      event_emit_dict("admin.cmd", cptr, d);
+      result = true;
    } else if (!strcmp(msg_type, "file")) {
       event_emit_dict("file.request", cptr, d);
       result = true;
