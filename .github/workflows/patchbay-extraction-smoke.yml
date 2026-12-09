@@ -6,6 +6,9 @@ on:
       - 'rrclient/gtk/gtk.audio-routing.c'
       - 'rrclient/tests/gtk_audio_routing.c'
       - 'rrclient/gtk/gtk.server-routing.c'
+      - 'rrclient/tests/gtk_server_routing.c'
+      - 'rrclient/gtk/gtk.server-routing.h'
+      - 'rrclient/gtk/gtk.server-gpio.inc'
       - 'rrclient/gtk/gtk.routing-autopan.inc'
       - 'rrclient/gtk/gtk.file-editor.c'
       - 'rrclient/gtk/gtk.toolbar-icons.h'
@@ -52,7 +55,7 @@ jobs:
         shell: bash
         run: |
           set -euxo pipefail
-          for src in rrclient/tests/gtk_audio_routing.c rrclient/gtk/gtk.audio-routing.c rrclient/gtk/gtk.server-routing.c rrclient/gtk/gtk.file-editor.c rrclient/gtk/gtk.logview.c rrclient/gtk/gtk.syslog.c rrclient/gtk/gtk.scripts.c; do
+          for src in rrclient/tests/gtk_audio_routing.c rrclient/tests/gtk_server_routing.c rrclient/gtk/gtk.audio-routing.c rrclient/gtk/gtk.server-routing.c rrclient/gtk/gtk.file-editor.c rrclient/gtk/gtk.logview.c rrclient/gtk/gtk.syslog.c rrclient/gtk/gtk.scripts.c; do
             cc -std=gnu2x -Wall -Wextra -Wno-unused-parameter \
               -Wno-missing-field-initializers -fsyntax-only \
               -I. -Iinc -Ideps -Ideps/librustyaxe -Ideps/librrprotocol -Ibuild -Ibuild/rrclient \
