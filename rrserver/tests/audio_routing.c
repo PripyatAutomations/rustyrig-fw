@@ -793,7 +793,8 @@ static void rig_delete_graph_test(void) {
    doc->trunks[trunk].channel[1].source_pin = 1;
    assert(rr_audio_route_document_remove_rig(doc, a, "rig0"));
    assert(doc->trunk_count == 1 && doc->trunks[trunk].circuits == 2);
-   assert(!doc->trunks[trunk].channel[0].type);
+   assert(doc->trunks[trunk].channel[0].type == 3);
+   assert(doc->trunks[trunk].channel[0].direction == 1);
    assert(!doc->trunks[trunk].channel[0].source[0]);
    assert(!strcmp(doc->trunks[trunk].channel[1].source, "rig1.src.rx"));
    assert(doc->rig_count == 1 && !strcmp(doc->rigs[0].uuid, b));
