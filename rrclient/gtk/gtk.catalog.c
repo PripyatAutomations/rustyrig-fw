@@ -841,6 +841,11 @@ static void resource_server_command(GtkMenuItem *item, gpointer unused) {
       restarting ? "Restart" : "Shut down",
       command->alias, *command->owner ? " (" : "",
       *command->owner ? command->owner : "", verb);
+   if (*command->owner) {
+      gchar *detailed = g_strdup_printf("%s\nDestination UUID: %s", warning, command->owner);
+      g_free(warning);
+      warning = detailed;
+   }
    GtkWidget *message = gtk_label_new(warning);
    gtk_label_set_line_wrap(GTK_LABEL(message), TRUE);
    gtk_label_set_xalign(GTK_LABEL(message), 0);
@@ -920,7 +925,8 @@ static gboolean resource_uuid_context(GtkWidget *tree, GdkEventButton *event, gp
    gboolean can_configure = kind &&
       (!strcmp(kind, "site") || !strcmp(kind, "server")) &&
       connection && connection->is_ws && connection->authenticated &&
-      rrclient_connection_state(profile) > 0;
+      rrclient_connection_state(profile) > 0 &&
+      (strcmp(kind, "site") || (uuid && g_uuid_string_is_valid(uuid)));
    if (can_configure) {
       resource_branch *branch = g_hash_table_lookup(browser->branches, profile);
       const char *identity = uuid && g_uuid_string_is_valid(uuid) ? uuid :
