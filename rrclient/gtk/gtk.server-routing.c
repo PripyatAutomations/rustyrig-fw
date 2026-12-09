@@ -7437,6 +7437,20 @@ static void audio_auto_layout(GtkButton *button, gpointer unused) {
 /* The remote graph is owned by rrserver, but its device invalidations
  * must not be pushed when the SrvRouting page is not visible. */
 static char audio_subscribed_profile[128];
+static char audio_subscribed_owner[37];
+/* Unsubscribe from the ORIGINAL owner, even if the dropdown has already
+ * switched to another node on the same transport profile. */
+static gboolean audio_subscription_command(const char *profile, const char *owner,
+                                           const char *command, const char *rate) {
+   dict *fields = dict_new();
+   if (fields && owner && *owner) {
+      dict_add(fields, "mesh.owner", owner);
+   }
+   gboolean sent = gtk_admin_command_event(NULL, profile, command,
+                                           rate ? rate : "", NULL, fields);
+   dict_free(fields);
+   return sent;
+}
 static void audio_status_rate_timer_cancel(void) {
    if (audio_status_rate_timer) {
       g_source_remove(audio_status_rate_timer);
@@ -7444,28 +7458,38 @@ static void audio_status_rate_timer_cancel(void) {
    }
 }
 static void audio_view_subscription(const char *profile) {
-   if (!g_strcmp0(profile, audio_subscribed_profile))
+   const char *owner = profile && *profile ? routing_mesh_owner() : "";
+   if (!g_strcmp0(profile, audio_subscribed_profile) &&
+       !g_strcmp0(owner, audio_subscribed_owner)) {
       return;
+   }
    audio_status_rate_timer_cancel();
-   if (*audio_subscribed_profile)
-      (void)routing_admin_command_event(NULL, audio_subscribed_profile, "audio-routing-unsubscribe", "", NULL, NULL);
-   audio_subscribed_profile[0] = 0;
+   if (*audio_subscribed_profile) {
+      (void)audio_subscription_command(audio_subscribed_profile,
+             audio_subscribed_owner, "audio-routing-unsubscribe", "");
+   }
+   audio_subscribed_profile[0] = audio_subscribed_owner[0] = 0;
    if (profile && *profile) {
       char rate[G_ASCII_DTOSTR_BUF_SIZE];
       g_ascii_dtostr(rate, sizeof(rate), audio_status_hz);
-      if (routing_admin_command_event(NULL, profile, "audio-routing-subscribe", rate, NULL, NULL))
+      if (audio_subscription_command(profile, owner, "audio-routing-subscribe", rate)) {
          g_strlcpy(audio_subscribed_profile, profile, sizeof(audio_subscribed_profile));
+         g_strlcpy(audio_subscribed_owner, owner, sizeof(audio_subscribed_owner));
+      }
    }
 }
 static gboolean audio_status_rate_send(gpointer user) {
    (void)user;
    audio_status_rate_timer = 0;
    if (!*audio_subscribed_profile || !audio_canvas || !gtk_widget_get_mapped(audio_canvas) ||
-       g_strcmp0(selected(), audio_subscribed_profile))
+       g_strcmp0(selected(), audio_subscribed_profile) ||
+       g_strcmp0(routing_mesh_owner(), audio_subscribed_owner)) {
       return G_SOURCE_REMOVE;
+   }
    char rate[G_ASCII_DTOSTR_BUF_SIZE];
    g_ascii_dtostr(rate, sizeof(rate), audio_status_hz);
-   (void)routing_admin_command_event(NULL, audio_subscribed_profile, "audio-routing-subscribe", rate, NULL, NULL);
+   (void)audio_subscription_command(audio_subscribed_profile, audio_subscribed_owner,
+                                     "audio-routing-subscribe", rate);
    return G_SOURCE_REMOVE;
 }
 static void audio_status_rate_changed(GtkRange *range, gpointer user) {
