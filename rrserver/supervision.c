@@ -53,7 +53,7 @@ static void send_status(rrconn_t *client, struct supervision *request, const cha
    dict_add(d, "msg.type", "supervision");
    dict_add(d, "supervision.cmd", "result");
    dict_add(d, "supervision.action", action);
-   dict_add(d, "supervision.request", request->id);
+   dict_add(d, "supervision.ticket", request->id);
    dict_add(d, "supervision.target", request->room);
    dict_add(d, "supervision.user", request->client->chatname);
    dict_add(d, "supervision.data", text);
