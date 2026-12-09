@@ -445,11 +445,7 @@ event ui.timer {
     }
 }
 
-event ui.wizard.page {
-    if (event.page != "cfgwizard/100-server-rigs.rrs" ||
-        event.action != "validate") {
-        return
-    }
+event ui.wizard.validate {
     int i = 0
     while (i < state.get("wz.rig.count")) {
         if (state.get("wz.rig.new.r" + string.str(i)) == true) {
