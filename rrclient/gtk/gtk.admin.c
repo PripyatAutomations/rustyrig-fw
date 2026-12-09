@@ -1391,27 +1391,17 @@ void gtk_admin_result_profile(const char *data, const char *profile) {
    const char *name = dict_get(reply, sdr_result ? "sdr.target" : "talk.target", "");
    const char *action = dict_get(reply, sdr_result ? "sdr.action" : "talk.action", "");
    dict *row = json2dict(dict_get(reply, sdr_result ? "sdr.data" : "talk.data", "{}"));
-   /* Local relay injects this after verifying the owner's signed reply.
-    * Do not trust a talk.server claim inside the remote payload. */
-   const char *origin = dict_get(reply, "talk.mesh-origin", "");
-   /* Signed relay replies carry a verified origin. Direct replies have no
-    * relay envelope, but their owning rrserver supplies talk.server. The
-    * latter is authoritative only on the authenticated direct connection;
-    * a relayed message must always use its verified mesh origin. */
-   const char *reply_owner = *origin ? origin : dict_get(reply, "talk.server", "");
-   if (!sdr_result && !strcmp(name, "server-audio-routing") && !strcmp(action, "snapshot"))
+   /* The trusted relay inserts the verified owner into talk.data after
+    * checking the signed envelope. Direct replies have no mesh owner field:
+    * their authenticated connection already identifies the server. */
+   const char *reply_owner = row ? dict_get(row, "mesh.reply.owner", "") : "";
+   if (!sdr_result && !strcmp(name, "server-audio-routing") && !strcmp(action, "snapshot")) {
       Log(LOG_INFO, "gtk.srvrouting",
           "PCM graph reply received: profile=%s owner=%s relayed=%d revision=%s bytes=%zu",
-          profile ? profile : "", reply_owner, *origin != '\0',
+          profile ? profile : "", reply_owner,
+          row && dict_get_bool(row, "mesh.reply.relayed", false),
           row ? dict_get(row, "revision", "") : "",
           row ? strlen(dict_get(row, "data", "")) : 0u);
-   if (!sdr_result && row && *reply_owner) {
-      dict_del(row, "mesh.reply.owner");
-      dict_add(row, "mesh.reply.owner", reply_owner);
-      /* Distinguish a signed remote relay from the directly connected
-       * server, whose own UUID is also in the mesh roster. */
-      if (*origin)
-         dict_add_bool(row, "mesh.reply.relayed", true);
    }
    if (sdr_result) {
       if (!gtk_receiver_directory_sdr_result(name, action, row, profile)) {
