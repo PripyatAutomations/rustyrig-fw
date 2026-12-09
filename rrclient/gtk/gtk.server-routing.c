@@ -360,15 +360,6 @@ void gtk_server_routing_wire_sag_sync(double sag) {
 }
 static gint64 audio_revision;
 static gboolean audio_loaded, audio_editable, audio_persistent;
-static void audio_add_controls_update(void) {
-   const gboolean enabled = audio_loaded && audio_editable && audio_document;
-   if (audio_add_button)
-      gtk_widget_set_sensitive(audio_add_button, enabled);
-   if (audio_add_page_button)
-      gtk_widget_set_sensitive(audio_add_page_button, enabled);
-   if (audio_edit_page_button)
-      gtk_widget_set_sensitive(audio_edit_page_button, enabled);
-}
 typedef struct {
    char id[64], alias[64];
    bool has_rx, has_tx;
@@ -1383,6 +1374,16 @@ static void audio_devices_dialog_open(GtkButton *button, gpointer unused) {
    gtk_widget_destroy(dialog);
 }
 static rr_audio_route_document_t *audio_document;
+static void audio_add_controls_update(void) {
+   const gboolean enabled = audio_loaded && audio_editable && audio_document;
+   if (audio_add_button)
+      gtk_widget_set_sensitive(audio_add_button, enabled);
+   if (audio_add_page_button)
+      gtk_widget_set_sensitive(audio_add_page_button, enabled);
+   if (audio_edit_page_button)
+      gtk_widget_set_sensitive(audio_edit_page_button, enabled);
+}
+
 #include "gtk.server-gpio.inc"
 static rr_audio_route_document_t *audio_applied_devices;
 static gboolean audio_devices_changed(void) {
