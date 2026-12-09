@@ -1966,68 +1966,6 @@ bool ws_handle_chat_msg(rrconn_t *cptr, dict *d) {
       } else if (strcasecmp(cmd, "die") == 0) {
          ws_chat_cmd_die(cptr, reason);
 
-      } else if (strcasecmp(cmd, "quota") == 0) {
-         // PARITY: rustyrig-www/js/webui.chat.js /quota (sends talk.cmd=quota)
-         // Admin/owner only; the server program does the quota work via the
-         // quota.cmd event (sqlite lives in rrserver, not in the library)
-         if (!has_priv(cptr->user->uid, "admin|owner")) {
-            ws_chat_err_noprivs(cptr, "QUOTA");
-
-            return false;
-         }
-         // data is the command tail: LIST | SHOW <user>... | ADD <mins> <user>...
-         // | RESET <user>... | SET <mins> <user>...; target carries a single
-         // user name for the SHOW case (webui passes it via talk.target)
-         dict *q = dict_new();
-
-         if (!q) {
-            Log(LOG_WARN, "chat", "quota cmd: failed to create dict");
-
-            return false;
-         }
-         dict_add(q, "msg.type", "quota.cmd");
-         dict_add(q, "quota.from", cptr->chatname);
-         dict_add(q, "quota.data", data ? data : "");
-
-         if (target) {
-            dict_add(q, "quota.target", target);
-         }
-         event_emit_dict("quota.cmd", cptr, q);
-         dict_free(q);
-
-      } else if (strcasecmp(cmd, "user") == 0) {
-         /* User administration is implemented by the server because the protocol library must not know how accounts are persisted. */
-         if (!has_priv(cptr->user->uid, "admin|owner") && (!data || strncasecmp(data, "pass ", 5))) {
-            ws_chat_err_noprivs(cptr, "USER");
-
-            return false;
-         }
-         dict *u = dict_new();
-
-         if (!u) {
-            ws_send_error(cptr, "USER: out of memory");
-
-            return false;
-         }
-         dict_add(u, "msg.type", "user.cmd");
-         dict_add(u, "user.from", cptr->chatname);
-         dict_add(u, "user.data", data ? data : "");
-         /* Optional account profile for the server-owned user creation path. The server validates fields and persists them with bound SQL. */
-         const char *profile_keys[] = {"email", "real_name", "phone", "maxsessions"};
-
-         for (size_t profile_index = 0; profile_index < sizeof(profile_keys) / sizeof(profile_keys[0]); profile_index++) {
-            char key[48];
-            snprintf(key, sizeof(key), "user.%s", profile_keys[profile_index]);
-            const char *value = dict_get(d, key, NULL);
-
-            if (value) {
-               dict_add(u, key, value);
-            }
-         }
-
-         event_emit_dict("user.cmd", cptr, u);
-         dict_free(u);
-
       } else if (strcasecmp(cmd, "kick") == 0) {
          ws_chat_cmd_kick(cptr, target, reason);
 
