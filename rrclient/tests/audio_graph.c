@@ -32,7 +32,8 @@ static void typed_port_graph_tests(void) {
    assert(rr_audio_graph_add_node(g, "generator", RR_AG_SOURCE));
    assert(rr_audio_graph_add_node(g, "effect", RR_AG_PROCESSOR));
    assert(rr_audio_graph_add_node(g, "monitor", RR_AG_SINK));
-   assert(rr_audio_graph_port_register(g, "generator", 103, RR_SIGNAL_NUMBER, TRUE, 0, FALSE));
+   assert(rr_audio_graph_port_register_named(g, "generator", 103, RR_SIGNAL_NUMBER, TRUE, 0, FALSE, "Control Voltage"));
+   assert(rr_audio_graph_port_set_label(g, "generator", 103, "Loudness"));
    assert(rr_audio_graph_port_register(g, "generator", 104, RR_SIGNAL_PCM, TRUE, 16000, FALSE));
    assert(rr_audio_graph_port_register(g, "effect", 500, RR_SIGNAL_NUMBER, FALSE, 0, FALSE));
    assert(rr_audio_graph_port_register(g, "effect", 501, RR_SIGNAL_PCM, FALSE, 48000, FALSE));
@@ -61,6 +62,7 @@ static void typed_port_graph_tests(void) {
    assert(!rr_audio_graph_port_connect(g, "effect", 503, "generator", 103, NULL)); /* Wrong direction. */
    assert(rr_audio_graph_snapshot(g, view));
    assert(view->typed_port_count == 7 && view->typed_wire_count == 2);
+   assert(!strcmp(view->typed_ports[0].label, "Loudness"));
    assert(view->typed_wires[0].source_socket == 103 &&
           view->typed_wires[0].destination_socket == 500 &&
           view->typed_wires[0].signal_type == RR_SIGNAL_NUMBER);
@@ -68,6 +70,8 @@ static void typed_port_graph_tests(void) {
    assert(rr_audio_graph_append_pcm_snapshot(server, view, "rig1"));
    assert(rr_audio_graph_snapshot(server, combined));
    assert(combined->typed_port_count == 14 && combined->typed_wire_count == 4);
+   assert(!strcmp(combined->typed_ports[0].label, "Loudness"));
+   assert(!strcmp(combined->typed_ports[7].label, "Loudness"));
    assert(combined->typed_wires[2].src == 3 && combined->typed_wires[2].dst == 4);
    assert(!rr_audio_graph_append_pcm_snapshot(server, view, "rig0"));
    assert(rr_audio_graph_port_disconnect(g, first));
