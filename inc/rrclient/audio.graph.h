@@ -40,6 +40,19 @@ bool rr_audio_graph_port_connect(rr_audio_graph_t *graph,
                                  const char *destination, guint32 destination_socket,
                                  guint64 *wire_id);
 bool rr_audio_graph_port_disconnect(rr_audio_graph_t *graph, guint64 wire_id);
+/* Headless, synchronous typed signal fanout. Borrowed payload is valid only
+ * for the callback; no implicit sample-rate conversion, DSP allocation,
+ * TX/PTT permission or hardware access is performed here. A host's receive
+ * callback MUST independently authorize a hardware/PTT sink. */
+typedef gboolean (*rr_audio_graph_typed_receive_fn)(
+   const char *destination, guint32 socket_id, guint32 signal_type,
+   const void *payload, gsize bytes, void *user);
+gsize rr_audio_graph_port_emit(const rr_audio_graph_t *graph,
+                              const char *source, guint32 source_socket,
+                              guint32 signal_type, const void *payload,
+                              gsize bytes, rr_audio_graph_typed_receive_fn receive,
+                              void *user);
+
 
 bool rr_audio_graph_add_link(rr_audio_graph_t *graph, const char *src, const char *dst, rr_ag_link_type_t type);
 bool rr_audio_graph_add_channel_link(rr_audio_graph_t *graph, const char *src, const char *dst, rr_ag_link_type_t type, unsigned channels);
