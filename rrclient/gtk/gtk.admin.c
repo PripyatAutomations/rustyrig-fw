@@ -141,7 +141,7 @@ static bool admin_command_queue(admin_table_t *table, GtkWidget *status, const c
    dict_add(request, "command", command);
    dict_add(request, "tail", tail ? tail : "");
    dict_add(request, "target", target ? target : "");
-   const char *field_names[] = {"user.email", "user.real_name", "user.phone", "user.maxsessions", "sdr.owner"};
+   const char *field_names[] = {"user.email", "user.real_name", "user.phone", "user.maxsessions", "sdr.owner", "mesh.owner"};
 
    for (size_t i = 0; fields && i < G_N_ELEMENTS(field_names); i++) {
       const char *value = dict_get(fields, field_names[i], NULL);
