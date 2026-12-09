@@ -76,12 +76,18 @@ int main(void) {
       assert(rrs_vm_register_native(vm, host[i], fixture, &callbacks[i]));
    }
    rrs_value_t *ctx = rrs_dictionary();
+   /* Startup and reload must not recreate a deliberately removed block. */
    invoke(vm, RRSCRIPT_EVENT, "script.init", ctx);
-   assert(f.creates == 1 && f.present && !strcmp(f.slot, "16"));
    invoke(vm, RRSCRIPT_EVENT, "script.init", ctx);
-   assert(f.creates == 1); /* Startup replay never duplicates the block. */
+   assert(!f.creates && !f.present);
    invoke(vm, RRSCRIPT_COMMAND, "/listener", NULL);
+   assert(f.creates == 1 && f.present && !strcmp(f.slot, "16"));
    assert(f.opens == 1);
+   invoke(vm, RRSCRIPT_COMMAND, "/listener", NULL);
+   assert(f.creates == 1 && f.opens == 2);
+   f.present = false;
+   invoke(vm, RRSCRIPT_EVENT, "script.init", ctx);
+   assert(!f.present && f.creates == 1);
    invoke(vm, RRSCRIPT_COMMAND, "/listener-auto", NULL);
    invoke(vm, RRSCRIPT_COMMAND, "/listener-manual", NULL);
    assert(f.autos == 1 && f.manuals == 1);
@@ -107,6 +113,6 @@ int main(void) {
    }
    free(source);
    rrs_vm_free(vm);
-   puts("PASS: RustyScript stereo listener autoload, idempotence and controls");
+   puts("PASS: RustyScript stereo listener opt-in, deletion persistence and controls");
    return 0;
 }
