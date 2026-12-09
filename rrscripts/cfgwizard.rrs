@@ -200,7 +200,11 @@ event client.setup.wizard.open {
         if (profile == "") {
             profile = server.config.profile()
         }
-        wz_open(profile, "server", event.owner)
+        string owner = event.owner
+        if (owner == null) {
+            owner = ""
+        }
+        wz_open(profile, "server", owner)
     }
 }
 
