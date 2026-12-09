@@ -1559,6 +1559,13 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
                snprintf(virtual_path, sizeof(virtual_path), "/@%s%s", origin, original);
                dict_add(d, "file.path", virtual_path);
             }
+            /* Origin was verified against the signed relay reply above.
+             * Attach it only after signature verification, at the trusted
+             * local delivery boundary, for async editor reply correlation. */
+            if (!strcmp(dict_get(d, "msg.type", ""), "talk") &&
+                !strcmp(dict_get(d, "talk.cmd", ""), "admin")) {
+               dict_add(d, "talk.mesh-origin", origin);
+            }
             rr_relay_deliver(c->client, d);
             break;
          }
