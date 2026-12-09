@@ -6,6 +6,23 @@
 #include <rrclient/audio.graph.h>
 #include <rrclient/signal.gate.h>
 
+typedef struct {
+   unsigned calls;
+   guint32 socket;
+   guint32 type;
+   int number;
+} typed_wire_test_t;
+static gboolean typed_wire_receive(const char *dest, guint32 socket, guint32 type,
+                                   const void *data, gsize bytes, void *user) {
+   typed_wire_test_t *test = user;
+   assert(dest && !strcmp(dest, "effect"));
+   assert(type == RR_SIGNAL_NUMBER && bytes == sizeof(int));
+   test->calls++;
+   test->socket = socket;
+   test->type = type;
+   memcpy(&test->number, data, sizeof(int));
+   return TRUE;
+}
 static void typed_port_graph_tests(void) {
    rr_audio_graph_t *g = rr_audio_graph_new();
    rr_audio_graph_t *server = rr_audio_graph_new();
@@ -28,6 +45,16 @@ static void typed_port_graph_tests(void) {
    guint64 first = 0, second = 0;
    assert(rr_audio_graph_port_connect(g, "generator", 103, "effect", 500, &first));
    assert(first);
+   int payload = 123;
+   typed_wire_test_t observed = {0};
+   assert(rr_audio_graph_port_emit(g, "generator", 103, RR_SIGNAL_NUMBER,
+                                   &payload, sizeof(payload), typed_wire_receive,
+                                   &observed) == 1);
+   assert(observed.calls == 1 && observed.socket == 500 &&
+          observed.type == RR_SIGNAL_NUMBER && observed.number == 123);
+   assert(rr_audio_graph_port_emit(g, "generator", 103, RR_SIGNAL_PCM,
+                                   &payload, sizeof(payload), typed_wire_receive,
+                                   &observed) == 0);
    assert(!rr_audio_graph_port_connect(g, "generator", 103, "effect", 500, NULL));
    assert(rr_audio_graph_port_connect(g, "effect", 503, "monitor", 9, &second));
    assert(second != first);
@@ -45,6 +72,9 @@ static void typed_port_graph_tests(void) {
    assert(!rr_audio_graph_append_pcm_snapshot(server, view, "rig0"));
    assert(rr_audio_graph_port_disconnect(g, first));
    assert(!rr_audio_graph_port_disconnect(g, first));
+   assert(rr_audio_graph_port_emit(g, "generator", 103, RR_SIGNAL_NUMBER,
+                                   &payload, sizeof(payload), typed_wire_receive,
+                                   &observed) == 0);
    assert(rr_audio_graph_snapshot(g, view));
    assert(view->typed_wire_count == 1 && view->typed_wires[0].wire_id == second);
    g_free(view);
