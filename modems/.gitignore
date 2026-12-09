@@ -1,0 +1,16 @@
+# Locally compiled workers and generated test artifacts.
+/build/
+/rrmodem-*
+/ft8/rrmodem-ft8
+/ft8/rrmodem-ft4
+/ft8/build/
+/ft8/*.o
+/ft8/*.a
+# External decoder sources are fetched, not copied into Git.
+/ext/
+/third_party/
+/compile_commands.json
+*.o
+*.a
+*.so
+*.d
