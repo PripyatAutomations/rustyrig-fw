@@ -70,7 +70,7 @@ static GtkWidget *graph_canvas;
 static rr_audio_graph_snapshot_t *graph_snapshot;
 /* Draw core-declared plugin sockets without interpreting plugin or pin names.
  * The buffers are partitioned by node to keep pointers stable for this frame. */
-#define ROUTING_PLUGIN_PORTS_PER_NODE 32u
+#define ROUTING_PLUGIN_PORTS_PER_NODE RR_AUDIO_GRAPH_MAX_TYPED_PORTS_PER_NODE
 static rr_gtk_graph_port_t routing_plugin_ports[RR_AUDIO_GRAPH_MAX_NODES][ROUTING_PLUGIN_PORTS_PER_NODE];
 static char routing_plugin_labels[RR_AUDIO_GRAPH_MAX_NODES][ROUTING_PLUGIN_PORTS_PER_NODE][24];
 static rr_gtk_graph_signal_t routing_plugin_signal(guint32 type) {
