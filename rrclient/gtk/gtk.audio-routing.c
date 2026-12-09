@@ -1023,13 +1023,26 @@ static gboolean routing_intent_activate_supported(const routing_wire_intent_t *w
    char route = wire->dst_channels == 3 ? 'S' :
                 wire->dst_channels == 2 ? 'R' : 'L';
    if (g_str_has_prefix(from, "client-rx-") && !strcmp(to, "rx.mix")) {
-      audio_request_rx_stream_route(from, route);
+      /* Multiple persisted channel cords are one core route mask.
+       * Issuing L then R separately would overwrite the first wire. */
+      unsigned mask = 0;
+      for (guint i = 0; routing_wire_intents && i < routing_wire_intents->len; i++) {
+         const routing_wire_intent_t *peer = g_ptr_array_index(routing_wire_intents, i);
+         if (peer->kind == RR_AG_NORMAL && !strcmp(peer->from, wire->from) &&
+             !strcmp(peer->to, wire->to))
+            mask |= peer->dst_channels;
+      }
+      if (!mask || (mask & ~RR_AG_CHANNEL_STEREO))
+         return FALSE;
+      audio_request_rx_stream_route(from, mask == RR_AG_CHANNEL_STEREO ? 'S' :
+                                           mask == RR_AG_CHANNEL_RIGHT ? 'R' : 'L');
       return TRUE;
    }
    unsigned fx = 0;
    char tail = 0;
    if (sscanf(to, "proc.lv2.%u%c", &fx, &tail) == 1 &&
-       fx && fx <= RR_AUDIO_EFFECT_MAX) {
+       fx && fx <= RR_AUDIO_EFFECT_MAX &&
+       wire->dst_channels != RR_AG_CHANNEL_STEREO) {
       rr_audio_effect_request_t req = {
          .action = 'R', .slot = fx,
          .channel = wire->dst_channels == 2 ? 1u : 0u
@@ -1047,7 +1060,8 @@ static gboolean routing_intent_activate_supported(const routing_wire_intent_t *w
    }
    fx = 0;
    if (sscanf(from, "proc.lv2.%u%c", &fx, &tail) == 1 &&
-       fx && fx <= RR_AUDIO_EFFECT_MAX && !strcmp(to, "rx.mix")) {
+       fx && fx <= RR_AUDIO_EFFECT_MAX && !strcmp(to, "rx.mix") &&
+       wire->src_channels != RR_AG_CHANNEL_STEREO) {
       rr_audio_effect_request_t req = {
          .action = 'O', .slot = fx,
          .channel = wire->src_channels == 2 ? 1u : 0u,
