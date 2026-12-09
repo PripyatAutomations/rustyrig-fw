@@ -12331,7 +12331,7 @@ static void routing_wire_remove(GtkMenuItem *item, gpointer unused) {
    for (guint i = 0; i < graph_snapshot->link_count; i++) {
       const rr_ag_view_link_t *link = &graph_snapshot->links[i];
 
-      if (link->src >= graph_snapshot->node_count || link->dst >= graph_snapshot->node_count || link->kind != kind ||
+      if (link->src >= graph_snapshot->node_count || link->dst >= graph_snapshot->node_count || (gint)link->kind != kind ||
           (link->kind == RR_AG_NUMBER ? ch != link->control_pin
                                       : link->kind != RR_AG_CONTROL && !(link->dst_channels & (ch ? RR_AG_CHANNEL_RIGHT : RR_AG_CHANNEL_LEFT))) ||
           strcmp(from, graph_snapshot->nodes[link->src].id) || strcmp(to, graph_snapshot->nodes[link->dst].id)) {
@@ -14849,7 +14849,7 @@ static void routing_graph_commit_connected_target(gint source_index) {
       for (guint i = 0; i < graph_snapshot->link_count; i++) {
          rr_ag_view_link_t *edge = &graph_snapshot->links[i];
          if (edge->src == (guint)source_index && edge->dst == dst &&
-             edge->kind == routing_offline_kind &&
+             (gint)edge->kind == routing_offline_kind &&
              (edge->kind != RR_AG_NUMBER || edge->control_pin == routing_offline_dst_pin) &&
              edge->src_channels == src_bit && edge->dst_channels == dst_bit) {
             return;
