@@ -1947,7 +1947,13 @@ static void frontend_gtk_admin_result(const char *data, rrconn_t *connection) {
    }
    size_t pl = strlen(profile) + 1, dl = strlen(data ? data : "") + 1;
 
-   if (pl > 4096 || dl > 1024 * 1024) {
+   /* A populated server graph can exceed the old 1 MiB GTK event cap.
+    * Keep a bounded copy while logging oversize replies instead of silently
+    * abandoning the routing editor in its loading state. */
+   if (pl > 4096 || dl > 4 * 1024 * 1024) {
+      Log(LOG_WARN, "gtk.admin",
+          "Discarding administration result: profile_bytes=%zu payload_bytes=%zu (limit=4 MiB)",
+          pl, dl);
       return;
    }
    GtkAdminResultHeader h = {(uint32_t)pl, (uint32_t)dl};
