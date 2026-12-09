@@ -160,6 +160,7 @@ event ui.click {
 }
 event client.server.config.catalog {
     if (state.get("wz.active") != true || event.profile != wz_profile() ||
+        (wz_owner() != "" && event.owner != wz_owner()) ||
         event.action != "setting-result" || state.get("wz.pending") != "setting" ||
         event.key != state.get("wz.pending.key")) {
         return
