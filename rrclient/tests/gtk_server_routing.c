@@ -251,6 +251,7 @@ void gtk_freq_entry_set_tune_callback(GtkFreqEntry *fe, GtkFreqTuneFunc fn, void
 }
 
 static char last_profile[128], last_action[64], last_tail[16384];
+static char last_mesh_owner[37];
 static unsigned requests, status_subscriptions, status_unsubscriptions;
 static char last_status_rate[32];
 static gboolean selector_b_known = TRUE, selector_a_online = TRUE;
@@ -286,7 +287,8 @@ const char *rrclient_selected_server(void) {
 bool gtk_admin_command_event(GtkWidget *label, const char *profile, const char *action, const char *tail, const char *target, dict *fields) {
    (void)label;
    (void)target;
-   (void)fields;
+   g_strlcpy(last_mesh_owner, fields ? dict_get(fields, "mesh.owner", "") : "",
+             sizeof(last_mesh_owner));
    g_strlcpy(last_profile, profile ? profile : "", sizeof(last_profile));
    g_strlcpy(last_action, action ? action : "", sizeof(last_action));
    g_strlcpy(last_tail, tail ? tail : "", sizeof(last_tail));
@@ -702,6 +704,27 @@ int main(void) {
    selector_b.is_ws = true;
    server_selector_refresh(GTK_COMBO_BOX_TEXT(server_entry));
    assert(gtk_tree_model_iter_n_children(servers, NULL) == 2);
+   /* A mesh alias is not a connection profile; owner UUID is routed
+    * separately from the local authenticated session. */
+   dict *mesh_node = dict_new();
+   dict_add(mesh_node, "uuid", "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
+   dict_add(mesh_node, "alias", "rplywv00");
+   dict_add(mesh_node, "via", "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
+   assert(gtk_server_routing_result("server-mesh-nodes", "begin", NULL, "node-a"));
+   assert(gtk_server_routing_result("server-mesh-nodes", "row", mesh_node, "node-a"));
+   assert(gtk_server_routing_result("server-mesh-nodes", "end", NULL, "node-a"));
+   dict_free(mesh_node);
+   assert(gtk_tree_model_iter_n_children(servers, NULL) == 3);
+   const routing_mesh_node_t *mesh = g_ptr_array_index(routing_mesh_nodes, 0);
+   gtk_entry_set_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(server_entry))), mesh->label);
+   assert(!strcmp(selected(), "node-a"));
+   assert(!strcmp(routing_mesh_owner(), "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"));
+   assert(routing_admin_command_event(NULL, selected(), "audio-routing-get", "", NULL, NULL));
+   assert(!strcmp(last_profile, "node-a") && !strcmp(last_mesh_owner, mesh->owner));
+   gtk_entry_set_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(server_entry))), "node-a");
+   assert(!*routing_mesh_owner());
+   assert(routing_admin_command_event(NULL, selected(), "audio-routing-get", "", NULL, NULL));
+   assert(!*last_mesh_owner);
    /* Toolbar and empty-canvas context share the exact menu builder. */
    GtkWidget *add_menu = audio_add_menu_items();
    GList *categories = gtk_container_get_children(GTK_CONTAINER(add_menu));
