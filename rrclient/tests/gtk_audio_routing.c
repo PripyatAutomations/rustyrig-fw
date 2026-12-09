@@ -285,6 +285,24 @@ int main(int argc, char **argv) {
    assert(routing_plugin_socket_position(0, 72) == 1);
    assert(routing_plugin_socket_position(1, 499) == 0);
    assert(routing_plugin_socket_position(1, 71) == -1);
+   routing_position_t *pgen = routing_position("plugin.generator");
+   routing_position_t *psink = routing_position("plugin.receiver");
+   pgen->x = 100.;
+   pgen->y = 100.;
+   psink->x = 500.;
+   psink->y = 100.;
+   graph_missing_since[0] = graph_missing_since[1] = 0;
+   routing_show_inactive_blocks = TRUE;
+   gint found_node = -1, found_pin = -1;
+   gboolean found_input = TRUE;
+   assert(graph_port_at(pgen->x + plugin_ports[0].x,
+                        pgen->y + plugin_ports[0].y,
+                        &found_node, &found_pin, &found_input));
+   assert(found_node == 0 && found_pin == 0 && !found_input);
+   assert(graph_port_at(psink->x + RR_GTK_GRAPH_NODE_W * .09,
+                        psink->y + 55.,
+                        &found_node, &found_pin, &found_input));
+   assert(found_node == -2 && found_pin == 0 && found_input);
    graph_snapshot = prior_plugin_view;
    g_free(plugin_view);
 
