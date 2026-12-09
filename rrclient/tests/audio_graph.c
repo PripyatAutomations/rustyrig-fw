@@ -4,7 +4,54 @@
 #include <assert.h>
 #include <stdio.h>
 #include <rrclient/audio.graph.h>
+#include <rrclient/signal.gate.h>
 
+static void typed_port_graph_tests(void) {
+   rr_audio_graph_t *g = rr_audio_graph_new();
+   rr_audio_graph_t *server = rr_audio_graph_new();
+   rr_audio_graph_snapshot_t *view = g_new0(rr_audio_graph_snapshot_t, 1);
+   rr_audio_graph_snapshot_t *combined = g_new0(rr_audio_graph_snapshot_t, 1);
+   assert(g && server && view && combined);
+   assert(rr_audio_graph_add_node(g, "generator", RR_AG_SOURCE));
+   assert(rr_audio_graph_add_node(g, "effect", RR_AG_PROCESSOR));
+   assert(rr_audio_graph_add_node(g, "monitor", RR_AG_SINK));
+   assert(rr_audio_graph_port_register(g, "generator", 103, RR_SIGNAL_NUMBER, TRUE, 0, FALSE));
+   assert(rr_audio_graph_port_register(g, "generator", 104, RR_SIGNAL_PCM, TRUE, 16000, FALSE));
+   assert(rr_audio_graph_port_register(g, "effect", 500, RR_SIGNAL_NUMBER, FALSE, 0, FALSE));
+   assert(rr_audio_graph_port_register(g, "effect", 501, RR_SIGNAL_PCM, FALSE, 48000, FALSE));
+   assert(rr_audio_graph_port_register(g, "effect", 502, RR_SIGNAL_PCM, FALSE, 16000, FALSE));
+   assert(rr_audio_graph_port_register(g, "effect", 503, RR_SIGNAL_NUMBER, TRUE, 0, FALSE));
+   assert(rr_audio_graph_port_register(g, "monitor", 9, RR_SIGNAL_NUMBER, FALSE, 0, TRUE));
+   assert(!rr_audio_graph_port_register(g, "generator", 103, RR_SIGNAL_BOOL, TRUE, 0, FALSE));
+   assert(!rr_audio_graph_port_connect(g, "generator", 104, "effect", 501, NULL)); /* Rate mismatch. */
+   assert(!rr_audio_graph_port_connect(g, "generator", 103, "effect", 502, NULL)); /* Type mismatch. */
+   guint64 first = 0, second = 0;
+   assert(rr_audio_graph_port_connect(g, "generator", 103, "effect", 500, &first));
+   assert(first);
+   assert(!rr_audio_graph_port_connect(g, "generator", 103, "effect", 500, NULL));
+   assert(rr_audio_graph_port_connect(g, "effect", 503, "monitor", 9, &second));
+   assert(second != first);
+   assert(!rr_audio_graph_port_connect(g, "effect", 503, "generator", 103, NULL)); /* Wrong direction. */
+   assert(rr_audio_graph_snapshot(g, view));
+   assert(view->typed_port_count == 7 && view->typed_wire_count == 2);
+   assert(view->typed_wires[0].source_socket == 103 &&
+          view->typed_wires[0].destination_socket == 500 &&
+          view->typed_wires[0].signal_type == RR_SIGNAL_NUMBER);
+   assert(rr_audio_graph_append_pcm_snapshot(server, view, "rig0"));
+   assert(rr_audio_graph_append_pcm_snapshot(server, view, "rig1"));
+   assert(rr_audio_graph_snapshot(server, combined));
+   assert(combined->typed_port_count == 14 && combined->typed_wire_count == 4);
+   assert(combined->typed_wires[2].src == 3 && combined->typed_wires[2].dst == 4);
+   assert(!rr_audio_graph_append_pcm_snapshot(server, view, "rig0"));
+   assert(rr_audio_graph_port_disconnect(g, first));
+   assert(!rr_audio_graph_port_disconnect(g, first));
+   assert(rr_audio_graph_snapshot(g, view));
+   assert(view->typed_wire_count == 1 && view->typed_wires[0].wire_id == second);
+   g_free(view);
+   g_free(combined);
+   rr_audio_graph_free(g);
+   rr_audio_graph_free(server);
+}
 static void global_rig_graph_tests(void) {
    rr_audio_graph_t *source = rr_audio_graph_new();
    rr_audio_graph_t *server = rr_audio_graph_new();
@@ -154,6 +201,7 @@ static void graph_capacity_test(void) {
    rr_audio_graph_free(g);
 }
 int main(void) {
+   typed_port_graph_tests();
    global_rig_graph_tests();
    clock_domain_tests();
    graph_capacity_test();
