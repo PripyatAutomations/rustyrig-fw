@@ -800,6 +800,7 @@ typedef struct {
    rr_ag_link_type_t kind;
    guint8 src_channels, dst_channels, control_pin;
    gint64 last_attempt;
+   gboolean pending; /* Not yet acknowledged by a runtime snapshot. */
 } routing_wire_intent_t;
 static GPtrArray *routing_wire_intents;
 static void routing_intents_ensure(void) {
@@ -845,6 +846,7 @@ static void routing_intent_add(const rr_audio_graph_snapshot_t *g,
    intent->src_channels = edge->src_channels;
    intent->dst_channels = edge->dst_channels;
    intent->control_pin = edge->control_pin;
+   intent->pending = TRUE;
    g_ptr_array_add(routing_wire_intents, intent);
 }
 static void routing_intent_remove(const rr_audio_graph_snapshot_t *g,
@@ -891,6 +893,7 @@ static void routing_intents_restore(GKeyFile *file, const rr_audio_graph_snapsho
       intent->src_channels = g_key_file_get_integer(file, section, "src_channels", NULL);
       intent->dst_channels = g_key_file_get_integer(file, section, "dst_channels", NULL);
       intent->control_pin = g_key_file_get_integer(file, section, "control_pin", NULL);
+      intent->pending = TRUE;
       if (*intent->from && *intent->to && intent->kind >= RR_AG_NORMAL &&
           intent->kind <= RR_AG_NUMBER && intent->src_channels <= 3 &&
           intent->dst_channels <= 3)
@@ -922,11 +925,20 @@ static gboolean routing_intent_present(const routing_wire_intent_t *intent,
          return TRUE;
    return FALSE;
 }
-static void routing_intents_merge(rr_audio_graph_snapshot_t *g) {
-   for (guint i = 0; routing_wire_intents && i < routing_wire_intents->len &&
-                     g->link_count < RR_AUDIO_GRAPH_MAX_LINKS; i++) {
+static gboolean routing_wire_is_pending(const rr_audio_graph_snapshot_t *g,
+                                        const rr_ag_view_link_t *link) {
+   for (guint i = 0; routing_wire_intents && i < routing_wire_intents->len; i++) {
       const routing_wire_intent_t *intent = g_ptr_array_index(routing_wire_intents, i);
-      if (routing_intent_present(intent, g))
+      if (intent->pending && routing_intent_matches(intent, g, link))
+         return TRUE;
+   }
+   return FALSE;
+}
+static void routing_intents_merge(rr_audio_graph_snapshot_t *g) {
+   for (guint i = 0; routing_wire_intents && i < routing_wire_intents->len; i++) {
+      routing_wire_intent_t *intent = g_ptr_array_index(routing_wire_intents, i);
+      intent->pending = !routing_intent_present(intent, g);
+      if (!intent->pending || g->link_count >= RR_AUDIO_GRAPH_MAX_LINKS)
          continue;
       gint src = -1, dst = -1;
       for (guint j = 0; j < g->node_count; j++) {
@@ -5584,11 +5596,11 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
                                                                     : RR_GTK_GRAPH_NORMAL;
 
       if (kind == RR_GTK_GRAPH_NUMBER) {
-         edges[edge_count++] = (rr_gtk_graph_edge_t){.from = link->src, .to = link->dst, .kind = kind, .control_pin = link->control_pin};
+         edges[edge_count++] = (rr_gtk_graph_edge_t){.from = link->src, .to = link->dst, .kind = kind, .pending = routing_wire_is_pending(g, link), .control_pin = link->control_pin};
          continue;
       }
       if (kind == RR_GTK_GRAPH_BYPASS || kind == RR_GTK_GRAPH_CONTROL) {
-         edges[edge_count++] = (rr_gtk_graph_edge_t){.from = link->src, .to = link->dst, .kind = kind};
+         edges[edge_count++] = (rr_gtk_graph_edge_t){.from = link->src, .to = link->dst, .kind = kind, .pending = routing_wire_is_pending(g, link)};
          continue;
       }
 
@@ -5599,7 +5611,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          for (guint channel = 0; channel < 2; channel++) {
             edges[edge_count++] = (rr_gtk_graph_edge_t){.from = link->src,
                                                         .to = link->dst,
-                                                        .kind = kind,
+                                                        .kind = kind, .pending = routing_wire_is_pending(g, link),
                                                         .src_pin = link->src_channels == RR_AG_CHANNEL_RIGHT ? RR_GTK_GRAPH_PIN_RIGHT : RR_GTK_GRAPH_PIN_LEFT,
                                                         .dst_pin = channel ? RR_GTK_GRAPH_PIN_RIGHT : RR_GTK_GRAPH_PIN_LEFT};
          }
@@ -5609,7 +5621,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          edges[edge_count++] =
             (rr_gtk_graph_edge_t){.from = link->src,
                                   .to = link->dst,
-                                  .kind = kind,
+                                  .kind = kind, .pending = routing_wire_is_pending(g, link),
                                   .src_pin = RR_GTK_GRAPH_PIN_LEFT,
                                   .dst_pin = link->dst_channels == RR_AG_CHANNEL_STEREO
                                                 ? RR_GTK_GRAPH_PIN_LEFT
@@ -5620,7 +5632,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          edges[edge_count++] =
             (rr_gtk_graph_edge_t){.from = link->src,
                                   .to = link->dst,
-                                  .kind = kind,
+                                  .kind = kind, .pending = routing_wire_is_pending(g, link),
                                   .src_pin = RR_GTK_GRAPH_PIN_RIGHT,
                                   .dst_pin = link->dst_channels == RR_AG_CHANNEL_STEREO
                                                 ? RR_GTK_GRAPH_PIN_RIGHT
