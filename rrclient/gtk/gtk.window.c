@@ -1309,3 +1309,48 @@ bool gui_fullscreen_toggle(void) {
 
    return false;
 }
+
+
+/* Present the completed archive path only after the writer has succeeded.
+ * The entry remains selectable for keyboard copy as well as the button. */
+static void bug_report_copy_path(GtkButton *button, gpointer data) {
+   (void)button;
+   GtkEntry *entry = GTK_ENTRY(data);
+   GtkClipboard *clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
+   gtk_clipboard_set_text(clipboard, gtk_entry_get_text(entry), -1);
+}
+
+void gtk_bug_report_saved(const char *path) {
+   if (!path || !*path) {
+      return;
+   }
+
+   GtkWidget *dialog = gtk_dialog_new_with_buttons("Bug report saved",
+      GTK_IS_WINDOW(main_window) ? GTK_WINDOW(main_window) : NULL,
+      GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Close", GTK_RESPONSE_CLOSE, NULL);
+   gtk_window_set_default_size(GTK_WINDOW(dialog), 620, -1);
+   GtkWidget *area = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   gtk_container_set_border_width(GTK_CONTAINER(area), 16);
+   gtk_box_set_spacing(GTK_BOX(area), 10);
+
+   GtkWidget *message = gtk_label_new("Your bug report archive was saved here:");
+   gtk_label_set_xalign(GTK_LABEL(message), 0.0f);
+   gtk_box_pack_start(GTK_BOX(area), message, FALSE, FALSE, 0);
+
+   GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+   GtkWidget *entry = gtk_entry_new();
+   gtk_entry_set_text(GTK_ENTRY(entry), path);
+   gtk_editable_set_editable(GTK_EDITABLE(entry), FALSE);
+   gtk_widget_set_hexpand(entry, TRUE);
+   gtk_entry_set_activates_default(GTK_ENTRY(entry), FALSE);
+   gtk_box_pack_start(GTK_BOX(row), entry, TRUE, TRUE, 0);
+
+   GtkWidget *copy = gtk_button_new_with_label("Copy Path");
+   g_signal_connect(copy, "clicked", G_CALLBACK(bug_report_copy_path), entry);
+   gtk_box_pack_start(GTK_BOX(row), copy, FALSE, FALSE, 0);
+   gtk_box_pack_start(GTK_BOX(area), row, FALSE, FALSE, 0);
+   gtk_widget_show_all(dialog);
+   gtk_dialog_run(GTK_DIALOG(dialog));
+   gtk_widget_destroy(dialog);
+}
