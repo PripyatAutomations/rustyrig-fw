@@ -1,0 +1,11 @@
+# Standalone bridge/module build products.
+/build/
+/bin/
+/compile_commands.json
+*.o
+*.d
+*.so
+*.a
+# Downloaded optional decoder/source trees.
+/ext/
+/third_party/
