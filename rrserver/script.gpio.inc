@@ -18,7 +18,7 @@ static rrs_value_t *rrserver_script_gpio(rrs_vm_t *vm,int argc,
       }
       return list;
    }
-   if ((op==2 && argc==1 || op==3 && argc==2) &&
+   if (((op==2 && argc==1) || (op==3 && argc==2)) &&
        rrs_value_type(argv[0])==RRS_STRING &&
        (op!=3 || rrs_value_type(argv[1])==RRS_BOOL)) {
       const char *id=rrs_value_string(argv[0]);
@@ -38,3 +38,4 @@ static bool rrserver_script_register_gpio(rrs_vm_t *vm) {
           rrs_vm_register_native(vm,"gpio.get",rrserver_script_gpio,GINT_TO_POINTER(2)) &&
           rrs_vm_register_native(vm,"gpio.set",rrserver_script_gpio,GINT_TO_POINTER(3));
 }
+
