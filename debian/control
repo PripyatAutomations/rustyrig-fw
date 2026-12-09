@@ -56,11 +56,14 @@ Package: rustyrig-dev
 Architecture: all
 Section: libdevel
 Depends: ${misc:Depends}
-Description: Public RustyRig modem-worker development headers
- Versioned public process ABI definitions for independent RustyRig
- receive workers and adapters. Includes pkg-config metadata.
- Does not expose the private rrclient/rrserver implementation headers
- and does not grant TX or PTT permissions.
+Breaks: rustyrig-fwdsp (<< ${binary:Version})
+Replaces: rustyrig-fwdsp (<< ${binary:Version})
+Description: RustyRig development headers and external worker SDK
+ Installs the remaining headers maintained by rustyrig-fw in their
+ original include namespaces, along with the versioned modem-worker
+ ABI and pkg-config metadata. Internal headers are provided for
+ in-tree development only and are not a stable plugin ABI.
+ Does not grant TX or PTT permissions.
 
 Package: rustyrig-rrbridge
 Architecture: any
