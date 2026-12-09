@@ -5038,6 +5038,58 @@ static void audio_menu_ptt_gate(GtkMenuItem *item, gpointer unused) {
    gtk_widget_queue_draw(audio_canvas);
    audio_status_set("Rig PTT gate staged; APPLY to change the live server.");
 }
+/* Backend deletion is not a canvas decoration. The destination server owns
+ * its registry, persistent configuration, media channels and revision. */
+static void audio_delete_rig(guint index) {
+   if (!audio_editable || !audio_loaded || audio_dirty || *audio_pending_kind ||
+       !audio_rigs || index >= audio_rigs->len || !audio_document) {
+      audio_status_set("Apply or discard staged changes before deleting a rig.");
+      return;
+   }
+   const rr_server_audio_rig_view_t *rig = g_ptr_array_index(audio_rigs, index);
+   rr_audio_route_document_t *preview = g_memdup2(audio_document, sizeof(*preview));
+   gboolean valid = preview &&
+      rr_audio_route_document_remove_rig(preview, rig->id, rig->alias);
+   g_free(preview);
+   if (!valid) {
+      audio_status_set("Cannot safely remove this rig and its dependent graph edges.");
+      return;
+   }
+   char title[160], warning[512], confirmation[128];
+   g_snprintf(title, sizeof(title), "Delete rig %s?", rig->alias);
+   g_snprintf(warning, sizeof(warning),
+      "Permanently remove rig %s, its backend, VFOs, modem blocks, "
+      "RX/TX routes, room bindings and media channels. Shared sound devices "
+      "and unrelated rig blocks will be preserved. This cannot be undone.",
+      rig->alias);
+   g_snprintf(confirmation, sizeof(confirmation), "DELETE %s", rig->alias);
+   rrui_confirm_spec_t prompt = {
+      .title = title,
+      .summary = warning,
+      .impact = "All active streams for this rig will be disconnected.",
+      .target = audio_view_identity(),
+      .required_role = "owner or superadmin",
+      .confirmation = confirmation,
+      .severity = RRUI_CONFIRM_PRIVILEGED
+   };
+   if (!rr_gtk_confirm_operation(NULL, &prompt)) {
+      return;
+   }
+   char revision[40];
+   g_snprintf(revision, sizeof(revision), "%" G_GINT64_FORMAT, audio_revision);
+   if (routing_admin_command_event(audio_status, audio_profile, "rig-delete",
+                                    revision, rig->id, NULL)) {
+      audio_pending_start("delete");
+      audio_status_set("Deleting rig on owning server; awaiting confirmation…");
+   }
+}
+static void audio_menu_delete_rig(GtkMenuItem *item, gpointer unused) {
+   (void)unused;
+   guint n = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(item), "rig"));
+   if (n) {
+      audio_delete_rig(n - 1u);
+   }
+}
 static void audio_block_menu(GdkEventButton *event, guint rig_index, guint slot) {
    if (!audio_editable || !audio_loaded || !audio_rigs || rig_index >= audio_rigs->len || slot >= SB_COUNT) {
       return;
@@ -5125,6 +5177,11 @@ static void audio_block_menu(GdkEventButton *event, guint rig_index, guint slot)
       audio_menu_item_data(toggle, rig_index, slot);
       g_signal_connect(toggle, "activate", G_CALLBACK(audio_menu_rig_enabled), NULL);
       gtk_menu_shell_append(GTK_MENU_SHELL(menu), toggle);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+      GtkWidget *remove = gtk_menu_item_new_with_label("Delete Rig…");
+      audio_menu_item_data(remove, rig_index, slot);
+      g_signal_connect(remove, "activate", G_CALLBACK(audio_menu_delete_rig), NULL);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu), remove);
       /* Physical mic/speaker selection lives exclusively in Sound Card
        * blocks. The rig backend owns only CAT/PTT/control ports. */
    }
@@ -7159,6 +7216,23 @@ static gboolean audio_canvas_key_action(GtkWidget *widget, GdkEventKey *event, g
       server_marks_save();
       return TRUE;
    }
+   if ((event->keyval == GDK_KEY_Delete ||
+        event->keyval == GDK_KEY_BackSpace) && audio_loaded && audio_rigs) {
+      guint candidate = G_MAXUINT, selected_count = 0;
+      for (guint i = 0; i < audio_rigs->len * SB_COUNT; i++) {
+         if (!audio_selected_nodes[i]) {
+            continue;
+         }
+         selected_count++;
+         if (i % SB_COUNT == SB_RIG) {
+            candidate = i / SB_COUNT;
+         }
+      }
+      if (selected_count == 1 && candidate != G_MAXUINT) {
+         audio_delete_rig(candidate);
+         return TRUE;
+      }
+   }
    if (shortcut == RRUI_GTK_PATCH_KEY_SELECT_ALL) {
       memset(audio_selected_nodes,0,sizeof(audio_selected_nodes));
       if (audio_loaded && audio_rigs) {
@@ -9065,6 +9139,20 @@ gboolean gtk_server_routing_result(const char *table, const char *action, dict *
       return TRUE;
    }
    if (!g_strcmp0(table, "server-audio-routing")) {
+      if (!g_strcmp0(action, "rig-deleted") && row &&
+          !g_strcmp0(profile, audio_profile)) {
+         audio_pending_stop(NULL);
+         const char *alias = dict_get(row, "alias", "rig");
+         if (dict_get_bool(row, "live", FALSE)) {
+            gchar *notice = g_strdup_printf("Rig %s deleted. Reloading server graph…", alias);
+            audio_status_set(notice);
+            g_free(notice);
+         } else {
+            audio_status_set("Rig deletion saved, but live cleanup failed. Restart rrserver to finish retirement.");
+         }
+         audio_fetch(NULL, NULL);
+         return TRUE;
+      }
       if (!g_strcmp0(action, "status-rig"))
          return audio_status_runtime_result(action, row, profile);
       if (!g_strcmp0(action, "snapshot")) {
