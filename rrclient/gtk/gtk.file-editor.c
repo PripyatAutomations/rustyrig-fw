@@ -3542,7 +3542,7 @@ static gchar *bug_report_redact(const gchar *source) {
    const struct { const gchar *pattern, *replacement; } rules[] = {
       {"(?i)\\b[A-R]{2}[0-9]{2}[A-X]{2}(?:[0-9]{2})?\\b", "$GRID"},
       {"(?i)\\b[[:alnum:]._%+-]+@[[:alnum:].-]+\\.[A-Za-z]{2,}\\b", "$EMAIL"},
-      {"(?i)(password|passwd|token|secret|authorization)([ \t]*[:=][ \t]*)([^ \t\r\n,;]+)", "$1$2$REDACTED"}
+      {"(?i)(password|passwd|token|secret|authorization)([ \t]*[:=][ \t]*)([^ \t\r\n,;]+)", "\\1\\2$REDACTED"}
    };
    for (guint i = 0; i < G_N_ELEMENTS(rules); i++) {
       GError *error = NULL;
