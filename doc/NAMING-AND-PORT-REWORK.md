@@ -16,6 +16,33 @@ The remaining sections record the original design and acceptance criteria. Treat
 
  Public names may change during alpha. Do not preserve accidental API inconsistencies as permanent aliases. Coordinate changes across repositories and update all bundled scripts, saved graphs, tests, and docs in the same migration. Current contracts belong in rustyrig-doc, not this proposal.
 
+## December 8 typed-wire implementation update
+
+The portable `librustyaxe` patchbay now retains graph-local cable IDs,
+source/destination numeric socket IDs and resolved signal types; cable lookup,
+mute and disconnect can address the cable itself without matching captions.
+The headless `rrclient/audio.graph` model also supports arbitrary concrete
+`RR_SIGNAL_*` port declarations, stable numeric socket IDs, optional display
+labels, direction, bounded input multiplicity, PCM clock checks, cycle checks,
+and typed wire IDs. Typed descriptors and wires travel in value snapshots and
+through transactional rig-namespace merges. A host callback may synchronously
+deliver a typed signal to an authorized consumer; it does **not** grant
+hardware permissions or run a DSP engine on its own.
+
+The GTK local Routing adapter now displays unknown plugin ports by their
+descriptors and uses the shared exact-port renderer for plugin-to-plugin
+typed wires. The graph trace and PCM-provenance walker include typed wires.
+New headless and GTK regression cases exercise these contracts.
+
+**Still pending:** port registration from every native block/plugin host,
+durable core-owned graph edits/replay for arbitrary ports across client and
+server, client/server DSP executor adapters and remote revisioned transactions.
+The earlier audio `L/R` view still coexists with the typed graph during
+migration. Consequently a saved generic connection is **not** proof that
+audio or control delivery is active. Server-side transmit/PTT authorization
+remains a separate final-sink requirement. This checkpoint must not be
+described as complete universal executor parity.
+
 ## P0: Typed sockets, not name-based wiring
 
 Follow modular synthesizer/plugin host practice: VCV Rack uses module-local indexed ports with separately configured labels, carrying voltage; Carla distinguishes audio, CV and MIDI using patchbay type flags. References:
