@@ -12178,13 +12178,12 @@ static void graph_set_channel(guint source, gint channel, gboolean connect) {
          }
       }
       if (mask && graph_snapshot->link_count < RR_AUDIO_GRAPH_MAX_LINKS) {
-         graph_snapshot->links[graph_snapshot->link_count++] =
-            (rr_ag_view_link_t){.src = source, .dst = destination, .kind = RR_AG_NORMAL,
-                                .channels = mask, .src_channels = mask, .dst_channels = mask};
+         rr_ag_view_link_t *edge = &graph_snapshot->links[graph_snapshot->link_count++];
+         *edge = (rr_ag_view_link_t){.src = source, .dst = destination, .kind = RR_AG_NORMAL,
+                                     .channels = mask, .src_channels = mask, .dst_channels = mask};
+         routing_intent_add(graph_snapshot, edge);
       }
       node->route = mask == 3 ? 'S' : mask == 1 ? 'L' : mask == 2 ? 'R' : 'M';
-      if (mask)
-         routing_intent_add(graph_snapshot, &graph_snapshot->links[graph_snapshot->link_count - 1]);
       routing_blueprint_save(graph_snapshot);
       graph_canvas_update_size();
       return;
