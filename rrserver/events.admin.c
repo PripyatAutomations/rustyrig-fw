@@ -313,6 +313,9 @@ bool rrserver_admin_send(rrconn_t *client, const char *table, const char *action
    dict_add(reply, "talk.cmd", "admin");
    dict_add(reply, "talk.target", table);
    dict_add(reply, "talk.action", action);
+   /* Origin is determined by the owning server, not a forwarded client field.
+    * GTK uses this to discard stale replies after switching mesh targets. */
+   dict_add(reply, "talk.server", rrserver_links_node());
    dict_add(reply, "talk.data", payload ? payload : "{}");
    bool sent = ws_send_dict(NULL, client, reply, WEBSOCKET_OP_TEXT);
    free(payload);
