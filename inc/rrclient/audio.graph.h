@@ -9,7 +9,8 @@
 #include <stdbool.h>
 typedef struct rr_audio_graph rr_audio_graph_t;
 typedef enum { RR_AG_SOURCE, RR_AG_PROCESSOR, RR_AG_MIXER, RR_AG_SINK } rr_ag_node_type_t;
-typedef enum { RR_AG_NORMAL = 0, RR_AG_BYPASS, RR_AG_CONTROL, RR_AG_NUMBER } rr_ag_link_type_t;
+typedef enum { RR_AG_NORMAL = 0, RR_AG_BYPASS, RR_AG_CONTROL, RR_AG_NUMBER,
+               RR_AG_TYPED } rr_ag_link_type_t;
 #define RR_AG_CHANNEL_LEFT 1u
 #define RR_AG_CHANNEL_RIGHT 2u
 #define RR_AG_CHANNEL_STEREO (RR_AG_CHANNEL_LEFT | RR_AG_CHANNEL_RIGHT)
