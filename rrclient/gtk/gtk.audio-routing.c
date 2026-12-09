@@ -1077,6 +1077,8 @@ static rr_audio_graph_snapshot_t *routing_blueprint_restore(void) {
       valid = e->src < graph->node_count && e->dst < graph->node_count &&
               e->kind >= RR_AG_NORMAL && e->kind <= RR_AG_NUMBER;
    }
+   if (valid)
+      routing_intents_restore(file, graph);
    g_key_file_unref(file);
    g_free(saved);
    if (!valid) {
@@ -1134,6 +1136,7 @@ static void routing_blueprint_save(const rr_audio_graph_snapshot_t *graph) {
       g_key_file_set_integer(file, section, "dst_channels", e->dst_channels);
       g_key_file_set_integer(file, section, "control_pin", e->control_pin);
    }
+   routing_intents_save(file);
    char *text = g_key_file_to_data(file, NULL, NULL);
    if (text && g_strcmp0(text, routing_blueprint_last)) {
       if (rrclient_database_setting_set(ROUTING_BLUEPRINT_KEY, text)) {
@@ -7527,6 +7530,8 @@ static void routing_graph_snapshot_event(const rr_event_message_t *message, void
          merged->links[merged->link_count++] = link;
    }
 
+   /* Explicit graph edits survive reconnection independently of worker state. */
+   routing_intents_merge(merged);
    if (topology_changed) {
       graph_node_drag = -1;
 
@@ -8620,6 +8625,7 @@ static gboolean routing_forget_inactive_block(const char *id) {
       }
    if (removed == graph_snapshot->node_count)
       return FALSE;
+   routing_intent_drop_node(&graph_snapshot->nodes[removed]);
    char saved_alias[64] = {0};
    (void)routing_saved_room_identity(graph_snapshot->nodes[removed].stream_profile,
                                     graph_snapshot->nodes[removed].stream_room, saved_alias);
@@ -12310,6 +12316,8 @@ static gboolean routing_disconnect_link(guint index, gint channel) {
    if (graph_missing_since[link->src] || graph_missing_since[link->dst]) {
       /* No live worker owns this wire. Only change the saved topology. */
       rr_ag_view_link_t *edge = &graph_snapshot->links[index];
+      rr_ag_view_link_t original = *edge;
+      routing_intent_remove(graph_snapshot, &original);
       if (edge->kind == RR_AG_NORMAL) {
          unsigned bit = channel ? RR_AG_CHANNEL_RIGHT : RR_AG_CHANNEL_LEFT;
          edge->dst_channels &= ~bit;
@@ -12323,6 +12331,8 @@ static gboolean routing_disconnect_link(guint index, gint channel) {
          memmove(edge, edge + 1,
                  (graph_snapshot->link_count - index - 1) * sizeof(*edge));
          graph_snapshot->link_count--;
+      } else {
+         routing_intent_add(graph_snapshot, edge);
       }
       routing_blueprint_save(graph_snapshot);
       graph_canvas_update_size();
@@ -15015,6 +15025,7 @@ static void routing_graph_commit_connected_target(gint source_index) {
                                  .src_channels = src_bit, .dst_channels = dst_bit,
                                  .channels = src_bit,
                                  .control_pin = routing_offline_dst_pin};
+      routing_intent_add(graph_snapshot, edge);
       routing_blueprint_save(graph_snapshot);
       graph_canvas_update_size();
       return;
