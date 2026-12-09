@@ -8428,6 +8428,45 @@ static const char *selected(void) {
 }
 static void server_changed(GtkComboBox *combo, gpointer user) {
    (void)user;
+   const char *next_profile = selected();
+   const char *next_owner = routing_mesh_owner();
+   if (audio_dirty && audio_loaded &&
+       (g_strcmp0(next_profile, audio_profile) ||
+        g_strcmp0(next_owner, audio_owner))) {
+      rrui_confirm_spec_t prompt = {
+         .title = "Discard staged server routing?",
+         .summary = "Changing the mesh target discards unapplied graph changes.",
+         .impact = "Your staged cables and block positions will be lost.",
+         .target = audio_view_identity(),
+         .required_role = "owner or superadmin",
+         .confirmation = "DISCARD",
+         .severity = RRUI_CONFIRM_PRIVILEGED
+      };
+      if (!rr_gtk_confirm_operation(NULL, &prompt)) {
+         const char *restore = audio_profile;
+         if (*audio_owner && routing_mesh_nodes) {
+            for (guint i = 0; i < routing_mesh_nodes->len; i++) {
+               const routing_mesh_node_t *node =
+                  g_ptr_array_index(routing_mesh_nodes, i);
+               if (!strcmp(node->owner, audio_owner) &&
+                   !strcmp(node->profile, audio_profile)) {
+                  restore = node->label;
+                  break;
+               }
+            }
+         }
+         g_signal_handlers_block_by_func(combo, G_CALLBACK(server_changed), NULL);
+         if (!gtk_combo_box_set_active_id(combo, restore)) {
+            GtkWidget *entry = gtk_bin_get_child(GTK_BIN(combo));
+            gtk_entry_set_text(GTK_ENTRY(entry), restore);
+         }
+         g_signal_handlers_unblock_by_func(combo, G_CALLBACK(server_changed), NULL);
+         return;
+      }
+   }
+   if (*audio_profile) {
+      server_marks_save();
+   }
    /* Live Apply is authorized for one selected remote server only. A
     * target switch always requires explicit opt-in again. */
    if (GTK_IS_TOGGLE_BUTTON(server_live_apply_toggle) && audio_live_apply_enabled)
@@ -8439,7 +8478,7 @@ static void server_changed(GtkComboBox *combo, gpointer user) {
    may_edit = FALSE;
    audio_loaded = FALSE;
    audio_editable = FALSE;
-   audio_profile[0] = 0;
+   audio_profile[0] = audio_owner[0] = 0;
    audio_sdr_pending = FALSE;
    audio_sdr_open_on_end = FALSE;
    audio_rigs_clear();
