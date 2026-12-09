@@ -791,6 +791,18 @@ static gint64 graph_missing_since[RR_AUDIO_GRAPH_MAX_NODES];
  * pretending to have an open worker or a live PCM cable. */
 #define ROUTING_BLUEPRINT_KEY "audio.graph.saved-topology.v1"
 static char *routing_blueprint_last;
+/* Offline utility processors retain their signal pin layout. */
+static GHashTable *routing_saved_utility_kinds;
+static char routing_saved_utility_kind(const char *id) {
+   return routing_saved_utility_kinds ?
+      (char)GPOINTER_TO_UINT(g_hash_table_lookup(routing_saved_utility_kinds, id)) : 0;
+}
+static void routing_saved_utility_set(const char *id, char kind) {
+   if (!id || !*id || !kind) return;
+   if (!routing_saved_utility_kinds)
+      routing_saved_utility_kinds = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+   g_hash_table_replace(routing_saved_utility_kinds, g_strdup(id), GUINT_TO_POINTER((unsigned char)kind));
+}
 /* client-rx-N is process-local. The saved presentation identity instead
  * follows its server profile and room, independent of connect order. */
 static gboolean routing_saved_room_identity(const char *profile, const char *room, char out[64]) {
@@ -877,6 +889,11 @@ static rr_audio_graph_snapshot_t *routing_blueprint_restore(void) {
       routing_blueprint_text(file, section, "rig", n->rig, sizeof(n->rig));
       routing_blueprint_text(file, section, "profile", n->stream_profile, sizeof(n->stream_profile));
       routing_blueprint_text(file, section, "room", n->stream_room, sizeof(n->stream_room));
+       if (g_str_has_prefix(n->id, "proc.utility.")) {
+          int kind = g_key_file_get_integer(file, section, "utility_kind", NULL);
+          if (kind > 0 && kind <= 255)
+             routing_saved_utility_set(n->id, (char)kind);
+       }
       /* Never reuse an ephemeral client-rx-N identity from the previous
        * process: the same numeric ID may now represent another receiver. */
       if (g_str_has_prefix(n->id, "client-rx-") && *n->stream_profile && *n->stream_room) {
@@ -939,6 +956,18 @@ static void routing_blueprint_save(const rr_audio_graph_snapshot_t *graph) {
       g_key_file_set_string(file, section, "rig", n->rig);
       g_key_file_set_string(file, section, "profile", n->stream_profile);
       g_key_file_set_string(file, section, "room", n->stream_room);
+       if (g_str_has_prefix(n->id, "proc.utility.")) {
+          unsigned slot = 0;
+          rr_audio_utility_info_t info;
+          char kind = routing_saved_utility_kind(n->id);
+          if (sscanf(n->id, "proc.utility.%u", &slot) == 1 &&
+              rr_audio_utility_get(slot, &info)) {
+             kind = info.kind;
+             routing_saved_utility_set(n->id, kind);
+          }
+          if (kind)
+             g_key_file_set_integer(file, section, "utility_kind", (unsigned char)kind);
+       }
    }
    for (guint i = 0; i < graph->link_count; i++) {
       char section[32];
@@ -11626,7 +11655,8 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
       double px = routing_node_x(n) + RR_GTK_GRAPH_NODE_W;
       double py = routing_node_y(n);
 
-      if (graph_snapshot->nodes[i].read_only && strcmp(n->id, "src.client.dsp0") && !routing_offline_rx(i)) {
+      if (graph_snapshot->nodes[i].read_only && strcmp(n->id, "src.client.dsp0") &&
+           !graph_missing_since[i]) {
          continue;
       }
 
