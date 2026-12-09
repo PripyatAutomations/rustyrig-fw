@@ -18,6 +18,9 @@
 #include <stddef.h>
 #include <stdarg.h>
 #include <stdlib.h>
+#include <errno.h>
+#include <glib/gstdio.h>
+#include "gtk.window.h"
 #include <stdint.h>
 #include <stdbool.h>
 #include <unistd.h>
@@ -3511,6 +3514,231 @@ static void debug_open_log_settings(GtkButton *button, gpointer user) {
    gtk_popover_popdown(GTK_POPOVER(user));
    gtk_log_settings_open();
 }
+
+/* Bug reports deliberately include a previewable text log, not the configuration
+ * database. Every artifact is staged in a private temporary directory. */
+static gchar *bug_report_redact(const gchar *source) {
+   gchar *result = g_strdup(source ? source : "");
+   const gchar *home = g_get_home_dir();
+   const gchar *user = g_get_user_name();
+   if (home && *home) {
+      gchar **parts = g_strsplit(result, home, -1);
+      g_free(result);
+      result = g_strjoinv("$HOME", parts);
+      g_strfreev(parts);
+   }
+   if (user && strlen(user) > 2) {
+      gchar *quoted = g_regex_escape_string(user, -1);
+      gchar *pattern = g_strdup_printf("(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])", quoted);
+      GRegex *regex = g_regex_new(pattern, 0, 0, NULL);
+      if (regex) {
+         gchar *next = g_regex_replace_literal(regex, result, -1, 0, "$USER", 0, NULL);
+         if (next) { g_free(result); result = next; }
+         g_regex_unref(regex);
+      }
+      g_free(pattern);
+      g_free(quoted);
+   }
+   const struct { const gchar *pattern, *replacement; } rules[] = {
+      {"(?i)\\b[A-R]{2}[0-9]{2}[A-X]{2}(?:[0-9]{2})?\\b", "$GRID"},
+      {"(?i)\\b[[:alnum:]._%+-]+@[[:alnum:].-]+\\.[A-Za-z]{2,}\\b", "$EMAIL"},
+      {"(?i)(password|passwd|token|secret|authorization)([ \t]*[:=][ \t]*)([^ \t\r\n,;]+)", "$1$2$REDACTED"}
+   };
+   for (guint i = 0; i < G_N_ELEMENTS(rules); i++) {
+      GError *error = NULL;
+      GRegex *regex = g_regex_new(rules[i].pattern, G_REGEX_OPTIMIZE, 0, &error);
+      if (regex) {
+         gchar *next = g_regex_replace(regex, result, -1, 0, rules[i].replacement, 0, &error);
+         if (next) { g_free(result); result = next; }
+         g_regex_unref(regex);
+      }
+      if (error) g_error_free(error);
+   }
+   return result;
+}
+
+static gchar *bug_report_log_path(void) {
+   const gchar *configured = cfg_get("log.file");
+   if (!configured || !*configured || !strcmp(configured, "-")) return NULL;
+   if (!strcmp(configured, "~")) return g_strdup(g_get_home_dir());
+   if (g_str_has_prefix(configured, "~/"))
+      return g_build_filename(g_get_home_dir(), configured + 2, NULL);
+   if (g_path_is_absolute(configured)) return g_strdup(configured);
+   return g_build_filename(g_get_current_dir(), configured, NULL);
+}
+
+static void bug_report_error(GtkWindow *parent, const gchar *error) {
+   GtkWidget *dialog = gtk_message_dialog_new(parent, GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+      GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, "Could not save bug report");
+   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "%s", error ? error : "Unknown error");
+   gtk_dialog_run(GTK_DIALOG(dialog));
+   gtk_widget_destroy(dialog);
+}
+
+static gboolean bug_report_capture(const gchar *filename, GError **error) {
+   if (!GTK_IS_WIDGET(main_window) || !gtk_widget_get_window(main_window)) {
+      g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "Main window is not available for screenshot");
+      return FALSE;
+   }
+   GdkWindow *window = gtk_widget_get_window(main_window);
+   gint width = gdk_window_get_width(window), height = gdk_window_get_height(window);
+   GdkPixbuf *pixbuf = gdk_pixbuf_get_from_window(window, 0, 0, width, height);
+   if (!pixbuf) {
+      g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "Could not capture main window");
+      return FALSE;
+   }
+   gboolean success = gdk_pixbuf_save(pixbuf, filename, "png", error, NULL);
+   g_object_unref(pixbuf);
+   return success;
+}
+
+static void debug_open_bug_report(GtkButton *button, gpointer popover) {
+   (void)button;
+   gtk_popover_popdown(GTK_POPOVER(popover));
+   GtkWindow *parent = GTK_IS_WINDOW(main_window) ? GTK_WINDOW(main_window) : NULL;
+   GtkWidget *dialog = gtk_dialog_new_with_buttons("Create Bug Report", parent,
+      GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel", GTK_RESPONSE_CANCEL, "_Save Report", GTK_RESPONSE_ACCEPT, NULL);
+   gtk_window_set_default_size(GTK_WINDOW(dialog), 760, 540);
+   GtkWidget *area = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   gtk_container_set_border_width(GTK_CONTAINER(area), 12);
+   gtk_box_set_spacing(GTK_BOX(area), 9);
+   GtkWidget *intro = gtk_label_new("Review the diagnostic log before saving. The archive remains on your computer until you share it.");
+   gtk_label_set_line_wrap(GTK_LABEL(intro), TRUE);
+   gtk_label_set_xalign(GTK_LABEL(intro), 0);
+   gtk_box_pack_start(GTK_BOX(area), intro, FALSE, FALSE, 0);
+   GtkWidget *redact = gtk_check_button_new_with_label("Redact usernames, home paths, grid squares and common secrets");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(redact), TRUE);
+   gtk_box_pack_start(GTK_BOX(area), redact, FALSE, FALSE, 0);
+   GtkWidget *screenshot = gtk_check_button_new_with_label("Include screenshot of entire client window");
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(screenshot), TRUE);
+   gtk_box_pack_start(GTK_BOX(area), screenshot, FALSE, FALSE, 0);
+   GtkWidget *warning = gtk_label_new("Redaction is best-effort. SQL traces and screenshots may contain sensitive information; inspect before sharing.");
+   gtk_label_set_line_wrap(GTK_LABEL(warning), TRUE);
+   gtk_label_set_xalign(GTK_LABEL(warning), 0);
+   gtk_box_pack_start(GTK_BOX(area), warning, FALSE, FALSE, 0);
+   GtkWidget *loglabel = gtk_label_new("Log preview (editable — remove any lines you do not wish to share):");
+   gtk_label_set_xalign(GTK_LABEL(loglabel), 0);
+   gtk_box_pack_start(GTK_BOX(area), loglabel, FALSE, FALSE, 0);
+   GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
+   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+   gtk_widget_set_vexpand(scroll, TRUE);
+   GtkWidget *view = gtk_text_view_new();
+   gtk_text_view_set_monospace(GTK_TEXT_VIEW(view), TRUE);
+   gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(view), GTK_WRAP_NONE);
+   gtk_container_add(GTK_CONTAINER(scroll), view);
+   gtk_box_pack_start(GTK_BOX(area), scroll, TRUE, TRUE, 0);
+   gchar *logfile = bug_report_log_path();
+   gchar *contents = NULL;
+   gsize length = 0;
+   GError *read_error = NULL;
+   if (logfile && g_file_get_contents(logfile, &contents, &length, &read_error)) {
+      /* Bound the dialog and archive size to the tail of the active log. */
+      if (length > 4 * 1024 * 1024) {
+         gchar *tail = g_strdup(contents + length - 4 * 1024 * 1024);
+         g_free(contents);
+         contents = tail;
+      }
+      if (!g_utf8_validate(contents, -1, NULL)) {
+         gchar *valid = g_utf8_make_valid(contents, -1);
+         g_free(contents);
+         contents = valid;
+      }
+      gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(view)), contents, -1);
+   } else {
+      gtk_text_buffer_set_text(gtk_text_view_get_buffer(GTK_TEXT_VIEW(view)),
+         "Runtime log file unavailable. Add details here before saving.\n", -1);
+   }
+   g_clear_error(&read_error);
+   g_free(contents);
+   gtk_widget_show_all(dialog);
+   if (gtk_dialog_run(GTK_DIALOG(dialog)) != GTK_RESPONSE_ACCEPT) {
+      gtk_widget_destroy(dialog);
+      g_free(logfile);
+      return;
+   }
+   GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));
+   GtkTextIter begin, end;
+   gtk_text_buffer_get_bounds(buffer, &begin, &end);
+   gchar *edited = gtk_text_buffer_get_text(buffer, &begin, &end, FALSE);
+   gboolean do_redact = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(redact));
+   gboolean do_screenshot = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(screenshot));
+   gchar *safe = do_redact ? bug_report_redact(edited) : g_strdup(edited);
+   g_free(edited);
+
+   GError *error = NULL;
+   gchar *root = g_build_filename(g_get_user_data_dir(), "rustyrig", "bug-reports", NULL);
+   gchar *work = NULL, *archive = NULL, *log_output = NULL, *meta = NULL, *png = NULL;
+   gboolean ok = (g_mkdir_with_parents(root, 0700) == 0);
+   if (!ok) g_set_error(&error, G_IO_ERROR, g_io_error_from_errno(errno), "Cannot create %s: %s", root, g_strerror(errno));
+   if (ok) {
+      work = g_dir_make_tmp("rustyrig-bug-report-XXXXXX", &error);
+      ok = work != NULL;
+   }
+   if (ok) {
+      log_output = g_build_filename(work, "rrclient.log", NULL);
+      ok = g_file_set_contents(log_output, safe, -1, &error);
+   }
+   if (ok) {
+      meta = g_build_filename(work, "report.txt", NULL);
+      gchar *details = g_strdup_printf("RustyRig client bug report\nRedaction: %s\nScreenshot: %s\nSource log: %s\n",
+         do_redact ? "enabled" : "disabled", do_screenshot ? "included" : "not included",
+         do_redact ? "$LOGFILE" : (logfile ? logfile : "(unavailable)"));
+      ok = g_file_set_contents(meta, details, -1, &error);
+      g_free(details);
+   }
+   if (ok && do_screenshot) {
+      png = g_build_filename(work, "rrclient-main.png", NULL);
+      gtk_widget_hide(dialog);
+      while (gtk_events_pending()) gtk_main_iteration();
+      ok = bug_report_capture(png, &error);
+   }
+   if (ok) {
+      GDateTime *now = g_date_time_new_now_local();
+      gchar *stamp = g_date_time_format(now, "%Y-%m-%d_%H-%M-%S");
+#ifdef PACKAGE_VERSION
+      const gchar *version = PACKAGE_VERSION;
+#else
+      const gchar *version = "unknown";
+#endif
+      gchar *filename = g_strdup_printf("%s rrclient %s.tgz", stamp, version);
+      archive = g_build_filename(root, filename, NULL);
+      const gchar *argv[] = {"tar", "-czf", archive, "-C", work, ".", NULL};
+      gint exit_status = 0;
+      gchar *stderr_text = NULL;
+      ok = g_spawn_sync(NULL, (gchar **)argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, &stderr_text, &exit_status, &error);
+      if (ok) ok = g_spawn_check_wait_status(exit_status, &error);
+      if (!ok && error == NULL) g_set_error(&error, G_IO_ERROR, G_IO_ERROR_FAILED, "tar failed: %s", stderr_text ? stderr_text : "unknown error");
+      g_free(stderr_text);
+      g_free(filename);
+      g_free(stamp);
+      g_date_time_unref(now);
+   }
+   gtk_widget_destroy(dialog);
+   if (work) {
+      if (png) g_unlink(png);
+      if (log_output) g_unlink(log_output);
+      if (meta) g_unlink(meta);
+      g_rmdir(work);
+   }
+   if (ok) {
+      /* The path is only presented after tar has returned successfully. */
+      gtk_bug_report_saved(archive);
+   } else {
+      if (archive) g_unlink(archive);
+      bug_report_error(parent, error ? error->message : "Unable to create archive");
+   }
+   g_clear_error(&error);
+   g_free(png);
+   g_free(meta);
+   g_free(log_output);
+   g_free(work);
+   g_free(root);
+   g_free(archive);
+   g_free(logfile);
+   g_free(safe);
+}
+
 static void debug_popover_refresh(GtkWidget *popover, gpointer unused) {
    (void)unused;
    GtkWidget *old = gtk_bin_get_child(GTK_BIN(popover));
@@ -3528,6 +3756,10 @@ static void debug_popover_refresh(GtkWidget *popover, gpointer unused) {
    gtk_widget_set_tooltip_text(logs, "Open the Log tab's Logger Settings dialog");
    g_signal_connect(logs, "clicked", G_CALLBACK(debug_open_log_settings), popover);
    gtk_box_pack_start(GTK_BOX(actions), logs, FALSE, FALSE, 0);
+   GtkWidget *report = gtk_button_new_with_label("Bug Report");
+   gtk_widget_set_tooltip_text(report, "Review logs, redact sensitive text and save a diagnostic archive");
+   g_signal_connect(report, "clicked", G_CALLBACK(debug_open_bug_report), popover);
+   gtk_box_pack_start(GTK_BOX(actions), report, FALSE, FALSE, 0);
    gtk_box_pack_start(GTK_BOX(body), actions, FALSE, FALSE, 0);
    GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
