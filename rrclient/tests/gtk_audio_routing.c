@@ -139,6 +139,33 @@ int main(int argc, char **argv) {
                               mono_pos->y+RR_GTK_GRAPH_PIN_MONO_Y,
                               &resolved,&sx,&sy));
    assert(resolved==0 && graph_drag_dest_channel==2);
+   /* A saved RX endpoint remains patchable while its producer is absent.
+    * These routes are blueprint-only, never live PCM operations. */
+   g_strlcpy(yv->nodes[0].id, "saved.rx.1234567890abcdef", sizeof(yv->nodes[0].id));
+   yv->nodes[0].health = RR_AG_STOPPED;
+   yv->nodes[0].read_only = TRUE;
+   graph_missing_since[0] = g_get_monotonic_time();
+   routing_show_inactive_blocks = TRUE;
+   assert(routing_offline_rx(0));
+   assert(graph_port_at(mono_pos->x + RR_GTK_GRAPH_NODE_W,
+                        mono_pos->y + RR_GTK_GRAPH_PIN_L_Y, &hit_node, &hit_channel, &input));
+   assert(hit_node == 0 && hit_channel == 0 && !input);
+   graph_drag_source = 0;
+   graph_drag_channel = 0;
+   graph_drag_mixer = FALSE;
+   assert(routing_drag_target(mixer_pos->x, mixer_pos->y + RR_GTK_GRAPH_PIN_L_Y,
+                              &resolved, &sx, &sy));
+   assert(resolved == 0);
+   graph_set_channel(0, 0, TRUE);
+   assert(yv->link_count == 1 && yv->links[0].src == 0 && yv->links[0].dst == 1);
+   assert(yv->links[0].dst_channels == RR_AG_CHANNEL_LEFT);
+   graph_set_channel(0, 1, TRUE);
+   assert(yv->link_count == 1 && yv->links[0].dst_channels == RR_AG_CHANNEL_STEREO);
+   assert(routing_disconnect_link(0, 0));
+   assert(yv->link_count == 1 && yv->links[0].dst_channels == RR_AG_CHANNEL_RIGHT);
+   assert(routing_disconnect_link(0, 1));
+   assert(yv->link_count == 0);
+   graph_missing_since[0] = 0;
    graph_drag_source=graph_drag_channel=-1;graph_drag_mixer=FALSE;
    graph_snapshot=before_y;
    g_free(yv);
