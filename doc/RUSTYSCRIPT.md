@@ -529,6 +529,46 @@ yet supported, nor is a cyclic tracing GC. See below for available statistics.
 
 ## While loops
 
+### Switch and collection iteration
+
+A `switch` selects the first matching braced case. Cases never fall through,
+and comma-separated values can share a case. A `default` arm, if present, must
+come last. Switch comparisons are strict (no implicit numeric coercion).
+
+```javascript
+switch (event.action) {
+    case "rig", "device" {
+        log.info("Resource changed")
+    }
+    case "end" {
+        log.info("Catalog complete")
+    }
+    default {
+        log.warn("Unknown action")
+    }
+}
+```
+
+`foreach` works with arrays or dictionaries. Dictionary iteration supports a
+key and a value variable. Iteration snapshots both keys and values at entry,
+so changes to the original collection do not affect the current traversal.
+Iteration variables are scoped to the loop. The existing while-loop iteration
+limit also applies.
+
+```javascript
+foreach (item in rooms) {
+    log.info(item.name)
+}
+foreach (key, value in settings) {
+    log.info(key + " = " + string.str(value))
+}
+```
+
+`break` exits the innermost loop or switch; `continue` skips to the next loop
+iteration (including when used inside a nested switch). All bodies require
+braces. C-style `for` loops and `collection.foreach(...) { }` are not yet part
+of the language.
+
 Condition-controlled loops use a parenthesized condition and mandatory
 braces. RustyScript re-evaluates the condition before each iteration.
 
