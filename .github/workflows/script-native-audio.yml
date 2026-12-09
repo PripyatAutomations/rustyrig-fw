@@ -65,6 +65,8 @@ on:
       - 'rrserver/media.c'
       - 'tools/rr-audio-preflight'
       - 'rrserver/events.admin.c'
+      - 'rrserver/relay.c'
+      - 'rrclient/gtk/gtk.admin.c'
       - 'rrserver/gpio.c'
       - 'rrserver/gpio.blocks.c'
       - 'rrclient/gtk/gtk.server-gpio.inc'
@@ -185,6 +187,10 @@ jobs:
             -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
             $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) \
             rrserver/events.admin.c
+          cc -std=gnu2x -fsyntax-only -Wno-unused-parameter -include build/build_config.h \
+            -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
+            $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) \
+            rrserver/relay.c
           cc -std=gnu2x -fsyntax-only -Wno-unused-parameter -include build/build_config.h \
             -I. -Iinc -Ideps -Ideps/librustyaxe -Ibuild \
             $(pkg-config --cflags glib-2.0 gio-2.0 sqlite3 libcurl) \
