@@ -910,10 +910,11 @@ bool rr_audio_route_document_remove_rig(rr_audio_route_document_t *doc,
       rr_audio_route_trunk_t *trunk = &next->trunks[i];
       for (unsigned j = 0; j < trunk->circuits; j++) {
          rr_audio_route_trunk_circuit_t *wire = &trunk->channel[j];
-         if (rig_owns_block(wire->source, alias) ||
-             rig_owns_block(wire->destination, alias)) {
-            memset(wire, 0, sizeof(*wire));
-         }
+         /* Preserve typed pin identity and any unrelated peer endpoint. */
+         if (rig_owns_block(wire->source, alias))
+            wire->source[0] = 0;
+         if (rig_owns_block(wire->destination, alias))
+            wire->destination[0] = 0;
       }
    }
    char *encoded = rr_audio_route_document_format(next);
@@ -1899,7 +1900,7 @@ bool rr_audio_route_document_parse(const char *text, rr_audio_route_document_t *
             gint source_pin = e ? 0 : g_key_file_get_integer(kf, group, "source_pin", &e);
             gint destination_pin = e ? 0 : g_key_file_get_integer(kf, group, "destination_pin", &e);
             if (e || type < 1 || type > 7 || role < 0 || role > 2 || direction < 1 || direction > 2 || !source || !destination || strlen(source) >= 128 ||
-                strlen(destination) >= 128 || (!*source && !*destination) || source_pin < 0 || destination_pin < 0 || source_pin > 63 || destination_pin > 63) {
+                strlen(destination) >= 128 || source_pin < 0 || destination_pin < 0 || source_pin > 63 || destination_pin > 63) {
                ok = false;
             } else {
                rr_audio_route_trunk_t *t = &staged->trunks[(unsigned)ti];
