@@ -560,6 +560,17 @@ bool rr_audio_graph_snapshot_origins(const rr_audio_graph_snapshot_t *snap, cons
             queue[tail++] = link->src; /* at most node_count unique indices */
          }
       }
+      /* Typed PCM links also belong to the real ancestry. Other payload
+       * types are not audio, regardless of their nodes' class or labels. */
+      for (unsigned e = 0; e < snap->typed_wire_count &&
+                           e < RR_AUDIO_GRAPH_MAX_TYPED_WIRES; e++) {
+         const rr_ag_view_typed_wire_t *wire = &snap->typed_wires[e];
+         if (wire->signal_type != RR_SIGNAL_PCM || wire->dst != at ||
+             wire->src >= snap->node_count || seen[wire->src])
+            continue;
+         seen[wire->src] = true;
+         queue[tail++] = wire->src;
+      }
    }
    out->visited_nodes = tail;
    for (unsigned i = 0; i < snap->node_count; i++) {
@@ -581,6 +592,13 @@ bool rr_audio_graph_snapshot_origins(const rr_audio_graph_snapshot_t *snap, cons
          incoming = true;
          break;
       }
+      for (unsigned e = 0; !incoming && e < snap->typed_wire_count &&
+                           e < RR_AUDIO_GRAPH_MAX_TYPED_WIRES; e++) {
+         const rr_ag_view_typed_wire_t *wire = &snap->typed_wires[e];
+         if (wire->signal_type == RR_SIGNAL_PCM && wire->dst == i &&
+             wire->src < snap->node_count)
+            incoming = true;
+      }
       if (incoming) {
          continue;
       }
@@ -601,6 +619,15 @@ bool rr_audio_graph_snapshot_origins(const rr_audio_graph_snapshot_t *snap, cons
          } else {
             has_control_output = true;
          }
+      }
+      for (unsigned e = 0; e < snap->typed_wire_count &&
+                           e < RR_AUDIO_GRAPH_MAX_TYPED_WIRES; e++) {
+         const rr_ag_view_typed_wire_t *wire = &snap->typed_wires[e];
+         if (wire->src != i) continue;
+         if (wire->signal_type == RR_SIGNAL_PCM)
+            has_pcm_output = true;
+         else
+            has_control_output = true;
       }
       if (has_control_output && !has_pcm_output) {
          out->unresolved_boundary = TRUE;
@@ -815,6 +842,20 @@ size_t rr_audio_graph_snapshot_walk(const rr_audio_graph_snapshot_t *snapshot, c
          if (from != item.node || to >= snapshot->node_count || visited[to]) {
             continue;
          }
+         visited[to] = TRUE;
+         queue[tail++] = (rr_ag_trace_visit_t){to, item.depth + 1};
+      }
+      for (unsigned e = 0; e < snapshot->typed_wire_count &&
+                           e < RR_AUDIO_GRAPH_MAX_TYPED_WIRES; e++) {
+         const rr_ag_view_typed_wire_t *wire = &snapshot->typed_wires[e];
+         rr_ag_link_type_t kind = wire->signal_type == RR_SIGNAL_PCM ? RR_AG_NORMAL :
+                                  wire->signal_type == RR_SIGNAL_BOOL ? RR_AG_CONTROL :
+                                  wire->signal_type == RR_SIGNAL_NUMBER ? RR_AG_NUMBER : RR_AG_TYPED;
+         if (!(link_kind_mask & (1u << kind))) continue;
+         unsigned from = upstream ? wire->dst : wire->src;
+         unsigned to = upstream ? wire->src : wire->dst;
+         if (from != item.node || to >= snapshot->node_count || visited[to])
+            continue;
          visited[to] = TRUE;
          queue[tail++] = (rr_ag_trace_visit_t){to, item.depth + 1};
       }
