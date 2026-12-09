@@ -3593,6 +3593,128 @@ static void rr_server_audio_live_poll(const char *event, const char *data, rrcon
 }
 #endif
 
+/* Delete is a privileged rig operation, never a generic block delete.
+ * Validate the current revision before touching backend configuration, then
+ * persist the graph and retirement marker together in one SQLite transaction.
+ * The marker also hides aliases configured in rig.instances after restart. */
+static void admin_rig_delete(rrconn_t *client, dict *request) {
+   const char *uuid = dict_get(request, "talk.target", "");
+   const char *expected = dict_get(request, "talk.data", "");
+   rr_server_rig_t *radio = rig.rigs ? rr_rig_registry_find_uuid(rig.rigs, uuid) : NULL;
+   const char *alias = radio ? rr_rig_registry_alias(rig.rigs, radio) : NULL;
+   if (!admin_actor_has_priv(client, "owner|superadmin") ||
+       !cfg_get_bool("core.dynamic-config", true) || !radio || !alias ||
+       whos_talking() || !*expected) {
+      admin_backend_stage_failed(client, !radio ? "Rig no longer exists" :
+          whos_talking() ? "Cannot delete a rig while any transmitter is active" :
+          "Rig deletion requires owner privileges and dynamic configuration");
+      return;
+   }
+   char *end = NULL;
+   errno = 0;
+   gint64 requested = g_ascii_strtoll(expected, &end, 10);
+   if (errno || !end || *end) {
+      admin_backend_stage_failed(client, "Invalid routing revision for rig deletion");
+      return;
+   }
+   sqlite3 *db = rr_server_config_db();
+   sqlite3_stmt *stmt = NULL;
+   gint64 revision = 0;
+   bool ok = db && sqlite3_prepare_v2(db,
+       "SELECT revision FROM server_routing_graphs WHERE name='audio'",
+       -1, &stmt, NULL) == SQLITE_OK;
+   if (ok) {
+      ok = sqlite3_step(stmt) == SQLITE_ROW;
+      if (ok) {
+         revision = sqlite3_column_int64(stmt, 0);
+      }
+   }
+   sqlite3_finalize(stmt);
+   if (!ok || requested != revision) {
+      admin_backend_stage_failed(client, "Routing revision changed; refresh before deleting rig");
+      return;
+   }
+   char *old = rrserver_audio_routing_snapshot();
+   rr_audio_route_document_t *doc = g_new0(rr_audio_route_document_t, 1);
+   ok = old && doc && rr_audio_route_document_parse(old, doc, NULL, 0) &&
+        rr_audio_route_document_remove_rig(doc, uuid, alias);
+   char *next = ok ? rr_audio_route_document_format(doc) : NULL;
+   if (!next || !rrserver_audio_routing_document_validate(next, NULL, 0)) {
+      admin_backend_stage_failed(client, "Unable to remove dependent rig routing safely");
+      g_free(old);
+      g_free(doc);
+      g_free(next);
+      return;
+   }
+   ok = sqlite3_exec(db, "BEGIN IMMEDIATE", NULL, NULL, NULL) == SQLITE_OK;
+   stmt = NULL;
+   if (ok) {
+      ok = sqlite3_prepare_v2(db,
+         "UPDATE server_routing_graphs SET revision=?1,snapshot=?2,"
+         "updated_by=?3,updated_at=strftime('%s','now')"
+         " WHERE name='audio' AND revision=?4", -1, &stmt, NULL) == SQLITE_OK;
+   }
+   if (ok) {
+      sqlite3_bind_int64(stmt, 1, revision + 1);
+      sqlite3_bind_text(stmt, 2, next, -1, SQLITE_TRANSIENT);
+      sqlite3_bind_text(stmt, 3, client->chatname, -1, SQLITE_TRANSIENT);
+      sqlite3_bind_int64(stmt, 4, revision);
+      ok = sqlite3_step(stmt) == SQLITE_DONE && sqlite3_changes(db) == 1;
+   }
+   sqlite3_finalize(stmt);
+   stmt = NULL;
+   if (ok) {
+      ok = sqlite3_prepare_v2(db,
+          "DELETE FROM server_rig_backend_settings WHERE alias=?1",
+          -1, &stmt, NULL) == SQLITE_OK;
+   }
+   if (ok) {
+      sqlite3_bind_text(stmt, 1, alias, -1, SQLITE_TRANSIENT);
+      ok = sqlite3_step(stmt) == SQLITE_DONE;
+   }
+   sqlite3_finalize(stmt);
+   stmt = NULL;
+   if (ok) {
+      ok = sqlite3_prepare_v2(db,
+         "INSERT INTO server_rig_backend_settings(alias,key,value)"
+         " VALUES(?1,'deleted','true')", -1, &stmt, NULL) == SQLITE_OK;
+   }
+   if (ok) {
+      sqlite3_bind_text(stmt, 1, alias, -1, SQLITE_TRANSIENT);
+      ok = sqlite3_step(stmt) == SQLITE_DONE;
+   }
+   sqlite3_finalize(stmt);
+   if (ok) {
+      ok = sqlite3_exec(db, "COMMIT", NULL, NULL, NULL) == SQLITE_OK;
+   }
+   if (!ok) {
+      sqlite3_exec(db, "ROLLBACK", NULL, NULL, NULL);
+      admin_backend_stage_failed(client, "Rig deletion transaction failed; configuration unchanged");
+   } else {
+      bool active = rrserver_audio_routing_apply(next);
+      /* An unexpected live cleanup failure must never restore a keyable
+       * backend. The persistent tombstone keeps it gone at next startup. */
+      bool retired = active && rr_backend_remove_rig_live(alias);
+      if (!retired) {
+         Log(LOG_CRIT, "admin.backend", "Rig %s persisted as deleted but live teardown failed; restart rrserver", alias);
+      }
+      dict *row = dict_new();
+      if (row) {
+         dict_add(row, "alias", alias);
+         dict_add(row, "id", uuid);
+         dict_add_int(row, "revision", (int)(revision + 1));
+         dict_add_bool(row, "live", retired);
+         dict_add_bool(row, "restart_required", !retired);
+         rrserver_admin_send(client, "server-audio-routing", "rig-deleted", row);
+         dict_free(row);
+      }
+      Log(LOG_AUDIT, "admin.backend", "Rig %s deleted by %s persisted=1 live=%d", alias, client->chatname, retired);
+      event_emit("inventory.changed", NULL, NULL);
+   }
+   g_free(next);
+   g_free(doc);
+   g_free(old);
+}
 static void rrserver_handle_admin_cmd(const char *event, const char *data, rrconn_t *client, void *user) {
    (void)event;
    (void)user;
@@ -3607,6 +3729,11 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       return;
    }
    const char *action = dict_get(request, "talk.action", "");
+   if (!strcmp(action, "rig-delete")) {
+      admin_rig_delete(client, request);
+      dict_free(request);
+      return;
+   }
    if (!strcmp(action, "server-config-user-put") || !strcmp(action, "server-config-user-add")) {
       admin_setup_user_put(client, request, !strcmp(action, "server-config-user-add"));
       dict_free(request);
