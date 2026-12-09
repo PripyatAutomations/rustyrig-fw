@@ -142,6 +142,31 @@ bool rr_audio_graph_port_set_label(rr_audio_graph_t *g, const char *node,
              label, sizeof(((rr_ag_view_port_t *)0)->label));
    return true;
 }
+static gboolean typed_wire_id_used(const rr_audio_graph_t *g, guint64 id) {
+   for (guint i = 0; i < g->typed_wires->len; i++)
+      if (g_array_index(g->typed_wires, rr_ag_view_typed_wire_t, i).wire_id == id)
+         return TRUE;
+   return FALSE;
+}
+/* FNV-1a over fully qualified endpoint keys, not snapshot indices or labels. */
+static guint64 typed_wire_namespace_id(const char *from, guint32 output,
+                                       const char *to, guint32 input) {
+   guint64 hash = G_GUINT64_CONSTANT(14695981039346656037);
+   const char *parts[2] = {from, to};
+   for (unsigned i = 0; i < 2; i++) {
+      const unsigned char *bytes = (const unsigned char *)parts[i];
+      do {
+         hash ^= *bytes;
+         hash *= G_GUINT64_CONSTANT(1099511628211);
+      } while (*bytes++);
+      guint32 socket = i ? input : output;
+      for (unsigned k = 0; k < 4; k++) {
+         hash ^= (socket >> (8 * k)) & 0xff;
+         hash *= G_GUINT64_CONSTANT(1099511628211);
+      }
+   }
+   return hash ? hash : 1;
+}
 bool rr_audio_graph_port_connect(rr_audio_graph_t *g,
                                  const char *source, guint32 source_socket,
                                  const char *destination, guint32 destination_socket,
@@ -170,6 +195,11 @@ bool rr_audio_graph_port_connect(rr_audio_graph_t *g,
    }
    /* A typed graph cannot silently build a feedback loop. */
    if (graph_reaches(g, (guint)b, (guint)a))
+      return false;
+   while (typed_wire_id_used(g, g->next_typed_wire_id) &&
+          g->next_typed_wire_id < G_MAXUINT64 - 1)
+      g->next_typed_wire_id++;
+   if (typed_wire_id_used(g, g->next_typed_wire_id))
       return false;
    rr_ag_view_typed_wire_t edge = {
       .src = (guint)a, .dst = (guint)b,
@@ -765,10 +795,17 @@ bool rr_audio_graph_append_pcm_snapshot(rr_audio_graph_t *graph, const rr_audio_
          rr_audio_graph_port_connect(draft, ids[w->src], w->source_socket,
                                      ids[w->dst], w->destination_socket, NULL);
       if (ok) {
-         const rr_ag_view_typed_wire_t *attached =
+         rr_ag_view_typed_wire_t *attached =
             &g_array_index(draft->typed_wires, rr_ag_view_typed_wire_t,
                            draft->typed_wires->len - 1);
+         guint64 stable_id = typed_wire_namespace_id(ids[w->src], w->source_socket,
+                                                     ids[w->dst], w->destination_socket);
          ok = attached->signal_type == w->signal_type;
+         for (guint j = 0; ok && j + 1 < draft->typed_wires->len; j++)
+            if (g_array_index(draft->typed_wires, rr_ag_view_typed_wire_t, j).wire_id == stable_id)
+               ok = false;
+         if (ok)
+            attached->wire_id = stable_id;
       }
    }
    if (ok) {
