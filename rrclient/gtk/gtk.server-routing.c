@@ -9147,7 +9147,7 @@ gboolean gtk_server_routing_result(const char *table, const char *action, dict *
          if (strcmp(wanted, reply_owner)) {
             return TRUE;
          }
-      } else if (*reply_owner && routing_mesh_nodes) {
+      } else if (*reply_owner && dict_get_bool(row, "mesh.reply.relayed", false) && routing_mesh_nodes) {
          for (guint i = 0; i < routing_mesh_nodes->len; i++) {
             const routing_mesh_node_t *node = g_ptr_array_index(routing_mesh_nodes, i);
             if (!strcmp(node->profile, profile) && !strcmp(node->owner, reply_owner)) {
