@@ -78,8 +78,8 @@ void rrclient_supervision_result(const char *event, const char *data, rrconn_t *
    ui_print(room, "SUPERVISION: %s — %s", dict_get(d, "supervision.user", ""), dict_get(d, "supervision.data", ""));
 
    if (!strcmp(action, "request")) {
-      ui_print(room, "Use /supervise accept %s %s to accept responsibility, or /supervise decline %s %s", dict_get(d, "supervision.request", ""), room,
-               dict_get(d, "supervision.request", ""), room);
+      ui_print(room, "Use /supervise accept %s %s to accept responsibility, or /supervise decline %s %s", dict_get(d, "supervision.ticket", ""), room,
+               dict_get(d, "supervision.ticket", ""), room);
    }
 
    if (frontend_ops() && frontend_ops()->supervision_result) {
