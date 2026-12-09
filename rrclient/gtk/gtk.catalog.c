@@ -1559,7 +1559,7 @@ static void resource_show(const char *event, const void *data, size_t length, rr
    }
    /* Subsequent commits from the same watch are pushed changesets, not
     * user-requested or network-initiated full refreshes. */
-   branch->quiet_update = branch->loaded && branch->inventory_push && branch->request &&
+   branch->quiet_update = branch->loaded && branch->request &&
                           !strcmp(branch->request, request->request);
    g_free(branch->request);
    branch->request = g_strdup(request->request);
