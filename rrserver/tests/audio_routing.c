@@ -749,9 +749,53 @@ static void server_page_roundtrip(void) {
    assert(cards->page_count == 1 && cards->capture_count == 0 && cards->sink_count == 0);
    g_free(cards);
 }
+static void rig_delete_graph_test(void) {
+   const char *a = "8debe6b4-1b35-4101-904d-2e4e853d760b";
+   const char *b = "c4135633-b71a-4f48-aaf2-62b824c39100";
+   rr_audio_route_document_t *doc = g_new0(rr_audio_route_document_t, 1);
+   rr_audio_route_document_init(doc);
+   assert(rr_audio_route_document_provision_rig(doc, a, "rig0", NULL));
+   assert(rr_audio_route_document_provision_rig(doc, b, "rig1", NULL));
+   g_strlcpy(doc->rigs[1].frequency_source_rig, a,
+             sizeof(doc->rigs[1].frequency_source_rig));
+   doc->capture_count = 1;
+   g_strlcpy(doc->captures[0].name, "shared.microphone",
+             sizeof(doc->captures[0].name));
+   doc->captures[0].channels = 2;
+   doc->captures[0].sample_rate_hz = 48000;
+   doc->capture_edge_count = 2;
+   for (unsigned i = 0; i < 2; i++) {
+      doc->capture_edges[i].capture_index = 0;
+      doc->capture_edges[i].gain_percent = 100;
+      g_strlcpy(doc->capture_edges[i].rig_uuid, i ? b : a,
+                sizeof(doc->capture_edges[i].rig_uuid));
+   }
+   doc->modem_count = 2;
+   g_strlcpy(doc->modems[0].rig_uuid, a, sizeof(doc->modems[0].rig_uuid));
+   g_strlcpy(doc->modems[0].name, "cw", sizeof(doc->modems[0].name));
+   g_strlcpy(doc->modems[1].rig_uuid, b, sizeof(doc->modems[1].rig_uuid));
+   g_strlcpy(doc->modems[1].name, "ft8", sizeof(doc->modems[1].name));
+   assert(rr_audio_route_page_move(doc, "rig0.backend", 1));
+   assert(rr_audio_route_document_remove_rig(doc, a, "rig0"));
+   assert(doc->rig_count == 1 && !strcmp(doc->rigs[0].uuid, b));
+   assert(!doc->rigs[0].frequency_source_rig[0]);
+   assert(doc->capture_count == 1 && doc->capture_edge_count == 1);
+   assert(!strcmp(doc->capture_edges[0].rig_uuid, b));
+   assert(doc->modem_count == 1 && !strcmp(doc->modems[0].rig_uuid, b));
+   assert(!rr_audio_route_document_remove_rig(doc, a, "rig0"));
+   char *text = rr_audio_route_document_format(doc);
+   assert(text);
+   rr_audio_route_document_t *parsed = g_new0(rr_audio_route_document_t, 1);
+   assert(rr_audio_route_document_parse(text, parsed, NULL, 0));
+   assert(parsed->rig_count == 1 && parsed->capture_count == 1);
+   g_free(parsed);
+   g_free(text);
+   g_free(doc);
+}
 int main(void) {
    virtual_sound_devices_test();
    new_rig_default_chain_test();
+   rig_delete_graph_test();
    one_server_graph_test();
    const char *first = "8debe6b4-1b35-4101-904d-2e4e853d760b";
    selected_device_inventory();
