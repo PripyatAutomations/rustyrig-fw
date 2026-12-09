@@ -192,11 +192,7 @@ event ui.timer {
     }
 }
 
-event ui.wizard.page {
-    if (event.page != "cfgwizard/210-server-modules.rrs" ||
-        event.action != "validate") {
-        return
-    }
+event ui.wizard.validate {
     int i = 0
     while (i < state.get("wz.setting.count")) {
         dict row = state.get("wz.setting.s" + string.str(i))
