@@ -2534,7 +2534,7 @@ void rrclient_register_events(void) {
 
    // this is where notices in the client come from
    event_on("notice.msg", rrclient_handle_notice, NULL);
-   event_on("supervise.result", rrclient_supervision_result, NULL);
+   event_on("ws.msg.supervision", rrclient_supervision_result, NULL);
    event_on("ws.msg.admin", rrclient_handle_admin_result, NULL);
    event_on("ws.msg.sdr", rrclient_handle_sdr_result, NULL);
    event_on_domain_token("client.admin.command-request", rrclient_handle_admin_command_request, NULL, "core");
