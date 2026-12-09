@@ -110,6 +110,12 @@ bool rr_audio_graph_port_register_named(rr_audio_graph_t *g, const char *node,
        (output && g_array_index(g->nodes, rr_ag_node_t, (guint)index).type == RR_AG_SINK) ||
        (!output && g_array_index(g->nodes, rr_ag_node_t, (guint)index).type == RR_AG_SOURCE))
       return false;
+   guint per_node = 0;
+   for (guint i = 0; i < g->typed_ports->len; i++)
+      if (g_array_index(g->typed_ports, rr_ag_view_port_t, i).node == (guint)index)
+         per_node++;
+   if (per_node >= RR_AUDIO_GRAPH_MAX_TYPED_PORTS_PER_NODE)
+      return false;
    rr_ag_view_port_t port = {.node = (guint)index, .socket_id = socket_id,
       .signal_type = signal_type, .output = !!output,
       .rate_hz = rate_hz, .allow_mix = !!allow_mix};
