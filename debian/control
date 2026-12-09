@@ -65,18 +65,6 @@ Description: RustyRig development headers and external worker SDK
  in-tree development only and are not a stable plugin ABI.
  Does not grant TX or PTT permissions.
 
-Package: rustyrig-rrbridge
-Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}
-Recommends: ffmpeg, libopus0
-# Bridge host and Kiwi module previously belonged to rustyrig-server and rustyrig-bridge.
-Breaks: rustyrig-bridge (<< 1.0.3~)
-Replaces: rustyrig-bridge (<< 1.0.3~), rustyrig-server (<< 1.0.3~)
-Description: SDR bridge host and local SDR worker for RustyRig
- Bridge process and receiver-driver module used for access to remote
- KiwiSDR receivers. Radio servers can install this package to provide
- SDR reception without requiring the GTK client.
-
 Package: rustyrig-server-gpiod
 Build-Profiles: <!pkg.rustyrig.client-only>
 Architecture: any
@@ -93,7 +81,7 @@ Build-Profiles: <!pkg.rustyrig.client-only>
 Architecture: any
 Pre-Depends: adduser
 Depends: rustyrig-common (= ${binary:Version}), acl, debconf, jq, sqlite3, python3, rustyrig-fwdsp (= ${binary:Version}), librustyaxe1 (>= 0.2.7), ${shlibs:Depends}, ${misc:Depends}
-Recommends: rustyrig-rrbridge (= ${binary:Version}), rustyrig-callsign-lookup (>= 1.0.3), rustyrig-modems (= ${binary:Version}), librustyaxe-pulseaudio, librustyaxe-alsa
+Recommends: rustyrig-rrbridge (>= 1.0.8), rustyrig-callsign-lookup (>= 1.0.3), rustyrig-modems (>= 1.0.8), librustyaxe-pulseaudio, librustyaxe-alsa
 Suggests: rustyrig-server-hamlib
 Description: RustyRig server
  Backend server for remote radio operation.
@@ -104,7 +92,7 @@ Build-Profiles: <!pkg.rustyrig.server-only>
 Architecture: any
 Pre-Depends: adduser
 Depends: hamradio-files, rustyrig-common (= ${binary:Version}), acl, debconf, rustyrig-fwdsp (= ${binary:Version}), librustyaxe1 (>= 0.2.7), ${shlibs:Depends}, ${misc:Depends}
-Recommends: rustyrig-rrbridge (= ${binary:Version}), rustyrig-callsign-lookup (>= 1.0.3), rustyrig-modems (= ${binary:Version}), libasound2-plugins
+Recommends: rustyrig-rrbridge (>= 1.0.8), rustyrig-callsign-lookup (>= 1.0.3), rustyrig-modems (>= 1.0.8), libasound2-plugins
 Suggests: rrclient-screensaver, rustyrig-testdata, librustyaxe-pulseaudio, librustyaxe-alsa
 Description: RustyRig client
  RustyRig client with TUI interface; the GTK interface ships separately
@@ -160,18 +148,3 @@ Description: Isolated Hamlib worker and legacy backend for RustyRig
  The legacy module is installed in
  /usr/lib/rustyrig/modules/rrserver. Loaded only when a rig selects backend=hamlib-legacy.
 
-Package: rustyrig-modems
-Architecture: any
-Recommends: multimon-ng
-Suggests: direwolf, rustyrig-modems-gpl3
-Depends: ${shlibs:Depends}, ${misc:Depends}
-Breaks: rustyrig-modem-ft8
-Replaces: rustyrig-modem-ft8
-Description: Isolated open-radio software modem workers for RustyRig
- Isolated FT8, WEFAX, APRS, RTTY, FeldHell, MFSK16/32/64,
- NAVTEX, AMTOR-B, CW, THOR and multimon-ng adapter workers for
- rrserver and rrclient. GPLv3-only PSK, Olivia, DominoEX and Contestia
- are provided by the separately installable rustyrig-modems-gpl3 package.
- Installed under /usr/libexec/rustyrig/modems, not in the user's PATH.
- APRS 300/1200 baud RX uses the external Dire Wolf program if installed.
- The multimon-ng adapter needs the system multimon-ng executable.
