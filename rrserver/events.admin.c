@@ -2210,6 +2210,7 @@ static void rrserver_sdr_request(const char *event, const void *data, size_t len
    rrserver_sdr_command(client, io->message, action);
 }
 
+static gboolean admin_lifecycle_scheduled;
 static gboolean admin_lifecycle_finish(gpointer arg) {
    restarting = GPOINTER_TO_INT(arg) != 0;
    dying = true;
@@ -3811,6 +3812,8 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       const bool shutdown = !strcmp(operation, "shutdown");
       if (!restart && !shutdown) {
          ws_send_error(client, "Invalid server lifecycle operation");
+      } else if (admin_lifecycle_scheduled) {
+         ws_send_error(client, "Server lifecycle transition already scheduled");
       } else if (!admin_actor_has_priv(client, "owner|superadmin")) {
          ws_send_error(client, "Server lifecycle requires owner or superadmin on the destination");
          Log(LOG_WARN, "admin.lifecycle", "Rejected %s request for %s", operation,
@@ -3825,9 +3828,10 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
          }
          Log(LOG_AUDIT, "admin.lifecycle", "%s requested by %s for local node %s",
              operation, client->chatname, rrserver_links_node());
-         /* Let the acknowledgement enter the outbound queue before stopping
-          * the server. Existing shutdown/restart lifecycle does the cleanup. */
-         g_timeout_add(300, admin_lifecycle_finish,
+         /* Allow a relayed acknowledgement to traverse the LTE mesh before
+          * shutdown. Only one transition can be scheduled. */
+         admin_lifecycle_scheduled = true;
+         g_timeout_add(1200, admin_lifecycle_finish,
                        GINT_TO_POINTER(restart ? 1 : 0));
       }
       dict_free(request);
