@@ -404,7 +404,7 @@ available on both sides.
 
 Loading a script only registers handlers; it does not run them.
 The initial interpreter supports scalar/dictionary values, local declarations,
-arithmetic, `if`/`else` with mandatory braces, equality comparisons and
+arithmetic, `if`/`else if`/`elsif`/`else` with mandatory braces, equality comparisons and
 registered native calls. `log.info()` and `log.warn()` are initially exposed.
 
 **Not implemented yet:** strict typing for all variable assignments/returns,
@@ -589,7 +589,7 @@ Dividing by zero raises a runtime error without changing the variable.
 The current interpreter supports `int`, `float`, `bool`, `char`,
 strings, `char rooms[][]` array variables, array literals (`["a", "b"]`), and `dict` values; local declarations/assignments,
 arithmetic, comparisons, property access (`event.room`), synchronous
-native calls, and `if/else` blocks. Curly braces are mandatory for
+native calls, and `if`/`else if`/`elsif`/`else` blocks. Curly braces are mandatory for
 conditionals; semicolons are optional separators. Line comments may use
 `//` or `#`; block comments use `/* ... */`. Scripts register
 `script("/command", "Describe this command", { ... })`, `hotkey ... { ... }`, or
