@@ -66,5 +66,7 @@ void rrserver_relay_objects(rrconn_t *client, const char *request);
 void rrserver_relay_objects_collect(GPtrArray *messages, const char *request);
 char *rrserver_relay_remote_rooms(void);
 char *rrserver_relay_servers(void);
+/* Human-readable ownership and route tree for /list. */
+char *rrserver_relay_room_tree(const char *local);
 char *rrserver_relay_rooms(const char *local);
 #endif
