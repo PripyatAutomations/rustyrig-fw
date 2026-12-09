@@ -70,14 +70,17 @@ install-dev: install-libs
 	@set -e; for src in $(RUSTYRIG_OWNED_LIBS); do \
 		ln -sfn "$$(basename "$$src").0" "$(DESTDIR)$(LIBDIR)/$$(basename "$$src")"; \
 	done
-	@set -e; for component in libfwdspmgr; do \
-		install -d "$(DESTDIR)$(PREFIX)/include/$$component"; \
-		for header in $$component/*.h; do \
-			[ -f "$$header" ] || continue; \
-			[ "$$header" != librustyirc/internal.h ] || continue; \
-			install -m644 "$$header" "$(DESTDIR)$(PREFIX)/include/$$component/"; \
+	@set -e; \
+		find inc -type f -name '*.h' ! -name autoconf.h -print | while IFS= read -r header; do \
+			install -Dm644 "$header" "$(DESTDIR)$(PREFIX)/include/${header#inc/}"; \
 		done; \
-	done
+		for component in libfwdspmgr librrsdrutils librrsdrmgr; do \
+			for header in "$component"/*.h; do \
+				[ -f "$header" ] || continue; \
+				install -Dm644 "$header" "$(DESTDIR)$(PREFIX)/include/$header"; \
+			done; \
+		done
+	install -Dm644 packaging/rustyrig-worker.pc "$(DESTDIR)$(PREFIX)/share/pkgconfig/rustyrig-worker.pc"
 
 install-assets:
 	install -Dm644 config/radio.channels.json "$(DESTDIR)$(PREFIX)/share/rustyrig/channels/radio.channels.json"
