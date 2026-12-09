@@ -439,7 +439,7 @@ static void double_click_wire(guint from, guint to) {
    gboolean found = FALSE;
    for (unsigned t = 15; t <= 85; t += 5) {
       double x, y;
-      rr_patchbay_wire_point(x0, y0, x1, y1, audio_wire_sag, (double)t / 100., &x, &y);
+      rr_patchbay_wire_point(x0, y0, x1, y1, rr_gtk_graph_wire_sag(), (double)t / 100., &x, &y);
       rr_gtk_graph_hit_t block;
       if (rr_gtk_graph_hit(view.nodes, view.count, x, y, 13., &block) || audio_wire_hit(&view, x, y) != edge_index) {
          continue;
@@ -907,7 +907,6 @@ int main(void) {
    cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1200, 580);
    cairo_t *cr = cairo_create(surface);
    rr_gtk_graph_set_wire_sag(16.);
-   audio_wire_sag = 45.;
    unsigned draws_before = graph_draw_calls;
    audio_draw(audio_canvas, cr, NULL);
    assert(graph_draw_calls == draws_before + 1);
