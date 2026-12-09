@@ -240,27 +240,33 @@ event client.server.config.catalog {
         state.set("wz.device.count", 0)
         state.set("wz.setting.count", 0)
         state.set("wz.user.count", 0)
-    } else if (event.action == "rig") {
+    }
+    if (event.action == "rig") {
         int i = state.get("wz.rig.count")
         state.set("wz.rig.r" + string.str(i), event)
         state.set("wz.rig.count", i + 1)
-    } else if (event.action == "device") {
+    }
+    if (event.action == "device") {
         int i = state.get("wz.device.count")
         state.set("wz.device.d" + string.str(i), event)
         state.set("wz.device.count", i + 1)
-    } else if (event.action == "setting" || event.action == "module") {
+    }
+    if (event.action == "setting" || event.action == "module") {
         int i = state.get("wz.setting.count")
         state.set("wz.setting.s" + string.str(i), event)
         state.set("wz.setting.count", i + 1)
-    } else if (event.action == "user") {
+    }
+    if (event.action == "user") {
         int i = state.get("wz.user.count")
         state.set("wz.user.u" + string.str(i), event)
         state.set("wz.user.count", i + 1)
-    } else if (event.action == "graph") {
+    }
+    if (event.action == "graph") {
         state.set("wz.graph", event.data)
         state.set("wz.revision", string.int(event.revision))
         state.set("wz.graphvalid", event.revision_valid)
-    } else if (event.action == "end") {
+    }
+    if (event.action == "end") {
         state.set("wz.adminvalid", true)
         wz_pending("")
         wz_build()
