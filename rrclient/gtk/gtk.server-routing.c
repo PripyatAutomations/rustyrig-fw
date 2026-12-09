@@ -116,6 +116,24 @@ static void audio_status_set(const char *message) {
  * "awaiting response" on screen forever. */
 static char audio_pending_kind[24], audio_pending_profile[128];
 static guint audio_pending_timer;
+static guint audio_fetch_timer, audio_fetch_serial;
+static char audio_fetch_profile[128], audio_fetch_owner[37];
+static void audio_fetch_stop(void) {
+   if (audio_fetch_timer) {
+      g_source_remove(audio_fetch_timer);
+      audio_fetch_timer = 0;
+   }
+}
+static gboolean audio_fetch_timed_out(gpointer user) {
+   if (GPOINTER_TO_UINT(user) != audio_fetch_serial)
+      return G_SOURCE_REMOVE;
+   audio_fetch_timer = 0;
+   if (!audio_loaded && !g_strcmp0(audio_profile, audio_fetch_profile) &&
+       !g_strcmp0(audio_owner, audio_fetch_owner) &&
+       !g_strcmp0(selected(), audio_fetch_profile))
+      audio_status_set("Server PCM graph request timed out. Check selected mesh node and server logs; click Refresh to retry.");
+   return G_SOURCE_REMOVE;
+}
 /* The second dialog belongs to one acknowledged Add Rig, never to the
  * first rig in the catalog or a subsequently selected server. */
 static char audio_add_card_alias[64], audio_add_card_profile[128];
@@ -7624,6 +7642,8 @@ static gboolean audio_status_runtime_result(const char *action, dict *row, const
 static void audio_fetch(GtkButton *button, gpointer unused) {
    (void)button;
    (void)unused;
+   audio_fetch_stop();
+   ++audio_fetch_serial;
    audio_pending_stop(NULL);
    /* Explicit refresh/server switching supersedes any pending automatic
     * SDR inventory-only refresh; never misapply its stale draft flag. */
@@ -7667,7 +7687,11 @@ static void audio_fetch(GtkButton *button, gpointer unused) {
    gtk_widget_set_sensitive(audio_save_button, FALSE);
    srvgpio_refresh();
    if (routing_admin_command_event(audio_status, profile, "audio-routing-get", "", NULL, NULL)) {
-      audio_status_set( "Loading live server PCM graph…");
+      g_strlcpy(audio_fetch_profile, audio_profile, sizeof(audio_fetch_profile));
+      g_strlcpy(audio_fetch_owner, audio_owner, sizeof(audio_fetch_owner));
+      audio_fetch_timer = g_timeout_add_seconds(15, audio_fetch_timed_out,
+                                                 GUINT_TO_POINTER(audio_fetch_serial));
+      audio_status_set("Loading live server PCM graph…");
    } else {
       audio_profile[0] = 0;
       audio_status_set( "Unable to request server routing");
@@ -7936,6 +7960,7 @@ static gboolean audio_result(dict *row, const char *profile) {
    if (!row || !audio_canvas || !*audio_profile || g_strcmp0(profile, audio_profile) || g_strcmp0(selected(), audio_profile)) {
       return TRUE;
    }
+   audio_fetch_stop();
    const char *value = dict_get(row, "data", "");
    const char *rev = dict_get(row, "revision", "0");
    gchar *end = NULL;
@@ -8563,6 +8588,8 @@ static void server_changed(GtkComboBox *combo, gpointer user) {
    if (GTK_IS_TOGGLE_BUTTON(server_live_apply_toggle) && audio_live_apply_enabled)
       gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(server_live_apply_toggle), FALSE);
    audio_pending_stop(NULL);
+   audio_fetch_stop();
+   ++audio_fetch_serial;
    audio_add_card_clear();
    audio_view_subscription(NULL);
    loaded = FALSE;
