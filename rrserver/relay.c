@@ -1565,13 +1565,24 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
                snprintf(virtual_path, sizeof(virtual_path), "/@%s%s", origin, original);
                dict_add(d, "file.path", virtual_path);
             }
-            /* Origin was verified against the signed relay reply above.
-             * Attach it only after signature verification, at the trusted
-             * local delivery boundary, for async editor reply correlation. */
+            /* The signed envelope authenticated origin above. Keep relay
+             * correlation inside the existing talk.data JSON object: the
+             * compact wire schema does not allow invented talk.* fields. */
             if (!strcmp(dict_get(d, "msg.type", ""), "talk") &&
                 !strcmp(dict_get(d, "talk.cmd", ""), "admin")) {
-               dict_del(d, "talk.mesh-origin");
-               dict_add(d, "talk.mesh-origin", origin);
+               dict *body = json2dict(dict_get(d, "talk.data", "{}"));
+               if (body) {
+                  dict_del(body, "mesh.reply.owner");
+                  dict_del(body, "mesh.reply.relayed");
+                  dict_add(body, "mesh.reply.owner", origin);
+                  dict_add_bool(body, "mesh.reply.relayed", true);
+                  char *json = dict2json(body);
+                  if (json) {
+                     dict_add(d, "talk.data", json);
+                     free(json);
+                  }
+                  dict_free(body);
+               }
             }
             rr_relay_deliver(c->client, d);
             break;
