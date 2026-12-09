@@ -743,6 +743,17 @@ int main(void) {
    assert(routing_admin_command_event(NULL, selected(), "audio-routing-get", "", NULL, NULL));
    assert(!strcmp(last_profile, "node-b") &&
           !strcmp(last_mesh_owner, "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"));
+   /* A signed response from another mesh node on the same transport
+    * must never replace the active graph or its revision. */
+   dict *stale = dict_new();
+   dict_add(stale, "mesh.reply.owner", "bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee");
+   dict_add(stale, "revision", "999999");
+   dict_add(stale, "data", "not a valid graph");
+   gint64 before_stale_revision = audio_revision;
+   gboolean before_stale_loaded = audio_loaded;
+   assert(gtk_server_routing_result("server-audio-routing", "snapshot", stale, "node-b"));
+   assert(audio_revision == before_stale_revision && audio_loaded == before_stale_loaded);
+   dict_free(stale);
    unsigned unsubscribed = status_unsubscriptions;
    unsigned subscribed = status_subscriptions;
    audio_view_subscription("node-b");
