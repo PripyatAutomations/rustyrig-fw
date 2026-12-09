@@ -11960,6 +11960,23 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
       if (!routing_pcm_node_visible(modem)) {
          continue;
       }
+      guint plugin_count = 0;
+      const rr_gtk_graph_port_t *plugin_ports = routing_plugin_descriptors(modem, &plugin_count);
+      if (plugin_ports) {
+         guint input = 0, output = 0;
+         for (guint p = 0; p < plugin_count; p++) {
+            const rr_gtk_graph_port_t *pin = &plugin_ports[p];
+            guint ordinal = pin->output ? output++ : input++;
+            if (hypot(x - routing_node_x(modem) - pin->x,
+                      y - routing_node_y(modem) - pin->y) <= radius) {
+               *source = pin->output ? (gint)i : -(gint)i - 1;
+               *channel = (gint)ordinal;
+               *mixer = !pin->output;
+               return TRUE;
+            }
+         }
+         continue;
+      }
 
       if (!graph_missing_since[i] && g_str_has_prefix(modem->id, "modem") && g_str_has_suffix(modem->id, ".tx")) {
          double px = routing_node_x(modem) + RR_GTK_GRAPH_NODE_W;
