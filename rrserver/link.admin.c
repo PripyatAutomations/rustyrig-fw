@@ -85,7 +85,7 @@ void link_command(const char *event, const char *data, rrconn_t *client, void *u
       return;
    }
    char input[512], action[16], name[384], endpoint[128], extra[2];
-   snprintf(input, sizeof(input), "%s", dict_get(request, "talk.data", ""));
+   snprintf(input, sizeof(input), "%s", dict_get(request, "link.data", ""));
    dict_free(request);
    int argc = sscanf(input, "%15s %383s %127s %1s", action, name, endpoint, extra);
 
