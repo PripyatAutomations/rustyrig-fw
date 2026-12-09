@@ -24,6 +24,8 @@
 #include <rrserver/rig.properties.h>
 #include <rrserver/rig.registry.h>
 #include <rrserver/rig.rooms.h>
+#include <rrserver/media.h>
+#include <librrprotocol/ws.mediachan.h>
 #ifdef USE_SQLITE
 #include <rrserver/database.h>
 #endif
@@ -455,6 +457,58 @@ bool rr_backend_add_rig_live(const char *alias) {
    return !failed;
 }
 
+/* Remove an explicitly retired rig without leaving live media endpoints. */
+#ifdef USE_SQLITE
+static bool backend_remove_vfo_binding(rr_server_vfo_t *vfo, void *unused) {
+   (void)unused;
+   return !db_room_detach_vfo_and_prune(masterdb, rr_server_vfo_id(vfo));
+}
+#endif
+bool rr_backend_remove_rig_live(const char *alias) {
+   if (!alias || !*alias || !rig.rigs || whos_talking()) {
+      return false;
+   }
+   rr_server_rig_t *radio = rr_rig_registry_find_alias(rig.rigs, alias);
+   if (!radio) {
+      return false;
+   }
+   char uuid[64];
+   g_strlcpy(uuid, rr_server_rig_id(radio), sizeof(uuid));
+   rr_rig_set_halted(radio, true);
+   if (whos_talking()) {
+      return false;
+   }
+   if (rig.ptt_rig == radio) {
+      rig.ptt_rig = NULL;
+   }
+   if (rr_rig_registry_default(rig.rigs) == radio) {
+      rr_cat_compat_free(rig.default_cat);
+      rig.default_cat = NULL;
+      if (rr_rig_registry_set_default(rig.rigs, NULL)) {
+         return false;
+      }
+   }
+   rrserver_media_audio_detach_rig(radio);
+#ifdef USE_SQLITE
+   if (rr_server_vfo_foreach(radio, backend_remove_vfo_binding, NULL)) {
+      Log(LOG_WARN, "backend", "Rig %s: some room VFO bindings could not be retired", alias);
+   }
+#endif
+   for (unsigned i = 0; i < MAX_MEDIA_CHANNELS; i++) {
+      if (media_channels[i].uuid[0] && !strcmp(media_channels[i].rig_uuid, uuid)) {
+         char channel[64];
+         g_strlcpy(channel, media_channels[i].uuid, sizeof(channel));
+         media_send_chan_removed_all(&media_channels[i]);
+         media_chan_remove(channel);
+      }
+   }
+   if (rr_rig_registry_remove(rig.rigs, uuid)) {
+      Log(LOG_CRIT, "backend", "Rig %s: registry removal failed after media detach", alias);
+      return false;
+   }
+   Log(LOG_AUDIT, "backend", "Removed rig %s (%s), VFOs, backend and media channels", alias, uuid);
+   return true;
+}
 /* Validate VFO topology before committing an edited backend, never
  * while physical hardware is stopped halfway through reconfiguration. */
 bool rr_backend_vfo_spec_valid(const char *vfos) {
