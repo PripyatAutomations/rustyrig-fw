@@ -28,6 +28,19 @@ bool rr_audio_graph_set_input_policy(rr_audio_graph_t *graph, const char *id, rr
 bool rr_audio_graph_set_pcm_rates(rr_audio_graph_t *graph, const char *id, guint32 input_rate_hz, guint32 output_rate_hz);
 void rr_audio_graph_free(rr_audio_graph_t *graph);
 bool rr_audio_graph_add_node(rr_audio_graph_t *graph, const char *id, rr_ag_node_type_t type);
+/* Headless, plugin-neutral typed connection model. Only explicit registered
+ * sockets can be joined; NO signal is inferred from labels or node IDs.
+ * The calling host remains responsible for activating DSP/hardware sinks. */
+bool rr_audio_graph_port_register(rr_audio_graph_t *graph, const char *node,
+                                  guint32 socket_id, guint32 signal_type,
+                                  gboolean output, guint32 rate_hz,
+                                  gboolean allow_mix);
+bool rr_audio_graph_port_connect(rr_audio_graph_t *graph,
+                                 const char *source, guint32 source_socket,
+                                 const char *destination, guint32 destination_socket,
+                                 guint64 *wire_id);
+bool rr_audio_graph_port_disconnect(rr_audio_graph_t *graph, guint64 wire_id);
+
 bool rr_audio_graph_add_link(rr_audio_graph_t *graph, const char *src, const char *dst, rr_ag_link_type_t type);
 bool rr_audio_graph_add_channel_link(rr_audio_graph_t *graph, const char *src, const char *dst, rr_ag_link_type_t type, unsigned channels);
 /* Explicit source/destination pin masks; unlike legacy channel links the
@@ -51,6 +64,21 @@ const char *rr_audio_graph_input(const rr_audio_graph_t *graph, const char *dst)
  * endpoints in the same graph; keep predictable bounded snapshot storage. */
 #define RR_AUDIO_GRAPH_MAX_NODES 160
 #define RR_AUDIO_GRAPH_MAX_LINKS 320
+/* Typed ports are a distinct schema from the legacy L/R channel masks.
+ * Socket IDs are module-local and stable across reorder/rename; signals are
+ * RR_SIGNAL_* values from rustyscript/signal.gate.h. */
+#define RR_AUDIO_GRAPH_MAX_TYPED_PORTS 512
+#define RR_AUDIO_GRAPH_MAX_TYPED_WIRES 512
+typedef struct {
+   guint32 node, socket_id, signal_type, rate_hz;
+   gboolean output;
+   gboolean allow_mix;
+} rr_ag_view_port_t;
+typedef struct {
+   guint32 src, dst, source_socket, destination_socket, signal_type;
+   guint64 wire_id;
+} rr_ag_view_typed_wire_t;
+
 #define RRCLIENT_AUDIO_GRAPH_RESULT "client.audio.graph.result"
 typedef struct {
    char id[64];
@@ -99,6 +127,9 @@ typedef struct {
    guint32 node_count, link_count;
    rr_ag_view_node_t nodes[RR_AUDIO_GRAPH_MAX_NODES];
    rr_ag_view_link_t links[RR_AUDIO_GRAPH_MAX_LINKS];
+   guint32 typed_port_count, typed_wire_count;
+   rr_ag_view_port_t typed_ports[RR_AUDIO_GRAPH_MAX_TYPED_PORTS];
+   rr_ag_view_typed_wire_t typed_wires[RR_AUDIO_GRAPH_MAX_TYPED_WIRES];
 } rr_audio_graph_snapshot_t;
 /* Read-only bounded graph traversal. The public routing.trace() scripting
  * API and decoded-image provenance consume the same topology semantics.
