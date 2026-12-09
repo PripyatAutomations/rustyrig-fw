@@ -551,13 +551,13 @@ static bool send_management_command(const char *command, int argc, char **args, 
    if (!request) {
       return true;
    }
-   dict_add(request, "msg.type", "talk");
-   dict_add(request, "talk.cmd", command);
-
+   const bool admin = !strcmp(command, "admin");
+   dict_add(request, "msg.type", admin ? "admin" : "link");
+   dict_add(request, admin ? "admin.cmd" : "link.cmd", "request");
    if (server) {
-      dict_add(request, "talk.server", server);
+      dict_add(request, admin ? "admin.server" : "link.server", server);
    }
-   dict_add(request, "talk.data", tail);
+   dict_add(request, admin ? "admin.data" : "link.data", tail);
    bool sent = ws_send_dict(NULL, connection, request, WEBSOCKET_OP_TEXT);
 
    if (sent && !strcmp(command, "link") && argc > 1 && !g_ascii_strcasecmp(args[1], "invite")) {
@@ -622,14 +622,14 @@ bool cmd_admin_query(int argc, char **args) {
       if (!request) {
          return true;
       }
-      dict_add(request, "msg.type", "talk");
-      dict_add(request, "talk.cmd", "admin");
-      dict_add(request, "talk.action", argv[1]);
+      dict_add(request, "msg.type", "admin");
+      dict_add(request, "admin.cmd", "request");
+      dict_add(request, "admin.action", argv[1]);
       if (server) {
-         dict_add(request, "talk.server", server);
+         dict_add(request, "admin.server", server);
       }
       if (!listing) {
-         dict_add(request, "talk.target", argv[2]);
+         dict_add(request, "admin.target", argv[2]);
       }
       bool sent = ws_send_dict(NULL, connection, request, WEBSOCKET_OP_TEXT);
       dict_free(request);
@@ -661,15 +661,15 @@ bool cmd_admin_query(int argc, char **args) {
       if (!d) {
          return true;
       }
-      dict_add(d, "msg.type", "talk");
-      dict_add(d, "talk.cmd", "admin");
+      dict_add(d, "msg.type", "admin");
+      dict_add(d, "admin.cmd", "request");
 
       if (server) {
-         dict_add(d, "talk.server", server);
+         dict_add(d, "admin.server", server);
       }
-      dict_add(d, "talk.action", argv[1]);
-      dict_add(d, "talk.target", argv[2]);
-      dict_add(d, "talk.data", tail);
+      dict_add(d, "admin.action", argv[1]);
+      dict_add(d, "admin.target", argv[2]);
+      dict_add(d, "admin.data", tail);
       bool sent = ws_send_dict(NULL, connection, d, WEBSOCKET_OP_TEXT);
       dict_free(d);
 
@@ -702,15 +702,15 @@ bool cmd_admin_query(int argc, char **args) {
       if (!d) {
          return true;
       }
-      dict_add(d, "msg.type", "talk");
-      dict_add(d, "talk.cmd", "admin");
+      dict_add(d, "msg.type", "admin");
+      dict_add(d, "admin.cmd", "request");
 
       if (server) {
-         dict_add(d, "talk.server", server);
+         dict_add(d, "admin.server", server);
       }
-      dict_add(d, "talk.action", argv[1]);
-      dict_add(d, "talk.target", argv[2]);
-      dict_add(d, "talk.data", tail);
+      dict_add(d, "admin.action", argv[1]);
+      dict_add(d, "admin.target", argv[2]);
+      dict_add(d, "admin.data", tail);
       bool sent = ws_send_dict(NULL, connection, d, WEBSOCKET_OP_TEXT);
       dict_free(d);
 
@@ -735,10 +735,10 @@ bool cmd_supervise(int argc, char **args) {
    }
    char tail[96];
    snprintf(tail, sizeof(tail), "%s %s", args[1], args[2]);
-   dict_add(d, "msg.type", "talk");
-   dict_add(d, "talk.cmd", "supervise");
-   dict_add(d, "talk.room", args[3]);
-   dict_add(d, "talk.data", tail);
+   dict_add(d, "msg.type", "supervision");
+   dict_add(d, "supervision.cmd", "request");
+   dict_add(d, "supervision.target", args[3]);
+   dict_add(d, "supervision.data", tail);
    bool sent = ws_send_dict(NULL, client, d, WEBSOCKET_OP_TEXT);
    dict_free(d);
 
