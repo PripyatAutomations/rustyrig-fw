@@ -1,0 +1,19 @@
+name: RustyScript language smoke
+on:
+  push:
+    branches: [main, experiments]
+    paths:
+      - '.github/workflows/rustyscript-language.yml'
+      - 'doc/RUSTYSCRIPT.md'
+      - 'rrscripts/cfgwizard.rrs'
+  workflow_dispatch:
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: PripyatAutomations/librustyaxe
+          path: librustyaxe
+      - name: Compile and test shared RustyScript language
+        run: make -C librustyaxe/rustyscript test
