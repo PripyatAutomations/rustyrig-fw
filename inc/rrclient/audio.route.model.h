@@ -234,6 +234,8 @@ bool rr_audio_route_trunk_remove(rr_audio_route_document_t *doc, unsigned index)
 /* Pair-wide description; edits are graph metadata and never change PCM flow. */
 bool rr_audio_route_trunk_set_label(rr_audio_route_document_t *doc, unsigned index, const char *label);
 rr_audio_route_rig_t *rr_audio_route_document_ensure(rr_audio_route_document_t *doc, const char *rig_uuid);
+/* Remove the rig and every dependent route, keeping shared physical cards. */
+bool rr_audio_route_document_remove_rig(rr_audio_route_document_t *doc, const char *uuid, const char *alias);
 /* Provision the complete initial RX, TX and authorized-PTT chain for a
  * NEW rig in the one server-wide document. The rig gets its own page for
  * organization; pages never partition the executable graph. This is
