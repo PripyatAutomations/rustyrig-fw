@@ -9212,6 +9212,9 @@ gboolean gtk_server_routing_result(const char *table, const char *action, dict *
       if (!g_strcmp0(profile, audio_profile) && !g_strcmp0(selected(), audio_profile) && row &&
           (!g_strcmp0(action, "backend-failed") || !g_strcmp0(action, "rejected"))) {
          const gboolean backend = !g_strcmp0(action, "backend-failed");
+         const gboolean loading_failed = !backend && !audio_loaded && audio_fetch_timer;
+         if (loading_failed)
+            audio_fetch_stop();
          audio_pending_stop(backend ? "backend" : "routing");
          if (backend) {
             audio_add_card_clear();
@@ -9219,7 +9222,9 @@ gboolean gtk_server_routing_result(const char *table, const char *action, dict *
          if (!backend && audio_live_apply_enabled && GTK_IS_TOGGLE_BUTTON(server_live_apply_toggle))
             gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(server_live_apply_toggle), FALSE);
          const char *reason = dict_get(row, "message", "Server rejected the request");
-         gchar *message = g_strdup_printf("%s: %s", backend ? "Add Rig rejected" : "APPLY rejected", reason);
+         gchar *message = g_strdup_printf("%s: %s",
+                                           backend ? "Add Rig rejected" : loading_failed ? "PCM graph load rejected" : "APPLY rejected",
+                                           reason);
          if (audio_status)
             audio_status_set( message);
          g_free(message);
