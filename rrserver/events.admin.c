@@ -3792,6 +3792,30 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
       dict_free(request);
       return;
    }
+   /* Authenticated cluster inventory for SrvRouting. Advertised aliases are
+    * display-only; destination UUIDs and validated next hops are authoritative. */
+   if (!strcmp(action, "mesh-nodes-list")) {
+      rrserver_admin_send(client, "server-mesh-nodes", "begin", NULL);
+      for (struct catalog *node = rr_relay_catalogs; node; node = node->next) {
+         if (rr_relay_local_owner(node->owner) ||
+             strcmp(dict_get(node->descriptor, "object.type", ""), "node") ||
+             !rrserver_links_route(node->owner)) {
+            continue;
+         }
+         dict *row = dict_new();
+         if (!row) {
+            continue;
+         }
+         dict_add(row, "uuid", node->owner);
+         dict_add(row, "alias", dict_get(node->descriptor, "object.alias", node->owner));
+         dict_add(row, "via", rrserver_links_route(node->owner));
+         rrserver_admin_send(client, "server-mesh-nodes", "row", row);
+         dict_free(row);
+      }
+      rrserver_admin_send(client, "server-mesh-nodes", "end", NULL);
+      dict_free(request);
+      return;
+   }
    /* These are distinct admin protocol actions, not /admin table queries.
     * Dispatch before the general admin gate: audio graph reads and worker
     * inventory are available to authenticated viewers; writes and legacy
