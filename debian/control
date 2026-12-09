@@ -65,58 +65,6 @@ Description: RustyRig development headers and external worker SDK
  in-tree development only and are not a stable plugin ABI.
  Does not grant TX or PTT permissions.
 
-Package: rustyrig-server-gpiod
-Build-Profiles: <!pkg.rustyrig.client-only>
-Architecture: any
-Depends: rustyrig-common (= ${binary:Version}), ${shlibs:Depends}, ${misc:Depends}
-Description: Optional libgpiod v2 GPIO provider for RustyRig server
- Provides an independently loadable GPIO chip/line inventory and exclusive
- line-lease provider for rrserver. rrclient administers its configured blocks through SrvRouting.
- It does not grant users,
- scripts or remote peers permission to control physical GPIO lines.
- Device authorization and patchbay binding belong to the host applications.
-
-Package: rustyrig-server
-Build-Profiles: <!pkg.rustyrig.client-only>
-Architecture: any
-Pre-Depends: adduser
-Depends: rustyrig-common (= ${binary:Version}), acl, debconf, jq, sqlite3, python3, rustyrig-fwdsp (= ${binary:Version}), librustyaxe1 (>= 0.2.7), ${shlibs:Depends}, ${misc:Depends}
-Recommends: rustyrig-rrbridge (>= 1.0.8), rustyrig-callsign-lookup (>= 1.0.3), rustyrig-modems (>= 1.0.8), librustyaxe-pulseaudio, librustyaxe-alsa
-Suggests: rustyrig-server-hamlib
-Description: RustyRig server
- Backend server for remote radio operation.
- GPIO support: ${gpiod:Description}.
-
-Package: rustyrig-client
-Build-Profiles: <!pkg.rustyrig.server-only>
-Architecture: any
-Pre-Depends: adduser
-Depends: hamradio-files, rustyrig-common (= ${binary:Version}), acl, debconf, rustyrig-fwdsp (= ${binary:Version}), librustyaxe1 (>= 0.2.7), ${shlibs:Depends}, ${misc:Depends}
-Recommends: rustyrig-rrbridge (>= 1.0.8), rustyrig-callsign-lookup (>= 1.0.3), rustyrig-modems (>= 1.0.8), libasound2-plugins
-Suggests: rrclient-screensaver, rustyrig-testdata, librustyaxe-pulseaudio, librustyaxe-alsa
-Description: RustyRig client
- RustyRig client with TUI interface; the GTK interface ships separately
- in rustyrig-client-gtk as a loadable module.
-
-Package: rustyrig-client-gtk
-Build-Profiles: <!pkg.rustyrig.server-only>
-Architecture: any
-Depends: rustyrig-client (= ${binary:Version}), extra-xdg-menus, ${shlibs:Depends}, ${misc:Depends}
-Recommends: pkexec
-Description: RustyRig GTK client module
- GTK frontend for the RustyRig client and standalone GStreamer pipeline editor.
- The module is loaded from /usr/lib/rustyrig/modules/rrclient by the core
- client's [modules] configuration.
-
-Package: gmatrix
-Build-Profiles: <!pkg.rustyrig.server-only>
-Architecture: any
-Provides: rrclient-screensaver
-Depends: ${shlibs:Depends}, ${misc:Depends}
-Description: Optional fullscreen GTK screensaver for RustyRig
- Standalone animated screensaver launched from the GTK client with
- Escape followed by grave or tilde. Runs independently of rrclient.
-
 Package: rustyrig-fwdsp
 Architecture: any
 Pre-Depends: adduser
@@ -129,22 +77,3 @@ Replaces: libfwdspmgr (<< 1.0.2-4~), libfwdspmgr-dev (<< 1.0.2-4~)
 Description: Rusty Rigs shared audio processing engine
  RustyRig audio processing engine including the fwdsp GStreamer worker,
  the shared DSP pipeline manager library, and development headers.
-
-Package: rustyrig-server-gpsd
-Build-Profiles: <!pkg.rustyrig.client-only>
-Architecture: any
-Depends: rustyrig-server (= ${binary:Version}), ${shlibs:Depends}, ${misc:Depends}
-Description: GPSD receiver module for RustyRig server
- Optional GPSD connection for station and rig coordinates, installed in
- /usr/lib/rustyrig/modules/rrserver. Enable rrserver-gpsd in [modules].
-
-Package: rustyrig-server-hamlib
-Build-Profiles: <!pkg.rustyrig.client-only>
-Architecture: any
-Depends: rustyrig-server (= ${binary:Version}), ${shlibs:Depends}, ${misc:Depends}
-Description: Isolated Hamlib worker and legacy backend for RustyRig
- Optional legacy in-process Hamlib radio backend and isolated worker.
- The rrhamlib executable is installed under /usr/libexec/rustyrig.
- The legacy module is installed in
- /usr/lib/rustyrig/modules/rrserver. Loaded only when a rig selects backend=hamlib-legacy.
-
