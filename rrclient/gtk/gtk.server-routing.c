@@ -8066,7 +8066,7 @@ static void server_selector_refresh(GtkComboBoxText *combo) {
          for (guint k = 0; k < routing_mesh_nodes->len; k++) {
             const routing_mesh_node_t *node = g_ptr_array_index(routing_mesh_nodes, k);
             if (!strcmp(node->profile, profile)) {
-               gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo), node->owner, node->label);
+               gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo), node->label, node->label);
                if (!strcmp(node->label, old)) {
                   present = TRUE;
                }
@@ -8139,7 +8139,17 @@ gboolean gtk_server_routing_open_target(const char *profile, const char *owner, 
    }
    server_selector_refresh(GTK_COMBO_BOX_TEXT(server_entry));
    if (owner && *owner) {
-      gtk_combo_box_set_active_id(GTK_COMBO_BOX(server_entry), owner);
+      const routing_mesh_node_t *node = NULL;
+      for (guint i = 0; i < routing_mesh_nodes->len; i++) {
+         const routing_mesh_node_t *candidate = g_ptr_array_index(routing_mesh_nodes, i);
+         if (!strcmp(candidate->profile, profile) && !strcmp(candidate->owner, owner)) {
+            node = candidate;
+            break;
+         }
+      }
+      if (!node || !gtk_combo_box_set_active_id(GTK_COMBO_BOX(server_entry), node->label)) {
+         return FALSE;
+      }
    } else {
       gtk_combo_box_set_active_id(GTK_COMBO_BOX(server_entry), profile);
    }
