@@ -1193,6 +1193,25 @@ static bool ws_chat_cmd_syslog(rrconn_t *cptr, const char *state) {
    return false;
 }
 
+/* v3 server operations have their own envelope and cannot be carried by chat. */
+bool ws_server_control(rrconn_t *client, dict *request) {
+   if (!client || !request || !client->authenticated || !client->user) {
+      return false;
+   }
+   const char *command = dict_get(request, "server.cmd", "");
+   if (!strcmp(command, "shutdown")) {
+      ws_chat_cmd_die(client, dict_get(request, "server.reason", ""));
+   } else if (!strcmp(command, "restart")) {
+      ws_chat_cmd_restart(client, dict_get(request, "server.reason", ""));
+   } else if (!strcmp(command, "syslog")) {
+      ws_chat_cmd_syslog(client, dict_get(request, "server.target", ""));
+   } else {
+      ws_send_error(client, "Unsupported server control command");
+      return false;
+   }
+   return true;
+}
+
 /* The owning application may authorize authenticated remote room chat through destination-side grants. Never infer authority from the origin account. */
 static bool (*chat_resource_authorizer)(rrconn_t *, const char *, const char *);
 void ws_chat_set_resource_authorizer(bool (*authorize)(rrconn_t *, const char *, const char *)) {
@@ -1963,9 +1982,6 @@ bool ws_handle_chat_msg(rrconn_t *cptr, dict *d) {
 
          event_emit_dict("protocol.whois", cptr, wi);
          dict_free(wi);
-      } else if (strcasecmp(cmd, "die") == 0) {
-         ws_chat_cmd_die(cptr, reason);
-
       } else if (strcasecmp(cmd, "kick") == 0) {
          ws_chat_cmd_kick(cptr, target, reason);
 
@@ -1974,12 +1990,6 @@ bool ws_handle_chat_msg(rrconn_t *cptr, dict *d) {
 
       } else if (strcasecmp(cmd, "names") == 0) {
          ws_send_users(cptr);
-
-      } else if (strcasecmp(cmd, "restart") == 0) {
-         ws_chat_cmd_restart(cptr, reason);
-
-      } else if (strcasecmp(cmd, "syslog") == 0) {
-         ws_chat_cmd_syslog(cptr, target);
 
       } else if (strcasecmp(cmd, "media") == 0) {
          // Media channel admin: /media LIST | SUBSCRIBE <uuid|#> |
