@@ -5379,7 +5379,10 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
          nodes[i].shape = RR_GTK_GRAPH_SHAPE_UTILITY;
          unsigned slot = 0;
          rr_audio_utility_info_t info = {0};
-         if (sscanf(n->id, "proc.utility.%u", &slot) == 1 && rr_audio_utility_get(slot, &info)) {
+         if (sscanf(n->id, "proc.utility.%u", &slot) == 1 &&
+             (rr_audio_utility_get(slot, &info) ||
+              (routing_saved_utility_kind(n->id) &&
+               (info.kind = routing_saved_utility_kind(n->id), TRUE)))) {
             nodes[i].ports = routing_utility_ports(info.kind, slot, &nodes[i].port_count);
             if (rr_audio_utility_radio_view(info.kind)) nodes[i].shape = RR_GTK_GRAPH_SHAPE_RECT;
             if (info.kind == 'F') {
@@ -8507,6 +8510,7 @@ static gboolean routing_forget_inactive_block(const char *id) {
          g_free(key);
       }
       g_free(hash);
+      if (routing_saved_utility_kinds) g_hash_table_remove(routing_saved_utility_kinds, identity);
       if (graph_patch_positions) g_hash_table_remove(graph_patch_positions, identity);
       if (graph_rack_positions) g_hash_table_remove(graph_rack_positions, identity);
       if (graph_positions) g_hash_table_remove(graph_positions, identity);
