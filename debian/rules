@@ -32,16 +32,6 @@ endif
 include mk/optional-modules.mk
 include mk/install-paths.mk
 
-# Follow the selected client/server build profiles unless overridden.
-WITH_MODEMS ?= auto
-# SSTV is enabled in normal builds (override with WITH_SSTV=no).
-# IMPORTANT: sstv-ref has no declared redistribution license. Do not publish
-# binary/source packages bundling its code without upstream permission.
-WITH_SSTV ?= yes
-CLIENT_PROFILE_MODEMS := $(if $(filter yes,$(RR_BUILD_CLIENT)),$(shell jq -r '(.components.modems // false) | tostring' "config/$(CLIENT_PROFILE).config.json"),false)
-SERVER_PROFILE_MODEMS := $(if $(filter yes,$(RR_BUILD_SERVER)),$(shell jq -r '(.components.modems // false) | tostring' "config/$(PROFILE).config.json"),false)
-MODEMS_ENABLED := $(if $(filter no false 0,$(WITH_MODEMS)),,$(if $(filter yes true 1,$(WITH_MODEMS)),yes,$(if $(filter true,$(CLIENT_PROFILE_MODEMS) $(SERVER_PROFILE_MODEMS)),yes,)))
-MODEMS_DH_EXCLUDE := $(if $(MODEMS_ENABLED),,-Nrustyrig-modems)
 OPTIONAL_INSTALL_TARGETS := $(if $(filter yes,$(RR_BUILD_SERVER)),$(addprefix install-optional-,$(ENABLED_OPTIONAL_MODULES)))
 
 # Optional packages are omitted consistently at every debhelper stage.
@@ -84,7 +74,7 @@ $(error Invalid build job count '$(DEB_BUILD_JOBS)'; use DEB_BUILD_JOBS=N or DEB
 endif
 
 %:
-	dh $@ $(OPTIONAL_DH_EXCLUDES) $(MODEMS_DH_EXCLUDE) $(GPIO_DH_EXCLUDE)
+	dh $@ $(OPTIONAL_DH_EXCLUDES) $(GPIO_DH_EXCLUDE)
 
 # Keep package builds independent of the optional hardware/integration test suite.
 override_dh_auto_test:
@@ -93,14 +83,12 @@ override_dh_auto_test:
 override_dh_auto_clean:
 	$(MAKE) distclean || true
 	$(MAKE) -C gmatrix clean || true
-	$(MAKE) -C modems clean || true
-	$(MAKE) -C modems/ft8 clean || true
 
 # Resolve optional GPIO capability once for both the compiler and the
 # installed package's description. Missing libgpiod-v2 disables GPIO.
 override_dh_gencontrol:
 	@printf 'gpiod:Description=%s\n' '$(if $(filter true,$(DEB_GPIO)),enabled (libgpiod v2),disabled (libgpiod v2 development files unavailable))' >> debian/rustyrig-server.substvars
-	dh_gencontrol $(OPTIONAL_DH_EXCLUDES) $(MODEMS_DH_EXCLUDE) $(GPIO_DH_EXCLUDE)
+	dh_gencontrol $(OPTIONAL_DH_EXCLUDES) $(GPIO_DH_EXCLUDE)
 
 override_dh_auto_build:
 	@echo "Optional modules enabled: $(ENABLED_OPTIONAL_MODULES); skipped: $(DISABLED_OPTIONAL_MODULES)"
@@ -108,11 +96,11 @@ override_dh_auto_build:
 	# when packaging follows a prior developer build of a different profile.
 	rm -f bin/rrhashpass bin/rrserver bin/rrhashpass bin/rrserver-gps-nmea.so bin/rrserver-gpsd.so bin/rrserver-hamlib.so bin/rrhamlib bin/rr-dds-si5351 bin/fwdsp bin/rrbridge bin/rrbridge-kiwi.so bin/rrbridge-openwebrx.so bin/rrbridge-rtl_tcp.so bin/rrbridge-spyserver.so bin/rrbridge-fmdx.so bin/rrbridge-novasdr.so bin/rrbridge-ubersdr.so bin/rrbridge-rtlsdr.so bin/rrsdr bin/rustyrig-server-gpiod.so libfwdspmgr.so
 	# Compile server-side binaries and shared helpers with their own profile.
-	$(MAKE) -j$(DEB_BUILD_JOBS) PROFILE=$(PROFILE) $(if $(filter no,$(RR_BUILD_SERVER)),BUILD_RRSERVER=false WITH_HAMLIB=no,) $(DEB_TRANSPORT_FLAGS) $(DEB_GPIO_FLAGS) $(DEB_RTL_FLAGS) $(DEB_HOST_AUDIO_FLAGS) WITH_MODEMS=$(WITH_MODEMS) WITH_SSTV=$(WITH_SSTV) $(if $(filter yes,$(RR_BUILD_SERVER)),$(OPTIONAL_MAKE_FLAGS),)
+	$(MAKE) -j$(DEB_BUILD_JOBS) PROFILE=$(PROFILE) $(if $(filter no,$(RR_BUILD_SERVER)),BUILD_RRSERVER=false WITH_HAMLIB=no,) $(DEB_TRANSPORT_FLAGS) $(DEB_GPIO_FLAGS) $(DEB_RTL_FLAGS) $(DEB_HOST_AUDIO_FLAGS) $(if $(filter yes,$(RR_BUILD_SERVER)),$(OPTIONAL_MAKE_FLAGS),)
 ifeq ($(RR_BUILD_CLIENT),yes)
 	# Executables live in bin/, not build/PROFILE: prevent cross-profile reuse.
 	rm -f bin/rrclient bin/rrclient-gtk.so gmatrix/gmatrix
-	$(MAKE) -j$(DEB_BUILD_JOBS) PROFILE=$(CLIENT_PROFILE) $(DEB_TRANSPORT_FLAGS) USE_GPIO=false $(DEB_RTL_FLAGS) WITH_HAMLIB=no WITH_MODEMS=$(WITH_MODEMS) WITH_SSTV=$(WITH_SSTV)
+	$(MAKE) -j$(DEB_BUILD_JOBS) PROFILE=$(CLIENT_PROFILE) $(DEB_TRANSPORT_FLAGS) USE_GPIO=false $(DEB_RTL_FLAGS) WITH_HAMLIB=no
 endif
 override_dh_auto_install: $(OPTIONAL_INSTALL_TARGETS)
 	# The firmware source owns its headers; the development package owns
@@ -143,36 +131,6 @@ endif
 ifeq ($(DEB_GPIO),true)
 ifeq ($(RR_BUILD_SERVER),yes)
 	install -Dm755 bin/rustyrig-server-gpiod.so debian/rustyrig-server-gpiod$(MODULEDIR)/rrserver/rustyrig-server-gpiod.so
-endif
-endif
-	install -Dm755 bin/rrbridge debian/rustyrig-rrbridge$(LIBEXECDIR)/rrbridge
-	install -Dm755 bin/rrbridge-kiwi.so debian/rustyrig-rrbridge$(MODULEDIR)/rrbridge/rrbridge-kiwi.so
-	install -Dm755 bin/rrbridge-openwebrx.so debian/rustyrig-rrbridge$(MODULEDIR)/rrbridge/rrbridge-openwebrx.so
-	install -Dm755 bin/rrbridge-rtl_tcp.so debian/rustyrig-rrbridge$(MODULEDIR)/rrbridge/rrbridge-rtl_tcp.so
-	install -Dm755 bin/rrbridge-spyserver.so debian/rustyrig-rrbridge$(MODULEDIR)/rrbridge/rrbridge-spyserver.so
-	install -Dm755 bin/rrbridge-fmdx.so debian/rustyrig-rrbridge$(MODULEDIR)/rrbridge/rrbridge-fmdx.so
-	install -Dm755 bin/rrbridge-novasdr.so debian/rustyrig-rrbridge$(MODULEDIR)/rrbridge/rrbridge-novasdr.so
-	install -Dm755 bin/rrbridge-ubersdr.so debian/rustyrig-rrbridge$(MODULEDIR)/rrbridge/rrbridge-ubersdr.so
-ifeq ($(USE_RTLSDR),true)
-	install -Dm755 bin/rrsdr debian/rustyrig-rrbridge$(LIBEXECDIR)/rrsdr
-	install -Dm644 packaging/60-rustyrig-rtl-sdr.rules debian/rustyrig-rrbridge/usr/lib/udev/rules.d/60-rustyrig-rtl-sdr.rules
-	install -Dm644 packaging/rtl-sdr-blacklist.conf debian/rustyrig-rrbridge/usr/lib/modprobe.d/rustyrig-rtl-sdr.conf
-endif
-ifneq ($(MODEMS_ENABLED),)
-	install -Dm755 modems/ft8/rrmodem-ft8 debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-ft8
-	install -Dm755 modems/ft8/rrmodem-ft4 debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-ft4
-	install -Dm755 modems/rrmodem-wefax debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-wefax
-	install -Dm755 modems/rrmodem-aprs debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-aprs
-	install -Dm755 modems/rrmodem-multimon debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-multimon
-	install -Dm755 modems/rrmodem-rtty debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-rtty
-	install -Dm755 modems/rrmodem-hell debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-hell
-	install -Dm755 modems/rrmodem-mfsk debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-mfsk
-	install -Dm755 modems/rrmodem-navtex debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-navtex
-	install -Dm755 modems/rrmodem-thor debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-thor
-	install -Dm755 modems/rrmodem-cw debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-cw
-	install -Dm755 modems/rrmodem-time debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-time
-ifneq ($(filter yes true 1,$(WITH_SSTV)),)
-	install -Dm755 modems/rrmodem-sstv debian/rustyrig-modems$(LIBEXECDIR)/modems/rrmodem-sstv
 endif
 endif
 ifeq ($(RR_BUILD_SERVER),yes)
@@ -316,6 +274,6 @@ override_dh_installsystemd:
 	dh_installsystemd --no-enable --no-start --no-stop-on-upgrade
 
 override_dh_installdeb:
-	dh_installdeb $(OPTIONAL_DH_EXCLUDES) $(MODEMS_DH_EXCLUDE)
+	dh_installdeb $(OPTIONAL_DH_EXCLUDES)
 	# dh_installdeb combines package preinst scripts with .maintscript migrations.
 	# Do not overwrite its generated preinst: that would disable rm_conffile.
