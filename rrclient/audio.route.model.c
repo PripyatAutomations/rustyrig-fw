@@ -822,6 +822,109 @@ bool rr_audio_route_trunk_remove(rr_audio_route_document_t *doc, unsigned index)
    memset(&doc->trunks[doc->trunk_count], 0, sizeof(doc->trunks[0]));
    return true;
 }
+static bool rig_owns_block(const char *id, const char *alias) {
+   if (!id || !alias || !*alias) {
+      return false;
+   }
+   const size_t len = strlen(alias);
+   return !strncmp(id, alias, len) && id[len] == '.';
+}
+bool rr_audio_route_document_remove_rig(rr_audio_route_document_t *doc,
+                                        const char *uuid, const char *alias) {
+   if (!doc || !uuid || !*uuid || !alias || !*alias) {
+      return false;
+   }
+   rr_audio_route_document_t *next = g_memdup2(doc, sizeof(*doc));
+   if (!next) {
+      return false;
+   }
+   bool found = false;
+   for (unsigned i = 0; i < next->rig_count;) {
+      if (g_ascii_strcasecmp(next->rigs[i].uuid, uuid)) {
+         i++;
+         continue;
+      }
+      memmove(&next->rigs[i], &next->rigs[i + 1],
+              (--next->rig_count - i) * sizeof(next->rigs[0]));
+      memset(&next->rigs[next->rig_count], 0, sizeof(next->rigs[0]));
+      found = true;
+   }
+   if (!found) {
+      g_free(next);
+      return false;
+   }
+   for (unsigned i = 0; i < next->rig_count; i++) {
+      rr_audio_route_rig_t *rig = &next->rigs[i];
+      if (!g_ascii_strcasecmp(rig->frequency_source_rig, uuid)) {
+         rig->frequency_source_rig[0] = 0;
+      }
+      if (!g_ascii_strcasecmp(rig->mode_source_rig, uuid)) {
+         rig->mode_source_rig[0] = 0;
+      }
+   }
+   for (unsigned i = 0; i < next->sdr_count; i++) {
+      rr_audio_route_sdr_t *slice = &next->sdrs[i];
+      if (!g_ascii_strcasecmp(slice->frequency_source_rig, uuid)) {
+         slice->frequency_source_rig[0] = 0;
+      }
+      if (!g_ascii_strcasecmp(slice->mode_source_rig, uuid)) {
+         slice->mode_source_rig[0] = 0;
+      }
+   }
+   for (unsigned i = 0; i < next->modem_count;) {
+      if (g_ascii_strcasecmp(next->modems[i].rig_uuid, uuid)) {
+         i++;
+         continue;
+      }
+      memmove(&next->modems[i], &next->modems[i + 1],
+              (--next->modem_count - i) * sizeof(next->modems[0]));
+      memset(&next->modems[next->modem_count], 0, sizeof(next->modems[0]));
+   }
+   for (unsigned i = 0; i < next->sink_edge_count;) {
+      if (g_ascii_strcasecmp(next->sink_edges[i].rig_uuid, uuid)) {
+         i++;
+         continue;
+      }
+      memmove(&next->sink_edges[i], &next->sink_edges[i + 1],
+              (--next->sink_edge_count - i) * sizeof(next->sink_edges[0]));
+   }
+   for (unsigned i = 0; i < next->capture_edge_count;) {
+      if (g_ascii_strcasecmp(next->capture_edges[i].rig_uuid, uuid)) {
+         i++;
+         continue;
+      }
+      memmove(&next->capture_edges[i], &next->capture_edges[i + 1],
+              (--next->capture_edge_count - i) * sizeof(next->capture_edges[0]));
+   }
+   for (unsigned i = 0; i < next->page_block_count;) {
+      if (!rig_owns_block(next->page_blocks[i].block_id, alias)) {
+         i++;
+         continue;
+      }
+      memmove(&next->page_blocks[i], &next->page_blocks[i + 1],
+              (--next->page_block_count - i) * sizeof(next->page_blocks[0]));
+   }
+   /* Trunk pairs may be shared by several rigs. Disconnect only circuits
+    * ending on this rig, leaving the trunk and other circuits intact. */
+   for (unsigned i = 0; i < next->trunk_count; i++) {
+      rr_audio_route_trunk_t *trunk = &next->trunks[i];
+      for (unsigned j = 0; j < trunk->circuits; j++) {
+         rr_audio_route_trunk_circuit_t *wire = &trunk->channel[j];
+         if (rig_owns_block(wire->source, alias) ||
+             rig_owns_block(wire->destination, alias)) {
+            memset(wire, 0, sizeof(*wire));
+         }
+      }
+   }
+   char *encoded = rr_audio_route_document_format(next);
+   bool valid = encoded != NULL;
+   g_free(encoded);
+   if (valid) {
+      *doc = *next;
+   }
+   g_free(next);
+   return valid;
+}
 rr_audio_route_rig_t *rr_audio_route_document_ensure(rr_audio_route_document_t *doc, const char *rig_uuid) {
    if (!doc || !document_uuid_valid(rig_uuid) || doc->rig_count > RR_AUDIO_ROUTE_MAX_RIGS) {
       return NULL;
