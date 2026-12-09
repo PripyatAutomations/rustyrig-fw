@@ -1388,9 +1388,9 @@ void gtk_admin_result_profile(const char *data, const char *profile) {
       return;
    }
    const bool sdr_result = !strcmp(dict_get(reply, "msg.type", ""), "sdr");
-   const char *name = dict_get(reply, sdr_result ? "sdr.target" : "talk.target", "");
-   const char *action = dict_get(reply, sdr_result ? "sdr.action" : "talk.action", "");
-   dict *row = json2dict(dict_get(reply, sdr_result ? "sdr.data" : "talk.data", "{}"));
+   const char *name = dict_get(reply, sdr_result ? "sdr.target" : "admin.target", "");
+   const char *action = dict_get(reply, sdr_result ? "sdr.action" : "admin.action", "");
+   dict *row = json2dict(dict_get(reply, sdr_result ? "sdr.data" : "admin.data", "{}"));
    /* The trusted relay inserts the verified owner into talk.data after
     * checking the signed envelope. Direct replies have no mesh owner field:
     * their authenticated connection already identifies the server. */
