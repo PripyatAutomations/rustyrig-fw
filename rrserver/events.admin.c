@@ -3694,12 +3694,14 @@ static void admin_rig_delete(rrconn_t *client, dict *request) {
       sqlite3_exec(db, "ROLLBACK", NULL, NULL, NULL);
       admin_backend_stage_failed(client, "Rig deletion transaction failed; configuration unchanged");
    } else {
-      bool active = rrserver_audio_routing_apply(next);
-      /* An unexpected live cleanup failure must never restore a keyable
-       * backend. The persistent tombstone keeps it gone at next startup. */
-      bool retired = active && rr_backend_remove_rig_live(alias);
+      bool applied = rrserver_audio_routing_apply(next);
+      /* A failed graph reload must not skip backend retirement. */
+      bool backend_retired = rr_backend_remove_rig_live(alias);
+      bool retired = applied && backend_retired;
       if (!retired) {
-         Log(LOG_CRIT, "admin.backend", "Rig %s persisted as deleted but live teardown failed; restart rrserver", alias);
+         Log(LOG_CRIT, "admin.backend",
+             "Rig %s persisted deleted; live cleanup incomplete (graph=%d backend=%d); restart rrserver",
+             alias, applied, backend_retired);
       }
       dict *row = dict_new();
       if (row) {
