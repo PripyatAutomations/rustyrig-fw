@@ -1399,6 +1399,12 @@ void gtk_admin_result_profile(const char *data, const char *profile) {
     * latter is authoritative only on the authenticated direct connection;
     * a relayed message must always use its verified mesh origin. */
    const char *reply_owner = *origin ? origin : dict_get(reply, "talk.server", "");
+   if (!sdr_result && !strcmp(name, "server-audio-routing") && !strcmp(action, "snapshot"))
+      Log(LOG_INFO, "gtk.srvrouting",
+          "PCM graph reply received: profile=%s owner=%s relayed=%d revision=%s bytes=%zu",
+          profile ? profile : "", reply_owner, *origin != '\0',
+          row ? dict_get(row, "revision", "") : "",
+          row ? strlen(dict_get(row, "data", "")) : 0u);
    if (!sdr_result && row && *reply_owner) {
       dict_del(row, "mesh.reply.owner");
       dict_add(row, "mesh.reply.owner", reply_owner);
