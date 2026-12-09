@@ -7973,6 +7973,11 @@ static gboolean routing_admin_command_event(GtkWidget *label, const char *profil
       return FALSE;
    }
    dict_add(options, "mesh.owner", owner);
+   if (g_str_has_prefix(command, "sdr-")) {
+      /* SDR has a dedicated protocol family and already knows how to
+       * dispatch signed owner-scoped requests across the mesh. */
+      dict_add(options, "sdr.owner", owner);
+   }
    gboolean sent = gtk_admin_command_event(label, profile, command, tail, target, options);
    dict_free(options);
    return sent;
