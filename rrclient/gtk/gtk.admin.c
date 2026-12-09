@@ -1390,6 +1390,12 @@ void gtk_admin_result_profile(const char *data, const char *profile) {
    const char *name = dict_get(reply, sdr_result ? "sdr.target" : "talk.target", "");
    const char *action = dict_get(reply, sdr_result ? "sdr.action" : "talk.action", "");
    dict *row = json2dict(dict_get(reply, sdr_result ? "sdr.data" : "talk.data", "{}"));
+   if (row && !sdr_result) {
+      const char *owner = dict_get(reply, "talk.server", "");
+      if (*owner) {
+         dict_add(row, "mesh.reply.owner", owner);
+      }
+   }
    if (sdr_result) {
       if (!gtk_receiver_directory_sdr_result(name, action, row, profile)) {
          (void)gtk_server_routing_result(name, action, row, profile);
