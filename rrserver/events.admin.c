@@ -314,9 +314,10 @@ bool rrserver_admin_send(rrconn_t *client, const char *table, const char *action
    dict_add(reply, "talk.cmd", "admin");
    dict_add(reply, "talk.target", table);
    dict_add(reply, "talk.action", action);
-   /* Origin is determined by the owning server, not a forwarded client field.
-    * GTK uses this to discard stale replies after switching mesh targets. */
-   dict_add(reply, "talk.server", rrserver_links_node());
+   /* talk.server is a client-to-server admin routing selector, not a
+    * permitted field on server-to-client admin results. Remote reply origin
+    * is authenticated by the signed relay envelope and supplied by the
+    * receiving relay; direct results are scoped to their connection. */
    dict_add(reply, "talk.data", payload ? payload : "{}");
    bool sent = ws_send_dict(NULL, client, reply, WEBSOCKET_OP_TEXT);
    free(payload);
