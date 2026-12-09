@@ -125,6 +125,15 @@ event ui.click {
 }
 ```
 
+Wizard lifecycle callbacks are **VM-local and page-scoped**. Define only
+the actions a page needs: `event ui.wizard.enter`,
+`event ui.wizard.leave`, or `event ui.wizard.validate`. The controller
+invokes the selected page synchronously (so validation happens before Next),
+rather than broadcasting to every page. A handler never has to compare
+`event.page` or `event.action`; those are included only for compatibility.
+The older `event ui.wizard.page` remains a fallback for user overrides.
+If both are defined, the action-specific handler takes precedence.
+
 Pages can use the full supported RustyScript GUI/event APIs. Keep widget
 IDs unique across the wizard and wrap long descriptions for half-screen
 windows. Avoid UI operations before attaching to the wizard. Save operations
