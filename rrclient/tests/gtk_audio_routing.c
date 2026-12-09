@@ -259,6 +259,35 @@ int main(int argc, char **argv) {
    g_ptr_array_unref(routing_wire_intents);
    routing_wire_intents = prior_intents;
 
+   /* An unknown plugin kind has no bespoke GTK type case: the typed
+    * descriptor controls its named socket order, payload and direction. */
+   rr_audio_graph_snapshot_t *prior_plugin_view = graph_snapshot;
+   rr_audio_graph_snapshot_t *plugin_view = g_new0(rr_audio_graph_snapshot_t, 1);
+   plugin_view->node_count = 2;
+   g_strlcpy(plugin_view->nodes[0].id, "plugin.generator", sizeof(plugin_view->nodes[0].id));
+   g_strlcpy(plugin_view->nodes[1].id, "plugin.receiver", sizeof(plugin_view->nodes[1].id));
+   plugin_view->typed_port_count = 3;
+   plugin_view->typed_ports[0] = (rr_ag_view_port_t){
+      .node = 0, .socket_id = 71, .signal_type = RR_SIGNAL_IQ, .output = TRUE};
+   g_strlcpy(plugin_view->typed_ports[0].label, "I/Q", sizeof(plugin_view->typed_ports[0].label));
+   plugin_view->typed_ports[1] = (rr_ag_view_port_t){
+      .node = 0, .socket_id = 72, .signal_type = RR_SIGNAL_BOOL, .output = TRUE};
+   plugin_view->typed_ports[2] = (rr_ag_view_port_t){
+      .node = 1, .socket_id = 499, .signal_type = RR_SIGNAL_IQ, .output = FALSE};
+   graph_snapshot = plugin_view;
+   guint count = 0;
+   const rr_gtk_graph_port_t *plugin_ports = routing_plugin_descriptors(&plugin_view->nodes[0], &count);
+   assert(plugin_ports && count == 2 && plugin_ports[0].output);
+   assert(plugin_ports[0].signal == RR_GTK_GRAPH_SIGNAL_IQ &&
+          !strcmp(plugin_ports[0].name, "I/Q"));
+   assert(plugin_ports[1].signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN);
+   assert(routing_plugin_socket_position(0, 71) == 0);
+   assert(routing_plugin_socket_position(0, 72) == 1);
+   assert(routing_plugin_socket_position(1, 499) == 0);
+   assert(routing_plugin_socket_position(1, 71) == -1);
+   graph_snapshot = prior_plugin_view;
+   g_free(plugin_view);
+
    /* Reentrant initialization must not create a second panel or event hooks. */
    GtkWidget *first_panel = routing_window;
    gtk_audio_routing_init();
