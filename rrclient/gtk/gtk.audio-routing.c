@@ -4438,11 +4438,10 @@ static void routing_modem_connect(unsigned slot, const char *source, unsigned pi
  * valid *listening* route, but the core patch remains on rx.mix. Never
  * pretend that this changes the source's sample rate or creates an
  * independent direct HQ feed. The inverse direction has no such bridge. */
-static gboolean routing_offline_rx(guint i) {
+/* Offline state belongs to the graph node, not to an RX naming scheme. */
+static gboolean routing_offline_source(guint i) {
    return graph_snapshot && i < graph_snapshot->node_count && graph_missing_since[i] &&
-          graph_snapshot->nodes[i].type == RR_AG_SOURCE &&
-          (g_str_has_prefix(graph_snapshot->nodes[i].id, "saved.rx.") ||
-           g_str_has_prefix(graph_snapshot->nodes[i].id, "client-rx-"));
+          graph_snapshot->nodes[i].type == RR_AG_SOURCE;
 }
 static gboolean routing_source_can_feed_mix(const rr_ag_view_node_t *source, const char *mix) {
    if (!source || !mix) {
@@ -11890,17 +11889,15 @@ static void routing_board_patch(const char *id, const char *bus, unsigned port, 
 }
 static void graph_set_channel(guint source, gint channel, gboolean connect) {
    if (!graph_snapshot || source >= graph_snapshot->node_count ||
-       (graph_missing_since[source] && !audio_local_sdr_source_id(graph_snapshot->nodes[source].id) &&
-         !routing_offline_rx(source)) ||
        graph_snapshot->nodes[source].type != RR_AG_SOURCE) {
       return;
    }
    rr_ag_view_node_t *node = &graph_snapshot->nodes[source];
 
-   if (node->read_only && !routing_offline_rx(source)) {
+   if (node->read_only && !graph_missing_since[source]) {
       return;
    }
-   if (routing_offline_rx(source)) {
+   if (routing_offline_source(source)) {
       unsigned bit = channel ? RR_AG_CHANNEL_RIGHT : RR_AG_CHANNEL_LEFT;
       unsigned mask = graph_route_mask(node->route);
       mask = connect ? mask | bit : mask & ~bit;
@@ -12017,7 +12014,7 @@ static gboolean routing_link_disconnectable(const rr_ag_view_link_t *link) {
    }
 
    return graph_snapshot->nodes[link->src].type == RR_AG_SOURCE &&
-           (!graph_snapshot->nodes[link->src].read_only || routing_offline_rx(link->src)) &&
+           (!graph_snapshot->nodes[link->src].read_only || routing_offline_source(link->src)) &&
           (!strcmp(to, "rx.mix") || !strcmp(to, "hq.mix"));
 }
 
