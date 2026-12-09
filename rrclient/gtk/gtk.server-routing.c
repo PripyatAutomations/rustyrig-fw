@@ -116,6 +116,7 @@ static void audio_status_set(const char *message) {
  * "awaiting response" on screen forever. */
 static char audio_pending_kind[24], audio_pending_profile[128];
 static guint audio_pending_timer;
+static gboolean audio_loaded;
 static guint audio_fetch_timer, audio_fetch_serial;
 static char audio_fetch_profile[128], audio_fetch_owner[37];
 static void audio_fetch_stop(void) {
