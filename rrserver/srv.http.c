@@ -550,9 +550,9 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
    }
 
    if (cptr->authenticated && cptr->user && cptr->user->password_change_required) {
-      const char *command = dict_get(d, "talk.cmd", "");
-      const char *tail = dict_get(d, "talk.data", "");
-      bool password_change = !strcasecmp(msg_type, "talk") && !strcasecmp(command, "user") && !strncasecmp(tail, "pass ", 5);
+      const char *command = dict_get(d, "user.cmd", "");
+      const char *tail = dict_get(d, "user.data", "");
+      bool password_change = !strcasecmp(msg_type, "user") && !strcasecmp(command, "request") && !strncasecmp(tail, "pass ", 5);
 
       if (!password_change && strcasecmp(msg_type, "auth") && strcasecmp(msg_type, "pong") && strcasecmp(msg_type, "hello")) {
          ws_send_error(cptr, "Password change required: /user pass %s <new-password>", cptr->user->name);
@@ -679,6 +679,23 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
          goto cleanup;
       }
       event_emit_dict("supervise.cmd", cptr, d);
+      result = true;
+   } else if (!strcmp(msg_type, "quota")) {
+      if (strcmp(dict_get(d, "quota.cmd", ""), "request") ||
+          !has_priv(cptr->user->uid, "admin|owner|superadmin")) {
+         ws_send_error(cptr, "Quota administration requires admin or owner");
+         goto cleanup;
+      }
+      event_emit_dict("quota.cmd", cptr, d);
+      result = true;
+   } else if (!strcmp(msg_type, "user")) {
+      if (strcmp(dict_get(d, "user.cmd", ""), "request") ||
+          (!has_priv(cptr->user->uid, "admin|owner|superadmin") &&
+           strncasecmp(dict_get(d, "user.data", ""), "pass ", 5))) {
+         ws_send_error(cptr, "Account administration requires admin or own password change");
+         goto cleanup;
+      }
+      event_emit_dict("user.cmd", cptr, d);
       result = true;
    } else if (!strcmp(msg_type, "file")) {
       event_emit_dict("file.request", cptr, d);
