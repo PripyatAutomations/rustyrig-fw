@@ -293,7 +293,12 @@ bool rr_backend_init(void) {
       }
 
       if (enabled && (!backend_name || !type)) {
-         Log(LOG_CRIT, "core", "Rig %s selects invalid backend %s", alias, backend_name ? backend_name : "(missing)");
+         char config_key[256];
+         snprintf(config_key, sizeof(config_key), "rig:%s.backend", alias);
+         Log(LOG_CRIT, "core",
+             "Rig '%s' selects invalid backend '%s' (expected setting '%s'; rig.instances='%s'; effective rig list='%s')",
+             alias, backend_name ? backend_name : "(missing)", config_key,
+             cfg_get("rig.instances") ? cfg_get("rig.instances") : "(unset)", configured_rigs);
          failed = true;
          break;
       }
