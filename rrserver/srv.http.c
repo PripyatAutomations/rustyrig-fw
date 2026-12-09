@@ -665,6 +665,21 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
       }
       event_emit_dict("admin.cmd", cptr, d);
       result = true;
+   } else if (!strcmp(msg_type, "link")) {
+      if (strcmp(dict_get(d, "link.cmd", ""), "request") ||
+          !has_priv(cptr->user->uid, "admin|owner|superadmin")) {
+         ws_send_error(cptr, "Mesh link administration requires admin or owner");
+         goto cleanup;
+      }
+      event_emit_dict("link.cmd", cptr, d);
+      result = true;
+   } else if (!strcmp(msg_type, "supervision")) {
+      if (strcmp(dict_get(d, "supervision.cmd", ""), "request")) {
+         ws_send_error(cptr, "Invalid supervision operation");
+         goto cleanup;
+      }
+      event_emit_dict("supervise.cmd", cptr, d);
+      result = true;
    } else if (!strcmp(msg_type, "file")) {
       event_emit_dict("file.request", cptr, d);
       result = true;
