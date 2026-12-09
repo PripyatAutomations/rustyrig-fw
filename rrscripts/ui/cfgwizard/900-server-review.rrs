@@ -71,14 +71,12 @@ event ui.click {
     }
 }
 
-event ui.wizard.page {
-    if (event.page != "cfgwizard/900-server-review.rrs") {
-        return
-    }
-    if (event.action == "enter") {
-        review_refresh()
-    }
-    if (event.action == "validate" && state.get("wz.pending") != "") {
+event ui.wizard.enter {
+    review_refresh()
+}
+
+event ui.wizard.validate {
+    if (state.get("wz.pending") != "") {
         state.set("wz.validation", "A server save is still pending.")
     }
 }
