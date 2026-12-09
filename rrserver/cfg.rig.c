@@ -532,7 +532,8 @@ char *rr_rig_config_instances(void) {
    gchar **configured = g_strsplit_set(file ? file : "", " ,\\t\\r\\n", -1);
    for (guint i = 0; configured && configured[i]; i++) {
       const char *alias = configured[i];
-      if (!*alias || !strcmp(backend_override_get(alias, "deleted"), "true")) {
+      const char *deleted = *alias ? backend_override_get(alias, "deleted") : NULL;
+      if (!*alias || (deleted && !strcmp(deleted, "true"))) {
          continue;
       }
       if (joined->len) {
@@ -550,8 +551,9 @@ char *rr_rig_config_instances(void) {
                              -1, &st, NULL) == SQLITE_OK) {
          while (sqlite3_step(st) == SQLITE_ROW) {
             const char *alias = (const char *)sqlite3_column_text(st, 0);
+            const char *deleted = backend_override_get(alias, "deleted");
             if (!rr_rig_config_alias_valid(alias) ||
-                !strcmp(backend_override_get(alias, "deleted"), "true")) {
+                (deleted && !strcmp(deleted, "true"))) {
                continue;
             }
             bool found = false;
