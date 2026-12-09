@@ -934,11 +934,15 @@ static gboolean routing_wire_is_pending(const rr_audio_graph_snapshot_t *g,
    }
    return FALSE;
 }
-static void routing_intents_merge(rr_audio_graph_snapshot_t *g) {
+static void routing_intents_merge(rr_audio_graph_snapshot_t *g,
+                                  const rr_audio_graph_snapshot_t *runtime) {
    for (guint i = 0; routing_wire_intents && i < routing_wire_intents->len; i++) {
       routing_wire_intent_t *intent = g_ptr_array_index(routing_wire_intents, i);
-      intent->pending = !routing_intent_present(intent, g);
-      if (!intent->pending || g->link_count >= RR_AUDIO_GRAPH_MAX_LINKS)
+      /* Only an observed core edge can acknowledge a requested wire.
+       * The display graph already contains ghosts from earlier refreshes. */
+      intent->pending = !routing_intent_present(intent, runtime);
+      if (!intent->pending || g->link_count >= RR_AUDIO_GRAPH_MAX_LINKS ||
+          routing_intent_present(intent, g))
          continue;
       gint src = -1, dst = -1;
       for (guint j = 0; j < g->node_count; j++) {
@@ -7622,7 +7626,7 @@ static void routing_graph_snapshot_event(const rr_event_message_t *message, void
    }
 
    /* Explicit graph edits survive reconnection independently of worker state. */
-   routing_intents_merge(merged);
+   routing_intents_merge(merged, incoming);
    if (topology_changed) {
       graph_node_drag = -1;
 
