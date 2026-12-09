@@ -7978,6 +7978,7 @@ static gboolean routing_admin_command_event(GtkWidget *label, const char *profil
    return sent;
 }
 static gboolean server_selector_online(const char *profile);
+static void server_selector_refresh(GtkComboBoxText *combo);
 static gboolean routing_mesh_nodes_result(const char *action, dict *row, const char *profile);
 static void routing_mesh_nodes_request(const char *profile) {
    if (profile && *profile && server_selector_online(profile)) {
@@ -7995,6 +7996,41 @@ static gboolean server_selector_online(const char *profile) {
    }
    const rrconn_t *connection = rrclient_connection_find(profile);
    return connection && connection->is_ws && connection->authenticated && rrclient_connection_state(profile) > 0;
+}
+static gboolean routing_mesh_nodes_result(const char *action, dict *row, const char *profile) {
+   if (!profile || !*profile) {
+      return TRUE;
+   }
+   if (!routing_mesh_nodes) {
+      routing_mesh_nodes = g_ptr_array_new_with_free_func(g_free);
+   }
+   if (!strcmp(action, "begin")) {
+      for (guint i = routing_mesh_nodes->len; i > 0; i--) {
+         routing_mesh_node_t *node = g_ptr_array_index(routing_mesh_nodes, i - 1);
+         if (!strcmp(node->profile, profile)) {
+            g_ptr_array_remove_index(routing_mesh_nodes, i - 1);
+         }
+      }
+   } else if (!strcmp(action, "row") && row && server_selector_online(profile)) {
+      const char *owner = dict_get(row, "uuid", "");
+      const char *alias = dict_get(row, "alias", owner);
+      const char *via = dict_get(row, "via", "");
+      if (!g_uuid_string_is_valid(owner) || strlen(alias) > 100 ||
+          strlen(profile) >= 128 || !g_utf8_validate(alias, -1, NULL)) {
+         return TRUE;
+      }
+      routing_mesh_node_t *node = g_new0(routing_mesh_node_t, 1);
+      g_strlcpy(node->owner, owner, sizeof(node->owner));
+      g_strlcpy(node->profile, profile, sizeof(node->profile));
+      /* UUID disambiguates duplicate aliases across the mesh. */
+      g_snprintf(node->label, sizeof(node->label), "%s [%.*s] ↗ via %s",
+                 *alias ? alias : owner, 8, owner, profile);
+      g_ptr_array_add(routing_mesh_nodes, node);
+      (void)via;
+   } else if (!strcmp(action, "end") && GTK_IS_COMBO_BOX_TEXT(server_entry)) {
+      server_selector_refresh(GTK_COMBO_BOX_TEXT(server_entry));
+   }
+   return TRUE;
 }
 static void server_selector_refresh(GtkComboBoxText *combo) {
    GtkWidget *entry = gtk_bin_get_child(GTK_BIN(combo));
@@ -8017,7 +8053,20 @@ static void server_selector_refresh(GtkComboBoxText *combo) {
       if (!server_selector_online(profile) || strlen(profile) >= 128) {
          continue;
       }
+      /* The profile is only the transport. Mesh nodes are separate
+       * destinations reached through that authenticated connection. */
       gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo), profile, profile);
+      if (routing_mesh_nodes) {
+         for (guint k = 0; k < routing_mesh_nodes->len; k++) {
+            const routing_mesh_node_t *node = g_ptr_array_index(routing_mesh_nodes, k);
+            if (!strcmp(node->profile, profile)) {
+               gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(combo), node->owner, node->label);
+               if (!strcmp(node->label, old)) {
+                  present = TRUE;
+               }
+            }
+         }
+      }
       if (!first) {
          first = g_strdup(profile);
       }
@@ -8038,9 +8087,19 @@ static void server_selector_refresh(GtkComboBoxText *combo) {
    g_free(first);
    g_free(old);
 }
+static void server_selector_request_mesh(void) {
+   for (unsigned i = 0; i < 1024; i++) {
+      const char *profile = rrclient_connection_iter(i);
+      if (!profile) {
+         break;
+      }
+      routing_mesh_nodes_request(profile);
+   }
+}
 static void server_selector_mapped(GtkWidget *widget, gpointer unused) {
    (void)unused;
    server_selector_refresh(GTK_COMBO_BOX_TEXT(widget));
+   server_selector_request_mesh();
 }
 static void server_selector_popup_notify(GObject *object, GParamSpec *param, gpointer unused) {
    (void)param;
@@ -8049,6 +8108,7 @@ static void server_selector_popup_notify(GObject *object, GParamSpec *param, gpo
    g_object_get(object, "popup-shown", &open, NULL);
    if (open) {
       server_selector_refresh(GTK_COMBO_BOX_TEXT(object));
+      server_selector_request_mesh();
    }
 }
 GtkWidget *gtk_server_routing_server_selector(void) {
@@ -8224,6 +8284,10 @@ static void set_status(const char *value) {
        requested_profile[0] ? requested_profile : "no server", message);
 }
 static const char *selected(void) {
+   const routing_mesh_node_t *node = routing_mesh_selected();
+   if (node) {
+      return node->profile;
+   }
    GtkWidget *entry = gtk_bin_get_child(GTK_BIN(server_entry));
    const char *value = gtk_entry_get_text(GTK_ENTRY(entry));
    return value ? value : "";
@@ -8499,7 +8563,7 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_entry_set_placeholder_text(GTK_ENTRY(server_text), "Server");
    gtk_widget_set_size_request(server_entry, 170, -1);
    gtk_widget_set_hexpand(server_entry, FALSE);
-   gtk_widget_set_tooltip_text(server_entry, "Choose the connected server whose audio graph you want to edit.");
+   gtk_widget_set_tooltip_text(server_entry, "Choose a cluster server by its signed node identity; a connection profile is just the transport.");
    char *inactive_saved = rrclient_database_setting_get(SERVER_SHOW_INACTIVE_KEY);
    server_show_inactive_blocks = !inactive_saved || strcmp(inactive_saved, "false");
    g_free(inactive_saved);
@@ -8753,6 +8817,9 @@ GtkWidget *gtk_server_routing_page(void) {
 }
 
 gboolean gtk_server_routing_result(const char *table, const char *action, dict *row, const char *profile) {
+   if (!g_strcmp0(table, "server-mesh-nodes")) {
+      return routing_mesh_nodes_result(action, row, profile);
+   }
    if (!g_strcmp0(table, "server-gpio")) return srvgpio_result(action,row,profile);
    if (!g_strcmp0(table, "audio-devices")) {
       return audio_devices_result(action, row, profile);
