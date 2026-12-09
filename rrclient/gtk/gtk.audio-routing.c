@@ -4584,7 +4584,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       if (routing_trunk_resolving && routing_trunk_expected_target && strcmp(graph_snapshot->nodes[i].id, routing_trunk_expected_target)) {
          continue;
       }
-      if ((graph_missing_since[i] && !audio_local_sdr_source_id(target->id)) || (gint)i == origin || (!routing_trunk_resolving && !routing_pcm_node_visible(target))) {
+      if ((gint)i == origin || (!routing_trunk_resolving && !routing_pcm_node_visible(target))) {
          continue;
       }
       const rr_ag_view_node_t *u = graph_drag_mixer ? origin_node : target;
@@ -4733,7 +4733,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
          if (routing_trunk_resolving && routing_trunk_expected_target && strcmp(graph_snapshot->nodes[i].id, routing_trunk_expected_target)) {
             continue;
          }
-         if (graph_missing_since[i] || (gint)i == origin) {
+         if ((gint)i == origin) {
             continue;
          }
          if (from_numeric && !g_str_has_prefix(node->id, "osc.") && !g_str_has_prefix(node->id, "soundboard.") &&
@@ -4783,8 +4783,7 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
          continue;
       }
 
-      if ((graph_missing_since[i] && !audio_local_sdr_source_id(n->id) && !routing_offline_rx(i)) ||
-           (!routing_trunk_resolving && !routing_pcm_node_visible(n))) {
+      if (!routing_trunk_resolving && !routing_pcm_node_visible(n)) {
          continue;
       }
       unsigned target_slot = 0;
@@ -11489,7 +11488,7 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
          }
       }
 
-      if (graph_snapshot->nodes[i].type == RR_AG_PROCESSOR && g_str_has_prefix(graph_snapshot->nodes[i].id, "proc.lv2.") && !graph_missing_since[i]) {
+      if (graph_snapshot->nodes[i].type == RR_AG_PROCESSOR && g_str_has_prefix(graph_snapshot->nodes[i].id, "proc.lv2.")) {
          const rr_ag_view_node_t *fx = &graph_snapshot->nodes[i];
 
          for (gint ch = 0; ch < (fx->channels == 2 ? 2 : 1); ch++) {
@@ -11504,7 +11503,7 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
          }
       }
 
-      if (!graph_missing_since[i] && g_str_has_prefix(graph_snapshot->nodes[i].id, "proc.utility.")) {
+      if (g_str_has_prefix(graph_snapshot->nodes[i].id, "proc.utility.")) {
          const rr_ag_view_node_t *u = &graph_snapshot->nodes[i];
          rr_audio_utility_info_t info;
          unsigned slot = 0;
@@ -11531,7 +11530,7 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
          }
          continue;
       }
-      if (!graph_missing_since[i] && g_str_has_prefix(graph_snapshot->nodes[i].id, "soundboard.")) {
+      if (g_str_has_prefix(graph_snapshot->nodes[i].id, "soundboard.")) {
          const rr_ag_view_node_t *board = &graph_snapshot->nodes[i];
          guint count = 0;
          const rr_gtk_graph_port_t *pins = rr_gtk_graph_soundboard_ports(&count);
@@ -11548,7 +11547,7 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
          }
          continue;
       }
-      if (!graph_missing_since[i] && g_str_has_prefix(graph_snapshot->nodes[i].id, "osc.")) {
+      if (g_str_has_prefix(graph_snapshot->nodes[i].id, "osc.")) {
          for (gint p = 0; p < 3; p++) {
             const double px = routing_node_x(&graph_snapshot->nodes[i]);
             const double py = routing_node_y(&graph_snapshot->nodes[i]) + 55. + 19. * p;
@@ -11560,7 +11559,7 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
             }
          }
       }
-      if (!graph_missing_since[i] && g_str_has_prefix(graph_snapshot->nodes[i].id, "control.")) {
+      if (g_str_has_prefix(graph_snapshot->nodes[i].id, "control.")) {
          double px = routing_node_x(&graph_snapshot->nodes[i]) + RR_GTK_GRAPH_NODE_W;
          double py = routing_node_y(&graph_snapshot->nodes[i]) + RR_GTK_GRAPH_PIN_MONO_Y;
          if (hypot(x - px, y - py) <= radius) {
@@ -11576,7 +11575,7 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
          continue;
       }
       const rr_ag_view_node_t *n = &graph_snapshot->nodes[i];
-      gboolean inactive = graph_missing_since[i] != 0 && !audio_local_sdr_source_id(n->id);
+
       double px = routing_node_x(n) + RR_GTK_GRAPH_NODE_W;
       double py = routing_node_y(n);
 
@@ -11592,7 +11591,7 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
          double port_y = hardware_mono ? RR_GTK_GRAPH_PIN_MONO_Y : (ch ? RR_GTK_GRAPH_PIN_R_Y : RR_GTK_GRAPH_PIN_L_Y);
          double distance = hypot(x - px, y - py - port_y);
 
-         if ((!inactive || routing_offline_rx(i)) && distance <= best) {
+         if (distance <= best) {
             best = distance;
             closest = ch;
          }
@@ -11610,7 +11609,7 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
    for (guint i = 0; i < graph_snapshot->node_count; i++) {
       const rr_ag_view_node_t *node = &graph_snapshot->nodes[i];
       /* Reverse dragging from rig.sink: audio and PTT sockets are distinct. */
-      if (!graph_missing_since[i] && node->type == RR_AG_SINK && !strcmp(node->id, "rig.sink")) {
+      if (node->type == RR_AG_SINK && !strcmp(node->id, "rig.sink")) {
          double px = routing_node_x(node), py = routing_node_y(node);
          if (hypot(x - px, y - py - RR_GTK_GRAPH_PIN_MONO_Y) <= radius || hypot(x - px, y - py - (RR_GTK_GRAPH_NODE_H - 16)) <= radius) {
             *source = -(gint)i - 1;
@@ -11619,7 +11618,7 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
             return TRUE;
          }
       }
-      if (!graph_missing_since[i] && node->type==RR_AG_SINK &&
+      if (node->type==RR_AG_SINK &&
           g_str_has_prefix(node->id,"sink.client.")) {
          for (gint ch=0;ch<2;ch++) {
             if (hypot(x-routing_node_x(node),
@@ -11636,7 +11635,7 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
       unsigned modem_slot = 0;
       gboolean modem_input = routing_modem_slot(node, &modem_slot);
 
-      if (graph_missing_since[i] || (node->type != RR_AG_MIXER && !modem_input && !lv2_input)) {
+      if (node->type != RR_AG_MIXER && !modem_input && !lv2_input) {
          continue;
       }
 
@@ -11899,6 +11898,9 @@ static gboolean routing_link_disconnectable(const rr_ag_view_link_t *link) {
    if (!graph_snapshot || link->src >= graph_snapshot->node_count || link->dst >= graph_snapshot->node_count) {
       return FALSE;
    }
+   if (graph_missing_since[link->src] || graph_missing_since[link->dst]) {
+      return TRUE;
+   }
    const char *from = graph_snapshot->nodes[link->src].id;
    const char *to = graph_snapshot->nodes[link->dst].id;
 
@@ -11966,9 +11968,7 @@ static gboolean graph_link_at_ex(double x, double y, guint *link_index, gint *ch
       if (!routing_pcm_node_visible(src) || !routing_pcm_node_visible(dst)) {
          continue;
       }
-      if ((graph_missing_since[link->src] && !audio_local_sdr_source_id(src->id) && !routing_offline_rx(link->src)) || graph_missing_since[link->dst]) {
-         continue;
-      }
+      /* An offline wire stays selectable; its inactive style is separate. */
 
       for (int ch = 0; ch < 2; ch++) {
          if (link->kind == RR_AG_NUMBER && ch) {
@@ -12068,8 +12068,22 @@ static gboolean routing_disconnect_link(guint index, gint channel) {
    }
    const char *src = graph_snapshot->nodes[link->src].id;
    const char *dst = graph_snapshot->nodes[link->dst].id;
-   if (routing_offline_rx(link->src) && !strcmp(dst, "rx.mix")) {
-      graph_set_channel(link->src, channel, FALSE);
+   if (graph_missing_since[link->src] || graph_missing_since[link->dst]) {
+      /* No live worker owns this wire. Only change the saved topology. */
+      rr_ag_view_link_t *edge = &graph_snapshot->links[index];
+      if (edge->kind == RR_AG_NORMAL) {
+         unsigned bit = channel ? RR_AG_CHANNEL_RIGHT : RR_AG_CHANNEL_LEFT;
+         edge->src_channels &= ~bit;
+         edge->dst_channels &= ~bit;
+         edge->channels = edge->src_channels;
+      }
+      if (edge->kind != RR_AG_NORMAL || !edge->dst_channels) {
+         memmove(edge, edge + 1,
+                 (graph_snapshot->link_count - index - 1) * sizeof(*edge));
+         graph_snapshot->link_count--;
+      }
+      routing_blueprint_save(graph_snapshot);
+      graph_canvas_update_size();
       return TRUE;
    }
    unsigned slot = 0;
