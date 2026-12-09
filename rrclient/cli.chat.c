@@ -53,8 +53,6 @@ bool ws_handle_talk_msg(rrconn_t *cptr, dict *d) {
       event_emit_dict("userinfo", cptr, d);
    } else if (!strcasecmp(cmd, "supervise")) {
       event_emit_dict("supervise.result", cptr, d);
-   } else if (!strcasecmp(cmd, "admin")) {
-      event_emit_dict("admin.result", cptr, d);
    } else if (cmd && strcasecmp(cmd, "msg") == 0) {
       const char *from = dict_get(d, "talk.from", NULL);
       const char *data = dict_get(d, "talk.data", NULL);
