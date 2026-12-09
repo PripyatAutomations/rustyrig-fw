@@ -1402,6 +1402,10 @@ void gtk_admin_result_profile(const char *data, const char *profile) {
    if (!sdr_result && row && *reply_owner) {
       dict_del(row, "mesh.reply.owner");
       dict_add(row, "mesh.reply.owner", reply_owner);
+      /* Distinguish a signed remote relay from the directly connected
+       * server, whose own UUID is also in the mesh roster. */
+      if (*origin)
+         dict_add_bool(row, "mesh.reply.relayed", true);
    }
    if (sdr_result) {
       if (!gtk_receiver_directory_sdr_result(name, action, row, profile)) {
