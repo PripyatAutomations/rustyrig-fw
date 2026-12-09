@@ -957,6 +957,85 @@ static void routing_intents_merge(rr_audio_graph_snapshot_t *g) {
    }
 }
 
+/* Reconcile only routable RX signal paths. Unknown plugin pins remain
+ * pending rather than reporting a connection that core did not apply.
+ * No PTT/TX edge may be implicitly reactivated. */
+static gboolean routing_intent_activate_supported(const routing_wire_intent_t *wire,
+                                                   const rr_ag_view_node_t *src,
+                                                   const rr_ag_view_node_t *dst) {
+   if (!wire || wire->kind != RR_AG_NORMAL || !wire->src_channels ||
+       !wire->dst_channels || !src || !dst)
+      return FALSE;
+   const char *from = src->id, *to = dst->id;
+   if (!strcmp(to, "tx.mix") || g_str_has_prefix(to, "rig.") ||
+       g_str_has_suffix(to, ".tx") || g_str_has_suffix(from, ".tx"))
+      return FALSE;
+   char route = wire->dst_channels == 3 ? 'S' :
+                wire->dst_channels == 2 ? 'R' : 'L';
+   if (g_str_has_prefix(from, "client-rx-") && !strcmp(to, "rx.mix")) {
+      audio_request_rx_stream_route(from, route);
+      return TRUE;
+   }
+   unsigned fx = 0;
+   char tail = 0;
+   if (sscanf(to, "proc.lv2.%u%c", &fx, &tail) == 1 &&
+       fx && fx <= RR_AUDIO_EFFECT_MAX) {
+      rr_audio_effect_request_t req = {
+         .action = 'R', .slot = fx,
+         .channel = wire->dst_channels == 2 ? 1u : 0u
+      };
+      if (src->channels == 2 &&
+          (g_str_has_prefix(from, "proc.lv2.") ||
+           g_str_has_prefix(from, "soundboard."))) {
+         g_snprintf(req.source, sizeof(req.source), "%s.%c", from,
+                    wire->src_channels == 2 ? 'R' : 'L');
+      } else {
+         g_strlcpy(req.source, from, sizeof(req.source));
+      }
+      audio_request_effect_block(&req);
+      return TRUE;
+   }
+   fx = 0;
+   if (sscanf(from, "proc.lv2.%u%c", &fx, &tail) == 1 &&
+       fx && fx <= RR_AUDIO_EFFECT_MAX && !strcmp(to, "rx.mix")) {
+      rr_audio_effect_request_t req = {
+         .action = 'O', .slot = fx,
+         .channel = wire->src_channels == 2 ? 1u : 0u,
+         .output = route
+      };
+      audio_request_effect_block(&req);
+      return TRUE;
+   }
+   return FALSE;
+}
+static void routing_intents_activate(const rr_audio_graph_snapshot_t *graph) {
+   gint64 now = g_get_monotonic_time();
+   for (guint i = 0; routing_wire_intents && i < routing_wire_intents->len; i++) {
+      routing_wire_intent_t *wire = g_ptr_array_index(routing_wire_intents, i);
+      if (!wire->pending || (wire->last_attempt &&
+          now - wire->last_attempt < 5 * G_USEC_PER_SEC))
+         continue;
+      gint a = -1, b = -1;
+      for (guint j = 0; j < graph->node_count; j++) {
+         char stable[64];
+         const char *id = routing_wire_endpoint(&graph->nodes[j], stable);
+         if (!strcmp(id, wire->from)) a = (gint)j;
+         if (!strcmp(id, wire->to)) b = (gint)j;
+      }
+      if (a < 0 || b < 0 || graph_missing_since[a] || graph_missing_since[b])
+         continue;
+      const rr_ag_view_node_t *src = &graph->nodes[a], *dst = &graph->nodes[b];
+      if (src->health == RR_AG_FAILED || dst->health == RR_AG_FAILED ||
+          src->health == RR_AG_STOPPED || dst->health == RR_AG_STOPPED)
+         continue;
+      if (routing_intent_activate_supported(wire, src, dst)) {
+         wire->last_attempt = now;
+         Log(LOG_INFO, "gtk.routing",
+             "Reactivating requested cable %s %s -> %s; awaiting core confirmation",
+             wire->id, src->id, dst->id);
+      }
+   }
+}
 /* Offline utility processors retain their signal pin layout. */
 static GHashTable *routing_saved_utility_kinds;
 static char routing_saved_utility_kind(const char *id) {
@@ -7558,6 +7637,7 @@ static void routing_graph_snapshot_event(const rr_event_message_t *message, void
    graph_snapshot = merged;
    memcpy(graph_missing_since, missing, sizeof(missing));
    routing_blueprint_save(graph_snapshot);
+   routing_intents_activate(graph_snapshot);
    routing_compact_sync();
    if (force_prune) {
       /* A selection or focus referring to a deleted node must not leave
