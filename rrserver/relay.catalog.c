@@ -2372,6 +2372,121 @@ char *rrserver_relay_servers(void) {
    return g_string_free(text, false);
 }
 
+/* Human-readable /list diagnostics, grouped by the signed owner UUID.
+ * A route is a next hop, NOT proof of a parent-child server relationship. */
+static gint list_room_compare(gconstpointer aa, gconstpointer bb) {
+   return g_ascii_strcasecmp(*(char *const *)aa, *(char *const *)bb);
+}
+static void list_safe_label(GString *out, const char *text, size_t limit) {
+   size_t n = 0;
+   for (const unsigned char *p = (const unsigned char *)(text ? text : ""); *p && n < limit; p++) {
+      /* Do not let untrusted catalog labels inject IRC controls or newlines. */
+      if (*p < 32 || *p == 127 || *p >= 128) {
+         if (*p >= 128) {
+            g_string_append_c(out, '?');
+            n++;
+         }
+         continue;
+      }
+      g_string_append_c(out, *p);
+      n++;
+   }
+}
+static GPtrArray *list_rooms_for_owner(const char *owner) {
+   GPtrArray *rows = g_ptr_array_new_with_free_func(g_free);
+   for (struct catalog *c = rr_relay_catalogs; c; c = c->next) {
+      const char *room = dict_get(c->descriptor, "catalog.room", "");
+      if (owner && !strcmp(c->owner, owner) && *room && strlen(room) < 128) {
+         gboolean found = FALSE;
+         for (guint i = 0; i < rows->len; i++) {
+            if (!g_ascii_strcasecmp(g_ptr_array_index(rows, i), room)) {
+               found = TRUE;
+               break;
+            }
+         }
+         if (!found) {
+            g_ptr_array_add(rows, g_strdup(room));
+         }
+      }
+   }
+   g_ptr_array_sort(rows, list_room_compare);
+   return rows;
+}
+static void list_append_rooms(GString *out, GPtrArray *rooms) {
+   for (guint i = 0; i < rooms->len; i++) {
+      g_string_append(out, i + 1 == rooms->len ? "  \\u2514\\u2500 " : "  \\u251c\\u2500 ");
+      list_safe_label(out, g_ptr_array_index(rooms, i), 127);
+      g_string_append_c(out, '\\n');
+   }
+   if (!rooms->len) {
+      g_string_append(out, "  \\u2514\\u2500 (no advertised rooms)\\n");
+   }
+}
+char *rrserver_relay_room_tree(const char *local) {
+   GString *out = g_string_new("Servers and rooms:\\n");
+   if (!out) {
+      return NULL;
+   }
+   GPtrArray *local_rooms = g_ptr_array_new_with_free_func(g_free);
+   gchar **parts = g_strsplit(local ? local : "", " ", -1);
+   for (char **p = parts; p && *p; p++) {
+      if (**p) {
+         g_ptr_array_add(local_rooms, g_strdup(*p));
+      }
+   }
+   g_strfreev(parts);
+   g_ptr_array_sort(local_rooms, list_room_compare);
+   g_string_append(out, "\\u25cf ");
+   list_safe_label(out, cfg_get("station.name"), 80);
+   g_string_append(out, " [local]\\n");
+   list_append_rooms(out, local_rooms);
+   g_ptr_array_unref(local_rooms);
+
+   /* A node descriptor is the authoritative owner->alias mapping. */
+   GPtrArray *nodes = g_ptr_array_new();
+   for (struct catalog *c = rr_relay_catalogs; c; c = c->next) {
+      if (rr_relay_local_owner(c->owner) ||
+          strcmp(dict_get(c->descriptor, "object.type", ""), "node")) {
+         continue;
+      }
+      gboolean seen = FALSE;
+      for (guint i = 0; i < nodes->len; i++) {
+         struct catalog *prior = g_ptr_array_index(nodes, i);
+         if (!strcmp(prior->owner, c->owner)) {
+            seen = TRUE;
+            break;
+         }
+      }
+      if (!seen) {
+         g_ptr_array_add(nodes, c);
+      }
+   }
+   for (guint i = 0; i < nodes->len; i++) {
+      struct catalog *c = g_ptr_array_index(nodes, i);
+      const char *alias = dict_get(c->descriptor, "object.alias", c->owner);
+      const char *hop = rrserver_links_route(c->owner);
+      g_string_append(out, "\\u25cb ");
+      list_safe_label(out, alias, 80);
+      g_string_append(out, " [remote, owner ");
+      list_safe_label(out, c->owner, 36);
+      if (hop && *hop) {
+         g_string_append(out, !strcmp(hop, c->owner) ? ", directly linked" : ", via ");
+         if (strcmp(hop, c->owner)) {
+            char via[192];
+            list_safe_label(out, rrserver_links_format_node(hop, via, sizeof(via)), 100);
+         }
+      } else {
+         g_string_append(out, ", route unknown");
+      }
+      g_string_append(out, "]\\n");
+      GPtrArray *rooms = list_rooms_for_owner(c->owner);
+      list_append_rooms(out, rooms);
+      g_ptr_array_unref(rooms);
+   }
+   g_ptr_array_free(nodes, TRUE);
+   return g_string_free(out, FALSE);
+}
+
 /* Return an owned listing combining local and remote room names. */
 char *rrserver_relay_rooms(const char *local) {
    GString *s = g_string_new(local ? local : "");
