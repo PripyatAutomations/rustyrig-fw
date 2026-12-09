@@ -12170,6 +12170,7 @@ static void graph_set_channel(guint source, gint channel, gboolean connect) {
       for (guint i = 0; i < graph_snapshot->link_count;) {
          rr_ag_view_link_t *wire = &graph_snapshot->links[i];
          if (wire->src == source && wire->dst == destination && wire->kind == RR_AG_NORMAL) {
+            routing_intent_remove(graph_snapshot, wire);
             memmove(wire, wire + 1, (graph_snapshot->link_count - i - 1) * sizeof(*wire));
             graph_snapshot->link_count--;
          } else {
@@ -12182,6 +12183,8 @@ static void graph_set_channel(guint source, gint channel, gboolean connect) {
                                 .channels = mask, .src_channels = mask, .dst_channels = mask};
       }
       node->route = mask == 3 ? 'S' : mask == 1 ? 'L' : mask == 2 ? 'R' : 'M';
+      if (mask)
+         routing_intent_add(graph_snapshot, &graph_snapshot->links[graph_snapshot->link_count - 1]);
       routing_blueprint_save(graph_snapshot);
       graph_canvas_update_size();
       return;
@@ -12235,7 +12238,8 @@ static gboolean routing_link_disconnectable(const rr_ag_view_link_t *link) {
    if (!graph_snapshot || link->src >= graph_snapshot->node_count || link->dst >= graph_snapshot->node_count) {
       return FALSE;
    }
-   if (graph_missing_since[link->src] || graph_missing_since[link->dst]) {
+   if (graph_missing_since[link->src] || graph_missing_since[link->dst] ||
+       routing_wire_is_pending(graph_snapshot, link)) {
       return TRUE;
    }
    const char *from = graph_snapshot->nodes[link->src].id;
@@ -12409,8 +12413,9 @@ static gboolean routing_disconnect_link(guint index, gint channel) {
    }
    const char *src = graph_snapshot->nodes[link->src].id;
    const char *dst = graph_snapshot->nodes[link->dst].id;
-   if (graph_missing_since[link->src] || graph_missing_since[link->dst]) {
-      /* No live worker owns this wire. Only change the saved topology. */
+   if (graph_missing_since[link->src] || graph_missing_since[link->dst] ||
+       routing_wire_is_pending(graph_snapshot, link)) {
+      /* An unconfirmed wire has no live worker route to disconnect. */
       rr_ag_view_link_t *edge = &graph_snapshot->links[index];
       rr_ag_view_link_t original = *edge;
       routing_intent_remove(graph_snapshot, &original);
