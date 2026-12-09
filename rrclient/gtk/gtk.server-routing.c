@@ -7940,6 +7940,7 @@ typedef struct {
    char label[240];
 } routing_mesh_node_t;
 static GPtrArray *routing_mesh_nodes;
+static GtkWidget *routing_page_widget;
 static const routing_mesh_node_t *routing_mesh_selected(void) {
    if (!server_entry) {
       return NULL;
@@ -8100,6 +8101,68 @@ static void server_selector_request_mesh(void) {
       }
       routing_mesh_nodes_request(profile);
    }
+}
+gboolean gtk_server_routing_open_target(const char *profile, const char *owner, const char *label) {
+   if (!server_selector_online(profile) || !server_entry || !routing_page_widget ||
+       !GTK_IS_COMBO_BOX_TEXT(server_entry) ||
+       (owner && *owner && !g_uuid_string_is_valid(owner))) {
+      return FALSE;
+   }
+   /* Preserve drafts: a context-menu jump must never silently discard
+    * uncommitted wiring on a different server. */
+   if (audio_dirty && (g_strcmp0(profile, audio_profile) ||
+                       g_strcmp0(owner ? owner : "", routing_mesh_owner()))) {
+      audio_status_set("Apply or discard the staged graph before switching servers.");
+      return FALSE;
+   }
+   if (owner && *owner) {
+      if (!routing_mesh_nodes) {
+         routing_mesh_nodes = g_ptr_array_new_with_free_func(g_free);
+      }
+      routing_mesh_node_t *found = NULL;
+      for (guint i = 0; i < routing_mesh_nodes->len; i++) {
+         routing_mesh_node_t *item = g_ptr_array_index(routing_mesh_nodes, i);
+         if (!strcmp(item->profile, profile) && !strcmp(item->owner, owner)) {
+            found = item;
+            break;
+         }
+      }
+      if (!found) {
+         found = g_new0(routing_mesh_node_t, 1);
+         g_strlcpy(found->profile, profile, sizeof(found->profile));
+         g_strlcpy(found->owner, owner, sizeof(found->owner));
+         const char *safe = label && g_utf8_validate(label, -1, NULL) ? label : owner;
+         g_snprintf(found->label, sizeof(found->label), "%.*s [%.8s] ↗ via %s",
+                    90, safe, owner, profile);
+         g_ptr_array_add(routing_mesh_nodes, found);
+      }
+   }
+   server_selector_refresh(GTK_COMBO_BOX_TEXT(server_entry));
+   if (owner && *owner) {
+      gtk_combo_box_set_active_id(GTK_COMBO_BOX(server_entry), owner);
+   } else {
+      gtk_combo_box_set_active_id(GTK_COMBO_BOX(server_entry), profile);
+   }
+   /* Traverse nested notebooks from the actual editor widget rather than
+    * guessing page numbers or making a duplicate routing editor. */
+   for (GtkWidget *child = routing_page_widget; child;) {
+      GtkWidget *parent = gtk_widget_get_parent(child);
+      if (!parent) {
+         break;
+      }
+      if (GTK_IS_NOTEBOOK(parent)) {
+         int index = gtk_notebook_page_num(GTK_NOTEBOOK(parent), child);
+         if (index >= 0) {
+            gtk_notebook_set_current_page(GTK_NOTEBOOK(parent), index);
+         }
+      }
+      child = parent;
+   }
+   if (audio_canvas && gtk_widget_get_mapped(audio_canvas) &&
+       (!audio_loaded || g_strcmp0(audio_profile, selected()))) {
+      audio_fetch(NULL, NULL);
+   }
+   return TRUE;
 }
 static void server_selector_mapped(GtkWidget *widget, gpointer unused) {
    (void)unused;
@@ -8559,6 +8622,7 @@ GtkWidget *gtk_server_routing_page(void) {
    server_annotations_visible = !annotation_saved || strcmp(annotation_saved, "false");
    g_free(annotation_saved);
    GtkWidget *page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 1);
+   routing_page_widget = page;
    gtk_style_context_add_class(gtk_widget_get_style_context(page), "rr-routing-page");
    /* One toolbar, with the remote selector where Routing has its profile
     * chooser. Do not steal another row from the canvas. */
