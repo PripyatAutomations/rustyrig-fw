@@ -529,7 +529,7 @@ char *rr_rig_config_instances(void) {
    GString *joined = g_string_new("");
    /* A deleted rig must not be revived just because its original alias is
     * still present in a package-owned [rig] baseline. */
-   gchar **configured = g_strsplit_set(file ? file : "", " ,\\t\\r\\n", -1);
+   gchar **configured = g_strsplit_set(file ? file : "", " ,\t\r\n", -1);
    for (guint i = 0; configured && configured[i]; i++) {
       const char *alias = configured[i];
       const char *deleted = *alias ? backend_override_get(alias, "deleted") : NULL;
@@ -557,7 +557,7 @@ char *rr_rig_config_instances(void) {
                continue;
             }
             bool found = false;
-            gchar **tokens = g_strsplit_set(joined->str, " ,\\t\\r\\n", -1);
+            gchar **tokens = g_strsplit_set(joined->str, " ,\t\r\n", -1);
             for (guint i = 0; tokens && tokens[i]; i++) {
                if (!strcmp(tokens[i], alias)) {
                   found = true;
