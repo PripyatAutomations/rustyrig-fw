@@ -41,6 +41,7 @@
 #include <math.h>
 
 static GtkWidget *server_entry, *editor, *status, *revision_label, *save_button;
+static gulong server_changed_handler;
 static const char *routing_mesh_owner(void);
 static gboolean routing_admin_command_event(GtkWidget *label, const char *profile,
                                              const char *command, const char *tail,
@@ -4893,12 +4894,12 @@ static GtkWidget *audio_add_menu_items(void) {
    gtk_widget_set_sensitive(placeholder, FALSE);
    gtk_menu_shell_append(GTK_MENU_SHELL(external), placeholder);
    gtk_menu_shell_append(GTK_MENU_SHELL(external), gtk_separator_menu_item_new());
-   rr_gtk_graph_menu_item(external, "GPIO Line", G_CALLBACK(srvgpio_add_menu), "gpio");
-   rr_gtk_graph_menu_item(external, "Relay", G_CALLBACK(srvgpio_add_menu), "relay");
-   rr_gtk_graph_menu_item(external, "LED", G_CALLBACK(srvgpio_add_menu), "led");
-   rr_gtk_graph_menu_item(external, "Transistor", G_CALLBACK(srvgpio_add_menu), "transistor");
-   rr_gtk_graph_menu_item(external, "MOSFET", G_CALLBACK(srvgpio_add_menu), "mosfet");
-   rr_gtk_graph_menu_item(external, "Buzzer", G_CALLBACK(srvgpio_add_menu), "buzzer");
+   rr_gtk_graph_menu_item(external, "GPIO Line", G_CALLBACK(srvgpio_add_menu), (gpointer) "gpio");
+   rr_gtk_graph_menu_item(external, "Relay", G_CALLBACK(srvgpio_add_menu), (gpointer) "relay");
+   rr_gtk_graph_menu_item(external, "LED", G_CALLBACK(srvgpio_add_menu), (gpointer) "led");
+   rr_gtk_graph_menu_item(external, "Transistor", G_CALLBACK(srvgpio_add_menu), (gpointer) "transistor");
+   rr_gtk_graph_menu_item(external, "MOSFET", G_CALLBACK(srvgpio_add_menu), (gpointer) "mosfet");
+   rr_gtk_graph_menu_item(external, "Buzzer", G_CALLBACK(srvgpio_add_menu), (gpointer) "buzzer");
    GtkWidget *routing = rr_gtk_graph_menu_category(menu, "Routing");
    rr_gtk_graph_menu_item(routing, "Trunk Pair", G_CALLBACK(audio_add_trunk), NULL);
    rr_gtk_graph_annotations_menu(menu, G_CALLBACK(server_annotation_menu_action), NULL);
@@ -8546,12 +8547,12 @@ static void server_changed(GtkComboBox *combo, gpointer user) {
                }
             }
          }
-         g_signal_handlers_block_by_func(combo, G_CALLBACK(server_changed), NULL);
+         g_signal_handler_block(combo, server_changed_handler);
          if (!gtk_combo_box_set_active_id(combo, restore)) {
             GtkWidget *entry = gtk_bin_get_child(GTK_BIN(combo));
             gtk_entry_set_text(GTK_ENTRY(entry), restore);
          }
-         g_signal_handlers_unblock_by_func(combo, G_CALLBACK(server_changed), NULL);
+         g_signal_handler_unblock(combo, server_changed_handler);
          return;
       }
    }
@@ -9062,7 +9063,7 @@ GtkWidget *gtk_server_routing_page(void) {
    gtk_box_pack_start(GTK_BOX(footer),zoom.bar,FALSE,FALSE,0);
    gtk_box_pack_start(GTK_BOX(page), footer, FALSE, FALSE, 0);
 
-   g_signal_connect(server_entry, "changed", G_CALLBACK(server_changed), NULL);
+   server_changed_handler = g_signal_connect(server_entry, "changed", G_CALLBACK(server_changed), NULL);
    g_signal_connect(server_text, "activate", G_CALLBACK(audio_entry_activate), NULL);
    g_signal_connect(page, "map", G_CALLBACK(audio_page_mapped), NULL);
    g_signal_connect(page, "unmap", G_CALLBACK(audio_page_unmapped), NULL);
