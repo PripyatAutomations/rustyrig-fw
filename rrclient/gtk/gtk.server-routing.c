@@ -7978,6 +7978,7 @@ typedef struct {
    char label[240];
 } routing_mesh_node_t;
 static GPtrArray *routing_mesh_nodes;
+static GHashTable *routing_mesh_request_times;
 static GtkWidget *routing_page_widget;
 static const routing_mesh_node_t *routing_mesh_selected(void) {
    if (!server_entry) {
@@ -8025,8 +8026,24 @@ static gboolean server_selector_online(const char *profile);
 static void server_selector_refresh(GtkComboBoxText *combo);
 static gboolean routing_mesh_nodes_result(const char *action, dict *row, const char *profile);
 static void routing_mesh_nodes_request(const char *profile) {
-   if (profile && *profile && server_selector_online(profile)) {
-      gtk_admin_command_event(NULL, profile, "mesh-nodes-list", "", NULL, NULL);
+   if (!profile || !*profile || !server_selector_online(profile)) {
+      return;
+   }
+   /* Opening the popup repeatedly must not generate one full mesh
+    * enumeration per click on metered/mobile links. */
+   if (!routing_mesh_request_times) {
+      routing_mesh_request_times = g_hash_table_new_full(g_str_hash, g_str_equal,
+                                                         g_free, g_free);
+   }
+   gint64 now = g_get_monotonic_time();
+   gint64 *last = g_hash_table_lookup(routing_mesh_request_times, profile);
+   if (last && now - *last < 30 * G_USEC_PER_SEC) {
+      return;
+   }
+   if (gtk_admin_command_event(NULL, profile, "mesh-nodes-list", "", NULL, NULL)) {
+      gint64 *when = g_new(gint64, 1);
+      *when = now;
+      g_hash_table_replace(routing_mesh_request_times, g_strdup(profile), when);
    }
 }
 
