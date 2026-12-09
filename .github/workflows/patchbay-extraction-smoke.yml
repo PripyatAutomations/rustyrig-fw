@@ -52,6 +52,13 @@ jobs:
           ln -s . deps/librustyaxe/librustyaxe
           ln -s rustyscript deps/librustyaxe/librustyscript
           python3 tools/gen-build-config.py radio --mongoose false --output build/build_config.h
+      - name: Exercise shared typed-wire lifecycle
+        run: |
+          cc -std=gnu11 -Wall -Wextra -Werror -Ideps/librustyaxe \
+            deps/librustyaxe/librustyui/core/patchbay.c \
+            deps/librustyaxe/librustyui/tests/test_patchbay.c \
+            -lm -o /tmp/rustyui-patchbay-test
+          /tmp/rustyui-patchbay-test
       - name: Check Routing and SrvRouting against RustyUI
         shell: bash
         run: |
