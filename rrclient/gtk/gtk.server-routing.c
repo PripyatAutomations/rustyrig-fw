@@ -4094,7 +4094,6 @@ static void audio_card_configure_for_rig(gint edit_index, const char *rig_uuid, 
                /* Only RX capture is automatically patched. Never create a
                 * TX/playback/PTT wire merely because a card was added. */
                for (guint ri = 0; ri < audio_rigs->len; ri++) {
-                  const rr_server_audio_rig_view_t *rig = g_ptr_array_index(audio_rigs, ri);
                   /* A fresh rig frequently reports has_rx=false until
                    * its first graph capture is wired. Never use that
                    * derived state as a prerequisite for creating the wire. */
