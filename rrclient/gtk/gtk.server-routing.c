@@ -8715,6 +8715,7 @@ static void audio_setup_wizard(GtkButton *button, gpointer unused) {
    if (request) {
       dict_add(request, "scope", "server");
       dict_add(request, "profile", profile);
+      dict_add(request, "owner", routing_mesh_owner());
       event_emit_dict("client.setup.wizard.open", NULL, request);
       dict_free(request);
    }
