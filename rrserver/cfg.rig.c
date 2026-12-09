@@ -526,7 +526,21 @@ bool rr_rig_config_section_cb(const char *path, int line, const char *section, c
  * No configured alias is lost when dynamic config is turned off. */
 char *rr_rig_config_instances(void) {
    const char *file = cfg_get("rig.instances");
-   GString *joined = g_string_new(file ? file : "");
+   GString *joined = g_string_new("");
+   /* A deleted rig must not be revived just because its original alias is
+    * still present in a package-owned [rig] baseline. */
+   gchar **configured = g_strsplit_set(file ? file : "", " ,\\t\\r\\n", -1);
+   for (guint i = 0; configured && configured[i]; i++) {
+      const char *alias = configured[i];
+      if (!*alias || !strcmp(backend_override_get(alias, "deleted"), "true")) {
+         continue;
+      }
+      if (joined->len) {
+         g_string_append_c(joined, ' ');
+      }
+      g_string_append(joined, alias);
+   }
+   g_strfreev(configured);
 #ifdef USE_SQLITE
    if (masterdb && cfg_get_bool("core.dynamic-config", true)) {
       sqlite3_stmt *st = NULL;
@@ -536,7 +550,8 @@ char *rr_rig_config_instances(void) {
                              -1, &st, NULL) == SQLITE_OK) {
          while (sqlite3_step(st) == SQLITE_ROW) {
             const char *alias = (const char *)sqlite3_column_text(st, 0);
-            if (!rr_rig_config_alias_valid(alias)) {
+            if (!rr_rig_config_alias_valid(alias) ||
+                !strcmp(backend_override_get(alias, "deleted"), "true")) {
                continue;
             }
             bool found = false;
