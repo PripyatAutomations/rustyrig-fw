@@ -35,6 +35,12 @@ bool rr_audio_graph_port_register(rr_audio_graph_t *graph, const char *node,
                                   guint32 socket_id, guint32 signal_type,
                                   gboolean output, guint32 rate_hz,
                                   gboolean allow_mix);
+bool rr_audio_graph_port_register_named(rr_audio_graph_t *graph, const char *node,
+                                        guint32 socket_id, guint32 signal_type,
+                                        gboolean output, guint32 rate_hz,
+                                        gboolean allow_mix, const char *label);
+bool rr_audio_graph_port_set_label(rr_audio_graph_t *graph, const char *node,
+                                   guint32 socket_id, const char *label);
 bool rr_audio_graph_port_connect(rr_audio_graph_t *graph,
                                  const char *source, guint32 source_socket,
                                  const char *destination, guint32 destination_socket,
@@ -86,6 +92,7 @@ typedef struct {
    guint32 node, socket_id, signal_type, rate_hz;
    gboolean output;
    gboolean allow_mix;
+   char label[48]; /* Presentation only; never used for connection identity. */
 } rr_ag_view_port_t;
 typedef struct {
    guint32 src, dst, source_socket, destination_socket, signal_type;
