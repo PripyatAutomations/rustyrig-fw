@@ -74,6 +74,16 @@ static void typed_port_graph_tests(void) {
    assert(!strcmp(combined->typed_ports[7].label, "Loudness"));
    assert(combined->typed_wires[2].src == 3 && combined->typed_wires[2].dst == 4);
    assert(!rr_audio_graph_append_pcm_snapshot(server, view, "rig0"));
+   assert(combined->typed_wires[0].wire_id != combined->typed_wires[2].wire_id);
+   rr_audio_graph_t *recreated = rr_audio_graph_new();
+   rr_audio_graph_snapshot_t *again = g_new0(rr_audio_graph_snapshot_t, 1);
+   assert(recreated && again);
+   assert(rr_audio_graph_append_pcm_snapshot(recreated, view, "rig0"));
+   assert(rr_audio_graph_snapshot(recreated, again));
+   assert(again->typed_wires[0].wire_id == combined->typed_wires[0].wire_id);
+   assert(again->typed_wires[1].wire_id == combined->typed_wires[1].wire_id);
+   rr_audio_graph_free(recreated);
+   g_free(again);
    guint64 pcm_wire = 0;
    assert(rr_audio_graph_port_connect(g, "generator", 104, "effect", 502, &pcm_wire));
    assert(rr_audio_graph_snapshot(g, view));
