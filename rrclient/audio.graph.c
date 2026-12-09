@@ -95,12 +95,14 @@ static gint typed_port_lookup(const rr_audio_graph_t *g, guint32 node, guint32 s
    }
    return -1;
 }
-bool rr_audio_graph_port_register(rr_audio_graph_t *g, const char *node,
-                                  guint32 socket_id, guint32 signal_type,
-                                  gboolean output, guint32 rate_hz,
-                                  gboolean allow_mix) {
+bool rr_audio_graph_port_register_named(rr_audio_graph_t *g, const char *node,
+                                        guint32 socket_id, guint32 signal_type,
+                                        gboolean output, guint32 rate_hz,
+                                        gboolean allow_mix, const char *label) {
    gint index = lookup(g, node);
-   if (index < 0 || !socket_id || signal_type < RR_SIGNAL_BOOL ||
+   if (index < 0 || (label && (strlen(label) >= sizeof(((rr_ag_view_port_t *)0)->label) ||
+                                  !g_utf8_validate(label, -1, NULL))) ||
+       !socket_id || signal_type < RR_SIGNAL_BOOL ||
        signal_type > RR_SIGNAL_IQ || g->typed_ports->len >= RR_AUDIO_GRAPH_MAX_TYPED_PORTS ||
        typed_port_lookup(g, (guint)index, socket_id) >= 0 ||
        (rate_hz && (rate_hz < 8000 || rate_hz > 192000)) ||
@@ -111,7 +113,27 @@ bool rr_audio_graph_port_register(rr_audio_graph_t *g, const char *node,
    rr_ag_view_port_t port = {.node = (guint)index, .socket_id = socket_id,
       .signal_type = signal_type, .output = !!output,
       .rate_hz = rate_hz, .allow_mix = !!allow_mix};
+   g_strlcpy(port.label, label ? label : "", sizeof(port.label));
    g_array_append_val(g->typed_ports, port);
+   return true;
+}
+bool rr_audio_graph_port_register(rr_audio_graph_t *g, const char *node,
+                                  guint32 socket_id, guint32 signal_type,
+                                  gboolean output, guint32 rate_hz,
+                                  gboolean allow_mix) {
+   return rr_audio_graph_port_register_named(g, node, socket_id, signal_type,
+                                             output, rate_hz, allow_mix, NULL);
+}
+bool rr_audio_graph_port_set_label(rr_audio_graph_t *g, const char *node,
+                                   guint32 socket_id, const char *label) {
+   gint index = lookup(g, node);
+   if (index < 0 || !label || strlen(label) >= sizeof(((rr_ag_view_port_t *)0)->label) ||
+       !g_utf8_validate(label, -1, NULL))
+      return false;
+   gint port = typed_port_lookup(g, (guint)index, socket_id);
+   if (port < 0) return false;
+   g_strlcpy(g_array_index(g->typed_ports, rr_ag_view_port_t, (guint)port).label,
+             label, sizeof(((rr_ag_view_port_t *)0)->label));
    return true;
 }
 bool rr_audio_graph_port_connect(rr_audio_graph_t *g,
@@ -700,9 +722,9 @@ bool rr_audio_graph_append_pcm_snapshot(rr_audio_graph_t *graph, const rr_audio_
    for (unsigned i = 0; ok && i < source->typed_port_count; i++) {
       const rr_ag_view_port_t *p = &source->typed_ports[i];
       ok = p->node < source->node_count &&
-         rr_audio_graph_port_register(draft, ids[p->node], p->socket_id,
-                                      p->signal_type, p->output,
-                                      p->rate_hz, p->allow_mix);
+         rr_audio_graph_port_register_named(draft, ids[p->node], p->socket_id,
+                                            p->signal_type, p->output,
+                                            p->rate_hz, p->allow_mix, p->label);
    }
    for (unsigned i = 0; ok && i < source->typed_wire_count; i++) {
       const rr_ag_view_typed_wire_t *w = &source->typed_wires[i];
