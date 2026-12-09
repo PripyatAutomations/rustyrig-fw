@@ -4,6 +4,9 @@ on:
   push:
     paths:
       - 'rrclient/gtk/gtk.audio-routing.c'
+      - 'rrclient/audio.graph.c'
+      - 'inc/rrclient/audio.graph.h'
+      - 'rrclient/tests/audio_graph.c'
       - 'rrclient/tests/gtk_audio_routing.c'
       - 'rrclient/gtk/gtk.server-routing.c'
       - 'rrclient/gtk/gtk.admin.c'
@@ -59,6 +62,15 @@ jobs:
             deps/librustyaxe/librustyui/tests/test_patchbay.c \
             -lm -o /tmp/rustyui-patchbay-test
           /tmp/rustyui-patchbay-test
+      - name: Test typed plugin ports and namespace graph transactions
+        run: |
+          cc -std=gnu2x -Wall -Wextra -Werror \
+            -I. -Iinc -Ideps -Ideps/librustyaxe \
+            $(pkg-config --cflags glib-2.0) \
+            rrclient/tests/audio_graph.c rrclient/audio.graph.c \
+            $(pkg-config --libs glib-2.0) \
+            -o /tmp/rustyrig-typed-graph
+          /tmp/rustyrig-typed-graph
       - name: Check Routing and SrvRouting against RustyUI
         shell: bash
         run: |
