@@ -32,9 +32,9 @@ extern bool dying;
 extern time_t now;
 
 // /die <reason>: shutdown the server. Server requires a reason of at least
-// CHAT_MIN_REASON_LEN chars and reads it at talk.args.reason; msg.type must
+// CHAT_MIN_REASON_LEN chars and reads it at server.reason; msg.type must
 // be "talk" or the server drops the message as unset msg_type.
-// PARITY: www/js/webui.chat.js chat_send_command() (talk.args.reason)
+// PARITY: www/js/webui.chat.js chat_send_command() (server.reason)
 bool cmd_die(int argc, char **args) {
    if (argc < 2 || !args[1] || strlen(args[1]) < 10) {
       ui_print(ui_active_window_name(), "Usage: /die <reason> (min 10 chars)");
@@ -43,9 +43,9 @@ bool cmd_die(int argc, char **args) {
    }
 
    dict *d = dict_new();
-   dict_add(d, "msg.type", "talk");
-   dict_add(d, "talk.cmd", "die");
-   dict_add(d, "talk.args.reason", args[1]);
+   dict_add(d, "msg.type", "server");
+   dict_add(d, "server.cmd", "shutdown");
+   dict_add(d, "server.reason", args[1]);
    ws_send_dict(NULL, rrclient_connection_context(), d, WEBSOCKET_OP_TEXT);
    dict_free(d);
 
@@ -355,7 +355,7 @@ bool cmd_raw(int argc, char **args) {
 }
 
 // /syslog <on|off>: toggle the server's host log stream (FLAG_SYSLOG).
-// The server reads the requested state from talk.target (see
+// The server reads the requested state from server.target (see
 // librrprotocol/srv.chat.c ws_chat_cmd_syslog); the log lines come back
 // as RR_BINFRAME_SUBSYS_LOG binframes for the Host Log tab.
 // PARITY: rustyrig-www/js/webui.chat.js (syslog toggle)
@@ -367,9 +367,9 @@ bool cmd_syslog(int argc, char **args) {
    }
 
    dict *d = dict_new();
-   dict_add(d, "msg.type", "talk");
-   dict_add(d, "talk.cmd", "syslog");
-   dict_add(d, "talk.target", args[1]);
+   dict_add(d, "msg.type", "server");
+   dict_add(d, "server.cmd", "syslog");
+   dict_add(d, "server.target", args[1]);
    ws_send_dict(NULL, rrclient_connection_context(), d, WEBSOCKET_OP_TEXT);
    dict_free(d);
 
@@ -379,9 +379,9 @@ bool cmd_syslog(int argc, char **args) {
 }
 
 // /restart <reason>: restart the server. Server requires a reason of at
-// least CHAT_MIN_REASON_LEN chars and reads it at talk.args.reason; msg.type
+// least CHAT_MIN_REASON_LEN chars and reads it at server.reason; msg.type
 // must be "talk" or the server drops the message as unset msg_type.
-// PARITY: www/js/webui.chat.js chat_send_command() (talk.args.reason)
+// PARITY: www/js/webui.chat.js chat_send_command() (server.reason)
 bool cmd_restart(int argc, char **args) {
    if (argc < 2 || !args[1] || strlen(args[1]) < 10) {
       ui_print(ui_active_window_name(), "Usage: /restart <reason> (min 10 chars)");
@@ -390,9 +390,9 @@ bool cmd_restart(int argc, char **args) {
    }
 
    dict *d = dict_new();
-   dict_add(d, "msg.type", "talk");
-   dict_add(d, "talk.cmd", "restart");
-   dict_add(d, "talk.args.reason", args[1]);
+   dict_add(d, "msg.type", "server");
+   dict_add(d, "server.cmd", "restart");
+   dict_add(d, "server.reason", args[1]);
    ws_send_dict(NULL, rrclient_connection_context(), d, WEBSOCKET_OP_TEXT);
    dict_free(d);
 
