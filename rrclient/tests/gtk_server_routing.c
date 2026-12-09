@@ -670,6 +670,10 @@ int main(void) {
    audio_playback_devices = saved_outputs;
    GtkWidget *page = gtk_server_routing_page();
    assert(page && audio_canvas && audio_save_button);
+   assert(audio_add_button && audio_add_page_button && audio_edit_page_button);
+   assert(!gtk_widget_get_sensitive(audio_add_button));
+   assert(!gtk_widget_get_sensitive(audio_add_page_button));
+   assert(!gtk_widget_get_sensitive(audio_edit_page_button));
    /* The selector is refreshed from online, authenticated RustyRig profiles,
     * not the stale connection list captured when the page was constructed. */
    GtkTreeModel *servers = gtk_combo_box_get_model(GTK_COMBO_BOX(server_entry));
@@ -825,8 +829,12 @@ int main(void) {
    requests = 1;
    audio_reply("node-b", "2", TRUE, FALSE, FALSE);
    assert(!audio_loaded);
+   assert(!gtk_widget_get_sensitive(audio_add_button));
    audio_reply("node-a", "3", TRUE, TRUE, FALSE);
    assert(audio_loaded && audio_editable && audio_revision == 3);
+   assert(gtk_widget_get_sensitive(audio_add_button));
+   assert(gtk_widget_get_sensitive(audio_add_page_button));
+   assert(gtk_widget_get_sensitive(audio_edit_page_button));
    rig_reply("node-a", "a1234567-1234-1234-1234-123456789abc", "rig0");
    assert(audio_rigs && audio_rigs->len == 1);
    /* A marquee begins only on empty space; selection survives the redraw.
@@ -1517,6 +1525,9 @@ int main(void) {
    assert(requests == before_draft + 2 && !strcmp(last_profile, "node-b"));
    audio_reply("node-b", "5", FALSE, FALSE, TRUE);
    assert(audio_loaded && !audio_editable);
+   assert(!gtk_widget_get_sensitive(audio_add_button));
+   assert(!gtk_widget_get_sensitive(audio_add_page_button));
+   assert(!gtk_widget_get_sensitive(audio_edit_page_button));
    assert(!gtk_widget_get_sensitive(audio_save_button));
    audio_save(NULL, NULL);
    assert(requests == before_draft + 2);
