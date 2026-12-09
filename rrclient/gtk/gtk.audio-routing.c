@@ -4530,6 +4530,49 @@ static const rr_gtk_graph_port_t *routing_utility_ports(char kind, unsigned slot
 static double routing_stereo_drop_y(gint channel) {
    return channel == 2 ? (RR_GTK_GRAPH_PIN_L_Y + RR_GTK_GRAPH_PIN_R_Y) * .5 : channel == 1 ? RR_GTK_GRAPH_PIN_R_Y : RR_GTK_GRAPH_PIN_L_Y;
 }
+/* A disconnected device still has graph ports. Resolving a cable to it
+ * must not depend on a live PCM worker or the legacy RX->mixer route. */
+static gboolean graph_port_at(double x, double y, gint *source, gint *channel, gboolean *mixer);
+static guint routing_trunk_port_signal(gint index, gint ordinal, gboolean input, guint *role);
+static gint routing_offline_target = -1;
+static guint routing_offline_src_pin, routing_offline_dst_pin;
+static gint routing_offline_kind;
+static gboolean routing_offline_pin_target(double x, double y, gint origin,
+                                            gint *source_index, double *snap_x, double *snap_y) {
+   gint hit = -1, pin = -1;
+   gboolean input = FALSE;
+   if (!graph_port_at(x, y, &hit, &pin, &input) || pin < 0) {
+      return FALSE;
+   }
+   gint candidate = hit < 0 ? -hit - 1 : hit;
+   if (candidate < 0 || (guint)candidate >= graph_snapshot->node_count ||
+       candidate == origin || input == graph_drag_mixer ||
+       (!graph_missing_since[origin] && !graph_missing_since[candidate])) {
+      return FALSE;
+   }
+   gint src = graph_drag_mixer ? candidate : origin;
+   gint dst = graph_drag_mixer ? origin : candidate;
+   guint src_pin = graph_drag_mixer ? (guint)pin : (guint)graph_drag_channel;
+   guint dst_pin = graph_drag_mixer ? (guint)graph_drag_channel : (guint)pin;
+   guint src_role = 0, dst_role = 0;
+   guint src_type = routing_trunk_port_signal(src, src_pin, FALSE, &src_role);
+   guint dst_type = routing_trunk_port_signal(dst, dst_pin, TRUE, &dst_role);
+   if (!src_type || src_type != dst_type ||
+       (src_role && dst_role && src_role != dst_role) ||
+       (src_type != RR_SIGNAL_PCM && src_type != RR_SIGNAL_BOOL &&
+        src_type != RR_SIGNAL_NUMBER)) {
+      return FALSE;
+   }
+   routing_offline_target = dst;
+   routing_offline_src_pin = src_pin;
+   routing_offline_dst_pin = dst_pin;
+   routing_offline_kind = src_type == RR_SIGNAL_PCM ? RR_AG_NORMAL :
+                          src_type == RR_SIGNAL_BOOL ? RR_AG_CONTROL : RR_AG_NUMBER;
+   *source_index = src;
+   *snap_x = x;
+   *snap_y = y;
+   return TRUE;
+}
 static gboolean routing_drag_target(double x, double y, gint *source_index, double *snap_x, double *snap_y) {
    if (!graph_snapshot || graph_drag_channel < 0) {
       return FALSE;
@@ -4540,6 +4583,10 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       return FALSE;
    }
    const rr_ag_view_node_t *origin_node = &graph_snapshot->nodes[origin];
+   routing_offline_target = -1;
+   if (routing_offline_pin_target(x, y, origin, source_index, snap_x, snap_y)) {
+      return TRUE;
+   }
    if (!routing_trunk_resolving && !routing_pcm_node_visible(origin_node)) {
       return FALSE;
    }
@@ -14749,6 +14796,34 @@ static gboolean routing_graph_motion(GtkWidget *widget, GdkEventMotion *event, g
 /* A real typed-cable resolver, shared by an ordinary drag and the
  * completed A/B trunk. Caller has already selected a permitted target. */
 static void routing_graph_commit_connected_target(gint source_index) {
+   if (routing_offline_target >= 0) {
+      guint dst = (guint)routing_offline_target;
+      routing_offline_target = -1;
+      if (source_index < 0 || (guint)source_index >= graph_snapshot->node_count ||
+          dst >= graph_snapshot->node_count || graph_snapshot->link_count >= RR_AUDIO_GRAPH_MAX_LINKS) {
+         return;
+      }
+      guint src_bit = 1u << !!routing_offline_src_pin;
+      guint dst_bit = 1u << !!routing_offline_dst_pin;
+      for (guint i = 0; i < graph_snapshot->link_count; i++) {
+         rr_ag_view_link_t *edge = &graph_snapshot->links[i];
+         if (edge->src == (guint)source_index && edge->dst == dst &&
+             edge->kind == routing_offline_kind &&
+             (edge->kind != RR_AG_NUMBER || edge->control_pin == routing_offline_dst_pin) &&
+             edge->src_channels == src_bit && edge->dst_channels == dst_bit) {
+            return;
+         }
+      }
+      rr_ag_view_link_t *edge = &graph_snapshot->links[graph_snapshot->link_count++];
+      *edge = (rr_ag_view_link_t){.src = (guint)source_index, .dst = dst,
+                                 .kind = routing_offline_kind,
+                                 .src_channels = src_bit, .dst_channels = dst_bit,
+                                 .channels = src_bit,
+                                 .control_pin = routing_offline_dst_pin};
+      routing_blueprint_save(graph_snapshot);
+      graph_canvas_update_size();
+      return;
+   }
    if (graph_drag_utility_slot) {
       rr_audio_utility_request_t req = {.action = graph_drag_utility_action, .slot = graph_drag_utility_slot, .route = graph_drag_utility_route};
       if (req.action != 'O' && req.action != 'Q') {
