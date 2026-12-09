@@ -53,7 +53,7 @@ static void send_status(rrconn_t *client, struct supervision *request, const cha
    dict_add(d, "msg.type", "supervision");
    dict_add(d, "supervision.cmd", "result");
    dict_add(d, "supervision.action", action);
-   dict_add(d, "supervision.target", request->id);
+   dict_add(d, "supervision.request", request->id);
    dict_add(d, "supervision.target", request->room);
    dict_add(d, "supervision.user", request->client->chatname);
    dict_add(d, "supervision.data", text);
@@ -344,7 +344,8 @@ static void activity(const char *event, const void *data, size_t length, rrconn_
    dict *d = ((const rr_server_io_t *)data)->message;
    const char *type = dict_get(d, "msg.type", "");
    const char *cmd = dict_get(d, "talk.cmd", "");
-   bool human = (!strcmp(type, "talk") && (!strcmp(cmd, "msg"))) ||
+   bool human = (!strcmp(type, "talk") && !strcmp(cmd, "msg")) ||
+                !strcmp(type, "supervision") ||
                 (!strcmp(type, "cat") && (dict_get(d, "cat.ptt", NULL) || dict_get(d, "cat.freq", NULL) || dict_get(d, "cat.mode", NULL) ||
                                           dict_get(d, "cat.power", NULL) || dict_get(d, "cat.width", NULL))) ||
                 (!strcmp(type, "property") && !strcmp(dict_get(d, "property.cmd", ""), "set"));
