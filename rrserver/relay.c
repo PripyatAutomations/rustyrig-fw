@@ -616,9 +616,10 @@ static void route_request(const char *event, const void *data, size_t length, rr
    }
 
    /* Admin commands target exactly one node; '*' belongs to grant subject_host matching, never to command routing. */
-   if (!strcmp(dict_get(io->message, "msg.type", ""), "talk") && !strcmp(dict_get(io->message, "talk.cmd", ""), "admin") &&
-       *dict_get(io->message, "talk.server", "")) {
-      const char *dest = dict_get(io->message, "talk.server", "");
+   if (!strcmp(dict_get(io->message, "msg.type", ""), "admin") &&
+       !strcmp(dict_get(io->message, "admin.cmd", ""), "request") &&
+       *dict_get(io->message, "admin.server", "")) {
+      const char *dest = dict_get(io->message, "admin.server", "");
       /* The mesh selector also lists the node hosting this connection.
        * Local administration must use the normal authenticated handler,
        * not a self-relay (which has no remote route/session). */
@@ -638,7 +639,7 @@ static void route_request(const char *event, const void *data, size_t length, rr
       dict *request = origin ? dict_clone(io->message) : NULL;
 
       if (request) {
-         dict_del(request, "talk.server");
+         dict_del(request, "admin.server");
          dict_add_ulong(request, "relay.deadline", time(NULL) + 30);
       }
       io->result = request && rr_relay_packet(dest, "request", origin->id, client->user->name, request);
@@ -1568,9 +1569,9 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
             /* The signed envelope authenticated origin above. Keep relay
              * correlation inside the existing talk.data JSON object: the
              * compact wire schema does not allow invented talk.* fields. */
-            if (!strcmp(dict_get(d, "msg.type", ""), "talk") &&
-                !strcmp(dict_get(d, "talk.cmd", ""), "admin")) {
-               dict *body = json2dict(dict_get(d, "talk.data", "{}"));
+            if (!strcmp(dict_get(d, "msg.type", ""), "admin") &&
+                !strcmp(dict_get(d, "admin.cmd", ""), "result")) {
+               dict *body = json2dict(dict_get(d, "admin.data", "{}"));
                if (body) {
                   dict_del(body, "mesh.reply.owner");
                   dict_del(body, "mesh.reply.relayed");
@@ -1578,8 +1579,8 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
                   dict_add_bool(body, "mesh.reply.relayed", true);
                   char *json = dict2json(body);
                   if (json) {
-                     dict_del(d, "talk.data");
-                     dict_add(d, "talk.data", json);
+                     dict_del(d, "admin.data");
+                     dict_add(d, "admin.data", json);
                      free(json);
                   }
                   dict_free(body);
