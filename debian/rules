@@ -79,7 +79,7 @@ $(error Invalid build job count '$(DEB_BUILD_JOBS)'; use DEB_BUILD_JOBS=N or DEB
 endif
 
 %:
-	dh $@ $(OPTIONAL_DH_EXCLUDES) $(GPIO_DH_EXCLUDE)
+	dh $@ $(if $(filter yes,$(RR_SHARED_ONLY)),,$(OPTIONAL_DH_EXCLUDES)) $(if $(filter yes,$(RR_SHARED_ONLY)),,$(GPIO_DH_EXCLUDE))
 
 # Keep package builds independent of the optional hardware/integration test suite.
 override_dh_auto_test:
@@ -93,7 +93,7 @@ override_dh_auto_clean:
 # installed package's description. Missing libgpiod-v2 disables GPIO.
 override_dh_gencontrol:
 	@printf 'gpiod:Description=%s\n' '$(if $(filter true,$(DEB_GPIO)),enabled (libgpiod v2),disabled (libgpiod v2 development files unavailable))' >> debian/rustyrig-server.substvars
-	dh_gencontrol $(OPTIONAL_DH_EXCLUDES) $(GPIO_DH_EXCLUDE)
+	dh_gencontrol $(if $(filter yes,$(RR_SHARED_ONLY)),,$(OPTIONAL_DH_EXCLUDES)) $(if $(filter yes,$(RR_SHARED_ONLY)),,$(GPIO_DH_EXCLUDE))
 
 override_dh_auto_build:
 	@echo "Optional modules enabled: $(ENABLED_OPTIONAL_MODULES); skipped: $(DISABLED_OPTIONAL_MODULES)"
@@ -279,6 +279,6 @@ override_dh_installsystemd:
 	dh_installsystemd --no-enable --no-start --no-stop-on-upgrade
 
 override_dh_installdeb:
-	dh_installdeb $(OPTIONAL_DH_EXCLUDES)
+	dh_installdeb $(if $(filter yes,$(RR_SHARED_ONLY)),,$(OPTIONAL_DH_EXCLUDES))
 	# dh_installdeb combines package preinst scripts with .maintscript migrations.
 	# Do not overwrite its generated preinst: that would disable rm_conffile.
