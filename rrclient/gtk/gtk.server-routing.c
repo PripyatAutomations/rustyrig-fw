@@ -7933,6 +7933,58 @@ static gboolean audio_result(dict *row, const char *profile) {
    return TRUE;
 }
 
+/* A connection profile is a transport, never a mesh server identity. */
+typedef struct {
+   char profile[128];
+   char owner[37];
+   char label[240];
+} routing_mesh_node_t;
+static GPtrArray *routing_mesh_nodes;
+static const routing_mesh_node_t *routing_mesh_selected(void) {
+   if (!server_entry) {
+      return NULL;
+   }
+   GtkWidget *entry = gtk_bin_get_child(GTK_BIN(server_entry));
+   if (!GTK_IS_ENTRY(entry) || !routing_mesh_nodes) {
+      return NULL;
+   }
+   const char *text = gtk_entry_get_text(GTK_ENTRY(entry));
+   for (guint i = 0; i < routing_mesh_nodes->len; i++) {
+      const routing_mesh_node_t *item = g_ptr_array_index(routing_mesh_nodes, i);
+      if (!strcmp(item->label, text)) {
+         return item;
+      }
+   }
+   return NULL;
+}
+static const char *routing_mesh_owner(void) {
+   const routing_mesh_node_t *item = routing_mesh_selected();
+   return item ? item->owner : "";
+}
+static gboolean routing_admin_command_event(GtkWidget *label, const char *profile,
+                                             const char *command, const char *tail,
+                                             const char *target, dict *fields) {
+   const char *owner = routing_mesh_owner();
+   if (!*owner) {
+      return gtk_admin_command_event(label, profile, command, tail, target, fields);
+   }
+   dict *options = fields ? dict_clone(fields) : dict_new();
+   if (!options) {
+      return FALSE;
+   }
+   dict_add(options, "mesh.owner", owner);
+   gboolean sent = gtk_admin_command_event(label, profile, command, tail, target, options);
+   dict_free(options);
+   return sent;
+}
+static gboolean server_selector_online(const char *profile);
+static gboolean routing_mesh_nodes_result(const char *action, dict *row, const char *profile);
+static void routing_mesh_nodes_request(const char *profile) {
+   if (profile && *profile && server_selector_online(profile)) {
+      gtk_admin_command_event(NULL, profile, "mesh-nodes-list", "", NULL, NULL);
+   }
+}
+
 /* Both server-facing tabs select an authenticated RustyRig connection,
  * independently of the active chat server. Keep their editable profile entry
  * for manually entered names, but refresh menu choices when connections change.
@@ -8257,7 +8309,7 @@ static void fetch(GtkButton *button, gpointer user) {
    if (revision_label) {
       gtk_label_set_text(GTK_LABEL(revision_label), "Revision: —");
    }
-   if (gtk_admin_command_event(status, profile, "routing-get", "", NULL, NULL)) {
+   if (routing_admin_command_event(status, profile, "routing-get", "", NULL, NULL)) {
       set_status("Requesting server-owned routing graph…");
    } else {
       requested_profile[0] = '\0';
@@ -8312,7 +8364,7 @@ static void store(GtkButton *button, gpointer user) {
                                  .required_role = "owner or superadmin",
                                  .confirmation = "SAVE",
                                  .severity = RRUI_CONFIRM_PRIVILEGED};
-   if (rr_gtk_confirm_operation(NULL, &prompt) && gtk_admin_command_event(status, requested_profile, "routing-put", value, revision, NULL)) {
+   if (rr_gtk_confirm_operation(NULL, &prompt) && routing_admin_command_event(status, requested_profile, "routing-put", value, revision, NULL)) {
       set_status("Submitting version-checked server graph configuration…");
    }
    g_free(value);
@@ -8872,7 +8924,7 @@ static void pipeline_fetch(GtkButton *button, gpointer user) {
    }
    g_string_truncate(pipeline_buffer, 0);
    gtk_label_set_text(GTK_LABEL(pipeline_text), "Requesting worker list…");
-   if (gtk_admin_command_event(pipeline_status, profile, "pipeline-inventory", "", NULL, NULL)) {
+   if (routing_admin_command_event(pipeline_status, profile, "pipeline-inventory", "", NULL, NULL)) {
       gtk_label_set_text(GTK_LABEL(pipeline_status), "Request sent to the selected server");
    } else {
       pipeline_profile[0] = 0;
