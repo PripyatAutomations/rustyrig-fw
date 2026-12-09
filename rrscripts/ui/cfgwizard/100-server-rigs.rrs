@@ -357,7 +357,8 @@ event ui.click {
     }
 }
 event client.server.config.routing {
-    if (state.get("wz.active") != true || event.profile != wz_profile()) {
+    if (state.get("wz.active") != true || event.profile != wz_profile() ||
+        (wz_owner() != "" && event.owner != wz_owner())) {
         return
     }
     string pending = state.get("wz.pending")
