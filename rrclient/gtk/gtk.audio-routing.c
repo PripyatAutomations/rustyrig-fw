@@ -85,6 +85,20 @@ static rr_gtk_graph_signal_t routing_plugin_signal(guint32 type) {
       default: return 0;
    }
 }
+static gint routing_plugin_socket_position(guint node, guint32 socket) {
+   if (!graph_snapshot || node >= graph_snapshot->node_count) return -1;
+   gint slot = 0;
+   for (guint i = 0; i < graph_snapshot->typed_port_count &&
+                     i < RR_AUDIO_GRAPH_MAX_TYPED_PORTS; i++) {
+      const rr_ag_view_port_t *port = &graph_snapshot->typed_ports[i];
+      if (port->node != node || !routing_plugin_signal(port->signal_type))
+         continue;
+      if (port->socket_id == socket)
+         return slot < ROUTING_PLUGIN_PORTS_PER_NODE ? slot : -1;
+      slot++;
+   }
+   return -1;
+}
 static const rr_gtk_graph_port_t *routing_plugin_descriptors(const rr_ag_view_node_t *node, guint *count) {
    if (count) *count = 0;
    if (!graph_snapshot || !node || !count) return NULL;
@@ -5627,7 +5641,10 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    rr_gtk_graph_set_appearance(cfg ? cfg_get("ui.gtk.patchbay.block-style") : NULL,
                                cfg ? cfg_get("ui.gtk.patchbay.block-decoration") : NULL);
 
-   if (g->node_count > RR_AUDIO_GRAPH_MAX_NODES || g->link_count > RR_AUDIO_GRAPH_MAX_LINKS) {
+   if (g->node_count > RR_AUDIO_GRAPH_MAX_NODES ||
+       g->link_count > RR_AUDIO_GRAPH_MAX_LINKS ||
+       g->typed_port_count > RR_AUDIO_GRAPH_MAX_TYPED_PORTS ||
+       g->typed_wire_count > RR_AUDIO_GRAPH_MAX_TYPED_WIRES) {
       return FALSE;
    }
    /* A per-page canvas color stays behind every patch, wire and mark. */
@@ -5635,7 +5652,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
    /* Flows are background organization, never interactive obstacles. */
    routing_flows_draw(cr, g);
    rr_gtk_graph_node_t nodes[RR_AUDIO_GRAPH_MAX_NODES] = {{0}};
-   rr_gtk_graph_edge_t edges[RR_AUDIO_GRAPH_MAX_LINKS * 2] = {{0}};
+   rr_gtk_graph_edge_t edges[RR_AUDIO_GRAPH_MAX_LINKS * 2 + RR_AUDIO_GRAPH_MAX_TYPED_WIRES] = {{0}};
    char format_details[RR_AUDIO_GRAPH_MAX_NODES][96] = {{0}};
    char lv2_subtitles[RR_AUDIO_GRAPH_MAX_NODES][52] = {{0}};
    /* The graph keeps stable endpoint IDs for persisted wires/locations.
@@ -5834,6 +5851,27 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
                                                 ? RR_GTK_GRAPH_PIN_RIGHT
                                                 : (link->dst_channels & RR_AG_CHANNEL_RIGHT ? RR_GTK_GRAPH_PIN_RIGHT : RR_GTK_GRAPH_PIN_LEFT)};
       }
+   }
+
+   /* Descriptors, not legacy L/R masks, locate arbitrary plugin sockets.
+    * The same exact-port painter colors IQ/serial/spectrum/control cables. */
+   for (guint i = 0; i < g->typed_wire_count && edge_count < G_N_ELEMENTS(edges); i++) {
+      const rr_ag_view_typed_wire_t *wire = &g->typed_wires[i];
+      if (wire->src >= g->node_count || wire->dst >= g->node_count ||
+          nodes[wire->src].ports != routing_plugin_ports[wire->src] ||
+          nodes[wire->dst].ports != routing_plugin_ports[wire->dst])
+         continue;
+      gint source_pos = routing_plugin_socket_position(wire->src, wire->source_socket);
+      gint dest_pos = routing_plugin_socket_position(wire->dst, wire->destination_socket);
+      if (source_pos < 0 || dest_pos < 0 ||
+          (guint)source_pos >= nodes[wire->src].port_count ||
+          (guint)dest_pos >= nodes[wire->dst].port_count)
+         continue;
+      edges[edge_count++] = (rr_gtk_graph_edge_t){
+         .from = wire->src, .to = wire->dst,
+         .kind = RR_GTK_GRAPH_NORMAL, .exact_ports = TRUE,
+         .from_port = (guint16)source_pos, .to_port = (guint16)dest_pos
+      };
    }
 
    double natural_w, natural_h;
