@@ -1375,7 +1375,7 @@ static void rrclient_handle_admin_command_request(const char *event, const char 
                 !strcmp(command, "session-kick") || !strcmp(command, "session-kick-all") || !strcmp(command, "routing-get") ||
                 !strcmp(command, "routing-put") || !strcmp(command, "audio-routing-get") || !strcmp(command, "audio-routing-put") ||
                 !strcmp(command, "audio-routing-subscribe") || !strcmp(command, "audio-routing-unsubscribe") ||
-                !strcmp(command, "audio-routing-status") ||
+                !strcmp(command, "audio-routing-status") || !strcmp(command, "mesh-nodes-list") ||
                 !strcmp(command, "audio-devices-list") || !strcmp(command, "audio-devices-rescan") || !strcmp(command, "audio-card-configure") ||
                  !strcmp(command, "gpio-list") || !strcmp(command, "gpio-status") || !strcmp(command, "gpio-configure") || !strcmp(command, "gpio-remove") || !strcmp(command, "gpio-set") || !strcmp(command, "gpio-connect") || !strcmp(command, "gpio-disconnect") || !strcmp(command, "gpio-move") ||
                 !strcmp(command, "server-config-catalog-get") ||
@@ -1388,6 +1388,23 @@ static void rrclient_handle_admin_command_request(const char *event, const char 
                dict_add(message, "talk.cmd", command);
             }
             dict_add(message, "talk.data", dict_get(request, "tail", ""));
+            /* The connected profile identifies the transport, while a signed
+             * mesh owner UUID identifies the remote administration target. */
+            const char *mesh_owner = dict_get(request, "mesh.owner", "");
+            if (*mesh_owner && (!strcmp(command, "audio-routing-get") ||
+                                !strcmp(command, "audio-routing-put") ||
+                                !strcmp(command, "routing-get") ||
+                                !strcmp(command, "routing-put") ||
+                                !strcmp(command, "audio-routing-subscribe") ||
+                                !strcmp(command, "audio-routing-unsubscribe") ||
+                                !strcmp(command, "audio-routing-status") ||
+                                !strcmp(command, "pipeline-inventory") ||
+                                g_str_has_prefix(command, "sdr-") ||
+                                g_str_has_prefix(command, "rig-") ||
+                                g_str_has_prefix(command, "audio-") ||
+                                g_str_has_prefix(command, "gpio-"))) {
+               dict_add(message, "talk.server", mesh_owner);
+            }
             const char *target = dict_get(request, "target", "");
 
             if (access_action && *target) {
