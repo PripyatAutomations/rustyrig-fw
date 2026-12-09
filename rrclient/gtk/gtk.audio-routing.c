@@ -4409,6 +4409,12 @@ static void routing_modem_connect(unsigned slot, const char *source, unsigned pi
  * valid *listening* route, but the core patch remains on rx.mix. Never
  * pretend that this changes the source's sample rate or creates an
  * independent direct HQ feed. The inverse direction has no such bridge. */
+static gboolean routing_offline_rx(guint i) {
+   return graph_snapshot && i < graph_snapshot->node_count && graph_missing_since[i] &&
+          graph_snapshot->nodes[i].type == RR_AG_SOURCE &&
+          (g_str_has_prefix(graph_snapshot->nodes[i].id, "saved.rx.") ||
+           g_str_has_prefix(graph_snapshot->nodes[i].id, "client-rx-"));
+}
 static gboolean routing_source_can_feed_mix(const rr_ag_view_node_t *source, const char *mix) {
    if (!source || !mix) {
       return FALSE;
@@ -4418,7 +4424,8 @@ static gboolean routing_source_can_feed_mix(const rr_ag_view_node_t *source, con
    if (g_str_has_prefix(mix, "mix.sink.client.")) {
       return rr_audio_graph_pcm_output(source);
    }
-   if (source->type != RR_AG_SOURCE || source->read_only) {
+   if (source->type != RR_AG_SOURCE || (source->read_only &&
+        !g_str_has_prefix(source->id, "saved.rx.") && !g_str_has_prefix(source->id, "client-rx-"))) {
       return FALSE;
    }
    if (g_str_has_prefix(source->id, "osc.") || g_str_has_prefix(source->id, "soundboard.")) {
@@ -4776,7 +4783,8 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
          continue;
       }
 
-      if ((graph_missing_since[i] && !audio_local_sdr_source_id(n->id)) || (!routing_trunk_resolving && !routing_pcm_node_visible(n))) {
+      if ((graph_missing_since[i] && !audio_local_sdr_source_id(n->id) && !routing_offline_rx(i)) ||
+           (!routing_trunk_resolving && !routing_pcm_node_visible(n))) {
          continue;
       }
       unsigned target_slot = 0;
@@ -11572,7 +11580,7 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
       double px = routing_node_x(n) + RR_GTK_GRAPH_NODE_W;
       double py = routing_node_y(n);
 
-      if (graph_snapshot->nodes[i].read_only && strcmp(n->id, "src.client.dsp0")) {
+      if (graph_snapshot->nodes[i].read_only && strcmp(n->id, "src.client.dsp0") && !routing_offline_rx(i)) {
          continue;
       }
 
@@ -11584,7 +11592,7 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
          double port_y = hardware_mono ? RR_GTK_GRAPH_PIN_MONO_Y : (ch ? RR_GTK_GRAPH_PIN_R_Y : RR_GTK_GRAPH_PIN_L_Y);
          double distance = hypot(x - px, y - py - port_y);
 
-         if (!inactive && distance <= best) {
+         if ((!inactive || routing_offline_rx(i)) && distance <= best) {
             best = distance;
             closest = ch;
          }
@@ -11799,13 +11807,47 @@ static void routing_board_patch(const char *id, const char *bus, unsigned port, 
 }
 static void graph_set_channel(guint source, gint channel, gboolean connect) {
    if (!graph_snapshot || source >= graph_snapshot->node_count ||
-       (graph_missing_since[source] && !audio_local_sdr_source_id(graph_snapshot->nodes[source].id)) ||
+       (graph_missing_since[source] && !audio_local_sdr_source_id(graph_snapshot->nodes[source].id) &&
+         !routing_offline_rx(source)) ||
        graph_snapshot->nodes[source].type != RR_AG_SOURCE) {
       return;
    }
    rr_ag_view_node_t *node = &graph_snapshot->nodes[source];
 
-   if (node->read_only) {
+   if (node->read_only && !routing_offline_rx(source)) {
+      return;
+   }
+   if (routing_offline_rx(source)) {
+      unsigned bit = channel ? RR_AG_CHANNEL_RIGHT : RR_AG_CHANNEL_LEFT;
+      unsigned mask = graph_route_mask(node->route);
+      mask = connect ? mask | bit : mask & ~bit;
+      guint destination = graph_snapshot->node_count;
+      for (guint i = 0; i < graph_snapshot->node_count; i++) {
+         if (!strcmp(graph_snapshot->nodes[i].id, "rx.mix")) {
+            destination = i;
+            break;
+         }
+      }
+      if (destination == graph_snapshot->node_count) {
+         return;
+      }
+      for (guint i = 0; i < graph_snapshot->link_count;) {
+         rr_ag_view_link_t *wire = &graph_snapshot->links[i];
+         if (wire->src == source && wire->dst == destination && wire->kind == RR_AG_NORMAL) {
+            memmove(wire, wire + 1, (graph_snapshot->link_count - i - 1) * sizeof(*wire));
+            graph_snapshot->link_count--;
+         } else {
+            i++;
+         }
+      }
+      if (mask && graph_snapshot->link_count < RR_AUDIO_GRAPH_MAX_LINKS) {
+         graph_snapshot->links[graph_snapshot->link_count++] =
+            (rr_ag_view_link_t){.src = source, .dst = destination, .kind = RR_AG_NORMAL,
+                                .channels = mask, .src_channels = mask, .dst_channels = mask};
+      }
+      node->route = mask == 3 ? 'S' : mask == 1 ? 'L' : mask == 2 ? 'R' : 'M';
+      routing_blueprint_save(graph_snapshot);
+      graph_canvas_update_size();
       return;
    }
    if (g_str_has_prefix(node->id, "rrs.")) {
@@ -11888,7 +11930,8 @@ static gboolean routing_link_disconnectable(const rr_ag_view_link_t *link) {
       return TRUE;
    }
 
-   return graph_snapshot->nodes[link->src].type == RR_AG_SOURCE && !graph_snapshot->nodes[link->src].read_only &&
+   return graph_snapshot->nodes[link->src].type == RR_AG_SOURCE &&
+           (!graph_snapshot->nodes[link->src].read_only || routing_offline_rx(link->src)) &&
           (!strcmp(to, "rx.mix") || !strcmp(to, "hq.mix"));
 }
 
@@ -11923,7 +11966,7 @@ static gboolean graph_link_at_ex(double x, double y, guint *link_index, gint *ch
       if (!routing_pcm_node_visible(src) || !routing_pcm_node_visible(dst)) {
          continue;
       }
-      if ((graph_missing_since[link->src] && !audio_local_sdr_source_id(src->id)) || graph_missing_since[link->dst]) {
+      if ((graph_missing_since[link->src] && !audio_local_sdr_source_id(src->id) && !routing_offline_rx(link->src)) || graph_missing_since[link->dst]) {
          continue;
       }
 
@@ -12025,6 +12068,10 @@ static gboolean routing_disconnect_link(guint index, gint channel) {
    }
    const char *src = graph_snapshot->nodes[link->src].id;
    const char *dst = graph_snapshot->nodes[link->dst].id;
+   if (routing_offline_rx(link->src) && !strcmp(dst, "rx.mix")) {
+      graph_set_channel(link->src, channel, FALSE);
+      return TRUE;
+   }
    unsigned slot = 0;
    rr_local_modem_request_t modem = {.slot = 0};
 
