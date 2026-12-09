@@ -149,15 +149,12 @@ ${BUILD_DIR}/.stamp:
 	mkdir -p "${BUILD_DIR}"
 	touch $@
 
-# Modem workers are selected by config/$(PROFILE).config.json, just like
-# the other components. A command-line WITH_MODEMS=yes/no overrides the profile.
-WITH_MODEMS ?= auto
-# Receive-only modem workers are built independently by rustyrig-modems.
-# Retain an explicit opt-in for source-tree development, but never rebuild
-# workers as an implicit firmware prerequisite.
+# Modem workers are built and packaged independently by rustyrig-modems.
+# An explicit request must not silently pretend to have built them.
 .PHONY: modem-workers
 modem-workers:
-	@echo "Modem workers are built by the rustyrig-modems repository (rrpk)."
+	@echo "Use make -C rustyrig-modems or rrpk to build modem workers." >&2
+	@exit 2
 
 world: after-config
 
