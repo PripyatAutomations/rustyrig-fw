@@ -142,6 +142,9 @@ int main(int argc, char **argv) {
    /* A saved RX endpoint remains patchable while its producer is absent.
     * These routes are blueprint-only, never live PCM operations. */
    g_strlcpy(yv->nodes[0].id, "saved.rx.1234567890abcdef", sizeof(yv->nodes[0].id));
+   routing_position_t *saved_pos = routing_position(yv->nodes[0].id);
+   saved_pos->x = mono_pos->x;
+   saved_pos->y = mono_pos->y;
    yv->nodes[0].health = RR_AG_STOPPED;
    yv->nodes[0].read_only = TRUE;
    graph_missing_since[0] = g_get_monotonic_time();
