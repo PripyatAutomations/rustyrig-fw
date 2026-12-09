@@ -50,6 +50,10 @@ struct script_file {
    rrscript_sequence_t *sequence;
    rrscript_audio_t *audio;
    char *state_namespace;
+   /* Repeated failing event invocations must not flood user logs. */
+   char *last_error_key;
+   gint64 last_error_at;
+   unsigned suppressed_errors;
    struct rrscript_host *host;
 };
 struct rrscript_host {
@@ -1145,8 +1149,26 @@ static void run(script_file_t *script, rrscript_binding_kind_t kind, const char 
    g_rec_mutex_lock(&script->mutex);
    if (!rrs_vm_invoke(script->vm, kind, name, event)) {
       const char *message = rrs_vm_error(script->vm);
-      script_diagnostic(script->filename, name, message, 3);
-      Log(LOG_CRIT, "scripting", "%s: %s: %s", script->filename, name, message);
+      char *key = g_strdup_printf("%s: %s", name, message ? message : "unknown error");
+      gint64 now = g_get_monotonic_time();
+      bool duplicate = !g_strcmp0(key, script->last_error_key);
+      if (!duplicate || now - script->last_error_at >= 60 * G_USEC_PER_SEC) {
+         if (script->suppressed_errors) {
+            Log(LOG_WARN, "scripting", "%s: suppressed %u repeated failures of %s",
+                script->filename, script->suppressed_errors,
+                script->last_error_key ? script->last_error_key : "(unknown)");
+         }
+         script->suppressed_errors = 0;
+         script->last_error_at = now;
+         g_free(script->last_error_key);
+         script->last_error_key = key;
+         script_diagnostic(script->filename, name, message, 3);
+         Log(LOG_CRIT, "scripting", "%s: %s: %s", script->filename, name,
+             message ? message : "unknown error");
+      } else {
+         script->suppressed_errors++;
+         g_free(key);
+      }
    }
    g_rec_mutex_unlock(&script->mutex);
 }
@@ -1357,6 +1379,7 @@ static void release_script(gpointer data) {
    g_mutex_unlock(&script_vm_owners_mutex);
    rrs_vm_free(script->vm);
    g_rec_mutex_clear(&script->mutex);
+   g_free(script->last_error_key);
    g_free(script->filename);
    g_free(script->name);
    g_free(script);
