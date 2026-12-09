@@ -1231,18 +1231,34 @@ bool rrscript_host_wizard_signal(rrs_vm_t *vm, const char *page_name, const char
       if (!page->activated || strcmp(page->name, page_name) ||
           !page->borrowed_gui_owner ||
           strcmp(page->gui_owner, controller->gui_owner)) continue;
+      /* VM-local, page-scoped lifecycle events. Legacy 'page' remains
+       * supported for user-installed scripts while alpha modules migrate. */
+      char scoped[48];
+      g_snprintf(scoped, sizeof(scoped), "ui.wizard.%s", action);
+      const char *handler = scoped;
       bool present = false;
-      const char *handler = "ui.wizard.page";
       for (size_t j = 0; j < rrs_vm_binding_count(page->vm); j++) {
-         const rrscript_binding_t *b = rrs_vm_binding(page->vm, j);
-         if (b && b->kind == RRSCRIPT_EVENT &&
-             b->name_length == strlen(handler) &&
-             !strncmp(b->name, handler, b->name_length)) {
+         const rrscript_binding_t *binding = rrs_vm_binding(page->vm, j);
+         if (binding && binding->kind == RRSCRIPT_EVENT &&
+             binding->name_length == strlen(scoped) &&
+             !strncmp(binding->name, scoped, binding->name_length)) {
             present = true;
             break;
          }
       }
-      if (!present) return true; /* Optional page lifecycle handler. */
+      if (!present) {
+         handler = "ui.wizard.page";
+         for (size_t j = 0; j < rrs_vm_binding_count(page->vm); j++) {
+            const rrscript_binding_t *binding = rrs_vm_binding(page->vm, j);
+            if (binding && binding->kind == RRSCRIPT_EVENT &&
+                binding->name_length == strlen(handler) &&
+                !strncmp(binding->name, handler, binding->name_length)) {
+               present = true;
+               break;
+            }
+         }
+      }
+      if (!present) return true;
       rrs_value_t *ev = rrs_dictionary();
       if (!ev) return false;
       rrs_value_t *value = rrs_string(page_name);
@@ -1388,7 +1404,10 @@ static bool install_event(script_file_t *script, const rrscript_binding_t *b) {
    /* Lifecycle events never join the global bus. */
    if ((b->name_length == 11 && !strncmp(b->name, "script.init", 11)) ||
        (b->name_length == 11 && !strncmp(b->name, "script.fini", 11)) ||
-       (b->name_length == 14 && !strncmp(b->name, "ui.wizard.page", 14))) {
+       (b->name_length == 14 && !strncmp(b->name, "ui.wizard.page", 14)) ||
+       (b->name_length == 15 && !strncmp(b->name, "ui.wizard.enter", 15)) ||
+       (b->name_length == 15 && !strncmp(b->name, "ui.wizard.leave", 15)) ||
+       (b->name_length == 18 && !strncmp(b->name, "ui.wizard.validate", 18))) {
       return true;
    }
    /* One event-bus token per (script,event), even with several handlers. */
