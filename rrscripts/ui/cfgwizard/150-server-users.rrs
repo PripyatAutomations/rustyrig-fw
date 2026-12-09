@@ -130,9 +130,9 @@ void wz_save_user(int i) {
     wz_pending("user")
     bool sent = false
     if (create) {
-        sent = server.config.user.add(wz_profile(), fields)
+        sent = server.config.user.add(wz_profile(), fields, wz_owner())
     } else {
-        sent = server.config.user.save(wz_profile(), fields)
+        sent = server.config.user.save(wz_profile(), fields, wz_owner())
     }
     if (!sent) {
         wz_pending("")
