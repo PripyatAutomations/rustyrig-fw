@@ -227,11 +227,7 @@ event ui.timer {
     }
 }
 
-event ui.wizard.page {
-    if (event.page != "cfgwizard/050-server-soundcards.rrs" ||
-        event.action != "validate") {
-        return
-    }
+event ui.wizard.validate {
     if (ui.val("wz_card_rx") != "none" || ui.val("wz_card_tx") != "none") {
         state.set("wz.validation",
             "Choose Add and apply sound device, or clear the unfinished selection.")
