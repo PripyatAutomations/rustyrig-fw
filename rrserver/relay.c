@@ -1578,6 +1578,7 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
                   dict_add_bool(body, "mesh.reply.relayed", true);
                   char *json = dict2json(body);
                   if (json) {
+                     dict_del(d, "talk.data");
                      dict_add(d, "talk.data", json);
                      free(json);
                   }
