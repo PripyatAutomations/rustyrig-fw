@@ -3602,6 +3602,9 @@ static void admin_rig_delete(rrconn_t *client, dict *request) {
    const char *expected = dict_get(request, "talk.data", "");
    rr_server_rig_t *radio = rig.rigs ? rr_rig_registry_find_uuid(rig.rigs, uuid) : NULL;
    const char *alias = radio ? rr_rig_registry_alias(rig.rigs, radio) : NULL;
+   char saved_alias[64];
+   g_strlcpy(saved_alias, alias ? alias : "", sizeof(saved_alias));
+   alias = saved_alias;
    if (!admin_actor_has_priv(client, "owner|superadmin") ||
        !cfg_get_bool("core.dynamic-config", true) || !radio || !alias ||
        whos_talking() || !*expected) {
@@ -3702,7 +3705,7 @@ static void admin_rig_delete(rrconn_t *client, dict *request) {
       if (row) {
          dict_add(row, "alias", alias);
          dict_add(row, "id", uuid);
-         dict_add_int(row, "revision", (int)(revision + 1));
+         dict_add_ulong(row, "revision", (unsigned long)(revision + 1));
          dict_add_bool(row, "live", retired);
          dict_add_bool(row, "restart_required", !retired);
          rrserver_admin_send(client, "server-audio-routing", "rig-deleted", row);
