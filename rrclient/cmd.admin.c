@@ -440,12 +440,12 @@ bool cmd_quota(int argc, char **args) {
 
       return true;
    }
-   dict_add(d, "msg.type", "talk");
-   dict_add(d, "talk.cmd", "quota");
-   dict_add(d, "talk.target", args[1]);
+   dict_add(d, "msg.type", "quota");
+   dict_add(d, "quota.cmd", "request");
+   dict_add(d, "quota.target", args[1]);
 
    // Extra users go into the data tail: "SHOW user2 user3..." etc.
-   // The first user rides in talk.target like the webui does.
+   // The first user rides in quota.target like the webui does.
    char tail[512] = "";
 
    if (strcasecmp(args[1], "list") == 0 || strcasecmp(args[1], "show") == 0 || strcasecmp(args[1], "add") == 0 || strcasecmp(args[1], "reset") == 0 ||
@@ -466,7 +466,7 @@ bool cmd_quota(int argc, char **args) {
    }
 
    if (tail[0]) {
-      dict_add(d, "talk.data", tail);
+      dict_add(d, "quota.data", tail);
    }
    ws_send_dict(NULL, rrclient_connection_context(), d, WEBSOCKET_OP_TEXT);
    dict_free(d);
@@ -502,9 +502,9 @@ bool cmd_user(int argc, char **args) {
       pos += (size_t)n;
    }
 
-   dict_add(d, "msg.type", "talk");
-   dict_add(d, "talk.cmd", "user");
-   dict_add(d, "talk.data", data);
+   dict_add(d, "msg.type", "user");
+   dict_add(d, "user.cmd", "request");
+   dict_add(d, "user.data", data);
    ws_send_dict(NULL, rrclient_connection_context(), d, WEBSOCKET_OP_TEXT);
    dict_free(d);
 
