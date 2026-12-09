@@ -226,6 +226,15 @@ static void rrserver_handle_room_list(const char *event, const char *data, rrcon
       free(rooms);
    }
 #endif
+   /* Keep legacy flat rooms for join/completion compatibility; the optional
+    * tree is presentation-only and reports signed catalog owners/routes. */
+   char *local_rooms = db_room_list(masterdb);
+   char *tree = rrserver_relay_room_tree(local_rooms);
+   if (tree) {
+      dict_add(reply, "talk.tree", tree);
+   }
+   free(tree);
+   free(local_rooms);
    char *remote = rrserver_relay_remote_rooms(), *servers = rrserver_relay_servers();
 
    if (remote && *remote) {
