@@ -11584,7 +11584,10 @@ static gboolean graph_port_at(double x, double y, gint *source, gint *channel, g
          rr_audio_utility_info_t info;
          unsigned slot = 0;
          char tail = 0;
-         if (sscanf(u->id, "proc.utility.%u%c", &slot, &tail) == 1 && rr_audio_utility_get(slot, &info)) {
+         if (sscanf(u->id, "proc.utility.%u%c", &slot, &tail) == 1 &&
+              (rr_audio_utility_get(slot, &info) ||
+               (graph_missing_since[i] && routing_saved_utility_kind(u->id) &&
+                (info.kind = routing_saved_utility_kind(u->id), TRUE)))) {
             guint count = 0;
             const rr_gtk_graph_port_t *ports = routing_utility_ports(info.kind, slot, &count);
             unsigned input = 0, output = 0;
@@ -12021,8 +12024,12 @@ static const rr_gtk_graph_port_t *routing_typed_ports(const rr_ag_view_node_t *n
    }
    unsigned slot = 0;
    rr_audio_utility_info_t info;
-   if (g_str_has_prefix(n->id, "proc.utility.") && sscanf(n->id, "proc.utility.%u", &slot) == 1 && rr_audio_utility_get(slot, &info)) {
-      return routing_utility_ports(info.kind, slot, count);
+   if (g_str_has_prefix(n->id, "proc.utility.") && sscanf(n->id, "proc.utility.%u", &slot) == 1) {
+      if (rr_audio_utility_get(slot, &info))
+         return routing_utility_ports(info.kind, slot, count);
+      char kind = routing_saved_utility_kind(n->id);
+      if (kind)
+         return routing_utility_ports(kind, slot, count);
    }
    return NULL;
 }
@@ -15120,8 +15127,11 @@ static guint routing_trunk_port_signal(gint index, gint ordinal, gboolean input,
       unsigned slot = 0;
       char extra = 0;
       rr_audio_utility_info_t info;
-      if (sscanf(n->id, "proc.utility.%u%c", &slot, &extra) == 1 && rr_audio_utility_get(slot, &info)) {
-         ports = routing_utility_ports(info.kind, slot, &count);
+      if (sscanf(n->id, "proc.utility.%u%c", &slot, &extra) == 1) {
+         if (rr_audio_utility_get(slot, &info))
+            ports = routing_utility_ports(info.kind, slot, &count);
+         else if (routing_saved_utility_kind(n->id))
+            ports = routing_utility_ports(routing_saved_utility_kind(n->id), slot, &count);
       }
    } else if (g_str_has_prefix(n->id, "soundboard.")) {
       ports = rr_gtk_graph_soundboard_ports(&count);
