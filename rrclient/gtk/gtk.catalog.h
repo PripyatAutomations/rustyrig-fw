@@ -6,6 +6,8 @@
 /* GTK catalog (formerly Resource Explorer) lifecycle. */
 void gtk_resources_init(void);
 void gtk_resources_shutdown(void);
+/* Surface acknowledged mesh server lifecycle transitions in Explorer and Log. */
+void gtk_resources_server_lifecycle_result(const char *profile, const char *owner, const char *operation);
 /* Read-only projection of the already received, verified resource inventory.
  * Does not issue an inventory request or touch the network. */
 typedef void (*GtkCatalogSdrVisit)(const char *profile, const char *name, const char *serial, const char *model, const char *identity, const char *site_name,
