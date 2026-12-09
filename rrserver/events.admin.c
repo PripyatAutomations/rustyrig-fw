@@ -62,6 +62,7 @@
 #include <libfwdspmgr/fwdsp-ctl.h>
 
 extern struct GlobalState rig;
+extern bool dying, restarting;
 
 #include <rrserver/events.internal.h>
 #ifdef RR_HAVE_RUSTYSCRIPT
@@ -2209,6 +2210,12 @@ static void rrserver_sdr_request(const char *event, const void *data, size_t len
    rrserver_sdr_command(client, io->message, action);
 }
 
+static gboolean admin_lifecycle_finish(gpointer arg) {
+   restarting = GPOINTER_TO_INT(arg) != 0;
+   dying = true;
+   return G_SOURCE_REMOVE;
+}
+
 static void admin_access_requests(rrconn_t *client, dict *request) {
    const char *action = dict_get(request, "talk.action", "");
    if (!strcmp(action, "rig-backend-stage")) {
@@ -3791,6 +3798,37 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
                dict_free(reply);
             }
          }
+      }
+      dict_free(request);
+      return;
+   }
+   /* Explicit lifecycle requests are processed by the destination node only.
+    * A remote operator needs destination-granted remote-admin and owner
+    * privileges. Restart/shutdown refer to rrserver, never the host OS. */
+   if (!strcmp(action, "server-manage")) {
+      const char *operation = dict_get(request, "talk.data", "");
+      const bool restart = !strcmp(operation, "restart");
+      const bool shutdown = !strcmp(operation, "shutdown");
+      if (!restart && !shutdown) {
+         ws_send_error(client, "Invalid server lifecycle operation");
+      } else if (!admin_actor_has_priv(client, "owner|superadmin")) {
+         ws_send_error(client, "Server lifecycle requires owner or superadmin on the destination");
+         Log(LOG_WARN, "admin.lifecycle", "Rejected %s request for %s", operation,
+             client->chatname);
+      } else {
+         dict *reply = dict_new();
+         if (reply) {
+            dict_add(reply, "operation", operation);
+            dict_add(reply, "node", rrserver_links_node());
+            rrserver_admin_send(client, "server-lifecycle", "accepted", reply);
+            dict_free(reply);
+         }
+         Log(LOG_AUDIT, "admin.lifecycle", "%s requested by %s for local node %s",
+             operation, client->chatname, rrserver_links_node());
+         /* Let the acknowledgement enter the outbound queue before stopping
+          * the server. Existing shutdown/restart lifecycle does the cleanup. */
+         g_timeout_add(300, admin_lifecycle_finish,
+                       GINT_TO_POINTER(restart ? 1 : 0));
       }
       dict_free(request);
       return;
