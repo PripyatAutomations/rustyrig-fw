@@ -1710,13 +1710,17 @@ static rrs_value_t *native_server_config(rrs_vm_t *vm, int argc, const rrs_value
       const char *profile = rrclient_selected_server();
       return rrs_string(profile ? profile : "");
    }
-   if (argc != (op == 2 ? 2 : 1) || rrs_value_type(args[0]) != RRS_STRING ||
-       (op == 2 && rrs_value_type(args[1]) != RRS_DICT)) {
+   const int required = op == 2 ? 2 : 1;
+   if ((argc != required && argc != required + 1) || rrs_value_type(args[0]) != RRS_STRING ||
+       (op == 2 && rrs_value_type(args[1]) != RRS_DICT) ||
+       (argc == required + 1 && rrs_value_type(args[required]) != RRS_STRING)) {
       rrs_vm_raise(vm, "server.config.refresh(profile) / server.config.rig.save(profile, fields)");
       return NULL;
    }
    const char *profile = rrs_value_string(args[0]);
-   if (!profile || !*profile || strlen(profile) >= 128) {
+   const char *owner = argc == required + 1 ? rrs_value_string(args[required]) : "";
+   if (!profile || !*profile || strlen(profile) >= 128 ||
+       (owner && *owner && !g_uuid_string_is_valid(owner))) {
       return rrs_boolean(false);
    }
    char *payload = NULL;
@@ -1759,6 +1763,9 @@ static rrs_value_t *native_server_config(rrs_vm_t *vm, int argc, const rrs_value
    dict_add(request, "profile", profile);
    dict_add(request, "client.request.id", id);
    dict_add(request, "command", op == 2 ? "rig-backend-stage" : "server-config-catalog-get");
+   if (owner && *owner) {
+      dict_add(request, "mesh.owner", owner);
+   }
    dict_add(request, "tail", payload ? payload : "");
    dict_add(request, "target", "");
    event_emit_dict("client.admin.command-request", NULL, request);
@@ -1772,12 +1779,15 @@ static rrs_value_t *native_server_config(rrs_vm_t *vm, int argc, const rrs_value
  * No passwords, arbitrary config keys, paths or module code are accepted. */
 static rrs_value_t *native_setup_put(rrs_vm_t *vm, int argc, const rrs_value_t *const args[], void *user) {
    const unsigned op = GPOINTER_TO_UINT(user);
-   if (argc != 2 || rrs_value_type(args[0]) != RRS_STRING || rrs_value_type(args[1]) != RRS_DICT) {
-      rrs_vm_raise(vm, "server.config.setting.save(profile,fields) / server.config.user.save(profile,fields) / server.config.user.add(profile,fields)");
+   if ((argc != 2 && argc != 3) || rrs_value_type(args[0]) != RRS_STRING ||
+       rrs_value_type(args[1]) != RRS_DICT || (argc == 3 && rrs_value_type(args[2]) != RRS_STRING)) {
+      rrs_vm_raise(vm, "server.config.setting.save(profile,fields[,owner]) / server.config.user.save(profile,fields[,owner]) / server.config.user.add(profile,fields[,owner])");
       return NULL;
    }
    const char *profile = rrs_value_string(args[0]);
-   if (!profile || !*profile || strlen(profile) >= 128) {
+   const char *owner = argc == 3 ? rrs_value_string(args[2]) : "";
+   if (!profile || !*profile || strlen(profile) >= 128 ||
+       (owner && *owner && !g_uuid_string_is_valid(owner))) {
       return rrs_boolean(false);
    }
    static const char *const setting_keys[] = {"key", "expected", "value"};
@@ -1804,6 +1814,9 @@ static rrs_value_t *native_setup_put(rrs_vm_t *vm, int argc, const rrs_value_t *
       char *id = g_uuid_string_random();
       dict_add(request, "profile", profile);
       dict_add(request, "client.request.id", id);
+      if (owner && *owner) {
+         dict_add(request, "mesh.owner", owner);
+      }
       dict_add(request, "command", op == 0 ? "server-config-setting-put" :
          op == 1 ? "server-config-user-put" : "server-config-user-add");
       dict_add(request, "tail", json);
