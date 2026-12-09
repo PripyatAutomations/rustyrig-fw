@@ -209,11 +209,7 @@ event ui.timer {
     }
 }
 
-event ui.wizard.page {
-    if (event.page != "cfgwizard/150-server-users.rrs" ||
-        event.action != "validate") {
-        return
-    }
+event ui.wizard.validate {
     if (ui.val("wz_new_username") != "") {
         state.set("wz.validation",
             "Create the new account or clear its username before continuing.")
