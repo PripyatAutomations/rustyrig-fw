@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-only
 #include <rrclient/audio.graph.h>
+#include <rrclient/signal.gate.h>
 #include <string.h>
 typedef struct {
    char id[64];
@@ -19,6 +20,8 @@ typedef struct {
 } rr_ag_edge_t;
 struct rr_audio_graph {
    GArray *nodes, *edges;
+   GArray *typed_ports, *typed_wires;
+   guint64 next_typed_wire_id;
 };
 static gint lookup(const rr_audio_graph_t *g, const char *id) {
    if (!g || !id) {
@@ -54,6 +57,9 @@ rr_audio_graph_t *rr_audio_graph_new(void) {
    rr_audio_graph_t *g = g_new0(rr_audio_graph_t, 1);
    g->nodes = g_array_new(FALSE, FALSE, sizeof(rr_ag_node_t));
    g->edges = g_array_new(FALSE, FALSE, sizeof(rr_ag_edge_t));
+   g->typed_ports = g_array_new(FALSE, FALSE, sizeof(rr_ag_view_port_t));
+   g->typed_wires = g_array_new(FALSE, FALSE, sizeof(rr_ag_view_typed_wire_t));
+   g->next_typed_wire_id = 1;
 
    return g;
 }
@@ -64,6 +70,8 @@ void rr_audio_graph_free(rr_audio_graph_t *g) {
    }
    g_array_unref(g->nodes);
    g_array_unref(g->edges);
+   g_array_unref(g->typed_ports);
+   g_array_unref(g->typed_wires);
    g_free(g);
 }
 
@@ -78,6 +86,82 @@ bool rr_audio_graph_add_node(rr_audio_graph_t *g, const char *id, rr_ag_node_typ
    return true;
 }
 
+static bool graph_reaches(const rr_audio_graph_t *g, guint start, guint target);
+static gint typed_port_lookup(const rr_audio_graph_t *g, guint32 node, guint32 socket) {
+   for (guint i = 0; i < g->typed_ports->len; i++) {
+      const rr_ag_view_port_t *port = &g_array_index(g->typed_ports, rr_ag_view_port_t, i);
+      if (port->node == node && port->socket_id == socket)
+         return (gint)i;
+   }
+   return -1;
+}
+bool rr_audio_graph_port_register(rr_audio_graph_t *g, const char *node,
+                                  guint32 socket_id, guint32 signal_type,
+                                  gboolean output, guint32 rate_hz,
+                                  gboolean allow_mix) {
+   gint index = lookup(g, node);
+   if (index < 0 || !socket_id || signal_type < RR_SIGNAL_BOOL ||
+       signal_type > RR_SIGNAL_IQ || g->typed_ports->len >= RR_AUDIO_GRAPH_MAX_TYPED_PORTS ||
+       typed_port_lookup(g, (guint)index, socket_id) >= 0 ||
+       (rate_hz && (rate_hz < 8000 || rate_hz > 192000)) ||
+       (signal_type != RR_SIGNAL_PCM && rate_hz) ||
+       (output && g_array_index(g->nodes, rr_ag_node_t, (guint)index).type == RR_AG_SINK) ||
+       (!output && g_array_index(g->nodes, rr_ag_node_t, (guint)index).type == RR_AG_SOURCE))
+      return false;
+   rr_ag_view_port_t port = {.node = (guint)index, .socket_id = socket_id,
+      .signal_type = signal_type, .output = !!output,
+      .rate_hz = rate_hz, .allow_mix = !!allow_mix};
+   g_array_append_val(g->typed_ports, port);
+   return true;
+}
+bool rr_audio_graph_port_connect(rr_audio_graph_t *g,
+                                 const char *source, guint32 source_socket,
+                                 const char *destination, guint32 destination_socket,
+                                 guint64 *wire_id) {
+   gint a = lookup(g, source), b = lookup(g, destination);
+   if (wire_id) *wire_id = 0;
+   if (a < 0 || b < 0 || a == b || !g->next_typed_wire_id ||
+       g->next_typed_wire_id == G_MAXUINT64 ||
+       g->typed_wires->len >= RR_AUDIO_GRAPH_MAX_TYPED_WIRES)
+      return false;
+   gint x = typed_port_lookup(g, (guint)a, source_socket);
+   gint y = typed_port_lookup(g, (guint)b, destination_socket);
+   if (x < 0 || y < 0) return false;
+   const rr_ag_view_port_t *src = &g_array_index(g->typed_ports, rr_ag_view_port_t, (guint)x);
+   const rr_ag_view_port_t *dst = &g_array_index(g->typed_ports, rr_ag_view_port_t, (guint)y);
+   if (!src->output || dst->output || src->signal_type != dst->signal_type ||
+       (src->signal_type == RR_SIGNAL_PCM &&
+        src->rate_hz && dst->rate_hz && src->rate_hz != dst->rate_hz))
+      return false;
+   for (guint i = 0; i < g->typed_wires->len; i++) {
+      const rr_ag_view_typed_wire_t *w =
+         &g_array_index(g->typed_wires, rr_ag_view_typed_wire_t, i);
+      if (w->dst == (guint)b && w->destination_socket == destination_socket &&
+          (!dst->allow_mix || (w->src == (guint)a && w->source_socket == source_socket)))
+         return false;
+   }
+   /* A typed graph cannot silently build a feedback loop. */
+   if (graph_reaches(g, (guint)b, (guint)a))
+      return false;
+   rr_ag_view_typed_wire_t edge = {
+      .src = (guint)a, .dst = (guint)b,
+      .source_socket = source_socket, .destination_socket = destination_socket,
+      .signal_type = src->signal_type, .wire_id = g->next_typed_wire_id++
+   };
+   g_array_append_val(g->typed_wires, edge);
+   if (wire_id) *wire_id = edge.wire_id;
+   return true;
+}
+bool rr_audio_graph_port_disconnect(rr_audio_graph_t *g, guint64 wire_id) {
+   if (!g || !wire_id) return false;
+   for (guint i = 0; i < g->typed_wires->len; i++) {
+      if (g_array_index(g->typed_wires, rr_ag_view_typed_wire_t, i).wire_id != wire_id)
+         continue;
+      g_array_remove_index(g->typed_wires, i);
+      return true;
+   }
+   return false;
+}
 bool rr_audio_graph_set_input_policy(rr_audio_graph_t *g, const char *id, rr_ag_input_policy_t policy) {
    gint index = lookup(g, id);
    if (index < 0 || policy < RR_AG_INPUT_SINGLE || policy > RR_AG_INPUT_MIX) {
@@ -468,6 +552,15 @@ bool rr_audio_graph_snapshot(const rr_audio_graph_t *g, rr_audio_graph_snapshot_
    memset(out, 0, sizeof(*out));
    out->node_count = g->nodes->len;
    out->link_count = g->edges->len;
+   out->typed_port_count = g->typed_ports->len;
+   out->typed_wire_count = g->typed_wires->len;
+   if (out->typed_port_count > RR_AUDIO_GRAPH_MAX_TYPED_PORTS ||
+       out->typed_wire_count > RR_AUDIO_GRAPH_MAX_TYPED_WIRES)
+      return false;
+   memcpy(out->typed_ports, g->typed_ports->data,
+          g->typed_ports->len * sizeof(rr_ag_view_port_t));
+   memcpy(out->typed_wires, g->typed_wires->data,
+          g->typed_wires->len * sizeof(rr_ag_view_typed_wire_t));
 
    for (guint i = 0; i < g->nodes->len; i++) {
       const rr_ag_node_t *n = &g_array_index(g->nodes, rr_ag_node_t, i);
