@@ -2414,16 +2414,16 @@ static GPtrArray *list_rooms_for_owner(const char *owner) {
 }
 static void list_append_rooms(GString *out, GPtrArray *rooms) {
    for (guint i = 0; i < rooms->len; i++) {
-      g_string_append(out, i + 1 == rooms->len ? "  \\u2514\\u2500 " : "  \\u251c\\u2500 ");
+      g_string_append(out, i + 1 == rooms->len ? "  └─ " : "  ├─ ");
       list_safe_label(out, g_ptr_array_index(rooms, i), 127);
-      g_string_append_c(out, '\\n');
+      g_string_append_c(out, '\n');
    }
    if (!rooms->len) {
-      g_string_append(out, "  \\u2514\\u2500 (no advertised rooms)\\n");
+      g_string_append(out, "  └─ (no advertised rooms)\n");
    }
 }
 char *rrserver_relay_room_tree(const char *local) {
-   GString *out = g_string_new("Servers and rooms:\\n");
+   GString *out = g_string_new("Servers and rooms:\n");
    if (!out) {
       return NULL;
    }
@@ -2436,9 +2436,9 @@ char *rrserver_relay_room_tree(const char *local) {
    }
    g_strfreev(parts);
    g_ptr_array_sort(local_rooms, list_room_compare);
-   g_string_append(out, "\\u25cf ");
+   g_string_append(out, "● ");
    list_safe_label(out, cfg_get("station.name"), 80);
-   g_string_append(out, " [local]\\n");
+   g_string_append(out, " [local]\n");
    list_append_rooms(out, local_rooms);
    g_ptr_array_unref(local_rooms);
 
@@ -2465,7 +2465,7 @@ char *rrserver_relay_room_tree(const char *local) {
       struct catalog *c = g_ptr_array_index(nodes, i);
       const char *alias = dict_get(c->descriptor, "object.alias", c->owner);
       const char *hop = rrserver_links_route(c->owner);
-      g_string_append(out, "\\u25cb ");
+      g_string_append(out, "○ ");
       list_safe_label(out, alias, 80);
       g_string_append(out, " [remote, owner ");
       list_safe_label(out, c->owner, 36);
@@ -2478,7 +2478,7 @@ char *rrserver_relay_room_tree(const char *local) {
       } else {
          g_string_append(out, ", route unknown");
       }
-      g_string_append(out, "]\\n");
+      g_string_append(out, "]\n");
       GPtrArray *rooms = list_rooms_for_owner(c->owner);
       list_append_rooms(out, rooms);
       g_ptr_array_unref(rooms);
