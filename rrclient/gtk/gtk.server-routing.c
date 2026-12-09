@@ -82,6 +82,12 @@ static GtkWidget *server_annotation_tools;
 static gboolean server_annotations_visible = TRUE;
 /* Must precede the annotation persistence helpers. */
 static char audio_profile[128];
+static char audio_owner[37];
+/* Local presentation state is scoped by immutable mesh identity.
+ * Preserve existing profile keys for directly connected servers. */
+static const char *audio_view_identity(void) {
+   return *audio_owner ? audio_owner : audio_profile;
+}
 static char *audio_last_status;
 static void audio_status_set(const char *message);
 /* Route the existing UI status messages to the normal client log, without
@@ -169,7 +175,7 @@ static void server_marks_save(void) {
    if (!server_marks || !*audio_profile) {
       return;
    }
-   char *hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, audio_profile, -1);
+   char *hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, audio_view_identity(), -1);
    char *key = g_strdup_printf("server.audio.annotations.%s.page.%u", hash, audio_active_page);
    char *snapshot = rr_marks_dump(server_marks);
    rrclient_database_setting_set(key, snapshot);
@@ -181,7 +187,7 @@ static void server_marks_reload(void) {
    if (!server_marks || !*audio_profile) {
       return;
    }
-   char *hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, audio_profile, -1);
+   char *hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, audio_view_identity(), -1);
    char *key = g_strdup_printf("server.audio.annotations.%s.page.%u", hash, audio_active_page);
    char *snapshot = rrclient_database_setting_get(key);
    /* Migrate the old single-page server annotation layer to Page 1. */
@@ -1565,7 +1571,7 @@ static void audio_page_changed(GtkComboBox *combo, gpointer user) {
 /* Server canvas colors are client-side page preferences, namespaced by
  * server profile. They never change a server audio graph or TLS identity. */
 static char *audio_page_background_key(unsigned page) {
-   char *hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, audio_profile, -1);
+   char *hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, audio_view_identity(), -1);
    char *key = g_strdup_printf("server.audio.page.%s.%u.background", hash, page);
    g_free(hash);
    return key;
@@ -3006,15 +3012,15 @@ static char rig_group_info_profile[128];
  * Visual metadata is local to a server profile and does not alter rigs. */
 static const rr_rig_group_info_t *rig_group_info(const rr_server_audio_rig_view_t *rig) {
    if (!rig || !*audio_profile) return NULL;
-   if (!rig_group_info_cache || strcmp(rig_group_info_profile,audio_profile)) {
+   if (!rig_group_info_cache || strcmp(rig_group_info_profile,audio_view_identity())) {
       g_clear_pointer(&rig_group_info_cache,g_hash_table_destroy);
       rig_group_info_cache=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
-      g_strlcpy(rig_group_info_profile,audio_profile,sizeof(rig_group_info_profile));
+      g_strlcpy(rig_group_info_profile,audio_view_identity(),sizeof(rig_group_info_profile));
    }
    rr_rig_group_info_t *info=g_hash_table_lookup(rig_group_info_cache,rig->id);
    if (!info) {
       info=g_new0(rr_rig_group_info_t,1);
-      if (!rr_rig_group_load(audio_profile,rig->id,info)) {
+      if (!rr_rig_group_load(audio_view_identity(),rig->id,info)) {
          char *normalized=rr_rig_group_normalize(rig->alias);
          g_strlcpy(info->uuid,rig->id,sizeof(info->uuid));
          g_strlcpy(info->name,normalized,sizeof(info->name));
@@ -3061,7 +3067,7 @@ static void rig_group_properties(guint index) {
          }
       }
    }
-   if (!*problem && rr_rig_group_save(audio_profile,&updated,problem,sizeof(problem))) {
+   if (!*problem && rr_rig_group_save(audio_view_identity(),&updated,problem,sizeof(problem))) {
       rr_rig_group_info_t *cached=g_hash_table_lookup(rig_group_info_cache,rig->id);
       if (cached) *cached=updated;
       if (audio_canvas) gtk_widget_queue_draw(audio_canvas);
@@ -3103,10 +3109,10 @@ static void rig_group_context_menu(GdkEventButton *event,guint index) {
    gtk_menu_popup_at_pointer(GTK_MENU(menu),(GdkEvent *)event);
 }
 static void rig_visual_ensure(void) {
-   if (rig_visual_cache && !strcmp(rig_visual_profile,audio_profile)) return;
+   if (rig_visual_cache && !strcmp(rig_visual_profile,audio_view_identity())) return;
    g_clear_pointer(&rig_visual_cache,g_hash_table_destroy);
    rig_visual_cache=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,g_free);
-   g_strlcpy(rig_visual_profile,audio_profile,sizeof(rig_visual_profile));
+   g_strlcpy(rig_visual_profile,audio_view_identity(),sizeof(rig_visual_profile));
 }
 static char *rig_visual_key(const char *node) {
    char *server=g_compute_checksum_for_string(G_CHECKSUM_SHA256,audio_profile,-1);
@@ -7443,7 +7449,10 @@ static char audio_subscribed_owner[37];
 static gboolean audio_subscription_command(const char *profile, const char *owner,
                                            const char *command, const char *rate) {
    dict *fields = dict_new();
-   if (fields && owner && *owner) {
+   if (!fields) {
+      return FALSE;
+   }
+   if (owner && *owner) {
       dict_add(fields, "mesh.owner", owner);
    }
    gboolean sent = gtk_admin_command_event(NULL, profile, command,
@@ -7567,6 +7576,7 @@ static void audio_fetch(GtkButton *button, gpointer unused) {
       server_marks_save();
    }
    g_strlcpy(audio_profile, profile, sizeof(audio_profile));
+   g_strlcpy(audio_owner, routing_mesh_owner(), sizeof(audio_owner));
    server_marks_reload();
    audio_loaded = FALSE;
    audio_editable = FALSE;
