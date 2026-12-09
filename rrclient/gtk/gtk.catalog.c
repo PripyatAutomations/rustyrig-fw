@@ -28,6 +28,8 @@
 #include "gtk.catalog.internal.h"
 #include "gtk.control-panel.h"
 #include "gtk.serial.h"
+#include "gtk.server-routing.h"
+#include "gtk.admin.command.h"
 
 resource_browser *browser;
 extern GtkWidget *main_notebook;
@@ -788,6 +790,97 @@ static void resource_subtree_menu_item(GtkWidget *menu, GtkTreeModel *model, Gtk
    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
 }
 
+typedef struct {
+   char profile[128];
+   char owner[37]; /* empty for directly connected local server */
+   char alias[128];
+   char action[24];
+} resource_server_command_t;
+static void resource_server_command(GtkMenuItem *item, gpointer unused) {
+   (void)unused;
+   const resource_server_command_t *command =
+      g_object_get_data(G_OBJECT(item), "rr-server-command");
+   if (!command || !*command->profile ||
+       !rrclient_connection_state(command->profile)) {
+      return;
+   }
+   if (!strcmp(command->action, "setup")) {
+      dict *request = dict_new();
+      if (request) {
+         dict_add(request, "scope", "server");
+         dict_add(request, "profile", command->profile);
+         dict_add(request, "owner", command->owner);
+         event_emit_dict("client.setup.wizard.open", NULL, request);
+         dict_free(request);
+      }
+      return;
+   }
+   if (!strcmp(command->action, "routing")) {
+      if (!gtk_server_routing_open_target(command->profile, command->owner,
+                                           command->alias)) {
+         gtk_label_set_text(GTK_LABEL(browser->status),
+                            "Unable to open routing for this server. Check your connection or staged changes.");
+      }
+      return;
+   }
+   const gboolean restarting = !strcmp(command->action, "restart");
+   const gboolean shutting_down = !strcmp(command->action, "shutdown");
+   if (!restarting && !shutting_down) {
+      return;
+   }
+   const char *verb = restarting ? "RESTART" : "SHUTDOWN";
+   GtkWidget *dialog = gtk_dialog_new_with_buttons(
+      restarting ? "Restart rrserver" : "Shut down rrserver",
+      resource_parent(), GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+      "_Cancel", GTK_RESPONSE_CANCEL, "_Confirm", GTK_RESPONSE_ACCEPT, NULL);
+   GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+   char *warning = g_strdup_printf(
+      "%s the rrserver PROCESS on %s%s%s?\n"
+      "This interrupts active users, audio streams and transmissions.\n"
+      "Type %s to confirm. It does not power off or reboot the host.",
+      restarting ? "Restart" : "Shut down",
+      command->alias, *command->owner ? " (" : "",
+      *command->owner ? command->owner : "", verb);
+   GtkWidget *message = gtk_label_new(warning);
+   gtk_label_set_line_wrap(GTK_LABEL(message), TRUE);
+   gtk_label_set_xalign(GTK_LABEL(message), 0);
+   gtk_container_add(GTK_CONTAINER(content), message);
+   GtkWidget *entry = gtk_entry_new();
+   gtk_entry_set_placeholder_text(GTK_ENTRY(entry), verb);
+   gtk_container_add(GTK_CONTAINER(content), entry);
+   gtk_widget_show_all(dialog);
+   gboolean confirmed = gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT &&
+                        !strcmp(gtk_entry_get_text(GTK_ENTRY(entry)), verb);
+   gtk_widget_destroy(dialog);
+   g_free(warning);
+   if (!confirmed) {
+      return;
+   }
+   dict *fields = dict_new();
+   if (fields && *command->owner) {
+      dict_add(fields, "mesh.owner", command->owner);
+   }
+   gboolean sent = gtk_admin_command_event(browser->status, command->profile,
+                           "server-manage", command->action, NULL, fields);
+   dict_free(fields);
+   if (sent) {
+      gtk_label_set_text(GTK_LABEL(browser->status),
+                         "Server lifecycle command sent. Await destination acknowledgement.");
+   }
+}
+static void resource_server_menu_action(GtkWidget *menu, const char *title,
+                                        const char *action, const char *profile,
+                                        const char *owner, const char *alias) {
+   GtkWidget *item = gtk_menu_item_new_with_label(title);
+   resource_server_command_t *cmd = g_new0(resource_server_command_t, 1);
+   g_strlcpy(cmd->profile, profile, sizeof(cmd->profile));
+   g_strlcpy(cmd->owner, owner ? owner : "", sizeof(cmd->owner));
+   g_strlcpy(cmd->alias, alias ? alias : profile, sizeof(cmd->alias));
+   g_strlcpy(cmd->action, action, sizeof(cmd->action));
+   g_object_set_data_full(G_OBJECT(item), "rr-server-command", cmd, g_free);
+   g_signal_connect(item, "activate", G_CALLBACK(resource_server_command), NULL);
+   gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+}
 static gboolean resource_uuid_context(GtkWidget *tree, GdkEventButton *event, gpointer unused) {
    (void)unused;
 
@@ -808,7 +901,9 @@ static gboolean resource_uuid_context(GtkWidget *tree, GdkEventButton *event, gp
 
       return FALSE;
    }
-   gtk_tree_model_get(model, &iter, UUID, &uuid, -1);
+   char *kind = NULL, *profile = NULL, *alias = NULL;
+   gtk_tree_model_get(model, &iter, UUID, &uuid, KIND, &kind,
+                      PROFILE, &profile, NAME, &alias, -1);
    const gboolean has_children = gtk_tree_model_iter_has_child(model, &iter);
    GtkWidget *menu = gtk_menu_new();
 
@@ -817,6 +912,44 @@ static gboolean resource_uuid_context(GtkWidget *tree, GdkEventButton *event, gp
       resource_subtree_menu_item(menu, model, path, "Collapse this subtree", TRUE);
    }
    gtk_tree_path_free(path);
+
+   /* These are server-node rows in the signed resource tree, not rigs or
+    * groups. Direct site identity is on the branch; remote sites carry
+    * their own distinct node UUID. */
+   const rrconn_t *connection = profile ? rrclient_connection_find(profile) : NULL;
+   gboolean can_configure = kind &&
+      (!strcmp(kind, "site") || !strcmp(kind, "server")) &&
+      connection && connection->is_ws && connection->authenticated &&
+      rrclient_connection_state(profile) > 0;
+   if (can_configure) {
+      resource_branch *branch = g_hash_table_lookup(browser->branches, profile);
+      const char *identity = uuid && g_uuid_string_is_valid(uuid) ? uuid :
+                             branch && branch->direct_uuid &&
+                             g_uuid_string_is_valid(branch->direct_uuid) ?
+                             branch->direct_uuid : "";
+      gboolean direct = branch && branch->direct_uuid && *identity &&
+                        !strcmp(identity, branch->direct_uuid);
+      const char *remote_owner = !direct && *identity ? identity : "";
+      GtkWidget *configure = gtk_menu_item_new_with_label("Configure Server");
+      GtkWidget *submenu = gtk_menu_new();
+      resource_server_menu_action(submenu, "Setup Wizard", "setup",
+                                  profile, remote_owner, alias);
+      resource_server_menu_action(submenu, "Routing Editor", "routing",
+                                  profile, remote_owner, alias);
+      GtkWidget *manage = gtk_menu_item_new_with_label("Manage");
+      GtkWidget *manage_menu = gtk_menu_new();
+      resource_server_menu_action(manage_menu, "Restart", "restart",
+                                  profile, remote_owner, alias);
+      resource_server_menu_action(manage_menu, "Shutdown", "shutdown",
+                                  profile, remote_owner, alias);
+      gtk_menu_item_set_submenu(GTK_MENU_ITEM(manage), manage_menu);
+      gtk_menu_shell_append(GTK_MENU_SHELL(submenu), manage);
+      gtk_menu_item_set_submenu(GTK_MENU_ITEM(configure), submenu);
+      gtk_menu_shell_append(GTK_MENU_SHELL(menu), configure);
+   }
+   g_free(kind);
+   g_free(profile);
+   g_free(alias);
 
    const gboolean has_uuid = uuid && *uuid;
 
