@@ -1488,7 +1488,7 @@ static void admin_backend_stage(rrconn_t *client, dict *request) {
    if (sqlite3_prepare_v2(configdb,
          "DELETE FROM server_rig_backend_settings WHERE alias=?1 AND key IN ("
          "'backend','vfos','hamlib.device','hamlib.model','hamlib.baud',"
-         "'hamlib.tx-enabled','yaesu.device','yaesu.model','yaesu.baud')",
+         "'hamlib.tx-enabled','yaesu.device','yaesu.model','yaesu.baud','deleted')",
          -1, &stmt, NULL) == SQLITE_OK) {
       sqlite3_bind_text(stmt, 1, alias, -1, SQLITE_TRANSIENT);
       saved = sqlite3_step(stmt) == SQLITE_DONE;
