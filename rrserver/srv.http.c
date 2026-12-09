@@ -697,6 +697,9 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
       }
       event_emit_dict("user.cmd", cptr, d);
       result = true;
+   } else if (!strcmp(msg_type, "server")) {
+      extern bool ws_server_control(rrconn_t *, dict *);
+      result = ws_server_control(cptr, d);
    } else if (!strcmp(msg_type, "file")) {
       event_emit_dict("file.request", cptr, d);
       result = true;
