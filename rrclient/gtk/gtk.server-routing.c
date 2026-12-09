@@ -8825,6 +8825,25 @@ gboolean gtk_server_routing_result(const char *table, const char *action, dict *
    if (!g_strcmp0(table, "server-mesh-nodes")) {
       return routing_mesh_nodes_result(action, row, profile);
    }
+   /* A connection can carry responses from several mesh owners. Refuse
+    * stale replies from a previously selected server before touching a
+    * revision, hardware list, graph, or draft edit. */
+   if (row && profile && !strcmp(profile, selected())) {
+      const char *reply_owner = dict_get(row, "mesh.reply.owner", "");
+      const char *wanted = routing_mesh_owner();
+      if (*wanted) {
+         if (strcmp(wanted, reply_owner)) {
+            return TRUE;
+         }
+      } else if (*reply_owner && routing_mesh_nodes) {
+         for (guint i = 0; i < routing_mesh_nodes->len; i++) {
+            const routing_mesh_node_t *node = g_ptr_array_index(routing_mesh_nodes, i);
+            if (!strcmp(node->profile, profile) && !strcmp(node->owner, reply_owner)) {
+               return TRUE;
+            }
+         }
+      }
+   }
    if (!g_strcmp0(table, "server-gpio")) return srvgpio_result(action,row,profile);
    if (!g_strcmp0(table, "audio-devices")) {
       return audio_devices_result(action, row, profile);
