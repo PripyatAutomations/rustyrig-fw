@@ -1072,8 +1072,23 @@ static void rrclient_handle_room_list(const char *event, const char *data, rrcon
    const char *remote = dict_get(d, "talk.remote-rooms", "");
    const char *servers = dict_get(d, "talk.servers", NULL);
 
+   const char *tree = dict_get(d, "talk.tree", NULL);
+   const char *output = rrclient_gtk_event_frontend() ? ws_authoritative_room() : ui_active_window_name();
+   if (tree && *tree) {
+      /* Keep the flat list in the completion cache, but render a readable
+       * server/room tree. One line per UI print avoids IRC frame limits. */
+      gchar **lines = g_strsplit(tree, "\\n", -1);
+      for (gchar **line = lines; line && *line; line++) {
+         if (**line) {
+            ui_print(output && *output ? output : NULL, "%s%s", get_chat_ts(now), *line);
+         }
+      }
+      g_strfreev(lines);
+      dict_free(d);
+      return;
+   }
    if (servers) {
-      ui_print(ui_active_window_name(), "%sServers (↗ remote): %s", get_chat_ts(now), servers);
+      ui_print(output && *output ? output : NULL, "%sServers (↗ remote): %s", get_chat_ts(now), servers);
    }
    size_t capacity = strlen(rooms) * 5 + 1;
    char *listed = calloc(1, capacity);
@@ -1091,7 +1106,6 @@ static void rrclient_handle_room_list(const char *event, const char *data, rrcon
       }
 
       /* Network events run on the core thread. Never read the GTK notebook selection here: route the site room directory to its lobby. */
-      const char *output = rrclient_gtk_event_frontend() ? ws_authoritative_room() : ui_active_window_name();
       ui_print(output && *output ? output : NULL, "%s\00308Available rooms:\017 %s", get_chat_ts(now), *listed ? listed : "(none)");
       free(listed);
    }
