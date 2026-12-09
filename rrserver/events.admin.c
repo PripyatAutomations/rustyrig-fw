@@ -4646,12 +4646,12 @@ static void rrserver_handle_admin_cmd(const char *event, const char *data, rrcon
          dict *removal = dict_new();
 
          if (removal) {
-            dict_add(removal, "msg.type", "admin");
+            dict_add(removal, "msg.type", "talk");
             dict_add(removal, "talk.cmd", "room-removed");
             dict_add(removal, "talk.user", client->chatname);
             dict_add_ulong(removal, "msg.ts", now);
             dict_add(removal, "talk.room", room);
-            dict_add(removal, "admin.action", "admin-remove");
+            dict_add(removal, "talk.action", "admin-remove");
             dict_add_bool(removal, "talk.force", false);
             dict_add_bool(removal, "talk.history", false);
             const char *token = dict_get(request, "admin.data", "");
