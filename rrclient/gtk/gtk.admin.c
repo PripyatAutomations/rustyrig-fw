@@ -2014,7 +2014,7 @@ GtkWidget *init_admin_tab(void) {
          /* Keep room inventory rows compact; long topics are available
           * through the edit dialog and do not determine row height. */
          if (rooms && GTK_IS_CELL_RENDERER_TEXT(renderer)) {
-            g_object_set(renderer, "wrap-mode", PANGO_WRAP_NONE, "wrap-width", -1, "ellipsize", PANGO_ELLIPSIZE_END, "single-paragraph-mode", TRUE, NULL);
+            g_object_set(renderer, "wrap-mode", PANGO_WRAP_WORD, "wrap-width", -1, "ellipsize", PANGO_ELLIPSIZE_END, "single-paragraph-mode", TRUE, NULL);
          }
          /* Fixed column requisitions prevent long database values from widening the notebook. Text wraps and GTK sizes rows naturally. */
          if (GTK_IS_CELL_RENDERER_TEXT(renderer) && !rooms) {
