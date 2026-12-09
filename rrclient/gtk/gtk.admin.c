@@ -20,6 +20,7 @@
 #include <rrclient/gtk/gtk.core.h>
 #include <rrclient/gtk/gtk.admin.command.h>
 #include "gtk.server-routing.h"
+#include "gtk.catalog.h"
 #include "gtk.receiver-directory.h"
 #include <rrclient/gtk/gtk.privileges.h>
 #include <rrclient/gtk/gtk.admin.controls.h>
@@ -1399,6 +1400,16 @@ void gtk_admin_result_profile(const char *data, const char *profile) {
    if (sdr_result) {
       if (!gtk_receiver_directory_sdr_result(name, action, row, profile)) {
          (void)gtk_server_routing_result(name, action, row, profile);
+      }
+      dict_free(row);
+      dict_free(reply);
+      return;
+   }
+   if (!strcmp(name, "server-lifecycle")) {
+      if (row && !strcmp(action, "accepted")) {
+         gtk_resources_server_lifecycle_result(profile,
+            dict_get(row, "node", dict_get(reply, "talk.server", "")),
+            dict_get(row, "operation", ""));
       }
       dict_free(row);
       dict_free(reply);
