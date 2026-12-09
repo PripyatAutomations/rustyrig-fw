@@ -1077,7 +1077,7 @@ static void rrclient_handle_room_list(const char *event, const char *data, rrcon
    if (tree && *tree) {
       /* Keep the flat list in the completion cache, but render a readable
        * server/room tree. One line per UI print avoids IRC frame limits. */
-      gchar **lines = g_strsplit(tree, "\\n", -1);
+      gchar **lines = g_strsplit(tree, "\n", -1);
       for (gchar **line = lines; line && *line; line++) {
          if (**line) {
             ui_print(output && *output ? output : NULL, "%s%s", get_chat_ts(now), *line);
