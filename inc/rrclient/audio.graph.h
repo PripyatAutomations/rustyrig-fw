@@ -87,6 +87,7 @@ const char *rr_audio_graph_input(const rr_audio_graph_t *graph, const char *dst)
  * Socket IDs are module-local and stable across reorder/rename; signals are
  * RR_SIGNAL_* values from rustyscript/signal.gate.h. */
 #define RR_AUDIO_GRAPH_MAX_TYPED_PORTS 512
+#define RR_AUDIO_GRAPH_MAX_TYPED_PORTS_PER_NODE 32
 #define RR_AUDIO_GRAPH_MAX_TYPED_WIRES 512
 typedef struct {
    guint32 node, socket_id, signal_type, rate_hz;
