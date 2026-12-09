@@ -1268,6 +1268,7 @@ static void rrclient_handle_admin_result(const char *event, const char *data, rr
          dict *row = json2dict(dict_get(script_reply, "talk.data", "{}"));
          if (row) {
             dict_add(row, "profile", profile);
+            dict_add(row, "owner", dict_get(script_reply, "talk.server", ""));
             dict_add(row, "action", action);
             dict_add(row, "table", table);
             event_emit_dict(!strcmp(table, "server-config-catalog") ? "client.server.config.catalog" :
@@ -1402,7 +1403,9 @@ static void rrclient_handle_admin_command_request(const char *event, const char 
                                 g_str_has_prefix(command, "sdr-") ||
                                 g_str_has_prefix(command, "rig-") ||
                                 g_str_has_prefix(command, "audio-") ||
-                                g_str_has_prefix(command, "gpio-"))) {
+                                g_str_has_prefix(command, "gpio-") ||
+                                g_str_has_prefix(command, "server-config-") ||
+                                !strcmp(command, "server-manage"))) {
                dict_add(message, "talk.server", mesh_owner);
             }
             const char *target = dict_get(request, "target", "");
