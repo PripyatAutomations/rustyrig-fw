@@ -1383,6 +1383,7 @@ static void rrclient_handle_admin_command_request(const char *event, const char 
                 !strcmp(command, "server-config-setting-put") || !strcmp(command, "server-config-user-put") ||
                 !strcmp(command, "server-config-user-add") ||
                 !strcmp(command, "rig-backend-stage") || !strcmp(command, "rig-enabled-set") || !strcmp(command, "pipeline-inventory") || access_action) {
+               dict_del(message, "msg.type");
                dict_add(message, "msg.type", "admin");
                dict_add(message, "admin.cmd", "request");
                dict_add(message, "admin.action", command);
@@ -2197,10 +2198,10 @@ static void rrclient_estop_send(void *arg) {
       return;
    }
    dict *message = dict_new();
-   dict_add(message, "msg.type", "talk");
-   dict_add(message, "talk.cmd", "admin");
-   dict_add(message, "talk.action", dict_get(d, "action", ""));
-   dict_add(message, "talk.target", dict_get(d, "room", ""));
+   dict_add(message, "msg.type", "admin");
+   dict_add(message, "admin.cmd", "request");
+   dict_add(message, "admin.action", dict_get(d, "action", ""));
+   dict_add(message, "admin.target", dict_get(d, "room", ""));
    bool sent = ws_send_dict(NULL, rrclient_connection_context(), message, WEBSOCKET_OP_TEXT);
    dict_add(d, "sent", sent ? "true" : "false");
    dict_free(message);
