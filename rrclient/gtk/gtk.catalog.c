@@ -32,6 +32,24 @@
 #include "gtk.admin.command.h"
 
 resource_browser *browser;
+/* A lifecycle acknowledgement belongs to the actual destination UUID, not
+ * the local profile/next-hop name shown in the connection manager. */
+void gtk_resources_server_lifecycle_result(const char *profile, const char *owner,
+                                           const char *operation) {
+   if (!operation || (strcmp(operation, "restart") && strcmp(operation, "shutdown"))) {
+      return;
+   }
+   gchar *message = g_strdup_printf(
+      "rrserver %s acknowledged by node %s (via %s). The connection may close.",
+      operation, owner && *owner ? owner : "unknown",
+      profile && *profile ? profile : "unknown");
+   if (browser && GTK_IS_LABEL(browser->status)) {
+      gtk_label_set_text(GTK_LABEL(browser->status), message);
+   }
+   Log(LOG_INFO, "gtk.catalog", "%s", message);
+   g_free(message);
+}
+
 extern GtkWidget *main_notebook;
 extern void gtk_admin_open_control_on_server(const char *profile, const char *name);
 extern void gtk_admin_open_resource(const char *profile, const char *kind, const char *name);
