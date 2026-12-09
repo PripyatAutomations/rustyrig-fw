@@ -1,5 +1,39 @@
 # Server-owned routing
 
+## Editing a server across the mesh
+
+The **SrvRouting server selector** lists authenticated direct connections and
+reachable, signed mesh nodes. A direct connection displays the verified node
+name when known, followed by `via <connection-profile>`. Remote entries
+include the node alias, abbreviated owner UUID, and the connection profile
+used as the next hop. A connection profile such as `localhost` is a local
+transport label, **not** the station identity.
+
+You can also right-click a server/site in **Resource Explorer** and choose:
+
+- **Configure Server → Setup Wizard** — opens the script-driven wizard with
+  the clicked node as its target.
+- **Configure Server → Routing Editor** — opens SrvRouting and loads that
+  node's revisioned, server-owned PCM graph.
+- **Configure Server → Manage → Restart / Shutdown** — stops or restarts
+  the **rrserver process**, not the host operating system, after a typed
+  confirmation.
+
+Remote operations are relayed to the immutable owner UUID; the destination
+authorizes each operation and maintains its own graph revision. The connection
+profile identifies only the transport. Local annotation and rig-group metadata
+are scoped to that owner UUID to prevent cross-server mixups. Delayed replies
+from another owner are ignored when switching targets. Pending graph edits
+require confirmation before being discarded.
+
+A remote administrator needs explicit destination-side `remote-admin` and
+`owner` rights for editing. The owner can also require
+`remote-admin.next-hop-only=true` (the default), which restricts remote
+administration to direct mesh peers; multi-hop editing requires an explicit
+policy change on the destination. The setup wizard's privileged remote account
+administration remains disabled: user records and credentials are not exposed
+across the mesh merely because another site grants remote-admin rights.
+
 ## Visual rig groups and Properties
 
 SrvRouting's green ownership frames use the reusable RustyUI renderer and
@@ -10,10 +44,10 @@ the frame border/inset heading. The editor offers a normalized lowercase
 `description`, shown underneath the label. Nearby rig blocks share a
 frame, while separate spatial islands still identify the same owner.
 
-These visual annotations are stored **locally** for the selected server
-profile and immutable rig UUID. Saving them does not require applying the
+These visual annotations are stored **locally** for the selected mesh server UUID (or the direct
+connection profile) and immutable rig UUID. Saving them does not require applying the
 server routing graph and does not mutate rig identity, permissions, or
-PCM/PTT routes. The name is unique within that profile. See
+PCM/PTT routes. The name is unique within that server identity. See
 [`routing.server.rig_group.list/get`](routing-script-api.md) for
 read-only scripting access.
 
