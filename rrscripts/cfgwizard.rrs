@@ -5,6 +5,9 @@
 string wz_profile() {
     return state.get("wz.profile")
 }
+string wz_owner() {
+    return state.get("wz.owner")
+}
 
 void wz_status(string message) {
     ui.set("wz_status", message)
@@ -116,7 +119,7 @@ void wz_close() {
     ui.destroy("wz_dialog")
 }
 
-void wz_open(string profile, string scope) {
+void wz_open(string profile, string scope, string owner) {
     if (!hotkeys.gui()) {
         chat.print("The configuration wizard requires the graphical script UI.")
         return
@@ -132,6 +135,7 @@ void wz_open(string profile, string scope) {
 
     wz_close()
     state.set("wz.profile", profile)
+    state.set("wz.owner", owner)
     state.set("wz.scope", scope)
     state.set("wz.active", true)
     state.set("wz.catalog", null)
@@ -170,7 +174,7 @@ void wz_open(string profile, string scope) {
     }
 
     wz_pending("catalog")
-    if (!server.config.refresh(profile)) {
+    if (!server.config.refresh(profile, owner)) {
         wz_pending("")
         wz_status("Unable to request the private server configuration catalog.")
     }
@@ -181,22 +185,22 @@ script("/server-setup", "Open the selected server configuration wizard", {
     if (profile == "") {
         profile = server.config.profile()
     }
-    wz_open(profile, "server")
+    wz_open(profile, "server", "")
 })
 
 script("/client-setup", "Open the client configuration wizard", {
-    wz_open("", "client")
+    wz_open("", "client", "")
 })
 
 event client.setup.wizard.open {
     if (event.scope == "client") {
-        wz_open("", "client")
+        wz_open("", "client", "")
     } else {
         string profile = event.profile
         if (profile == "") {
             profile = server.config.profile()
         }
-        wz_open(profile, "server")
+        wz_open(profile, "server", event.owner)
     }
 }
 
@@ -227,7 +231,8 @@ event client.server.config.catalog {
         return
     }
 
-    if (state.get("wz.active") != true || event.profile != wz_profile()) {
+    if (state.get("wz.active") != true || event.profile != wz_profile() ||
+        (wz_owner() != "" && event.owner != wz_owner())) {
         return
     }
     if (state.get("wz.pending") != "catalog") {
@@ -270,7 +275,7 @@ event client.server.config.catalog {
 
 event ui.response {
     if (event.id == "wz_prompt" && event.answer == "yes") {
-        wz_open(state.get("wz.prompt.profile"), "server")
+        wz_open(state.get("wz.prompt.profile"), "server", "")
     }
     if (event.id == "wz_dialog") {
         wz_close()
