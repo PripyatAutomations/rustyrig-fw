@@ -1232,9 +1232,9 @@ static void rrclient_handle_admin_result(const char *event, const char *data, rr
    /* The admin GTK table consumes ordinary admin results; script management
     * is a text command and must report in the active chat/status UI. */
    dict *script_reply = data ? json2dict(data) : NULL;
-   if (script_reply && !strcmp(dict_get(script_reply, "talk.target", ""), "scripts")) {
-      const char *action = dict_get(script_reply, "talk.action", "");
-      const char *payload = dict_get(script_reply, "talk.data", "{}");
+   if (script_reply && !strcmp(dict_get(script_reply, "admin.target", ""), "scripts")) {
+      const char *action = dict_get(script_reply, "admin.action", "");
+      const char *payload = dict_get(script_reply, "admin.data", "{}");
       dict *row = json2dict(payload);
       if (!strcmp(action, "row")) {
          ui_print(NULL, "[server scripts] %s  %s", row ? dict_get(row, "name", "") : "", row && dict_get_bool(row, "loaded", false) ? "loaded" : "available");
@@ -1254,8 +1254,8 @@ static void rrclient_handle_admin_result(const char *event, const char *data, rr
       return;
    }
    if (script_reply) {
-      const char *table = dict_get(script_reply, "talk.target", "");
-      const char *action = dict_get(script_reply, "talk.action", "");
+      const char *table = dict_get(script_reply, "admin.target", "");
+      const char *action = dict_get(script_reply, "admin.action", "");
       const char *profile = rrclient_connection_name(connection);
       /* Expose only the designated setup catalog and typed configuration
        * acknowledgements, never the generic admin results (credentials,
@@ -1265,10 +1265,10 @@ static void rrclient_handle_admin_result(const char *event, const char *data, rr
            (!strcmp(table, "server-audio-routing") &&
             (!strcmp(action, "backend-staged") || !strcmp(action, "backend-failed") ||
              !strcmp(action, "snapshot") || !strcmp(action, "rejected"))))) {
-         dict *row = json2dict(dict_get(script_reply, "talk.data", "{}"));
+         dict *row = json2dict(dict_get(script_reply, "admin.data", "{}"));
          if (row) {
             dict_add(row, "profile", profile);
-            dict_add(row, "owner", dict_get(script_reply, "talk.server", ""));
+            dict_add(row, "owner", dict_get(script_reply, "admin.server", ""));
             dict_add(row, "action", action);
             dict_add(row, "table", table);
             event_emit_dict(!strcmp(table, "server-config-catalog") ? "client.server.config.catalog" :
@@ -1292,10 +1292,10 @@ static void rrclient_handle_admin_result(const char *event, const char *data, rr
       return;
    }
 
-   if (!strcmp(dict_get(reply, "talk.action", ""), "row")) {
-      ui_print(NULL, "%s: %s", dict_get(reply, "talk.target", ""), dict_get(reply, "talk.data", ""));
-   } else if (!strcmp(dict_get(reply, "talk.action", ""), "end")) {
-      ui_print(NULL, "Admin pagination: %s (use /admin <table> <next> for more)", dict_get(reply, "talk.data", ""));
+   if (!strcmp(dict_get(reply, "admin.action", ""), "row")) {
+      ui_print(NULL, "%s: %s", dict_get(reply, "admin.target", ""), dict_get(reply, "admin.data", ""));
+   } else if (!strcmp(dict_get(reply, "admin.action", ""), "end")) {
+      ui_print(NULL, "Admin pagination: %s (use /admin <table> <next> for more)", dict_get(reply, "admin.data", ""));
    }
    dict_free(reply);
 }
@@ -1383,12 +1383,14 @@ static void rrclient_handle_admin_command_request(const char *event, const char 
                 !strcmp(command, "server-config-setting-put") || !strcmp(command, "server-config-user-put") ||
                 !strcmp(command, "server-config-user-add") ||
                 !strcmp(command, "rig-backend-stage") || !strcmp(command, "rig-enabled-set") || !strcmp(command, "pipeline-inventory") || access_action) {
-               dict_add(message, "talk.action", command);
-               dict_add(message, "talk.cmd", "admin");
+               dict_add(message, "msg.type", "admin");
+               dict_add(message, "admin.cmd", "request");
+               dict_add(message, "admin.action", command);
             } else {
                dict_add(message, "talk.cmd", command);
             }
-            dict_add(message, "talk.data", dict_get(request, "tail", ""));
+            dict_add(message, !strcmp(dict_get(message, "msg.type", ""), "admin") ? "admin.data" : "talk.data",
+                     dict_get(request, "tail", ""));
             /* The connected profile identifies the transport, while a signed
              * mesh owner UUID identifies the remote administration target. */
             const char *mesh_owner = dict_get(request, "mesh.owner", "");
@@ -1406,14 +1408,14 @@ static void rrclient_handle_admin_command_request(const char *event, const char 
                                 g_str_has_prefix(command, "gpio-") ||
                                 g_str_has_prefix(command, "server-config-") ||
                                 !strcmp(command, "server-manage"))) {
-               dict_add(message, "talk.server", mesh_owner);
+               dict_add(message, "admin.server", mesh_owner);
             }
             const char *target = dict_get(request, "target", "");
 
             if (access_action && *target) {
                dict_add(message, "request.id", target);
             } else if (*target) {
-               dict_add(message, "talk.target", target);
+               dict_add(message, !strcmp(dict_get(message, "msg.type", ""), "admin") ? "admin.target" : "talk.target", target);
             }
             const char *fields[] = {"user.email", "user.real_name", "user.phone", "user.maxsessions", "request.decision", "request.grants", "request.remote"};
 
@@ -2533,7 +2535,7 @@ void rrclient_register_events(void) {
    // this is where notices in the client come from
    event_on("notice.msg", rrclient_handle_notice, NULL);
    event_on("supervise.result", rrclient_supervision_result, NULL);
-   event_on("admin.result", rrclient_handle_admin_result, NULL);
+   event_on("ws.msg.admin", rrclient_handle_admin_result, NULL);
    event_on("ws.msg.sdr", rrclient_handle_sdr_result, NULL);
    event_on_domain_token("client.admin.command-request", rrclient_handle_admin_command_request, NULL, "core");
    event_on_domain_token("client.admin.profile-request", rrclient_admin_profile_request, NULL, "core");
