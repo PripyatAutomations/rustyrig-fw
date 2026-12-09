@@ -1564,6 +1564,7 @@ static void receive(const char *event, const char *data, rrconn_t *client, void 
              * local delivery boundary, for async editor reply correlation. */
             if (!strcmp(dict_get(d, "msg.type", ""), "talk") &&
                 !strcmp(dict_get(d, "talk.cmd", ""), "admin")) {
+               dict_del(d, "talk.mesh-origin");
                dict_add(d, "talk.mesh-origin", origin);
             }
             rr_relay_deliver(c->client, d);
