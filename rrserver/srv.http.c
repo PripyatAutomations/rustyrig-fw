@@ -308,6 +308,8 @@ static rr_room_voice_bus_t room_voice_buses[RR_ROOM_VOICE_MAX];
 static rr_room_voice_participant_t room_voice_members[RR_ROOM_VOICE_PARTICIPANTS];
 extern bool ws_client_in_room(const rrconn_t *client, const char *room);
 extern bool ws_room_has_vfos(const char *room);
+extern void ws_broadcast_room_dict(rrconn_t *sender, dict *message, const char *room);
+static void room_voice_reconcile(unsigned bus, const char *reason);
 static bool room_voice_allowed(rrconn_t *client, const char *room) {
    return client && client->is_ws && client->authenticated &&
           client->user && client->user->enabled &&
@@ -315,6 +317,7 @@ static bool room_voice_allowed(rrconn_t *client, const char *room) {
           ws_client_in_room(client, room);
 }
 static void room_voice_reap(void) {
+   bool removed[RR_ROOM_VOICE_MAX] = {0};
    for (unsigned i = 0; i < RR_ROOM_VOICE_PARTICIPANTS; i++) {
       rr_room_voice_participant_t *p = &room_voice_members[i];
       if (!p->client) {
@@ -322,6 +325,9 @@ static void room_voice_reap(void) {
       }
       if (p->bus >= RR_ROOM_VOICE_MAX ||
           !room_voice_allowed(p->client, room_voice_buses[p->bus].name)) {
+         if (p->bus < RR_ROOM_VOICE_MAX) {
+            removed[p->bus] = true;
+         }
          memset(p, 0, sizeof(*p));
       }
    }
@@ -335,10 +341,11 @@ static void room_voice_reap(void) {
       }
       if (!occupied) {
          memset(&room_voice_buses[bus], 0, sizeof(room_voice_buses[bus]));
+      } else if (removed[bus]) {
+         room_voice_reconcile(bus, "listener disconnected or left the room");
       }
    }
 }
-static void room_voice_reconcile(unsigned bus, const char *reason);
 static void room_voice_reply(rrconn_t *client, const char *cmd,
                              const char *room, unsigned bus, bool talk) {
    dict *d = dict_new();
@@ -503,6 +510,23 @@ static bool room_voice_signal(rrconn_t *sender, dict *req) {
                advertised && strlen(advertised) < sizeof(member->codecs) ?
                advertised : "");
       member->budget_kbps = dict_get_uint(req, "roomvoice.bandwidth-kbps", 0);
+      const char *test_lists[RR_ROOM_VOICE_PARTICIPANTS];
+      unsigned test_budgets[RR_ROOM_VOICE_PARTICIPANTS];
+      size_t test_count = 0;
+      for (unsigned i = 0; i < RR_ROOM_VOICE_PARTICIPANTS; i++) {
+         const rr_room_voice_participant_t *p = &room_voice_members[i];
+         if (p->client && p->bus == bus) {
+            test_lists[test_count] = p->codecs;
+            test_budgets[test_count++] = p->budget_kbps;
+         }
+      }
+      if (!rr_room_voice_choose(RR_ROOM_VOICE_EXECUTABLE_CODECS,
+                                test_lists, test_budgets, test_count)) {
+         ws_send_error(sender, "No room-voice codec supported within everyone's bandwidth");
+         memset(member, 0, sizeof(*member));
+         room_voice_reap();
+         return false;
+      }
       room_voice_reconcile(bus, "listener joined");
    }
    if (!member) {
