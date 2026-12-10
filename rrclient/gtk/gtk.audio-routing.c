@@ -5004,6 +5004,12 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       return FALSE;
    }
    const rr_ag_view_node_t *origin_node = &graph_snapshot->nodes[origin];
+   if (g_str_has_prefix(origin_node->id, "room.voice.")) {
+      /* The room voice executor still owns microphone capture and its
+       * boolean gates. Until typed PCM host activation exists, a drag
+       * must not accidentally attach room speech to rig TX or PTT. */
+      return FALSE;
+   }
    guint32 drag_signal = routing_plugin_ordinal_signal(
       (guint)origin, graph_drag_channel, graph_drag_mixer);
    if (drag_signal && drag_signal != RR_SIGNAL_PCM) {
