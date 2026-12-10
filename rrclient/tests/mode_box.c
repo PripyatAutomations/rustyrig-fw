@@ -65,8 +65,20 @@ char vfo_state_get_active(void) {
    return 'A';
 }
 
+static const char *test_room = "#station-rig0";
+static const char *test_bridge_modes = "";
+bool rrclient_local_bridge_ui_state(rr_local_bridge_ui_state_t *out) {
+   memset(out, 0, sizeof(*out));
+   if (!*test_bridge_modes) {
+      return false;
+   }
+   out->connected = true;
+   g_strlcpy(out->rx_modes, test_bridge_modes, sizeof(out->rx_modes));
+   g_strlcpy(out->mode, "WFM", sizeof(out->mode));
+   return true;
+}
 const char *gtk_chat_current_room(void) {
-   return "#station-rig0";
+   return test_room;
 }
 
 bool ws_send_mode_cmd_in_room(rrconn_t *c, const char *vfo, const char *mode, const char *room) {
@@ -210,6 +222,23 @@ int main(int argc, char **argv) {
    selected(width_combo, "6000 Hz");
    assert(mode_sends == before && width_sends == 4);
    assert(gtk_tree_model_iter_n_children(gtk_combo_box_get_model(GTK_COMBO_BOX(width_combo)), NULL) == 4);
+   /* FM-DX announces only WFM; generic rig modes must disappear and
+    * capability-only modes absent from the fallback list must appear. */
+   test_room = "&local-sdr";
+   test_bridge_modes = "WFM";
+   modebox_update_state("WFM", 0);
+   selected(mode_combo, "WFM");
+   assert(gtk_tree_model_iter_n_children(gtk_combo_box_get_model(GTK_COMBO_BOX(mode_combo)), NULL) == 1);
+   assert(mode_sends == before && width_sends == 4);
+   test_bridge_modes = "AM NFM FM";
+   modebox_update_state("NFM", 0);
+   selected(mode_combo, "NFM");
+   assert(gtk_tree_model_iter_n_children(gtk_combo_box_get_model(GTK_COMBO_BOX(mode_combo)), NULL) == 3);
+   test_room = "#station-rig0";
+   modebox_update_state("USB", 0);
+   selected(mode_combo, "USB");
+   assert(gtk_tree_model_iter_n_children(gtk_combo_box_get_model(GTK_COMBO_BOX(mode_combo)), NULL) == (int)G_N_ELEMENTS(grouped_modes));
+   assert(mode_sends == before && width_sends == 4);
    gtk_widget_destroy(box);
    g_object_unref(box);
    mode_combo = width_combo = NULL;
