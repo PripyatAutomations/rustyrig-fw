@@ -15,6 +15,10 @@ uint32_t rrclient_local_bridge_stream_sample_rate(const char *id) {
    (void)id;
    return 0;
 }
+bool rrclient_local_bridge_stream_has_iq(const char *id) {
+   (void)id;
+   return false;
+}
 
 gboolean rr_recordings_play_busy(void) {
    return FALSE;
