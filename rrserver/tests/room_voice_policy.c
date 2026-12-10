@@ -21,22 +21,26 @@ int main(void) {
    assert(rr_room_voice_node_id(other, "node1", "#chat"));
    assert(strcmp(id, other));
 
-   const char *clients[] = {"pc16 opus g722", "opus g722 pc16"};
+   const char *clients[] = {"opus aacv oggv", "opus aacv oggv"};
    unsigned budgets[] = {512, 512};
    const rr_room_voice_codec_t *choice =
-      rr_room_voice_choose("pc16 opus g722", clients, budgets, 2);
-   assert(choice && !strcmp(choice->id, "pc16"));
-   budgets[1] = 96;
-   choice = rr_room_voice_choose("pc16 opus g722", clients, budgets, 2);
+      rr_room_voice_choose("opus aacv oggv", clients, budgets, 2);
    assert(choice && !strcmp(choice->id, "opus"));
-   const char *downgrade[] = {"pc16 opus g722", "g722"};
+   budgets[1] = 52;
+   choice = rr_room_voice_choose("opus aacv oggv", clients, budgets, 2);
+   assert(choice && !strcmp(choice->id, "opus"));
+   const char *fallback[] = {"opus aacv oggv", "aacv oggv"};
    budgets[1] = 128;
-   choice = rr_room_voice_choose("pc16 opus g722", downgrade, budgets, 2);
-   assert(choice && !strcmp(choice->id, "g722"));
-   budgets[1] = 32;
-   assert(!rr_room_voice_choose("pc16 opus g722", downgrade, budgets, 2));
-   assert(rr_room_voice_codec_has("opus g722 pc16", "g722"));
-   assert(!rr_room_voice_codec_has("opus", "pc16"));
+   choice = rr_room_voice_choose("opus aacv oggv", fallback, budgets, 2);
+   assert(choice && !strcmp(choice->id, "aacv"));
+   const char *ogg_only[] = {"opus aacv oggv", "oggv"};
+   choice = rr_room_voice_choose("opus aacv oggv", ogg_only, budgets, 2);
+   assert(choice && !strcmp(choice->id, "oggv"));
+   budgets[1] = 35;
+   assert(!rr_room_voice_choose("opus aacv oggv", ogg_only, budgets, 2));
+   assert(rr_room_voice_codec_has("opus oggv aacv", "oggv"));
+   assert(!rr_room_voice_codec_has("opus oggv aacv", "pc16"));
+   assert(!rr_room_voice_choose("pc16", clients, budgets, 2));
 
    int16_t alice[RR_ROOM_VOICE_SAMPLES] = {0};
    int16_t bob[RR_ROOM_VOICE_SAMPLES] = {0};
