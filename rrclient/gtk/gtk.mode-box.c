@@ -29,6 +29,8 @@ extern int cfg_ui_edit_delay; // main.c
 GtkWidget *mode_combo = NULL;
 GtkWidget *width_combo = NULL;
 
+void gtk_modebox_populate_modes(GtkComboBoxText *combo);
+
 static gboolean mode_popup_open = FALSE;
 static void on_mode_popup(GtkComboBox *b, gpointer u) {
    mode_popup_open = TRUE;
@@ -208,8 +210,47 @@ void modebox_vfo_switched(void) {
    widthbox_last_send = 0;
 }
 
-// Server observations must not fire the user-edit handlers and send controls back.
+/* Select from the connected bridge's advertised capabilities, never the
+ * rig-wide fallback list. Keep the generic list for ordinary CAT rigs. */
+static void modebox_refresh_bridge_modes(void) {
+   static char previous_modes[256];
+   static bool previous_bridge;
+   const char *room = gtk_chat_controls_room();
+   bool local = room && !g_ascii_strcasecmp(room, "&local-sdr");
+   rr_local_bridge_ui_state_t state = {0};
+   bool bridge = local && rrclient_local_bridge_ui_state(&state) && state.rx_modes[0];
+   const char *advertised = bridge ? state.rx_modes : "";
+
+   if (!mode_combo || (bridge == previous_bridge && !strcmp(previous_modes, advertised))) {
+      return;
+   }
+
+   gchar *selected = gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(mode_combo));
+   g_signal_handler_block(mode_combo, mode_changed_handler_id);
+   gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(mode_combo));
+   if (bridge) {
+      gchar **modes = g_strsplit_set(advertised, " ,;\\t\\r\\n", -1);
+      for (guint i = 0; modes[i]; ++i) {
+         if (*modes[i]) {
+            gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_combo), modes[i]);
+         }
+      }
+      g_strfreev(modes);
+   } else {
+      gtk_modebox_populate_modes(GTK_COMBO_BOX_TEXT(mode_combo));
+   }
+   if (selected) {
+      set_combo_box_text_active_by_string(GTK_COMBO_BOX_TEXT(mode_combo), selected);
+   }
+   g_signal_handler_unblock(mode_combo, mode_changed_handler_id);
+   g_free(selected);
+   g_strlcpy(previous_modes, advertised, sizeof(previous_modes));
+   previous_bridge = bridge;
+}
+
+/* Server observations must not fire the user-edit handlers and send controls back. */
 void modebox_update_state(const char *mode, int width) {
+   modebox_refresh_bridge_modes();
    if (mode_combo) {
       gchar *displayed = gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(mode_combo));
 
