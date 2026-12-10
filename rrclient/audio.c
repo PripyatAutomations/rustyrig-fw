@@ -20,6 +20,7 @@
 #include <libfwdspmgr/pipeline.recipe.h>
 #include <rrclient/recordings.h>
 #include <rrclient/audio.graph.h>
+#include <rrclient/signal.gate.h>
 #include <rrclient/audio.route.model.h>
 #include <rrclient/audio.pulse-profiles.h>
 #include <rrclient/database.h>
@@ -5581,6 +5582,19 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
          continue;
       }
       rr_audio_graph_set_health(graph, source_id, RR_AG_HEALTHY);
+      /* Expose the real RF sample stream only when the bridge negotiates
+       * actual IQ transport. I/Q and component pins retain separate typed
+       * identities from demodulated audio and scalar control values.
+       * Component pin payloads will be provided by the generic IQ splitter
+       * in the live graph executor, never synthesized from PCM. */
+      if (rrclient_local_bridge_stream_has_iq(source_id)) {
+         rr_audio_graph_port_register_named(graph, source_id, 101,
+            RR_SIGNAL_IQ, TRUE, 0, FALSE, "IQ");
+         rr_audio_graph_port_register_named(graph, source_id, 102,
+            RR_SIGNAL_REAL, TRUE, 0, FALSE, "I");
+         rr_audio_graph_port_register_named(graph, source_id, 103,
+            RR_SIGNAL_REAL, TRUE, 0, FALSE, "Q");
+      }
       rr_audio_engine_t *owner = audio_stream_engine(stream->id);
       rr_audio_graph_set_pcm_rates(graph, source_id, 0, rr_audio_engine_sample_rate(owner));
       rr_audio_graph_set_route(graph, source_id, stream->output);
