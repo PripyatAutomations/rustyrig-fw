@@ -34,6 +34,7 @@
 #include <librrprotocol/ws.serial.h>
 #include <rrclient/room.voice.policy.h>
 #include <rrclient/room.voice.codec.h>
+#include <rrclient/room.voice.mix.h>
 
 extern time_t now;
 
@@ -298,6 +299,10 @@ typedef struct {
    unsigned bus;
    char codecs[128];
    unsigned budget_kbps;
+   uint64_t pcm_window_start;
+   unsigned pcm_window_frames;
+   int16_t pcm[RR_ROOM_VOICE_SAMPLES];
+   bool pcm_ready;
    bool talk;
 } rr_room_voice_participant_t;
 /* Until codecs have client-side dedicated encode/decode adapters the
@@ -306,6 +311,8 @@ typedef struct {
 #define RR_ROOM_VOICE_EXECUTABLE_CODECS "pc16"
 static rr_room_voice_bus_t room_voice_buses[RR_ROOM_VOICE_MAX];
 static rr_room_voice_participant_t room_voice_members[RR_ROOM_VOICE_PARTICIPANTS];
+static guint room_voice_mixer_source;
+static gboolean room_voice_mix_clock(gpointer unused);
 extern bool ws_client_in_room(const rrconn_t *client, const char *room);
 extern bool ws_room_has_vfos(const char *room);
 extern void ws_broadcast_room_dict(rrconn_t *sender, dict *message, const char *room);
@@ -503,6 +510,9 @@ static bool room_voice_signal(rrconn_t *sender, dict *req) {
                "%s", room);
       *empty = (rr_room_voice_participant_t){.client = sender, .bus = bus};
       member = empty;
+      if (!room_voice_mixer_source) {
+         room_voice_mixer_source = g_timeout_add(20, room_voice_mix_clock, NULL);
+      }
       const char *advertised = dict_get(req, "roomvoice.codecs", "");
       /* Only explicitly advertised, executable codecs are considered.
        * Older clients have no room-voice codec negotiation. */
@@ -564,15 +574,15 @@ static bool room_voice_media_frame(rrconn_t *sender,
        sender->user->is_muted) {
       return false;
    }
-   bool authorized = false;
+   rr_room_voice_participant_t *speaker = NULL;
    for (unsigned i = 0; i < RR_ROOM_VOICE_PARTICIPANTS; i++) {
       rr_room_voice_participant_t *p = &room_voice_members[i];
       if (p->client == sender && p->bus == bus && p->talk) {
-         authorized = true;
+         speaker = p;
          break;
       }
    }
-   if (!authorized) {
+   if (!speaker) {
       return false;
    }
    rr_room_voice_bus_t *room = &room_voice_buses[bus];
@@ -581,42 +591,97 @@ static bool room_voice_media_frame(rrconn_t *sender,
       room->window_started = current;
       room->window_frames = 0;
    }
-   /* Bound total room bandwidth even with many speakers. */
-   if (++room->window_frames > 256) {
+   if (!speaker->pcm_window_start ||
+       current - speaker->pcm_window_start >= UINT64_C(1000000)) {
+      speaker->pcm_window_start = current;
+      speaker->pcm_window_frames = 0;
+   }
+   /* Both per-speaker and total room quotas prevent one chat participant
+    * from starving everybody else. The latest 20ms frame wins if a
+    * producer gets ahead of the output clock; voice stays low latency. */
+   if (++speaker->pcm_window_frames > 64 ||
+       ++room->window_frames > 256) {
       return false;
    }
-   uint8_t *packet = NULL;
-   int size = rr_binframe_frame(&packet, RR_BINFRAME_SUBSYS_AUDIO,
-       "r0s1", RR_BINFRAME_DIR_RX, RR_BINFRAME_VFO_NA,
-       RR_BINFRAME_RIG_NA, f->hdr.stream, room->next_sequence++,
-       current, f->data, f->len);
-   if (size <= 0 || !packet) {
-      return false;
+   memset(speaker->pcm, 0, sizeof(speaker->pcm));
+   for (size_t i = 0; i < f->len / 2; i++) {
+      speaker->pcm[i] = (int16_t)((uint16_t)f->data[2 * i] |
+                                     ((uint16_t)f->data[2 * i + 1] << 8));
    }
-   bool sent = false;
-   for (unsigned i = 0; i < RR_ROOM_VOICE_PARTICIPANTS; i++) {
-      const rr_room_voice_participant_t *p = &room_voice_members[i];
-      rrconn_t *dest = p->client;
-      if (!dest || dest == sender || p->bus != bus ||
-          !room_voice_allowed(dest, room->name)) {
+   speaker->pcm_ready = true;
+   return true;
+}
+/* One 20ms PCM clock per server process, one *independent* mix per
+ * eligible voice room. Each subscriber hears the sum minus their own
+ * microphone; no double playback and no rig audio/PTT involvement. */
+static gboolean room_voice_mix_clock(gpointer unused) {
+   (void)unused;
+   bool any_room = false;
+   for (unsigned bus = 0; bus < RR_ROOM_VOICE_MAX; bus++) {
+      rr_room_voice_bus_t *room = &room_voice_buses[bus];
+      if (!room->name[0]) continue;
+      any_room = true;
+      if (strcmp(room->codec, "pc16") ||
+          mono_us() < room->muted_until) {
+         for (unsigned i = 0; i < RR_ROOM_VOICE_PARTICIPANTS; i++) {
+            rr_room_voice_participant_t *p = &room_voice_members[i];
+            if (p->client && p->bus == bus) p->pcm_ready = false;
+         }
          continue;
       }
-      if (dest->native_transport && rr_transport_state(dest->native_transport) == RR_TRANSPORT_OPEN) {
-         size_t queued = rr_transport_queued_bytes(dest->native_transport);
-         if ((size_t)size <= 8192 && queued <= 8192 - (size_t)size) {
-            sent |= rr_transport_send_binary_message(dest->native_transport,
-                       packet, (size_t)size) == RR_TRANSPORT_OK;
+      int32_t mix[RR_ROOM_VOICE_SAMPLES] = {0};
+      unsigned speakers = 0;
+      for (unsigned i = 0; i < RR_ROOM_VOICE_PARTICIPANTS; i++) {
+         const rr_room_voice_participant_t *p = &room_voice_members[i];
+         if (p->client && p->bus == bus && p->pcm_ready && p->talk &&
+             room_voice_allowed(p->client, room->name)) {
+            rr_room_voice_mix_accumulate(mix, p->pcm);
+            speakers++;
          }
       }
+      if (!speakers) continue;
+      for (unsigned i = 0; i < RR_ROOM_VOICE_PARTICIPANTS; i++) {
+         rr_room_voice_participant_t *p = &room_voice_members[i];
+         if (!p->client || p->bus != bus ||
+             !room_voice_allowed(p->client, room->name)) {
+            continue;
+         }
+         /* Do not send silence to the sole speaker. */
+         if (speakers == 1 && p->pcm_ready) continue;
+         uint8_t pcm[RR_ROOM_VOICE_SAMPLES * 2];
+         rr_room_voice_mix_render(pcm, mix, p->pcm_ready ? p->pcm : NULL);
+         uint8_t *packet = NULL;
+         int size = rr_binframe_frame(&packet, RR_BINFRAME_SUBSYS_AUDIO,
+             "r0s1", RR_BINFRAME_DIR_RX, RR_BINFRAME_VFO_NA,
+             RR_BINFRAME_RIG_NA, (uint8_t)(128 + bus),
+             room->next_sequence++, mono_us(), pcm, sizeof(pcm));
+         if (size <= 0 || !packet) continue;
+         if (p->client->native_transport &&
+             rr_transport_state(p->client->native_transport) == RR_TRANSPORT_OPEN) {
+            size_t queued = rr_transport_queued_bytes(p->client->native_transport);
+            if ((size_t)size <= 8192 && queued <= 8192 - (size_t)size) {
+               rr_transport_send_binary_message(p->client->native_transport,
+                                                packet, (size_t)size);
+            }
+         }
 #ifdef USE_MONGOOSE
-      else if (dest->conn) {
-         struct mg_str binary = {(char *)packet, (size_t)size};
-         sent |= ws_send_to_cptr(NULL, dest, &binary, WEBSOCKET_OP_BINARY);
-      }
+         else if (p->client->conn) {
+            struct mg_str binary = {(char *)packet, (size_t)size};
+            ws_send_to_cptr(NULL, p->client, &binary, WEBSOCKET_OP_BINARY);
+         }
 #endif
+         free(packet);
+      }
+      for (unsigned i = 0; i < RR_ROOM_VOICE_PARTICIPANTS; i++) {
+         rr_room_voice_participant_t *p = &room_voice_members[i];
+         if (p->client && p->bus == bus) p->pcm_ready = false;
+      }
    }
-   free(packet);
-   return sent;
+   if (!any_room) {
+      room_voice_mixer_source = 0;
+      return G_SOURCE_REMOVE;
+   }
+   return G_SOURCE_CONTINUE;
 }
 #define RR_VOICE_MAX_CALLS 32
 struct voice_invite {
