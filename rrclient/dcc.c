@@ -17,6 +17,7 @@
 #include <rrclient/voice.h>
 #include <rrclient/rooms.h>
 #include <rrclient/room.voice.policy.h>
+#include <rrclient/room.voice.codec.h>
 #include <rrclient/audio.h>
 #include <librrprotocol/ws.binframe.h>
 #include <librrprotocol/rrprotocol.h>
@@ -175,7 +176,9 @@ bool rrclient_voice_send(rrconn_t *connection, const char *cmd, const char *targ
 void rrclient_room_voice_auto_listen(const char *room) {
    /* Codec workers must be attached before automatic subscriptions.
     * Unimplemented compressed formats are never emulated with PCM16. */
-   return;
+   if (!rr_room_voice_transport_ready()) {
+      return;
+   }
    rrconn_t *connection = rrclient_connection_context();
    if (!connection || !connection->authenticated || !connection->is_ws ||
        !rrclient_room_is_joined(room) || rrclient_room_offline(room) ||
@@ -276,7 +279,9 @@ static void room_voice_message(const char *event, const char *json,
 static void room_voice_frame(const char *event, const void *data, size_t len,
                              rrconn_t *connection, void *unused) {
    /* Legacy PCM room frames are no longer a supported network format. */
-   return;
+   if (!rr_room_voice_transport_ready()) {
+      return;
+   }
    (void)event;
    (void)unused;
    struct rr_binframe f;
@@ -321,7 +326,8 @@ bool cmd_roomvoice(int argc, char **args) {
       return true;
    }
    const char *cmd = args[1];
-   if (!strcasecmp(cmd, "join") || !strcasecmp(cmd, "talk")) {
+   if (!rr_room_voice_transport_ready() &&
+       (!strcasecmp(cmd, "join") || !strcasecmp(cmd, "talk"))) {
       ui_print(ui_active_window_name(),
          "Room voice is compressed-only (Opus/AAC/Vorbis). "
          "Live codec adapters are not connected yet; raw PCM is disabled.");
