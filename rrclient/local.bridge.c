@@ -1739,9 +1739,18 @@ static gboolean poll_local(gpointer unused) {
       }
 
       if (m.type == RRP_BRIDGE_IPC_CAPABILITIES) {
+         bool iq_before = (b->caps.flags & RRP_BRIDGE_RX_IQ) != 0;
+         bool iq_after = (m.flags & RRP_BRIDGE_RX_IQ) != 0;
          b->caps = m;
          bridge_publish_ui();
          event_emit("client.local-bridge.capabilities", NULL, NULL);
+         if (iq_before != iq_after) {
+            /* Port inventory is live capability state. Rebuild the
+             * routing snapshot when a receiver gains or loses RF IQ. */
+            event_emit("client.audio.route.changed", NULL, NULL);
+            Log(LOG_INFO, "local.bridge", "%s: native IQ %s by negotiated bridge capability",
+                b->stream, iq_after ? "available" : "unavailable");
+         }
       } else if (m.type == RRP_BRIDGE_IPC_RESULT) {
          if (m.request == b->pending) {
             b->pending = 0;
