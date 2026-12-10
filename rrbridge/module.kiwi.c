@@ -5,6 +5,7 @@
 #include "build_config.h"
 #include <librrprotocol/bridge.sdr.h>
 #include <librrprotocol/bridge.iq.h>
+#include <rrbridge/kiwi.iq.h>
 #include <rrbridge/spectrum.row.h>
 #include <librustyaxe/core.h>
 #include <librustyaxe/json.h>
@@ -595,12 +596,10 @@ static bool kiwi_receive(void *instance, const void *frame, size_t length) {
       if (strcasecmp(k->mode, "IQ")) {
          return false;
       }
-      const size_t payload_offset = 20;
-      if (length < payload_offset + 4 ||
-          (length - payload_offset) % 4) {
+      size_t complex_count = rr_kiwi_iq_frame_pairs(data, length);
+      if (!complex_count) {
          return false;
       }
-      size_t complex_count = (length - payload_offset) / 4;
       for (size_t offset = 0; offset < complex_count;) {
          /* Convert Kiwi's network-order samples to the bridge's CS16LE
           * transport. Bounded chunks avoid unbounded stack or IPC writes. */
@@ -609,12 +608,9 @@ static bool kiwi_receive(void *instance, const void *frame, size_t length) {
          if (take > RRP_BRIDGE_IQ_SAMPLES) {
             take = RRP_BRIDGE_IQ_SAMPLES;
          }
-         for (size_t i = 0; i < take; ++i) {
-            const uint8_t *pair = data + payload_offset + (offset + i) * 4;
-            iq[4 * i] = pair[1];
-            iq[4 * i + 1] = pair[0];
-            iq[4 * i + 2] = pair[3];
-            iq[4 * i + 3] = pair[2];
+         if (!rr_kiwi_iq_decode_cs16le(data, length, offset,
+                                        iq, sizeof(iq), take)) {
+            return false;
          }
          if (k->host.iq) {
             k->host.iq(k->host.user, iq, take, k->rate, k->hz,
