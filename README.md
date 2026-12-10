@@ -1,4 +1,6 @@
 > **Historical source repository:** Native RustyRig development has moved to [librustyrig](https://github.com/PripyatAutomations/librustyrig), [rustyrig-rrserver](https://github.com/PripyatAutomations/rustyrig-rrserver), [rustyrig-client](https://github.com/PripyatAutomations/rustyrig-client), [rustyrig-rrbridge](https://github.com/PripyatAutomations/rustyrig-rrbridge), and [rustyrig-modems](https://github.com/PripyatAutomations/rustyrig-modems). The old repository is retained to preserve project history and is no longer part of rrpk's source build list. It will be renamed before the `rustyrig-fw` name is assigned to ESP32/STM32 firmware sources. Do not treat this monorepo as the release source for v1.1.
+>
+> Desktop CI workflows are retired on this historical branch. Current build and release checks run in the split source repositories and [rrpk](https://github.com/PripyatAutomations/rrpk/actions). The original workflow definitions and tests remain available in Git history.
 
 # RustyRig Remote
 
