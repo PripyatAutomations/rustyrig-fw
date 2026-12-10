@@ -1352,6 +1352,21 @@ uint32_t rrclient_local_bridge_stream_sample_rate(const char *stream_id) {
    return 0;
 }
 
+bool rrclient_local_bridge_stream_has_iq(const char *stream_id) {
+   if (!stream_id || !*stream_id) {
+      return false;
+   }
+   for (unsigned i = 0; i < G_N_ELEMENTS(bridges); i++) {
+      const bridge_instance *b = bridges[i];
+      if (b && b->online && b->iq_fd >= 0 &&
+          (b->caps.flags & RRP_BRIDGE_RX_IQ) &&
+          !strcmp(b->stream, stream_id)) {
+         return true;
+      }
+   }
+   return false;
+}
+
 size_t rrclient_local_bridge_streams(char ids[][64], char vfos[], size_t capacity) {
    size_t count = 0;
 
