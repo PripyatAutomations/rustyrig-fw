@@ -25,6 +25,13 @@ int main(void) {
    }
    assert(rr_signal_pin_compatible(inputs[0].pin, (rr_signal_pin_t){RR_SIGNAL_ANY, RR_SIGNAL_ROLE_GENERIC}));
    assert(!rr_signal_pin_compatible(inputs[0].pin, inputs[1].pin));
+   /* A block of real RF samples is neither complex IQ, demodulated PCM,
+    * nor a scalar numeric control voltage. */
+   rr_signal_pin_t real = {RR_SIGNAL_REAL, RR_SIGNAL_ROLE_GENERIC};
+   assert(rr_signal_pin_compatible(real, real));
+   assert(!rr_signal_pin_compatible(real, (rr_signal_pin_t){RR_SIGNAL_IQ, RR_SIGNAL_ROLE_GENERIC}));
+   assert(!rr_signal_pin_compatible(real, (rr_signal_pin_t){RR_SIGNAL_NUMBER, RR_SIGNAL_ROLE_GENERIC}));
+   assert(!rr_signal_pin_compatible(real, (rr_signal_pin_t){RR_SIGNAL_PCM, RR_SIGNAL_ROLE_GENERIC}));
    assert(rr_signal_pin_compatible(inputs[3].pin, (rr_signal_pin_t){RR_SIGNAL_BOOL, RR_SIGNAL_ROLE_COS}));
    rr_signal_pin_t resolved = {0};
    assert(rr_signal_pin_resolve((rr_signal_pin_t){RR_SIGNAL_ANY, RR_SIGNAL_ROLE_GENERIC}, inputs[0].pin, &resolved));
