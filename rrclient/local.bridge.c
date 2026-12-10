@@ -57,6 +57,7 @@ typedef struct bridge_instance {
    char stream[64], hq_stream[64], resampler[64];
    unsigned slot;
    bool online, pcm_started, ever_online, audio_ready, hq_ready, stopping;
+   uint32_t hq_rate; /* actual native source rate, 44100 or 48000 */
    bool approximate_location;
    int32_t latitude_e7, longitude_e7;
    char location_grid[11];
@@ -1351,7 +1352,7 @@ uint32_t rrclient_local_bridge_stream_sample_rate(const char *stream_id) {
       const bridge_instance *b = bridges[i];
 
       if (b && b->online && !strcmp(b->hq_stream, stream_id) && b->hq_ready) {
-         return 48000;
+         return b->hq_rate;
       }
       if (b && b->online && !strcmp(b->stream, stream_id)) {
          return 16000;
@@ -1501,6 +1502,7 @@ static void bridge_stop(bridge_instance *b) {
    }
    audio_local_rx_stop(b->stream);
    audio_local_rx_stop(b->hq_stream);
+   b->hq_rate = 0;
    b->audio_ready = b->hq_ready = false;
 
    if (b->config) {
@@ -1890,6 +1892,40 @@ static gboolean poll_local(gpointer unused) {
          continue;
       }
 
+      /* The HQ graph identity follows the producer's real clock. A change
+       * from 48 to 44.1 kHz is a new stream format, not a legacy RX cable.
+       * Source IDs stay stable so their independently saved wires survive. */
+      uint32_t native_hq_rate =
+         frame.rate == 44100 || frame.rate == 48000 ? frame.rate : 0;
+      if (b->hq_ready && (b->hq_rate != native_hq_rate ||
+           !audio_local_rx_status(b->hq_stream, &(rr_audio_stream_status_t){0}))) {
+         audio_local_rx_stop(b->hq_stream);
+         b->hq_ready = false;
+         b->hq_rate = 0;
+         event_emit("client.audio.route.changed", NULL, NULL);
+      }
+      if (native_hq_rate) {
+         if (!b->hq_ready) {
+            rr_pcm_stream_format_t hq = {
+               .sample_rate_hz = native_hq_rate,
+               .channels = 1,
+               .format = RR_PCM_S16LE
+            };
+            b->hq_ready = audio_local_rx_start_format(b->hq_stream, &hq);
+            if (b->hq_ready) {
+               b->hq_rate = native_hq_rate;
+               Log(LOG_INFO, "local.bridge.audio",
+                   "%s registered at native %u Hz; independent of the 16 kHz SDR source",
+                   b->hq_stream, native_hq_rate);
+               event_emit("client.audio.route.changed", NULL, NULL);
+            }
+         }
+         if (b->hq_ready) {
+            /* Fan out native source samples before the independent legacy
+             * 16 kHz decoder/listening resampler. Mixer mute is not loss. */
+            audio_local_rx_push(b->hq_stream, frame.samples, frame.count);
+         }
+      }
       /* Native 16 kHz mono already matches the RX bus. Avoid a second
        * asynchronous DSP process, its pipe backpressure and startup loss. */
       if (frame.rate == 16000) {
@@ -1900,26 +1936,6 @@ static gboolean poll_local(gpointer unused) {
          b->rate = frame.rate;
          local_pcm(b->stream, frame.samples, frame.count * sizeof(int16_t), b);
          continue;
-      }
-      if (frame.rate == 48000) {
-         const rr_pcm_stream_format_t hq = {48000, 1, RR_PCM_S16LE};
-         if (!b->hq_ready || !audio_local_rx_status(b->hq_stream, &(rr_audio_stream_status_t){0})) {
-            b->hq_ready = audio_local_rx_start_format(b->hq_stream, &hq);
-            if (b->hq_ready) {
-               Log(LOG_INFO, "local.bridge.audio", "%s registered at native 48000 Hz independently of %s",
-                   b->hq_stream, b->stream);
-               event_emit("client.audio.route.changed", NULL, NULL);
-            }
-         }
-         if (b->hq_ready) {
-            /* A muted legacy mixer is not a failure of the attached graph
-             * consumers; fanout happens before the queue return value. */
-            audio_local_rx_push(b->hq_stream, frame.samples, frame.count);
-         }
-      } else if (b->hq_ready) {
-         audio_local_rx_stop(b->hq_stream);
-         b->hq_ready = false;
-         event_emit("client.audio.route.changed", NULL, NULL);
       }
       if (!b->pcm_started || b->rate != frame.rate) {
          if (b->pcm_started) {
