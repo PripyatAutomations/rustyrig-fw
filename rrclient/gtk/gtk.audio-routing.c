@@ -5738,6 +5738,7 @@ static gboolean routing_graph_draw(GtkWidget *widget, cairo_t *cr, gpointer unus
                                .y = routing_node_y(n),
                                /* The stable routing path is the bold headline. Receiver/device description occupies the regular-weight line beneath it. */
                                .title = local_dsp_titles[i][0] ? local_dsp_titles[i]
+                                        : g_str_has_prefix(n->id, "room.voice.") && n->stream_room[0] ? n->stream_room
                                         : g_str_has_prefix(n->id, "proc.utility.") && n->rig[0] ? n->rig : n->id,
                                .hidden = !routing_pcm_node_visible(n),
                                .ports_only = routing_modem_slot_id(n->id) && g_str_has_suffix(n->id, ".tx"),
