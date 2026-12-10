@@ -222,6 +222,27 @@ bool rr_audio_graph_port_disconnect(rr_audio_graph_t *g, guint64 wire_id) {
 }
 /* A host chooses its scheduler and validates each sink; a connection by
  * itself cannot authorize PTT, GPIO, filesystem or network operations. */
+gsize rr_audio_graph_port_subscribers(const rr_audio_graph_t *g,
+                                     const char *source, guint32 source_socket,
+                                     guint32 signal_type) {
+   if (!g || !source) return 0;
+   gint index = lookup(g, source);
+   if (index < 0) return 0;
+   gint port_index = typed_port_lookup(g, (guint)index, source_socket);
+   if (port_index < 0) return 0;
+   const rr_ag_view_port_t *port =
+      &g_array_index(g->typed_ports, rr_ag_view_port_t, (guint)port_index);
+   if (!port->output || port->signal_type != signal_type) return 0;
+   gsize count = 0;
+   for (guint i = 0; i < g->typed_wires->len; i++) {
+      const rr_ag_view_typed_wire_t *wire =
+         &g_array_index(g->typed_wires, rr_ag_view_typed_wire_t, i);
+      if (wire->src == (guint)index && wire->source_socket == source_socket &&
+          wire->signal_type == signal_type) count++;
+   }
+   return count;
+}
+
 gsize rr_audio_graph_port_emit(const rr_audio_graph_t *g,
                               const char *source, guint32 source_socket,
                               guint32 signal_type, const void *payload,
@@ -247,10 +268,12 @@ gsize rr_audio_graph_port_emit(const rr_audio_graph_t *g,
          continue;
       const rr_ag_node_t *dst =
          &g_array_index(g->nodes, rr_ag_node_t, wire->dst);
-      if (!receive(dst->id, wire->destination_socket, signal_type,
-                   payload, bytes, user))
-         break;
-      delivered++;
+      /* One backpressured/failed decoder must not starve the others on
+       * the same RF or PCM fanout. Consumers own independent queues. */
+      if (receive(dst->id, wire->destination_socket, signal_type,
+                  payload, bytes, user)) {
+         delivered++;
+      }
    }
    return delivered;
 }
