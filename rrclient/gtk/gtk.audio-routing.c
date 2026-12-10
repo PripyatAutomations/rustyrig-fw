@@ -123,7 +123,10 @@ static const rr_gtk_graph_port_t *routing_plugin_descriptors(const rr_ag_view_no
          .signal = routing_plugin_signal(port->signal_type),
          .output = port->output,
          .x = RR_GTK_GRAPH_NODE_W * (port->output ? .91 : .09),
-         .y = 55. + row * 26.
+         /* Compact SDR blocks can expose PCM L/R plus IQ, I and Q.
+          * Fit all five sockets inside the face instead of clipping Q. */
+         .y = g_str_has_prefix(node->id, "local.sdr.") ?
+               48. + row * 20. : 55. + row * 26.
       };
    }
    return *count ? routing_plugin_ports[index] : NULL;
