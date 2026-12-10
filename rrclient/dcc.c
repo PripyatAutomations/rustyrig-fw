@@ -15,6 +15,8 @@
 #include <rrclient/ui.h>
 #include <rrclient/irc.audio.session.h>
 #include <rrclient/voice.h>
+#include <rrclient/rooms.h>
+#include <rrclient/room.voice.policy.h>
 #include <rrclient/audio.h>
 #include <librrprotocol/ws.binframe.h>
 #include <librrprotocol/rrprotocol.h>
@@ -33,6 +35,58 @@ typedef struct {
    bool accepted, incoming;
 } voice_call_t;
 static voice_call_t voice_calls[VOICE_CLIENT_MAX];
+#define RR_ROOM_VOICE_MAX 64
+typedef struct {
+   rrconn_t *connection;
+   char room[128], source[64];
+   uint8_t stream;
+   uint32_t sequence;
+   bool talk;
+} room_voice_session_t;
+static room_voice_session_t room_sessions[RR_ROOM_VOICE_MAX];
+static room_voice_session_t *room_voice_find(rrconn_t *connection, const char *room) {
+   for (unsigned i = 0; i < RR_ROOM_VOICE_MAX; i++) {
+      room_voice_session_t *session = &room_sessions[i];
+      if (session->connection == connection &&
+          !strcasecmp(session->room, room)) {
+         return session;
+      }
+   }
+   return NULL;
+}
+bool rrclient_room_voice_active(const char *room) {
+   if (!room) return false;
+   rrconn_t *connection = rrclient_connection_context();
+   return room_voice_find(connection, room) != NULL;
+}
+bool rrclient_room_voice_talking(const char *room) {
+   if (!room) return false;
+   rrconn_t *connection = rrclient_connection_context();
+   room_voice_session_t *session = room_voice_find(connection, room);
+   return session && session->talk;
+}
+static void room_voice_stop(room_voice_session_t *session) {
+   if (!session || !session->connection) return;
+   audio_local_rx_stop(session->source);
+   memset(session, 0, sizeof(*session));
+   event_emit("client.audio.route.changed", NULL, NULL);
+}
+static bool room_voice_request(rrconn_t *connection, const char *cmd,
+                               const char *room, bool talk) {
+   if (!connection || !connection->authenticated || !connection->is_ws) return false;
+   dict *d = dict_new();
+   if (!d) return false;
+   dict_add(d, "msg.type", "roomvoice");
+   dict_add(d, "roomvoice.cmd", cmd);
+   dict_add(d, "roomvoice.room", room);
+   if (!strcmp(cmd, "talk")) {
+      dict_add_bool(d, "roomvoice.talk", talk);
+   }
+   bool sent = ws_send_dict(NULL, connection, d, WEBSOCKET_OP_TEXT);
+   dict_free(d);
+   return sent;
+}
+
 static volatile gint voice_capture_armed;
 static volatile gint voice_pending_frames;
 #define RR_VOICE_PCM_EVENT "client.voice.pcm"
@@ -44,6 +98,14 @@ static void voice_capture_reconcile(void) {
    bool active = false;
    for (unsigned i = 0; i < VOICE_CLIENT_MAX; i++) {
       if (voice_calls[i].control && voice_calls[i].accepted && voice_calls[i].tx_stream) {
+         active = true;
+         break;
+      }
+   }
+   for (unsigned i = 0; i < RR_ROOM_VOICE_MAX; i++) {
+      const room_voice_session_t *room = &room_sessions[i];
+      if (room->connection && room->talk &&
+          !cfg_get_bool("roomvoice.audio.mute", false)) {
          active = true;
          break;
       }
@@ -98,6 +160,130 @@ bool rrclient_voice_send(rrconn_t *connection, const char *cmd, const char *targ
    bool sent = ws_send_dict(NULL, connection, d, WEBSOCKET_OP_TEXT);
    dict_free(d);
    return sent;
+}
+static void room_voice_message(const char *event, const char *json,
+                               rrconn_t *connection, void *unused) {
+   (void)event;
+   (void)unused;
+   if (!connection || !connection->authenticated || !json) return;
+   dict *d = json2dict(json);
+   if (!d) return;
+   const char *room = dict_get(d, "roomvoice.room", "");
+   const char *cmd = dict_get(d, "roomvoice.cmd", "");
+   unsigned stream = dict_get_uint(d, "roomvoice.stream", 0);
+   if (!rr_room_voice_eligible(room, false) || stream < 128 || stream >= 192) {
+      dict_free(d);
+      return;
+   }
+   room_voice_session_t *session = room_voice_find(connection, room);
+   if (!strcmp(cmd, "left")) {
+      if (session) room_voice_stop(session);
+      voice_capture_reconcile();
+      ui_print(ui_active_window_name(), "Room voice left %s", room);
+      dict_free(d);
+      return;
+   }
+   if (strcmp(cmd, "joined") && strcmp(cmd, "status")) {
+      dict_free(d);
+      return;
+   }
+   if (!session) {
+      for (unsigned i = 0; i < RR_ROOM_VOICE_MAX; i++) {
+         if (!room_sessions[i].connection) {
+            session = &room_sessions[i];
+            break;
+         }
+      }
+   }
+   if (!session) {
+      dict_free(d);
+      return;
+   }
+   if (session->connection && session->stream != stream) {
+      room_voice_stop(session);
+   }
+   session->connection = connection;
+   session->stream = (uint8_t)stream;
+   session->talk = dict_get_bool(d, "roomvoice.talk", false);
+   g_strlcpy(session->room, room, sizeof(session->room));
+   const char *profile = rrclient_connection_name(connection);
+   if (!rr_room_voice_node_id(session->source, profile ? profile : "", room)) {
+      room_voice_stop(session);
+      dict_free(d);
+      return;
+   }
+   const rr_pcm_stream_format_t pcm = {16000, 1, RR_PCM_S16LE};
+   if (!audio_local_rx_start_format(session->source, &pcm)) {
+      Log(LOG_WARN, "room.voice", "Room voice source %s could not be opened", room);
+   }
+   voice_capture_reconcile();
+   event_emit("client.audio.route.changed", NULL, NULL);
+   ui_print(ui_active_window_name(), "Room voice %s: listening; microphone %s",
+            room, session->talk ? "enabled" : "muted");
+   dict_free(d);
+}
+static void room_voice_frame(const char *event, const void *data, size_t len,
+                             rrconn_t *connection, void *unused) {
+   (void)event;
+   (void)unused;
+   struct rr_binframe f;
+   if (!connection || !connection->authenticated || !data ||
+       rr_binframe_parse(data, len, &f) ||
+       f.hdr.direction != RR_BINFRAME_DIR_RX ||
+       f.hdr.stream < 128 || f.hdr.stream >= 192 ||
+       f.hdr.subsystem != RR_BINFRAME_SUBSYS_AUDIO ||
+       memcmp(f.hdr.codec, "r0s1", 4) ||
+       f.len == 0 || f.len > 640 || (f.len & 1u) ||
+       len != RR_BINFRAME_HDR_LEN + f.len) return;
+   for (unsigned i = 0; i < RR_ROOM_VOICE_MAX; i++) {
+      room_voice_session_t *session = &room_sessions[i];
+      if (session->connection != connection || session->stream != f.hdr.stream) {
+         continue;
+      }
+      if (!rrclient_room_is_joined(session->room) ||
+          rrclient_room_offline(session->room) ||
+          rrclient_room_has_vfos(session->room)) return;
+      audio_local_rx_push(session->source, (const int16_t *)f.data,
+                          f.len / sizeof(int16_t));
+      return;
+   }
+}
+bool cmd_roomvoice(int argc, char **args) {
+   const char *usage = "Usage: /roomvoice join|leave|status [#room] | talk on|off [#room]";
+   if (argc < 2 || argc > 4) {
+      ui_print(ui_active_window_name(), "%s", usage);
+      return true;
+   }
+   rrconn_t *connection = rrclient_connection_context();
+   if (!connection || !connection->authenticated || !connection->is_ws) {
+      ui_print(ui_active_window_name(), "Room voice requires an authenticated RustyRig WebSocket server");
+      return true;
+   }
+   const char *cmd = args[1];
+   bool talk = !strcasecmp(cmd, "talk");
+   const char *room = talk ? (argc >= 4 ? args[3] : rrclient_current_room()) :
+                       (argc >= 3 ? args[2] : rrclient_current_room());
+   if (!room || !rr_room_voice_eligible(room, rrclient_room_has_vfos(room))) {
+      ui_print(ui_active_window_name(), "Room voice is unavailable for VFO, rig or SDR rooms");
+      return true;
+   }
+   if (!rrclient_room_is_joined(room) || rrclient_room_offline(room)) {
+      ui_print(ui_active_window_name(), "Join %s before enabling room voice", room);
+      return true;
+   }
+   bool enable = talk && argc >= 3 && !strcasecmp(args[2], "on");
+   if (talk && (argc < 3 || (strcasecmp(args[2], "on") && strcasecmp(args[2], "off")))) {
+      ui_print(ui_active_window_name(), "%s", usage);
+      return true;
+   }
+   const char *operation = talk ? "talk" : !strcasecmp(cmd, "join") ? "join" :
+                           !strcasecmp(cmd, "leave") ? "leave" :
+                           !strcasecmp(cmd, "status") ? "status" : NULL;
+   if (!operation || !room_voice_request(connection, operation, room, enable)) {
+      ui_print(ui_active_window_name(), "Unable to request room voice %s", cmd);
+      return true;
+   }
+   return false;
 }
 static void voice_message(const char *event, const char *json, rrconn_t *control, void *unused) {
    (void)event;
@@ -175,6 +361,11 @@ static void voice_frame(const char *event, const void *data, size_t len, rrconn_
    }
 }
 static void voice_disconnected(const char *event, const char *data, rrconn_t *control, void *unused) {
+   for (unsigned i = 0; i < RR_ROOM_VOICE_MAX; i++) {
+      if (room_sessions[i].connection == control) {
+         room_voice_stop(&room_sessions[i]);
+      }
+   }
    (void)event;
    (void)data;
    (void)unused;
@@ -196,9 +387,26 @@ static void voice_pcm_core(const rr_event_message_t *message, void *unused) {
    if (!pcm->length || pcm->length > sizeof(pcm->samples) || (pcm->length & 1u)) {
       return;
    }
+   for (unsigned i = 0; i < RR_ROOM_VOICE_MAX; i++) {
+      room_voice_session_t *room = &room_sessions[i];
+      if (!room->connection || !room->connection->authenticated ||
+          !room->talk || !room->stream ||
+          cfg_get_bool("roomvoice.audio.mute", false)) continue;
+      uint8_t *packet = NULL;
+      int size = rr_binframe_frame(&packet, RR_BINFRAME_SUBSYS_AUDIO, "r0s1",
+                                  RR_BINFRAME_DIR_TX, RR_BINFRAME_VFO_NA,
+                                  RR_BINFRAME_RIG_NA, room->stream,
+                                  room->sequence++, mono_us(), pcm->samples,
+                                  pcm->length);
+      if (size > 0 && packet) {
+         rrclient_send_tx_audio_frame(room->connection, packet, (size_t)size, false);
+      }
+      free(packet);
+   }
    for (unsigned i = 0; i < VOICE_CLIENT_MAX; i++) {
       voice_call_t *call = &voice_calls[i];
-      if (!call->accepted || !call->control || !call->control->authenticated || !call->tx_stream) {
+      if (!call->accepted || !call->control || !call->control->authenticated ||
+          !call->tx_stream || cfg_get_bool("voice.audio.mute", false)) {
          continue;
       }
       uint8_t *packet = NULL;
@@ -837,6 +1045,8 @@ void rrclient_dcc_register_events(void) {
    event_on(IRC_DCC_CHAT_EVENT, dcc_output_event, NULL);
    event_on(IRC_AUDIO_OFFER_EVENT, dcc_output_event, NULL);
    event_on("ws.msg.voice", voice_message, NULL);
+   event_on("ws.msg.roomvoice", room_voice_message, NULL);
+   event_on_binary("roomvoice.frame", room_voice_frame, NULL);
    event_on_message_domain_token(RR_VOICE_PCM_EVENT, voice_pcm_core, NULL, "core");
    event_on_binary("voice.frame", voice_frame, NULL);
    event_on("disconnected", voice_disconnected, NULL);
@@ -851,7 +1061,8 @@ void rrclient_dcc_capture(const void *pcm, size_t length) {
    if (!cfg_get_bool("dcc.audio.mute", false)) {
       irc_audio_send_pcm(NULL, pcm, length);
    }
-   if (!cfg_get_bool("voice.audio.mute", false)) {
+   if (!cfg_get_bool("voice.audio.mute", false) ||
+       !cfg_get_bool("roomvoice.audio.mute", false)) {
       rrclient_voice_capture(pcm, length);
    }
 }
