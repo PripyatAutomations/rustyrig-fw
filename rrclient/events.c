@@ -920,6 +920,11 @@ static void rrclient_handle_room_vfo(const char *event, const char *data, rrconn
       }
       rrclient_room_set_control_flags(room, dict_get_bool(d, "room.tx-control", false), dict_get_bool(d, "room.rx-tunable", false));
       rrclient_room_set_rx_tuning_mask(room, dict_get_ulong(d, "room.rx-tuning-mask", 0));
+      if (rrclient_room_has_vfos(room)) {
+         /* A chat room that acquires VFOs immediately loses room voice;
+          * never leave its microphone session alive as a ghost block. */
+         rrclient_room_voice_auto_leave(room);
+      }
 
       if (!strncasecmp(room, "#sdr-", 5)) {
          const char *binding = rrclient_room_vfos(room);
