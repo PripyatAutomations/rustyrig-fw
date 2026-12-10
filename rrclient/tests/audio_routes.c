@@ -184,6 +184,13 @@ static void decode_all(void) {
 }
 
 int main(void) {
+   /* Distinct PCM rate domains must never inherit one another's saved
+    * wiring under the same source identity. */
+   assert(audio_local_sdr_source_id("local.sdr.A"));
+   assert(audio_local_sdr_source_id("local.sdr.A.hq"));
+   assert(audio_local_sdr_source_id("local.sdr.0"));
+   assert(!audio_local_sdr_source_id("local.sdr.A.bad"));
+   assert(!audio_local_sdr_source_id("local.sdr."));
    event_init();
    event_on("client.audio.streams.changed", inventory_changed, NULL);
    audio_enabled = true;
