@@ -12,6 +12,10 @@
 #include <string.h>
 #include <stdint.h>
 #ifndef RR_AUDIO_ROUTING_STANDALONE_TEST
+/* The optional room-voice host adds one instantiated mixer per ordinary
+ * room without altering rig document revision or the reusable model. */
+extern void rrserver_room_voice_graph_append(rr_audio_graph_t *graph)
+   __attribute__((weak));
 #include <rrserver/rig.registry.h>
 #include <rrserver/rig.properties.h>
 #include <rrserver/globalstate.h>
@@ -564,6 +568,11 @@ bool rrserver_audio_routing_graph_snapshot_all(rr_audio_graph_snapshot_t *out) {
       ok = !rr_rig_registry_foreach(rig.rigs, graph_snapshot_add_rig, document);
 #endif
    rr_audio_graph_t *graph = ok ? rr_audio_route_document_pcm_graph(document, 48000) : NULL;
+#ifndef RR_AUDIO_ROUTING_STANDALONE_TEST
+   if (graph && rrserver_room_voice_graph_append) {
+      rrserver_room_voice_graph_append(graph);
+   }
+#endif
    ok = graph && rr_audio_graph_snapshot(graph, out);
    rr_audio_graph_free(graph);
    g_free(document);
