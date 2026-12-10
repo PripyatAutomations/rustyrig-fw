@@ -556,6 +556,38 @@ static bool room_voice_signal(rrconn_t *sender, dict *req) {
    if (!member) {
       return false;
    }
+   if (!strcmp(cmd, "join") && member->codecs[0]) {
+      /* Repeated JOIN can refresh a listener's codec set or bandwidth
+       * without leaving the room. Reject unsupported changes atomically. */
+      char previous[sizeof(member->codecs)];
+      snprintf(previous, sizeof(previous), "%s", member->codecs);
+      unsigned previous_budget = member->budget_kbps;
+      const char *advertised = dict_get(req, "roomvoice.codecs", "");
+      if (!advertised || strlen(advertised) >= sizeof(member->codecs)) {
+         return false;
+      }
+      snprintf(member->codecs, sizeof(member->codecs), "%s", advertised);
+      member->budget_kbps = dict_get_uint(req, "roomvoice.bandwidth-kbps",
+                                          member->budget_kbps);
+      const char *lists[RR_ROOM_VOICE_PARTICIPANTS];
+      unsigned budgets[RR_ROOM_VOICE_PARTICIPANTS];
+      size_t count = 0;
+      for (unsigned i = 0; i < RR_ROOM_VOICE_PARTICIPANTS; i++) {
+         const rr_room_voice_participant_t *p = &room_voice_members[i];
+         if (p->client && p->bus == member->bus) {
+            lists[count] = p->codecs;
+            budgets[count++] = p->budget_kbps;
+         }
+      }
+      if (!rr_room_voice_choose(RR_ROOM_VOICE_EXECUTABLE_CODECS,
+                                lists, budgets, count)) {
+         snprintf(member->codecs, sizeof(member->codecs), "%s", previous);
+         member->budget_kbps = previous_budget;
+         ws_send_error(sender, "Updated voice bandwidth has no common executable codec");
+         return false;
+      }
+      room_voice_reconcile(member->bus, "listener capabilities or bandwidth updated");
+   }
    if (!strcmp(cmd, "talk")) {
       bool enabled = dict_get_bool(req, "roomvoice.talk", false);
       /* Muted accounts can listen but may never send room speech. */
