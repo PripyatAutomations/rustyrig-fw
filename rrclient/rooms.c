@@ -8,6 +8,7 @@
 #include <librustyaxe/core.h>
 #include <librrprotocol/rrprotocol.h>
 #include <rrclient/rooms.h>
+#include <rrclient/voice.h>
 #include <rrclient/ui.h>
 #include <rrclient/connman.h>
 #include <rrclient/connection.state.h>
@@ -321,6 +322,7 @@ bool rrclient_room_part(const char *room) {
       client_room_t *r = *pp;
 
       if (!strcasecmp(r->name, name)) {
+         rrclient_room_voice_auto_leave(name);
          *pp = r->next;
          free(r);
 
