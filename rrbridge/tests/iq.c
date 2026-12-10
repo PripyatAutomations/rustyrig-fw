@@ -34,6 +34,13 @@ int main(void) {
    assert(rr_iq_split(&frame, &split));
    assert(split.count == frame.count && split.rate == frame.rate &&
           split.sequence == frame.sequence && split.center_hz == frame.center_hz);
+   rr_iq_component_view_t i_view = {0}, q_view = {0};
+   assert(rr_iq_split_component(&split, RR_IQ_COMPONENT_I, &i_view));
+   assert(rr_iq_split_component(&split, RR_IQ_COMPONENT_Q, &q_view));
+   assert(i_view.samples == split.i && q_view.samples == split.q);
+   assert(i_view.sequence == q_view.sequence && i_view.count == q_view.count &&
+          i_view.rate == q_view.rate && i_view.center_hz == q_view.center_hz);
+   assert(!rr_iq_split_component(&split, (rr_iq_component_t)9, &i_view));
    for (unsigned i = 0; i < frame.count; i++) {
       assert(fabsf(split.i[i] - ((float)samples[2 * i] - 127.5f) / 128.0f) < 0.00001f);
       assert(fabsf(split.q[i] - ((float)samples[2 * i + 1] - 127.5f) / 128.0f) < 0.00001f);
