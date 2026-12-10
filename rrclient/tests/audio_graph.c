@@ -110,6 +110,15 @@ static void typed_port_graph_tests(void) {
    rr_audio_graph_free(g);
    rr_audio_graph_free(server);
 }
+static gboolean iq_fanout_receiver(const char *destination, guint32 socket,
+                                   guint32 type, const void *payload,
+                                   gsize bytes, void *user) {
+   unsigned *called = user;
+   assert(destination && socket == 1 && type == RR_SIGNAL_IQ);
+   assert(payload && bytes == sizeof(unsigned));
+   (*called)++;
+   return strcmp(destination, "bad") != 0;
+}
 /* RF samples and their real components are distinct typed signals. */
 static void iq_splitter_port_tests(void) {
    rr_audio_graph_t *graph = rr_audio_graph_new();
@@ -133,6 +142,23 @@ static void iq_splitter_port_tests(void) {
    assert(view->typed_ports[2].signal_type == RR_SIGNAL_REAL);
    g_free(view);
    rr_audio_graph_free(graph);
+   /* Backpressure in one IQ decoder cannot suppress another decoder. */
+   rr_audio_graph_t *fanout = rr_audio_graph_new();
+   assert(rr_audio_graph_add_node(fanout, "rf", RR_AG_SOURCE));
+   assert(rr_audio_graph_add_node(fanout, "bad", RR_AG_SINK));
+   assert(rr_audio_graph_add_node(fanout, "good", RR_AG_SINK));
+   assert(rr_audio_graph_port_register(fanout, "rf", 101, RR_SIGNAL_IQ, TRUE, 0, FALSE));
+   assert(rr_audio_graph_port_register(fanout, "bad", 1, RR_SIGNAL_IQ, FALSE, 0, FALSE));
+   assert(rr_audio_graph_port_register(fanout, "good", 1, RR_SIGNAL_IQ, FALSE, 0, FALSE));
+   assert(rr_audio_graph_port_connect(fanout, "rf", 101, "bad", 1, NULL));
+   assert(rr_audio_graph_port_connect(fanout, "rf", 101, "good", 1, NULL));
+   assert(rr_audio_graph_port_subscribers(fanout, "rf", 101, RR_SIGNAL_IQ) == 2);
+   unsigned payload = 5, calls = 0;
+   assert(rr_audio_graph_port_emit(fanout, "rf", 101, RR_SIGNAL_IQ,
+                                   &payload, sizeof(payload),
+                                   iq_fanout_receiver, &calls) == 1);
+   assert(calls == 2);
+   rr_audio_graph_free(fanout);
 }
 
 static void global_rig_graph_tests(void) {
