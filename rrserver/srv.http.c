@@ -293,6 +293,8 @@ typedef struct {
    char codec[5];
    uint32_t next_sequence;
    uint64_t muted_until;
+   unsigned mixer_gain_percent;
+   unsigned max_speakers;
    uint64_t window_started;
    unsigned window_frames;
 } rr_room_voice_bus_t;
@@ -510,6 +512,16 @@ static bool room_voice_signal(rrconn_t *sender, dict *req) {
       }
       snprintf(room_voice_buses[bus].name, sizeof(room_voice_buses[bus].name),
                "%s", room);
+      if (!room_voice_buses[bus].mixer_gain_percent) {
+         /* Copy the server template only when the room is first
+          * instantiated. Existing room instances keep their settings. */
+         int gain = cfg_get_int("roomvoice.template.gain-percent", 100);
+         int voices = cfg_get_int("roomvoice.template.max-speakers", 8);
+         room_voice_buses[bus].mixer_gain_percent =
+            gain >= 1 && gain <= 400 ? (unsigned)gain : 100;
+         room_voice_buses[bus].max_speakers =
+            voices >= 1 && voices <= 32 ? (unsigned)voices : 8;
+      }
       *empty = (rr_room_voice_participant_t){.client = sender, .bus = bus};
       member = empty;
       if (!room_voice_mixer_source) {
@@ -618,6 +630,12 @@ static bool room_voice_media_frame(rrconn_t *sender,
  * microphone; no double playback and no rig audio/PTT involvement. */
 static gboolean room_voice_mix_clock(gpointer unused) {
    (void)unused;
+   static unsigned reap_ticks;
+   /* Enforce PART/disconnect even when nobody sends another packet. */
+   if (++reap_ticks >= 50) {
+      reap_ticks = 0;
+      room_voice_reap();
+   }
    bool any_room = false;
    for (unsigned bus = 0; bus < RR_ROOM_VOICE_MAX; bus++) {
       rr_room_voice_bus_t *room = &room_voice_buses[bus];
@@ -636,6 +654,7 @@ static gboolean room_voice_mix_clock(gpointer unused) {
       for (unsigned i = 0; i < RR_ROOM_VOICE_PARTICIPANTS; i++) {
          const rr_room_voice_participant_t *p = &room_voice_members[i];
          if (p->client && p->bus == bus && p->pcm_ready && p->talk &&
+             speakers < room->max_speakers &&
              room_voice_allowed(p->client, room->name)) {
             rr_room_voice_mix_accumulate(mix, p->pcm);
             speakers++;
@@ -651,9 +670,9 @@ static gboolean room_voice_mix_clock(gpointer unused) {
          /* Do not send silence to the sole speaker. */
          if (speakers == 1 && p->pcm_ready && p->talk) continue;
          uint8_t pcm[RR_ROOM_VOICE_SAMPLES * 2];
-         rr_room_voice_mix_render(pcm, mix,
+         rr_room_voice_mix_render_gain(pcm, mix,
             p->pcm_ready && p->talk && room_voice_allowed(p->client, room->name) ?
-            p->pcm : NULL);
+            p->pcm : NULL, room->mixer_gain_percent);
          uint8_t *packet = NULL;
          int size = rr_binframe_frame(&packet, RR_BINFRAME_SUBSYS_AUDIO,
              "r0s1", RR_BINFRAME_DIR_RX, RR_BINFRAME_VFO_NA,
