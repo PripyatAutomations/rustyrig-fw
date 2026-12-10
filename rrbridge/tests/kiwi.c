@@ -2,12 +2,36 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // See doc/LICENSE for the full GNU General Public License version 2 text.
 #include <librrprotocol/bridge.sdr.h>
+#include <rrbridge/kiwi.iq.h>
 #include <assert.h>
 #include <string.h>
 #include <stdio.h>
 extern bool rr_module_init(void);
 extern void rr_module_shutdown(void);
 static char last_status[192];
+static void kiwi_iq_decode_tests(void) {
+   uint8_t snd[28] = {'S','N','D',0x08};
+   uint8_t out[8] = {0};
+   /* 10-byte header + 10-byte GNSS extension + two signed IQ pairs. */
+   snd[20] = 0x12; snd[21] = 0x34; /* I=0x1234 BE */
+   snd[22] = 0xfe; snd[23] = 0xdc; /* Q=0xfedc BE */
+   snd[24] = 0x00; snd[25] = 0x01;
+   snd[26] = 0xff; snd[27] = 0xfe;
+   assert(rr_kiwi_iq_frame_pairs(snd, sizeof(snd)) == 2);
+   assert(rr_kiwi_iq_decode_cs16le(snd, sizeof(snd), 0, out, sizeof(out), 2));
+   const uint8_t expect[] = {0x34,0x12,0xdc,0xfe,0x01,0x00,0xfe,0xff};
+   assert(!memcmp(out, expect, sizeof(expect)));
+   assert(rr_kiwi_iq_decode_cs16le(snd, sizeof(snd), 1, out, sizeof(out), 1));
+   assert(out[0] == 1 && out[1] == 0 && out[2] == 0xfe && out[3] == 0xff);
+   assert(!rr_kiwi_iq_decode_cs16le(snd, sizeof(snd), 1, out, sizeof(out), 2));
+   assert(!rr_kiwi_iq_decode_cs16le(snd, sizeof(snd), 0, out, 4, 2));
+   snd[3] = 0;
+   assert(!rr_kiwi_iq_frame_pairs(snd, sizeof(snd)));
+   snd[3] = 0x08;
+   assert(!rr_kiwi_iq_frame_pairs(snd, sizeof(snd) - 1));
+   assert(!rr_kiwi_iq_frame_pairs(snd, 20));
+}
+
 static unsigned metadata_calls;
 static char failure_reason[192], terminal_reason[192];
 static char receiver_name[128], receiver_contact[128];
@@ -75,6 +99,7 @@ static void status(void *user, const char *msg) {
 }
 
 int main(void) {
+   kiwi_iq_decode_tests();
    int calls = 0;
    char cmd[128];
    assert(rr_module_init());
@@ -86,7 +111,7 @@ int main(void) {
    assert(rx);
    rrp_sdr_capabilities_t cap = {0};
    assert(driver->capabilities(rx, &cap));
-   assert(cap.rx && !cap.tx && cap.rx_audio && !cap.tx_audio);
+   assert(cap.rx && !cap.tx && cap.rx_audio && cap.rx_iq && !cap.tx_audio);
    assert(cap.rx_max_hz == 30000000 && cap.tx_max_hz == 0);
    assert(strcmp(cap.rx_modes, "USB USN LSB LSN AM AMN AMW SAM SAL SAU SAS QAM CW CWN NBFM NNFM IQ") == 0);
    assert(cap.tx_modes == NULL);
