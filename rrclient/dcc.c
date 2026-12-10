@@ -38,9 +38,10 @@ static voice_call_t voice_calls[VOICE_CLIENT_MAX];
 #define RR_ROOM_VOICE_MAX 64
 typedef struct {
    rrconn_t *connection;
-   char room[128], source[64];
+   char room[128], source[64], codec[5];
    uint8_t stream;
    uint32_t sequence;
+   uint64_t muted_until;
    bool talk;
 } room_voice_session_t;
 static room_voice_session_t room_sessions[RR_ROOM_VOICE_MAX];
@@ -81,6 +82,15 @@ static bool room_voice_request(rrconn_t *connection, const char *cmd,
    dict_add(d, "roomvoice.room", room);
    if (!strcmp(cmd, "talk")) {
       dict_add_bool(d, "roomvoice.talk", talk);
+   }
+   if (!strcmp(cmd, "join")) {
+      /* The current room-voice media adapter can encode/decode PCM16
+       * only. Do not advertise generic radio codecs until the matching
+       * room-voice adapter has been implemented and smoke tested. */
+      dict_add(d, "roomvoice.codecs", "pc16");
+      unsigned bandwidth = (unsigned)cfg_get_int("roomvoice.bandwidth-kbps", 512);
+      if (bandwidth < 16 || bandwidth > 100000) bandwidth = 512;
+      dict_add_uint(d, "roomvoice.bandwidth-kbps", bandwidth);
    }
    bool sent = ws_send_dict(NULL, connection, d, WEBSOCKET_OP_TEXT);
    dict_free(d);
@@ -171,7 +181,10 @@ static void room_voice_message(const char *event, const char *json,
    const char *room = dict_get(d, "roomvoice.room", "");
    const char *cmd = dict_get(d, "roomvoice.cmd", "");
    unsigned stream = dict_get_uint(d, "roomvoice.stream", 0);
-   if (!rr_room_voice_eligible(room, false) || stream < 128 || stream >= 192) {
+   const char *codec = dict_get(d, "roomvoice.codec", "");
+   if (!rr_room_voice_eligible(room, rrclient_room_has_vfos(room)) ||
+       stream < 128 || stream >= 192 ||
+       (strcmp(codec, "pc16") && *codec)) {
       dict_free(d);
       return;
    }
@@ -180,6 +193,19 @@ static void room_voice_message(const char *event, const char *json,
       if (session) room_voice_stop(session);
       voice_capture_reconcile();
       ui_print(ui_active_window_name(), "Room voice left %s", room);
+      dict_free(d);
+      return;
+   }
+   if (!strcmp(cmd, "changed")) {
+      if (session) {
+         /* A codec boundary is a discontinuity even when the new frame
+          * duration is identical: do not play or transmit stale packets. */
+         session->muted_until = mono_us() + UINT64_C(300000);
+         session->sequence++;
+         g_strlcpy(session->codec, codec, sizeof(session->codec));
+         ui_print(session->room, "Room voice codec now %s (%s); briefly muted",
+                  codec, dict_get(d, "roomvoice.reason", "capability change"));
+      }
       dict_free(d);
       return;
    }
@@ -205,6 +231,7 @@ static void room_voice_message(const char *event, const char *json,
    session->connection = connection;
    session->stream = (uint8_t)stream;
    session->talk = dict_get_bool(d, "roomvoice.talk", false);
+   g_strlcpy(session->codec, codec, sizeof(session->codec));
    g_strlcpy(session->room, room, sizeof(session->room));
    const char *profile = rrclient_connection_name(connection);
    if (!rr_room_voice_node_id(session->source, profile ? profile : "", room)) {
@@ -242,7 +269,9 @@ static void room_voice_frame(const char *event, const void *data, size_t len,
       }
       if (!rrclient_room_is_joined(session->room) ||
           rrclient_room_offline(session->room) ||
-          rrclient_room_has_vfos(session->room)) return;
+          rrclient_room_has_vfos(session->room) ||
+          strcmp(session->codec, "pc16") ||
+          mono_us() < session->muted_until) return;
       audio_local_rx_push(session->source, (const int16_t *)f.data,
                           f.len / sizeof(int16_t));
       return;
@@ -391,6 +420,8 @@ static void voice_pcm_core(const rr_event_message_t *message, void *unused) {
       room_voice_session_t *room = &room_sessions[i];
       if (!room->connection || !room->connection->authenticated ||
           !room->talk || !room->stream ||
+          strcmp(room->codec, "pc16") ||
+          mono_us() < room->muted_until ||
           cfg_get_bool("roomvoice.audio.mute", false)) continue;
       uint8_t *packet = NULL;
       int size = rr_binframe_frame(&packet, RR_BINFRAME_SUBSYS_AUDIO, "r0s1",
