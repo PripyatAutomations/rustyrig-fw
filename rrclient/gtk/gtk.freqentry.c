@@ -518,9 +518,11 @@ static gboolean freqentry_focus_left_idle(gpointer user_data) {
    }
    fe->editing = FALSE;
    freqentry_hold_cancel(fe);
-   /* This echo suppression belongs to the frequency editor, not to the
-    * receiver: once the editor is unfocused, incoming VFO state may paint. */
-   if (!fe->tune_callback) freqentry_last_send = 0;
+   /* Do not clear the pending tune's echo guard on blur. Switching to
+    * another application causes this focus-out, often before the remote
+    * CAT/bridge acknowledgement arrives. The next stale poll must not
+    * repaint the previous frequency. The guard ends on observed ACK,
+    * timeout or an explicit VFO/room selection change. */
    return G_SOURCE_REMOVE;
 }
 
