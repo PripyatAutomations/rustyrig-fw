@@ -33,10 +33,31 @@ The current graph snapshot advertises the new ports only when live
 negotiated bridge IQ is available. The shared splitter and typed graph
 connection validation are implemented and covered by regression tests.
 
-**Not yet complete:** the client live typed-graph executor must fan out
-incoming bridge IQ frames through the operator's actual attached wires,
-invoke the splitter for I/Q component pins, handle backpressure, and expose
-an Add > DSP > IQ Splitter catalog entry. No existing source-specific
-legacy mixer route should determine whether RF sample consumers run.
-Until that is implemented, the newly advertised ports are not proof of
-operational decoder feeds.
+**Implemented since the initial design:** the client core now exposes
+`audio_iq_subscribe()` / `audio_iq_unsubscribe()`, which create executable
+typed RF wires with a caller-provided receiver callback. Native frames
+arrive before built-in demodulation; the IQ router fans them out to IQ,
+I and Q consumers, lazily converting I/Q components and isolating a
+declining consumer from other subscribers. Active subscriptions appear
+in the published graph snapshot. Callbacks own any queuing/copying
+required for asynchronous decoder work.
+
+**Not yet complete:** the GTK patchbay must convert operator-created
+typed cables to core subscriptions with a registered decoder backend.
+It currently does not activate arbitrary IQ pin drags; such attempts
+are deliberately prevented from creating false PCM routes. A draggable
+Add > DSP > IQ Splitter processor still needs its catalog and live
+scheduling. The direct component outputs work for core subscribers, but
+no arbitrary script/plugin decoder is automatically subscribed merely
+because a visual pin appears. Support for remote/server IQ endpoints
+also needs an explicit transport and per-node capability negotiation.
+
+## Local SDR PCM identities
+
+Local bridge PCM uses `local.sdr.A` for the independent 16 kHz
+resampling/decoder branch. Native 44.1 or 48 kHz PCM additionally
+registers `local.sdr.A.hq`, which keeps its own saved route and is
+re-registered when the source clock changes. Both native rates share
+the stable HQ identity; a return to native 16 kHz closes the active HQ
+worker without erasing its saved routing. These PCM clocks must never
+be inferred from the raw RF IQ rate.
