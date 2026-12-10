@@ -281,6 +281,10 @@ int main(int argc, char **argv) {
    assert(plugin_ports[0].signal == RR_GTK_GRAPH_SIGNAL_IQ &&
           !strcmp(plugin_ports[0].name, "I/Q"));
    assert(plugin_ports[1].signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN);
+   assert(routing_plugin_signal(RR_SIGNAL_REAL) == RR_GTK_GRAPH_SIGNAL_REAL);
+   assert(routing_plugin_ordinal_signal(0, 0, FALSE) == RR_SIGNAL_IQ);
+   assert(routing_plugin_ordinal_signal(0, 1, FALSE) == RR_SIGNAL_BOOL);
+   assert(routing_plugin_ordinal_signal(1, 0, TRUE) == RR_SIGNAL_IQ);
    assert(routing_plugin_socket_position(0, 71) == 0);
    assert(routing_plugin_socket_position(0, 72) == 1);
    assert(routing_plugin_socket_position(1, 499) == 0);
