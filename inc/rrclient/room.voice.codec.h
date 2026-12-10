@@ -15,6 +15,13 @@ typedef struct {
    unsigned quality;/* explicit policy, not lexicographic string order */
 } rr_room_voice_codec_t;
 
+/* The legacy PCM room path is retired. Return true only after native
+ * compressed TX + RX with framing and setup handling are integrated.
+ * Core code must not advertise codecs it cannot execute. */
+static inline bool rr_room_voice_transport_ready(void) {
+   return false;
+}
+
 static const rr_room_voice_codec_t rr_room_voice_codecs[] = {
    /* Room voice MUST be compressed on the wire. Highest subjective speech
     * quality first; only negotiate implementations with working TX AND RX. */
