@@ -5759,6 +5759,13 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
        * Component pin payloads will be provided by the generic IQ splitter
        * in the live graph executor, never synthesized from PCM. */
       if (rrclient_local_bridge_stream_has_iq(source_id)) {
+         /* The same SDR still has ordinary narrowband PCM outputs. Keep
+          * those usable when the block gains RF IQ pins, rather than
+          * allowing the renderer to replace its audio sockets entirely. */
+         rr_audio_graph_port_register_named(graph, source_id, 1,
+            RR_SIGNAL_PCM, TRUE, 16000, FALSE, "PCM L");
+         rr_audio_graph_port_register_named(graph, source_id, 2,
+            RR_SIGNAL_PCM, TRUE, 16000, FALSE, "PCM R");
          rr_audio_graph_port_register_named(graph, source_id, 101,
             RR_SIGNAL_IQ, TRUE, 0, FALSE, "IQ");
          rr_audio_graph_port_register_named(graph, source_id, 102,
