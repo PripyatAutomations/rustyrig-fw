@@ -33,6 +33,7 @@
 #include <librrprotocol/wire-version.h>
 #include <librrprotocol/ws.serial.h>
 #include <rrclient/room.voice.policy.h>
+#include <rrclient/room.voice.codec.h>
 
 extern time_t now;
 
@@ -286,15 +287,23 @@ cleanup:
 #define RR_ROOM_VOICE_PARTICIPANTS 256
 typedef struct {
    char name[128];
+   char codec[5];
    uint32_t next_sequence;
+   uint64_t muted_until;
    uint64_t window_started;
    unsigned window_frames;
 } rr_room_voice_bus_t;
 typedef struct {
    rrconn_t *client;
    unsigned bus;
+   char codecs[128];
+   unsigned budget_kbps;
    bool talk;
 } rr_room_voice_participant_t;
+/* Until codecs have client-side dedicated encode/decode adapters the
+ * only supported room-voice transport is lossless PC16. Never negotiate
+ * a format the live room voice sender cannot actually produce. */
+#define RR_ROOM_VOICE_EXECUTABLE_CODECS "pc16"
 static rr_room_voice_bus_t room_voice_buses[RR_ROOM_VOICE_MAX];
 static rr_room_voice_participant_t room_voice_members[RR_ROOM_VOICE_PARTICIPANTS];
 extern bool ws_client_in_room(const rrconn_t *client, const char *room);
@@ -329,6 +338,7 @@ static void room_voice_reap(void) {
       }
    }
 }
+static void room_voice_reconcile(unsigned bus, const char *reason);
 static void room_voice_reply(rrconn_t *client, const char *cmd,
                              const char *room, unsigned bus, bool talk) {
    dict *d = dict_new();
@@ -340,8 +350,83 @@ static void room_voice_reply(rrconn_t *client, const char *cmd,
    dict_add(d, "roomvoice.room", room);
    dict_add_uint(d, "roomvoice.stream", 128u + bus);
    dict_add_bool(d, "roomvoice.talk", talk);
+   if (bus < RR_ROOM_VOICE_MAX) {
+      dict_add(d, "roomvoice.codec", room_voice_buses[bus].codec);
+   }
    ws_send_dict(NULL, client, d, WEBSOCKET_OP_TEXT);
    dict_free(d);
+}
+/* Policy is room-wide: one codec and no server-side transcoding. The
+ * sender is only allowed to deliver frames in that codec. A transition
+ * temporarily silences ALL voice outputs while clients reset decoder
+ * boundaries. A normal chat notice explains the reason. */
+static void room_voice_reconcile(unsigned bus, const char *reason) {
+   if (bus >= RR_ROOM_VOICE_MAX || !room_voice_buses[bus].name[0]) {
+      return;
+   }
+   const char *lists[RR_ROOM_VOICE_PARTICIPANTS];
+   unsigned budgets[RR_ROOM_VOICE_PARTICIPANTS];
+   size_t count = 0;
+   for (unsigned i = 0; i < RR_ROOM_VOICE_PARTICIPANTS; i++) {
+      rr_room_voice_participant_t *member = &room_voice_members[i];
+      if (member->client && member->bus == bus) {
+         lists[count] = member->codecs;
+         budgets[count++] = member->budget_kbps;
+      }
+   }
+   if (!count) {
+      return;
+   }
+   const rr_room_voice_codec_t *chosen = rr_room_voice_choose(
+       RR_ROOM_VOICE_EXECUTABLE_CODECS, lists, budgets, count);
+   if (!chosen) {
+      /* No supported common codec: fail closed instead of sending a
+       * format that a participant could not decode. */
+      room_voice_buses[bus].codec[0] = '\0';
+      return;
+   }
+   rr_room_voice_bus_t *room = &room_voice_buses[bus];
+   if (!strcmp(room->codec, chosen->id)) {
+      return;
+   }
+   char old[5];
+   snprintf(old, sizeof(old), "%s", room->codec);
+   snprintf(room->codec, sizeof(room->codec), "%s", chosen->id);
+   room->muted_until = mono_us() + UINT64_C(300000);
+   room->next_sequence++;
+   for (unsigned i = 0; i < RR_ROOM_VOICE_PARTICIPANTS; i++) {
+      rr_room_voice_participant_t *p = &room_voice_members[i];
+      if (!p->client || p->bus != bus) {
+         continue;
+      }
+      dict *message = dict_new();
+      if (!message) continue;
+      dict_add(message, "msg.type", "roomvoice");
+      dict_add(message, "roomvoice.cmd", "changed");
+      dict_add(message, "roomvoice.room", room->name);
+      dict_add(message, "roomvoice.codec", room->codec);
+      dict_add(message, "roomvoice.reason", reason ? reason : "capability change");
+      dict_add_uint(message, "roomvoice.stream", 128 + bus);
+      ws_send_dict(NULL, p->client, message, WEBSOCKET_OP_TEXT);
+      dict_free(message);
+   }
+   dict *notice = dict_new();
+   if (notice) {
+      char description[256];
+      snprintf(description, sizeof(description),
+               "Room voice codec %s -> %s (%s); audio briefly muted.",
+               old[0] ? old : "none", room->codec,
+               reason ? reason : "membership change");
+      dict_add(notice, "msg.type", "talk");
+      dict_add(notice, "talk.cmd", "msg");
+      dict_add(notice, "talk.from", "RoomVoice");
+      dict_add(notice, "talk.target", room->name);
+      dict_add(notice, "talk.data", description);
+      dict_add(notice, "talk.msg_type", "msg");
+      dict_add_ulong(notice, "msg.ts", now);
+      ws_broadcast_room_dict(NULL, notice, room->name);
+      dict_free(notice);
+   }
 }
 static bool room_voice_signal(rrconn_t *sender, dict *req) {
    const char *room = dict_get(req, "roomvoice.room", "");
@@ -371,6 +456,7 @@ static bool room_voice_signal(rrconn_t *sender, dict *req) {
       unsigned bus = member->bus;
       memset(member, 0, sizeof(*member));
       room_voice_reply(sender, "left", room, bus, false);
+      room_voice_reconcile(bus, "listener left");
       room_voice_reap();
       return true;
    }
@@ -410,6 +496,14 @@ static bool room_voice_signal(rrconn_t *sender, dict *req) {
                "%s", room);
       *empty = (rr_room_voice_participant_t){.client = sender, .bus = bus};
       member = empty;
+      const char *advertised = dict_get(req, "roomvoice.codecs", "");
+      /* Only explicitly advertised, executable codecs are considered.
+       * Older clients have no room-voice codec negotiation. */
+      snprintf(member->codecs, sizeof(member->codecs), "%s",
+               advertised && strlen(advertised) < sizeof(member->codecs) ?
+               advertised : "");
+      member->budget_kbps = dict_get_uint(req, "roomvoice.bandwidth-kbps", 0);
+      room_voice_reconcile(bus, "listener joined");
    }
    if (!member) {
       return false;
@@ -440,6 +534,8 @@ static bool room_voice_media_frame(rrconn_t *sender,
    unsigned bus = f->hdr.stream - 128;
    room_voice_reap();
    if (!room_voice_buses[bus].name[0] ||
+       strcmp(room_voice_buses[bus].codec, "pc16") ||
+       mono_us() < room_voice_buses[bus].muted_until ||
        !room_voice_allowed(sender, room_voice_buses[bus].name) ||
        sender->user->is_muted) {
       return false;
