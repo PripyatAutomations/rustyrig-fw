@@ -86,6 +86,23 @@ static rr_gtk_graph_signal_t routing_plugin_signal(guint32 type) {
       default: return 0;
    }
 }
+/* A renderer ordinal is not a signal type. In particular, IQ/I/Q
+ * sockets must never fall through the legacy PCM-mixer drag resolver. */
+static guint32 routing_plugin_ordinal_signal(guint node, gint ordinal,
+                                            gboolean input) {
+   if (!graph_snapshot || node >= graph_snapshot->node_count || ordinal < 0)
+      return 0;
+   guint row = 0;
+   for (guint i = 0; i < graph_snapshot->typed_port_count &&
+                      i < RR_AUDIO_GRAPH_MAX_TYPED_PORTS; i++) {
+      const rr_ag_view_port_t *port = &graph_snapshot->typed_ports[i];
+      if (port->node != node || port->output == input)
+         continue;
+      if ((gint)row++ == ordinal)
+         return port->signal_type;
+   }
+   return 0;
+}
 static gint routing_plugin_socket_position(guint node, guint32 socket) {
    if (!graph_snapshot || node >= graph_snapshot->node_count) return -1;
    gint slot = 0;
@@ -4987,6 +5004,13 @@ static gboolean routing_drag_target(double x, double y, gint *source_index, doub
       return FALSE;
    }
    const rr_ag_view_node_t *origin_node = &graph_snapshot->nodes[origin];
+   guint32 drag_signal = routing_plugin_ordinal_signal(
+      (guint)origin, graph_drag_channel, graph_drag_mixer);
+   if (drag_signal && drag_signal != RR_SIGNAL_PCM) {
+      /* Typed RF decoder links require a registered destination in the
+       * core executor. Never synthesize an unrelated speaker/PCM route. */
+      return FALSE;
+   }
    routing_offline_target = -1;
    if (routing_offline_pin_target(x, y, origin, source_index, snap_x, snap_y)) {
       return TRUE;
