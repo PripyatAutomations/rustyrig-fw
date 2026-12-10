@@ -173,6 +173,9 @@ bool rrclient_voice_send(rrconn_t *connection, const char *cmd, const char *targ
    return sent;
 }
 void rrclient_room_voice_auto_listen(const char *room) {
+   /* Codec workers must be attached before automatic subscriptions.
+    * Unimplemented compressed formats are never emulated with PCM16. */
+   return;
    rrconn_t *connection = rrclient_connection_context();
    if (!connection || !connection->authenticated || !connection->is_ws ||
        !rrclient_room_is_joined(room) || rrclient_room_offline(room) ||
@@ -272,6 +275,8 @@ static void room_voice_message(const char *event, const char *json,
 }
 static void room_voice_frame(const char *event, const void *data, size_t len,
                              rrconn_t *connection, void *unused) {
+   /* Legacy PCM room frames are no longer a supported network format. */
+   return;
    (void)event;
    (void)unused;
    struct rr_binframe f;
@@ -316,6 +321,12 @@ bool cmd_roomvoice(int argc, char **args) {
       return true;
    }
    const char *cmd = args[1];
+   if (!strcasecmp(cmd, "join") || !strcasecmp(cmd, "talk")) {
+      ui_print(ui_active_window_name(),
+         "Room voice is compressed-only (Opus/AAC/Vorbis). "
+         "Live codec adapters are not connected yet; raw PCM is disabled.");
+      return true;
+   }
    bool talk = !strcasecmp(cmd, "talk");
    const char *room = talk ? (argc >= 4 ? args[3] : rrclient_current_room()) :
                        (argc >= 3 ? args[2] : rrclient_current_room());
