@@ -1896,7 +1896,7 @@ static gboolean poll_local(gpointer unused) {
        * from 48 to 44.1 kHz is a new stream format, not a legacy RX cable.
        * Source IDs stay stable so their independently saved wires survive. */
       uint32_t native_hq_rate =
-         frame.rate == 44100 || frame.rate == 48000 ? frame.rate : 0;
+         rrclient_local_bridge_native_hq_rate(frame.rate);
       if (b->hq_ready && (b->hq_rate != native_hq_rate ||
            !audio_local_rx_status(b->hq_stream, &(rr_audio_stream_status_t){0}))) {
          audio_local_rx_stop(b->hq_stream);
