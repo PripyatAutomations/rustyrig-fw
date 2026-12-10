@@ -15,6 +15,9 @@ bool rrclient_local_bridge_kiwi_tune_or_random(uint64_t hz, const char *mode);
 size_t rrclient_local_bridge_streams(char ids[][64], char vfos[], size_t capacity);
 /* Core-thread query: actual upstream PCM rate before the 16 kHz visualization/mixer resampler, or zero if unavailable. */
 uint32_t rrclient_local_bridge_stream_sample_rate(const char *stream_id);
+/* Core-thread capability probe for a live bridge source. IQ is an
+ * independent complex RF signal, never its demodulated PCM output. */
+bool rrclient_local_bridge_stream_has_iq(const char *stream_id);
 /* Cumulative bytes on local Kiwi's remote sockets (audio and waterfall). Excludes bridge IPC and any server/relay transport already counted. */
 void rrclient_local_bridge_traffic(uint64_t *rx, uint64_t *tx);
 typedef struct {
