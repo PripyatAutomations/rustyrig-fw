@@ -650,6 +650,7 @@ static gboolean room_voice_mix_clock(gpointer unused) {
          continue;
       }
       int32_t mix[RR_ROOM_VOICE_SAMPLES] = {0};
+      bool mixed_speaker[RR_ROOM_VOICE_PARTICIPANTS] = {0};
       unsigned speakers = 0;
       for (unsigned i = 0; i < RR_ROOM_VOICE_PARTICIPANTS; i++) {
          const rr_room_voice_participant_t *p = &room_voice_members[i];
@@ -657,6 +658,7 @@ static gboolean room_voice_mix_clock(gpointer unused) {
              speakers < room->max_speakers &&
              room_voice_allowed(p->client, room->name)) {
             rr_room_voice_mix_accumulate(mix, p->pcm);
+            mixed_speaker[i] = true;
             speakers++;
          }
       }
@@ -668,11 +670,11 @@ static gboolean room_voice_mix_clock(gpointer unused) {
             continue;
          }
          /* Do not send silence to the sole speaker. */
-         if (speakers == 1 && p->pcm_ready && p->talk) continue;
+         if (speakers == 1 && mixed_speaker[i]) continue;
          uint8_t pcm[RR_ROOM_VOICE_SAMPLES * 2];
          rr_room_voice_mix_render_gain(pcm, mix,
-            p->pcm_ready && p->talk && room_voice_allowed(p->client, room->name) ?
-            p->pcm : NULL, room->mixer_gain_percent);
+            mixed_speaker[i] ? p->pcm : NULL,
+            room->mixer_gain_percent);
          uint8_t *packet = NULL;
          int size = rr_binframe_frame(&packet, RR_BINFRAME_SUBSYS_AUDIO,
              "r0s1", RR_BINFRAME_DIR_RX, RR_BINFRAME_VFO_NA,
