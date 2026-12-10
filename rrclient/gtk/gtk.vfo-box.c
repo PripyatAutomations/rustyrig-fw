@@ -83,8 +83,11 @@ void vfo_controls_set_rx_only(bool rx_only) {
    const char *room = gtk_chat_controls_room();
    gboolean sdr = rrclient_media_sdr_vfo(room, NULL, 0, NULL, NULL, NULL);
    if (width_combo) {
-      /* RTL-SDR demodulators have AM/NFM, not a rig IF-width control. */
-      gtk_widget_set_visible(width_combo, !sdr);
+      /* Neither remote SDR slices nor local rrbridge plugins currently
+       * expose a negotiated passband-width command. Don't show an inert
+       * rig IF-width selector that will be rejected by the bridge. */
+      bool local_bridge = room && !g_ascii_strcasecmp(room, "&local-sdr");
+      gtk_widget_set_visible(width_combo, !sdr && !local_bridge);
    }
    if (vfo_ptt_box) {
       gtk_widget_set_visible(vfo_ptt_box, !rx_only);
