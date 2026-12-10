@@ -222,6 +222,7 @@ static void decode_all(void) {
 }
 
 int main(void) {
+   event_init();
    /* Live component and complex IQ frames follow independent typed wires,
     * not the current speaker mix. The same RF frame clocks all consumers. */
    assert(!audio_iq_subscribe("local.sdr.A.hq", 101, "decoder.bad", 1, test_iq_receive, NULL));
@@ -266,7 +267,6 @@ int main(void) {
    assert(rrclient_local_bridge_native_hq_rate(48000) == 48000);
    /* Both native wideband clocks share the stable SDR .hq identity,
     * without ever reusing the original 16 kHz source's saved route. */
-   event_init();
    event_on("client.audio.streams.changed", inventory_changed, NULL);
    audio_enabled = true;
    struct rrclient_rx_audio channels[] = {{"rig-a", "g722", "#a"}, {"rig-b", "opus", "#b"}};
