@@ -309,10 +309,11 @@ typedef struct {
    bool pcm_ready;
    bool talk;
 } rr_room_voice_participant_t;
-/* Until codecs have client-side dedicated encode/decode adapters the
- * only supported room-voice transport is lossless PC16. Never negotiate
- * a format the live room voice sender cannot actually produce. */
-#define RR_ROOM_VOICE_EXECUTABLE_CODECS "pc16"
+/* Fail closed until a compressed encoder AND decoder are connected to
+ * the room voice bus. Never advertise raw PCM as a fallback, and never
+ * negotiate a compressed codec while the server still expects PCM frames.
+ * Only populate this list after the corresponding live media path works. */
+#define RR_ROOM_VOICE_EXECUTABLE_CODECS ""
 static rr_room_voice_bus_t room_voice_buses[RR_ROOM_VOICE_MAX];
 static rr_room_voice_participant_t room_voice_members[RR_ROOM_VOICE_PARTICIPANTS];
 static guint room_voice_mixer_source;
@@ -611,6 +612,9 @@ static bool room_voice_signal(rrconn_t *sender, dict *req) {
  * authenticated join. Do not echo to the sender or publish to rig media. */
 static bool room_voice_media_frame(rrconn_t *sender,
                                    const struct rr_binframe *f) {
+   /* The legacy r0s1/PCM wire format is retired for room voice.
+    * Future room voice frames carry a negotiated compressed fourcc. */
+   if (!RR_ROOM_VOICE_EXECUTABLE_CODECS[0]) return false;
    if (!sender || !f || f->hdr.subsystem != RR_BINFRAME_SUBSYS_AUDIO ||
        f->hdr.direction != RR_BINFRAME_DIR_TX ||
        f->hdr.vfo != RR_BINFRAME_VFO_NA ||
