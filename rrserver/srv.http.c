@@ -32,6 +32,7 @@
 #include <librrprotocol/wire.h>
 #include <librrprotocol/wire-version.h>
 #include <librrprotocol/ws.serial.h>
+#include <rrclient/room.voice.policy.h>
 
 extern time_t now;
 
@@ -277,6 +278,226 @@ cleanup:
  * an accepted call must subsequently obtain call-scoped media attachments
  * (not the shared rig channel registry). No client-supplied from/identity. */
 #ifdef HOST_POSIX
+/* Each room is one authorized, non-rig, WebSocket voice bus. Stream
+ * numbers 128..191 are reserved within codec r0s1; the distinct codec
+ * prevents collision with linked rig streams that share this number range.
+ * All receive copies are strictly limited to explicitly joined listeners. */
+#define RR_ROOM_VOICE_MAX 64
+#define RR_ROOM_VOICE_PARTICIPANTS 256
+typedef struct {
+   char name[128];
+   uint32_t next_sequence;
+   uint64_t window_started;
+   unsigned window_frames;
+} rr_room_voice_bus_t;
+typedef struct {
+   rrconn_t *client;
+   unsigned bus;
+   bool talk;
+} rr_room_voice_participant_t;
+static rr_room_voice_bus_t room_voice_buses[RR_ROOM_VOICE_MAX];
+static rr_room_voice_participant_t room_voice_members[RR_ROOM_VOICE_PARTICIPANTS];
+extern bool ws_client_in_room(const rrconn_t *client, const char *room);
+extern bool ws_room_has_vfos(const char *room);
+static bool room_voice_allowed(rrconn_t *client, const char *room) {
+   return client && client->is_ws && client->authenticated &&
+          client->user && client->user->enabled &&
+          rr_room_voice_eligible(room, ws_room_has_vfos(room)) &&
+          ws_client_in_room(client, room);
+}
+static void room_voice_reap(void) {
+   for (unsigned i = 0; i < RR_ROOM_VOICE_PARTICIPANTS; i++) {
+      rr_room_voice_participant_t *p = &room_voice_members[i];
+      if (!p->client) {
+         continue;
+      }
+      if (p->bus >= RR_ROOM_VOICE_MAX ||
+          !room_voice_allowed(p->client, room_voice_buses[p->bus].name)) {
+         memset(p, 0, sizeof(*p));
+      }
+   }
+   for (unsigned bus = 0; bus < RR_ROOM_VOICE_MAX; bus++) {
+      bool occupied = false;
+      for (unsigned i = 0; i < RR_ROOM_VOICE_PARTICIPANTS; i++) {
+         if (room_voice_members[i].client && room_voice_members[i].bus == bus) {
+            occupied = true;
+            break;
+         }
+      }
+      if (!occupied) {
+         memset(&room_voice_buses[bus], 0, sizeof(room_voice_buses[bus]));
+      }
+   }
+}
+static void room_voice_reply(rrconn_t *client, const char *cmd,
+                             const char *room, unsigned bus, bool talk) {
+   dict *d = dict_new();
+   if (!d) {
+      return;
+   }
+   dict_add(d, "msg.type", "roomvoice");
+   dict_add(d, "roomvoice.cmd", cmd);
+   dict_add(d, "roomvoice.room", room);
+   dict_add_uint(d, "roomvoice.stream", 128u + bus);
+   dict_add_bool(d, "roomvoice.talk", talk);
+   ws_send_dict(NULL, client, d, WEBSOCKET_OP_TEXT);
+   dict_free(d);
+}
+static bool room_voice_signal(rrconn_t *sender, dict *req) {
+   const char *room = dict_get(req, "roomvoice.room", "");
+   const char *cmd = dict_get(req, "roomvoice.cmd", "");
+   if (!sender || !*room || strlen(room) >= 128 ||
+       (strcmp(cmd, "join") && strcmp(cmd, "leave") &&
+        strcmp(cmd, "talk") && strcmp(cmd, "status"))) {
+      return false;
+   }
+   room_voice_reap();
+   rr_room_voice_participant_t *member = NULL, *empty = NULL;
+   for (unsigned i = 0; i < RR_ROOM_VOICE_PARTICIPANTS; i++) {
+      rr_room_voice_participant_t *p = &room_voice_members[i];
+      if (!p->client && !empty) {
+         empty = p;
+      }
+      if (p->client == sender && p->bus < RR_ROOM_VOICE_MAX &&
+          !strcasecmp(room_voice_buses[p->bus].name, room)) {
+         member = p;
+         break;
+      }
+   }
+   if (!strcmp(cmd, "leave")) {
+      if (!member) {
+         return false;
+      }
+      unsigned bus = member->bus;
+      memset(member, 0, sizeof(*member));
+      room_voice_reply(sender, "left", room, bus, false);
+      room_voice_reap();
+      return true;
+   }
+   if (!room_voice_allowed(sender, room)) {
+      ws_send_error(sender, "Room voice requires membership in an ordinary room without VFOs");
+      return false;
+   }
+   if (!strcmp(cmd, "join") && !member) {
+      unsigned subscriptions = 0;
+      for (unsigned i = 0; i < RR_ROOM_VOICE_PARTICIPANTS; i++) {
+         if (room_voice_members[i].client == sender) {
+            subscriptions++;
+         }
+      }
+      if (subscriptions >= 8 || !empty) {
+         return false;
+      }
+      unsigned bus = RR_ROOM_VOICE_MAX;
+      for (unsigned i = 0; i < RR_ROOM_VOICE_MAX; i++) {
+         if (!strcasecmp(room_voice_buses[i].name, room)) {
+            bus = i;
+            break;
+         }
+      }
+      if (bus == RR_ROOM_VOICE_MAX) {
+         for (unsigned i = 0; i < RR_ROOM_VOICE_MAX; i++) {
+            if (!room_voice_buses[i].name[0]) {
+               bus = i;
+               break;
+            }
+         }
+      }
+      if (bus == RR_ROOM_VOICE_MAX) {
+         return false;
+      }
+      snprintf(room_voice_buses[bus].name, sizeof(room_voice_buses[bus].name),
+               "%s", room);
+      *empty = (rr_room_voice_participant_t){.client = sender, .bus = bus};
+      member = empty;
+   }
+   if (!member) {
+      return false;
+   }
+   if (!strcmp(cmd, "talk")) {
+      bool enabled = dict_get_bool(req, "roomvoice.talk", false);
+      /* Muted accounts can listen but may never send room speech. */
+      member->talk = enabled && !sender->user->is_muted;
+   }
+   room_voice_reply(sender, !strcmp(cmd, "status") ? "status" : "joined",
+                    room, member->bus, member->talk);
+   return true;
+}
+/* A room PCM packet is a single 16kHz/mono/S16LE frame <=20ms. The room
+ * identity is NEVER trusted from the frame; sender and bus are bound by the
+ * authenticated join. Do not echo to the sender or publish to rig media. */
+static bool room_voice_media_frame(rrconn_t *sender,
+                                   const struct rr_binframe *f) {
+   if (!sender || !f || f->hdr.subsystem != RR_BINFRAME_SUBSYS_AUDIO ||
+       f->hdr.direction != RR_BINFRAME_DIR_TX ||
+       f->hdr.vfo != RR_BINFRAME_VFO_NA ||
+       f->hdr.rig != RR_BINFRAME_RIG_NA ||
+       memcmp(f->hdr.codec, "r0s1", 4) ||
+       f->hdr.stream < 128 || f->hdr.stream >= 192 ||
+       f->len == 0 || f->len > 640 || (f->len & 1u)) {
+      return false;
+   }
+   unsigned bus = f->hdr.stream - 128;
+   room_voice_reap();
+   if (!room_voice_buses[bus].name[0] ||
+       !room_voice_allowed(sender, room_voice_buses[bus].name) ||
+       sender->user->is_muted) {
+      return false;
+   }
+   bool authorized = false;
+   for (unsigned i = 0; i < RR_ROOM_VOICE_PARTICIPANTS; i++) {
+      rr_room_voice_participant_t *p = &room_voice_members[i];
+      if (p->client == sender && p->bus == bus && p->talk) {
+         authorized = true;
+         break;
+      }
+   }
+   if (!authorized) {
+      return false;
+   }
+   rr_room_voice_bus_t *room = &room_voice_buses[bus];
+   uint64_t current = mono_us();
+   if (!room->window_started || current - room->window_started >= UINT64_C(1000000)) {
+      room->window_started = current;
+      room->window_frames = 0;
+   }
+   /* Bound total room bandwidth even with many speakers. */
+   if (++room->window_frames > 256) {
+      return false;
+   }
+   uint8_t *packet = NULL;
+   int size = rr_binframe_frame(&packet, RR_BINFRAME_SUBSYS_AUDIO,
+       "r0s1", RR_BINFRAME_DIR_RX, RR_BINFRAME_VFO_NA,
+       RR_BINFRAME_RIG_NA, f->hdr.stream, room->next_sequence++,
+       current, f->data, f->len);
+   if (size <= 0 || !packet) {
+      return false;
+   }
+   bool sent = false;
+   for (unsigned i = 0; i < RR_ROOM_VOICE_PARTICIPANTS; i++) {
+      const rr_room_voice_participant_t *p = &room_voice_members[i];
+      rrconn_t *dest = p->client;
+      if (!dest || dest == sender || p->bus != bus ||
+          !room_voice_allowed(dest, room->name)) {
+         continue;
+      }
+      if (dest->native_transport && rr_transport_state(dest->native_transport) == RR_TRANSPORT_OPEN) {
+         size_t queued = rr_transport_queued_bytes(dest->native_transport);
+         if ((size_t)size <= 8192 && queued <= 8192 - (size_t)size) {
+            sent |= rr_transport_send_binary_message(dest->native_transport,
+                       packet, (size_t)size) == RR_TRANSPORT_OK;
+         }
+      }
+#ifdef USE_MONGOOSE
+      else if (dest->conn) {
+         struct mg_str binary = {(char *)packet, (size_t)size};
+         sent |= ws_send_to_cptr(NULL, dest, &binary, WEBSOCKET_OP_BINARY);
+      }
+#endif
+   }
+   free(packet);
+   return sent;
+}
 #define RR_VOICE_MAX_CALLS 32
 struct voice_invite {
    rrconn_t *caller, *callee;
@@ -705,6 +926,8 @@ bool ws_process_dict(rrconn_t *cptr, dict *d) {
       event_emit_dict("hello", cptr, d);
       result = (cptr->cli_version != NULL);
 #ifdef HOST_POSIX
+   } else if (!strcmp(msg_type, "roomvoice")) {
+      result = room_voice_signal(cptr, d);
    } else if (!strcmp(msg_type, "voice")) {
       result = voice_signal(cptr, d);
 #endif
@@ -833,6 +1056,10 @@ bool ws_binframe_process_mg(rrconn_t *client, const char *data, size_t len) {
    }
 
 #ifdef HOST_POSIX
+   if (frame.hdr.subsystem == RR_BINFRAME_SUBSYS_AUDIO &&
+       !memcmp(frame.hdr.codec, "r0s1", 4)) {
+      return room_voice_media_frame(client, &frame);
+   }
    if (frame.hdr.subsystem == RR_BINFRAME_SUBSYS_AUDIO && frame.hdr.stream >= 192 && frame.hdr.direction == RR_BINFRAME_DIR_TX &&
        frame.hdr.rig == RR_BINFRAME_RIG_NA && frame.hdr.vfo == RR_BINFRAME_VFO_NA && !memcmp(frame.hdr.codec, "v0s1", 4)) {
       return voice_media_frame(client, &frame);
