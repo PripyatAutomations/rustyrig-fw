@@ -83,6 +83,15 @@ typedef struct bridge_instance {
 } bridge_instance;
 
 static bridge_instance *bridges[26];
+static rrclient_local_bridge_iq_frame_fn iq_receiver;
+static void *iq_receiver_user;
+void rrclient_local_bridge_set_iq_receiver(rrclient_local_bridge_iq_frame_fn fn,
+                                           void *user) {
+   /* The bridge poll and graph executor both live on the client core
+    * context. The owner must unregister before destroying its userdata. */
+   iq_receiver = fn;
+   iq_receiver_user = fn ? user : NULL;
+}
 /* Retain a Kiwi receiver's live settings for reconnection within this client
  * session. This is deliberately NOT a per-receiver persistent database:
  * new receivers still use the single plugin-wide last-frequency preference. */
@@ -1967,6 +1976,12 @@ static gboolean poll_local(gpointer unused) {
       }
       if (!b->online || !(b->caps.flags & RRP_BRIDGE_RX_IQ)) {
          continue;
+      }
+      /* The raw complex stream has its own typed output. Deliver it before
+       * demodulator-specific tune validation: decoder blocks may operate
+       * even when the host's built-in audio demodulator cannot. */
+      if (iq_receiver) {
+         iq_receiver(b->stream, &frame, iq_receiver_user);
       }
       if (!rr_bridge_iq_dsp_configure(&b->iq_dsp, frame.rate, frame.center_hz, b->frequency_hz, b->mode)) {
          b->iq_bad++;
