@@ -84,10 +84,11 @@ static bool room_voice_request(rrconn_t *connection, const char *cmd,
       dict_add_bool(d, "roomvoice.talk", talk);
    }
    if (!strcmp(cmd, "join")) {
-      /* The current room-voice media adapter can encode/decode PCM16
-       * only. Do not advertise generic radio codecs until the matching
-       * room-voice adapter has been implemented and smoke tested. */
-      dict_add(d, "roomvoice.codecs", "pc16");
+      /* The room voice network format is compressed-only. The existing
+       * fwdsp radio codecs are NOT yet connected to the room voice bus.
+       * Advertise nothing until an actual TX/RX adapter is operational;
+       * a server must reject the join instead of falling back to PCM. */
+      dict_add(d, "roomvoice.codecs", "");
       unsigned bandwidth = (unsigned)cfg_get_int("roomvoice.bandwidth-kbps", 512);
       if (bandwidth < 16 || bandwidth > 100000) bandwidth = 512;
       dict_add_uint(d, "roomvoice.bandwidth-kbps", bandwidth);
@@ -442,24 +443,9 @@ static void voice_pcm_core(const rr_event_message_t *message, void *unused) {
    if (!pcm->length || pcm->length > sizeof(pcm->samples) || (pcm->length & 1u)) {
       return;
    }
-   for (unsigned i = 0; i < RR_ROOM_VOICE_MAX; i++) {
-      room_voice_session_t *room = &room_sessions[i];
-      if (!room->connection || !room->connection->authenticated ||
-          !room->talk || !room->stream ||
-          strcmp(room->codec, "pc16") ||
-          mono_us() < room->muted_until ||
-          cfg_get_bool("roomvoice.audio.mute", false)) continue;
-      uint8_t *packet = NULL;
-      int size = rr_binframe_frame(&packet, RR_BINFRAME_SUBSYS_AUDIO, "r0s1",
-                                  RR_BINFRAME_DIR_TX, RR_BINFRAME_VFO_NA,
-                                  RR_BINFRAME_RIG_NA, room->stream,
-                                  room->sequence++, mono_us(), pcm->samples,
-                                  pcm->length);
-      if (size > 0 && packet) {
-         rrclient_send_tx_audio_frame(room->connection, packet, (size_t)size, false);
-      }
-      free(packet);
-   }
+   /* Room voice never transmits captured PCM over WebSocket.
+    * Once compressed adapters are present, feed this microphone frame
+    * to a named TX encoder, not a raw rr_binframe_frame(r0s1). */
    for (unsigned i = 0; i < VOICE_CLIENT_MAX; i++) {
       voice_call_t *call = &voice_calls[i];
       if (!call->accepted || !call->control || !call->control->authenticated ||
