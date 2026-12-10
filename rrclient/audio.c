@@ -172,7 +172,21 @@ static void audio_iq_snapshot_merge(rr_audio_graph_snapshot_t *snapshot) {
       return;
    }
    guint32 map[RR_AUDIO_GRAPH_MAX_NODES] = {0};
+   bool enabled[RR_AUDIO_GRAPH_MAX_NODES] = {0};
+   for (guint i = 0; i < live->typed_wire_count; i++) {
+      const rr_ag_view_typed_wire_t *wire = &live->typed_wires[i];
+      if (wire->src >= live->node_count || wire->dst >= live->node_count)
+         continue;
+      if (rrclient_local_bridge_stream_has_iq(live->nodes[wire->src].id)) {
+         enabled[wire->src] = true;
+         enabled[wire->dst] = true;
+      }
+   }
    for (guint i = 0; i < live->node_count; i++) {
+      if (!enabled[i]) {
+         map[i] = RR_AUDIO_GRAPH_MAX_NODES;
+         continue;
+      }
       guint32 index = snapshot->node_count;
       for (guint j = 0; j < snapshot->node_count; j++) {
          if (!strcmp(snapshot->nodes[j].id, live->nodes[i].id)) {
@@ -191,7 +205,7 @@ static void audio_iq_snapshot_merge(rr_audio_graph_snapshot_t *snapshot) {
    }
    for (guint i = 0; i < live->typed_port_count; i++) {
       rr_ag_view_port_t port = live->typed_ports[i];
-      if (port.node >= live->node_count ||
+      if (port.node >= live->node_count || !enabled[port.node] ||
           map[port.node] >= snapshot->node_count) continue;
       port.node = map[port.node];
       bool exists = false;
@@ -208,6 +222,7 @@ static void audio_iq_snapshot_merge(rr_audio_graph_snapshot_t *snapshot) {
    for (guint i = 0; i < live->typed_wire_count; i++) {
       rr_ag_view_typed_wire_t wire = live->typed_wires[i];
       if (wire.src >= live->node_count || wire.dst >= live->node_count ||
+          !enabled[wire.src] || !enabled[wire.dst] ||
           map[wire.src] >= snapshot->node_count ||
           map[wire.dst] >= snapshot->node_count ||
           snapshot->typed_wire_count >= RR_AUDIO_GRAPH_MAX_TYPED_WIRES) continue;
