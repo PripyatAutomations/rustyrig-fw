@@ -18,7 +18,7 @@ typedef struct client_room {
    char vfos[512];
    char topic[512];
    uint32_t vfo_mask;
-   bool tx_control, offline;
+   bool tx_control, offline, has_vfos;
    bool rx_tunable;
    uint32_t rx_tuning_mask;
    char active_vfo;
@@ -491,6 +491,7 @@ bool rrclient_room_set_vfo_mask(const char *room, unsigned long mask) {
    for (client_room_t *r = room_chain(name); r; r = is_local_sdr(name) ? NULL : r->next) {
       if (!strcasecmp(r->name, name)) {
          r->vfo_mask = (uint32_t)mask;
+         if (mask) r->has_vfos = true;
          break;
       }
    }
@@ -616,6 +617,26 @@ uint32_t rrclient_room_rx_tuning_mask(const char *room) {
    return 0;
 }
 
+void rrclient_room_set_has_vfos(const char *room, bool enabled) {
+   const char *name = canonical(room);
+   for (client_room_t *r = room_chain(name); r;
+        r = is_local_sdr(name) ? NULL : r->next) {
+      if (!strcasecmp(r->name, name)) {
+         r->has_vfos = enabled;
+         return;
+      }
+   }
+}
+bool rrclient_room_has_vfos(const char *room) {
+   const char *name = canonical(room);
+   for (client_room_t *r = room_chain(name); r;
+        r = is_local_sdr(name) ? NULL : r->next) {
+      if (!strcasecmp(r->name, name)) {
+         return r->has_vfos || r->vfo_mask != 0 || r->vfos[0] != 0;
+      }
+   }
+   return false;
+}
 uint32_t rrclient_room_vfo_mask(const char *room) {
    const char *name = canonical(room);
 
