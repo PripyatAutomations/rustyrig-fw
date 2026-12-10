@@ -97,6 +97,8 @@ defconfig_t defcfg[] = {
    {"dcc.audio.encrypt", "false", "Encrypt DCC audio when compiled with RTP encryption", DEFCONFIG_BOOL, NULL},
    {"dcc.audio.mute", "false", "Mute microphone on client-to-client DCC audio sessions", DEFCONFIG_BOOL, NULL},
    {"voice.audio.mute", "false", "Mute microphone on rrprotocol peer voice calls", DEFCONFIG_BOOL, NULL},
+   {"roomvoice.audio.mute", "false", "Locally mute room voice microphone even when room TALK is enabled", DEFCONFIG_BOOL, NULL},
+   {"roomvoice.bandwidth-kbps", "512", "Advertised room voice link budget in kbit/s; codec selection remains automatic", DEFCONFIG_UINT, NULL},
    {"media.direct.prefer", "true", "Prefer authenticated direct RTP audio when available", DEFCONFIG_BOOL, NULL},
    {"server.cap.optional-meta", "true", "Negotiate optional object metadata extensions (false selects the v2 baseline)", DEFCONFIG_BOOL, NULL},
    {"server.login-timeout", "120", "Maximum seconds for each RustyRig login attempt including initial catalog synchronization; 0 uses 120", DEFCONFIG_UINT, NULL},
