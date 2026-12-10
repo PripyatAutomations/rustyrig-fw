@@ -20,6 +20,7 @@
 #include <libfwdspmgr/pipeline.recipe.h>
 #include <rrclient/recordings.h>
 #include <rrclient/audio.graph.h>
+#include <rrclient/iq.router.h>
 #include <rrclient/signal.gate.h>
 #include <rrclient/audio.route.model.h>
 #include <rrclient/audio.pulse-profiles.h>
@@ -69,6 +70,118 @@ bool gst_active = false;
 static char rx_codec[5] = {0};
 
 static char tx_codec[5] = {0};
+
+/* The operator's decoder wires, not a selected speaker mixer, own RF IQ
+ * fanout. Each subscription is a typed graph edge with a stable ID.
+ * The core thread owns all connections and the bridge producer callback. */
+#define RRCLIENT_IQ_MAX_CONSUMERS 64
+typedef struct {
+   guint64 wire_id;
+   char destination[64];
+   guint32 socket;
+   rr_audio_graph_typed_receive_fn receive;
+   void *user;
+} rrclient_iq_consumer_t;
+static rr_audio_graph_t *iq_live_graph;
+static rrclient_iq_consumer_t iq_live_consumers[RRCLIENT_IQ_MAX_CONSUMERS];
+
+static gboolean audio_iq_receive(const char *destination, guint32 socket,
+                                 guint32 type, const void *payload,
+                                 gsize bytes, void *unused) {
+   (void)unused;
+   for (unsigned i = 0; i < G_N_ELEMENTS(iq_live_consumers); i++) {
+      const rrclient_iq_consumer_t *consumer = &iq_live_consumers[i];
+      if (consumer->wire_id && consumer->socket == socket &&
+          !strcmp(consumer->destination, destination)) {
+         return consumer->receive(destination, socket, type, payload,
+                                  bytes, consumer->user);
+      }
+   }
+   return FALSE;
+}
+
+static void audio_iq_bridge_frame(const char *source,
+                                  const struct rrp_bridge_iq_frame *frame,
+                                  void *unused) {
+   (void)unused;
+   if (iq_live_graph && frame) {
+      rr_iq_route_frame(iq_live_graph, source, frame, audio_iq_receive, NULL);
+   }
+}
+
+guint64 audio_iq_subscribe(const char *source, guint32 output_socket,
+                          const char *destination, guint32 input_socket,
+                          rr_audio_graph_typed_receive_fn receive, void *user) {
+   if (!source || strlen(source) != 11 || !g_str_has_prefix(source, "local.sdr.") ||
+       source[10] < 'A' || source[10] > 'Z' ||
+       !destination || !*destination || strlen(destination) >= 64 ||
+       !strcmp(source, destination) || !input_socket || !receive) {
+      return 0;
+   }
+   guint32 signal = output_socket == RRCLIENT_IQ_SOCKET_COMPLEX ? RR_SIGNAL_IQ :
+                    (output_socket == RRCLIENT_IQ_SOCKET_I ||
+                     output_socket == RRCLIENT_IQ_SOCKET_Q) ? RR_SIGNAL_REAL : 0;
+   if (!signal) return 0;
+   rrclient_iq_consumer_t *free_slot = NULL;
+   for (unsigned i = 0; i < G_N_ELEMENTS(iq_live_consumers); i++) {
+      rrclient_iq_consumer_t *consumer = &iq_live_consumers[i];
+      if (!consumer->wire_id && !free_slot) free_slot = consumer;
+      if (consumer->wire_id && consumer->socket == input_socket &&
+          !strcmp(consumer->destination, destination)) return 0;
+   }
+   if (!free_slot) return 0;
+   if (!iq_live_graph) iq_live_graph = rr_audio_graph_new();
+   if (!iq_live_graph) return 0;
+   if (rr_audio_graph_add_node(iq_live_graph, source, RR_AG_SOURCE)) {
+      rr_audio_graph_port_register_named(iq_live_graph, source,
+          RRCLIENT_IQ_SOCKET_COMPLEX, RR_SIGNAL_IQ, TRUE, 0, FALSE, "IQ");
+      rr_audio_graph_port_register_named(iq_live_graph, source,
+          RRCLIENT_IQ_SOCKET_I, RR_SIGNAL_REAL, TRUE, 0, FALSE, "I");
+      rr_audio_graph_port_register_named(iq_live_graph, source,
+          RRCLIENT_IQ_SOCKET_Q, RR_SIGNAL_REAL, TRUE, 0, FALSE, "Q");
+   }
+   rr_audio_graph_add_node(iq_live_graph, destination, RR_AG_SINK);
+   if (!rr_audio_graph_port_register_named(iq_live_graph, destination,
+           input_socket, signal, FALSE, 0, FALSE,
+           signal == RR_SIGNAL_IQ ? "IQ IN" : "REAL IN")) {
+      /* A previously allocated but disconnected sink may be reused. */
+   }
+   guint64 wire_id = 0;
+   if (!rr_audio_graph_port_connect(iq_live_graph, source, output_socket,
+                                     destination, input_socket, &wire_id)) {
+      return 0;
+   }
+   *free_slot = (rrclient_iq_consumer_t){
+      .wire_id = wire_id, .socket = input_socket,
+      .receive = receive, .user = user
+   };
+   g_strlcpy(free_slot->destination, destination,
+             sizeof(free_slot->destination));
+   rrclient_local_bridge_set_iq_receiver(audio_iq_bridge_frame, NULL);
+   return wire_id;
+}
+
+bool audio_iq_unsubscribe(guint64 wire_id) {
+   if (!wire_id || !iq_live_graph) return false;
+   for (unsigned i = 0; i < G_N_ELEMENTS(iq_live_consumers); i++) {
+      rrclient_iq_consumer_t *consumer = &iq_live_consumers[i];
+      if (consumer->wire_id != wire_id) continue;
+      if (!rr_audio_graph_port_disconnect(iq_live_graph, wire_id)) return false;
+      memset(consumer, 0, sizeof(*consumer));
+      bool any = false;
+      for (unsigned j = 0; j < G_N_ELEMENTS(iq_live_consumers); j++) {
+         if (iq_live_consumers[j].wire_id) any = true;
+      }
+      if (!any) {
+         rrclient_local_bridge_set_iq_receiver(NULL, NULL);
+         rr_audio_graph_free(iq_live_graph);
+         iq_live_graph = NULL;
+      }
+      return true;
+   }
+   return false;
+}
+
 
 static time_t tx_pcm_warned = 0;
 /* Capture and core can access the TX patch concurrently. */
@@ -7678,6 +7791,13 @@ void audio_stop_codec(bool is_tx) {
 }
 
 void ws_audio_shutdown(void) {
+   /* Stop bridge callbacks before invalidating decoder userdata/graph wires. */
+   rrclient_local_bridge_set_iq_receiver(NULL, NULL);
+   if (iq_live_graph) {
+      rr_audio_graph_free(iq_live_graph);
+      iq_live_graph = NULL;
+   }
+   memset(iq_live_consumers, 0, sizeof(iq_live_consumers));
    rr_vrig_audio_shutdown();
    rr_vrig_mix_shutdown();
    audio_gain_flush(NULL);
