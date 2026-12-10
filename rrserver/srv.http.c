@@ -35,6 +35,8 @@
 #include <rrclient/room.voice.policy.h>
 #include <rrclient/room.voice.codec.h>
 #include <rrclient/room.voice.mix.h>
+#include <rrclient/audio.graph.h>
+#include <rrclient/signal.gate.h>
 
 extern time_t now;
 
@@ -647,9 +649,11 @@ static gboolean room_voice_mix_clock(gpointer unused) {
             continue;
          }
          /* Do not send silence to the sole speaker. */
-         if (speakers == 1 && p->pcm_ready) continue;
+         if (speakers == 1 && p->pcm_ready && p->talk) continue;
          uint8_t pcm[RR_ROOM_VOICE_SAMPLES * 2];
-         rr_room_voice_mix_render(pcm, mix, p->pcm_ready ? p->pcm : NULL);
+         rr_room_voice_mix_render(pcm, mix,
+            p->pcm_ready && p->talk && room_voice_allowed(p->client, room->name) ?
+            p->pcm : NULL);
          uint8_t *packet = NULL;
          int size = rr_binframe_frame(&packet, RR_BINFRAME_SUBSYS_AUDIO,
              "r0s1", RR_BINFRAME_DIR_RX, RR_BINFRAME_VFO_NA,
@@ -682,6 +686,34 @@ static gboolean room_voice_mix_clock(gpointer unused) {
       return G_SOURCE_REMOVE;
    }
    return G_SOURCE_CONTINUE;
+}
+/* The template's instantiated mixer is represented in the same shared
+ * server graph as the rig chain, while runtime DSP is driven by the
+ * independent 20ms room clock above. No radio/PTT edges are added. */
+void rrserver_room_voice_graph_append(rr_audio_graph_t *graph) {
+   if (!graph) return;
+   for (unsigned i = 0; i < RR_ROOM_VOICE_MAX; i++) {
+      const rr_room_voice_bus_t *bus = &room_voice_buses[i];
+      if (!bus->name[0] || !rr_room_voice_eligible(bus->name,
+                         ws_room_has_vfos(bus->name))) continue;
+      char id[64];
+      if (!rr_room_voice_node_id(id, "server", bus->name) ||
+          !rr_audio_graph_add_node(graph, id, RR_AG_MIXER)) {
+         continue;
+      }
+      rr_audio_graph_set_pcm_rates(graph, id, 16000, 16000);
+      rr_audio_graph_set_input_policy(graph, id, RR_AG_INPUT_MIX);
+      rr_audio_graph_set_health(graph, id,
+          !strcmp(bus->codec, "pc16") ? RR_AG_HEALTHY : RR_AG_STOPPED);
+      rr_audio_graph_port_register_named(graph, id, 1,
+          RR_SIGNAL_PCM, FALSE, 16000, TRUE, "PARTICIPANTS");
+      rr_audio_graph_port_register_named(graph, id, 2,
+          RR_SIGNAL_PCM, TRUE, 16000, FALSE, "ROOM MIX");
+      rr_audio_graph_port_register_named(graph, id, 3,
+          RR_SIGNAL_BOOL, FALSE, 0, FALSE, "MUTE");
+      rr_audio_graph_port_register_named(graph, id, 4,
+          RR_SIGNAL_BOOL, TRUE, 0, FALSE, "ACTIVE");
+   }
 }
 #define RR_VOICE_MAX_CALLS 32
 struct voice_invite {
