@@ -10,6 +10,7 @@
 #include <librustyaxe/core.h>
 #include <stddef.h>
 #include <rrclient/audio.engine.h>
+#include <rrclient/audio.graph.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -78,6 +79,16 @@ bool audio_recording_play(const char *path);
 void audio_recording_play_stop(void);
 void audio_recording_play_collect(void);
 extern bool gst_active;
+
+/* Core-thread typed IQ subscriptions for decoder/plugin blocks. Connections
+ * are real typed graph wires; no implicit PCM/mixer routing takes place.
+ * A source exposes 101=IQ, 102=I, 103=Q. Receiver callbacks must copy
+ * borrowed frames before returning if processing asynchronously.
+ * Unsubscribe before releasing the consumer's userdata. */
+guint64 audio_iq_subscribe(const char *source, guint32 output_socket,
+                          const char *destination, guint32 input_socket,
+                          rr_audio_graph_typed_receive_fn receive, void *user);
+bool audio_iq_unsubscribe(guint64 wire_id);
 
 extern bool audio_init(void);
 /* Low-rate local SDR PCM joins the 16 kHz radio bus, shared with remote codecs/modems; higher-rate sources enter the 44.1/48 kHz HQ mixer directly. PCM formats
