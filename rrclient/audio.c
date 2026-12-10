@@ -944,8 +944,11 @@ bool audio_local_sdr_source_id(const char *id) {
       return false;
    }
    const char *name = id + 10;
-   return *name && strlen(name) < 32 &&
-          strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == strlen(name);
+   size_t len = strlen(name);
+   bool hq = len > 3 && !strcmp(name + len - 3, ".hq");
+   size_t base_len = hq ? len - 3 : len;
+   return base_len > 0 && base_len < 32 &&
+          strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == base_len;
 }
 static bool audio_local_sdr_save_route(const char *id, char route) {
    char *key = g_strdup_printf(LOCAL_SDR_ROUTE_PREFIX "%s.route", id);
@@ -976,7 +979,7 @@ static void audio_local_sdr_publish_saved(const char *key, const char *value, vo
    if (!rr_audio_graph_add_node(graph, id, RR_AG_SOURCE)) {
       return;
    }
-   rr_audio_graph_set_pcm_rates(graph, id, 0, 16000);
+   rr_audio_graph_set_pcm_rates(graph, id, 0, g_str_has_suffix(id, ".hq") ? 48000 : 16000);
    rr_audio_graph_set_health(graph, id, RR_AG_STOPPED);
    rr_audio_graph_set_route(graph, id, value[0]);
    unsigned mask = value[0] == 'L' ? RR_AG_CHANNEL_LEFT :
@@ -1032,7 +1035,9 @@ static char audio_local_sdr_route(const char *id) {
    char *key = g_strdup_printf("audio.graph.local-sdr.%s.route", id);
    char *saved = rrclient_database_setting_get(key);
    g_free(key);
-   char route = saved && strlen(saved) == 1 && strchr("LRSM", saved[0]) ? saved[0] : (audio_graph_auto_plumb() ? 'S' : 'M');
+   /* Never infer a legacy RX mixer wire for a new HQ identity. */
+   char route = saved && strlen(saved) == 1 && strchr("LRSM", saved[0]) ? saved[0] :
+                (g_str_has_suffix(id, ".hq") ? 'M' : (audio_graph_auto_plumb() ? 'S' : 'M'));
    /* The Kiwi bridge's A-Z routes are also used by the graph snapshot.
     * Never report a default 'S' when the operator has explicitly muted
     * that source, including after its decoder re-registers. */
@@ -3210,10 +3215,10 @@ size_t audio_rx_streams(struct rrclient_rx_stream *streams, size_t capacity) {
       count++;
    }
 
-   char local_ids[26][64], vfos[26];
-   size_t local_count = rrclient_local_bridge_streams(local_ids, vfos, 26);
+   char local_ids[52][64], vfos[52];
+   size_t local_count = rrclient_local_bridge_streams(local_ids, vfos, 52);
 
-   for (size_t i = 0; i < local_count && i < 26; i++) {
+   for (size_t i = 0; i < local_count && i < 52; i++) {
       if (streams && count < capacity) {
          struct rrclient_rx_stream *stream = &streams[count];
          memset(stream, 0, sizeof(*stream));
@@ -3221,7 +3226,7 @@ size_t audio_rx_streams(struct rrclient_rx_stream *streams, size_t capacity) {
          snprintf(stream->server, sizeof(stream->server), "%s", "Local");
          snprintf(stream->room, sizeof(stream->room), "%s", "&local-sdr");
          snprintf(stream->uuid, sizeof(stream->uuid), "local.sdr.vfo_%c", (char)('a' + vfos[i] - 'A'));
-         snprintf(stream->codec, sizeof(stream->codec), "%s", "pc16");
+         snprintf(stream->codec, sizeof(stream->codec), "%s", g_str_has_suffix(stream->id, ".hq") ? "pcm48" : "pc16");
          stream->output = audio_local_sdr_route(stream->id);
          stream->source_rate_hz = rrclient_local_bridge_stream_sample_rate(stream->id);
       }
@@ -6298,7 +6303,8 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
             if (!audio_stream_engine(node->id)) {
                node->health = RR_AG_STOPPED;
                node->pcm_output = true;
-               node->rate_hz = node->downstream_rate_hz = 16000;
+               node->rate_hz = node->downstream_rate_hz =
+                  g_str_has_suffix(node->id, ".hq") ? 48000 : 16000;
                node->channels = 1;
                node->sample_format = RR_PCM_S16LE;
             }
