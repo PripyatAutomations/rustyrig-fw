@@ -70,6 +70,7 @@ typedef struct bridge_instance {
    uint64_t pending, serial, frequency_hz, pending_hz;
    uint64_t traffic_rx, traffic_tx;
    uint64_t rf_rows_received, rf_rows_published;
+   bool rf_stalled;
    gint64 rf_report_at, rf_ui_last_emit;
    rr_local_bridge_stats_t stats;
    char pending_mode[16];
@@ -1979,6 +1980,10 @@ static gboolean poll_local(gpointer unused) {
          break;
       }
       b->rf_rows_received++;
+      if (b->rf_stalled) {
+         Log(LOG_INFO, "local.bridge.rf", "%s RF spectrum IPC recovered (valid rows arriving)", b->stream);
+         b->rf_stalled = false;
+      }
       latest_rf_row = row;
       latest_rf_valid = true;
    }
@@ -2002,6 +2007,11 @@ static gboolean poll_local(gpointer unused) {
       gint64 current = g_get_monotonic_time();
 
       if (!b->rf_report_at || current - b->rf_report_at >= 10000000) {
+         if (!b->rf_rows_received && !b->rf_stalled) {
+            b->rf_stalled = true;
+            Log(LOG_WARN, "local.bridge.rf", "%s RF waterfall has no spectrum IPC rows after 10s (socket=%s, active-vfo=%c); check bridge W/F receive/send counters",
+                b->stream, b->spectrum >= 0 ? "open" : "closed", rrclient_room_active_vfo("&local-sdr"));
+         }
          Log(LOG_DEBUG, "local.bridge.rf", "%s RF/10s received=%llu published=%llu active-vfo=%c socket=%s", b->stream, (unsigned long long)b->rf_rows_received,
              (unsigned long long)b->rf_rows_published, rrclient_room_active_vfo("&local-sdr"), b->spectrum >= 0 ? "open" : "closed");
          b->rf_report_at = current;
