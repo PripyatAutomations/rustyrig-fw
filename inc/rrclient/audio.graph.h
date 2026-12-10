@@ -54,6 +54,11 @@ bool rr_audio_graph_port_disconnect(rr_audio_graph_t *graph, guint64 wire_id);
 typedef gboolean (*rr_audio_graph_typed_receive_fn)(
    const char *destination, guint32 socket_id, guint32 signal_type,
    const void *payload, gsize bytes, void *user);
+/* Count actual connected consumers so high-rate IQ conversion can be skipped
+ * when no component decoder is wired to the source. */
+gsize rr_audio_graph_port_subscribers(const rr_audio_graph_t *graph,
+                                     const char *source, guint32 source_socket,
+                                     guint32 signal_type);
 gsize rr_audio_graph_port_emit(const rr_audio_graph_t *graph,
                               const char *source, guint32 source_socket,
                               guint32 signal_type, const void *payload,
