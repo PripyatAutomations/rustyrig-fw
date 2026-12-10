@@ -64,8 +64,8 @@ typedef struct bridge_instance {
    unsigned rate;
    gint64 resampler_retry_at, audio_retry_at, iq_report_at, iq_notice_at;
    uint64_t iq_pcm_frames, iq_audio_failures;
-   uint64_t rx_pcm_frames, rx_pcm_delivered, rx_pcm_rejected;
-   uint64_t rx_pcm_samples, rx_pcm_lost_samples;
+   uint64_t rx_pcm_frames, legacy_mix_queued, legacy_mix_skipped;
+   uint64_t rx_pcm_samples, legacy_mix_skipped_samples;
    gint64 rx_pcm_report_at;
    uint64_t pending, serial, frequency_hz, pending_hz;
    uint64_t traffic_rx, traffic_tx;
@@ -1378,10 +1378,10 @@ static void local_pcm(const char *name, const void *pcm, size_t bytes, void *use
       b->rx_pcm_frames++;
       b->rx_pcm_samples += bytes / sizeof(int16_t);
       if (audio_local_rx_push(b->stream, pcm, bytes / sizeof(int16_t))) {
-         b->rx_pcm_delivered++;
+         b->legacy_mix_queued++;
       } else {
-         b->rx_pcm_rejected++;
-         b->rx_pcm_lost_samples += bytes / sizeof(int16_t);
+         b->legacy_mix_skipped++;
+         b->legacy_mix_skipped_samples += bytes / sizeof(int16_t);
       }
       gint64 now_us = g_get_monotonic_time();
       if (!b->rx_pcm_report_at) b->rx_pcm_report_at = now_us;
@@ -1389,16 +1389,19 @@ static void local_pcm(const char *name, const void *pcm, size_t bytes, void *use
          rr_audio_stream_status_t status = {0};
          bool registered = audio_local_rx_status(b->stream, &status);
          bool muted = registered && status.route == 'M';
-         Log(b->rx_pcm_rejected && !muted ? LOG_WARN : LOG_INFO, "local.bridge.audio",
-             "%s [%s] PCM: interval_ms=%lld callbacks=%llu mixer_accepted=%llu mixer_not_accepted=%llu samples=%llu mixer_not_accepted_samples=%llu rx-source=%s route=%c input_rate=%u Hz mixer_queued=%zu mixer_dropped_total=%llu mixer_starvation_total=%llu",
+         /* The return value of audio_local_rx_push() describes only the
+          * legacy mixer queue. The function has already fanned samples out
+          * to graph consumers, so a skipped legacy queue is not PCM loss. */
+         Log(b->legacy_mix_skipped && !muted ? LOG_WARN : LOG_DEBUG, "local.bridge.audio",
+             "%s [%s] PCM: interval_ms=%lld callbacks=%llu samples=%llu legacy_mix_queued=%llu legacy_mix_skipped=%llu legacy_mix_skipped_samples=%llu legacy_route=%c input_rate=%u Hz legacy_queue=%zu legacy_dropped_total=%llu legacy_starvation_total=%llu",
              b->stream, b->driver, (long long)((now_us - b->rx_pcm_report_at) / 1000),
-             (unsigned long long)b->rx_pcm_frames, (unsigned long long)b->rx_pcm_delivered,
-             (unsigned long long)b->rx_pcm_rejected, (unsigned long long)b->rx_pcm_samples,
-             (unsigned long long)b->rx_pcm_lost_samples, registered ? (muted ? "not routed to primary mix" : "registered") : "missing",
-             registered ? status.route : '?', b->rate, status.queued_frames,
-             (unsigned long long)status.dropped_frames, (unsigned long long)status.starvation_events);
-         b->rx_pcm_frames = b->rx_pcm_delivered = b->rx_pcm_rejected = 0;
-         b->rx_pcm_samples = b->rx_pcm_lost_samples = 0;
+             (unsigned long long)b->rx_pcm_frames, (unsigned long long)b->rx_pcm_samples,
+             (unsigned long long)b->legacy_mix_queued, (unsigned long long)b->legacy_mix_skipped,
+             (unsigned long long)b->legacy_mix_skipped_samples, registered ? status.route : '?',
+             b->rate, status.queued_frames, (unsigned long long)status.dropped_frames,
+             (unsigned long long)status.starvation_events);
+         b->rx_pcm_frames = b->legacy_mix_queued = b->legacy_mix_skipped = 0;
+         b->rx_pcm_samples = b->legacy_mix_skipped_samples = 0;
          b->rx_pcm_report_at = now_us;
       }
    }
