@@ -121,10 +121,14 @@ static void frontend_gtk_apply_vfo_state(const char *vfo, const char *room, bool
       snprintf(selection, sizeof(selection), "%s/%s", room, vfo);
       const char *displayed = g_object_get_data(G_OBJECT(entry), "rr-displayed-vfo");
 
+      extern time_t freqentry_last_send;
       bool switching = !displayed || strcmp(displayed, selection);
+      if (switching) {
+         /* Pending tune feedback belongs to one VFO selection only. */
+         freqentry_last_send = 0;
+      }
       /* Until a new tuning setpoint is observed, do not repaint the entry from an older bridge/poll echo. That stale repaint made the next digit +/- operation
        * jump back to the receiver's original frequency. Scope the guard to this displayed VFO; never carry it across rooms. */
-      extern time_t freqentry_last_send;
 
       if (!switching && freqentry_last_send > 0 && gtk_freq_entry_get_frequency(fe) == (unsigned long)freq) {
          /* The bridge acknowledged the latest displayed setpoint. */
@@ -506,8 +510,18 @@ static gboolean frontend_gtk_ui_deliver(gpointer opaque) {
          break;
       }
       case GTK_UI_FREQ: {
+         /* Legacy frequency posts lack an acknowledged VFO identity.
+          * Never let them bypass the guarded, room-scoped snapshot path
+          * after the operator has just tuned a receiver. */
          if (freq_entry && !gtk_freq_entry_is_editing(GTK_FREQ_ENTRY(freq_entry))) {
-            gtk_freq_entry_set_frequency(GTK_FREQ_ENTRY(freq_entry), d->freq);
+            extern time_t freqentry_last_send;
+            GtkFreqEntry *fe = GTK_FREQ_ENTRY(freq_entry);
+            if (freqentry_last_send > 0 && gtk_freq_entry_get_frequency(fe) == (unsigned long)d->freq) {
+               freqentry_last_send = 0;
+            }
+            if (!freqentry_last_send || now < freqentry_last_send || now - freqentry_last_send >= 5) {
+               gtk_freq_entry_set_frequency(fe, d->freq);
+            }
          }
          break;
       }
