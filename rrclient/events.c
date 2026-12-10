@@ -797,6 +797,7 @@ static void rrclient_handle_join(const char *event, const char *data, rrconn_t *
          rrclient_room_join(m_room);
          rrclient_room_set_offline(m_room, false);
          bool has_vfos = dict_get_bool(d, "room.has-vfos", false);
+         rrclient_room_set_has_vfos(m_room, has_vfos);
          const char *room_uuids = dict_get(d, "talk.vfos", "");
 
          /* A room-vfo UUID announcement may arrive before JOIN is processed. A zero legacy mask in that JOIN must not discard an SDR binding. */
@@ -901,6 +902,9 @@ static void rrclient_handle_room_vfo(const char *event, const char *data, rrconn
    const char *vfos = dict_get(d, "talk.vfos", "");
 
    if (room) {
+      if (dict_get_type(d, "room.has-vfos") != VAL_END) {
+         rrclient_room_set_has_vfos(room, dict_get_bool(d, "room.has-vfos", false));
+      }
       /* UUID-backed SDR bindings are not represented by the old native VFO bitmask. A zero mask must not erase their VFO controls. */
       if (*vfos) {
          rrclient_room_set_vfos(room, vfos);
