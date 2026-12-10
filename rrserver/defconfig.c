@@ -179,6 +179,8 @@ defconfig_t defcfg[] = {
    {"domain", NULL, "Required cluster/domain name shared by all linked servers (1-253 ASCII letters, digits, dots, hyphens or underscores)"},
    {"station.name", "rustyrig", "Site name used by #<station> lobby and default rig room names"},
    {"audio.test-mode", "true", "Advertise tone and pink-noise test codec variants", DEFCONFIG_BOOL, NULL},
+   {"roomvoice.template.gain-percent", "100", "Default room voice mixer output level (1-400 percent), copied on room creation", DEFCONFIG_UINT, NULL},
+   {"roomvoice.template.max-speakers", "8", "Maximum simultaneous PCM speakers per room mixer (1-32), copied on room creation", DEFCONFIG_UINT, NULL},
    {"site:coordinates", NULL, "Station coordinates as latitude,longitude (optional)"},
    {"site:gridsquare", NULL, "Station Maidenhead grid square (optional)"},
    {"chat.log", "true", "Should we log the chat to text files by date/rig?", DEFCONFIG_BOOL, NULL},
