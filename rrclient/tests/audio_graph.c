@@ -110,6 +110,31 @@ static void typed_port_graph_tests(void) {
    rr_audio_graph_free(g);
    rr_audio_graph_free(server);
 }
+/* RF samples and their real components are distinct typed signals. */
+static void iq_splitter_port_tests(void) {
+   rr_audio_graph_t *graph = rr_audio_graph_new();
+   rr_audio_graph_snapshot_t *view = g_new0(rr_audio_graph_snapshot_t, 1);
+   assert(graph && view);
+   assert(rr_audio_graph_add_node(graph, "local.sdr.A", RR_AG_SOURCE));
+   assert(rr_audio_graph_add_node(graph, "iq.splitter", RR_AG_PROCESSOR));
+   assert(rr_audio_graph_add_node(graph, "decoder.i", RR_AG_SINK));
+   assert(rr_audio_graph_add_node(graph, "control.cv", RR_AG_SINK));
+   assert(rr_audio_graph_port_register_named(graph, "local.sdr.A", 101, RR_SIGNAL_IQ, TRUE, 0, FALSE, "IQ"));
+   assert(rr_audio_graph_port_register_named(graph, "iq.splitter", 1, RR_SIGNAL_IQ, FALSE, 0, FALSE, "IQ IN"));
+   assert(rr_audio_graph_port_register_named(graph, "iq.splitter", 2, RR_SIGNAL_REAL, TRUE, 0, FALSE, "I OUT"));
+   assert(rr_audio_graph_port_register_named(graph, "iq.splitter", 3, RR_SIGNAL_REAL, TRUE, 0, FALSE, "Q OUT"));
+   assert(rr_audio_graph_port_register_named(graph, "decoder.i", 1, RR_SIGNAL_REAL, FALSE, 0, FALSE, "Samples"));
+   assert(rr_audio_graph_port_register_named(graph, "control.cv", 1, RR_SIGNAL_NUMBER, FALSE, 0, FALSE, "CV"));
+   assert(rr_audio_graph_port_connect(graph, "local.sdr.A", 101, "iq.splitter", 1, NULL));
+   assert(rr_audio_graph_port_connect(graph, "iq.splitter", 2, "decoder.i", 1, NULL));
+   assert(!rr_audio_graph_port_connect(graph, "iq.splitter", 3, "control.cv", 1, NULL));
+   assert(rr_audio_graph_snapshot(graph, view));
+   assert(view->typed_wire_count == 2 && view->typed_port_count == 6);
+   assert(view->typed_ports[2].signal_type == RR_SIGNAL_REAL);
+   g_free(view);
+   rr_audio_graph_free(graph);
+}
+
 static void global_rig_graph_tests(void) {
    rr_audio_graph_t *source = rr_audio_graph_new();
    rr_audio_graph_t *server = rr_audio_graph_new();
@@ -259,6 +284,7 @@ static void graph_capacity_test(void) {
    rr_audio_graph_free(g);
 }
 int main(void) {
+   iq_splitter_port_tests();
    typed_port_graph_tests();
    global_rig_graph_tests();
    clock_domain_tests();
