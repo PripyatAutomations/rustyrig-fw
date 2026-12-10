@@ -18,6 +18,14 @@ uint32_t rrclient_local_bridge_stream_sample_rate(const char *stream_id);
 /* Core-thread capability probe for a live bridge source. IQ is an
  * independent complex RF signal, never its demodulated PCM output. */
 bool rrclient_local_bridge_stream_has_iq(const char *stream_id);
+/* Core-thread producer callback: valid native complex samples, before any
+ * demodulator and independently of PCM routing or mixer state. Borrowed
+ * frame remains valid only during the call. */
+struct rrp_bridge_iq_frame;
+typedef void (*rrclient_local_bridge_iq_frame_fn)(
+   const char *stream_id, const struct rrp_bridge_iq_frame *frame, void *user);
+void rrclient_local_bridge_set_iq_receiver(rrclient_local_bridge_iq_frame_fn fn,
+                                           void *user);
 /* Cumulative bytes on local Kiwi's remote sockets (audio and waterfall). Excludes bridge IPC and any server/relay transport already counted. */
 void rrclient_local_bridge_traffic(uint64_t *rx, uint64_t *tx);
 typedef struct {
