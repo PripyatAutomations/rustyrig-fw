@@ -21,6 +21,9 @@
 #include <rrclient/recordings.h>
 #include <rrclient/audio.graph.h>
 #include <rrclient/iq.router.h>
+#include <rrclient/room.voice.policy.h>
+#include <rrclient/voice.h>
+#include <rrclient/rooms.h>
 #include <rrclient/signal.gate.h>
 #include <rrclient/audio.route.model.h>
 #include <rrclient/audio.pulse-profiles.h>
@@ -5597,6 +5600,31 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
    if (!graph) {
       return;
    }
+   /* One duplex Room Voice block per joined ordinary room. Unlike rig
+    * blocks, its AUDIO OUT is room speech and MIC IN is room-only audio;
+    * neither output nor control may be connected to rig PTT implicitly.
+    * RF room names and server-declared VFO rooms cannot create this node. */
+   const char *room_profile = rrclient_connection_name(rrclient_active_connection());
+   for (unsigned room_index = 0; room_index < 64; room_index++) {
+      const char *room = rrclient_room_iter(room_index);
+      if (!room) break;
+      if (!rr_room_voice_eligible(room, rrclient_room_has_vfos(room)) ||
+          rrclient_room_offline(room)) continue;
+      char id[64];
+      if (!rr_room_voice_node_id(id, room_profile ? room_profile : "", room) ||
+          !rr_audio_graph_add_node(graph, id, RR_AG_PROCESSOR)) continue;
+      rr_audio_graph_set_pcm_rates(graph, id, 16000, 16000);
+      rr_audio_graph_set_health(graph, id,
+          rrclient_room_voice_active(room) ? RR_AG_HEALTHY : RR_AG_STOPPED);
+      rr_audio_graph_port_register_named(graph, id, 1, RR_SIGNAL_PCM,
+          FALSE, 16000, FALSE, "MIC IN");
+      rr_audio_graph_port_register_named(graph, id, 2, RR_SIGNAL_PCM,
+          TRUE, 16000, FALSE, "VOICE OUT");
+      rr_audio_graph_port_register_named(graph, id, 3, RR_SIGNAL_BOOL,
+          FALSE, 0, FALSE, "MUTE");
+      rr_audio_graph_port_register_named(graph, id, 4, RR_SIGNAL_BOOL,
+          TRUE, 0, FALSE, "ACTIVE");
+   }
    rr_audio_graph_add_node(graph, "tx.mix", RR_AG_MIXER);
    rr_audio_graph_add_node(graph, "tx.transport", RR_AG_PROCESSOR);
    rr_audio_graph_set_pcm_rates(graph, "tx.mix", 16000, 16000);
@@ -6561,6 +6589,26 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
       }
       *recording_last_graph = *snapshot;
       audio_iq_snapshot_merge(snapshot);
+      /* Preserve friendly room names in display metadata while using a
+       * collision-resistant ID scoped to the owning server connection. */
+      const char *voice_profile = rrclient_connection_name(rrclient_active_connection());
+      for (unsigned room_index = 0; room_index < 64; room_index++) {
+         const char *room = rrclient_room_iter(room_index);
+         if (!room || !rr_room_voice_eligible(room, rrclient_room_has_vfos(room)))
+            continue;
+         char id[64];
+         if (!rr_room_voice_node_id(id, voice_profile ? voice_profile : "", room))
+            continue;
+         for (unsigned n = 0; n < snapshot->node_count; n++) {
+            rr_ag_view_node_t *node = &snapshot->nodes[n];
+            if (strcmp(node->id, id)) continue;
+            g_strlcpy(node->stream_profile, voice_profile ? voice_profile : "",
+                      sizeof(node->stream_profile));
+            g_strlcpy(node->stream_room, room, sizeof(node->stream_room));
+            g_strlcpy(node->rig, room, sizeof(node->rig));
+            break;
+         }
+      }
       rr_event_message_t event = {.name = RRCLIENT_AUDIO_GRAPH_RESULT, .payload = snapshot, .length = sizeof(*snapshot)};
       event_emit_message(&event);
    }
