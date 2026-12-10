@@ -292,8 +292,14 @@ static void room_voice_frame(const char *event, const void *data, size_t len,
           rrclient_room_has_vfos(session->room) ||
           strcmp(session->codec, "pc16") ||
           mono_us() < session->muted_until) return;
-      audio_local_rx_push(session->source, (const int16_t *)f.data,
-                          f.len / sizeof(int16_t));
+      /* The wire payload may be unaligned and uses explicit LE16.
+       * Never borrow its address as a native-endian int16_t array. */
+      int16_t pcm[320];
+      for (size_t n = 0; n < f.len / 2; ++n) {
+         pcm[n] = (int16_t)((uint16_t)f.data[2 * n] |
+                            ((uint16_t)f.data[2 * n + 1] << 8));
+      }
+      audio_local_rx_push(session->source, pcm, f.len / 2);
       return;
    }
 }
