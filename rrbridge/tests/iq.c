@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <rrbridge/iq.dsp.h>
+#include <rrclient/iq.split.h>
 #include <librrprotocol/bridge.iq.h>
 #include <assert.h>
 #include <math.h>
@@ -29,6 +30,26 @@ int main(void) {
    assert(frame.rate == 240000 && frame.center_hz == 100000000 && frame.format == RRP_BRIDGE_IQ_CU8 && frame.sequence == 55 &&
           frame.count == RRP_BRIDGE_IQ_SAMPLES);
    assert(!memcmp(frame.samples, samples, sizeof(samples)));
+   rr_iq_split_frame_t split = {0};
+   assert(rr_iq_split(&frame, &split));
+   assert(split.count == frame.count && split.rate == frame.rate &&
+          split.sequence == frame.sequence && split.center_hz == frame.center_hz);
+   for (unsigned i = 0; i < frame.count; i++) {
+      assert(fabsf(split.i[i] - ((float)samples[2 * i] - 127.5f) / 128.0f) < 0.00001f);
+      assert(fabsf(split.q[i] - ((float)samples[2 * i + 1] - 127.5f) / 128.0f) < 0.00001f);
+   }
+   rrp_bridge_iq_frame_t alternate = {.count = 1, .rate = 48000, .center_hz = 100000000, .format = RRP_BRIDGE_IQ_CS16};
+   alternate.samples[0] = 0x00;
+   alternate.samples[1] = 0x40; /* I = +0.5 */
+   alternate.samples[2] = 0x00;
+   alternate.samples[3] = 0xc0; /* Q = -0.5 */
+   assert(rr_iq_split(&alternate, &split) && split.i[0] == 0.5f && split.q[0] == -0.5f);
+   alternate.format = RRP_BRIDGE_IQ_CF32;
+   float components[2] = {0.25f, -0.75f};
+   memcpy(alternate.samples, components, sizeof(components));
+   assert(rr_iq_split(&alternate, &split) && split.i[0] == 0.25f && split.q[0] == -0.75f);
+   alternate.count = 0;
+   assert(!rr_iq_split(&alternate, &split));
    rr_bridge_iq_dsp_t dsp = {0};
    assert(rr_bridge_iq_dsp_configure(&dsp, frame.rate, frame.center_hz, 100000000, "AM"));
    int16_t pcm[RRP_BRIDGE_IQ_SAMPLES];
