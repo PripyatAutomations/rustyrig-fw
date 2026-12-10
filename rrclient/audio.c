@@ -1151,7 +1151,11 @@ static void audio_local_sdr_publish_saved(const char *key, const char *value, vo
    if (!rr_audio_graph_add_node(graph, id, RR_AG_SOURCE)) {
       return;
    }
-   rr_audio_graph_set_pcm_rates(graph, id, 0, g_str_has_suffix(id, ".hq") ? 48000 : 16000);
+   /* Offline HQ sources may last have delivered 44.1 or 48 kHz.
+    * Keep the graph's rate unspecified until a real format is observed;
+    * the .hq identity still selects the HQ mixer for its saved cables. */
+   rr_audio_graph_set_pcm_rates(graph, id, 0,
+                               g_str_has_suffix(id, ".hq") ? 0 : 16000);
    rr_audio_graph_set_health(graph, id, RR_AG_STOPPED);
    rr_audio_graph_set_route(graph, id, value[0]);
    unsigned mask = value[0] == 'L' ? RR_AG_CHANNEL_LEFT :
@@ -6497,8 +6501,10 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
             if (!audio_stream_engine(node->id)) {
                node->health = RR_AG_STOPPED;
                node->pcm_output = true;
-               node->rate_hz = node->downstream_rate_hz =
-                  g_str_has_suffix(node->id, ".hq") ? 48000 : 16000;
+               node->rate_hz = g_str_has_suffix(node->id, ".hq") ?
+                               0 : 16000;
+               node->downstream_rate_hz = g_str_has_suffix(node->id, ".hq") ?
+                                          audio_hq_rate_hz() : 16000;
                node->channels = 1;
                node->sample_format = RR_PCM_S16LE;
             }
