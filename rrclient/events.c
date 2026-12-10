@@ -24,6 +24,7 @@
 #include <rrclient/typing.h>
 #include <rrclient/irc.whois.h>
 #include <rrclient/rooms.h>
+#include <rrclient/voice.h>
 #include <rrclient/media.h>
 #include <rrclient/ui.h>
 #include <rrclient/ui.navigation.h>
@@ -812,6 +813,10 @@ static void rrclient_handle_join(const char *event, const char *data, rrconn_t *
          rrclient_room_set_control_flags(m_room, dict_get_bool(d, "room.tx-control", has_vfos && ws_room_rig_base(m_room)),
                                          dict_get_bool(d, "room.rx-tunable", false));
          rrclient_room_set_rx_tuning_mask(m_room, dict_get_ulong(d, "room.rx-tuning-mask", 0));
+         /* JOIN carries authoritative VFO eligibility; don't infer it
+          * from the temporary empty room record created above. Start
+          * receive-only chat audio, never microphone/rig PTT. */
+         if (!has_vfos) rrclient_room_voice_auto_listen(m_room);
 
          if (sdr) {
             Log(LOG_INFO, "sdr.status", "JOIN %s: advertised has-vfos=%s mask=0x%lx UUIDs=%s; retained=%s", m_room, has_vfos ? "yes" : "no",
