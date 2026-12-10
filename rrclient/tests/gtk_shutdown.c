@@ -127,6 +127,24 @@ int main(void) {
    selected_room = "#another-rig";
    flush_ui();
    assert(displayed_frequency == 7100000); // The legacy callback paints synchronously before the room changes.
+   /* Alt-Tab must not let a stale core poll repaint a just-submitted
+    * tune. The observed new value acknowledges it; changing room/VFO
+    * correctly releases the guard for the next selected receiver. */
+   now = 100;
+   gtk_freq_entry_set_frequency(GTK_FREQ_ENTRY(freq_entry), 7200000);
+   freqentry_last_send = now;
+   frontend_gtk_vfo_state("A", 7100000, "LSB", 2700, 0, false);
+   flush_ui();
+   assert(displayed_frequency == 7200000 && freqentry_last_send == 100);
+   frontend_gtk_vfo_state("A", 7200000, "LSB", 2700, 0, false);
+   flush_ui();
+   assert(displayed_frequency == 7200000 && freqentry_last_send == 0);
+   gtk_freq_entry_set_frequency(GTK_FREQ_ENTRY(freq_entry), 7250000);
+   freqentry_last_send = now;
+   selected_room = "#another-room";
+   frontend_gtk_vfo_state("A", 14100000, "USB", 2700, 0, false);
+   flush_ui();
+   assert(displayed_frequency == 14100000 && !freqentry_last_send);
    g_object_unref(freq_entry);
    freq_entry = NULL;
    puts("PASS: GTK selection refreshes frequency across VFOs/rooms while same-VFO polling preserves edits");
