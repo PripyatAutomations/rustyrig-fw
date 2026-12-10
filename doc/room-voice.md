@@ -18,9 +18,10 @@ chat room automatically subscribes to **receive only**, never microphone TX.
 
 The client setting `roomvoice.audio.mute=true` overrides transmit even
 when TALK is on. Radio PTT cannot be keyed by these commands. If a chat
-room acquires VFOs or is left, room voice is disabled. Current transport
-is authenticated WebSocket 16 kHz mono signed PCM; no remote microphone
-or rig PTT endpoint is opened by joining a voice room.
+room acquires VFOs or is left, room voice is disabled. The legacy
+WebSocket PCM room-voice transport has been disabled. Room-voice join
+and talk cannot be enabled until compressed media adapters are connected;
+no remote microphone or rig PTT endpoint is opened by joining a room.
 
 ## Per-room graph
 
@@ -67,14 +68,27 @@ room voice for 300 ms, resets sequence continuity, sends a `roomvoice.changed`
 control notice and posts a human-readable codec-and-reason message to
 the text room.
 
-**Currently executable format:** `pc16` only, transported as `r0s1`
-to avoid collision with radio media. The server copies PCM data into
-one room mix and sends PCM to listeners without encoding/transcoding.
-Negotiation tables already rank Opus, G.722 and other audio codecs, but
-these cannot be selected until dedicated room voice encode/decode
-adapters are connected and tested. An incompatible low-bandwidth
-listener is **rejected**, not admitted into a silent/broken codec session.
-This means automatic *compressed* fallback/upgrade is not yet working.
+**Compressed-only network policy:** `opus` first, `aacv`
+(AAC-LC/ADTS) second and `oggv` (Ogg/Vorbis) third, subject to
+each participant's capabilities and bandwidth. `pc16`, G.722 and
+mu-law are deliberately excluded from the room-voice negotiation.
+
+**Runtime status:** existing room-voice sender, server mixer and receiver
+are written around raw 16 kHz PCM and do not yet execute these compressed
+formats. Rather than silently transmitting uncompressed samples, raw PCM
+TX/RX and automatic room-voice joining are **disabled** until actual
+compressed encode/decode adapters and per-speaker framing are integrated.
+Consequently voice chat is not yet usable on this branch. An incompatible
+listener will be rejected rather than admitted into a silent or broken
+session.
+
+The intended no-recompression option is per-speaker compressed streams
+forwarded unchanged by the server, with each listener decoding and mixing
+locally inside its single Room Voice block. This avoids a server decode/
+re-encode cycle while permitting simultaneous speakers. Ogg/Vorbis needs
+stream setup/header replay and per-speaker decoder identity; AAC uses
+ADTS access units; Opus offers short voice frames and is the first
+integration target.
 
 Encoded packet pass-through will be possible for one active talker,
 when all listeners accept the exact same codec, with no DSP or mixing.
@@ -84,7 +98,7 @@ not pretend multiple compressed payloads can simply be byte-mixed.
 
 ## Resource bounds and security
 
-The initial implementation caps active room buses (64), subscriptions
+The disabled legacy PCM implementation bounds room buses (64), subscriptions
 (256), subscriptions per client (8), PCM framing (20 ms, 640 bytes),
 speakers per room (template default 8), and per-speaker / room input
 rates (64 / 256 frames per second). Missing membership, disabled
