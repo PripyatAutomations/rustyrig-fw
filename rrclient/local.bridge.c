@@ -383,6 +383,7 @@ static void bridge_publish_ui(void) {
       state.connected = true;
       state.frequency_hz = active->frequency_hz;
       g_strlcpy(state.mode, active->mode, sizeof(state.mode));
+      g_strlcpy(state.rx_modes, active->caps.rx_modes, sizeof(state.rx_modes));
       state.waterfall = (active->caps.flags & RRP_BRIDGE_WATERFALL) != 0;
       state.min_zoom = active->caps.waterfall_zoom_min;
       state.max_zoom = active->caps.waterfall_zoom_max;
@@ -400,6 +401,7 @@ static void bridge_publish_ui(void) {
          view->connected = true;
          view->frequency_hz = b->frequency_hz;
          g_strlcpy(view->mode, b->mode, sizeof(view->mode));
+         g_strlcpy(view->rx_modes, b->caps.rx_modes, sizeof(view->rx_modes));
          /* Core-thread directory lookup; only copied metadata is exposed to GTK, never the directory entry or bridge instance pointers. */
          const receiver_directory_entry_t *receiver = b->url ? receiver_directory_find_url(b->url) : NULL;
 
