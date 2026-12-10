@@ -15,9 +15,9 @@ uint32_t rrclient_local_bridge_stream_sample_rate(const char *id) {
    (void)id;
    return 0;
 }
+static bool test_iq_capability = true;
 bool rrclient_local_bridge_stream_has_iq(const char *id) {
-   (void)id;
-   return false;
+   return test_iq_capability && id && !strcmp(id, "local.sdr.A");
 }
 static rrclient_local_bridge_iq_frame_fn test_iq_producer;
 static void *test_iq_producer_user;
@@ -246,6 +246,12 @@ int main(void) {
    audio_iq_snapshot_merge(iq_view);
    assert(iq_view->node_count == 4 && iq_view->typed_wire_count == 3 &&
           iq_view->typed_port_count == 6);
+   memset(iq_view, 0, sizeof(*iq_view));
+   test_iq_capability = false;
+   audio_iq_snapshot_merge(iq_view);
+   assert(iq_view->node_count == 0 && iq_view->typed_port_count == 0 &&
+          iq_view->typed_wire_count == 0);
+   test_iq_capability = true;
    g_free(iq_view);
    assert(audio_iq_unsubscribe(i_wire));
    test_iq_producer("local.sdr.A", &raw, test_iq_producer_user);
