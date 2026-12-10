@@ -14,15 +14,22 @@ static inline void rr_room_voice_mix_accumulate(int32_t sum[RR_ROOM_VOICE_SAMPLE
       sum[i] += input[i];
    }
 }
-static inline void rr_room_voice_mix_render(uint8_t *out,
+static inline void rr_room_voice_mix_render_gain(uint8_t *out,
                                              const int32_t sum[RR_ROOM_VOICE_SAMPLES],
-                                             const int16_t *self) {
+                                             const int16_t *self,
+                                             unsigned gain_percent) {
    for (size_t i = 0; i < RR_ROOM_VOICE_SAMPLES; ++i) {
-      int32_t sample = sum[i] - (self ? self[i] : 0);
+      int64_t sample = ((int64_t)sum[i] - (self ? self[i] : 0)) *
+                       (int64_t)gain_percent / 100;
       if (sample > INT16_MAX) sample = INT16_MAX;
       if (sample < INT16_MIN) sample = INT16_MIN;
       out[i * 2] = (uint8_t)sample;
       out[i * 2 + 1] = (uint8_t)((uint32_t)sample >> 8);
    }
+}
+static inline void rr_room_voice_mix_render(uint8_t *out,
+                                             const int32_t sum[RR_ROOM_VOICE_SAMPLES],
+                                             const int16_t *self) {
+   rr_room_voice_mix_render_gain(out, sum, self, 100);
 }
 #endif
