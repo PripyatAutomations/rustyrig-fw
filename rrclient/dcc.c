@@ -171,6 +171,26 @@ bool rrclient_voice_send(rrconn_t *connection, const char *cmd, const char *targ
    dict_free(d);
    return sent;
 }
+void rrclient_room_voice_auto_listen(const char *room) {
+   rrconn_t *connection = rrclient_connection_context();
+   if (!connection || !connection->authenticated || !connection->is_ws ||
+       !rrclient_room_is_joined(room) || rrclient_room_offline(room) ||
+       !rr_room_voice_eligible(room, rrclient_room_has_vfos(room)) ||
+       room_voice_find(connection, room)) {
+      return;
+   }
+   room_voice_request(connection, "join", room, false);
+}
+void rrclient_room_voice_auto_leave(const char *room) {
+   rrconn_t *connection = rrclient_connection_context();
+   if (!connection || !room) return;
+   room_voice_session_t *session = room_voice_find(connection, room);
+   if (session) {
+      room_voice_request(connection, "leave", room, false);
+      room_voice_stop(session);
+      voice_capture_reconcile();
+   }
+}
 static void room_voice_message(const char *event, const char *json,
                                rrconn_t *connection, void *unused) {
    (void)event;
