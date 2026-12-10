@@ -158,6 +158,7 @@ guint64 audio_iq_subscribe(const char *source, guint32 output_socket,
    g_strlcpy(free_slot->destination, destination,
              sizeof(free_slot->destination));
    rrclient_local_bridge_set_iq_receiver(audio_iq_bridge_frame, NULL);
+   event_emit("client.audio.route.changed", NULL, NULL);
    return wire_id;
 }
 
@@ -182,7 +183,8 @@ static void audio_iq_snapshot_merge(rr_audio_graph_snapshot_t *snapshot) {
       if (index == snapshot->node_count &&
           snapshot->node_count < RR_AUDIO_GRAPH_MAX_NODES) {
          rr_ag_view_node_t node = live->nodes[i];
-         node.health = RR_AG_HEALTHY;
+         node.health = rrclient_local_bridge_stream_has_iq(node.id) ?
+                       RR_AG_HEALTHY : RR_AG_STOPPED;
          snapshot->nodes[snapshot->node_count++] = node;
       }
       map[i] = index;
@@ -232,6 +234,7 @@ bool audio_iq_unsubscribe(guint64 wire_id) {
          rr_audio_graph_free(iq_live_graph);
          iq_live_graph = NULL;
       }
+      event_emit("client.audio.route.changed", NULL, NULL);
       return true;
    }
    return false;
