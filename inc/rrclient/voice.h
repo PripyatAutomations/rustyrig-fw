@@ -19,4 +19,8 @@ bool cmd_roomvoice(int argc, char **argv);
  * connection. This is separate from private calls and radio PTT. */
 bool rrclient_room_voice_active(const char *room);
 bool rrclient_room_voice_talking(const char *room);
+/* Joining an ordinary chat room subscribes listening only. Microphone
+ * remains muted until /roomvoice talk on; rig PTT is never touched. */
+void rrclient_room_voice_auto_listen(const char *room);
+void rrclient_room_voice_auto_leave(const char *room);
 #endif
