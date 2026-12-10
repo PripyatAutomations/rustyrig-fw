@@ -82,6 +82,7 @@ static rr_gtk_graph_signal_t routing_plugin_signal(guint32 type) {
       case RR_SIGNAL_SPECTRUM: return RR_GTK_GRAPH_SIGNAL_SPECTRUM;
       case RR_SIGNAL_STRING: return RR_GTK_GRAPH_SIGNAL_TEXT;
       case RR_SIGNAL_IQ: return RR_GTK_GRAPH_SIGNAL_IQ;
+      case RR_SIGNAL_REAL: return RR_GTK_GRAPH_SIGNAL_REAL;
       default: return 0;
    }
 }
