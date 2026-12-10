@@ -4,6 +4,7 @@
 // Kiwi-specific networking and wire protocol; no client/UI state belongs here.
 #include "build_config.h"
 #include <librrprotocol/bridge.sdr.h>
+#include <librrprotocol/bridge.iq.h>
 #include <rrbridge/spectrum.row.h>
 #include <librustyaxe/core.h>
 #include <librustyaxe/json.h>
@@ -232,6 +233,9 @@ static bool kiwi_capabilities(void *instance, rrp_sdr_capabilities_t *out) {
       return false;
    }
    *out = (rrp_sdr_capabilities_t){.rx = true,
+                                   /* Raw CS16 samples are available when tuned to IQ.
+                                    * Other modes continue to deliver mono PCM. */
+                                   .rx_iq = true,
                                    .rx_audio = true,
                                    .rx_waterfall = true,
                                    .waterfall_zoom = true,
@@ -524,7 +528,7 @@ static bool kiwi_receive(void *instance, const void *frame, size_t length) {
       return true; // Ignore non-audio telemetry.
    }
 
-   if (length < 12 || !k->configured || !k->rate || (data[3] & 0x08)) {
+   if (length < 12 || !k->configured || !k->rate) {
       return false;
    }
 
@@ -579,6 +583,50 @@ static bool kiwi_receive(void *instance, const void *frame, size_t length) {
    // Tuning confirmation controls observed state, not audio delivery. Keep
    // feeding the existing stream while Kiwi applies a frequency/mode change.
    if (!k->online) {
+      return true;
+   }
+
+   /* Kiwi IQ SND packets carry the stereo flag, a 10-byte GPS timestamp
+    * extension, and interleaved big-endian signed I/Q pairs. Do not
+    * interpret these pairs as the mono PCM path, nor expose the SND
+    * extension as samples. A receiver in ordinary audio mode has no
+    * active raw IQ stream even though its driver can switch to IQ. */
+   if (data[3] & 0x08) {
+      if (strcasecmp(k->mode, "IQ")) {
+         return false;
+      }
+      const size_t payload_offset = 20;
+      if (length < payload_offset + 4 ||
+          (length - payload_offset) % 4) {
+         return false;
+      }
+      size_t complex_count = (length - payload_offset) / 4;
+      for (size_t offset = 0; offset < complex_count;) {
+         /* Convert Kiwi's network-order samples to the bridge's CS16LE
+          * transport. Bounded chunks avoid unbounded stack or IPC writes. */
+         uint8_t iq[RRP_BRIDGE_IQ_SAMPLES * 4];
+         size_t take = complex_count - offset;
+         if (take > RRP_BRIDGE_IQ_SAMPLES) {
+            take = RRP_BRIDGE_IQ_SAMPLES;
+         }
+         for (size_t i = 0; i < take; ++i) {
+            const uint8_t *pair = data + payload_offset + (offset + i) * 4;
+            iq[4 * i] = pair[1];
+            iq[4 * i + 1] = pair[0];
+            iq[4 * i + 2] = pair[3];
+            iq[4 * i + 3] = pair[2];
+         }
+         if (k->host.iq) {
+            k->host.iq(k->host.user, iq, take, k->rate, k->hz,
+                       RRP_BRIDGE_IQ_CS16);
+         }
+         offset += take;
+      }
+      return true;
+   }
+   if (!strcasecmp(k->mode, "IQ")) {
+      /* A previous audio packet may be in flight during a mode change.
+       * Never mislabel it as complex RF data. */
       return true;
    }
    size_t count = (length - 10) / 2;
