@@ -260,6 +260,12 @@ int main(void) {
    assert(audio_local_sdr_source_id("local.sdr.0"));
    assert(!audio_local_sdr_source_id("local.sdr.A.bad"));
    assert(!audio_local_sdr_source_id("local.sdr."));
+   assert(rrclient_local_bridge_native_hq_rate(16000) == 0);
+   assert(rrclient_local_bridge_native_hq_rate(12000) == 0);
+   assert(rrclient_local_bridge_native_hq_rate(44100) == 44100);
+   assert(rrclient_local_bridge_native_hq_rate(48000) == 48000);
+   /* Both native wideband clocks share the stable SDR .hq identity,
+    * without ever reusing the original 16 kHz source's saved route. */
    event_init();
    event_on("client.audio.streams.changed", inventory_changed, NULL);
    audio_enabled = true;
