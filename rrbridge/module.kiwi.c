@@ -747,9 +747,12 @@ static void waterfall_ws(rr_transport_t *t, enum rr_transport_event event, rr_tr
                k->wf_ipc_dropped++;
             }
 
-            if (!k->waterfall_ready) {
+            /* A decoded W/F packet does not establish a working waterfall:
+             * readiness requires successful delivery to the host spectrum
+             * socket. Otherwise a broken IPC path appears healthy. */
+            if (sent == 1 && !k->waterfall_ready) {
                k->waterfall_ready = true;
-               note(k, "Kiwi W/F stream ready (1024 RF power bins per row)");
+               note(k, "Kiwi W/F stream ready (1024 RF power bins per row delivered)");
             }
          }
       }
