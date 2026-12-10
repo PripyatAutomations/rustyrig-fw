@@ -54,9 +54,9 @@ typedef struct bridge_instance {
    guint timer, kill_timer;
    char *url, *config;
    char driver[32];
-   char stream[64], resampler[64];
+   char stream[64], hq_stream[64], resampler[64];
    unsigned slot;
-   bool online, pcm_started, ever_online, audio_ready, stopping;
+   bool online, pcm_started, ever_online, audio_ready, hq_ready, stopping;
    bool approximate_location;
    int32_t latitude_e7, longitude_e7;
    char location_grid[11];
@@ -1341,8 +1341,11 @@ uint32_t rrclient_local_bridge_stream_sample_rate(const char *stream_id) {
    for (unsigned i = 0; i < G_N_ELEMENTS(bridges); i++) {
       const bridge_instance *b = bridges[i];
 
+      if (b && b->online && !strcmp(b->hq_stream, stream_id) && b->hq_ready) {
+         return 48000;
+      }
       if (b && b->online && !strcmp(b->stream, stream_id)) {
-         return b->rate;
+         return 16000;
       }
    }
 
@@ -1358,15 +1361,19 @@ size_t rrclient_local_bridge_streams(char ids[][64], char vfos[], size_t capacit
       }
 
       if (count < capacity) {
-         if (ids) {
-            g_strlcpy(ids[count], bridges[i]->stream, 64);
-         }
-
-         if (vfos) {
-            vfos[count] = (char)('A' + i);
-         }
+         if (ids) g_strlcpy(ids[count], bridges[i]->stream, 64);
+         if (vfos) vfos[count] = (char)('A' + i);
       }
       count++;
+      /* A native HQ producer is an independent source, never a renamed
+       * 16 kHz stream. Saved narrowband wires must not attach to it. */
+      if (bridges[i]->hq_ready) {
+         if (count < capacity) {
+            if (ids) g_strlcpy(ids[count], bridges[i]->hq_stream, 64);
+            if (vfos) vfos[count] = (char)('A' + i);
+         }
+         count++;
+      }
    }
 
    return count;
@@ -1469,7 +1476,8 @@ static void bridge_stop(bridge_instance *b) {
       b->pcm_started = false;
    }
    audio_local_rx_stop(b->stream);
-   b->audio_ready = false;
+   audio_local_rx_stop(b->hq_stream);
+   b->audio_ready = b->hq_ready = false;
 
    if (b->config) {
       g_unlink(b->config);
@@ -1869,6 +1877,26 @@ static gboolean poll_local(gpointer unused) {
          local_pcm(b->stream, frame.samples, frame.count * sizeof(int16_t), b);
          continue;
       }
+      if (frame.rate == 48000) {
+         const rr_pcm_stream_format_t hq = {48000, 1, RR_PCM_S16LE};
+         if (!b->hq_ready || !audio_local_rx_status(b->hq_stream, &(rr_audio_stream_status_t){0})) {
+            b->hq_ready = audio_local_rx_start_format(b->hq_stream, &hq);
+            if (b->hq_ready) {
+               Log(LOG_INFO, "local.bridge.audio", "%s registered at native 48000 Hz independently of %s",
+                   b->hq_stream, b->stream);
+               event_emit("client.audio.route.changed", NULL, NULL);
+            }
+         }
+         if (b->hq_ready) {
+            /* A muted legacy mixer is not a failure of the attached graph
+             * consumers; fanout happens before the queue return value. */
+            audio_local_rx_push(b->hq_stream, frame.samples, frame.count);
+         }
+      } else if (b->hq_ready) {
+         audio_local_rx_stop(b->hq_stream);
+         b->hq_ready = false;
+         event_emit("client.audio.route.changed", NULL, NULL);
+      }
       if (!b->pcm_started || b->rate != frame.rate) {
          if (b->pcm_started) {
             fwdsp_processor_stop(b->resampler);
@@ -2152,6 +2180,7 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver) {
    b->control = b->media = b->spectrum = b->iq_fd = b->diagnostic_fd = -1;
    b->process = (subproc_t)SUBPROC_INIT;
    g_snprintf(b->stream, sizeof(b->stream), "local.sdr.%c", 'A' + slot);
+   g_snprintf(b->hq_stream, sizeof(b->hq_stream), "local.sdr.%c.hq", 'A' + slot);
    g_snprintf(b->resampler, sizeof(b->resampler), "proc.local.sdr.%c", 'A' + slot);
    bridges[slot] = b;
    char *config = NULL;
