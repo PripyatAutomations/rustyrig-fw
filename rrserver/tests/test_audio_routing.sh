@@ -30,6 +30,9 @@ ${CC:-cc} -std=gnu2x -Wall -Wextra -Werror -I. -Iinc \
    -DRR_AUDIO_ROUTING_STANDALONE_TEST -Ideps -Ideps/librustyaxe \
    "$work/model.o" rrclient/audio.graph.c rrserver/audio.routing.c rrserver/tests/audio_routing.c \
    $(pkg-config --libs glib-2.0) -o "$work/audio_routing"
+# Validate room eligibility, codec selection and mixer arithmetic without
+# linking GTK, radio devices, or the WebSocket stack.
+bash rrserver/tests/test_room_voice_policy.sh
 # Exercise the identical runtime mixer binary used by rrclient, headlessly.
 bash rrserver/tests/test_audio_engine_host.sh
 "$work/audio_routing"
