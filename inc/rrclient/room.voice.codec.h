@@ -16,12 +16,11 @@ typedef struct {
 } rr_room_voice_codec_t;
 
 static const rr_room_voice_codec_t rr_room_voice_codecs[] = {
-   {"pc16", 256, 100}, /* lossless full 16kHz speech band */
-   {"opus", 32, 95},
-   {"g722", 64, 85},
+   /* Room voice MUST be compressed on the wire. Highest subjective speech
+    * quality first; only negotiate implementations with working TX AND RX. */
+   {"opus", 32, 100},
    {"aacv", 32, 80},
-   {"mu16", 128, 65},
-   {"mu08", 64, 45}
+   {"oggv", 48, 70}
 };
 
 static inline bool rr_room_voice_codec_has(const char *list, const char *id) {
