@@ -19,6 +19,40 @@ bool rrclient_local_bridge_stream_has_iq(const char *id) {
    (void)id;
    return false;
 }
+static rrclient_local_bridge_iq_frame_fn test_iq_producer;
+static void *test_iq_producer_user;
+void rrclient_local_bridge_set_iq_receiver(rrclient_local_bridge_iq_frame_fn fn, void *user) {
+   test_iq_producer = fn;
+   test_iq_producer_user = user;
+}
+static unsigned test_iq_complex, test_iq_i, test_iq_q;
+static gboolean test_iq_receive(const char *destination, guint32 socket,
+                                guint32 signal_type, const void *payload,
+                                gsize bytes, void *user) {
+   (void)socket;
+   (void)user;
+   if (!strcmp(destination, "decoder.complex")) {
+      const rrp_bridge_iq_frame_t *frame = payload;
+      assert(signal_type == RR_SIGNAL_IQ && bytes == sizeof(*frame));
+      assert(frame->count == 2 && frame->sequence == 42);
+      test_iq_complex++;
+   } else {
+      const rr_iq_component_view_t *view = payload;
+      assert(signal_type == RR_SIGNAL_REAL && bytes == sizeof(*view));
+      assert(view->count == 2 && view->sequence == 42 &&
+             view->rate == 240000 && view->center_hz == 100000000);
+      if (!strcmp(destination, "decoder.i")) {
+         assert(view->samples[0] > 0.0f);
+         test_iq_i++;
+      } else if (!strcmp(destination, "decoder.q")) {
+         assert(view->samples[0] < 0.0f);
+         test_iq_q++;
+      } else {
+         assert(!"Unexpected IQ receiver");
+      }
+   }
+   return TRUE;
+}
 
 gboolean rr_recordings_play_busy(void) {
    return FALSE;
@@ -188,6 +222,37 @@ static void decode_all(void) {
 }
 
 int main(void) {
+   /* Live component and complex IQ frames follow independent typed wires,
+    * not the current speaker mix. The same RF frame clocks all consumers. */
+   assert(!audio_iq_subscribe("local.sdr.A.hq", 101, "decoder.bad", 1, test_iq_receive, NULL));
+   guint64 complex_wire = audio_iq_subscribe("local.sdr.A", 101,
+       "decoder.complex", 1, test_iq_receive, NULL);
+   guint64 i_wire = audio_iq_subscribe("local.sdr.A", 102,
+       "decoder.i", 1, test_iq_receive, NULL);
+   guint64 q_wire = audio_iq_subscribe("local.sdr.A", 103,
+       "decoder.q", 1, test_iq_receive, NULL);
+   assert(complex_wire && i_wire && q_wire);
+   assert(test_iq_producer);
+   rrp_bridge_iq_frame_t raw = {
+      .center_hz = 100000000, .rate = 240000, .sequence = 42,
+      .format = RRP_BRIDGE_IQ_CU8, .count = 2,
+      .samples = {200, 60, 190, 70}
+   };
+   test_iq_producer("local.sdr.A", &raw, test_iq_producer_user);
+   assert(test_iq_complex == 1 && test_iq_i == 1 && test_iq_q == 1);
+   rr_audio_graph_snapshot_t *iq_view = g_new0(rr_audio_graph_snapshot_t, 1);
+   assert(iq_view);
+   audio_iq_snapshot_merge(iq_view);
+   assert(iq_view->node_count == 4 && iq_view->typed_wire_count == 3 &&
+          iq_view->typed_port_count == 6);
+   g_free(iq_view);
+   assert(audio_iq_unsubscribe(i_wire));
+   test_iq_producer("local.sdr.A", &raw, test_iq_producer_user);
+   assert(test_iq_complex == 2 && test_iq_i == 1 && test_iq_q == 2);
+   assert(audio_iq_unsubscribe(complex_wire));
+   assert(audio_iq_unsubscribe(q_wire));
+   assert(!test_iq_producer && !iq_live_graph);
+
    /* Distinct PCM rate domains must never inherit one another's saved
     * wiring under the same source identity. */
    assert(audio_local_sdr_source_id("local.sdr.A"));
