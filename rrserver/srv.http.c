@@ -322,7 +322,16 @@ extern bool ws_room_has_vfos(const char *room);
 extern void ws_broadcast_room_dict(rrconn_t *sender, dict *message, const char *room);
 static void room_voice_reconcile(unsigned bus, const char *reason);
 static bool room_voice_allowed(rrconn_t *client, const char *room) {
-   return client && client->is_ws && client->authenticated &&
+   /* A queued session can outlive its socket. Verify that the pointer
+    * still belongs to the live client list BEFORE dereferencing it. */
+   bool present = false;
+   for (rrconn_t *current = http_client_list; current; current = current->next) {
+      if (current == client) {
+         present = true;
+         break;
+      }
+   }
+   return present && client->is_ws && client->authenticated &&
           client->user && client->user->enabled &&
           rr_room_voice_eligible(room, ws_room_has_vfos(room)) &&
           ws_client_in_room(client, room);
