@@ -986,7 +986,9 @@ static void audio_local_sdr_publish_saved(const char *key, const char *value, vo
                    value[0] == 'R' ? RR_AG_CHANNEL_RIGHT :
                    value[0] == 'S' ? RR_AG_CHANNEL_STEREO : 0;
    if (mask) {
-      rr_audio_graph_add_channel_link(graph, id, "rx.mix", RR_AG_NORMAL, mask);
+      rr_audio_graph_add_channel_link(graph, id,
+          g_str_has_suffix(id, ".hq") ? "hq.mix" : "rx.mix",
+          RR_AG_NORMAL, mask);
    }
 }
 /* Older clients saved an offline SDR only in the view blueprint. Import
