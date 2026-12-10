@@ -161,6 +161,61 @@ guint64 audio_iq_subscribe(const char *source, guint32 output_socket,
    return wire_id;
 }
 
+/* Reflect executable RF wires in Routing without inventing PCM edges.
+ * Typed socket identities are stable; snapshot indices are not. */
+static void audio_iq_snapshot_merge(rr_audio_graph_snapshot_t *snapshot) {
+   if (!snapshot || !iq_live_graph) return;
+   rr_audio_graph_snapshot_t *live = g_new0(rr_audio_graph_snapshot_t, 1);
+   if (!rr_audio_graph_snapshot(iq_live_graph, live)) {
+      g_free(live);
+      return;
+   }
+   guint32 map[RR_AUDIO_GRAPH_MAX_NODES] = {0};
+   for (guint i = 0; i < live->node_count; i++) {
+      guint32 index = snapshot->node_count;
+      for (guint j = 0; j < snapshot->node_count; j++) {
+         if (!strcmp(snapshot->nodes[j].id, live->nodes[i].id)) {
+            index = j;
+            break;
+         }
+      }
+      if (index == snapshot->node_count &&
+          snapshot->node_count < RR_AUDIO_GRAPH_MAX_NODES) {
+         rr_ag_view_node_t node = live->nodes[i];
+         node.health = RR_AG_HEALTHY;
+         snapshot->nodes[snapshot->node_count++] = node;
+      }
+      map[i] = index;
+   }
+   for (guint i = 0; i < live->typed_port_count; i++) {
+      rr_ag_view_port_t port = live->typed_ports[i];
+      if (port.node >= live->node_count ||
+          map[port.node] >= snapshot->node_count) continue;
+      port.node = map[port.node];
+      bool exists = false;
+      for (guint j = 0; j < snapshot->typed_port_count; j++) {
+         const rr_ag_view_port_t *prior = &snapshot->typed_ports[j];
+         if (prior->node == port.node && prior->socket_id == port.socket_id) {
+            exists = true;
+            break;
+         }
+      }
+      if (!exists && snapshot->typed_port_count < RR_AUDIO_GRAPH_MAX_TYPED_PORTS)
+         snapshot->typed_ports[snapshot->typed_port_count++] = port;
+   }
+   for (guint i = 0; i < live->typed_wire_count; i++) {
+      rr_ag_view_typed_wire_t wire = live->typed_wires[i];
+      if (wire.src >= live->node_count || wire.dst >= live->node_count ||
+          map[wire.src] >= snapshot->node_count ||
+          map[wire.dst] >= snapshot->node_count ||
+          snapshot->typed_wire_count >= RR_AUDIO_GRAPH_MAX_TYPED_WIRES) continue;
+      wire.src = map[wire.src];
+      wire.dst = map[wire.dst];
+      snapshot->typed_wires[snapshot->typed_wire_count++] = wire;
+   }
+   g_free(live);
+}
+
 bool audio_iq_unsubscribe(guint64 wire_id) {
    if (!wire_id || !iq_live_graph) return false;
    for (unsigned i = 0; i < G_N_ELEMENTS(iq_live_consumers); i++) {
@@ -6474,6 +6529,7 @@ static void audio_publish_graph(const struct rrclient_rx_stream *streams, size_t
          recording_last_graph = g_new(rr_audio_graph_snapshot_t, 1);
       }
       *recording_last_graph = *snapshot;
+      audio_iq_snapshot_merge(snapshot);
       rr_event_message_t event = {.name = RRCLIENT_AUDIO_GRAPH_RESULT, .payload = snapshot, .length = sizeof(*snapshot)};
       event_emit_message(&event);
    }
