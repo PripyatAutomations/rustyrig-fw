@@ -14,4 +14,9 @@ typedef struct {
 bool rrclient_voice_send(rrconn_t *connection, const char *cmd, const char *target, const char *id);
 void rrclient_voice_capture(const void *pcm, size_t length);
 bool cmd_voice(int argc, char **argv);
+bool cmd_roomvoice(int argc, char **argv);
+/* A room-voice bus is authorized by the server and scoped to the owning
+ * connection. This is separate from private calls and radio PTT. */
+bool rrclient_room_voice_active(const char *room);
+bool rrclient_room_voice_talking(const char *room);
 #endif
