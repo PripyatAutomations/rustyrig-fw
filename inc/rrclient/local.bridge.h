@@ -13,7 +13,14 @@ bool rrclient_local_bridge_connect_driver(const char *url, const char *driver);
 /* Use a connected Kiwi, or choose an accessible random cached Kiwi receiver. */
 bool rrclient_local_bridge_kiwi_tune_or_random(uint64_t hz, const char *mode);
 size_t rrclient_local_bridge_streams(char ids[][64], char vfos[], size_t capacity);
-/* Core-thread query: actual upstream PCM rate before the 16 kHz visualization/mixer resampler, or zero if unavailable. */
+/* HQ source identity is clock-domain based, not the active SDR driver:
+ * 44.1 and 48 kHz both use the same stable .hq graph ID. Other source
+ * rates remain on the narrowband resampling path until negotiated. */
+static inline uint32_t rrclient_local_bridge_native_hq_rate(uint32_t rate) {
+   return rate == 44100 || rate == 48000 ? rate : 0;
+}
+/* Returns the clock of the named registered PCM output. The .hq source
+ * reports its actual 44.1/48 kHz input clock; the base ID reports 16 kHz. */
 uint32_t rrclient_local_bridge_stream_sample_rate(const char *stream_id);
 /* Core-thread capability probe for a live bridge source. IQ is an
  * independent complex RF signal, never its demodulated PCM output. */
