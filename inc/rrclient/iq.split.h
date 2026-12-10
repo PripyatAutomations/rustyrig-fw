@@ -18,6 +18,30 @@ typedef struct rr_iq_split_frame {
    float i[RRP_BRIDGE_IQ_SAMPLES], q[RRP_BRIDGE_IQ_SAMPLES];
 } rr_iq_split_frame_t;
 
+/* Borrowed views avoid another copy when independently forwarding a
+ * component through a typed output pin. Receivers must copy if queued. */
+typedef enum { RR_IQ_COMPONENT_I = 0, RR_IQ_COMPONENT_Q = 1 } rr_iq_component_t;
+typedef struct rr_iq_component_view {
+   uint64_t center_hz;
+   uint32_t rate, sequence;
+   uint16_t count;
+   const float *samples;
+} rr_iq_component_view_t;
+static inline bool rr_iq_split_component(const rr_iq_split_frame_t *split,
+                                         rr_iq_component_t component,
+                                         rr_iq_component_view_t *view) {
+   if (!split || !view || split->count > RRP_BRIDGE_IQ_SAMPLES ||
+       (component != RR_IQ_COMPONENT_I && component != RR_IQ_COMPONENT_Q)) {
+      return false;
+   }
+   *view = (rr_iq_component_view_t){
+      .center_hz = split->center_hz, .rate = split->rate,
+      .sequence = split->sequence, .count = split->count,
+      .samples = component == RR_IQ_COMPONENT_I ? split->i : split->q
+   };
+   return true;
+}
+
 /* One call, one input frame, two synchronous real-sample outputs. */
 static inline bool rr_iq_split(const rrp_bridge_iq_frame_t *in,
                                rr_iq_split_frame_t *out) {
