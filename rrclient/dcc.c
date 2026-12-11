@@ -298,39 +298,49 @@ static void room_voice_message(const char *event, const char *json,
 }
 static void room_voice_frame(const char *event, const void *data, size_t len,
                              rrconn_t *connection, void *unused) {
-   /* Legacy PCM room frames are no longer a supported network format. */
-   if (!rrclient_room_voice_available()) {
-      return;
-   }
    (void)event;
    (void)unused;
    struct rr_binframe f;
-   if (!connection || !connection->authenticated || !data ||
-       rr_binframe_parse(data, len, &f) ||
+   if (!rrclient_room_voice_available() || !connection || !connection->authenticated ||
+       !data || rr_binframe_parse(data, len, &f) ||
        f.hdr.direction != RR_BINFRAME_DIR_RX ||
        f.hdr.stream < 128 || f.hdr.stream >= 192 ||
        f.hdr.subsystem != RR_BINFRAME_SUBSYS_AUDIO ||
-       memcmp(f.hdr.codec, "r0s1", 4) ||
-       f.len == 0 || f.len > 640 || (f.len & 1u) ||
-       len != RR_BINFRAME_HDR_LEN + f.len) return;
+       memcmp(f.hdr.codec, "opus", 4) ||
+       f.hdr.vfo != RR_BINFRAME_VFO_NA || f.hdr.rig == RR_BINFRAME_RIG_NA ||
+       !f.len || f.len > 1275 || len != RR_BINFRAME_HDR_LEN + f.len) return;
    for (unsigned i = 0; i < RR_ROOM_VOICE_MAX; i++) {
-      room_voice_session_t *session = &room_sessions[i];
-      if (session->connection != connection || session->stream != f.hdr.stream) {
-         continue;
+      room_voice_session_t *s = &room_sessions[i];
+      if (s->connection != connection || s->stream != f.hdr.stream) continue;
+      if (!rrclient_room_is_joined(s->room) || rrclient_room_offline(s->room) ||
+          rrclient_room_has_vfos(s->room) || strcmp(s->codec, "opus") ||
+          mono_us() < s->muted_until) return;
+      unsigned j = f.hdr.rig;
+      rr_voice_opus_api_t *opus = rr_voice_opus_api();
+      if (!s->speakers[j].decoder) {
+         int error = -1;
+         s->speakers[j].decoder = opus->decoder_create(16000, 1, &error);
+         if (error || !s->speakers[j].decoder) return;
+         snprintf(s->speakers[j].source, sizeof(s->speakers[j].source),
+                  "%s.%02x", s->source, j);
+         const rr_pcm_stream_format_t format = {16000, 1, RR_PCM_S16LE};
+         if (!audio_local_rx_start_format(s->speakers[j].source, &format)) {
+            opus->decoder_destroy(s->speakers[j].decoder);
+            memset(&s->speakers[j], 0, sizeof(s->speakers[j]));
+            return;
+         }
+         event_emit("client.audio.route.changed", NULL, NULL);
       }
-      if (!rrclient_room_is_joined(session->room) ||
-          rrclient_room_offline(session->room) ||
-          rrclient_room_has_vfos(session->room) ||
-          strcmp(session->codec, "pc16") ||
-          mono_us() < session->muted_until) return;
-      /* The wire payload may be unaligned and uses explicit LE16.
-       * Never borrow its address as a native-endian int16_t array. */
-      int16_t pcm[320];
-      for (size_t n = 0; n < f.len / 2; ++n) {
-         pcm[n] = (int16_t)((uint16_t)f.data[2 * n] |
-                            ((uint16_t)f.data[2 * n + 1] << 8));
+      if (s->speakers[j].seen &&
+          (int32_t)(f.hdr.sequence - s->speakers[j].last_sequence) <= 0) return;
+      int16_t decoded[320];
+      int count = opus->decode(s->speakers[j].decoder, f.data,
+                               (int)f.len, decoded, 320, 0);
+      if (count > 0) {
+         s->speakers[j].last_sequence = f.hdr.sequence;
+         s->speakers[j].seen = true;
+         audio_local_rx_push(s->speakers[j].source, decoded, (size_t)count);
       }
-      audio_local_rx_push(session->source, pcm, f.len / 2);
       return;
    }
 }
