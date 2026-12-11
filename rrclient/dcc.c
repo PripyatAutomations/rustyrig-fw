@@ -332,12 +332,12 @@ static void room_voice_frame(const char *event, const void *data, size_t len,
          event_emit("client.audio.route.changed", NULL, NULL);
       }
       if (s->speakers[j].seen &&
-          (int32_t)(f.hdr.sequence - s->speakers[j].last_sequence) <= 0) return;
+          (int32_t)(f.hdr.seq - s->speakers[j].last_sequence) <= 0) return;
       int16_t decoded[320];
       int count = opus->decode(s->speakers[j].decoder, f.data,
                                (int)f.len, decoded, 320, 0);
       if (count > 0) {
-         s->speakers[j].last_sequence = f.hdr.sequence;
+         s->speakers[j].last_sequence = f.hdr.seq;
          s->speakers[j].seen = true;
          audio_local_rx_push(s->speakers[j].source, decoded, (size_t)count);
       }
