@@ -55,6 +55,8 @@
 #include <rrclient/irc.whois.h>
 #include <rrclient/irc.audio.session.h>
 #include <rrclient/voice.h>
+#include <rrclient/room.voice.codec.h>
+#include <rrclient/room.voice.policy.h>
 
 extern dict *cfg;  // main.c
 extern time_t now; // main.c
@@ -210,6 +212,54 @@ static void gtk_chat_select_tab(GtkNotebook *notebook, GtkWidget *page, guint pa
       // Refresh after moving/creating the shared VFO widget, including its list.
       codec_pickers_refresh();
    }
+}
+
+
+/* Chat room mic and rig PTT are separate authorization and signal paths. */
+bool gtk_chat_voice_ptt_available(void) {
+   const char *room = gtk_chat_current_room();
+   return room && rrclient_room_is_joined(room) &&
+          !rrclient_room_offline(room) && !rrclient_room_has_vfos(room) &&
+          rr_room_voice_eligible(room, false);
+}
+static void gtk_chat_voice_refresh(GtkWidget *button) {
+   const char *room = g_object_get_data(G_OBJECT(button), "rr-voice-room");
+   bool ready = rr_room_voice_transport_ready() && room &&
+                rrclient_room_is_joined(room) && !rrclient_room_offline(room) &&
+                !rrclient_room_has_vfos(room);
+   bool talking = ready && rrclient_room_voice_talking(room);
+   gtk_widget_set_sensitive(button, ready);
+   GtkWidget *image = gtk_image_new_from_icon_name(talking ?
+      "audio-input-microphone-symbolic" : "microphone-sensitivity-muted-symbolic",
+      GTK_ICON_SIZE_BUTTON);
+   gtk_button_set_image(GTK_BUTTON(button), image);
+   gtk_widget_set_tooltip_text(button, !rr_room_voice_transport_ready() ?
+      "Voice unavailable until compressed codec adapters are connected" :
+      talking ? "Mute room microphone (not rig PTT)" :
+                "Unmute room microphone (not rig PTT)");
+}
+static gboolean gtk_chat_voice_tick(gpointer data) {
+   gtk_chat_voice_refresh(GTK_WIDGET(data));
+   return G_SOURCE_CONTINUE;
+}
+static void gtk_chat_voice_clicked(GtkButton *button, gpointer unused) {
+   (void)unused;
+   const char *room = g_object_get_data(G_OBJECT(button), "rr-voice-room");
+   if (!room || !rr_room_voice_transport_ready()) return;
+   char *args[] = {"roomvoice", "talk",
+                   rrclient_room_voice_talking(room) ? "off" : "on", (char *)room};
+   cmd_roomvoice(4, args);
+   gtk_chat_voice_refresh(GTK_WIDGET(button));
+}
+bool gtk_chat_voice_ptt(bool on) {
+   if (!gtk_chat_voice_ptt_available()) return false;
+   if (rr_room_voice_transport_ready()) {
+      const char *room = gtk_chat_current_room();
+      char *args[] = {"roomvoice", "talk", on ? "on" : "off", (char *)room};
+      cmd_roomvoice(4, args);
+   }
+   /* Consume PTT even before codec support: never inadvertently key a rig. */
+   return true;
 }
 
 static char *gtk_chat_serialize_entry(GtkWidget *entry);
@@ -2946,6 +2996,24 @@ static GtkWidget *create_chat_box_for_room(bool is_rig, const char *room, bool i
    gtk_widget_set_hexpand(chat_textview, TRUE);
    gtk_widget_set_halign(chat_textview, GTK_ALIGN_FILL);
    gtk_container_add(GTK_CONTAINER(scrolled), chat_textview);
+
+   /* A small microphone button floats in the transcript's top-right corner. */
+   if (room && *room && !is_query && rr_room_voice_eligible(room, false)) {
+      GtkWidget *overlay = gtk_overlay_new();
+      gtk_container_add(GTK_CONTAINER(overlay), scrolled);
+      GtkWidget *mute = gtk_button_new();
+      gtk_widget_set_halign(mute, GTK_ALIGN_END);
+      gtk_widget_set_valign(mute, GTK_ALIGN_START);
+      gtk_widget_set_margin_top(mute, 5);
+      gtk_widget_set_margin_end(mute, 18);
+      g_object_set_data_full(G_OBJECT(mute), "rr-voice-room", g_strdup(room), g_free);
+      gtk_overlay_add_overlay(GTK_OVERLAY(overlay), mute);
+      g_signal_connect(mute, "clicked", G_CALLBACK(gtk_chat_voice_clicked), NULL);
+      gtk_chat_voice_refresh(mute);
+      g_timeout_add_full(G_PRIORITY_LOW, 400, gtk_chat_voice_tick,
+                         g_object_ref(mute), g_object_unref);
+      scrolled = overlay;
+   }
 
    /* Every room owns its detachable roster, including authoritative rooms on different servers. Private query tabs stay chat-only. */
    if ((is_rig || (!is_query && room && *room)) && !(room && !g_ascii_strcasecmp(room, "&local-sdr"))) {
