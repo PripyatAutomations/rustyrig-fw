@@ -228,6 +228,9 @@ static void gtk_chat_voice_refresh(GtkWidget *button) {
                 rrclient_room_is_joined(room) && !rrclient_room_offline(room) &&
                 !rrclient_room_has_vfos(room);
    bool talking = ready && rrclient_room_voice_talking(room);
+   int state = !ready ? 0 : talking ? 2 : 1;
+   if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button), "rr-voice-state")) == state + 1) return;
+   g_object_set_data(G_OBJECT(button), "rr-voice-state", GINT_TO_POINTER(state + 1));
    gtk_widget_set_sensitive(button, ready);
    GtkWidget *image = gtk_image_new_from_icon_name(talking ?
       "audio-input-microphone-symbolic" : "microphone-sensitivity-muted-symbolic",
