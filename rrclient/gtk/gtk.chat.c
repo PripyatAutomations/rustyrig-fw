@@ -215,6 +215,7 @@ static void gtk_chat_select_tab(GtkNotebook *notebook, GtkWidget *page, guint pa
 }
 
 
+const char *gtk_chat_current_room(void);
 /* Chat room mic and rig PTT are separate authorization and signal paths. */
 bool gtk_chat_voice_ptt_available(void) {
    const char *room = gtk_chat_current_room();
@@ -241,6 +242,10 @@ static void gtk_chat_voice_refresh(GtkWidget *button) {
 static gboolean gtk_chat_voice_tick(gpointer data) {
    gtk_chat_voice_refresh(GTK_WIDGET(data));
    return G_SOURCE_CONTINUE;
+}
+static void gtk_chat_voice_timer_stop(GtkWidget *widget, gpointer data) {
+   (void)widget;
+   g_source_remove(GPOINTER_TO_UINT(data));
 }
 static void gtk_chat_voice_clicked(GtkButton *button, gpointer unused) {
    (void)unused;
@@ -3010,8 +3015,9 @@ static GtkWidget *create_chat_box_for_room(bool is_rig, const char *room, bool i
       gtk_overlay_add_overlay(GTK_OVERLAY(overlay), mute);
       g_signal_connect(mute, "clicked", G_CALLBACK(gtk_chat_voice_clicked), NULL);
       gtk_chat_voice_refresh(mute);
-      g_timeout_add_full(G_PRIORITY_LOW, 400, gtk_chat_voice_tick,
-                         g_object_ref(mute), g_object_unref);
+      guint timer = g_timeout_add(400, gtk_chat_voice_tick, mute);
+      g_signal_connect(mute, "destroy", G_CALLBACK(gtk_chat_voice_timer_stop),
+                       GUINT_TO_POINTER(timer));
       scrolled = overlay;
    }
 
