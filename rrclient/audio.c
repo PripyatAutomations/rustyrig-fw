@@ -1259,7 +1259,10 @@ bool audio_local_rx_start_format(const char *id, const rr_pcm_stream_format_t *f
       if (!audio_local_sdr_save_route(id, route)) {
          Log(LOG_WARN, "audio.routing", "Could not remember SDR source %s", id);
       }
-   } else if (!existing && !audio_graph_auto_plumb()) {
+   } else if (!existing &&
+              (g_str_has_prefix(id, "room.voice.") || !audio_graph_auto_plumb())) {
+      /* Chat speech plays by default without asking the operator to build
+       * a routing graph. Each sender has an independent mixer input. */
       rr_audio_engine_route(target, id, 'M');
    }
    audio_input_gain_load(target, id);
