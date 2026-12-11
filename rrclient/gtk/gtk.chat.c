@@ -3005,7 +3005,8 @@ static GtkWidget *create_chat_box_for_room(bool is_rig, const char *room, bool i
    gtk_container_add(GTK_CONTAINER(scrolled), chat_textview);
 
    /* A small microphone button floats in the transcript's top-right corner. */
-   if (room && *room && !is_query && rr_room_voice_eligible(room, false)) {
+   if (room && *room && !is_query &&
+       rr_room_voice_eligible(room, rrclient_room_has_vfos(room))) {
       GtkWidget *overlay = gtk_overlay_new();
       gtk_container_add(GTK_CONTAINER(overlay), scrolled);
       GtkWidget *mute = gtk_button_new();
