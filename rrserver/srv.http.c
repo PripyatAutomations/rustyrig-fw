@@ -1273,6 +1273,10 @@ bool ws_binframe_process_mg(rrconn_t *client, const char *data, size_t len) {
 
 #ifdef HOST_POSIX
    if (frame.hdr.subsystem == RR_BINFRAME_SUBSYS_AUDIO &&
+       frame.hdr.stream >= 128 && frame.hdr.stream < 192 &&
+       frame.hdr.direction == RR_BINFRAME_DIR_TX &&
+       frame.hdr.rig == RR_BINFRAME_RIG_NA &&
+       frame.hdr.vfo == RR_BINFRAME_VFO_NA &&
        !memcmp(frame.hdr.codec, "opus", 4)) {
       return room_voice_media_frame(client, &frame);
    }
