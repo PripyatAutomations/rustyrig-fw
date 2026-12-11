@@ -219,9 +219,8 @@ const char *gtk_chat_current_room(void);
 /* Chat room mic and rig PTT are separate authorization and signal paths. */
 bool gtk_chat_voice_ptt_available(void) {
    const char *room = gtk_chat_current_room();
-   return room && rrclient_room_is_joined(room) &&
-          !rrclient_room_offline(room) && !rrclient_room_has_vfos(room) &&
-          rr_room_voice_eligible(room, false);
+   /* An offline or not-yet-joined ordinary room still must NOT key a rig. */
+   return rr_room_voice_eligible(room, room && rrclient_room_has_vfos(room));
 }
 static void gtk_chat_voice_refresh(GtkWidget *button) {
    const char *room = g_object_get_data(G_OBJECT(button), "rr-voice-room");
