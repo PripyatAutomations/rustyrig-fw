@@ -224,7 +224,7 @@ bool gtk_chat_voice_ptt_available(void) {
 }
 static void gtk_chat_voice_refresh(GtkWidget *button) {
    const char *room = g_object_get_data(G_OBJECT(button), "rr-voice-room");
-   bool ready = rr_room_voice_transport_ready() && room &&
+   bool ready = rrclient_room_voice_available() && room &&
                 rrclient_room_is_joined(room) && !rrclient_room_offline(room) &&
                 !rrclient_room_has_vfos(room);
    bool talking = ready && rrclient_room_voice_talking(room);
@@ -236,7 +236,7 @@ static void gtk_chat_voice_refresh(GtkWidget *button) {
       "audio-input-microphone-symbolic" : "microphone-sensitivity-muted-symbolic",
       GTK_ICON_SIZE_BUTTON);
    gtk_button_set_image(GTK_BUTTON(button), image);
-   gtk_widget_set_tooltip_text(button, !rr_room_voice_transport_ready() ?
+   gtk_widget_set_tooltip_text(button, !rrclient_room_voice_available() ?
       "Voice unavailable until compressed codec adapters are connected" :
       talking ? "Mute room microphone (not rig PTT)" :
                 "Unmute room microphone (not rig PTT)");
@@ -252,7 +252,7 @@ static void gtk_chat_voice_timer_stop(GtkWidget *widget, gpointer data) {
 static void gtk_chat_voice_clicked(GtkButton *button, gpointer unused) {
    (void)unused;
    const char *room = g_object_get_data(G_OBJECT(button), "rr-voice-room");
-   if (!room || !rr_room_voice_transport_ready()) return;
+   if (!room || !rrclient_room_voice_available()) return;
    char *args[] = {"roomvoice", "talk",
                    rrclient_room_voice_talking(room) ? "off" : "on", (char *)room};
    cmd_roomvoice(4, args);
@@ -260,7 +260,7 @@ static void gtk_chat_voice_clicked(GtkButton *button, gpointer unused) {
 }
 bool gtk_chat_voice_ptt(bool on) {
    if (!gtk_chat_voice_ptt_available()) return false;
-   if (rr_room_voice_transport_ready()) {
+   if (rrclient_room_voice_available()) {
       const char *room = gtk_chat_current_room();
       char *args[] = {"roomvoice", "talk", on ? "on" : "off", (char *)room};
       cmd_roomvoice(4, args);
