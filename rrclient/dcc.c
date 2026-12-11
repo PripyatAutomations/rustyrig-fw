@@ -490,9 +490,49 @@ static void voice_pcm_core(const rr_event_message_t *message, void *unused) {
    if (!pcm->length || pcm->length > sizeof(pcm->samples) || (pcm->length & 1u)) {
       return;
    }
-   /* Room voice never transmits captured PCM over WebSocket.
-    * Once compressed adapters are present, feed this microphone frame
-    * to a named TX encoder, not a raw rr_binframe_frame(r0s1). */
+   /* Room speech travels as Opus; never raw PCM or radio PTT. */
+   rr_voice_opus_api_t *opus = rr_voice_opus_api();
+   if (opus && !cfg_get_bool("roomvoice.audio.mute", false)) {
+      for (unsigned i = 0; i < RR_ROOM_VOICE_MAX; ++i) {
+         room_voice_session_t *s = &room_sessions[i];
+         if (!s->connection || !s->connection->authenticated || !s->talk ||
+             strcmp(s->codec, "opus") || mono_us() < s->muted_until ||
+             !rrclient_room_is_joined(s->room) || rrclient_room_offline(s->room))
+             continue;
+         if (!s->encoder) {
+            int error = -1;
+            s->encoder = opus->encoder_create(16000, 1, 2048, &error);
+            if (error || !s->encoder) {
+               s->encoder = NULL;
+               continue;
+            }
+         }
+         for (size_t off = 0; off + 1 < pcm->length;) {
+            size_t take = MIN(320 - s->pending_count, (pcm->length - off) / 2);
+            for (size_t j = 0; j < take; j++) {
+               size_t n = off + j * 2;
+               s->pending[s->pending_count + j] =
+                   (int16_t)((uint16_t)pcm->samples[n] |
+                             ((uint16_t)pcm->samples[n + 1] << 8));
+            }
+            off += take * 2;
+            s->pending_count += take;
+            if (s->pending_count != 320) break;
+            s->pending_count = 0;
+            unsigned char encoded[1275];
+            int bytes = opus->encode(s->encoder, s->pending, 320,
+                                     encoded, sizeof(encoded));
+            if (bytes <= 0) continue;
+            uint8_t *frame = NULL;
+            int size = rr_binframe_frame(&frame, RR_BINFRAME_SUBSYS_AUDIO, "opus",
+                       RR_BINFRAME_DIR_TX, RR_BINFRAME_VFO_NA, RR_BINFRAME_RIG_NA,
+                       s->stream, s->sequence++, mono_us(), encoded, (size_t)bytes);
+            if (size > 0 && frame)
+               rrclient_send_tx_audio_frame(s->connection, frame, (size_t)size, false);
+            free(frame);
+         }
+      }
+   }
    for (unsigned i = 0; i < VOICE_CLIENT_MAX; i++) {
       voice_call_t *call = &voice_calls[i];
       if (!call->accepted || !call->control || !call->control->authenticated ||
