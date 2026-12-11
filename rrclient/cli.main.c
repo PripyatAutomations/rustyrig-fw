@@ -300,19 +300,17 @@ bool ws_binframe_process_client(rrconn_t *client, const char *data, size_t len) 
       // invalid/unrecognized frame; parse already logged the reason
       return false;
    }
-   /* Room-voice PCM never enters rig audio; only an authenticated
-    * room subscription in rrclient/dcc.c may consume this codec. */
+   /* Compressed room speech carries a server-assigned speaker slot in
+    * hdr.rig. It must never enter the rig audio receive dispatcher. */
    if (f.hdr.subsystem == RR_BINFRAME_SUBSYS_AUDIO &&
-       !memcmp(f.hdr.codec, "r0s1", 4)) {
+       !memcmp(f.hdr.codec, "opus", 4) &&
+       f.hdr.stream >= 128 && f.hdr.stream < 192) {
       if (!client || !client->authenticated ||
           f.hdr.direction != RR_BINFRAME_DIR_RX ||
-          f.hdr.rig != RR_BINFRAME_RIG_NA ||
+          f.hdr.rig == RR_BINFRAME_RIG_NA ||
           f.hdr.vfo != RR_BINFRAME_VFO_NA ||
-          f.hdr.stream < 128 || f.hdr.stream >= 192 ||
-          !f.len || f.len > 640 || (f.len & 1u) ||
-          len != RR_BINFRAME_HDR_LEN + f.len) {
-         return false;
-      }
+          !f.len || f.len > 1275 ||
+          len != RR_BINFRAME_HDR_LEN + f.len) return false;
       event_emit_binary("roomvoice.frame", client, data, len);
       return true;
    }
