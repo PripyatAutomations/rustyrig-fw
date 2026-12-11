@@ -26,6 +26,8 @@ extern void gtk_chat_set_authoritative_room(const char *room);
 extern void gtk_chat_show_status(void);
 extern void gtk_chat_set_navigation_only(bool value);
 extern const char *gtk_chat_current_room(void);
+bool gtk_chat_voice_ptt_available(void);
+bool gtk_chat_voice_ptt(bool on);
 extern const char *gtk_chat_current_server(void);
 extern const char *gtk_chat_controls_room(void);
 void gtk_vfo_instance_add(void);
