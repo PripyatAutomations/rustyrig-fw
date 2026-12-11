@@ -18,7 +18,6 @@
 #include <rrclient/rooms.h>
 #include <rrclient/room.voice.policy.h>
 #include <rrclient/room.voice.codec.h>
-#include <rrclient/room.voice.opus.h>
 #include <rrclient/audio.h>
 #include <librrprotocol/ws.binframe.h>
 #include <librrprotocol/rrprotocol.h>
@@ -45,10 +44,6 @@ typedef struct {
    uint32_t sequence;
    uint64_t muted_until;
    bool talk;
-   void *encoder;
-   int16_t pending[320];
-   size_t pending_count;
-   struct { void *decoder; char source[64]; uint32_t last_sequence; bool seen; } speakers[256];
 } room_voice_session_t;
 static room_voice_session_t room_sessions[RR_ROOM_VOICE_MAX];
 static room_voice_session_t *room_voice_find(rrconn_t *connection, const char *room) {
@@ -72,23 +67,10 @@ bool rrclient_room_voice_talking(const char *room) {
    room_voice_session_t *session = room_voice_find(connection, room);
    return session && session->talk;
 }
-bool rrclient_room_voice_available(void) {
-   return rr_voice_opus_api() != NULL;
-}
-static void room_voice_reset_speakers(room_voice_session_t *s) {
-   rr_voice_opus_api_t *opus = rr_voice_opus_api();
-   for (unsigned j = 0; j < 256; ++j) {
-      if (s->speakers[j].decoder && opus) opus->decoder_destroy(s->speakers[j].decoder);
-      if (s->speakers[j].source[0]) audio_local_rx_stop(s->speakers[j].source);
-   }
-   memset(s->speakers, 0, sizeof(s->speakers));
-}
-static void room_voice_stop(room_voice_session_t *s) {
-   if (!s || !s->connection) return;
-   rr_voice_opus_api_t *opus = rr_voice_opus_api();
-   if (s->encoder && opus) opus->encoder_destroy(s->encoder);
-   room_voice_reset_speakers(s);
-   memset(s, 0, sizeof(*s));
+static void room_voice_stop(room_voice_session_t *session) {
+   if (!session || !session->connection) return;
+   audio_local_rx_stop(session->source);
+   memset(session, 0, sizeof(*session));
    event_emit("client.audio.route.changed", NULL, NULL);
 }
 static bool room_voice_request(rrconn_t *connection, const char *cmd,
@@ -107,7 +89,7 @@ static bool room_voice_request(rrconn_t *connection, const char *cmd,
        * fwdsp radio codecs are NOT yet connected to the room voice bus.
        * Advertise nothing until an actual TX/RX adapter is operational;
        * a server must reject the join instead of falling back to PCM. */
-      dict_add(d, "roomvoice.codecs", rrclient_room_voice_available() ? "opus" : "");
+      dict_add(d, "roomvoice.codecs", "");
       unsigned bandwidth = (unsigned)cfg_get_int("roomvoice.bandwidth-kbps", 512);
       if (bandwidth < 16 || bandwidth > 100000) bandwidth = 512;
       dict_add_uint(d, "roomvoice.bandwidth-kbps", bandwidth);
@@ -194,7 +176,7 @@ bool rrclient_voice_send(rrconn_t *connection, const char *cmd, const char *targ
 void rrclient_room_voice_auto_listen(const char *room) {
    /* Codec workers must be attached before automatic subscriptions.
     * Unimplemented compressed formats are never emulated with PCM16. */
-   if (!rrclient_room_voice_available()) {
+   if (!rr_room_voice_transport_ready()) {
       return;
    }
    rrconn_t *connection = rrclient_connection_context();
@@ -229,7 +211,7 @@ static void room_voice_message(const char *event, const char *json,
    const char *codec = dict_get(d, "roomvoice.codec", "");
    if (!rr_room_voice_eligible(room, rrclient_room_has_vfos(room)) ||
        stream < 128 || stream >= 192 ||
-       (strcmp(codec, "opus") && *codec)) {
+       (strcmp(codec, "pc16") && *codec)) {
       dict_free(d);
       return;
    }
@@ -247,12 +229,6 @@ static void room_voice_message(const char *event, const char *json,
           * duration is identical: do not play or transmit stale packets. */
          session->muted_until = mono_us() + UINT64_C(300000);
          session->sequence++;
-         session->pending_count = 0;
-         if (session->encoder) {
-            rr_voice_opus_api()->encoder_destroy(session->encoder);
-            session->encoder = NULL;
-         }
-         room_voice_reset_speakers(session);
          g_strlcpy(session->codec, codec, sizeof(session->codec));
          ui_print(session->room, "Room voice codec now %s (%s); briefly muted",
                   codec, dict_get(d, "roomvoice.reason", "capability change"));
@@ -290,6 +266,10 @@ static void room_voice_message(const char *event, const char *json,
       dict_free(d);
       return;
    }
+   const rr_pcm_stream_format_t pcm = {16000, 1, RR_PCM_S16LE};
+   if (!audio_local_rx_start_format(session->source, &pcm)) {
+      Log(LOG_WARN, "room.voice", "Room voice source %s could not be opened", room);
+   }
    voice_capture_reconcile();
    event_emit("client.audio.route.changed", NULL, NULL);
    ui_print(ui_active_window_name(), "Room voice %s: listening; microphone %s",
@@ -298,49 +278,39 @@ static void room_voice_message(const char *event, const char *json,
 }
 static void room_voice_frame(const char *event, const void *data, size_t len,
                              rrconn_t *connection, void *unused) {
+   /* Legacy PCM room frames are no longer a supported network format. */
+   if (!rr_room_voice_transport_ready()) {
+      return;
+   }
    (void)event;
    (void)unused;
    struct rr_binframe f;
-   if (!rrclient_room_voice_available() || !connection || !connection->authenticated ||
-       !data || rr_binframe_parse(data, len, &f) ||
+   if (!connection || !connection->authenticated || !data ||
+       rr_binframe_parse(data, len, &f) ||
        f.hdr.direction != RR_BINFRAME_DIR_RX ||
        f.hdr.stream < 128 || f.hdr.stream >= 192 ||
        f.hdr.subsystem != RR_BINFRAME_SUBSYS_AUDIO ||
-       memcmp(f.hdr.codec, "opus", 4) ||
-       f.hdr.vfo != RR_BINFRAME_VFO_NA || f.hdr.rig == RR_BINFRAME_RIG_NA ||
-       !f.len || f.len > 1275 || len != RR_BINFRAME_HDR_LEN + f.len) return;
+       memcmp(f.hdr.codec, "r0s1", 4) ||
+       f.len == 0 || f.len > 640 || (f.len & 1u) ||
+       len != RR_BINFRAME_HDR_LEN + f.len) return;
    for (unsigned i = 0; i < RR_ROOM_VOICE_MAX; i++) {
-      room_voice_session_t *s = &room_sessions[i];
-      if (s->connection != connection || s->stream != f.hdr.stream) continue;
-      if (!rrclient_room_is_joined(s->room) || rrclient_room_offline(s->room) ||
-          rrclient_room_has_vfos(s->room) || strcmp(s->codec, "opus") ||
-          mono_us() < s->muted_until) return;
-      unsigned j = f.hdr.rig;
-      rr_voice_opus_api_t *opus = rr_voice_opus_api();
-      if (!s->speakers[j].decoder) {
-         int error = -1;
-         s->speakers[j].decoder = opus->decoder_create(16000, 1, &error);
-         if (error || !s->speakers[j].decoder) return;
-         snprintf(s->speakers[j].source, sizeof(s->speakers[j].source),
-                  "%s.%02x", s->source, j);
-         const rr_pcm_stream_format_t format = {16000, 1, RR_PCM_S16LE};
-         if (!audio_local_rx_start_format(s->speakers[j].source, &format)) {
-            opus->decoder_destroy(s->speakers[j].decoder);
-            memset(&s->speakers[j], 0, sizeof(s->speakers[j]));
-            return;
-         }
-         event_emit("client.audio.route.changed", NULL, NULL);
+      room_voice_session_t *session = &room_sessions[i];
+      if (session->connection != connection || session->stream != f.hdr.stream) {
+         continue;
       }
-      if (s->speakers[j].seen &&
-          (int32_t)(f.hdr.seq - s->speakers[j].last_sequence) <= 0) return;
-      int16_t decoded[320];
-      int count = opus->decode(s->speakers[j].decoder, f.data,
-                               (int)f.len, decoded, 320, 0);
-      if (count > 0) {
-         s->speakers[j].last_sequence = f.hdr.seq;
-         s->speakers[j].seen = true;
-         audio_local_rx_push(s->speakers[j].source, decoded, (size_t)count);
+      if (!rrclient_room_is_joined(session->room) ||
+          rrclient_room_offline(session->room) ||
+          rrclient_room_has_vfos(session->room) ||
+          strcmp(session->codec, "pc16") ||
+          mono_us() < session->muted_until) return;
+      /* The wire payload may be unaligned and uses explicit LE16.
+       * Never borrow its address as a native-endian int16_t array. */
+      int16_t pcm[320];
+      for (size_t n = 0; n < f.len / 2; ++n) {
+         pcm[n] = (int16_t)((uint16_t)f.data[2 * n] |
+                            ((uint16_t)f.data[2 * n + 1] << 8));
       }
+      audio_local_rx_push(session->source, pcm, f.len / 2);
       return;
    }
 }
@@ -356,7 +326,7 @@ bool cmd_roomvoice(int argc, char **args) {
       return true;
    }
    const char *cmd = args[1];
-   if (!rrclient_room_voice_available() &&
+   if (!rr_room_voice_transport_ready() &&
        (!strcasecmp(cmd, "join") || !strcasecmp(cmd, "talk"))) {
       ui_print(ui_active_window_name(),
          "Room voice is compressed-only (Opus/AAC/Vorbis). "
@@ -490,49 +460,9 @@ static void voice_pcm_core(const rr_event_message_t *message, void *unused) {
    if (!pcm->length || pcm->length > sizeof(pcm->samples) || (pcm->length & 1u)) {
       return;
    }
-   /* Room speech travels as Opus; never raw PCM or radio PTT. */
-   rr_voice_opus_api_t *opus = rr_voice_opus_api();
-   if (opus && !cfg_get_bool("roomvoice.audio.mute", false)) {
-      for (unsigned i = 0; i < RR_ROOM_VOICE_MAX; ++i) {
-         room_voice_session_t *s = &room_sessions[i];
-         if (!s->connection || !s->connection->authenticated || !s->talk ||
-             strcmp(s->codec, "opus") || mono_us() < s->muted_until ||
-             !rrclient_room_is_joined(s->room) || rrclient_room_offline(s->room))
-             continue;
-         if (!s->encoder) {
-            int error = -1;
-            s->encoder = opus->encoder_create(16000, 1, 2048, &error);
-            if (error || !s->encoder) {
-               s->encoder = NULL;
-               continue;
-            }
-         }
-         for (size_t off = 0; off + 1 < pcm->length;) {
-            size_t take = MIN(320 - s->pending_count, (pcm->length - off) / 2);
-            for (size_t j = 0; j < take; j++) {
-               size_t n = off + j * 2;
-               s->pending[s->pending_count + j] =
-                   (int16_t)((uint16_t)pcm->samples[n] |
-                             ((uint16_t)pcm->samples[n + 1] << 8));
-            }
-            off += take * 2;
-            s->pending_count += take;
-            if (s->pending_count != 320) break;
-            s->pending_count = 0;
-            unsigned char encoded[1275];
-            int bytes = opus->encode(s->encoder, s->pending, 320,
-                                     encoded, sizeof(encoded));
-            if (bytes <= 0) continue;
-            uint8_t *frame = NULL;
-            int size = rr_binframe_frame(&frame, RR_BINFRAME_SUBSYS_AUDIO, "opus",
-                       RR_BINFRAME_DIR_TX, RR_BINFRAME_VFO_NA, RR_BINFRAME_RIG_NA,
-                       s->stream, s->sequence++, mono_us(), encoded, (size_t)bytes);
-            if (size > 0 && frame)
-               rrclient_send_tx_audio_frame(s->connection, frame, (size_t)size, false);
-            free(frame);
-         }
-      }
-   }
+   /* Room voice never transmits captured PCM over WebSocket.
+    * Once compressed adapters are present, feed this microphone frame
+    * to a named TX encoder, not a raw rr_binframe_frame(r0s1). */
    for (unsigned i = 0; i < VOICE_CLIENT_MAX; i++) {
       voice_call_t *call = &voice_calls[i];
       if (!call->accepted || !call->control || !call->control->authenticated ||

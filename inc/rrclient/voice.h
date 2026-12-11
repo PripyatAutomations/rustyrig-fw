@@ -17,8 +17,6 @@ bool cmd_voice(int argc, char **argv);
 bool cmd_roomvoice(int argc, char **argv);
 /* A room-voice bus is authorized by the server and scoped to the owning
  * connection. This is separate from private calls and radio PTT. */
-/* Availability requires an installed, loadable Opus runtime. */
-bool rrclient_room_voice_available(void);
 bool rrclient_room_voice_active(const char *room);
 bool rrclient_room_voice_talking(const char *room);
 /* Joining an ordinary chat room subscribes listening only. Microphone

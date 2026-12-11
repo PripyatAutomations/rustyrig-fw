@@ -212,7 +212,6 @@ typedef struct {
 } gtk_input_t;
 static guint ptt_held_key;
 static gboolean ptt_held;
-static gboolean ptt_voice_held;
 
 static bool gtk_action(const char *id, void *input, void *data) {
    (void)id;
@@ -231,13 +230,7 @@ static bool gtk_action(const char *id, void *input, void *data) {
    case HK_COPY: return gtk_chat_copy_selection();
    case HK_PTT:
       if (ptt_held) return true;
-      if (gtk_chat_voice_ptt_available()) {
-         gtk_chat_voice_ptt(true);
-         ptt_voice_held = TRUE;
-      } else {
-         if (!ptt_button_hotkey_press()) return false;
-         ptt_voice_held = FALSE;
-      }
+      if (!ptt_button_hotkey_press()) return false;
       ptt_held = TRUE;
       ptt_held_key = in->event->hardware_keycode;
       return true;
@@ -429,11 +422,6 @@ static gboolean gui_global_hotkey_cb(GtkWidget *widget, GdkEventKey *event, gpoi
 static gboolean gui_global_hotkey_release_cb(GtkWidget *widget, GdkEventKey *event, gpointer user_data) {
    if (event && ptt_held && event->hardware_keycode == ptt_held_key) {
       ptt_held = FALSE; ptt_held_key = 0;
-      if (ptt_voice_held) {
-         ptt_voice_held = FALSE;
-         gtk_chat_voice_ptt(false);
-         return TRUE;
-      }
       return ptt_button_hotkey_release();
    }
    return gtk_ui_zoom_key_release(widget, event, user_data);
@@ -454,12 +442,7 @@ static gboolean gtk_hotkey_focus_out(GtkWidget *widget, GdkEventFocus *event, gp
    (void)widget; (void)event; (void)unused;
    if (ptt_held) {
       ptt_held = FALSE; ptt_held_key = 0;
-      if (ptt_voice_held) {
-         ptt_voice_held = FALSE;
-         gtk_chat_voice_ptt(false);
-      } else {
-         ptt_button_hotkey_cancel();
-      }
+      ptt_button_hotkey_cancel();
    }
    gtk_escape_prefix = FALSE;
    return FALSE;
