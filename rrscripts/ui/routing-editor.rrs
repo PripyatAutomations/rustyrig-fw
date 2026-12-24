@@ -2,7 +2,7 @@
 widget rr_ui_layout_2 = ui.widget.create(dict {kind="dialog";id="editor";label="Routing block / connections";});
 widget rr_ui_layout_3 = ui.widget.create(dict {kind="list";id="kind";parent="editor";label="Block / widget type (arrows, PgUp/PgDn, Enter)";height_rows=5;action="select";});
 widget rr_ui_layout_4 = ui.widget.create(dict {kind="entry";id="name";parent="editor";label="Name / ID (only where needed)";max_length=95;});
-widget rr_ui_layout_5 = ui.widget.create(dict {kind="list";id="gate_kind";parent="editor";label="Logic gate function";height_rows=2;action="select";});
+widget rr_ui_layout_5 = ui.widget.create(dict {kind="list";id="gate_kind";parent="editor";label="Logic gate function (NOT = inverter)";height_rows=2;action="select";});
 widget rr_ui_layout_6 = ui.widget.create(dict {kind="list";id="modem_engine";parent="editor";label="Modem engine";height_rows=2;action="select";});
 widget rr_ui_layout_7 = ui.widget.create(dict {kind="entry";id="source";parent="editor";label="Initial audio source (optional)";max_length=63;});
 widget rr_ui_layout_8 = ui.widget.create(dict {kind="entry";id="option";parent="editor";label="Modem mode / tones / sign ON BG";max_length=23;});
