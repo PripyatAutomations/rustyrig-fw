@@ -351,7 +351,7 @@ void rrserver_performance_collect(rr_performance_emit_fn emit, void *context) {
       snprintf(steal_description, sizeof(steal_description), "Guest CPU steal: unavailable (Linux /proc/stat required)");
    }
    snprintf(description, sizeof(description),
-            "Sampled: %s\nCurrent RSS: %s\nCurrent RSS: %.2f MiB\nVirtual memory: %.2f MiB\nPeak RSS: %.2f MiB\nCPU user: %.3f s; system: %.3f s\n%s", at,
+            "Sampled: %s\nRSS availability: %s\nCurrent RSS: %.2f MiB\nVirtual memory: %.2f MiB\nPeak RSS: %.2f MiB\nCPU user: %.3f s; system: %.3f s\n%s", at,
             s->memory_known ? "available" : "unavailable (cannot read /proc/self/statm)", s->rss_bytes / 1048576.0, s->virtual_bytes / 1048576.0,
             s->peak_rss_bytes / 1048576.0, s->cpu_user_s, s->cpu_system_s, steal_description);
    emit_performance(emit, context, "Process memory / CPU", description, s->memory_known);
