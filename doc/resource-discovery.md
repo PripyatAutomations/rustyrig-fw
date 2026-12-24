@@ -421,9 +421,12 @@ warnings and errors remain event-driven and are not delayed for this report.
 Server process and performance inventory continues to be sampled every five
 minutes; that sampling cadence is independent of the less frequent profile
 and health log output. Server audio engines also emit one per-rig INFO summary
-every five minutes, including capture/playback wiring and readiness,
-physical capture activity (nonzero buffers), mixer admission/rejection,
-mixer ticks, late scheduling, underruns, starvation, overflow and queue depth.
+every five minutes, including capture/playback wiring, physical-card
+readiness, capture activity (including nonzero buffers), mixer
+admission/rejection, ticks, late scheduling, underruns, starvation, overflow
+and queue depth. A per-rig `graph-wired` state describes its cable, not a
+verified device open; the corresponding capture-card entry reports actual
+physical readiness.
 
 The client collects audio diagnostics in ten-second buckets. Detailed
 per-minute summaries are DEBUG-only. Every fifth report (five minutes) is
