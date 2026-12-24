@@ -1334,6 +1334,71 @@ static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *rad
    }
    return host;
 }
+
+static void server_audio_append_engine_stats(GString *report, const char *name, rr_audio_engine_t *engine) {
+   if (!engine) {
+      g_string_append_printf(report, " %s=off", name);
+      return;
+   }
+   rr_audio_engine_stats_t stats = {0};
+   rr_audio_engine_stats(engine, &stats, true);
+   g_string_append_printf(report,
+                          " %s{ticks=%llu late=%llu max-late-us=%llu skipped=%llu underrun=%llu "
+                          "rebuffer=%llu starve=%llu overflow=%llu pushes=%llu max-queue=%llu}",
+                          name, (unsigned long long)stats.blocks, (unsigned long long)stats.late_ticks,
+                          (unsigned long long)stats.max_late_us, (unsigned long long)stats.skipped_blocks,
+                          (unsigned long long)stats.underrun_blocks, (unsigned long long)stats.rebuffer_blocks,
+                          (unsigned long long)stats.starvation_events, (unsigned long long)stats.overflow_samples,
+                          (unsigned long long)stats.push_calls, (unsigned long long)stats.max_queued_samples);
+}
+
+void rrserver_media_log_audio_health(void) {
+   if (!server_audio_use_engine) {
+      return;
+   }
+   GString *report = g_string_new(NULL);
+   g_mutex_lock(&server_audio_lock);
+   if (server_audio_hosts) {
+      GHashTableIter iter;
+      gpointer key, value;
+      g_hash_table_iter_init(&iter, server_audio_hosts);
+      while (g_hash_table_iter_next(&iter, &key, &value)) {
+         (void)key;
+         rr_server_audio_host_t *host = value;
+         if (!host || !host->radio) {
+            continue;
+         }
+         const bool capture_ready = host->native_rx && rr_audio_host_endpoint_ready(host->native_rx);
+         const bool playback_ready = host->native_tx && rr_audio_host_endpoint_ready(host->native_tx);
+         const gint capture_mask = g_atomic_int_get(&host->graph_capture_mask);
+         const char *capture_state = !host->native_rx ? "not-configured" :
+                                     !capture_ready ? "not-ready" : !capture_mask ? "not-wired" : "ready";
+         const char *playback_state = !host->graph_playback ? "not-wired" :
+                                      !host->native_tx ? "not-configured" : !playback_ready ? "not-ready" : "ready";
+         if (report->len) {
+            g_string_append(report, " | ");
+         }
+         g_string_append_printf(report,
+                                "rig=%s(%s) hq=%uHz channels=%u capture=%s mask=%d device=%s "
+                                "playback=%s device=%s",
+                                rr_server_rig_id(host->radio), rr_server_rig_name(host->radio), host->hq_rate,
+                                host->playback_channels, capture_state, capture_mask,
+                                *host->capture_device ? host->capture_device : "(unset)",
+                                playback_state, *host->playback_device ? host->playback_device : "(unset)");
+         server_audio_append_engine_stats(report, "rx16", host->engine);
+         server_audio_append_engine_stats(report, "transport16", host->transport_mix);
+         server_audio_append_engine_stats(report, "aux16", host->aux_mix);
+         server_audio_append_engine_stats(report, "rxHQ", host->rx_hq);
+         server_audio_append_engine_stats(report, "txHQ", host->tx_hq);
+      }
+   }
+   g_mutex_unlock(&server_audio_lock);
+   if (report->len) {
+      Log(LOG_INFO, "audio.graph", "Server audio health/5m %s", report->str);
+   }
+   g_string_free(report, TRUE);
+}
+
 /* Physical capture is copied from RustyAxe's bounded worker queue onto
  * this core tick. Holding the host lock also guards rig hot-removal. */
 static void server_native_host_pcm(const int16_t *pcm, size_t frames, void *userdata) {
