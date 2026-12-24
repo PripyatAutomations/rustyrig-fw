@@ -270,6 +270,7 @@ static char mic_tx_channels = 'S';
 static bool primary_capture_running;
 static rr_audio_host_endpoint_t *primary_native_capture;
 static rr_audio_host_endpoint_t *primary_native_playback;
+static bool primary_capture_warning_reported, primary_playback_warning_reported;
 static volatile gint native_speaker_volume = 30;
 static rr_audio_host_endpoint_t *primary_native_hq;
 static GSource *native_pcm_source;
@@ -361,6 +362,7 @@ typedef struct {
    bool sink_lock_ready;
    char *pipeline;
    rr_audio_host_endpoint_t *native_endpoint, *native_hq;
+   bool native_warning_reported;
    gint64 retry_at;
 } rr_client_extra_audio_t;
 /* Allocate a new stable array on each device reconciliation. fwdsp callback
@@ -1091,6 +1093,7 @@ static void audio_primary_native_playback_stop(void) {
    rr_audio_host_endpoint_t *endpoint = primary_native_playback;
    primary_native_playback = NULL;
    g_mutex_unlock(&rx_sink_lock);
+   primary_playback_warning_reported = false;
    rr_audio_host_endpoint_close(endpoint);
    rr_audio_engine_set_idle_output(hq_engine, rx_sink_fd >= 0);
 }
@@ -2024,17 +2027,32 @@ static gboolean rx_engine_maintenance(gpointer unused) {
    /* Endpoint creation is asynchronous; do not call a physical mic
     * "available" just because the worker thread was allocated. */
    if (primary_native_capture && !rr_audio_host_endpoint_ready(primary_native_capture)) {
-      Log(LOG_WARN, "audio.capture", "Selected microphone %s is not open; RustyAxe will retry without changing TX/PTT",
-          cfg_get("audio.capture-device") ? cfg_get("audio.capture-device") : "(unset)");
+      if (!primary_capture_warning_reported) {
+         Log(LOG_WARN, "audio.capture", "Selected microphone %s is not open; RustyAxe will retry without changing TX/PTT",
+             cfg_get("audio.capture-device") ? cfg_get("audio.capture-device") : "(unset)");
+         primary_capture_warning_reported = true;
+      }
+   } else {
+      primary_capture_warning_reported = false;
    }
    if (primary_native_playback && !rr_audio_host_endpoint_ready(primary_native_playback)) {
-      Log(LOG_WARN, "audio.playback", "Selected speaker %s is not open; RustyAxe retrying independently of RX mixer",
-          cfg_get("audio.playback-device") ? cfg_get("audio.playback-device") : "(unset)");
+      if (!primary_playback_warning_reported) {
+         Log(LOG_WARN, "audio.playback", "Selected speaker %s is not open; RustyAxe retrying independently of RX mixer",
+             cfg_get("audio.playback-device") ? cfg_get("audio.playback-device") : "(unset)");
+         primary_playback_warning_reported = true;
+      }
+   } else {
+      primary_playback_warning_reported = false;
    }
    for (unsigned i = 0; i < extra_audio_count; i++) {
       rr_client_extra_audio_t *ep = &extra_audio[i];
       if (ep->native_endpoint && !rr_audio_host_endpoint_ready(ep->native_endpoint)) {
-         Log(LOG_WARN, "audio.device", "%s %s not open; retrying", ep->capture ? "Microphone" : "Speaker", ep->device);
+         if (!ep->native_warning_reported) {
+            Log(LOG_WARN, "audio.device", "%s %s not open; retrying", ep->capture ? "Microphone" : "Speaker", ep->device);
+            ep->native_warning_reported = true;
+         }
+      } else {
+         ep->native_warning_reported = false;
       }
    }
 
@@ -2052,10 +2070,12 @@ static gboolean rx_engine_maintenance(gpointer unused) {
    }
 
    gint64 elapsed = g_get_monotonic_time() - maintenance_started;
-   if (elapsed > 20000) {
+   static gint64 last_slow_maintenance_warning;
+   if (elapsed > 20000 && (!last_slow_maintenance_warning || maintenance_started - last_slow_maintenance_warning >= 300 * G_USEC_PER_SEC)) {
       Log(LOG_WARN, "audio.maintenance",
           "Slow audio maintenance total_us=%" G_GINT64_FORMAT " lv2_us=%" G_GINT64_FORMAT " extra_devices_us=%" G_GINT64_FORMAT " playback_missing=%s", elapsed,
           lv2_us, extra_us, failed ? "yes" : "no");
+      last_slow_maintenance_warning = maintenance_started;
    }
    return G_SOURCE_CONTINUE;
 }
@@ -2415,6 +2435,7 @@ static gboolean audio_native_pcm_tick(gpointer unused) {
 static void audio_primary_native_capture_stop(void) {
    rr_audio_host_endpoint_t *endpoint = primary_native_capture;
    primary_native_capture = NULL;
+   primary_capture_warning_reported = false;
    rr_audio_host_endpoint_close(endpoint);
 }
 /* Native playback uses the selected device clock where possible:
@@ -2686,6 +2707,7 @@ static bool audio_client_playback_start(void) {
          return false;
       }
       const rr_audio_host_pcm_format_t format = {.sample_rate = audio_hq_output_rate(), .channels = rx_sink_channels};
+      primary_playback_warning_reported = false;
       primary_native_playback = rr_audio_host_endpoint_new_named(backend, name, RR_AUDIO_HOST_PLAYBACK, &format, "rrclient-dsp0");
       Log(primary_native_playback ? LOG_INFO : LOG_WARN, "audio.playback", "Native speaker %s: %s", cfg_get("audio.playback-device"),
           primary_native_playback ? "worker started" : "unavailable");
@@ -2805,6 +2827,7 @@ static bool audio_extra_activate(rr_client_extra_audio_t *ep) {
       const rr_audio_host_pcm_format_t fmt = {.sample_rate = ep->capture ? 16000 : audio_device_mixer_rate(ep), .channels = ep->capture ? 1 : 2};
       char dsp_name[32];
       g_snprintf(dsp_name, sizeof(dsp_name), "rrclient-dsp%u", (unsigned)(ep - extra_audio) + 1u);
+      ep->native_warning_reported = false;
       ep->native_endpoint = rr_audio_host_endpoint_new_named(backend, name, ep->capture ? RR_AUDIO_HOST_CAPTURE : RR_AUDIO_HOST_PLAYBACK, &fmt, dsp_name);
       ep->started = ep->native_endpoint != NULL;
       return ep->started;
@@ -2836,6 +2859,7 @@ static void audio_extra_deactivate(rr_client_extra_audio_t *ep) {
          g_mutex_lock(&ep->sink_lock);
       }
       ep->native_endpoint = NULL;
+      ep->native_warning_reported = false;
       if (ep->sink_lock_ready) {
          g_mutex_unlock(&ep->sink_lock);
       }
