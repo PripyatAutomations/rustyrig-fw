@@ -2644,8 +2644,6 @@ static void client_audio_setup_render(client_audio_setup_t *ui) {
          playback_hint = "Saved 'default' uses Pulse/PipeWire, but Pulse has no playback sink. Select an ALSA output or restore a Pulse/PipeWire sink.";
       } else if (!scan.pulse_outputs && !scan.alsa_outputs) {
          playback_hint = "No playback devices detected; select None or connect a speaker.";
-      } else if (rr_audio_host_available("pulse") && !scan.pulse_inputs && !scan.pulse_outputs) {
-         playback_hint = "Pulse backend loaded but returned no endpoints; check pactl info/list sources.";
       }
       g_snprintf(status, sizeof(status),
                  "Discovery: Pulse %u inputs / %u outputs; ALSA %u inputs / %u outputs. %s%s",
