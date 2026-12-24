@@ -27,7 +27,8 @@ typedef struct {
    uint64_t rss_bytes, virtual_bytes, peak_rss_bytes;
    unsigned long fds, ptys;
    bool fd_known, memory_known;
-   double cpu_user_s, cpu_system_s;
+   double cpu_user_s, cpu_system_s, cpu_steal_pct;
+   bool cpu_steal_known;
    event_profile_summary_t events, event_delta;
    rr_wire_profile_summary_t wire, wire_delta;
    rr_catalog_profile_info_t catalog;
@@ -39,6 +40,42 @@ static bool performance_sampled;
 
 static uint64_t positive_difference(uint64_t current, uint64_t previous) {
    return current >= previous ? current - previous : 0;
+}
+
+static bool process_cpu_steal(double *percent) {
+#ifdef __linux__
+   static uint64_t previous_total, previous_steal;
+   if (!percent) {
+      return false;
+   }
+   FILE *stat = fopen("/proc/stat", "r");
+   if (!stat) {
+      return false;
+   }
+   char line[512];
+   bool read = fgets(line, sizeof(line), stat) != NULL;
+   fclose(stat);
+   unsigned long long user, nice, system, idle, iowait, irq, softirq, steal;
+   if (!read || sscanf(line, "cpu %llu %llu %llu %llu %llu %llu %llu %llu",
+                       &user, &nice, &system, &idle, &iowait, &irq, &softirq, &steal) != 8) {
+      return false;
+   }
+   const uint64_t total = (uint64_t)user + nice + system + idle + iowait + irq + softirq + steal;
+   if (!previous_total || total <= previous_total || steal < previous_steal) {
+      previous_total = total;
+      previous_steal = steal;
+      return false;
+   }
+   const uint64_t total_delta = total - previous_total;
+   const uint64_t steal_delta = steal - previous_steal;
+   previous_total = total;
+   previous_steal = steal;
+   *percent = (double)steal_delta * 100. / (double)total_delta;
+   return true;
+#else
+   (void)percent;
+   return false;
+#endif
 }
 
 typedef struct {
@@ -105,6 +142,7 @@ static void process_snapshot(perf_sample_t *s) {
       s->peak_rss_bytes = (uint64_t)usage.ru_maxrss * 1024;
 #endif
    }
+   s->cpu_steal_known = process_cpu_steal(&s->cpu_steal_pct);
 #ifdef __linux__
    FILE *statm = fopen("/proc/self/statm", "r");
 
@@ -300,11 +338,16 @@ void rrserver_performance_collect(rr_performance_emit_fn emit, void *context) {
       }
    }
 
-   char description[1300];
+   char description[1300], steal_description[96];
+   if (s->cpu_steal_known) {
+      snprintf(steal_description, sizeof(steal_description), "Guest CPU steal: %.1f%%", s->cpu_steal_pct);
+   } else {
+      snprintf(steal_description, sizeof(steal_description), "Guest CPU steal: unavailable (Linux /proc/stat required)");
+   }
    snprintf(description, sizeof(description),
-            "Sampled: %s\nCurrent RSS: %s\nCurrent RSS: %.2f MiB\nVirtual memory: %.2f MiB\nPeak RSS: %.2f MiB\nCPU user: %.3f s; system: %.3f s", at,
+            "Sampled: %s\nCurrent RSS: %s\nCurrent RSS: %.2f MiB\nVirtual memory: %.2f MiB\nPeak RSS: %.2f MiB\nCPU user: %.3f s; system: %.3f s\n%s", at,
             s->memory_known ? "available" : "unavailable (cannot read /proc/self/statm)", s->rss_bytes / 1048576.0, s->virtual_bytes / 1048576.0,
-            s->peak_rss_bytes / 1048576.0, s->cpu_user_s, s->cpu_system_s);
+            s->peak_rss_bytes / 1048576.0, s->cpu_user_s, s->cpu_system_s, steal_description);
    emit_performance(emit, context, "Process memory / CPU", description, s->memory_known);
 
    snprintf(description, sizeof(description),
