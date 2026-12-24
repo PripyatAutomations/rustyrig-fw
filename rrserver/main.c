@@ -149,6 +149,7 @@ extern defconfig_t defcfg[]; // From defconfig.c
 extern const char *configs[];
 extern const int num_configs;
 extern void timer_clock_tick_fn(void *arg); // timer.clocktick.c
+extern void timer_performance_sample_fn(void *arg); // timer.clocktick.c
 #ifdef USE_PROFILING
 extern void timer_profile_dump_fn(void *arg); // timer.clocktick.c
 #endif
@@ -210,6 +211,12 @@ static gboolean rr_timer_clock_cb(gpointer data) {
 
 static gboolean rr_timer_profile_cb(gpointer data) {
    timer_profile_dump_fn(data);
+
+   return G_SOURCE_CONTINUE;
+}
+
+static gboolean rr_timer_performance_cb(gpointer data) {
+   timer_performance_sample_fn(data);
 
    return G_SOURCE_CONTINUE;
 }
@@ -1132,7 +1139,8 @@ int main(int argc, char **argv) {
    /* Application timers are transport independent. */
    guint app_timers[] = {
       g_timeout_add(1000, rr_timer_clock_cb, NULL),
-      g_timeout_add(300000, rr_timer_profile_cb, NULL),
+      g_timeout_add(300000, rr_timer_performance_cb, NULL),
+      g_timeout_add(900000, rr_timer_profile_cb, NULL),
       g_timeout_add(150, rr_timer_faults_cb, NULL),
       g_timeout_add(MAX(1, cfg_backend_poll_interval), rr_timer_backend_cb, NULL),
       g_timeout_add(MAX(1, cfg_tick_interval), rr_timer_tick_cb, NULL)
