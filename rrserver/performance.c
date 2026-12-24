@@ -53,7 +53,6 @@ static void performance_health_peer(const char *subject, const char *site, bool 
                                     unsigned high_streak, bool latency_degraded, void *context) {
    (void)subject;
    (void)site;
-   (void)rtt_ms;
    (void)high_streak;
    cluster_health_log_t *health = context;
    health->peers++;
