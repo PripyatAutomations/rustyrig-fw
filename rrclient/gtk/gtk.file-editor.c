@@ -2637,15 +2637,19 @@ static void client_audio_setup_render(client_audio_setup_t *ui) {
                                                 "or librustyaxe-alsa and restart rrclient. Previously saved "
                                                 "devices appear as unavailable.");
    } else {
-      char status[320];
+      char status[512];
+      const char *capture_hint = !scan.default_source ? "No microphone detected. " : "Select microphone and Apply. ";
+      const char *playback_hint = "";
+      if (!scan.pulse_outputs && scan.alsa_outputs && !g_strcmp0(cfg_get("audio.playback-device"), "default")) {
+         playback_hint = "Saved 'default' uses Pulse/PipeWire, but Pulse has no playback sink. Select an ALSA output or restore a Pulse/PipeWire sink.";
+      } else if (!scan.pulse_outputs && !scan.alsa_outputs) {
+         playback_hint = "No playback devices detected; select None or connect a speaker.";
+      } else if (rr_audio_host_available("pulse") && !scan.pulse_inputs && !scan.pulse_outputs) {
+         playback_hint = "Pulse backend loaded but returned no endpoints; check pactl info/list sources.";
+      }
       g_snprintf(status, sizeof(status),
-                 "Discovery: Pulse %u inputs / %u outputs; ALSA %u inputs / %u outputs. "
-                 "%s%s",
-                 scan.pulse_inputs, scan.pulse_outputs, scan.alsa_inputs, scan.alsa_outputs,
-                 !scan.default_source ? "No microphone detected. " : "Select microphone and Apply. ",
-                 rr_audio_host_available("pulse") && !scan.pulse_inputs && !scan.pulse_outputs
-                    ? "Pulse backend loaded but returned no endpoints; check pactl info/list sources."
-                    : "");
+                 "Discovery: Pulse %u inputs / %u outputs; ALSA %u inputs / %u outputs. %s%s",
+                 scan.pulse_inputs, scan.pulse_outputs, scan.alsa_inputs, scan.alsa_outputs, capture_hint, playback_hint);
       gtk_label_set_text(GTK_LABEL(ui->status), status);
    }
    g_free(prior_capture);
@@ -2712,7 +2716,10 @@ static void client_audio_setup_apply(GtkButton *button, gpointer userdata) {
    gchar **cap = g_strsplit(captures, ";", -1);
    gchar **play = g_strsplit(playbacks, ";", -1);
    const char *primary_capture = cap[0] && *cap[0] ? cap[0] : "none";
-   const char *primary_playback = play[0] && *play[0] ? play[0] : "default";
+   /* The picker selects a discovered default sink when one exists. An empty
+    * selection means the user has no output chosen; do not silently retry
+    * Pulse's "default" on a headless VM or an unconfigured desktop. */
+   const char *primary_playback = play[0] && *play[0] ? play[0] : "none";
    cfg_set_value("audio.capture-devices", captures);
    cfg_set_value("audio.playback-devices", playbacks);
    cfg_set_value("audio.capture-device", primary_capture);
