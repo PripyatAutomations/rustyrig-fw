@@ -51,8 +51,10 @@ void timer_profile_dump_fn(void *arg) {
 
 void timer_performance_sample_fn(void *arg) {
    (void)arg;
-   /* Keep the five-minute inventory sample independent of periodic log volume. */
+   /* Keep the five-minute inventory and per-rig audio summaries independent
+    * of the fifteen-minute profile/cluster-health reporting cadence. */
    rrserver_performance_sample();
+   rrserver_media_log_audio_health();
 }
 
 // Here we do the things that aren't terribly time sensitive, with about a 1hz interval
