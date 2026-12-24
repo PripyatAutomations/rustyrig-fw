@@ -1422,11 +1422,11 @@ static void local_pcm(const char *name, const void *pcm, size_t bytes, void *use
       if (now_us - b->rx_pcm_report_at >= 10 * G_USEC_PER_SEC) {
          rr_audio_stream_status_t status = {0};
          bool registered = audio_local_rx_status(b->stream, &status);
-         bool muted = registered && status.route == 'M';
          /* The return value of audio_local_rx_push() describes only the
           * legacy mixer queue. The function has already fanned samples out
-          * to graph consumers, so a skipped legacy queue is not PCM loss. */
-         Log(b->legacy_mix_skipped && !muted ? LOG_WARN : LOG_DEBUG, "local.bridge.audio",
+          * to graph consumers, so a skipped legacy queue is not PCM loss.
+          * Keep this diagnostic at DEBUG; it is not a user-facing fault. */
+         Log(LOG_DEBUG, "local.bridge.audio",
              "%s [%s] PCM: interval_ms=%lld callbacks=%llu samples=%llu legacy_mix_queued=%llu legacy_mix_skipped=%llu legacy_mix_skipped_samples=%llu legacy_route=%c input_rate=%u Hz legacy_queue=%zu legacy_dropped_total=%llu legacy_starvation_total=%llu",
              b->stream, b->driver, (long long)((now_us - b->rx_pcm_report_at) / 1000),
              (unsigned long long)b->rx_pcm_frames, (unsigned long long)b->rx_pcm_samples,
