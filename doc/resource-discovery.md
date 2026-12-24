@@ -216,10 +216,11 @@ are observations from the publishing server, not measurements of the
 client or an intermediate relay.
 
 With `features.profiling=true`, catalog rows identify the most recently
-completed five-minute sample and its timestamp. Event callback timing rows
-currently show cumulative process counters and say so explicitly. With
-profiling disabled, timing rows explain how to enable collection; basic
-process metrics remain available. As with all replicated catalog data,
+completed fifteen-minute profile sample and its timestamp. Process memory,
+CPU and descriptor inventory continues to refresh every five minutes. Event
+callback timing rows currently show cumulative process counters and say so
+explicitly. With profiling disabled, timing rows explain how to enable
+collection; basic process metrics remain available. As with all replicated catalog data,
 remote statistics may be stale after a partition or reconnection. Refresh
 Explorer to retrieve the last available snapshot; this does not trigger
 a profiling dump or reset counters.
