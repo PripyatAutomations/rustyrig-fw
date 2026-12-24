@@ -405,8 +405,8 @@ the separate server-to-server signed mesh catalog protocol.
 
 ## Periodic health logging
 
-The server emits one concise **Cluster health** INFO summary every 15 minutes.
-It counts directly configured mesh peers as healthy, warning, critical, or
+When direct mesh peers are configured, the server emits one concise
+**Cluster health** INFO summary every 15 minutes. It counts those peers as healthy, warning, critical, or
 offline and includes recent disconnect/authentication counts and observed
 RTT. This is an observer-local summary, not a mesh-wide consensus. Immediate
 warnings and errors remain event-driven and are not delayed for this report.
