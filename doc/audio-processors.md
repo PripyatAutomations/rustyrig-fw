@@ -19,6 +19,11 @@ missing telemetry as zero.
 
 ## Auto-notch / CW Filter (client Routing)
 
+The **Logic / Inverter (NOT)** block has one Boolean input and output.
+A valid HIGH (10 V) becomes LOW (0 V), and a valid LOW (0 V) becomes HIGH
+(10 V). Missing or stale input remains invalid and fails closed to 0 V; the
+inverter does not grant PTT authorization or bypass transmitter interlocks.
+
 The native mono **Auto-notch / CW Filter** is available from **Routing →
 Add → Audio → Processors** (or via the TUI routing editor). It consumes
 16 kHz mono PCM and exposes an audio **IN**, audio **OUT**, and numeric
