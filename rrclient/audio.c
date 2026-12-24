@@ -1995,8 +1995,12 @@ static void audio_diag_publish(bool info, bool playback_missing, bool playback_d
       g_string_append(report, " | ");
    }
    const char *playback_state = playback_disabled ? "disabled" : playback_missing ? "missing" : "ready";
-   g_string_append_printf(report, "endpoint{speaker=%s ear-volumes=%d/%d fwdsp-gain=%d%%}",
-                          playback_state, rx_channel_volume[0], rx_channel_volume[1], cfg_get_int("audio.volume.rx", 30));
+   const char *speaker_route = playback_disabled ? "none" : "primary";
+   if (!playback_disabled && hq_output_extra >= 0 && (unsigned)hq_output_extra < extra_audio_count) {
+      speaker_route = extra_audio[hq_output_extra].id;
+   }
+   g_string_append_printf(report, "endpoint{speaker=%s route=%s ear-volumes=%d/%d fwdsp-gain=%d%%}",
+                          playback_state, speaker_route, rx_channel_volume[0], rx_channel_volume[1], cfg_get_int("audio.volume.rx", 30));
    unsigned secondary_configured = 0, secondary_ready = 0;
    for (unsigned i = 0; i < extra_audio_count; i++) {
       rr_client_extra_audio_t *endpoint = &extra_audio[i];
