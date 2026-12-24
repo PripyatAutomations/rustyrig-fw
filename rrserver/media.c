@@ -1375,13 +1375,15 @@ void rrserver_media_log_audio_health(void) {
                                      !capture_ready ? "not-ready" : !capture_mask ? "not-wired" : "ready";
          const char *playback_state = !host->graph_playback ? "not-wired" :
                                       !host->native_tx ? "not-configured" : !playback_ready ? "not-ready" : "ready";
+         const char *rig_id = rr_server_rig_id(host->radio);
+         const char *rig_name = rr_server_rig_name(host->radio);
          if (report->len) {
             g_string_append(report, " | ");
          }
          g_string_append_printf(report,
                                 "rig=%s(%s) hq=%uHz channels=%u capture=%s mask=%d device=%s "
                                 "playback=%s device=%s",
-                                rr_server_rig_id(host->radio), rr_server_rig_name(host->radio), host->hq_rate,
+                                rig_id ? rig_id : "unknown", rig_name ? rig_name : "unnamed", host->hq_rate,
                                 host->playback_channels, capture_state, capture_mask,
                                 *host->capture_device ? host->capture_device : "(unset)",
                                 playback_state, *host->playback_device ? host->playback_device : "(unset)");
