@@ -63,7 +63,8 @@ typedef struct bridge_instance {
    char location_grid[11];
    gint64 gps_last_emit, connect_started_us;
    unsigned rate;
-   gint64 resampler_retry_at, audio_retry_at, iq_report_at, iq_info_at, iq_notice_at;
+   gint64 resampler_retry_at, audio_retry_at, iq_report_at, iq_info_at;
+   bool iq_demod_warning_reported;
    uint64_t iq_pcm_frames, iq_audio_failures;
    uint64_t rx_pcm_frames, legacy_mix_queued, legacy_mix_skipped;
    uint64_t rx_pcm_samples, legacy_mix_skipped_samples;
@@ -2010,15 +2011,19 @@ static gboolean poll_local(gpointer unused) {
       }
       if (!rr_bridge_iq_dsp_configure(&b->iq_dsp, frame.rate, frame.center_hz, b->frequency_hz, b->mode)) {
          b->iq_bad++;
-         gint64 current = g_get_monotonic_time();
-         if (!b->iq_notice_at || current - b->iq_notice_at >= 10 * G_USEC_PER_SEC) {
-            b->iq_notice_at = current;
+         if (!b->iq_demod_warning_reported) {
             Log(LOG_WARN, "local.bridge.audio",
                 "%s: VFO=%" G_GUINT64_FORMAT " mode=%s cannot demodulate"
                 " IQ center=%" G_GUINT64_FORMAT " rate=%u: adjust VFO",
                 b->stream, b->frequency_hz, b->mode, frame.center_hz, frame.rate);
+            b->iq_demod_warning_reported = true;
          }
          continue;
+      }
+      if (b->iq_demod_warning_reported) {
+         Log(LOG_INFO, "local.bridge.audio", "%s: IQ demodulation recovered at center=%" G_GUINT64_FORMAT " rate=%u",
+             b->stream, frame.center_hz, frame.rate);
+         b->iq_demod_warning_reported = false;
       }
       int16_t pcm[RRP_BRIDGE_IQ_SAMPLES];
       size_t frames = rr_bridge_iq_dsp_process(&b->iq_dsp, &frame, pcm, RRP_BRIDGE_IQ_SAMPLES);
