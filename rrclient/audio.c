@@ -1907,7 +1907,10 @@ static bool audio_diag_cpu_steal(uint64_t *tenths_percent) {
 static void audio_diag_cpu_steal_summary(GString *report) {
    static const unsigned windows[] = {1, 3, 6, 30};
    static const char *const labels[] = {"10s", "30s", "60s", "300s"};
-   g_string_append(report, " | scheduler{cpu-steal=");
+   if (report->len) {
+      g_string_append(report, " | ");
+   }
+   g_string_append(report, "scheduler{cpu-steal=");
    for (unsigned w = 0; w < G_N_ELEMENTS(windows); w++) {
       uint64_t sum = 0;
       unsigned valid = 0;
