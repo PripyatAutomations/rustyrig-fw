@@ -19,6 +19,12 @@ extern void rr_gtk_routing_append_context_actions(GtkWidget *menu, const char *i
 static rr_logic_source_position_cb source_position;
 static rr_logic_sink_attach_cb sink_attach;
 static gpointer callback_user;
+static const char *logic_gate_face_name(rr_gate_kind_t kind) {
+   return kind == RR_GATE_NOT ? "INVERTER" : rr_gate_kind_name(kind);
+}
+static const char *logic_gate_choice_name(rr_gate_kind_t kind) {
+   return kind == RR_GATE_NOT ? "INVERTER (NOT)" : rr_gate_kind_name(kind);
+}
 static gint drag_block = -1, drag_wire = -1, resize_note = -1;
 static uint32_t active_logic_page = 1;
 static gboolean logic_on_page(const char *id) {
@@ -747,7 +753,7 @@ skip_preview:;
                                                             : b->timer_mode == 3 ? "Timer: Daily"
                                                                                  : "Solar Timer")
                                            : b->constant ? (b->level ? "TRUE" : "FALSE")
-                                                         : rr_gate_kind_name(b->kind),
+                                                         : logic_gate_face_name(b->kind),
                                   .shape = (b->constant || b->sign) ? RR_GTK_GRAPH_SHAPE_UTILITY : shape_for(b->kind),
                                   .ports = ports,
                                   .port_count = b->note ? 0 : b->inputs + (b->sign ? 0 : (b->timer && b->timer_mode >= 4 ? 3 : 1)),
@@ -1143,7 +1149,7 @@ static void properties(gate_view_t *b, GtkWidget *parent) {
    gtk_container_set_border_width(GTK_CONTAINER(box), 12);
    GtkWidget *kind = gtk_combo_box_text_new();
    for (unsigned i = 0; i <= RR_GATE_XNOR; i++) {
-      gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(kind), rr_gate_kind_name((rr_gate_kind_t)i));
+      gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(kind), logic_gate_choice_name((rr_gate_kind_t)i));
    }
    gtk_combo_box_set_active(GTK_COMBO_BOX(kind), b->constant ? -1 : b->kind);
    gtk_widget_set_sensitive(kind, !b->constant);
@@ -1562,7 +1568,7 @@ void rr_logic_canvas_add(GtkWidget *parent) {
    GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
    GtkWidget *combo = gtk_combo_box_text_new();
    for (unsigned i = 0; i <= RR_GATE_XNOR; i++) {
-      gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), rr_gate_kind_name((rr_gate_kind_t)i));
+      gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo), logic_gate_choice_name((rr_gate_kind_t)i));
    }
    gtk_combo_box_set_active(GTK_COMBO_BOX(combo), RR_GATE_AND);
    gtk_container_set_border_width(GTK_CONTAINER(box), 12);
