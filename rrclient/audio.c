@@ -14,6 +14,7 @@
 //
 #include <stddef.h>
 #include <unistd.h>
+#include <stdio.h>
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <rrclient/audio.engine.h>
@@ -1826,7 +1827,7 @@ static uint64_t mixer_next_us;
  * Each tuple is [10s,30s,60s,300s]. Counters are averaged per 10 seconds
  * (normalizing partial startup history); peak fields retain true maxima. */
 #define AUDIO_DIAG_BUCKETS 30u
-#define AUDIO_DIAG_FIELDS 16u
+#define AUDIO_DIAG_FIELDS 17u
 enum {
    AD_BLOCKS,
    AD_LATE,
@@ -1843,10 +1844,12 @@ enum {
    AD_EXTRA_A,
    AD_EXTRA_B,
    AD_EXTRA_C,
-   AD_EXTRA_D
+   AD_EXTRA_D,
+   AD_CPU_STEAL_TENTHS
 };
 typedef struct {
    uint64_t values[AUDIO_DIAG_FIELDS];
+   bool cpu_steal_valid;
 } audio_diag_bucket_t;
 typedef struct {
    audio_diag_bucket_t buckets[AUDIO_DIAG_BUCKETS];
@@ -1860,6 +1863,73 @@ static void audio_diag_record(audio_diag_history_t *history, const audio_diag_bu
    if (history->count < AUDIO_DIAG_BUCKETS) {
       history->count++;
    }
+}
+
+/* Linux exposes hypervisor steal time in /proc/stat. It is the portion of
+ * guest CPU time lost while the VM was not scheduled by its host; it helps
+ * distinguish guest audio starvation from a slow DSP pipeline. */
+static bool audio_diag_cpu_steal(uint64_t *tenths_percent) {
+#ifdef __linux__
+   static uint64_t previous_total, previous_steal;
+   if (!tenths_percent) {
+      return false;
+   }
+   FILE *stat = fopen("/proc/stat", "r");
+   if (!stat) {
+      return false;
+   }
+   char line[512];
+   bool read = fgets(line, sizeof(line), stat) != NULL;
+   fclose(stat);
+   unsigned long long user, nice, system, idle, iowait, irq, softirq, steal;
+   if (!read || sscanf(line, "cpu %llu %llu %llu %llu %llu %llu %llu %llu",
+                       &user, &nice, &system, &idle, &iowait, &irq, &softirq, &steal) != 8) {
+      return false;
+   }
+   const uint64_t total = (uint64_t)user + nice + system + idle + iowait + irq + softirq + steal;
+   if (!previous_total || total <= previous_total || steal < previous_steal) {
+      previous_total = total;
+      previous_steal = steal;
+      return false;
+   }
+   const uint64_t total_delta = total - previous_total;
+   const uint64_t steal_delta = steal - previous_steal;
+   previous_total = total;
+   previous_steal = steal;
+   *tenths_percent = (uint64_t)llround((double)steal_delta * 1000. / (double)total_delta);
+   return true;
+#else
+   (void)tenths_percent;
+   return false;
+#endif
+}
+
+static void audio_diag_cpu_steal_summary(GString *report) {
+   static const unsigned windows[] = {1, 3, 6, 30};
+   static const char *const labels[] = {"10s", "30s", "60s", "300s"};
+   g_string_append(report, " | scheduler{cpu-steal=");
+   for (unsigned w = 0; w < G_N_ELEMENTS(windows); w++) {
+      uint64_t sum = 0;
+      unsigned valid = 0;
+      const unsigned n = MIN(windows[w], audio_diag_rx.count);
+      for (unsigned i = 0; i < n; i++) {
+         const audio_diag_bucket_t *bucket =
+            &audio_diag_rx.buckets[(audio_diag_rx.next + AUDIO_DIAG_BUCKETS - 1 - i) % AUDIO_DIAG_BUCKETS];
+         if (bucket->cpu_steal_valid) {
+            sum += bucket->values[AD_CPU_STEAL_TENTHS];
+            valid++;
+         }
+      }
+      if (w) {
+         g_string_append_c(report, '/');
+      }
+      if (valid) {
+         g_string_append_printf(report, "%s:%.1f%%", labels[w], (double)sum / (double)valid / 10.);
+      } else {
+         g_string_append_printf(report, "%s:n/a", labels[w]);
+      }
+   }
+   g_string_append_c(report, '}');
 }
 static char *audio_diag_values(const audio_diag_history_t *history, unsigned metric, bool peak) {
    const unsigned windows[] = {1, 3, 6, 30};
@@ -1913,6 +1983,7 @@ static void audio_diag_publish(bool info, bool playback_missing, bool playback_d
    audio_diag_summary(report, "RX worker", &audio_diag_rx, timing_names, timing_indices, G_N_ELEMENTS(timing_indices), (1u << 2) | (1u << 10) | (1u << 11));
    audio_diag_summary(report, "RX mixer", &audio_diag_legacy, legacy_names, legacy_indices, G_N_ELEMENTS(legacy_indices), 1u << 2);
    audio_diag_summary(report, "Playback", &audio_diag_play, play_names, play_indices, G_N_ELEMENTS(play_indices), 0);
+   audio_diag_cpu_steal_summary(report);
    if (report->len) {
       g_string_append(report, " | ");
    }
@@ -1973,6 +2044,7 @@ static gboolean rx_engine_maintenance(gpointer unused) {
    rx_bucket.values[AD_SAMPLES] = stats.pushed_samples;
    rx_bucket.values[AD_MAX_PUSH] = stats.max_push_samples;
    rx_bucket.values[AD_MAX_QUEUE] = stats.max_queued_samples;
+   rx_bucket.cpu_steal_valid = audio_diag_cpu_steal(&rx_bucket.values[AD_CPU_STEAL_TENTHS]);
    audio_diag_record(&audio_diag_rx, &rx_bucket);
    if (hq_engine) {
       rr_audio_engine_stats_t hq_stats = {0};
