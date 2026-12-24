@@ -363,7 +363,7 @@ typedef struct {
    bool sink_lock_ready;
    char *pipeline;
    rr_audio_host_endpoint_t *native_endpoint, *native_hq;
-   bool native_warning_reported;
+   bool native_warning_reported, sink_warning_reported;
    gint64 retry_at;
 } rr_client_extra_audio_t;
 /* Allocate a new stable array on each device reconciliation. fwdsp callback
@@ -3165,16 +3165,26 @@ static void audio_extra_maintenance(void) {
          if (ep->started) {
             fd = fwdsp_processor_dup_input(ep->id);
          }
-         Log(ep->started ? LOG_INFO : LOG_WARN, "audio.device", "Reopening secondary speaker %s: %s", ep->device, ep->started ? "started" : "unavailable");
+         if (fd < 0 && !ep->sink_warning_reported) {
+            Log(LOG_WARN, "audio.device", "Secondary speaker %s is unavailable; playback worker=%s, retrying in 30s",
+                ep->device, ep->started ? "started but not ready" : "failed to start");
+            ep->sink_warning_reported = true;
+         }
       }
       if (fd >= 0) {
+         bool attached = false;
          g_mutex_lock(&ep->sink_lock);
          if (ep->sink_fd < 0) {
             ep->sink_fd = fd;
+            attached = true;
          } else {
             close(fd);
          }
          g_mutex_unlock(&ep->sink_lock);
+         if (attached && ep->sink_warning_reported) {
+            ep->sink_warning_reported = false;
+            Log(LOG_INFO, "audio.device", "Secondary speaker %s recovered", ep->device);
+         }
       }
    }
 }
