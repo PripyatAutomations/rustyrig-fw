@@ -227,10 +227,15 @@ void rrserver_links_health_foreach(rr_link_health_fn emit, void *context) {
       return;
    }
 
+   const long long now = mono_ms();
+
    for (size_t i = 0; i < links.peer_count; ++i) {
       struct link_peer *peer = &links.peers[i];
-      health_window(peer);
       long long sum = 0, maximum = 0;
+      bool window_active = peer->health_window_ms && now >= peer->health_window_ms &&
+                           now - peer->health_window_ms <= 300000;
+      unsigned flaps = window_active ? peer->health_flaps : 0;
+      unsigned auth_errors = window_active ? peer->health_auth_errors : 0;
 
       for (unsigned j = 0; j < peer->rtt_count; ++j) {
          sum += peer->rtt_ring[j];
@@ -240,7 +245,9 @@ void rrserver_links_health_foreach(rr_link_health_fn emit, void *context) {
          }
       }
 
-      emit(*peer->node ? peer->node : peer->site, peer->site, peer->session && peer->session->established, peer->health_flaps, peer->health_auth_errors,
+      /* Health inventory is a read-only snapshot. Expired window counters
+       * appear as zero without resetting the event owner's accounting. */
+      emit(*peer->node ? peer->node : peer->site, peer->site, peer->session && peer->session->established, flaps, auth_errors,
            peer->health_rtt_ms, peer->rtt_count ? sum / peer->rtt_count : 0, maximum, peer->rtt_count, peer->rtt_high_streak, peer->rtt_degraded, context);
    }
 }
