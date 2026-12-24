@@ -3155,6 +3155,7 @@ static bool audio_client_capture_start(void) {
          return false;
       }
       const rr_audio_host_pcm_format_t format = {.sample_rate = 16000, .channels = 1};
+      primary_capture_warning_reported = false;
       primary_native_capture = rr_audio_host_endpoint_new_named(backend, name, RR_AUDIO_HOST_CAPTURE, &format, "rrclient-dsp0");
       primary_capture_running = primary_native_capture != NULL;
       Log(primary_capture_running ? LOG_INFO : LOG_WARN, "audio.capture", "Native microphone %s (%s): %s; waiting for PCM readiness", device, backend,
