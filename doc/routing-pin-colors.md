@@ -7,7 +7,11 @@ touch zoom buttons) opens this legend without leaving the graph.
 | --- | --- | --- |
 | **Cyan / blue** | PCM mono or left | Audio samples; the left channel of stereo streams |
 | **Purple** | PCM right | The right channel of stereo streams |
-| **Red** | PTT | Logical push-to-talk control **messages**; not an audio stream, and not a report that a radio is transmitting |
+| **Grey** | Complex IQ | Raw interleaved I/Q sample stream; not stereo PCM |
+| **Grey + cyan dashes** | I component | Real-valued I samples, kept distinct from scalar CV and PCM |
+| **Grey + magenta dashes** | Q component | Real-valued Q samples, kept distinct from scalar CV and PCM |
+| **Teal** | Generic real stream | Sampled real-valued data that is not identified as I or Q |
+| **Red** | Boolean control / PTT | Digital control level: LOW = 0 V, HIGH = 10 V. PTT is one use of this signal, not a report that a radio is transmitting |
 | **Yellow** | COS | *Carrier-operated squelch* or authoritative synchronization lock; logical **receive detection** output |
 | **Green (dashed)** | Parameter control | Local slider/knob to gain or LV2 parameter; not audio |
 | **Orange (dashed)** | Bypass | Standby/fallback audio connection, used if the normal source fails |
@@ -17,6 +21,12 @@ A **filled pin** is an output and a **hollow ring** is an input. Dashed line
 styles help differentiate the link families without relying on color alone.
 The graph should validate compatible *types*, never infer compatibility from
 visual proximity alone.
+
+The I/Q component cables use a neutral grey base with alternating
+cyan (I) or magenta (Q) dash accents. Their underlying signal type remains
+`RR_SIGNAL_REAL`; the color is presentation metadata only. Raw complex
+`RR_SIGNAL_IQ` remains a separate grey stream and is never treated as
+stereo PCM or scalar voltage.
 
 ## COS design contract
 
