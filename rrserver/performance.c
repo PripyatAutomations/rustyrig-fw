@@ -123,13 +123,19 @@ void rrserver_performance_log_health(void) {
    if (!health.peers) {
       return;
    }
+   char cpu_steal[32];
+   if (performance_sampled && performance.cpu_steal_known) {
+      snprintf(cpu_steal, sizeof(cpu_steal), "%.1f%%", performance.cpu_steal_pct);
+   } else {
+      snprintf(cpu_steal, sizeof(cpu_steal), "n/a");
+   }
    Log(LOG_INFO, "cluster.health",
        "Cluster health (direct mesh peers): peers=%u healthy=%u warning=%u critical=%u offline=%u "
-       "disconnects_5m=%u auth_failures_5m=%u avg_rtt_ms=%llu max_rtt_ms=%lld",
+       "disconnects_5m=%u auth_failures_5m=%u avg_rtt_ms=%llu max_rtt_ms=%lld server_cpu_steal=%s",
        health.peers, health.healthy, health.warning, health.critical, health.offline,
        health.disconnects, health.auth_failures,
        (unsigned long long)(health.rtt_samples ? health.rtt_sum_ms / health.rtt_samples : 0),
-       health.rtt_max_ms);
+       health.rtt_max_ms, cpu_steal);
 }
 
 static void process_snapshot(perf_sample_t *s) {
