@@ -413,8 +413,9 @@ the separate server-to-server signed mesh catalog protocol.
 
 When direct mesh peers are configured, the server emits one concise
 **Cluster health** INFO summary every 15 minutes. It counts those peers as healthy, warning, critical, or
-offline and includes recent disconnect/authentication counts and observed
-RTT. This is an observer-local summary, not a mesh-wide consensus. Immediate
+offline and includes recent disconnect/authentication counts, observed
+RTT, and the server's guest CPU-steal percentage when available. This is an
+observer-local summary, not a mesh-wide consensus. Immediate
 warnings and errors remain event-driven and are not delayed for this report.
 
 Server process and performance inventory continues to be sampled every five
@@ -423,5 +424,6 @@ and health log output.
 
 The client collects audio diagnostics in ten-second buckets. Detailed
 per-minute summaries are DEBUG-only. Every fifth report (five minutes) is
-combined into one INFO line covering RX, HQ, mixer and playback health.
+combined into one INFO line covering RX, HQ, mixer, primary/secondary playback
+readiness, and Linux guest CPU steal when available.
 Actual device failures and audio faults continue to be reported immediately.
