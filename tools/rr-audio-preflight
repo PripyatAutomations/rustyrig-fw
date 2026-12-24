@@ -39,7 +39,7 @@ while (my $line = <$fh>) {
         $state{cards}{join(':', 'srv', $1, $2)} = $3 eq 'ready' ? 'open' : 'disconnected/retrying';
     }
     ++$state{rx} if $line =~ /first \d+ PCM frames from physical card/;
-    if ($line =~ /Rig ([^:]+): accepted authenticated talker PCM .*playback=([a-z]+)/) {
+    if ($line =~ /Rig ([^:]+): (?:accepted|active) authenticated talker PCM .*playback=([a-z]+)/) {
         $state{rig_pcm}{$1} = $2;
         ++$state{pcm};
     }
