@@ -10,6 +10,8 @@
 typedef void (*rr_performance_emit_fn)(dict *row, void *context);
 /* Called on the rrserver event loop, once every five minutes. */
 void rrserver_performance_sample(void);
+/* One concise direct-mesh health summary, scheduled every fifteen minutes. */
+void rrserver_performance_log_health(void);
 /* Emit owned inventory rows into either local inventory or the relay catalog. */
 void rrserver_performance_collect(rr_performance_emit_fn emit, void *context);
 #endif
