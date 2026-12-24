@@ -1818,7 +1818,8 @@ void audio_recording_events_init(void) {
 static int rx_channel_volume[2] = {100, 100};
 
 static uint64_t mixer_next_us;
-/* Audio diagnostics: collect ten-second buckets, log at most once/minute.
+/* Audio diagnostics: collect ten-second buckets. Publish detailed DEBUG
+ * summaries every minute and one consolidated INFO summary every five minutes.
  * Each tuple is [10s,30s,60s,300s]. Counters are averaged per 10 seconds
  * (normalizing partial startup history); peak fields retain true maxima. */
 #define AUDIO_DIAG_BUCKETS 30u
@@ -1849,7 +1850,7 @@ typedef struct {
    unsigned next, count;
 } audio_diag_history_t;
 static audio_diag_history_t audio_diag_hq, audio_diag_rx, audio_diag_play, audio_diag_legacy;
-static unsigned audio_diag_elapsed;
+static unsigned audio_diag_elapsed, audio_diag_reports;
 static void audio_diag_record(audio_diag_history_t *history, const audio_diag_bucket_t *bucket) {
    history->buckets[history->next] = *bucket;
    history->next = (history->next + 1) % AUDIO_DIAG_BUCKETS;
@@ -1878,34 +1879,45 @@ static char *audio_diag_values(const audio_diag_history_t *history, unsigned met
    return g_strdup_printf("(%llu,%llu,%llu,%llu)", (unsigned long long)values[0], (unsigned long long)values[1], (unsigned long long)values[2],
                           (unsigned long long)values[3]);
 }
-static void audio_diag_summary(const char *label, const audio_diag_history_t *history, const char *const names[], const unsigned indices[], unsigned fields,
-                               unsigned peak_mask) {
+static void audio_diag_summary(GString *report, const char *label, const audio_diag_history_t *history, const char *const names[],
+                                const unsigned indices[], unsigned fields, unsigned peak_mask) {
    if (!history->count) {
       return;
    }
-   GString *line = g_string_new(NULL);
+   if (report->len) {
+      g_string_append(report, " | ");
+   }
+   g_string_append_printf(report, "%s{", label);
    for (unsigned i = 0; i < fields; i++) {
       char *values = audio_diag_values(history, indices[i], (peak_mask & (1u << i)) != 0);
-      g_string_append_printf(line, "%s%s=%s", i ? " " : "", names[i], values);
+      g_string_append_printf(report, "%s%s=%s", i ? " " : "", names[i], values);
       g_free(values);
    }
-   Log(LOG_DEBUG, "profiling.audio", "%s/60s windows=(10,30,60,300)s avg-counts/10s peaks=max %s", label, line->str);
-   g_string_free(line, TRUE);
+   g_string_append_c(report, '}');
 }
-static void audio_diag_publish(void) {
-   static const char *const timing_names[] = {"blocks", "late",     "max-late-us", "skipped", "underrun", "rebuffer",
-                                              "starve", "overflow", "pushes",      "samples", "max-push", "max-queue"};
-   static const unsigned timing_indices[] = {AD_BLOCKS, AD_LATE,     AD_MAX_LATE, AD_SKIPPED, AD_UNDERRUN, AD_REBUFFER,
-                                             AD_STARVE, AD_OVERFLOW, AD_PUSHES,   AD_SAMPLES, AD_MAX_PUSH, AD_MAX_QUEUE};
+static void audio_diag_publish(bool info, bool playback_missing) {
+   static const char *const timing_names[] = {"blocks", "late", "max-late-us", "skipped", "underrun", "rebuffer",
+                                              "starve", "overflow", "pushes", "samples", "max-push", "max-queue"};
+   static const unsigned timing_indices[] = {AD_BLOCKS, AD_LATE, AD_MAX_LATE, AD_SKIPPED, AD_UNDERRUN, AD_REBUFFER,
+                                             AD_STARVE, AD_OVERFLOW, AD_PUSHES, AD_SAMPLES, AD_MAX_PUSH, AD_MAX_QUEUE};
    static const char *const play_names[] = {"decoded", "muted", "non-silent-16k", "non-silent-HQ", "speaker-writes", "write-failures"};
    static const unsigned play_indices[] = {AD_BLOCKS, AD_LATE, AD_SKIPPED, AD_UNDERRUN, AD_REBUFFER, AD_STARVE};
-   static const char *const legacy_names[] = {"mixed",           "late",     "max-late-us",  "skipped",     "underrun",
+   static const char *const legacy_names[] = {"mixed", "late", "max-late-us", "skipped", "underrun",
                                               "missing-samples", "overflow", "decoder-fail", "speaker-fail"};
    static const unsigned legacy_indices[] = {AD_BLOCKS, AD_LATE, AD_MAX_LATE, AD_SKIPPED, AD_UNDERRUN, AD_REBUFFER, AD_OVERFLOW, AD_EXTRA_A, AD_EXTRA_B};
-   audio_diag_summary("HQ", &audio_diag_hq, timing_names, timing_indices, G_N_ELEMENTS(timing_indices), (1u << 2) | (1u << 11));
-   audio_diag_summary("RX worker", &audio_diag_rx, timing_names, timing_indices, G_N_ELEMENTS(timing_indices), (1u << 2) | (1u << 10) | (1u << 11));
-   audio_diag_summary("RX mixer", &audio_diag_legacy, legacy_names, legacy_indices, G_N_ELEMENTS(legacy_indices), 1u << 2);
-   audio_diag_summary("Playback", &audio_diag_play, play_names, play_indices, G_N_ELEMENTS(play_indices), 0);
+   GString *report = g_string_new(NULL);
+   audio_diag_summary(report, "HQ", &audio_diag_hq, timing_names, timing_indices, G_N_ELEMENTS(timing_indices), (1u << 2) | (1u << 11));
+   audio_diag_summary(report, "RX worker", &audio_diag_rx, timing_names, timing_indices, G_N_ELEMENTS(timing_indices), (1u << 2) | (1u << 10) | (1u << 11));
+   audio_diag_summary(report, "RX mixer", &audio_diag_legacy, legacy_names, legacy_indices, G_N_ELEMENTS(legacy_indices), 1u << 2);
+   audio_diag_summary(report, "Playback", &audio_diag_play, play_names, play_indices, G_N_ELEMENTS(play_indices), 0);
+   if (report->len) {
+      g_string_append(report, " | ");
+   }
+   g_string_append_printf(report, "endpoint{speaker-fd=%s ear-volumes=%d/%d fwdsp-gain=%d%%}",
+                          playback_missing ? "missing" : "attached", rx_channel_volume[0], rx_channel_volume[1],
+                          cfg_get_int("audio.volume.rx", 30));
+   Log(info ? LOG_INFO : LOG_DEBUG, "profiling.audio", "RX audio diagnostics/60s windows=(10,30,60,300)s avg-counts/10s peaks=max %s", report->str);
+   g_string_free(report, TRUE);
 }
 static bool audio_client_playback_start(void);
 static uint64_t rx_diag_at, rx_late_ticks, rx_late_max_us, rx_skipped_blocks;
@@ -1997,9 +2009,8 @@ static gboolean rx_engine_maintenance(gpointer unused) {
    g_atomic_int_set(&rx_sink_failed_blocks, 0);
    if (++audio_diag_elapsed >= 6) {
       audio_diag_elapsed = 0;
-      audio_diag_publish();
-      Log(LOG_DEBUG, "profiling.audio", "RX endpoint speaker-fd=%s ear-volumes=%d/%d fwdsp-gain=%d%%", failed ? "missing" : "attached", rx_channel_volume[0],
-          rx_channel_volume[1], cfg_get_int("audio.volume.rx", 30));
+      bool info = (++audio_diag_reports % 5) == 0;
+      audio_diag_publish(info, failed);
    }
 
    /* Recover stalled/died effect children outside the realtime callback;
@@ -7716,7 +7727,7 @@ bool audio_init(void) {
    memset(&audio_diag_rx, 0, sizeof(audio_diag_rx));
    memset(&audio_diag_play, 0, sizeof(audio_diag_play));
    memset(&audio_diag_legacy, 0, sizeof(audio_diag_legacy));
-   audio_diag_elapsed = 0;
+   audio_diag_elapsed = audio_diag_reports = 0;
    rx_diag_at = 0;
    rx_late_ticks = rx_late_max_us = rx_skipped_blocks = 0;
    rx_underrun_blocks = rx_underrun_samples = rx_overflow_samples = 0;
