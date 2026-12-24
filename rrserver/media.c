@@ -298,7 +298,7 @@ typedef struct {
    unsigned rate, channels;
    GPtrArray *lanes; /* rr_graph_capture_lane_t */
    rr_audio_host_endpoint_t *native;
-   bool observed_ready, first_pcm_logged;
+   bool observed_ready, first_pcm_logged, mixer_rejection_warned;
    uint64_t pcm_buffers, nonzero_buffers, pcm_frames, nonzero_frames;
    uint64_t mixer_admitted_frames, mixer_rejected_frames;
 } rr_graph_capture_t;
@@ -489,17 +489,20 @@ static void graph_capture_pcm(const int16_t *pcm, size_t frames, void *userdata)
       capture->nonzero_buffers++;
    }
    int16_t *mono = g_new(int16_t, frames);
+   bool buffer_admitted = false, buffer_rejected = false;
    g_mutex_lock(&server_audio_lock);
    for (guint i = 0; i < capture->lanes->len; i++) {
       const rr_graph_capture_lane_t *lane = g_ptr_array_index(capture->lanes, i);
       rr_server_rig_t *radio = rr_rig_registry_find_uuid(rig.rigs, lane->rig_uuid);
       if (!radio || (server_audio_detached && g_hash_table_contains(server_audio_detached, radio))) {
          capture->mixer_rejected_frames += frames;
+         buffer_rejected = true;
          continue;
       }
       rr_server_audio_host_t *host = server_audio_host_get_locked(radio);
       if (!host || !host->rx_hq) {
          capture->mixer_rejected_frames += frames;
+         buffer_rejected = true;
          continue;
       }
       for (size_t n = 0; n < frames; n++) {
@@ -509,12 +512,24 @@ static void graph_capture_pcm(const int16_t *pcm, size_t frames, void *userdata)
       server_audio_sync_rx_gains(host);
       if (rr_audio_engine_push_pcm(host->rx_hq, lane->stream_id, mono, frames)) {
          capture->mixer_admitted_frames += frames;
+         buffer_admitted = true;
       } else {
          capture->mixer_rejected_frames += frames;
+         buffer_rejected = true;
       }
    }
    g_mutex_unlock(&server_audio_lock);
    g_free(mono);
+   if (buffer_rejected && !buffer_admitted && !capture->mixer_rejection_warned) {
+      Log(LOG_WARN, "audio.graph.cap",
+          "SrvRouting capture %s received PCM but no rig RX mixer accepted it (%zu frames, %u lane(s)); "
+          "check rig RX wiring and mixer stream formats",
+          capture->name, frames, capture->lanes->len);
+      capture->mixer_rejection_warned = true;
+   } else if (buffer_admitted && capture->mixer_rejection_warned) {
+      Log(LOG_INFO, "audio.graph.cap", "SrvRouting capture %s: rig RX mixer admission recovered", capture->name);
+      capture->mixer_rejection_warned = false;
+   }
 }
 static void graph_capture_stop(void) {
    GPtrArray *old = graph_captures;
