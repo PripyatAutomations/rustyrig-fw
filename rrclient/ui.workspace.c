@@ -2143,15 +2143,19 @@ static void patch_editor_action(rrui_form_t *f, const char *id, const char *acti
             return;
          }
          patch_layout(false);
-      } else if (!g_ascii_strcasecmp(kind, "gate") || !g_ascii_strcasecmp(kind, "constant")) {
+      } else if (!g_ascii_strcasecmp(kind, "gate") || !g_ascii_strcasecmp(kind, "inverter") ||
+                 !g_ascii_strcasecmp(kind, "constant")) {
          bool constant = !g_ascii_strcasecmp(kind, "constant");
-         rr_gate_kind_t type = RR_GATE_AND;
+         bool inverter = !g_ascii_strcasecmp(kind, "inverter");
+         rr_gate_kind_t type = inverter ? RR_GATE_NOT : RR_GATE_AND;
          const char *gate_choice = rrui_form_value(f, "gate_kind");
-         if (!constant && (!gate_choice || !rr_gate_kind_parse(gate_choice, &type))) {
+         if (!constant && !inverter && (!gate_choice || !rr_gate_kind_parse(gate_choice, &type))) {
             view_notice(f, "Choose a logic function from the list.");
             return;
          }
-         if (!patch_number(f, "value", constant ? 0 : 1, constant ? 1 : 4, &value) || value != (unsigned)value) {
+         if (inverter) {
+            value = 1;
+         } else if (!patch_number(f, "value", constant ? 0 : 1, constant ? 1 : 4, &value) || value != (unsigned)value) {
             view_notice(f, "Inputs 1..4; constant 0 or 1.");
             return;
          }
@@ -2590,6 +2594,7 @@ static void patch_editor_open(bool add) {
                       {"control", "Control / Numeric Source"},
                       {"voltmeter", "Control / Voltmeter (0-10 V)"},
                       {"gate", "Logic / Gate"},
+                      {"inverter", "Logic / Inverter (NOT)"},
                       {"constant", "Logic / Constant"},
                       {"sign", "Control / ON AIR Sign"},
                       {"note", "UI / Sticky Note"}};
