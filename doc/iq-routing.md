@@ -43,7 +43,9 @@ arrive before built-in demodulation; the IQ router fans them out to IQ,
 I and Q consumers, lazily converting I/Q components and isolating a
 declining consumer from other subscribers. Active subscriptions appear
 in the published graph snapshot. Callbacks own any queuing/copying
-required for asynchronous decoder work.
+required for asynchronous decoder work. Local bridge IQ counters are
+reported as a five-minute INFO summary; ten-second progress detail is DEBUG
+only, so a continuously active IQ receiver does not flood the default log.
 
 **Not yet complete:** the GTK patchbay must convert operator-created
 typed cables to core subscriptions with a registered decoder backend.
