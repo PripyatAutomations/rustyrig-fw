@@ -1,7 +1,7 @@
 # WebSocket JSON parser and binary frame profiling
 
 Build with `USE_PROFILING` enabled to log incoming compact JSON operations at
-INFO level under `profile`, alongside Event dispatch counts. Profiling is
+DEBUG level under `profile`, alongside Event dispatch counts. Profiling is
 process-local and runs in the shared RustyRig wire decoder, covering the server
 and native clients without changing protocol messages or browser behavior.
 
