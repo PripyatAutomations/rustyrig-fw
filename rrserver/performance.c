@@ -41,6 +41,61 @@ static uint64_t positive_difference(uint64_t current, uint64_t previous) {
    return current >= previous ? current - previous : 0;
 }
 
+typedef struct {
+   unsigned peers, healthy, warning, critical, offline;
+   unsigned disconnects, auth_failures, rtt_samples;
+   uint64_t rtt_sum_ms;
+   long long rtt_max_ms;
+} cluster_health_log_t;
+
+static void performance_health_peer(const char *subject, const char *site, bool online, unsigned flaps, unsigned auth_errors,
+                                    long long rtt_ms, long long avg_rtt_ms, long long max_rtt_ms, unsigned samples,
+                                    unsigned high_streak, bool latency_degraded, void *context) {
+   (void)subject;
+   (void)site;
+   (void)rtt_ms;
+   (void)high_streak;
+   cluster_health_log_t *health = context;
+   health->peers++;
+   health->disconnects += flaps;
+   health->auth_failures += auth_errors;
+
+   if (!online) {
+      health->offline++;
+   } else if (flaps >= 3 || auth_errors >= 5 || (latency_degraded && rtt_ms >= 1000)) {
+      health->critical++;
+   } else if (flaps || auth_errors || latency_degraded) {
+      health->warning++;
+   } else {
+      health->healthy++;
+   }
+
+   if (samples && avg_rtt_ms >= 0) {
+      health->rtt_sum_ms += (uint64_t)avg_rtt_ms;
+      health->rtt_samples++;
+   }
+   if (max_rtt_ms > health->rtt_max_ms) {
+      health->rtt_max_ms = max_rtt_ms;
+   }
+}
+
+void rrserver_performance_log_health(void) {
+   cluster_health_log_t health = {0};
+   rrserver_links_health_foreach(performance_health_peer, &health);
+
+   /* Standalone servers have no cluster state to summarize. */
+   if (!health.peers) {
+      return;
+   }
+   Log(LOG_INFO, "cluster.health",
+       "Cluster health (direct mesh peers): peers=%u healthy=%u warning=%u critical=%u offline=%u "
+       "disconnects_5m=%u auth_failures_5m=%u avg_rtt_ms=%llu max_rtt_ms=%lld",
+       health.peers, health.healthy, health.warning, health.critical, health.offline,
+       health.disconnects, health.auth_failures,
+       (unsigned long long)(health.rtt_samples ? health.rtt_sum_ms / health.rtt_samples : 0),
+       health.rtt_max_ms);
+}
+
 static void process_snapshot(perf_sample_t *s) {
    struct rusage usage;
 
