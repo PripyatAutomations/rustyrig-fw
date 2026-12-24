@@ -1630,9 +1630,9 @@ static void server_codec_rx_pcm(rr_server_rig_t *radio, struct rr_mediachan *cha
    const char *sink = play ? rig_endpoint(radio, true, endpoint, sizeof(endpoint)) : NULL;
    size_t slot = channel - media_channels;
    const time_t now = time(NULL);
-   if (!rig_tx_pcm_seen[slot] || now < rig_tx_pcm_seen[slot] || now - rig_tx_pcm_seen[slot] >= 60) {
+   if (!rig_tx_pcm_seen[slot] || now < rig_tx_pcm_seen[slot] || now - rig_tx_pcm_seen[slot] >= 300) {
       rig_tx_pcm_seen[slot] = now;
-      Log(LOG_INFO, "pcm.hub", "Rig %s: accepted authenticated talker PCM (%zu samples, playback=%s, serial=%s, codec=%s)",
+      Log(LOG_INFO, "pcm.hub", "Rig %s: active authenticated talker PCM (5m summary; %zu samples, playback=%s, serial=%s, codec=%s)",
           rr_rig_registry_alias(rig.rigs, radio), len / sizeof(int16_t),
           play ? "wired" : "disconnected", serial ? "wired" : "disconnected",
           codec ? "wired" : "disconnected");
