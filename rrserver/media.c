@@ -299,6 +299,8 @@ typedef struct {
    GPtrArray *lanes; /* rr_graph_capture_lane_t */
    rr_audio_host_endpoint_t *native;
    bool observed_ready, first_pcm_logged;
+   uint64_t pcm_buffers, nonzero_buffers, pcm_frames, nonzero_frames;
+   uint64_t mixer_admitted_frames, mixer_rejected_frames;
 } rr_graph_capture_t;
 static GPtrArray *graph_captures;
 static rr_server_audio_host_t *server_audio_host_get_locked(rr_server_rig_t *);
@@ -462,7 +464,8 @@ static bool shared_rx_start(void) {
  * source channels into each explicitly wired rig's HQ L/R mixer lane. */
 static void graph_capture_pcm(const int16_t *pcm, size_t frames, void *userdata) {
    rr_graph_capture_t *capture = userdata;
-   if (!capture || !pcm || !frames || frames > 4096 || g_atomic_int_get(&server_audio_stopping)) {
+   if (!capture || !pcm || !frames || frames > 4096 || !capture->channels ||
+       capture->channels > RR_AUDIO_MAX_DEVICE_CHANNELS || g_atomic_int_get(&server_audio_stopping)) {
       return;
    }
    if (!capture->first_pcm_logged) {
@@ -470,16 +473,33 @@ static void graph_capture_pcm(const int16_t *pcm, size_t frames, void *userdata)
       Log(LOG_INFO, "audio.device", "SrvRouting capture %s: first %zu PCM frames from physical card; %u rig lane(s)",
           capture->name, frames, capture->lanes->len);
    }
+   capture->pcm_buffers++;
+   capture->pcm_frames += frames;
+   uint64_t nonzero_frames = 0;
+   for (size_t n = 0; n < frames; n++) {
+      for (unsigned channel = 0; channel < capture->channels; channel++) {
+         if (pcm[n * capture->channels + channel]) {
+            nonzero_frames++;
+            break;
+         }
+      }
+   }
+   capture->nonzero_frames += nonzero_frames;
+   if (nonzero_frames) {
+      capture->nonzero_buffers++;
+   }
    int16_t *mono = g_new(int16_t, frames);
    g_mutex_lock(&server_audio_lock);
    for (guint i = 0; i < capture->lanes->len; i++) {
       const rr_graph_capture_lane_t *lane = g_ptr_array_index(capture->lanes, i);
       rr_server_rig_t *radio = rr_rig_registry_find_uuid(rig.rigs, lane->rig_uuid);
       if (!radio || (server_audio_detached && g_hash_table_contains(server_audio_detached, radio))) {
+         capture->mixer_rejected_frames += frames;
          continue;
       }
       rr_server_audio_host_t *host = server_audio_host_get_locked(radio);
       if (!host || !host->rx_hq) {
+         capture->mixer_rejected_frames += frames;
          continue;
       }
       for (size_t n = 0; n < frames; n++) {
@@ -487,7 +507,11 @@ static void graph_capture_pcm(const int16_t *pcm, size_t frames, void *userdata)
          mono[n] = (int16_t)CLAMP(sample * (gint)lane->gain_percent / 100, -32768, 32767);
       }
       server_audio_sync_rx_gains(host);
-      rr_audio_engine_push_pcm(host->rx_hq, lane->stream_id, mono, frames);
+      if (rr_audio_engine_push_pcm(host->rx_hq, lane->stream_id, mono, frames)) {
+         capture->mixer_admitted_frames += frames;
+      } else {
+         capture->mixer_rejected_frames += frames;
+      }
    }
    g_mutex_unlock(&server_audio_lock);
    g_free(mono);
@@ -1395,6 +1419,23 @@ void rrserver_media_log_audio_health(void) {
       }
    }
    g_mutex_unlock(&server_audio_lock);
+   for (guint i = 0; graph_captures && i < graph_captures->len; i++) {
+      rr_graph_capture_t *capture = g_ptr_array_index(graph_captures, i);
+      const bool ready = capture->native && rr_audio_host_endpoint_ready(capture->native);
+      if (report->len) {
+         g_string_append(report, " | ");
+      }
+      g_string_append_printf(report,
+                             "capture-card=%s{ready=%s rate=%u channels=%u lanes=%u pcm-buffers=%llu "
+                             "nonzero-buffers=%llu frames=%llu nonzero-frames=%llu mixer-admitted-frames=%llu "
+                             "mixer-rejected-frames=%llu}",
+                             capture->name, ready ? "yes" : "no", capture->rate, capture->channels, capture->lanes->len,
+                             (unsigned long long)capture->pcm_buffers, (unsigned long long)capture->nonzero_buffers,
+                             (unsigned long long)capture->pcm_frames, (unsigned long long)capture->nonzero_frames,
+                             (unsigned long long)capture->mixer_admitted_frames, (unsigned long long)capture->mixer_rejected_frames);
+      capture->pcm_buffers = capture->nonzero_buffers = capture->pcm_frames = capture->nonzero_frames = 0;
+      capture->mixer_admitted_frames = capture->mixer_rejected_frames = 0;
+   }
    if (report->len) {
       Log(LOG_INFO, "audio.graph", "Server audio health/5m %s", report->str);
    }
