@@ -139,6 +139,7 @@ static const rr_gtk_graph_port_t *routing_plugin_descriptors(const rr_ag_view_no
          .name = port->label[0] ? port->label : routing_plugin_labels[index][slot],
          .signal = routing_plugin_signal(port->signal_type),
          .output = port->output,
+         .color_variant = rr_gtk_graph_port_color_variant(routing_plugin_signal(port->signal_type), port->label),
          .x = RR_GTK_GRAPH_NODE_W * (port->output ? .91 : .09),
          /* Compact SDR blocks can expose PCM L/R plus IQ, I and Q.
           * Fit all five sockets inside the face instead of clipping Q. */
