@@ -11,8 +11,10 @@ CPU steal is the time the hypervisor did not schedule the guest's vCPUs.
 A sustained nonzero value, especially alongside late audio blocks or
 underruns, points toward host contention or VM scheduling rather than
 necessarily a slow RustyRig DSP path. It is a correlation signal, not a
-standalone fault threshold. On systems without the Linux metric, the report
-shows `n/a` rather than treating missing telemetry as zero.
+standalone fault threshold. A reported zero means the guest kernel recorded
+no steal, not proof that every form of host contention is absent. On systems
+without the Linux metric, the report shows `n/a` rather than treating
+missing telemetry as zero.
 
 ## Auto-notch / CW Filter (client Routing)
 
