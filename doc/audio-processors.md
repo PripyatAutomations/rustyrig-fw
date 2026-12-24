@@ -835,7 +835,7 @@ canvas context menu:
 - **Audio → Routing**: A/B switch, mixer and virtual rig
 - **Add (top level)**: modem
 - **Controls**: configurable graph controls and numeric value
-- **Logic → Gates / Constants**, **Indicators**, and **Misc → Note**
+- **Logic → Gates / Constants** (including the dedicated **Inverter (NOT)**), **Indicators**, and **Misc → Note**
 
 The common block menu ends with **Remove** for user-created oscillators,
 soundboards, utility DSP blocks, numeric control sources, and independent
