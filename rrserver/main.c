@@ -150,9 +150,7 @@ extern const char *configs[];
 extern const int num_configs;
 extern void timer_clock_tick_fn(void *arg); // timer.clocktick.c
 extern void timer_performance_sample_fn(void *arg); // timer.clocktick.c
-#ifdef USE_PROFILING
 extern void timer_profile_dump_fn(void *arg); // timer.clocktick.c
-#endif
 
 // Set minimum defaults, til we have EEPROM available
 static uint32_t load_defaults(void) {
