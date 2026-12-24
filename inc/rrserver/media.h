@@ -14,6 +14,8 @@ extern void rrserver_media_recording_tick(void);
 extern bool rrserver_media_audio_init(void);
 /* Drain native capture on the server core tick; never from host PCM worker. */
 extern void rrserver_media_host_audio_poll(void);
+/* Publish one concise five-minute summary of per-rig server audio engines. */
+extern void rrserver_media_log_audio_health(void);
 /* Rebuild physical Pulse/PipeWire workers after a validated device choice.
  * Must only be called by an authorized admin with no active talker. */
 extern bool rrserver_media_audio_reload_devices(void);
