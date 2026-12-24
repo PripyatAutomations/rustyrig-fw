@@ -5,7 +5,10 @@ stereo audio bus, or a scalar control. A bridge advertising
 `RRP_BRIDGE_RX_IQ` exposes an `IQ` output on its source block. For ease of
 decoder construction the same source also advertises `I` and `Q` component
 outputs (`RR_SIGNAL_REAL`). Each component is a *stream* of real-valued
-samples, not a numeric CV pin.
+samples, not a numeric CV pin. In the GTK patchbay, raw complex IQ is neutral
+grey; the I component uses a grey cable with cyan dash accents, and Q uses
+grey with magenta dash accents. These are visual roles only: I and Q retain
+the same real-sample signal type and clocked stream semantics.
 
 The source identifier remains the same (for example `local.sdr.A`), and the
 component sockets have stable identities: `IQ=101`, `I=102`, `Q=103`.
