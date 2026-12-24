@@ -1898,7 +1898,7 @@ static void audio_diag_summary(GString *report, const char *label, const audio_d
    }
    g_string_append_c(report, '}');
 }
-static void audio_diag_publish(bool info, bool playback_missing) {
+static void audio_diag_publish(bool info, bool playback_missing, bool playback_disabled) {
    static const char *const timing_names[] = {"blocks", "late", "max-late-us", "skipped", "underrun", "rebuffer",
                                               "starve", "overflow", "pushes", "samples", "max-push", "max-queue"};
    static const unsigned timing_indices[] = {AD_BLOCKS, AD_LATE, AD_MAX_LATE, AD_SKIPPED, AD_UNDERRUN, AD_REBUFFER,
@@ -1916,9 +1916,9 @@ static void audio_diag_publish(bool info, bool playback_missing) {
    if (report->len) {
       g_string_append(report, " | ");
    }
-   g_string_append_printf(report, "endpoint{speaker-fd=%s ear-volumes=%d/%d fwdsp-gain=%d%%}",
-                          playback_missing ? "missing" : "attached", rx_channel_volume[0], rx_channel_volume[1],
-                          cfg_get_int("audio.volume.rx", 30));
+   const char *playback_state = playback_disabled ? "disabled" : playback_missing ? "missing" : "ready";
+   g_string_append_printf(report, "endpoint{speaker=%s ear-volumes=%d/%d fwdsp-gain=%d%%}",
+                          playback_state, rx_channel_volume[0], rx_channel_volume[1], cfg_get_int("audio.volume.rx", 30));
    Log(info ? LOG_INFO : LOG_DEBUG, "profiling.audio", "RX audio diagnostics/60s windows=(10,30,60,300)s avg-counts/10s peaks=max %s", report->str);
    g_string_free(report, TRUE);
 }
@@ -1988,9 +1988,13 @@ static gboolean rx_engine_maintenance(gpointer unused) {
       hq_bucket.values[AD_MAX_QUEUE] = hq_stats.max_queued_samples;
       audio_diag_record(&audio_diag_hq, &hq_bucket);
    }
+   const char *playback_device = cfg_get("audio.playback-device");
+   bool playback_disabled = playback_device && !strcmp(playback_device, "none");
    g_mutex_lock(&rx_sink_lock);
-   bool failed = rx_sink_fd < 0 && !primary_native_playback;
+   bool playback_ready = rx_sink_fd >= 0 ||
+                         (primary_native_playback && rr_audio_host_endpoint_ready(primary_native_playback));
    g_mutex_unlock(&rx_sink_lock);
+   bool failed = !playback_disabled && !playback_ready;
    const gint decoded = g_atomic_int_get(&rx_legacy_pcm_blocks);
    const gint muted = g_atomic_int_get(&rx_muted_pcm_blocks);
    const gint narrow = g_atomic_int_get(&rx_bridge_pcm_blocks);
@@ -2013,7 +2017,7 @@ static gboolean rx_engine_maintenance(gpointer unused) {
    if (++audio_diag_elapsed >= 6) {
       audio_diag_elapsed = 0;
       bool info = (++audio_diag_reports % 5) == 0;
-      audio_diag_publish(info, failed);
+      audio_diag_publish(info, failed, playback_disabled);
    }
 
    /* Recover stalled/died effect children outside the realtime callback;
