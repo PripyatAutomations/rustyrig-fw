@@ -47,6 +47,7 @@ struct link_session {
    GQueue *deferred_messages;
    size_t deferred_bytes;
    long long deferred_since, last_backpressure_log;
+   bool backpressure_warned;
    struct rr_mesh_auth auth;
    bool closing;
    struct link_peer *peer;
