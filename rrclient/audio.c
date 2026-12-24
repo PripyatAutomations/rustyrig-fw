@@ -1995,7 +1995,8 @@ static gboolean rx_engine_maintenance(gpointer unused) {
    rr_audio_host_endpoint_t *native_playback = primary_native_playback;
    g_mutex_unlock(&rx_sink_lock);
    bool playback_ready = sink_attached || (native_playback && rr_audio_host_endpoint_ready(native_playback));
-   bool failed = !playback_disabled && !playback_ready;
+   bool playback_missing = !playback_disabled && !playback_ready;
+   bool failed = !sink_attached && !native_playback;
    const gint decoded = g_atomic_int_get(&rx_legacy_pcm_blocks);
    const gint muted = g_atomic_int_get(&rx_muted_pcm_blocks);
    const gint narrow = g_atomic_int_get(&rx_bridge_pcm_blocks);
@@ -2018,7 +2019,7 @@ static gboolean rx_engine_maintenance(gpointer unused) {
    if (++audio_diag_elapsed >= 6) {
       audio_diag_elapsed = 0;
       bool info = (++audio_diag_reports % 5) == 0;
-      audio_diag_publish(info, failed, playback_disabled);
+      audio_diag_publish(info, playback_missing, playback_disabled);
    }
 
    /* Recover stalled/died effect children outside the realtime callback;
