@@ -46,7 +46,12 @@ void timer_profile_dump_fn(void *arg) {
    rr_wire_profile_dump();
    rr_relay_catalog_profile_dump();
 #endif
-   /* The published inventory is sampled state, not a logging side effect. */
+   rrserver_performance_log_health();
+}
+
+void timer_performance_sample_fn(void *arg) {
+   (void)arg;
+   /* Keep the five-minute inventory sample independent of periodic log volume. */
    rrserver_performance_sample();
 }
 
