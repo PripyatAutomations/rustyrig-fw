@@ -421,8 +421,9 @@ warnings and errors remain event-driven and are not delayed for this report.
 Server process and performance inventory continues to be sampled every five
 minutes; that sampling cadence is independent of the less frequent profile
 and health log output. Server audio engines also emit one per-rig INFO summary
-every five minutes, including capture/playback wiring and readiness, mixer
-ticks, late scheduling, underruns, starvation, overflow and queue depth.
+every five minutes, including capture/playback wiring and readiness,
+physical capture activity (nonzero buffers), mixer admission/rejection,
+mixer ticks, late scheduling, underruns, starvation, overflow and queue depth.
 
 The client collects audio diagnostics in ten-second buckets. Detailed
 per-minute summaries are DEBUG-only. Every fifth report (five minutes) is
