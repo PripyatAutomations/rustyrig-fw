@@ -272,6 +272,8 @@ static bool primary_capture_running;
 static rr_audio_host_endpoint_t *primary_native_capture;
 static rr_audio_host_endpoint_t *primary_native_playback;
 static bool primary_capture_warning_reported, primary_playback_warning_reported;
+static bool primary_playback_start_warning_reported;
+static gint64 primary_playback_retry_at;
 static volatile gint native_speaker_volume = 30;
 static rr_audio_host_endpoint_t *primary_native_hq;
 static GSource *native_pcm_source;
@@ -1095,6 +1097,8 @@ static void audio_primary_native_playback_stop(void) {
    primary_native_playback = NULL;
    g_mutex_unlock(&rx_sink_lock);
    primary_playback_warning_reported = false;
+   primary_playback_start_warning_reported = false;
+   primary_playback_retry_at = 0;
    rr_audio_host_endpoint_close(endpoint);
    rr_audio_engine_set_idle_output(hq_engine, rx_sink_fd >= 0);
 }
@@ -2156,9 +2160,13 @@ static gboolean rx_engine_maintenance(gpointer unused) {
       }
    }
 
-   if (failed && g_strcmp0(cfg_get("audio.playback-device"), "none")) {
+   const gint64 playback_retry_now = g_get_monotonic_time();
+   if (failed && g_strcmp0(cfg_get("audio.playback-device"), "none") &&
+       (!primary_playback_retry_at || playback_retry_now >= primary_playback_retry_at)) {
+      primary_playback_retry_at = playback_retry_now + 30 * G_USEC_PER_SEC;
       fwdsp_processor_stop("sink.client.dsp0");
       if (audio_client_playback_start()) {
+         primary_playback_retry_at = 0;
          if (!primary_native_playback) {
             fwdsp_processor_setvol("sink.client.dsp0", cfg_get_int("audio.volume.rx", 30));
             rx_sink_set_fd(fwdsp_processor_dup_input("sink.client.dsp0"));
@@ -2803,20 +2811,53 @@ static bool audio_client_playback_start(void) {
    if (audio_native_device(cfg_get("audio.playback-device"), &backend, &name)) {
       g_free(generated);
       if (!rr_audio_host_available(backend)) {
-         Log(LOG_WARN, "audio.playback", "Native %s speaker backend unavailable for %s", backend, cfg_get("audio.playback-device"));
+         if (!primary_playback_start_warning_reported) {
+            Log(LOG_WARN, "audio.playback",
+                "Cannot open speaker %s: native %s backend is unavailable; check Audio Device Setup",
+                cfg_get("audio.playback-device"), backend);
+            primary_playback_start_warning_reported = true;
+         }
+         primary_playback_retry_at = g_get_monotonic_time() + 30 * G_USEC_PER_SEC;
          return false;
       }
       const rr_audio_host_pcm_format_t format = {.sample_rate = audio_hq_output_rate(), .channels = rx_sink_channels};
-      primary_playback_warning_reported = false;
       primary_native_playback = rr_audio_host_endpoint_new_named(backend, name, RR_AUDIO_HOST_PLAYBACK, &format, "rrclient-dsp0");
-      Log(primary_native_playback ? LOG_INFO : LOG_WARN, "audio.playback", "Native speaker %s: %s", cfg_get("audio.playback-device"),
-          primary_native_playback ? "worker started" : "unavailable");
-      return primary_native_playback != NULL;
+      if (!primary_native_playback) {
+         if (!primary_playback_start_warning_reported) {
+            Log(LOG_WARN, "audio.playback",
+                "Cannot open speaker %s through %s; select an available output in Audio Device Setup",
+                cfg_get("audio.playback-device"), backend);
+            primary_playback_start_warning_reported = true;
+         }
+         primary_playback_retry_at = g_get_monotonic_time() + 30 * G_USEC_PER_SEC;
+         return false;
+      }
+      if (primary_playback_start_warning_reported) {
+         Log(LOG_INFO, "audio.playback", "Native speaker %s recovered through %s", cfg_get("audio.playback-device"), backend);
+      } else {
+         Log(LOG_INFO, "audio.playback", "Native speaker %s worker started through %s", cfg_get("audio.playback-device"), backend);
+      }
+      primary_playback_start_warning_reported = false;
+      primary_playback_warning_reported = false;
+      primary_playback_retry_at = 0;
+      return true;
    }
    bool ok = fwdsp_audio_playback_start_rate("sink.client.dsp0", pipeline, audio_hq_output_rate());
 
    if (ok) {
       audio_restore_effect_parameters("sink.client.dsp0");
+      if (primary_playback_start_warning_reported) {
+         Log(LOG_INFO, "audio.playback", "Speaker playback pipeline recovered for %s", cfg_get("audio.playback-device"));
+      }
+      primary_playback_start_warning_reported = false;
+      primary_playback_retry_at = 0;
+   } else {
+      if (!primary_playback_start_warning_reported) {
+         Log(LOG_WARN, "audio.playback", "Cannot start speaker playback for %s; check the selected device and pipeline",
+             cfg_get("audio.playback-device"));
+         primary_playback_start_warning_reported = true;
+      }
+      primary_playback_retry_at = g_get_monotonic_time() + 30 * G_USEC_PER_SEC;
    }
    g_free(generated);
 
