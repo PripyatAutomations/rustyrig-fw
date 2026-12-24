@@ -1569,10 +1569,10 @@ static void ack_wait_free(gpointer ptr) {
 void rr_relay_catalog_profile_dump(void) {
    const gint64 now = g_get_monotonic_time();
 
-   if (catalog_profile_last_dump && now - catalog_profile_last_dump < 300 * G_USEC_PER_SEC) {
+   if (catalog_profile_last_dump && now - catalog_profile_last_dump < 900 * G_USEC_PER_SEC) {
       return;
    }
-   double sample_s = catalog_profile_last_dump ? (now - catalog_profile_last_dump) / 1000000.0 : 300.0;
+   double sample_s = catalog_profile_last_dump ? (now - catalog_profile_last_dump) / 1000000.0 : 900.0;
    catalog_profile_last_dump = now;
 
    /* Capture and reset the interval before logging. Logging callbacks can cause state changes and must not lose their counts. */
