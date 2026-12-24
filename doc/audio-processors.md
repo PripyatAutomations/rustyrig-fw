@@ -4,8 +4,9 @@
 
 Client audio diagnostics collect ten-second windows, publish a concise INFO
 summary every five minutes, and keep the per-minute breakdown at DEBUG.
-The summary includes RX/HQ worker timing, mixer and playback counters, plus
-Linux CPU-steal time when the guest kernel exposes it in `/proc/stat`.
+The summary includes RX/HQ worker timing, mixer and playback counters,
+secondary speaker readiness, plus Linux CPU-steal time when the guest kernel
+exposes it in `/proc/stat`.
 
 CPU steal is the time the hypervisor did not schedule the guest's vCPUs.
 A sustained nonzero value, especially alongside late audio blocks or
