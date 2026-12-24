@@ -63,7 +63,7 @@ typedef struct bridge_instance {
    char location_grid[11];
    gint64 gps_last_emit, connect_started_us;
    unsigned rate;
-   gint64 resampler_retry_at, audio_retry_at, iq_report_at, iq_notice_at;
+   gint64 resampler_retry_at, audio_retry_at, iq_report_at, iq_info_at, iq_notice_at;
    uint64_t iq_pcm_frames, iq_audio_failures;
    uint64_t rx_pcm_frames, legacy_mix_queued, legacy_mix_skipped;
    uint64_t rx_pcm_samples, legacy_mix_skipped_samples;
@@ -2037,12 +2037,29 @@ static gboolean poll_local(gpointer unused) {
       b->iq_frames++;
    }
 
-   if (b->iq_frames && (!b->iq_report_at || g_get_monotonic_time() - b->iq_report_at >= 10 * G_USEC_PER_SEC)) {
-      b->iq_report_at = g_get_monotonic_time();
-      Log(LOG_INFO, "local.bridge.audio",
-          "%s: IQ packets=%" G_GUINT64_FORMAT " decoded PCM=%" G_GUINT64_FORMAT " frames rejected=%" G_GUINT64_FORMAT
-          " speaker-queue failures=%" G_GUINT64_FORMAT,
-          b->stream, b->iq_frames, b->iq_pcm_frames, b->iq_bad, b->iq_audio_failures);
+   if (b->iq_frames) {
+      const gint64 now = g_get_monotonic_time();
+      if (!b->iq_report_at) {
+         b->iq_report_at = now;
+      }
+      if (!b->iq_info_at) {
+         b->iq_info_at = now;
+      }
+      if (now - b->iq_report_at >= 10 * G_USEC_PER_SEC) {
+         b->iq_report_at = now;
+         Log(LOG_DEBUG, "local.bridge.audio",
+             "%s: IQ/5m-so-far packets=%" G_GUINT64_FORMAT " decoded PCM=%" G_GUINT64_FORMAT
+             " rejected=%" G_GUINT64_FORMAT " speaker-queue failures=%" G_GUINT64_FORMAT,
+             b->stream, b->iq_frames, b->iq_pcm_frames, b->iq_bad, b->iq_audio_failures);
+      }
+      if (now - b->iq_info_at >= 300 * G_USEC_PER_SEC) {
+         b->iq_info_at = now;
+         Log(LOG_INFO, "local.bridge.audio",
+             "%s: IQ/5m packets=%" G_GUINT64_FORMAT " decoded PCM=%" G_GUINT64_FORMAT
+             " rejected=%" G_GUINT64_FORMAT " speaker-queue failures=%" G_GUINT64_FORMAT,
+             b->stream, b->iq_frames, b->iq_pcm_frames, b->iq_bad, b->iq_audio_failures);
+         b->iq_frames = b->iq_pcm_frames = b->iq_bad = b->iq_audio_failures = 0;
+      }
    }
    local_bridge_gps_tick(b);
 
