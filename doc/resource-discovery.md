@@ -401,3 +401,20 @@ fresh baseline. Existing GTK and TUI consumers still receive complete
 wire retransmission. Browser clients and older peers retain one-shot
 inventory. This does not alter the public SDR provider download schedule or
 the separate server-to-server signed mesh catalog protocol.
+
+## Periodic health logging
+
+The server emits one concise **Cluster health** INFO summary every 15 minutes.
+It counts directly configured mesh peers as healthy, warning, critical, or
+offline and includes recent disconnect/authentication counts and observed
+RTT. This is an observer-local summary, not a mesh-wide consensus. Immediate
+warnings and errors remain event-driven and are not delayed for this report.
+
+Server process and performance inventory continues to be sampled every five
+minutes; that sampling cadence is independent of the less frequent profile
+and health log output.
+
+The client collects audio diagnostics in ten-second buckets. Detailed
+per-minute summaries are DEBUG-only. Every fifth report (five minutes) is
+combined into one INFO line covering RX, HQ, mixer and playback health.
+Actual device failures and audio faults continue to be reported immediately.
