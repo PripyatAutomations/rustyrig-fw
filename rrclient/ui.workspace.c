@@ -1302,7 +1302,8 @@ static void patch_draw(tui_window_t *w, int rows, int cols, void *unused) {
       } else if (gate) {
          bool valid = false, high = false;
          rr_logic_output(gate->id, &valid, &high);
-         rrui_canvas_text(c, x + 1, y + 2, PATCH_W - 2, gate->constant ? (gate->level ? "TRUE" : "FALSE") : rr_gate_kind_name(gate->kind), color);
+         rrui_canvas_text(c, x + 1, y + 2, PATCH_W - 2,
+                           gate->constant ? (gate->level ? "TRUE" : "FALSE") : gate->kind == RR_GATE_NOT ? "INVERTER" : rr_gate_kind_name(gate->kind), color);
          rrui_canvas_text(c, x + 1, y + 3, PATCH_W - 2, valid ? (high ? "Output HIGH" : "Output LOW") : "Output unresolved",
                           valid ? (high ? 0x55cc66 : 0xf06060) : 0x777777);
          if (gate->inputs > 4) {
