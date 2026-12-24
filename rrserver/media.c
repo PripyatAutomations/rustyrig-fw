@@ -520,13 +520,13 @@ static void graph_capture_pcm(const int16_t *pcm, size_t frames, void *userdata)
    }
    g_mutex_unlock(&server_audio_lock);
    g_free(mono);
-   if (buffer_rejected && !buffer_admitted && !capture->mixer_rejection_warned) {
+   if (buffer_rejected && !capture->mixer_rejection_warned) {
       Log(LOG_WARN, "audio.graph.cap",
-          "SrvRouting capture %s received PCM but no rig RX mixer accepted it (%zu frames, %u lane(s)); "
+          "SrvRouting capture %s: one or more rig RX lanes rejected PCM (%zu frames, %u lane(s)); "
           "check rig RX wiring and mixer stream formats",
           capture->name, frames, capture->lanes->len);
       capture->mixer_rejection_warned = true;
-   } else if (buffer_admitted && capture->mixer_rejection_warned) {
+   } else if (!buffer_rejected && buffer_admitted && capture->mixer_rejection_warned) {
       Log(LOG_INFO, "audio.graph.cap", "SrvRouting capture %s: rig RX mixer admission recovered", capture->name);
       capture->mixer_rejection_warned = false;
    }
