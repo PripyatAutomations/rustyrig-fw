@@ -406,11 +406,14 @@ static bool defer_message(struct link_session *session, char *wire, size_t lengt
    session->deferred_bytes += length;
    long long at = mono_ms();
 
-   if (!session->last_backpressure_log || at - session->last_backpressure_log >= 5000) {
-      Log(LOG_INFO, "link.backpressure", "Deferring mesh output to %s: deferred=%zuB frames=%u transport=%zuB op=%.64s",
+   if (!session->last_backpressure_log || at - session->last_backpressure_log >= 60000) {
+      Log(session->backpressure_warned ? LOG_DEBUG : LOG_WARN, "link.backpressure",
+          "Mesh output to %s is backpressured: queued=%zuB frames=%u transport=%zuB op=%.64s; "
+          "messages are being deferred to avoid loss",
           session->peer ? session->peer->site : "unknown", session->deferred_bytes, g_queue_get_length(session->deferred_messages),
           rr_mesh_wss_queued(session->transport), op);
       session->last_backpressure_log = at;
+      session->backpressure_warned = true;
    }
 
    return true;
@@ -445,6 +448,8 @@ static void drain_deferred(struct link_session *session) {
       Log(LOG_INFO, "link.backpressure", "Mesh output recovered for %s: deferred queue drained in %lldms", session->peer ? session->peer->site : "unknown",
           mono_ms() - session->deferred_since);
       session->deferred_since = 0;
+      session->last_backpressure_log = 0;
+      session->backpressure_warned = false;
    }
 }
 
