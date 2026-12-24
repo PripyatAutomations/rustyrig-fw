@@ -1410,10 +1410,15 @@ void rrserver_media_log_audio_health(void) {
          const bool capture_ready = host->native_rx && rr_audio_host_endpoint_ready(host->native_rx);
          const bool playback_ready = host->native_tx && rr_audio_host_endpoint_ready(host->native_tx);
          const gint capture_mask = g_atomic_int_get(&host->graph_capture_mask);
-         const char *capture_state = !host->native_rx ? "not-configured" :
-                                     !capture_ready ? "not-ready" : !capture_mask ? "not-wired" : "ready";
-         const char *playback_state = !host->graph_playback ? "not-wired" :
-                                      !host->native_tx ? "not-configured" : !playback_ready ? "not-ready" : "ready";
+         /* Graph sound cards own their physical worker separately from the
+          * per-rig mixer host. Do not misreport a valid graph wire as an
+          * absent device merely because host->native_rx/native_tx is NULL. */
+         const char *capture_state = capture_mask ? "graph-wired" :
+                                     !host->native_rx ? "not-configured" :
+                                     capture_ready ? "ready" : "not-ready";
+         const char *playback_state = host->graph_playback ? "graph-wired" :
+                                      !host->native_tx ? "not-configured" :
+                                      playback_ready ? "ready" : "not-ready";
          const char *rig_id = rr_server_rig_id(host->radio);
          const char *rig_name = rr_server_rig_name(host->radio);
          if (report->len) {
