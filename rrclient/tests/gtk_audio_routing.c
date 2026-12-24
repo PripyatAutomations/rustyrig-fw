@@ -266,27 +266,41 @@ int main(int argc, char **argv) {
    plugin_view->node_count = 2;
    g_strlcpy(plugin_view->nodes[0].id, "plugin.generator", sizeof(plugin_view->nodes[0].id));
    g_strlcpy(plugin_view->nodes[1].id, "plugin.receiver", sizeof(plugin_view->nodes[1].id));
-   plugin_view->typed_port_count = 3;
+   plugin_view->typed_port_count = 5;
    plugin_view->typed_ports[0] = (rr_ag_view_port_t){
       .node = 0, .socket_id = 71, .signal_type = RR_SIGNAL_IQ, .output = TRUE};
-   g_strlcpy(plugin_view->typed_ports[0].label, "I/Q", sizeof(plugin_view->typed_ports[0].label));
+   g_strlcpy(plugin_view->typed_ports[0].label, "IQ", sizeof(plugin_view->typed_ports[0].label));
    plugin_view->typed_ports[1] = (rr_ag_view_port_t){
       .node = 0, .socket_id = 72, .signal_type = RR_SIGNAL_BOOL, .output = TRUE};
    plugin_view->typed_ports[2] = (rr_ag_view_port_t){
+      .node = 0, .socket_id = 73, .signal_type = RR_SIGNAL_REAL, .output = TRUE};
+   g_strlcpy(plugin_view->typed_ports[2].label, "I", sizeof(plugin_view->typed_ports[2].label));
+   plugin_view->typed_ports[3] = (rr_ag_view_port_t){
+      .node = 0, .socket_id = 74, .signal_type = RR_SIGNAL_REAL, .output = TRUE};
+   g_strlcpy(plugin_view->typed_ports[3].label, "Q", sizeof(plugin_view->typed_ports[3].label));
+   plugin_view->typed_ports[4] = (rr_ag_view_port_t){
       .node = 1, .socket_id = 499, .signal_type = RR_SIGNAL_IQ, .output = FALSE};
    graph_snapshot = plugin_view;
    guint count = 0;
    const rr_gtk_graph_port_t *plugin_ports = routing_plugin_descriptors(&plugin_view->nodes[0], &count);
-   assert(plugin_ports && count == 2 && plugin_ports[0].output);
+   assert(plugin_ports && count == 4 && plugin_ports[0].output);
    assert(plugin_ports[0].signal == RR_GTK_GRAPH_SIGNAL_IQ &&
-          !strcmp(plugin_ports[0].name, "I/Q"));
+          !strcmp(plugin_ports[0].name, "IQ"));
    assert(plugin_ports[1].signal == RR_GTK_GRAPH_SIGNAL_BOOLEAN);
+   assert(plugin_ports[2].signal == RR_GTK_GRAPH_SIGNAL_REAL &&
+          plugin_ports[2].color_variant == RR_GTK_GRAPH_PORT_COLOR_I);
+   assert(plugin_ports[3].signal == RR_GTK_GRAPH_SIGNAL_REAL &&
+          plugin_ports[3].color_variant == RR_GTK_GRAPH_PORT_COLOR_Q);
    assert(routing_plugin_signal(RR_SIGNAL_REAL) == RR_GTK_GRAPH_SIGNAL_REAL);
    assert(routing_plugin_ordinal_signal(0, 0, FALSE) == RR_SIGNAL_IQ);
    assert(routing_plugin_ordinal_signal(0, 1, FALSE) == RR_SIGNAL_BOOL);
+   assert(routing_plugin_ordinal_signal(0, 2, FALSE) == RR_SIGNAL_REAL);
+   assert(routing_plugin_ordinal_signal(0, 3, FALSE) == RR_SIGNAL_REAL);
    assert(routing_plugin_ordinal_signal(1, 0, TRUE) == RR_SIGNAL_IQ);
    assert(routing_plugin_socket_position(0, 71) == 0);
    assert(routing_plugin_socket_position(0, 72) == 1);
+   assert(routing_plugin_socket_position(0, 73) == 2);
+   assert(routing_plugin_socket_position(0, 74) == 3);
    assert(routing_plugin_socket_position(1, 499) == 0);
    assert(routing_plugin_socket_position(1, 71) == -1);
    routing_position_t *pgen = routing_position("plugin.generator");
