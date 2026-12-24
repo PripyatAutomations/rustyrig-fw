@@ -6,7 +6,7 @@ process-local and runs in the shared RustyRig wire decoder, covering the server
 and native clients without changing protocol messages or browser behavior.
 
 The first decode produces an initial sample. Subsequent dumps occur at most
-once every five minutes; the server's existing profile timer also dumps while
+once every fifteen minutes; the server's existing profile timer also dumps while
 idle. Each cumulative dump lists the busiest 32 operations, ordered by received
 message count. Rows contain:
 
@@ -52,7 +52,7 @@ JSON round trip without imposing hardware-dependent timing assertions.
 ## Incoming server binary frames
 
 Server binary frames share the JSON profiler's cumulative counters, lock and
-five-minute dump schedule. Fixed `binary/audio`, `binary/video`,
+fifteen-minute dump schedule. Fixed `binary/audio`, `binary/video`,
 `binary/waterfall`, `binary/modem`, `binary/file`, `binary/control`, `binary/log`,
 `binary/keepalive` and `binary/unknown` rows count messages, complete frame bytes,
 rejected frames and processing microseconds. Binary rows remain visible alongside
