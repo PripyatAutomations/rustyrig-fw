@@ -1993,6 +1993,25 @@ static void audio_diag_publish(bool info, bool playback_missing, bool playback_d
    const char *playback_state = playback_disabled ? "disabled" : playback_missing ? "missing" : "ready";
    g_string_append_printf(report, "endpoint{speaker=%s ear-volumes=%d/%d fwdsp-gain=%d%%}",
                           playback_state, rx_channel_volume[0], rx_channel_volume[1], cfg_get_int("audio.volume.rx", 30));
+   unsigned secondary_configured = 0, secondary_ready = 0;
+   for (unsigned i = 0; i < extra_audio_count; i++) {
+      rr_client_extra_audio_t *endpoint = &extra_audio[i];
+      if (endpoint->capture || !endpoint->mixer || !endpoint->sources || !g_hash_table_size(endpoint->sources)) {
+         continue;
+      }
+      secondary_configured++;
+      bool ready = endpoint->native_endpoint && rr_audio_host_endpoint_ready(endpoint->native_endpoint);
+      if (!endpoint->native_endpoint && endpoint->sink_lock_ready) {
+         g_mutex_lock(&endpoint->sink_lock);
+         ready = endpoint->sink_fd >= 0;
+         g_mutex_unlock(&endpoint->sink_lock);
+      }
+      secondary_ready += ready;
+   }
+   if (secondary_configured) {
+      g_string_append_printf(report, " | secondary-playback{ready=%u configured=%u missing=%u}",
+                             secondary_ready, secondary_configured, secondary_configured - secondary_ready);
+   }
    Log(info ? LOG_INFO : LOG_DEBUG, "profiling.audio", "RX audio diagnostics/60s windows=(10,30,60,300)s avg-counts/10s peaks=max %s", report->str);
    g_string_free(report, TRUE);
 }
