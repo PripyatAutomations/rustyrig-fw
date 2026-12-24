@@ -1991,9 +1991,10 @@ static gboolean rx_engine_maintenance(gpointer unused) {
    const char *playback_device = cfg_get("audio.playback-device");
    bool playback_disabled = playback_device && !strcmp(playback_device, "none");
    g_mutex_lock(&rx_sink_lock);
-   bool playback_ready = rx_sink_fd >= 0 ||
-                         (primary_native_playback && rr_audio_host_endpoint_ready(primary_native_playback));
+   bool sink_attached = rx_sink_fd >= 0;
+   rr_audio_host_endpoint_t *native_playback = primary_native_playback;
    g_mutex_unlock(&rx_sink_lock);
+   bool playback_ready = sink_attached || (native_playback && rr_audio_host_endpoint_ready(native_playback));
    bool failed = !playback_disabled && !playback_ready;
    const gint decoded = g_atomic_int_get(&rx_legacy_pcm_blocks);
    const gint muted = g_atomic_int_get(&rx_muted_pcm_blocks);
