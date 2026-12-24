@@ -472,7 +472,7 @@ static bool send_message(struct link_session *session, dict *d) {
       snprintf(ttl_text, sizeof(ttl_text), "%d", def);
       dict_add(packet, "ttl", ttl_text);
    } else if (!strcmp(existing, "0")) {
-      Log(LOG_INFO, "mesh.ttl", "Dropped forwarding of expired mesh packet op=%s", op);
+      Log(LOG_DEBUG, "mesh.ttl", "Dropped forwarding of expired mesh packet op=%s", op);
       dict_free(packet);
 
       return false;
@@ -1174,7 +1174,7 @@ void handle_frame(struct link_session *session, const char *data, size_t length)
    unsigned warn_at = configured_warning <= 0 ? 0 : (configured_warning > 255 ? 255u : (unsigned)configured_warning);
 
    if (warn_at && remaining_ttl <= warn_at) {
-      Log(LOG_INFO, "mesh.ttl", "Mesh packet near hop limit: op=%s sender=%s remaining=%u warn-at=%u", dict_get(d, "op", ""), dict_get(d, "node", ""),
+      Log(LOG_DEBUG, "mesh.ttl", "Mesh packet near hop limit: op=%s sender=%s remaining=%u warn-at=%u", dict_get(d, "op", ""), dict_get(d, "node", ""),
           remaining_ttl, warn_at);
    }
    const char *op = dict_get(d, "op", "");
